@@ -36,7 +36,6 @@
         "pick": "Rockchip Loader (2207:330d)"
       },
       "adb": {
-        "title": "One last click and we're in",
         "body": "Your panel is starting its new software. Leave its screen alone while it finishes starting up.",
         "pick": "Jenna (2207:0006)"
       },
@@ -50,9 +49,14 @@
       "total": "about 10 minutes",
       "why": "total: 40 MiB boot (read twice) and 96 MiB recovery over USB 2, Magisk boot patch, first start, and app provisioning"
     },
+    "power": {
+      "title": "Not enough power?",
+      "body": "Put the panel on its powered wall base and leave USB-C connected.",
+      "before": "If the panel restarts or its screen goes dark, put it on its powered wall base with USB-C still connected."
+    },
     "recoveryNote": {
       "title": "Use a USB-C to USB-A data cable (and do not use pinhole G)",
-      "body": "USB-C to USB-C cables won't connect to this panel, and the bottom pinhole is only a reset button. During Undo, Kiln restarts into recovery mode automatically.",
+      "body": "USB-C to USB-C cables won't connect to this panel, and the bottom pinhole is only a reset button. During Undo, Kiln restarts into recovery mode automatically. If the panel restarts once the screen turns on, put it on its powered wall base and leave USB-C connected.",
       "scope": "cable"
     },
     "recoveryHelp": {

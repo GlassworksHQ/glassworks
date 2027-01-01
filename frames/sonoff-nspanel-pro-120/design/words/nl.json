@@ -24,7 +24,6 @@
         "body": "Het paneel is opnieuw opgestart in de tijdelijke installer van Kiln, met een zwart scherm. Staat Rockchip Loader er niet tussen, haal dan de micro-USB-kabel los, overbrug UBOOT en GND, sluit de kabel weer aan en haal de brug na 3–5 seconden weg."
       },
       "adb": {
-        "title": "Nog één laatste klik",
         "body": "Je paneel start zijn nieuwe software op. Laat het scherm even met rust tot het klaar is met opstarten."
       },
       "connect": {

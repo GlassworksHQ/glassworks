@@ -14,7 +14,6 @@
         "body": "Dein Panel ist bereit für den nächsten Schritt im temporären Installationsprogramm von Kiln."
       },
       "adb": {
-        "title": "Ein letzter Klick, dann sind wir drin",
         "body": "Dein Panel startet seine neue Software. Lass den Bildschirm kurz in Ruhe, bis es fertig gestartet ist."
       },
       "connect": {
@@ -25,9 +24,14 @@
     "time": {
       "total": "etwa 10 Minuten"
     },
+    "power": {
+      "title": "Zu wenig Strom?",
+      "body": "Setz das Panel auf seine Wandhalterung mit Strom und lass USB-C angeschlossen.",
+      "before": "Startet das Panel neu oder wird der Bildschirm dunkel, setz es auf seine Wandhalterung mit Strom. USB-C bleibt angeschlossen."
+    },
     "recoveryNote": {
       "title": "Verwende ein USB-C-auf-USB-A-Datenkabel",
-      "body": "USB-C-auf-USB-C-Kabel versorgen dieses Panel nicht mit Strom und stellen keine Verbindung her. Verwende stattdessen ein USB-C-auf-USB-A-Datenkabel."
+      "body": "USB-C-auf-USB-C-Kabel versorgen dieses Panel nicht mit Strom und stellen keine Verbindung her. Verwende stattdessen ein USB-C-auf-USB-A-Datenkabel. Startet das Panel neu, sobald der Bildschirm angeht, setz es auf seine Wandhalterung mit Strom und lass USB-C angeschlossen."
     },
     "recoveryHelp": {
       "title": "Zeigt der Bildschirm das Shelly-Logo oder einen Android-Roboter („No command“)?",

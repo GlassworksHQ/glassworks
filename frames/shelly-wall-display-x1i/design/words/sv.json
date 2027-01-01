@@ -9,7 +9,6 @@
         "body": "Din panel är redo för nästa steg i Kilns tillfälliga installerare."
       },
       "adb": {
-        "title": "Ett sista klick så är vi inne",
         "body": "Din panel startar sin nya programvara. Låt skärmen vara tills den har startat färdigt."
       },
       "connect": {
@@ -20,9 +19,14 @@
     "time": {
       "total": "cirka 10 minuter"
     },
+    "power": {
+      "title": "För lite ström?",
+      "body": "Sätt panelen på dess strömsatta väggbas och låt USB-C vara anslutet.",
+      "before": "Om panelen startar om eller skärmen blir mörk, sätt den på dess strömsatta väggbas och låt USB-C vara anslutet."
+    },
     "recoveryNote": {
       "title": "Använd en USB-C-till-USB-A-datakabel",
-      "body": "USB-C-till-USB-C-kablar ger inte panelen ström och kan inte ansluta till den. Använd en USB-C-till-USB-A-datakabel i stället."
+      "body": "USB-C-till-USB-C-kablar ger inte panelen ström och kan inte ansluta till den. Använd en USB-C-till-USB-A-datakabel i stället. Om panelen startar om när skärmen tänds, sätt den på dess strömsatta väggbas och låt USB-C vara anslutet."
     },
     "recoveryHelp": {
       "title": "Visade skärmen Shelly-logotypen eller en Android-robot (”No command”)?",

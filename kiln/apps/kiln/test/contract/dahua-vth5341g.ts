@@ -18,6 +18,7 @@ import type { Step } from '../../src/wizard/routes';
 import {
   Clicks, REFUSED, STALL_MS, UNPLUGGED, body, fastSleep, never, stagedManifest, tick, type Driver, type Knobs, type Look, type Page, type World, type Write,
 } from './harness';
+import { noPanel } from '../closed-list';
 
 const BASE = '/dahua-vth5341g';
 const enc = new TextEncoder();
@@ -173,7 +174,7 @@ function world(k: Knobs): World {
         knownFastboot: async () => (mode === 'loader' ? installer() : undefined),
         requestFastboot: async () => { if (mode !== 'loader') throw new DOMException('No device selected.', 'NotFoundError'); return installer(); },
         knownAdb: adb,
-        requestAdb: async () => { const p = await adb(); if (!p) throw new DOMException('No device selected.', 'NotFoundError'); return p; },
+        requestAdb: async () => { const p = await adb(); if (!p) throw noPanel(); return p; },
       },
       requestFel: async () => {
         if (mode === 'off') {

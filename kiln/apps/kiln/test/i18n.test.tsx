@@ -253,7 +253,7 @@ describe('frame names', () => {
       </I18nProvider>,
     );
     expect(screen.getByText('Connect to the tablet')).toBeTruthy();
-    expect(screen.getByText('Your tablet is ready')).toBeTruthy();
+    expect(screen.getByText('Your tablet is ready for the install')).toBeTruthy();
   });
 
   it('shows English arguments from a session in the current language', async () => {

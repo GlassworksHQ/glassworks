@@ -270,7 +270,7 @@ Run one command at a time:
    ```sh
    rkdeveloptool rd
    ```
-   *(If the panel restarts as soon as the 10.1-inch screen lights up, connect it through a powered 5 V / 3 A USB hub or mount it on its powered wall base.)*
+   *(If the panel restarts as soon as the 10.1-inch screen lights up, put it on its powered wall base and leave USB-C connected. A powered 5 V / 3 A USB hub works too.)*
 
 ---
 

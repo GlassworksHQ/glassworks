@@ -14,7 +14,7 @@ import { DevicePreviewStage, PanelStage, RecoveryStage, StackStage } from '../co
 import type { KilnFrame } from '@glassworks/kiln-core';
 import { useText } from '../i18n/I18n';
 import { useKilnT } from '../i18n/kiln';
-import { Browser, Connect, Done, Failure, Firing, SetUp, StorageCopy, Undo, UndoRemove, SamePanelScreen, WrongFrameScreen, YourTurn, isFoundState } from './screens';
+import { Browser, Connect, Done, Failure, Firing, SetUp, StorageCopy, Undo, UndoRemove, SamePanelScreen, WrongFrameScreen, YourTurn, askTitle, isFoundState } from './screens';
 import { backupTruth, canProveOriginal, detectClientOs, doneTitle, failureAdvice, isIdentifying, showsPanelWelcome, undoTruth, type TruthFrame } from './truth';
 import type { Session } from './session';
 import { ROUTES, status } from './routes';
@@ -69,6 +69,7 @@ export function announce(
   reportsEnabled = false,
 ): string {
   if (s.ask && ask) return t('wizard.announce.ask', { title: ask.title, pick: ask.pick });
+  if (s.screen === 'setup' && s.setup.phase === 'later') return t('later.title');
   if (s.screen === 'firing') {
     if (isIdentifying(s)) return t('connect.checking.title');
     if (!milestone) return '';
@@ -286,17 +287,17 @@ export function Wizard({ session, frame: source, base }: { session: Session; fra
           />
         )
         : s.samePanel ? <SamePanelScreen ask={s.samePanel} session={session} base={base} />
-        : s.screen === 'connect' ? <Connect {...p} onShowRecovery={setConnectShowsRecovery} />
+        : s.screen === 'connect' ? <Connect {...p} base={base} onShowRecovery={setConnectShowsRecovery} />
         : s.screen === 'firing' ? <Firing {...p} />
-        : s.screen === 'setup' ? <SetUp {...sp} />
+        : s.screen === 'setup' ? <SetUp {...sp} base={base} power={frame.power?.before} radio={!!frame.restoresControllerFirmwareOnRemoval} />
         : s.screen === 'done' ? <Done {...sp} proveOriginal={canProveOriginal(frame)} radioSkipped={frame.undo.controllerSkipped}>
           {s.flow === 'undo' && frame.recipe.backup.erasesStorage && <StorageCopy session={session} />}
         </Done>
         : s.screen === 'undo' ? <Undo {...p} />
         : s.screen === 'undo-remove' ? <UndoRemove {...p} />
-        : <Failure s={s} session={session} help={frame.help} frame={frame} />}
-      <YourTurn s={s} session={session} asks={frame.asks} the={frame.the} />
-      <p className="visually-hidden" aria-live="polite">{announce(t, tx, s, s.ask && frame.asks[s.ask.kind], milestones(s, frame.short, !!frame.recipe.fel.writes, canProveOriginal(frame)).at(-1), sp.frame.silent, frame, session.canUndo, s.failure?.startOver === 'maskrom' && reportAvailability(session, s.flow).enabled)}</p>
+        : <Failure s={s} session={session} help={frame.help} frame={frame} base={base} />}
+      <YourTurn s={s} session={session} asks={frame.asks} the={frame.the} frame={frame} />
+      <p className="visually-hidden" aria-live="polite">{announce(t, tx, s, s.ask && { title: askTitle(t, s.ask.kind, frame.asks, the), pick: frame.asks[s.ask.kind].pick }, milestones(s, frame.short, !!frame.recipe.fel.writes, canProveOriginal(frame)).at(-1), sp.frame.silent, frame, session.canUndo, s.failure?.startOver === 'maskrom' && reportAvailability(session, s.flow).enabled)}</p>
     </Shell>
   );
 }

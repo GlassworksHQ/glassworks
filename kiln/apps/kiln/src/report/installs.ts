@@ -512,6 +512,16 @@ export class InstallMeasurement {
     if (this.active) this.known = code ? { code, error } : undefined;
   }
 
+  /** The person goes on another time. That's no result, and no try: going on counts as this one. */
+  later() {
+    if (this.state !== 'running') return;
+    this.untried();
+    this.detach();
+    this.start = undefined;
+    this.connection = this.known = this.rawFirmware = undefined;
+    this.state = 'stopped';
+  }
+
   get active() {
     return this.start !== undefined;
   }

@@ -19,6 +19,7 @@ import { mirrorFrame, standardOn } from '../mirror-frame';
 import {
   Clicks, REFUSED, STALL_MS, UNPLUGGED, body, fastSleep, never, type Driver, type Knobs, type Look, type Page, type World, type Write,
 } from './harness';
+import { noPanel } from '../closed-list';
 
 /**
  * The standard flow after the hand-over, as a person clicks it: the App step (its settings applied), then done once the
@@ -121,7 +122,7 @@ function flashWorld(k: Knobs): World {
     // VOL- under the back cover: the physical step this flow asks for, so the person does it when asked
     requestFastboot: async () => { mode = 'fastboot'; return fastboot(); },
     async requestAdb() {
-      if (mode !== 'booted') throw new DOMException('No device selected.', 'NotFoundError');
+      if (mode !== 'booted') throw noPanel();
       const r = reloadAt<PanelShell>('first-boot');
       if (r) return r;
       if (fired.refused < (k.refuseAuth ?? 0)) { fired.refused++; throw new Error(REFUSED); }
@@ -394,7 +395,7 @@ function inPlaceWorld(k: Knobs): World {
     // VOL- under the back cover, both times: the physical step this flow asks for, so the person does it when asked
     requestFastboot: async () => fastboot(),
     async requestAdb() {
-      if (booted !== 'installed') throw new DOMException('No device selected.', 'NotFoundError');
+      if (booted !== 'installed') throw noPanel();
       const r = reloadAt<PanelShell>('first-start');
       if (r) return r;
       return allowed();

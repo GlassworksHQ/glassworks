@@ -36,7 +36,6 @@
         "pick": "USB download gadget"
       },
       "adb": {
-        "title": "One last click and we're in",
         "body": "Your panel is starting its new software. Leave its screen alone while it finishes starting up.",
         "pick": "QUAD-CORE R818 EVB2"
       },

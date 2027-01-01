@@ -36,7 +36,7 @@ export {
 } from './bundle';
 export {
   LauncherError, type GiveBackProgress, type GiveBackResult, frameApk, frameFromInstaller, frameWayBack, frameWords, winUsb,
-  type AppPhase, type AppResult, type AppSettings, type AskCopy, type DemoFrame, type FrameCode, type FrameInstallerData, type FrameUsb, type FrameSim, type FrameTimes, type FrameWords, type KilnFrame, type RecoveryMethod, type SilentWords, type UndoDepth, type UndoWayBack, type WinUsb,
+  type AppPhase, type AppResult, type AppSettings, type AskCopy, type DemoFrame, type FrameAsks, type FrameCode, type FrameInstallerData, type FrameUsb, type FrameSim, type FrameTimes, type FrameWords, type KilnFrame, type RecoveryMethod, type SilentWords, type UndoDepth, type UndoWayBack, type WinUsb,
 } from './frame';
 export type { BridgeHeader, Mm, RecoveryData, Rect, Screw, Shown } from './recovery';
 export {

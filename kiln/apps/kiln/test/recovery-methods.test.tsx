@@ -14,6 +14,7 @@ vi.mock('next/link', () => ({ default: ({ href, children, ...p }: { href: string
 
 import { Session } from '../src/wizard/session';
 import { Wizard } from '../src/wizard/Wizard';
+import { noPanel } from './closed-list';
 
 beforeAll(() => {
   Object.defineProperty(navigator, 'usb', { configurable: true, value: {} });
@@ -36,7 +37,7 @@ function makeSession(opts: { requestAdb?: Devices['requestAdb'] } = {}) {
     knownFastboot: async () => undefined,
     requestFastboot: async () => { throw new DOMException('none', 'NotFoundError'); },
     knownAdb: async () => undefined,
-    requestAdb: opts.requestAdb ?? (async () => { throw new DOMException('none', 'NotFoundError'); }),
+    requestAdb: opts.requestAdb ?? (async () => { throw noPanel(); }),
   };
   const s = new Session({
     recipe: x2iSim.recipe,

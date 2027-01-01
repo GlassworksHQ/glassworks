@@ -91,7 +91,7 @@ screen. Back is in the sticky foot.
 Nothing here changes what the sessions allow. The flows ask the sessions they already have:
 `busy()`, `canStartOver()`, `writing()` and `running()`. A step gets `go` only when the session is
 idle and the step before is one the old screens already offered (Back, Back to download, Back to the
-choice). The leave guard still holds during writes, and the picker still leads back to a running
+choice). The leave guard still holds during writes, and while the app goes on or an install waits for the panel to be picked, and the picker still leads back to a running
 install.
 
 ## What changed for the person

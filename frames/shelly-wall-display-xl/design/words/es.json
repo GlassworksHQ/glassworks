@@ -26,7 +26,6 @@
         "body": "Tu panel está listo para el siguiente paso en el instalador temporal de Kiln."
       },
       "adb": {
-        "title": "Un último clic y ya estamos dentro",
         "body": "Tu panel está iniciando el software nuevo. Deja la pantalla tranquila mientras termina de arrancar."
       },
       "connect": {
@@ -37,9 +36,14 @@
     "time": {
       "total": "unos 10 minutos"
     },
+    "power": {
+      "title": "¿Le falta corriente?",
+      "body": "Pon el panel en su base de pared con corriente y deja el USB-C conectado. También sirve un hub USB con alimentación propia de 5 V / 3 A.",
+      "before": "Si el panel se reinicia o la pantalla se queda a oscuras, ponlo en su base de pared con corriente y deja el USB-C conectado."
+    },
     "recoveryNote": {
       "title": "Usa un cable de datos USB-C a USB-A",
-      "body": "Evita los cables USB-C a USB-C. Si el panel se reinicia al encenderse la pantalla, usa un hub USB con alimentación propia de 5 V / 3 A o su base de pared con corriente y el USB-C conectado."
+      "body": "Evita los cables USB-C a USB-C. Si el panel se reinicia al encenderse la pantalla, ponlo en su base de pared con corriente y deja el USB-C conectado. También sirve un hub USB con alimentación propia de 5 V / 3 A."
     },
     "recoveryHelp": {
       "title": "¿La pantalla mostró el logotipo de Shelly o un robot de Android («No command»)?",
@@ -95,7 +99,7 @@
   },
   "picker": {
     "needs": [
-      "Un cable de datos USB-C a USB-A (los cables USB-C a USB-C pueden cortar la alimentación del panel), mejor a través de un hub USB con alimentación de 5 V / 3 A",
+      "Un cable de datos USB-C a USB-A (los cables USB-C a USB-C pueden cortar la alimentación del panel), y para el primer arranque su base de pared con corriente o un hub USB con alimentación propia de 5 V / 3 A",
       "No hace falta abrir nada. El botón superior del marco inicia el instalador."
     ],
     "wayBack": "Kiln guarda una copia de seguridad de tu panel antes de escribir nada, y Deshacer restaura su software original."

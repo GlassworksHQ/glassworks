@@ -31,7 +31,6 @@
         "body": "Panel uruchomił się ponownie w tymczasowym instalatorze Kiln, z czarnym ekranem. Jeśli nie ma Rockchip Loader na liście, odłącz kabel micro-USB, zewrzyj UBOOT i GND, podłącz kabel z powrotem i usuń zworkę po 3–5 sekundach."
       },
       "adb": {
-        "title": "Ostatnie kliknięcie i gotowe",
         "body": "Twój panel uruchamia nowe oprogramowanie. Zostaw ekran w spokoju, aż zakończy uruchamianie."
       },
       "connect": {

@@ -13,7 +13,6 @@
         "body": "Tu panel está listo para el siguiente paso en el instalador temporal de Kiln."
       },
       "adb": {
-        "title": "Un último clic y ya estamos dentro",
         "body": "Tu panel está iniciando el software nuevo. Deja la pantalla tranquila mientras termina de arrancar."
       },
       "connect": {
@@ -24,9 +23,14 @@
     "time": {
       "total": "unos 10 minutos"
     },
+    "power": {
+      "title": "¿Le falta corriente?",
+      "body": "Pon el panel en su base de pared con corriente y deja el USB-C conectado.",
+      "before": "Si el panel se reinicia o la pantalla se queda a oscuras, ponlo en su base de pared con corriente y deja el USB-C conectado."
+    },
     "recoveryNote": {
       "title": "Usa un cable de datos USB-C a USB-A",
-      "body": "Los cables USB-C a USB-C no alimentan este panel ni establecen conexión. Usa un cable de datos USB-C a USB-A."
+      "body": "Los cables USB-C a USB-C no alimentan este panel ni establecen conexión. Usa un cable de datos USB-C a USB-A. Si el panel se reinicia al encenderse la pantalla, ponlo en su base de pared con corriente y deja el USB-C conectado."
     },
     "recoveryHelp": {
       "title": "¿La pantalla mostró el logotipo de Shelly o un robot de Android («No command»)?",

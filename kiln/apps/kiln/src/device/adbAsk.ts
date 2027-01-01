@@ -37,9 +37,15 @@ export interface AskOptions {
 /** In: the device, connected. Out: why not, whether a device was picked at all, and whether it was asked again. */
 export type Asked = { panel: PanelShell } | { panel?: undefined; last: unknown; picked: boolean; retried: boolean };
 
-/** The browser's list was closed with nothing picked: nothing to ask again. */
+/** A device that left USB while the browser used it: Chrome has the same NotFoundError for it as for a closed list. */
+export const wentAway = (e: unknown, message = (e as Error | undefined)?.message) => /device was disconnected/i.test(message ?? '');
+
+/**
+ * The browser's list was closed with nothing picked: nothing to ask again. Fastboot's and FEL's lists throw the browser's
+ * NotFoundError, adb's a plain error of Panel's (packages/adb). Every place that tells this apart asks here.
+ */
 export const nothingPicked = (e: unknown, message = (e as Error | undefined)?.message) =>
-  (e as Error | undefined)?.name === 'NotFoundError' || message === 'no panel selected' || /no device selected/i.test(message ?? '');
+  !wentAway(e, message) && ((e as Error | undefined)?.name === 'NotFoundError' || message === 'no panel selected' || /no device selected/i.test(message ?? ''));
 
 /** Must be called inside the click: `request` runs before its first await. */
 export async function askAdb(a: AdbAsk, o: AskOptions): Promise<Asked> {
