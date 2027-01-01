@@ -8,34 +8,43 @@ import { RadioStop, Steps, restoreRadioOff, type RestoreRadioOptions } from '../
 const GAVE_UP = 'giving up after repeated failures';
 const STOPPED = ['no answer from the radio', 'recovery failed, keep power connected and check Gecko'];
 const GECKO = 'error off: recovery failed, keep power connected and check Gecko';
-const STOCK = { appPackage: 'dev.example.app', gaveUp: GAVE_UP };
+const APP = 'dev.example.app';
+const STOCK = { appPackage: APP, gaveUp: GAVE_UP };
 
 interface Says {
   mode?: string; status?: string; fw?: string; booted?: string; agent?: string; writer?: string;
+  /** What the boot image's loader set: empty on the original boot image. */
+  frame?: string;
+  /** `pm list packages -e`: Glassworks there and on, unless this says otherwise. */
+  app?: 'there' | 'gone' | 'fails';
   /** The connection is gone from here on. */
   lost?: string;
 }
 /** A panel by the clock: what it says from each second on. Time passes only while Kiln waits. */
-async function undo(timeline: Record<number, Says>, opts: RestoreRadioOptions = { stoppedFor: STOPPED }) {
+async function undo(timeline: Record<number, Says>, opts: RestoreRadioOptions = { stoppedFor: STOPPED, app: APP }) {
   let ms = 0;
   let set: string | undefined;
   const cmds: string[] = [];
-  const now = (): Says => Object.assign({ booted: '1', agent: 'running' }, ...Object.entries(timeline).filter(([s]) => Number(s) * 1000 <= ms).map(([, x]) => x));
+  const now = (): Says => Object.assign({ booted: '1', agent: 'running', frame: 'a-frame' }, ...Object.entries(timeline).filter(([s]) => Number(s) * 1000 <= ms).map(([, x]) => x));
   const shell = { run: async (cmd: string) => {
     cmds.push(cmd);
     const x = now();
     if (x.lost) throw new Error(x.lost);
     if (cmd === 'setprop persist.glassworks.radio_mode off') set = 'off';
+    if (cmd === `pm list packages -e ${APP}`) {
+      if (x.app === 'fails') return { out: 'cmd: Can\'t find service: package', code: 20 };
+      return { out: `package:${APP}.other\n${x.app === 'gone' ? '' : `package:${APP}\n`}`, code: 0 };
+    }
     const out = ({
       'getprop persist.glassworks.radio_mode': set ?? x.mode, 'getprop sys.glassworks.radio.status': x.status, 'getprop sys.glassworks.radio.fw': x.fw,
       'getprop sys.glassworks.radio.fw_targets': 'stock:abcdef123456:0024', 'getprop init.svc.glassworks_agent': x.agent,
-      'getprop sys.boot_completed': x.booted, 'getprop sys.writer': x.writer,
+      'getprop sys.boot_completed': x.booted, 'getprop sys.writer': x.writer, 'getprop ro.glassworks.frame.id': x.frame,
     } as Record<string, string | undefined>)[cmd] ?? '';
     return { out: `${out}\n`, code: 0 };
   } } as unknown as PanelShell;
   const error = await restoreRadioOff(shell, new Steps(shell, () => {}), async (d) => { ms += d; }, opts).then(() => undefined, (e: Error) => e);
   const stop = error instanceof RadioStop ? error : undefined;
-  return { error, advice: stop?.advice, mayWrite: stop?.mayWrite, seconds: ms / 1000, writes: cmds.filter((c) => !c.startsWith('getprop ')) };
+  return { error, advice: stop?.advice, mayWrite: stop?.mayWrite, seconds: ms / 1000, writes: cmds.filter((c) => !/^(getprop|pm list) /.test(c)) };
 }
 const OFF = 'setprop persist.glassworks.radio_mode off';
 
@@ -116,14 +125,56 @@ describe('Try again right after the restart, before the agent runs', () => {
     expect(await undo({ 0: { ...starting, booted: '1', agent: 'restarting' } })).toMatchObject({ advice: 'booting', mayWrite: true, seconds: 90 });
   });
 
-  it('a stopped agent comes back with a restart; one this boot never had needs Glassworks again', async () => {
-    expect(await undo({ 0: { ...starting, booted: '1', agent: 'stopped' } })).toMatchObject({ advice: 'restart', mayWrite: false, seconds: 90 });
-    expect(await undo({ 0: { ...starting, booted: '1' } })).toMatchObject({ advice: 'reinstall', mayWrite: false, seconds: 90 });
+  it.each(['stopped', ''])('an agent that does not run 90 s after Android is up comes back with a restart (init says "%s")', async (agent) => {
+    expect(await undo({ 0: { ...starting, booted: '1', agent } })).toMatchObject({ advice: 'restart', mayWrite: false, seconds: 90 });
+    const slow = await undo({ 0: { ...starting, agent }, 30: { booted: '1' } });
+    expect(slow).toMatchObject({ advice: 'restart', seconds: 120 });
+    expect(slow.error?.message).toContain(`(Android up, agent ${agent || 'never started'})`);
+  });
+
+  it('a slow start takes nothing from the time the agent gets', async () => {
+    expect(await undo({ 0: starting, 88: { booted: '1' }, 100: { agent: 'running', status: 'ok off' } })).toMatchObject({ error: undefined, seconds: 100 });
   });
 
   it("a radio that was never switched doesn't wait, but for Android", async () => {
     expect(await undo({ 0: { booted: '1', agent: '' } })).toMatchObject({ error: undefined, seconds: 0, writes: [] });
     expect(await undo({ 0: { mode: 'off', status: 'ok off' } })).toMatchObject({ error: undefined, seconds: 0, writes: [] });
+  });
+});
+
+describe('the boot software is the original again', () => {
+  const stock: Says = { frame: '', agent: '', status: '' };
+
+  it('and still starting: Undo goes on once Android is up, without waiting for an agent that never comes', async () => {
+    expect(await undo({ 0: { ...stock, booted: '' }, 20: { booted: '1' } })).toMatchObject({ error: undefined, seconds: 25, writes: [] });
+    // persist.* is read from storage partway through the start: what it says then counts
+    expect(await undo({ 0: { ...stock, booted: '' }, 10: { mode: 'thread' }, 20: { booted: '1' } })).toMatchObject({ advice: 'reinstall', seconds: 25 });
+  });
+
+  it('a Glassworks boot image says so before Android is up, so its agent is waited for, however late it comes', async () => {
+    expect(await undo({ 0: { booted: '', agent: '' }, 20: { booted: '1' }, 60: { agent: 'running' }, 62: { status: 'applying off: entering Gecko' }, 90: { status: 'ok off' } }))
+      .toMatchObject({ error: undefined });
+    const r = await undo({ 0: { mode: 'off', booted: '', agent: '' }, 20: { booted: '1' }, 60: { agent: 'running' }, 62: { status: 'applying off: entering Gecko' }, 90: { status: 'ok off' } });
+    expect(r).toMatchObject({ error: undefined, seconds: 90, writes: [OFF] });
+  });
+
+  it('a loader that failed sets no frame id, but init starts the agent a moment later: waited for too', async () => {
+    expect(await undo({ 0: { mode: 'off', frame: '', agent: '', booted: '' }, 20: { booted: '1' }, 23: { agent: 'running' }, 40: { status: 'ok off' } }))
+      .toMatchObject({ error: undefined, seconds: 40, writes: [OFF] });
+  });
+
+  it('with a role left over from before: the radio needs Glassworks again', async () => {
+    const r = await undo({ 0: { ...stock, mode: 'thread', app: 'gone' } });
+    expect(r).toMatchObject({ advice: 'reinstall', mayWrite: false, seconds: 5, writes: [] });
+    expect(r.error?.message).toContain('Install Glassworks again, then try Undo again.');
+  });
+
+  it('with "off" left over: nothing to do when an earlier Undo also took the app, which it does only once the radio is back', async () => {
+    expect(await undo({ 0: { ...stock, mode: 'off', app: 'gone' } })).toMatchObject({ error: undefined, seconds: 5, writes: [] });
+  });
+
+  it.each(['there', 'fails'] as const)('with "off" left over and the app %s: the radio step may have been skipped, so Glassworks is needed again', async (app) => {
+    expect(await undo({ 0: { ...stock, mode: 'off', app } })).toMatchObject({ advice: 'reinstall', mayWrite: false });
   });
 });
 

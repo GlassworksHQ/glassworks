@@ -419,6 +419,8 @@ export interface RestoreRadioOptions {
   stoppedFor?: readonly string[];
   /** A property that says when something else on the panel is being written, or went wrong: no restart is advised while it has one of `states`. */
   noRestartWhile?: { prop: string; states: readonly string[] };
+  /** Glassworks' package: whether an earlier Undo removed it, or turned it off, says what a left-over mode means. */
+  app?: string;
   timeoutMs?: number;
   pollMs?: number;
   cmdTimeoutMs?: number;
@@ -458,6 +460,8 @@ export class RadioStop extends Error {
  * each), prepares the image and stops the maker's app before it says "applying", about half a minute at worst.
  */
 const RADIO_STALE_MS = 45_000;
+/** A loader that failed sets no frame id, and init starts the agent all the same: a moment after Android is up. */
+const NO_AGENT_MS = 5_000;
 /** How long an agent that runs may take to say which firmware the radio has: one of its first words. */
 const FW_SAID_MS = 15_000;
 /** An agent that gave up never speaks again; one that just started does at once. */
@@ -512,32 +516,47 @@ export async function restoreRadioOff(
       await sleep(pollMs);
     }
   };
+  /** Whether the app is removed, or turned off. Only a listing that worked can say so. */
+  const gone = async (pkg: string) => {
+    if (!/^[a-zA-Z0-9_.]+$/.test(pkg)) throw new Error(`bad package ${pkg}`);
+    const l = await runCmd(`pm list packages -e ${pkg}`);
+    return l.code === 0 && !l.out.split(/\r?\n/).some((x) => x.trim() === `package:${pkg}`);
+  };
   const restart = async (detail: string) => {
     const hold = opts.noRestartWhile;
     return new RadioStop(hold && hold.states.includes(await prop(hold.prop)) ? 'wait' : 'restart', detail);
   };
 
   await look();
+  const untouched = () => !needsModeOff() && !needsStockFw();
   // Properties start empty with the panel: an agent that said nothing may not have started yet, and it starts writing by
   // itself once it does. So nothing it hasn't said counts as an answer until Android is up and it runs.
   const silent = status === '';
-  let booted = !silent || await prop('sys.boot_completed') === '1';
-  if (booted && !needsModeOff() && !needsStockFw() && !(silent && stockFirmware && await agent() === 'running')) return;
+  const up = async () => await prop('sys.boot_completed') === '1';
+  // The boot image's loader sets this while init waits for it, long before Android is up. The agent's own init.svc can't
+  // say it: its service is `disabled`, so that stays empty until the first start, on a Glassworks boot image too.
+  const ours = async () => await prop('ro.glassworks.frame.id') !== '';
+  const booted = !silent || await up();
+  if (booted && untouched() && !(silent && stockFirmware && await ours())) return;
 
   begun = true;
   r.step('Radio firmware');
   let state = '';
-  const runs = await until(timeoutMs, async () => {
-    booted ||= await prop('sys.boot_completed') === '1';
-    state = await agent();
-    return booted && state === 'running';
-  });
-  if (!runs) {
-    const detail = `The frame agent is not running to restore stock radio firmware (Android ${booted ? 'up' : 'starting'}, agent ${state || 'never started'})`;
-    if (!booted) throw new RadioStop('booting', detail);
-    // never started: the boot image has none to start. Stopped: a restart starts it. Anything else: init is starting it again.
-    if (state === '') throw new RadioStop('reinstall', detail);
-    throw state === 'stopped' ? await restart(detail) : new RadioStop('booting', detail);
+  const notRunning = (android: 'up' | 'starting') => `The frame agent is not running to restore stock radio firmware (Android ${android}, agent ${state || 'never started'})`;
+  if (!booted && !await until(timeoutMs, up)) throw new RadioStop('booting', notRunning('starting'));
+  if (silent && !await until(Math.min(NO_AGENT_MS, timeoutMs), async () => await ours() || await agent() !== '')) {
+    // No Glassworks in this boot image, so no agent comes and nothing writes the radio. The mode may be one from before.
+    await look();
+    if (untouched()) return;
+    // Undo turns the app off only once the radio is back, so without the app, "off" is from an Undo that got that far.
+    if (mode === 'off' && opts.app && await gone(opts.app)) return;
+    throw new RadioStop('reinstall', `Glassworks isn't in the panel's boot software, so Kiln couldn't confirm the radio's original firmware (mode ${mode || 'unset'})`);
+  }
+  if (!await until(timeoutMs, async () => { state = await agent(); return state === 'running'; })) {
+    if (silent) await look();
+    if (untouched()) return; // nothing was ever asked of this radio
+    // never started, or stopped: a restart starts it, and until then nothing runs. Anything else: init is starting it again.
+    throw state === '' || state === 'stopped' ? await restart(notRunning('up')) : new RadioStop('booting', notRunning('up'));
   }
   if (silent) await look();
   if (stockFirmware) {

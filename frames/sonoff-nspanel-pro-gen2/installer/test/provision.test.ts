@@ -191,6 +191,18 @@ describe('Gen 2 provision & unprovision', () => {
     expect(panel.installed.has(PKG)).toBe(true);
   });
 
+  it('a second Undo on the original boot software finishes once Glassworks is gone, and asks for it while it is there', async () => {
+    for (const there of [false, true]) {
+      const panel = new FakeGen2Android({ radioMode: 'off', radioStatus: '', agentRunning: false });
+      const run = panel.run.bind(panel);
+      panel.run = async (cmd) => {
+        if (cmd === 'getprop sys.glassworks.radio.status' || cmd === 'getprop ro.glassworks.frame.id' || cmd === 'getprop init.svc.glassworks_agent') return { out: '', code: 0 };
+        return cmd === `pm list packages -e ${PKG}` ? { out: there ? `package:${PKG}\n` : '', code: 0 } : run(cmd);
+      };
+      expect(await unprovision(panel, () => {}, async () => {}, 25, 5_000, 10).then((r) => r.app, (e: { advice: string }) => e.advice)).toBe(there ? 'reinstall' : 'removed');
+    }
+  });
+
   it("the reasons are the NSPanel Pro 120's, whose radio script this panel runs", () => {
     const list = (file: string) => /RADIO_STOPPED: readonly string\[\] = (\[[^;]+\]);/.exec(readFileSync(new URL(file, import.meta.url), 'utf8'))?.[1];
     expect(list('../src/provision.ts')).toBeDefined();

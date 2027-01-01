@@ -1,8 +1,9 @@
 // Kiln says "restart your panel" only for the reasons after which the agent holds still. That a restart with the mode off
 // makes it try again is proved on the script itself (tools/root/test/radio-cases.sh, with the 120's and Gen 2's image source).
 import { readFileSync } from 'node:fs';
-import { expect, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { RadioStop } from '@glassworks/app-adb';
+import { NSPANEL_APP as app, STOCK_HOME } from '../src/app';
 import { RADIO_STOPPED, unprovision } from '../src/provision';
 import { SimPanel } from './fakes';
 
@@ -34,4 +35,30 @@ it.each(RADIO_STOPPED)('a second Undo after "%s" says to restart the panel, and 
   expect((e as RadioStop).advice).toBe('restart');
   expect(p.installed).toBe(true);
   expect(p.calls.some((c) => /ctl\.(re)?start/.test(c))).toBe(false);
+});
+
+describe('a second Undo, with the original boot software back', () => {
+  // Stock 3.7.0 doesn't ask for adb keys (ro.adb.secure=0), and Kiln goes no further there; `secure`: one that does.
+  const second = async (mode: string, installed: boolean, secure = '1') => {
+    const p = new SimPanel();
+    Object.assign(p.props, { 'ro.adb.secure': secure, 'ro.glassworks.frame.id': '', 'init.svc.glassworks_agent': '', 'sys.glassworks.agent.version': '', 'persist.glassworks.radio_mode': mode });
+    p.installed = installed;
+    p.home = STOCK_HOME;
+    const run = p.run.bind(p);
+    p.run = async (cmd: string) => (cmd === `pm list packages -e ${app.package}` ? { out: installed ? `package:${app.package}\n` : '', code: 0 } : run(cmd));
+    return unprovision(p, () => {}, async () => {}, 5_000, 10).then((r) => r.app, (e: RadioStop) => e.advice ?? e.message);
+  };
+
+  it('finishes when the first one got as far as removing Glassworks', async () => {
+    expect(await second('off', false)).toBe('removed');
+  });
+
+  it('is refused before the radio is looked at, on software that takes any computer over adb', async () => {
+    expect(await second('off', false, '0')).toMatch(/authenticated USB debugging/);
+  });
+
+  it('asks for Glassworks when the first one skipped that step, or left the radio in a role', async () => {
+    expect(await second('off', true)).toBe('reinstall');
+    expect(await second('thread', false)).toBe('reinstall');
+  });
 });

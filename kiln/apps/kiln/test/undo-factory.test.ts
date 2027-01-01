@@ -94,7 +94,7 @@ describe('Undo, as it came from Aqara', () => {
     await session.undoContinue();
     await session.undoRemove();
     // no agent in this boot, so nothing writes the radio: a factory reset may go on
-    expect(session.store.state.undo.note?.sub).toContain(depth === 'keep' ? 'Install Glassworks again' : 'agent is not running');
+    expect(session.store.state.undo.note?.sub).toContain(depth === 'keep' ? 'Install Glassworks again' : "isn't in the panel's boot software");
     if (depth === 'keep') await session.undoSwitchToFactory();
     else await session.undoContinue();
     expect(session.store.state.screen).toBe('connect');

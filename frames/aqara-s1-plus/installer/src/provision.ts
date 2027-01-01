@@ -387,6 +387,7 @@ export async function unprovision(
     restartAgent: true,
     stockFirmware: { appPackage: PKG, fwTimeoutMs: radioFwMs, gaveUp: AGENT_GAVE_UP },
     noRestartWhile: BOOT_WRITER,
+    app: PKG,
     timeoutMs: radioMs,
     pollMs: radioPollMs,
   });

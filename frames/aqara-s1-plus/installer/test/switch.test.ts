@@ -930,6 +930,15 @@ describe('undo keeps the panel on its Wi-Fi', () => {
     }
   });
 
+  it.each([['turned off for its Wi-Fi by the first Undo', '', 'disabled'], ['still on, as the first Undo skipped that step', 'package:sh.edm.s1kiosk\n', 'reinstall']])(
+    'a second Undo on the original boot software, with Glassworks %s', async (_, enabled, outcome) => {
+      const p = new UndoWifiPanel();
+      const baseRun = p.run.bind(p);
+      p.run = async (cmd, signal) => (cmd === 'getprop persist.glassworks.radio_mode' ? { out: 'off\n', code: 0 }
+        : cmd === 'pm list packages -e sh.edm.s1kiosk' ? { out: enabled, code: 0 } : baseRun(cmd, signal));
+      expect(await unprovision(p, () => {}, noSleep, 5_000, 10, 5_000).then((r) => r.app, (e: { advice: string }) => e.advice)).toBe(outcome);
+    });
+
   it('aborts Undo before removing Glassworks if S1 stock radio firmware rollback fails', async () => {
     const p = new UndoWifiPanel();
     const baseRun = p.run.bind(p);
