@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 // Undo compares the kernel in the backup with the one the panel runs, before it removes Glassworks (#5146). Real S1 recipe,
-// simulated panel and browser storage. The switch (`backup.kernelLine`) is on here; the last block holds a panel without it.
+// simulated panel and browser storage. Which panels have the switch (`backup.kernelLine`) is at the end, with one without it.
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
@@ -83,7 +83,7 @@ async function open({ saved, runs, version, on = true, giveBackFails, uboot, pic
     push: vi.fn(async () => {}), close: vi.fn(async () => {}),
   };
   const giveBack = vi.fn(async () => { if (giveBackFails) throw giveBackFails; return { app: 'removed' as const, note: 'Glassworks is removed.' }; });
-  const recipe = { ...s1Plus, backup: { ...s1Plus.backup, isPatched: async () => patched?.now ?? false, ...(on ? { kernelLine: bootKernelLine } : {}) } };
+  const recipe = { ...s1Plus, backup: { ...s1Plus.backup, isPatched: async () => patched?.now ?? false, kernelLine: on ? bootKernelLine : undefined } };
   const frame = { ...s1PlusUi, recipe, giveBack };
   const fastboot = async () => uboot ? new Fastboot(uboot) : new Promise<never>(() => {});
   const s = new Session({
@@ -251,6 +251,57 @@ it('the kernel stays out of the log, the report, the stats, the browser and the 
   s.close();
 });
 
+/** Their `uname` was compared with backups of theirs on real panels. */
+const CHECKED = ['aqara-s1-plus', 'shelly-wall-display-xl', 'sonoff-nspanel-pro-120'];
+
+describe.each(CHECKED)('%s, with its own recipe and backup', (id) => {
+  async function own(build: string, runs: string) {
+    const entry = await KILN[id as keyof typeof KILN]?.();
+    if (entry?.kind !== 'wizard') throw new Error(id);
+    const plan = entry.frame.recipe.backup;
+    const image = boot(build);
+    if (id === 'sonoff-nspanel-pro-120') new DataView(image.buffer).setUint32(40, 0, true); // its boot has a v0 header
+    idb = installFakeIdb();
+    const store = new BackupStore(plan.db);
+    const files = await Promise.all(plan.parts.map((part) => backupFile(part, part === 'boot' ? image : new Uint8Array(4096).fill(0x5a))));
+    await store.save({
+      id: `${plan.idPrefix}-20261201-120000`, created: '2026-12-01T12:00:00Z', bootWasPatched: false,
+      files: files.map((f) => ({ part: f.part, size: f.data.length, sha256: f.sha256 })),
+    }, files);
+    const panel = { run: async (cmd: string) => ({ out: cmd === 'uname -r' ? RELEASE : cmd === 'uname -v' ? runs : '', code: 0 }), push: async () => {}, close: async () => {} };
+    const giveBack = vi.fn(async () => ({ app: 'removed' as const, note: 'Glassworks is removed.' }));
+    // only what needs the WASM is stubbed: the reader of the kernel line is the recipe's own
+    const recipe = { ...entry.frame.recipe, backup: { ...plan, isPatched: async () => false } };
+    const frame = { ...entry.frame, recipe, giveBack };
+    const s = new Session({
+      recipe, frame, requestFel: () => new Promise(() => {}), asset: async () => new Uint8Array(0), hasAsset: async () => false, backups: store,
+      loadKey: async () => ({ publicKey: 'QAAAA test@example' }) as never,
+      devices: { knownFastboot: async () => undefined, requestFastboot: () => new Promise(() => {}), knownAdb: async () => undefined, requestAdb: async () => panel },
+    }, initial('undo'));
+    render(<Wizard session={s} frame={frame} base={`/${id}`} />);
+    await act(() => s.openUndo('keep'));
+    await vi.waitFor(() => expect(s.store.state.undo.ready).toBe(true));
+    await act(() => s.undoContinue());
+    await act(() => s.undoRemove());
+    return { s, giveBack };
+  }
+
+  it('an old backup with the same kernel goes on without a word', async () => {
+    const { s, giveBack } = await own(A, A);
+    expect(giveBack).toHaveBeenCalledTimes(1);
+    expect(s.store.state.undo.firmwareMismatch).toBeUndefined();
+    s.close();
+  });
+
+  it('one with another kernel stops before Glassworks is removed', async () => {
+    const { s, giveBack } = await own(A, B);
+    expect(giveBack).not.toHaveBeenCalled();
+    expect(s.store.state.undo.firmwareMismatch).toEqual({ kernel: true });
+    expect(screen.getByText(DIFFERENT)).toBeTruthy();
+    s.close();
+  });
+});
+
 describe('a panel without the switch', () => {
   it('asks no kernel and shows nothing new: a backup without a version goes on to recovery mode, as before', async () => {
     const { s, sent, giveBack, remove } = await open({ saved: [{ day: '2026-12-01', build: A }], runs: B, version: '4.5', on: false });
@@ -271,10 +322,10 @@ describe('a panel without the switch', () => {
     s.close();
   });
 
-  it('is every panel until `uname` on a real one was seen to match a backup of it: add its id here with the switch', async () => {
+  it('is every one whose own kernel, by `uname`, nobody saw match a backup of it: add its id here with the switch', async () => {
     const wizards = (await Promise.all(Object.values(KILN).map((load) => load()))).flatMap((e) => e.kind === 'wizard' ? [e.frame] : []);
     expect(wizards.length).toBeGreaterThanOrEqual(7);
-    expect(wizards.filter((f) => f.recipe.backup.kernelLine).map((f) => f.id)).toEqual([]);
+    expect(wizards.filter((f) => f.recipe.backup.kernelLine).map((f) => f.id).sort()).toEqual(CHECKED);
   });
 });
 

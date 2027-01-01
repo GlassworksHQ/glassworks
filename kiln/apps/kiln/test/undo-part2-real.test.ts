@@ -915,6 +915,7 @@ describe('real X2i and XL recipes: Restore anyway / Try again after LOADER_PUT_B
       id: 'shelly-xl-backup-20261220-164500',
       created: '2026-12-20T16:45:00Z',
       bootWasPatched: false,
+      firmware: '2.8.0',
       files: files.map((f) => ({ part: f.part, size: f.data.length, sha256: f.sha256 })),
     }, files);
 
@@ -1037,6 +1038,7 @@ describe('real X2i and XL recipes: Restore anyway / Try again after LOADER_PUT_B
       id: `${c.which}-backup-20261220-164500`,
       created: '2026-12-20T16:45:00Z',
       bootWasPatched: false,
+      firmware: '2.8.0',
       files: files.map((f) => ({ part: f.part, size: f.data.length, sha256: f.sha256 })),
     }, files);
 

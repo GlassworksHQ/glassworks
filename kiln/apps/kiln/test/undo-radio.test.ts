@@ -14,7 +14,7 @@ describe.each([{ frame: pro120, sim: sim120 }, { frame: gen2, sim: simGen2 }])('
     const giveBack = vi.fn(async () => ({ app: 'removed' as const, note: '' }));
     const boot = frame === pro120 ? bootV0(64 << 10) : demoBootImage(64 << 10);
     const files = await Promise.all(sim.recipe.backup.parts.map(part => backupFile(part, part === 'boot' ? boot : new Uint8Array(4096))));
-    const meta = { id: 'test-backup', created: '', bootWasPatched: false,
+    const meta = { id: 'test-backup', created: '', bootWasPatched: false, firmware: '4.5.80',
       files: files.map(f => ({ part: f.part, size: f.data.length, sha256: f.sha256 })) };
     const requestAdb = vi.fn(async () => ({ run: vi.fn(), push: vi.fn() }));
     const s = new Session({
