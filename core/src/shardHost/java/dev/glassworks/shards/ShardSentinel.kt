@@ -4,6 +4,7 @@
 
 package dev.glassworks.shards
 
+import android.app.ApplicationExitInfo
 import android.content.SharedPreferences
 import android.os.Handler
 import android.util.Log
@@ -21,11 +22,12 @@ import dev.glassworks.platform.PlatformApi
  * - **A native crash in a shard's library**: on Android 12 and later, the next start reads the crash's tombstone, and
  *   when it names one shard's folder (`/shards/<id>/`), or a library of a shard compiled into the app ([libraries]),
  *   turns only that shard off.
- * - **A crash no shard can be named for** counts against every shard that was on. [VitroSentinel.STRIKES] failed
- *   starts in a row pause them all. An unexplained end after the page drew is often a force-stop on older Android,
- *   so only [DRAWN_STRIKES] of those in a row pause the shards.
- * - **Setup and our own restarts** end the watch for unexplained exits. A crash traced to a shard still counts,
- *   except during a test hold. A reboot, app update or known system stop breaks a run of failed starts.
+ * - **A crash no shard can be named for** or an unexplained exit before the first page draws counts toward
+ *   both limits. [VitroSentinel.STRIKES] such failures pause every shard that was on. An unexplained exit after
+ *   drawing can be a force-stop on older Android, so it counts only toward the [TOTAL_STRIKES] overall limit.
+ * - **Setup and our own restarts** skip a start without erasing earlier strikes. A crash traced to a shard still
+ *   counts, except during a test hold. Staying up through the window, a reboot, an update or a system stop
+ *   clears both counts.
  *
  * Every decision is written with `commit()`, so a crash a moment later still finds it. Never throws.
  */
@@ -80,14 +82,18 @@ class ShardSentinel(
     /**
      * Older versions counted even the app's own restarts. Give just the shards they paused for an unexplained
      * end one more try. Runs before filtering for enabled shards, even when the last pause left none on.
+     * Retry only switches we couldn't save. A shard already restored may have been paused again since then.
      */
     internal fun recoverOnce(available: Set<String>, enable: (String) -> Boolean) {
         if (prefs.getBoolean(RECOVERED, false)) return
-        val e = prefs.edit().putBoolean(RECOVERED, true)
-        for (id in available) {
-            if (offBecause(id) == PAUSE_START && enable(id)) e.remove(offKey(id))
-        }
-        if (paused == PAUSE_START) e.remove(PAUSED).remove(PAUSED_AT)
+        val pending = prefs.getStringSet(RECOVERY_PENDING, null) ?: available
+        val unexplained = available.filter { offBecause(it) == PAUSE_START }
+        val (restored, failed) = unexplained.filter { it in pending }.partition(enable)
+        val e = prefs.edit()
+        for (id in restored) e.remove(offKey(id))
+        if (failed.isEmpty()) e.putBoolean(RECOVERED, true).remove(RECOVERY_PENDING)
+        else e.putStringSet(RECOVERY_PENDING, failed.toSet())
+        if (paused == PAUSE_START && restored.size == unexplained.size) e.remove(PAUSED).remove(PAUSED_AT)
         e.commit()
     }
 
@@ -103,7 +109,7 @@ class ShardSentinel(
         val e = prefs.edit()
             .putInt(START_PID, pid()).putLong(START_AT, startedAt).putLong(START_AT_WALL, wallClock())
             .putLong(START_UPDATED, updated).putStringSet(START_IDS, now)
-            .putBoolean(START_STABLE, false).remove(START_DRAWN).remove(CRASHED)
+            .putBoolean(START_STABLE, false).remove(START_DRAWN).remove(START_EXEMPT).remove(CRASHED)
         boot()?.let { e.putString(START_BOOT, it) } ?: e.remove(START_BOOT)
         // The notice stays while a shard it paused is still off: turning one back on doesn't clear the others' reason.
         if (now.isNotEmpty() && prefs.all.keys.none { it.startsWith(OFF) }) e.remove(PAUSED).remove(PAUSED_AT)
@@ -151,14 +157,19 @@ class ShardSentinel(
                 return setOf(id)
             }
         }
+        if (stable || (exit != null && exit.atWallMs - atWall >= VitroSentinel.WINDOW_MS)) {
+            return logNotCounted("it stayed up through the window")
+        }
+        val exempt = prefs.getBoolean(START_EXEMPT, false)
         when (kind) {
             VitroSentinel.Companion.ExitKind.LOW_MEMORY -> return logNotCounted("Android closed it to free memory")
-            VitroSentinel.Companion.ExitKind.STOPPED -> return logNotCounted("it was stopped")
+            VitroSentinel.Companion.ExitKind.STOPPED -> {
+                // Android reports our normal restart as EXIT_SELF. An actual system stop still breaks the loop.
+                if (!exempt || exit.reason != ApplicationExitInfo.REASON_EXIT_SELF) return logNotCounted("it was stopped")
+            }
             else -> {}
         }
-        if (stable || (exit != null && exit.atWallMs - atWall > VitroSentinel.WINDOW_MS)) {
-            return logNotCounted("the start settled or stayed up through the window")
-        }
+        if (exempt) return emptySet()
         return strike(lastIds, when (kind) {
             VitroSentinel.Companion.ExitKind.NATIVE_CRASH -> PAUSE_NATIVE
             VitroSentinel.Companion.ExitKind.ANR -> PAUSE_ANR
@@ -167,19 +178,19 @@ class ShardSentinel(
         })
     }
 
-    /** Unexplained ends after drawing and failed starts have separate, consecutive counts. */
+    /** A loop can alternate between crashing before and after the first draw. Neither count erases the other. */
     private fun strike(ids: Set<String>, why: String): Set<String> {
         val drawn = why == PAUSE_START && prefs.getBoolean(START_DRAWN, false)
-        val key = if (drawn) DRAWN_COUNT else STRIKES
-        val limit = if (drawn) DRAWN_STRIKES else VitroSentinel.STRIKES
-        val strikes = prefs.getInt(key, 0) + 1
-        if (strikes < limit) {
-            clearStart().putInt(key, strikes).commit()
-            Log.w(TAG, "The last start with shards ended badly ($why); strike $strikes of $limit")
+        val early = prefs.getInt(STRIKES, 0) + if (drawn) 0 else 1
+        val afterDraw = prefs.getInt(DRAWN_COUNT, 0) + if (drawn) 1 else 0
+        val total = early + afterDraw
+        if (early < VitroSentinel.STRIKES && total < TOTAL_STRIKES) {
+            prefs.edit().remove(START_IDS).putInt(STRIKES, early).putInt(DRAWN_COUNT, afterDraw).commit()
+            Log.w(TAG, "The last start with shards ended badly ($why); $early early, $total in all")
             return emptySet()
         }
         off(ids, why, pauseAll = true)
-        Log.e(TAG, "Shards paused after the app crashed ($why, $strikes starts in a row): ${ids.joinToString()} off from this start")
+        Log.e(TAG, "Shards paused after $total failed starts ($why): ${ids.joinToString()} off from this start")
         return ids
     }
 
@@ -241,14 +252,9 @@ class ShardSentinel(
     fun onStable() {
         synchronized(lock) {
             if (crashed || clock() - startedAt < VitroSentinel.WINDOW_MS) return
-            markSettled()
-        }
-    }
-
-    /** Keep the marker for a crash traced to one shard, even after setup or an intentional restart. */
-    private fun markSettled() {
-        if (!prefs.getBoolean(START_STABLE, false)) {
-            prefs.edit().putBoolean(START_STABLE, true).putInt(STRIKES, 0).remove(DRAWN_COUNT).commit()
+            if (!prefs.getBoolean(START_STABLE, false)) {
+                prefs.edit().putBoolean(START_STABLE, true).putInt(STRIKES, 0).remove(DRAWN_COUNT).commit()
+            }
         }
     }
 
@@ -257,7 +263,7 @@ class ShardSentinel(
      * this process got, then record it as soon as there's a start to mark. No preferences opened just to listen.
      */
     internal class Events {
-        private enum class Stage { STARTING, DRAWN, SETTLED, TEST }
+        private enum class Stage { STARTING, DRAWN, EXEMPT, TEST }
         private var stage = Stage.STARTING
         private var watching: ShardSentinel? = null
 
@@ -267,7 +273,11 @@ class ShardSentinel(
         }
 
         fun pageDrawn() = advance(Stage.DRAWN)
-        fun setupOrRestart() = advance(Stage.SETTLED)
+        fun setupOrRestart() {
+            advance(Stage.EXEMPT)
+            checkStable() // The app may have slept past the window before restarting.
+        }
+
         fun testHold() = advance(Stage.TEST)
 
         @Synchronized fun checkStable() {
@@ -285,7 +295,7 @@ class ShardSentinel(
             when (stage) {
                 Stage.STARTING -> Unit
                 Stage.DRAWN -> s.prefs.edit().putBoolean(START_DRAWN, true).commit()
-                Stage.SETTLED -> s.markSettled()
+                Stage.EXEMPT -> s.prefs.edit().putBoolean(START_EXEMPT, true).commit()
                 Stage.TEST -> s.discardStart() // no marker to judge, even if the hold expires before the next launch
             }
         }
@@ -363,7 +373,9 @@ class ShardSentinel(
     companion object {
         internal var events = Events()
         private const val RECOVERED = "recovered.start"
-        private const val DRAWN_STRIKES = 5
+        private const val RECOVERY_PENDING = "recovery.pending"
+        private const val TOTAL_STRIKES = 5
+        private const val START_EXEMPT = "start.exempt"
         private const val DRAWN_COUNT = "start.drawn_strikes"
         private const val START_DRAWN = "start.drawn"
         private const val START_UPDATED = "start.updated"

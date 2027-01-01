@@ -72,13 +72,14 @@ The panel copies the shard into app-private storage. Then it marks the dex file 
 
 ## Crashes
 
-A shard can crash the panel app. Glassworks already guards Vitro this way ([`VitroSentinel`](../../../core/src/main/java/dev/glassworks/VitroSentinel.kt)), and shards reuse the same counting:
+A shard can crash the panel app. Glassworks watches the first minute of each start with shards on, as it does for [Vitro](../../../core/src/main/java/dev/glassworks/VitroSentinel.kt).
 
-- **Two failed starts in a row with shards on:** the next start leaves every shard off. The Shards page, on the panel and on Manage, says the shards were paused and why (the app crashed, crashed in native code, stopped responding, or ended while it started), and each shard's row says it was turned off. Its On switch turns it back on.
+- **When Glassworks pauses all shards**, the next start leaves every shard off. The Shards page, on the panel and on Manage, says the shards were paused and why (the app crashed, crashed in native code, stopped responding, or ended while it started), and each shard's row says it was turned off. Its On switch turns it back on.
 - **A Java or Kotlin crash in a shard:** Glassworks' uncaught-exception handler records which shard's class loader the crashing stack runs in, before the app dies. That works on every Android version. On the next start, only that shard turns off, and the others keep running.
 - **A native crash:** on Android 12 and later, `ApplicationExitInfo` gives the next start the crash's tombstone. If the crashing frame is in one shard's `.so`, only that shard turns off.
-- **When no shard can be named**, a crash in the first minute or an unexplained exit before the first page draws counts against every enabled shard. On older Android versions, Glassworks can't distinguish a force-stop from a native crash. After the page draws it takes five consecutive unexplained exits in the first minute to pause the shards.
-- **Setup and deliberate app restarts** break the streak, as do updates, reboots and known system stops. Runs under a test hold don't count. On the first upgrade with this fix, Glassworks retries shards paused for unexplained exits once. Shards turned off by hand or because of a reported crash or hang stay off.
+- **When no shard can be named**, two crashes or unexplained exits before the first page draws pause the shards. A reported crash still counts after the page draws. On older Android versions, Glassworks can't distinguish a force-stop from a native crash. An unexplained exit after the page draws counts only toward a second limit of five failed starts in total, including those that ended before the first draw.
+- **Setup and deliberate app restarts** skip that start without erasing earlier failures. Staying up for a minute, even in setup, clears both counts. So do updates, reboots and known system stops. Runs under a test hold don't count.
+- **On upgrade**, Glassworks gives shards previously paused for unexplained exits one more try. If a switch fails to save, its pause notice stays and Glassworks retries that switch at the next start. Shards turned off by hand or because of a reported crash or hang stay off.
 - **A shard that throws in a callback** is logged and skipped, like a pane ([`forEachPane`](../../../pane-api/src/main/java/dev/glassworks/pane/Pane.kt)). It never stops the others.
 
 ## The SDK

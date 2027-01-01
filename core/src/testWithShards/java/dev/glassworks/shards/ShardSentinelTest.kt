@@ -74,9 +74,9 @@ class ShardSentinelTest {
     private fun end(reason: Int) = nextProcess(reason.takeIf { RuntimeEnvironment.getApiLevel() >= 30 })
 
     @Test @Config(sdk = [27, 29, 30, 34])
-    fun twoOwnRestartsWithinAMinute() {
+    fun tenOwnRestartsNeverPauseShards() {
         for (reason in listOf(ApplicationExitInfo.REASON_EXIT_SELF, ApplicationExitInfo.REASON_SIGNALED)) {
-            repeat(2) {
+            repeat(10) {
                 launch()
                 VitroSentinel.restarting()
                 end(reason)
@@ -132,16 +132,101 @@ class ShardSentinelTest {
         launch()
     }
 
-    @Test fun unknownEndsAfterDrawingHaveTheirOwnLongerLimit() {
-        launch()
-        nextProcess() // one early strike
-        repeat(5) {
+    private fun unknownEndsPauseOnLast(vararg drawn: Boolean) {
+        for (pageDrawn in drawn) {
             launch()
-            VitroSentinel.pageDrawn()
+            if (pageDrawn) VitroSentinel.pageDrawn()
             nextProcess()
         }
         assertEquals(emptySet<String>(), sentinel().start(setOf("a")))
         assertEquals(ShardSentinel.PAUSE_START, sentinel().paused)
+    }
+
+    @Test @Config(sdk = [27, 29])
+    fun earlyThenDrawnThenEarlyPauses() = unknownEndsPauseOnLast(false, true, false)
+
+    @Test @Config(sdk = [27, 29])
+    fun drawnThenEarlyThenDrawnThenEarlyPauses() = unknownEndsPauseOnLast(true, false, true, false)
+
+    @Test fun fiveDrawnEndsPause() = unknownEndsPauseOnLast(true, true, true, true, true)
+
+    @Test fun anEarlyEndCountsTowardFiveToo() = unknownEndsPauseOnLast(false, true, true, true, true)
+
+    @Test fun theFifthEndCanBeTheFirstEarlyOne() = unknownEndsPauseOnLast(true, true, true, true, false)
+
+    @Test @Config(sdk = [27, 29, 30, 34])
+    fun setupBetweenTwoFailedStartsDoesNotEraseTheFirst() {
+        launch()
+        nextProcess()
+        launch()
+        VitroSentinel.setupShown()
+        nextProcess()
+        unknownEndsPauseOnLast(false)
+    }
+
+    @Test @Config(sdk = [27, 29, 30, 34])
+    fun ourRestartBetweenTwoFailedStartsDoesNotEraseTheFirst() {
+        launch()
+        nextProcess()
+        launch()
+        VitroSentinel.restarting()
+        end(ApplicationExitInfo.REASON_EXIT_SELF)
+        unknownEndsPauseOnLast(false)
+    }
+
+    @Test fun setupUpForTheWindowClearsBothCounts() {
+        launch()
+        nextProcess()
+        repeat(3) { launch(); VitroSentinel.pageDrawn(); nextProcess() }
+        launch()
+        VitroSentinel.setupShown()
+        now += VitroSentinel.WINDOW_MS
+        VitroSentinel.checkStable()
+        nextProcess()
+        launch()
+        nextProcess()
+        launch()
+        VitroSentinel.pageDrawn()
+        nextProcess()
+        launch()
+    }
+
+    @Test fun aKnownSystemStopDuringSetupStillClearsTheCount() {
+        launch()
+        nextProcess()
+        launch()
+        VitroSentinel.setupShown()
+        nextProcess(ApplicationExitInfo.REASON_USER_REQUESTED)
+        launch()
+        nextProcess()
+        launch()
+    }
+
+    @Test fun aFailedSaveKeepsTheNoticeAndRetriesOnlyTheShardThatFailed() {
+        val ids = setOf("a", "b")
+        val tried = mutableListOf<String>()
+        prefs.edit().putString("paused", "start").putString("off.a", "start").putString("off.b", "start").commit()
+        sentinel().recoverOnce(ids) { tried.add(it); it == "a" }
+        assertNull(sentinel().offBecause("a"))
+        assertEquals("start", sentinel().offBecause("b"))
+        assertEquals("start", sentinel().paused)
+        // A new unexplained pause of a must stick, however long saving b takes.
+        prefs.edit().putString("off.a", "start").commit()
+        sentinel().recoverOnce(ids) { tried.add(it); true }
+        assertEquals(listOf("a", "b", "b"), tried)
+        assertEquals("start", sentinel().offBecause("a"))
+        assertNull(sentinel().offBecause("b"))
+        assertEquals("start", sentinel().paused)
+        sentinel().recoverOnce(ids) { error("already recovered") }
+    }
+
+    @Test fun aRetryThatSavesTheLastSwitchClearsThePauseNotice() {
+        prefs.edit().putString("paused", "start").putString("off.a", "start").commit()
+        sentinel().recoverOnce(setOf("a")) { false }
+        assertEquals("start", sentinel().paused)
+        sentinel().recoverOnce(setOf("a")) { true }
+        assertNull(sentinel().offBecause("a"))
+        assertNull(sentinel().paused)
     }
 
     @Test fun twoUnknownEndsBeforeDrawingStillPauseTheShards() {
