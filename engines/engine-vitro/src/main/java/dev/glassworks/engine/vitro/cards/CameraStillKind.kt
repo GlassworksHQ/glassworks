@@ -11,8 +11,12 @@ import dev.glassworks.engine.vitro.camera.PlannedStream
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 
 /**
- * Which player's picture a live camera's still stands in for, before the player draws and when it can't: a video's (WebRTC
- * and HLS alike) or MJPEG's. The card fits the still as that picture, so nothing moves when it comes. Main thread only.
+ * Which player's picture a live camera's card shows, or its still stands in for before the player draws and when it can't:
+ * a video's (WebRTC and HLS alike) or MJPEG's. The card fits the still as that picture, so nothing moves when it comes.
+ *
+ * MJPEG that plays only because every video slot is taken is shown as the video: Home Assistant has no such limit and shows
+ * the video throughout, and nothing moves when a slot frees. Once the camera's video failed it's MJPEG's until a video
+ * draws: a try in between ([CameraVideoRetry]) moves nothing. Main thread only.
  */
 internal class CameraStillKind(
     private val ctx: VitroCardContext,
@@ -22,9 +26,10 @@ internal class CameraStillKind(
     private val offered: () -> List<CameraStreamKind>?,
 ) {
     private var chosen: CameraStreamKind? = null
+    private var videoFailed = false
 
     /**
-     * The player last chosen. Before a choice, and where nothing can play at all, what the camera would play: a video for one
+     * The player last chosen, or the video one waits for. Before a choice, and where nothing can play at all, what the camera would play: a video for one
      * with streams, also while HA hasn't said which.
      */
     val now: CameraStreamKind
@@ -35,10 +40,17 @@ internal class CameraStillKind(
             return CameraStreamChoice.streams(kinds, null, null).first { it.visible }.kind
         }
 
-    /** The feed runs [plan] now. */
-    fun choose(plan: List<PlannedStream>) {
+    /** A new run: what failed in the last one says nothing any more. */
+    fun reset() { videoFailed = false }
+
+    /**
+     * The feed runs [plan] now, for want of a video slot ([waitsForSlot]) or as the camera's own. [video]: a video shows a
+     * picture (true), the camera's video failed (false), or neither.
+     */
+    fun choose(plan: List<PlannedStream>, waitsForSlot: Boolean, video: Boolean?) {
         val before = now
-        chosen = plan.firstOrNull { it.visible }?.kind
+        if (video != null) videoFailed = !video
+        chosen = if (videoFailed) CameraStreamKind.MJPEG else if (waitsForSlot) CameraStreamKind.HLS else plan.firstOrNull { it.visible }?.kind
         if (now != before) still?.requestLayout()
     }
 }

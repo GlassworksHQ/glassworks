@@ -83,10 +83,7 @@ internal class LiveCameraFeed(
     private val stream: Boolean = true,
     /** Where the players' views go, full size, over the still. */
     private val host: ViewGroup? = null,
-    /** The card's `fit_mode` (null: CSS's default for the element). */
-    private val fitMode: String? = null,
-    /** A hui-image without an `aspect_ratio`: MJPEG keeps its own shape in it ([CameraFitFrame.NATURAL]). Read as it opens. */
-    private val mjpegOwnShape: () -> Boolean = { false },
+    private val fit: CameraFit = CameraFit(),
     /** The live picture's size once a player knows it: HA's card takes the video's shape without `aspect_ratio`. */
     private val onVideoSize: ((width: Int, height: Int) -> Unit)? = null,
     /** The card's type, for the log when a player throws. */
@@ -117,7 +114,7 @@ internal class LiveCameraFeed(
     /** What the connection knows of its cameras: their capabilities, a WebRTC that failed to connect. */
     private val knowledge = CameraKnowledge.of(ctx.store)
     private val preparation = CameraPreparation(ctx, entityId, ::preparationChanged)
-    /** The player whose picture the card's [still] stands in for. */
+    /** The player whose picture the card shows, or its [still] stands in for. */
     val stillKind = CameraStillKind(ctx, preparation, still) { capabilities ?: knowledge.capabilities(entityId) }
 
     private fun preparationChanged() {
@@ -199,7 +196,7 @@ internal class LiveCameraFeed(
     /** Frames a player delivered this run: a still requested before the latest one never covers it. */
     private var streamFrames = 0
 
-    private val snapshots = CameraSnapshots(ctx, picture, { streamFrames }, still ?: host, fitMode != "contain", initialAspect, stream, onBitmap) {
+    private val snapshots = CameraSnapshots(ctx, picture, { streamFrames }, still ?: host, fit.mode != "contain", initialAspect, stream, onBitmap) {
         onSnapshotError?.invoke()
     }
 
@@ -334,6 +331,7 @@ internal class LiveCameraFeed(
         capped = false
         starved = false
         videoRetry.reset()
+        stillKind.reset()
         if (stream) capabilities = knowledge.capabilities(entityId).also { if (it == null) capabilitiesAsked = false }
         if (defer) {
             rest.startResting(offScreenAway, offScreenScreen)
@@ -714,7 +712,10 @@ internal class LiveCameraFeed(
         } else {
             releaseSlots()
         }
-        stillKind.choose(plan)
+        // On MJPEG because the camera's video failed (not for want of a slot): video is tried again after a while.
+        val videoFailed = !capped && video.isEmpty() && supported.any { it != CameraStreamKind.MJPEG }
+        val videoDraws = plan.any { it.visible && it.kind != CameraStreamKind.MJPEG && slots[it.kind]?.hasFrame == true }
+        stillKind.choose(plan, waitsForSlot = capped && video.isNotEmpty(), video = if (videoDraws) true else if (videoFailed) false else null)
         val wanted = plan.associateBy { it.kind }
         // Cards keep their last MJPEG picture while a video slot warms up. More Info follows
         // ha-camera-stream's keyed repeat: only the selected streams remain, with the poster behind them. Not for a
@@ -728,6 +729,7 @@ internal class LiveCameraFeed(
             if (p.kind == CameraStreamKind.MJPEG && mjpegDown) continue
             val slot = slots[p.kind] ?: open(p.kind) ?: continue
             slot.frame.alpha = if (p.visible) 1f else 0f
+            if (p.kind == CameraStreamKind.MJPEG) slot.frame.fit = fit.of(stillKind.now)
             if (p.visible && slot.hasFrame) sizeFrom(slot, force = true)
         }
         updateStill()
@@ -755,8 +757,6 @@ internal class LiveCameraFeed(
                 ctx.main.postDelayed(aloneDeadline, (since + ALONE_TIMEOUT_MS - SystemClock.elapsedRealtime()).coerceAtLeast(0L))
             }
         }
-        // On MJPEG because the camera's video failed (not for want of a slot): video is tried again after a while.
-        val videoFailed = !capped && video.isEmpty() && supported.any { it != CameraStreamKind.MJPEG }
         when {
             videoFailed -> videoRetry.failed()
             capped -> videoRetry.cancel()
@@ -785,7 +785,7 @@ internal class LiveCameraFeed(
             failed(kind)
             return null
         }
-        val frame = CameraFitFrame(requireNotNull(target).context, CameraFitFrame.fitFor(fitMode, kind, mjpegOwnShape()))
+        val frame = CameraFitFrame(requireNotNull(target).context, fit.of(if (kind == CameraStreamKind.MJPEG) stillKind.now else kind))
         val slot = CameraSlot(created, frame, passive)
         slots[kind] = slot
         val ok = guard(kind) {

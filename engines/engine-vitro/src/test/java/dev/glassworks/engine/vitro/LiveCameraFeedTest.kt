@@ -18,6 +18,7 @@ import dev.glassworks.engine.vitro.camera.CameraStreamKind.MJPEG
 import dev.glassworks.engine.vitro.camera.CameraStreamKind.WEB_RTC
 import dev.glassworks.engine.vitro.camera.CameraStreamVideoSize
 import dev.glassworks.engine.vitro.camera.CameraVideoBudget
+import dev.glassworks.engine.vitro.cards.CameraFit
 import dev.glassworks.engine.vitro.cards.CameraStatus
 import dev.glassworks.engine.vitro.cards.CameraStreamError
 import dev.glassworks.engine.vitro.cards.CameraRest
@@ -363,7 +364,7 @@ class LiveCameraFeedTest {
     fun aCoverFitHidesTheStillWhateverTheShapes() {
         val host = FrameLayout(activity)
         val still = View(activity)
-        val f = LiveCameraFeed(context(store()), "camera.porch", { null }, host = host, fitMode = CameraFitFrame.COVER, still = still) {}
+        val f = LiveCameraFeed(context(store()), "camera.porch", { null }, host = host, fit = CameraFit(CameraFitFrame.COVER), still = still) {}
         f.start()
         idle()
         lay(host, 400, 400)

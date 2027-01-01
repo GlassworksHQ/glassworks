@@ -19,6 +19,7 @@ import dev.glassworks.engine.vitro.camera.CameraStreamFactory
 import dev.glassworks.engine.vitro.camera.CameraStreamKind
 import dev.glassworks.engine.vitro.camera.CameraStreamVideoSize
 import dev.glassworks.engine.vitro.camera.CameraVideoBudget
+import dev.glassworks.engine.vitro.cards.CameraVideoRetry
 import dev.glassworks.engine.vitro.cards.LiveCameraFeed
 import dev.glassworks.engine.vitro.cards.PictureCardView
 import dev.glassworks.engine.vitro.data.EntityState
@@ -28,6 +29,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -36,6 +38,7 @@ import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowLooper
+import java.util.concurrent.TimeUnit
 import kotlin.math.abs
 
 /**
@@ -130,8 +133,10 @@ class LiveStillFitTest {
         return at
     }
 
-    private fun player(card: PictureCardView): RectF {
-        val v = made.last { !it.closed }.view
+    private fun playing(kind: CameraStreamKind) = made.last { it.kind == kind && !it.closed }
+
+    private fun player(card: PictureCardView, stream: FakeStream = made.last { !it.closed }): RectF {
+        val v = stream.view
         val at = Rect(0, 0, v.width, v.height)
         card.offsetDescendantRectToMyCoords(v, at)
         at.offset(-card.paddingLeft, -card.paddingTop)
@@ -159,13 +164,10 @@ class LiveStillFitTest {
             val card = card(video, mode?.let { """, "fit_mode": "$it"""" }.orEmpty(), type = type)
             assertEquals("$what: the card keeps its three rows", px(184), card.height)
             assertRect("$what: the still", placed(card, mode ?: if (video) "contain" else "top"), still(card))
-            // MJPEG's player without a fit_mode has its own test (LiveCameraFeedTest).
-            if (video || mode != null) {
-                val before = still(card)
-                made.last { !it.closed }.frame(1280, 720)
-                lay()
-                assertRect("$what: the player's picture, over the still's", before, player(card))
-            }
+            val before = still(card)
+            made.last { !it.closed }.frame(1280, 720)
+            lay()
+            assertRect("$what: the player's picture, over the still's", before, player(card))
         }
     }
 
@@ -178,6 +180,126 @@ class LiveStillFitTest {
     @Test @Config(qualifiers = "w860dp-h900dp-xhdpi") fun theStillIsWhereThePlayersPictureWillBeAt2() = check()
 
     @Test @Config(qualifiers = "w860dp-h900dp-420dpi") fun theStillIsWhereThePlayersPictureWillBeAt2_625() = check()
+
+    /** A card of [mode] with a camera that has video, its video slots all free but [taken]. */
+    private fun videoCard(mode: String?, taken: Boolean, extra: String = ""): PictureCardView {
+        LiveCameraFeed.stopAllForTests()
+        CameraVideoBudget.reset()
+        CameraVideoBudget.max = 1
+        if (taken) takeTheSlot()
+        return card(video = true, mode?.let { """, "fit_mode": "$it"""" }.orEmpty() + extra)
+    }
+
+    private fun takeTheSlot() = assertTrue("the slot was free", CameraVideoBudget.acquire("another camera") {})
+
+    private fun later(ms: Long) {
+        ShadowLooper.idleMainLooper(ms, TimeUnit.MILLISECONDS)
+        lay()
+    }
+
+    /** MJPEG only for want of a slot: where the video will be, as Home Assistant, which has no such limit, shows it throughout. */
+    private fun checkWaitingForASlot() {
+        for (mode in listOf(null, "cover", "contain", "fill")) {
+            val card = videoCard(mode, taken = true)
+            val want = placed(card, mode ?: "contain")
+            assertRect("$mode: the still", want, still(card))
+            val mjpeg = playing(CameraStreamKind.MJPEG)
+            mjpeg.frame(1280, 720)
+            lay()
+            assertRect("$mode: MJPEG", want, player(card, mjpeg))
+            CameraVideoBudget.release("another camera")
+            lay()
+            val hls = playing(CameraStreamKind.HLS)
+            assertFalse("$mode: MJPEG plays until the video draws", mjpeg.closed)
+            assertRect("$mode: MJPEG while the video loads", want, player(card, mjpeg))
+            hls.frame(1280, 720)
+            lay()
+            assertTrue(mjpeg.closed)
+            assertRect("$mode: the video", want, player(card, hls))
+        }
+    }
+
+    @Test @Config(qualifiers = "w860dp-h900dp-mdpi") fun mjpegForWantOfASlotIsWhereTheVideoWillBe() = checkWaitingForASlot()
+
+    @Test @Config(qualifiers = "w860dp-h900dp-213dpi") fun mjpegForWantOfASlotIsWhereTheVideoWillBeAt1_33() = checkWaitingForASlot()
+
+    @Test @Config(qualifiers = "w860dp-h900dp-hdpi") fun mjpegForWantOfASlotIsWhereTheVideoWillBeAt1_5() = checkWaitingForASlot()
+
+    @Test @Config(qualifiers = "w860dp-h900dp-xhdpi") fun mjpegForWantOfASlotIsWhereTheVideoWillBeAt2() = checkWaitingForASlot()
+
+    @Test @Config(qualifiers = "w860dp-h900dp-420dpi") fun mjpegForWantOfASlotIsWhereTheVideoWillBeAt2_625() = checkWaitingForASlot()
+
+    /** MJPEG because the video failed: its own shape, which neither a new try of the video nor one that finds no slot moves. */
+    private fun checkAfterTheVideoFailed() {
+        for (mode in listOf(null, "cover", "contain", "fill")) {
+            val card = videoCard(mode, taken = false)
+            val want = placed(card, mode ?: "top")
+            playing(CameraStreamKind.HLS).listener!!.onError("test")
+            lay()
+            val mjpeg = playing(CameraStreamKind.MJPEG)
+            mjpeg.frame(1280, 720)
+            fun same(what: String) {
+                lay()
+                assertFalse("$mode, $what: MJPEG goes on", mjpeg.closed)
+                assertRect("$mode, $what: MJPEG", want, player(card, mjpeg))
+                assertRect("$mode, $what: the still", want, still(card))
+            }
+            same("failed")
+            later(CameraVideoRetry.FIRST_MS)
+            val again = playing(CameraStreamKind.HLS)
+            same("a try")
+            again.listener!!.onError("test")
+            same("the try failed")
+            takeTheSlot()
+            later(2 * CameraVideoRetry.FIRST_MS)
+            assertEquals("$mode: it waits for the slot", 1, CameraVideoBudget.waiting)
+            same("a try without a slot")
+            CameraVideoBudget.release("another camera")
+            lay()
+            playing(CameraStreamKind.HLS).frame(1280, 720)
+            lay()
+            assertRect("$mode: the video is back", placed(card, mode ?: "contain"), player(card, playing(CameraStreamKind.HLS)))
+        }
+    }
+
+    @Test @Config(qualifiers = "w860dp-h900dp-mdpi") fun mjpegAfterAFailureKeepsItsOwnShape() = checkAfterTheVideoFailed()
+
+    @Test @Config(qualifiers = "w860dp-h900dp-213dpi") fun mjpegAfterAFailureKeepsItsOwnShapeAt1_33() = checkAfterTheVideoFailed()
+
+    @Test @Config(qualifiers = "w860dp-h900dp-hdpi") fun mjpegAfterAFailureKeepsItsOwnShapeAt1_5() = checkAfterTheVideoFailed()
+
+    @Test @Config(qualifiers = "w860dp-h900dp-xhdpi") fun mjpegAfterAFailureKeepsItsOwnShapeAt2() = checkAfterTheVideoFailed()
+
+    @Test @Config(qualifiers = "w860dp-h900dp-420dpi") fun mjpegAfterAFailureKeepsItsOwnShapeAt2_625() = checkAfterTheVideoFailed()
+
+    /** An `aspect_ratio`'s box holds the video letterboxed, so MJPEG for want of a slot too; after a failure it's stretched to the box. */
+    @Test
+    fun inAnAspectRatiosBoxMjpegIsTheVideoOnlyWhileItWaitsForASlot() {
+        for (taken in listOf(true, false)) {
+            val card = videoCard(null, taken, """, "aspect_ratio": "1:1", "layout_options": {"grid_columns": 2, "grid_rows": 3}""")
+            if (!taken) playing(CameraStreamKind.HLS).listener!!.onError("test")
+            lay()
+            playing(CameraStreamKind.MJPEG).frame(1280, 720)
+            lay()
+            val w = (card.width - card.paddingLeft - card.paddingRight).toFloat()
+            val want = if (taken) RectF(0f, (w - w * 9 / 16) / 2, w, (w + w * 9 / 16) / 2) else RectF(0f, 0f, w, w)
+            assertRect("waits for a slot: $taken", want, player(card, playing(CameraStreamKind.MJPEG)))
+            assertRect("waits for a slot: $taken, the still", want, still(card))
+        }
+    }
+
+    /** Neither plays, and stills show: a try of the video doesn't move them either. */
+    @Test
+    fun stillsAloneStayWhereTheyAreThroughATry() {
+        val card = videoCard(null, taken = false)
+        for (kind in listOf(CameraStreamKind.HLS, CameraStreamKind.MJPEG)) {
+            playing(kind).listener!!.onError("test")
+            lay()
+        }
+        later(CameraVideoRetry.FIRST_MS)
+        playing(CameraStreamKind.HLS)
+        assertRect("a try", placed(card, "top"), still(card))
+    }
 
     /** Home Assistant hasn't said yet which streams the camera has: one with the STREAM feature will play video. */
     @Test
