@@ -25,9 +25,9 @@ import dev.glassworks.platform.PlatformApi
  * - **A crash no shard can be named for** or an unexplained exit before the first page draws counts toward
  *   both limits. [VitroSentinel.STRIKES] such failures pause every shard that was on. An unexplained exit after
  *   drawing can be a force-stop on older Android, so it counts only toward the [TOTAL_STRIKES] overall limit.
- * - **Setup and our own restarts** skip a start without erasing earlier strikes. A crash traced to a shard still
- *   counts, except during a test hold. Staying up through the window, a reboot, an update or a system stop
- *   clears both counts.
+ * - **Setup and sign-in** count as a drawn page because shards run behind them. Our own restarts skip a start
+ *   without erasing earlier strikes. A crash traced to a shard still counts, except during a test hold.
+ *   Staying up through the window, a reboot, an update or a system stop clears both counts.
  *
  * Every decision is written with `commit()`, so a crash a moment later still finds it. Never throws.
  */
@@ -263,7 +263,7 @@ class ShardSentinel(
      * this process got, then record it as soon as there's a start to mark. No preferences opened just to listen.
      */
     internal class Events {
-        private enum class Stage { STARTING, DRAWN, EXEMPT, TEST }
+        private enum class Stage { STARTING, DRAWN, RESTARTING, TEST }
         private var stage = Stage.STARTING
         private var watching: ShardSentinel? = null
 
@@ -273,8 +273,8 @@ class ShardSentinel(
         }
 
         fun pageDrawn() = advance(Stage.DRAWN)
-        fun setupOrRestart() {
-            advance(Stage.EXEMPT)
+        fun restarting() {
+            advance(Stage.RESTARTING)
             checkStable() // The app may have slept past the window before restarting.
         }
 
@@ -295,7 +295,7 @@ class ShardSentinel(
             when (stage) {
                 Stage.STARTING -> Unit
                 Stage.DRAWN -> s.prefs.edit().putBoolean(START_DRAWN, true).commit()
-                Stage.EXEMPT -> s.prefs.edit().putBoolean(START_EXEMPT, true).commit()
+                Stage.RESTARTING -> s.prefs.edit().putBoolean(START_EXEMPT, true).commit()
                 Stage.TEST -> s.discardStart() // no marker to judge, even if the hold expires before the next launch
             }
         }

@@ -466,9 +466,9 @@ class VitroSentinel(
             runCatching { current?.onPageDrawn() }
         }
 
-        /** The setup or sign-in screen is up instead of a dashboard ([onSetupShown]). */
+        /** Setup or sign-in is on screen. Shards run here even though Vitro has no dashboard to draw. */
         fun setupShown() {
-            runCatching { ShardSentinel.events.setupOrRestart() }
+            runCatching { ShardSentinel.events.pageDrawn() }
             runCatching { current?.onSetupShown() }
         }
 
@@ -483,7 +483,7 @@ class VitroSentinel(
 
         /** The app is about to restart itself ([beforeRestart]). */
         fun restarting() {
-            runCatching { ShardSentinel.events.setupOrRestart() }
+            runCatching { ShardSentinel.events.restarting() }
             runCatching { current?.beforeRestart() }
         }
 

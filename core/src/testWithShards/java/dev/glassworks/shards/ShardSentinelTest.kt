@@ -113,13 +113,35 @@ class ShardSentinelTest {
     }
 
     @Test @Config(sdk = [27, 29, 30, 34])
-    fun setupCanRestartRepeatedlyBeforeDrawingADashboard() {
-        repeat(3) {
+    fun tenDeliberateRestartsFromSetupNeverPauseShards() {
+        repeat(10) {
             launch()
             VitroSentinel.setupShown()
+            VitroSentinel.restarting()
             end(ApplicationExitInfo.REASON_SIGNALED)
         }
         launch()
+    }
+
+    @Test @Config(sdk = [27, 29])
+    fun fiveUnexplainedEndsDuringSetupPauseShards() {
+        repeat(5) {
+            launch()
+            VitroSentinel.setupShown()
+            nextProcess()
+        }
+        assertEquals(emptySet<String>(), sentinel().start(setOf("a")))
+        assertEquals(ShardSentinel.PAUSE_START, sentinel().paused)
+    }
+
+    @Test fun aReportedNativeCrashAndAnAnrDuringSetupPauseShards() {
+        for (reason in listOf(ApplicationExitInfo.REASON_CRASH_NATIVE, ApplicationExitInfo.REASON_ANR)) {
+            VitroSentinel.setupShown() // the setup screen can precede the service
+            launch()
+            nextProcess(reason)
+        }
+        assertEquals(emptySet<String>(), sentinel().start(setOf("a")))
+        assertEquals(ShardSentinel.PAUSE_ANR, sentinel().paused)
     }
 
     @Test @Config(sdk = [27, 29, 30, 34])
@@ -259,7 +281,8 @@ class ShardSentinelTest {
         assertEquals(emptySet<String>(), sentinel().start(setOf("a")))
     }
 
-    @Test fun setupCanArriveBeforeTheServiceLoadsShards() {
+    @Test @Config(sdk = [27, 29])
+    fun twoUnexplainedEndsWithSetupShownBeforeTheServiceLoadsShardsDoNotPauseThem() {
         repeat(2) {
             VitroSentinel.setupShown()
             launch()
