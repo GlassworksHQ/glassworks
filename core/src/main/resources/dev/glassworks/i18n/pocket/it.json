@@ -170,7 +170,7 @@
   "pocket.setup.pick.sub": "Queste sono le tue. Scorri per vederle tutte.",
   "pocket.setup.pick.card": "{name}, {n} di {count}",
   "pocket.setup.pick.default": "La tua predefinita",
-  "pocket.setup.pick.views": "{count, plural, one {# vista} many {# di viste} other {# viste}}",
+  "pocket.setup.pick.views": "{count, plural, one {# vista} many {# viste} other {# viste}}",
   "pocket.setup.pick.home": "Home",
   "pocket.setup.pick.open": "Apri {name}",
   "pocket.setup.opening": "Apro {name}",
