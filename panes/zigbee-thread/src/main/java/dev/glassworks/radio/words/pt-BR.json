@@ -1,4 +1,4 @@
 {
-  "name": "Zigbee / Thread radio",
+  "name": "Rádio Zigbee / Thread",
   "does": "Coordenador ou roteador Zigbee, roteador de borda Thread."
 }

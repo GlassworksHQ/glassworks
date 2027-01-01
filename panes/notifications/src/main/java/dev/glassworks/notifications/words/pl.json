@@ -1,5 +1,5 @@
 {
-  "name": "Notifications",
+  "name": "Powiadomienia",
   "does": "Wyświetla na dashboardzie powiadomienia z Home Assistant z obrazem, przyciskami i dźwiękiem.",
   "blueprints": [
     {
