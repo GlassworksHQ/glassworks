@@ -70,18 +70,21 @@ async function setup({ bindings = {}, hear, github } = {}) {
         calls.push(call);
         const said = await github?.(call, () => {
           const n = 100 + issues.size;
-          issues.set(n, { number: n, state: 'open', user: { type: 'Bot' }, ...data });
+          issues.set(n, { number: n, state: 'open', user: { type: 'Bot' }, created_at: new Date(now()).toISOString(), ...data });
           return issues.get(n);
         });
         if (said) return said;
         if (req.method === 'POST') {
           const n = 100 + issues.size;
-          issues.set(n, { number: n, state: 'open', user: { type: 'Bot' }, ...data });
+          issues.set(n, { number: n, state: 'open', user: { type: 'Bot' }, created_at: new Date(now()).toISOString(), ...data });
           return Response.json(issues.get(n), { status: 201 });
         }
         if (!number) {
           assert.equal(searchParams.get('labels'), 'kiln report');
-          return Response.json([...issues.values()]);
+          // As GitHub: page by page, the newest first.
+          assert.deepEqual([searchParams.get('sort'), searchParams.get('direction'), searchParams.get('state')], ['created', 'desc', 'all']);
+          const [page, size] = [Number(searchParams.get('page')), Number(searchParams.get('per_page'))];
+          return Response.json([...issues.values()].reverse().slice((page - 1) * size, page * size));
         }
         const issue = issues.get(Number(number));
         if (req.method === 'PATCH') Object.assign(issue, data);
@@ -406,6 +409,211 @@ test('a report that is deleted while its issue is written goes from it an hour l
   assert.deepEqual([during, s.issues.get(100).body.includes(r.reference)], [undefined, true]);
   await s.later(hour);
   assert.ok(!s.issues.get(100).body.includes(r.reference));
+});
+
+const closed = (s, n, more = {}) => Object.assign(s.issues.get(n), { state: 'closed', state_reason: 'completed', closed_at: new Date(s.now()).toISOString(), ...more });
+const newer = kilnOf('203501011800-aaaaaaa');
+/** The issue was closed as fixed, and a report with a Kiln from after that opened the next one. */
+async function again(s, ...first) {
+  for (const facts of first) await s.report(facts);
+  await s.later();
+  closed(s, 100);
+  await s.later(7 * hour);
+  const fresh = await s.report(newer);
+  await s.later(2 * hour);
+  await s.later();
+  return fresh;
+}
+
+test('a deleted report leaves its issue, also when somebody edited or closed it, and nothing else in it changes', async () => {
+  for (const [name, change] of Object.entries({
+    edited: (issue, body) => (issue.body = body),
+    'closed as fixed': (issue, body, s) => closed(s, 100) && (issue.body = body),
+    'closed without a fix': (issue, body, s) => closed(s, 100, { state_reason: 'not_planned' }) && (issue.body = body),
+  })) {
+    const s = await setup();
+    const [r, other] = [await s.report(), await s.report()];
+    await s.later();
+    const issue = s.issues.get(100);
+    const mine = `\r\n\r\n  I think ${r.reference} is like #7.  \r\n${r.reference}X and x${r.reference} are something else, (${r.reference}).\t\r\n`;
+    const body = issue.body.replaceAll('\n', '\r\n') + mine;
+    change(issue, body, s);
+    await s.later(7 * hour);
+    assert.equal(issue.body, body, name);
+    await r.owner({ op: 'delete' });
+    await s.later();
+    const want = body.replace('`' + r.reference + '`', '`deleted`').replace(`think ${r.reference} `, 'think deleted ').replace(`(${r.reference})`, '(deleted)');
+    assert.equal(issue.body, want, name);
+    assert.ok(issue.body.includes('`' + other.reference + '`'));
+    const writes = of(s.calls, 'PATCH').length;
+    // Once is enough, and the last one goes too.
+    await s.later(7 * hour);
+    assert.equal(of(s.calls, 'PATCH').length, writes, name);
+    await other.owner({ op: 'delete' });
+    await s.later();
+    assert.ok(!issue.body.includes(other.reference), name);
+    assert.deepEqual(await s.peek('SELECT * FROM mentions'), [], name);
+  }
+});
+
+test('an issue that is only closed stays ours when it opens again', async () => {
+  const s = await setup();
+  const [r] = [await s.report(), await s.report()];
+  await s.later();
+  closed(s, 100);
+  await s.later(7 * hour);
+  await r.owner({ op: 'delete' });
+  await s.later();
+  Object.assign(s.issues.get(100), { state: 'open', state_reason: 'reopened' });
+  await s.report();
+  await s.later(7 * hour);
+  assert.match(s.issues.get(100).body, /3 so far/);
+});
+
+test('when GitHub refuses it, the reference stays, and when GitHub is busy or down it is tried again', async () => {
+  for (const [status, headers, stays] of [[403, {}, true], [404, {}, true], [410, {}, true], [422, {}, true], [403, { 'Retry-After': '60' }, false], [403, { 'X-RateLimit-Remaining': '0' }, false], [429, {}, false], [500, {}, false]]) {
+    let no = false;
+    const s = await setup({ github: ({ method }) => no && method === 'PATCH' && new Response('{}', { status, headers }) });
+    const r = await s.report();
+    await s.later();
+    s.issues.get(100).body += '\n\nMine.';
+    no = true;
+    await r.owner({ op: 'delete' });
+    await s.later();
+    assert.ok(s.issues.get(100).body.includes(r.reference));
+    no = false;
+    await s.later(8 * day);
+    assert.equal(s.issues.get(100).body.includes(r.reference), stays, status + JSON.stringify(headers));
+    assert.deepEqual(await s.peek('SELECT * FROM mentions'), []);
+  }
+});
+
+test('a deleted report leaves the older issue too, after a newer one took its place', async () => {
+  let down = false;
+  const s = await setup({ github: ({ number }) => down && number === 100 && new Response('{}', { status: 502 }) });
+  const r = await s.report();
+  const fresh = await again(s, stopped);
+  assert.ok(s.issues.get(100).body.includes(r.reference));
+  down = true;
+  await r.owner({ op: 'delete' });
+  await s.later();
+  assert.ok(s.issues.get(100).body.includes(r.reference));
+  down = false;
+  await s.later();
+  assert.ok(!s.issues.get(100).body.includes(r.reference) && s.issues.get(100).body.includes('`deleted`'));
+  assert.ok(s.issues.get(101).body.includes(fresh.reference));
+  assert.equal((await s.team('/' + r.reference)).status, 404, 'its issue is closed, so nothing of it is left');
+});
+
+test('a new issue counts and names only reports from after the fix, and the others stay with the old one', async () => {
+  const s = await setup();
+  const old = await s.report();
+  await s.report(kilnOf(undefined));
+  const fresh = await again(s, stopped, stopped);
+  const text = () => s.issues.get(101).body;
+  assert.ok(text().includes('1 so far') && text().includes(fresh.reference) && !text().includes(old.reference));
+  assert.deepEqual([await old.issue(), await fresh.issue()], [{ state: 'completed', number: 100 }, { state: 'open', number: 101 }]);
+  // One from an older Kiln that comes only now changes nothing about it, not even the day.
+  const day1 = text().match(/last on (.*)/)[1];
+  await s.later(3 * day);
+  const late = await s.report();
+  await s.later(7 * hour);
+  assert.deepEqual([text().includes('1 so far'), text().match(/last on (.*)/)[1]], [true, day1]);
+  assert.deepEqual(await late.issue(), { state: 'completed', number: 100 });
+  await s.report(newer);
+  await s.later(7 * hour);
+  assert.match(text(), /2 so far/);
+});
+
+test('the only report from after a fix can be deleted again before its issue opens, and the next one opens it', async () => {
+  const s = await setup();
+  const old = await s.report();
+  await s.later();
+  closed(s, 100);
+  await s.later(7 * hour);
+  const gone = await s.report(newer);
+  await gone.owner({ op: 'delete' });
+  await s.later(2 * hour);
+  await s.later();
+  assert.equal(s.issues.size, 1);
+  assert.deepEqual(await old.issue(), { state: 'completed', number: 100 });
+  await s.report();
+  await s.later(7 * hour);
+  assert.equal(s.issues.size, 1, 'the fix isn’t forgotten');
+  const next = await s.report(newer);
+  await s.later();
+  assert.equal(s.issues.size, 2);
+  const { body } = s.issues.get(101);
+  assert.ok(body.includes('1 so far') && body.includes(next.reference) && body.includes('after #100 was closed as fixed') && !body.includes(gone.reference));
+});
+
+/** GitHub opens the first issue, and its answer gets lost. `ready`: whether it answers the lookup. */
+const lost = (state) => ({ method, number }, open) => {
+  if (method === 'POST' && !state.lost) {
+    state.lost = true;
+    open();
+    return new Response('', { status: 504 });
+  }
+  if (method === 'GET' && !number && state.down) return new Response('', { status: 502 });
+};
+
+test('an issue whose answer got lost is found by what was in it, however many reports are gone', async () => {
+  const state = {};
+  const s = await setup({ github: lost(state) });
+  for (let n = 0; n < 3; n++) await (await s.report()).owner({ op: 'delete' });
+  const r = await s.report();
+  await s.later();
+  assert.ok(state.lost);
+  await s.later(2 * minute);
+  assert.deepEqual([of(s.calls, 'POST').length, await r.issue()], [1, { state: 'open', number: 100 }]);
+  // Also when the one that was in it is gone by then.
+  const other = {};
+  const t = await setup({ github: lost(other) });
+  const first = await t.report();
+  await t.later();
+  await first.owner({ op: 'delete' });
+  await t.report();
+  await t.later(2 * minute);
+  await t.later(2 * hour);
+  assert.equal(of(t.calls, 'POST').length, 1);
+  assert.ok(!t.issues.get(100).body.includes(first.reference));
+});
+
+test('what somebody wrote before we found a lost issue again stays', async () => {
+  const s = await setup({ github: lost({}) });
+  await s.report();
+  await s.later();
+  s.issues.get(100).body += '\n\nI can reproduce this.';
+  await s.later(2 * minute);
+  await s.report();
+  await s.later(7 * hour);
+  await s.later(7 * hour);
+  assert.equal(of(s.calls, 'POST').length, 1);
+  assert.match(s.issues.get(100).body, /1 so far[\s\S]*I can reproduce this\.$/);
+});
+
+test('a lost issue is looked for on every page, and without an end there is no second one', async () => {
+  for (const [more, found] of [[250, true], [1100, false]]) {
+    const state = { down: true };
+    const s = await setup({ github: lost(state) });
+    const r = await s.report();
+    await s.later();
+    for (let n = 0; n < more; n++) s.issues.set(1000 + n, { number: 1000 + n, state: 'open', user: { type: 'Bot' }, body: 'x', created_at: new Date(s.now()).toISOString() });
+    await s.later(2 * minute);
+    state.down = false;
+    const before = s.calls.length;
+    await s.later(7 * hour);
+    assert.equal(s.calls.slice(before).filter((c) => c.method === 'GET' && !c.number).length, found ? 3 : 10);
+    assert.equal(of(s.calls, 'POST').length, 1);
+    assert.deepEqual(await r.issue(), found ? { state: 'open', number: 100 } : { state: 'waits', down: true });
+  }
+  // Older ones than the first try end the search.
+  const s = await setup({ github: ({ method }) => method === 'POST' && s.calls.filter((c) => c.method === 'POST').length < 2 && new Response('', { status: 502 }) });
+  for (let n = 0; n < 300; n++) s.issues.set(1000 + n, { number: 1000 + n, state: 'open', user: { type: 'Bot' }, body: 'x', created_at: new Date(s.now() - day).toISOString() });
+  await s.report();
+  await s.later();
+  await s.later(2 * minute);
+  assert.deepEqual([of(s.calls, 'POST').length, of(s.calls, 'GET').length], [2, 1]);
 });
 
 test('an issue somebody edited is theirs from then on', async () => {
