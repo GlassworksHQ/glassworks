@@ -121,6 +121,53 @@ class SettingsHuntTest {
         )
     }
 
+    @Test fun savingAValueStaysWhereThePageWas() {
+        val o = long()
+        o.previewSection("test"); Mockup.idle()
+        val s = scroll(o)
+        s.scrollTo(0, 100_000); Mockup.idle()
+        val y = s.scrollY
+        assertTrue("there is something to scroll", y > 200)
+        generateSequence<View>(Mockup.label(o, "Last")) { it.parent as? View }.first { it.isClickable }.performClick(); Mockup.idle()
+        Mockup.label(o.previewSheet()!!, "B").performClick()
+        press(o, "Save")
+        assertEquals("b", picked)
+        assertEquals(y, s.scrollY)
+    }
+
+    @Test fun aRefusedChangeSaysWhyWhereItsSeen() {
+        val o = long(refuse = "Try again in a minute.")
+        o.previewSection("test"); Mockup.idle()
+        val s = scroll(o)
+        s.scrollTo(0, 100_000); Mockup.idle()
+        views(o).filterIsInstance<Glass.Toggle>().single { it.contentDescription == "Refused" }.performClick()
+        repeat(20) { settle(); s.computeScroll() } // as each frame does
+        val r = android.graphics.Rect()
+        assertTrue("on the screen", Mockup.label(o, "Try again in a minute.").getGlobalVisibleRect(r) && r.height() > 0)
+    }
+
+    @Test fun offOpensAndClosesWithoutLeavingThePage() {
+        val o = open {
+            KioskSettingsOverlay.Model(listOf("a", "b").map { id ->
+                SettingsSection(id, id.uppercase(), listOf(SettingsItem.Note { "page $id" }), master = SettingsItem.Switch(id, "", { id == "b" }) { _, d -> d(null) })
+            }, "1.3", setOf("a", "b"))
+        }
+        o.previewSection("b"); Mockup.idle()
+        fun fold() = generateSequence<View>(Mockup.label(o, "Off · 1")) { it.parent as? View }.first { it.isClickable }
+        fold().performClick(); Mockup.idle()
+        assertTrue("A" in says(o)); assertTrue("page b" in says(o))
+        fold().performClick(); Mockup.idle()
+        assertFalse("A" in says(o)); assertTrue("page b" in says(o))
+        // A page that's off brings its name into view, and can be folded away too.
+        o.previewSection("a"); Mockup.idle()
+        assertEquals(2, says(o).count { it == "A" })
+        fold().performClick(); Mockup.idle()
+        assertEquals("only the page's own title", 1, says(o).count { it == "A" })
+    }
+
+    /** After a key press Android laid its 6 % white focus color over the whole menu, and black was gray until something else had the focus. */
+    @Test fun theFocusedMenuStaysBlack() = assertFalse(menu().defaultFocusHighlightEnabled)
+
     private class Actions : PanelActions {
         var answer: ((String) -> Unit)? = null
         override fun reloadDashboard(): String? = null

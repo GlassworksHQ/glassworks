@@ -48,6 +48,7 @@ import dev.glassworks.pane.SettingsChange.hhmm
 import dev.glassworks.pane.SettingsChange.parseRange
 import dev.glassworks.pane.copyKey
 import dev.glassworks.pane.shown
+import dev.glassworks.platform.Platform
 import dev.glassworks.ui.DetailRow
 import dev.glassworks.ui.NameValueRow
 import dev.glassworks.ui.Glass
@@ -323,6 +324,8 @@ class KioskSettingsOverlay(context: Context) : FrameLayout(context) {
         isClickable = true // nothing reaches the page underneath
         isFocusable = true
         isFocusableInTouchMode = true // takes focus from the page, so its keyboard closes
+        // It holds the focus itself, and after a key press Android would lay its light focus color over all of it, and leave it there.
+        Platform.noFocusHighlight(this)
         elevation = 24 * g.dp // above the setup screen (20 dp) and the voice overlay (16 dp)
         outlineProvider = null // full-screen opaque overlay needs Z-ordering without casting an off-screen 24 dp shadow
         addView(menu.apply {
@@ -438,6 +441,7 @@ class KioskSettingsOverlay(context: Context) : FrameLayout(context) {
         if (current != SettingsNav.OVERVIEW && section(m, current) == null) current = firstPage(m)
         syncScreenShape(bindRail = false, forcePlace = opens)
         sheet.close()
+        if (opens) built = null
         build()
     }
 
@@ -546,13 +550,10 @@ class KioskSettingsOverlay(context: Context) : FrameLayout(context) {
             // the device started): draw it again from the new model. Otherwise only its values move.
             if (current != SettingsNav.OVERVIEW && (s == null || shape(s) != builtShape)) {
                 if (s == null) current = firstPage(next)
-                // The same page drawn again stays where the person had scrolled it.
-                val y = if (s != null) scroll.scrollY else 0
                 // With the same rows (a theme picked: they're drawn in its colors), the one with the keyboard's focus keeps it.
                 val focus = if (s != null && shape(s).drop(LOOKS) == builtShape.drop(LOOKS)) focusables().indexOf(rows.findFocus()) else -1
                 build()
                 if (focus >= 0) focusables().getOrNull(focus)?.requestFocus()
-                if (y > 0) scroll.post { scroll.scrollTo(0, y) }
                 return
             }
         }
@@ -738,6 +739,12 @@ class KioskSettingsOverlay(context: Context) : FrameLayout(context) {
         if (changed) requestLayout()
     }
 
+    /** The page [build] drew last. */
+    private var built: String? = null
+
+    /** Another page starts at its top; the same one drawn again stays where the person had scrolled it. */
+    private fun toTop() { if (built != current) scroll.scrollTo(0, 0); built = current }
+
     private fun build() {
         val m = model ?: return
         if (current == SettingsNav.OVERVIEW) {
@@ -749,7 +756,7 @@ class KioskSettingsOverlay(context: Context) : FrameLayout(context) {
             natives.values.forEach { n -> (n.view.parent as? ViewGroup)?.removeView(n.view); n.reset() }
             bindOverview()
             bindRail()
-            scroll.scrollTo(0, 0)
+            toTop()
             return
         }
         bindRail()
@@ -775,7 +782,7 @@ class KioskSettingsOverlay(context: Context) : FrameLayout(context) {
         pages++
         layOut(s.items)
         fromManage(s.id)
-        scroll.scrollTo(0, 0)
+        toTop()
     }
 
     /** The page [id] of [m]: a section, or the Log, which has the Manage page's lines and no settings. */
@@ -1610,6 +1617,16 @@ class KioskSettingsOverlay(context: Context) : FrameLayout(context) {
     private fun showProblem(why: String) {
         problem.text = why
         problem.visibility = View.VISIBLE
+        bringUp(problem)
+    }
+
+    /** Scrolls up to [v], which has just come up over the rows, when the person is further down and wouldn't see it. */
+    private fun bringUp(v: View) = scroll.post {
+        val r = Rect()
+        if (!isShowing || !v.isShown) return@post
+        v.getDrawingRect(r)
+        runCatching { scroll.offsetDescendantRectToMyCoords(v, r) }.onFailure { return@post }
+        if (r.top < scroll.scrollY) scroll.smoothScrollTo(0, (r.top - px(16f)).coerceAtLeast(0))
     }
 
     /** Scrolls [v] (a native view's field) near the top of the page, above where the keyboard comes up. */
@@ -1664,6 +1681,7 @@ class KioskSettingsOverlay(context: Context) : FrameLayout(context) {
         fun bind() {
             val comes = restartPending && view.visibility != View.VISIBLE
             view.visibility = if (restartPending) View.VISIBLE else View.GONE
+            if (comes) bringUp(view)
             if (restartPending) {
                 hint.text = RESTART_TEXT
                 restart.text = settingsText("settings.menu.restart")

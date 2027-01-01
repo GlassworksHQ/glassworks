@@ -1018,10 +1018,13 @@ class SettingsOverlayTest {
         val rail = generateSequence(Mockup.label(o, "B") as View) { it.parent as? View }.first { it.parent is android.widget.ScrollView } as ViewGroup
         val order = List(rail.childCount) { rail.getChildAt(it).let { v -> v.contentDescription?.toString() ?: (v as android.widget.TextView).text.toString() } }
         assertEquals(listOf("Panes", "B", "C", "Off: 1 panes"), order)
-        // Tapping the fold opens its first pane, and the fold stays open while it is picked.
+        // Tapping the fold lists what's in it, and the page stays; a tap on a name opens it, as anywhere.
         rail.getChildAt(3).performClick()
         Mockup.idle()
-        assertTrue(shown(o, "a is off")); assertTrue(shown(o, "A"))
+        assertTrue(shown(o, "b is on")); assertTrue(shown(o, "A"))
+        rail.getChildAt(4).performClick()
+        Mockup.idle()
+        assertTrue(shown(o, "a is off"))
     }
 
     @Test
