@@ -38,7 +38,7 @@
       "**Öppna bakstycket** och anslut en **1,8 V USB-TTL-adapter** (115200 8N1) till `A53_UART` (TX, RX, GND).",
       "**Anslut USB-datakabeln** från Mirrorns USB-port till den här datorn.",
       "**Klicka på Anslut** och välj din seriella USB-TTL-port.",
-      "**Slå på Mirrorn**: Kiln skickar Enter för att avbryta autoboot och fånga `u-boot=>`. (Om den startar förbi U-Boot, stäng av och slå på den en gång till, eller fånga `u-boot=>` i en terminal och stäng den innan du klickar på Anslut.)"
+      "**Slå på Mirrorn**: Kiln skickar Enter för att avbryta autoboot och fånga `u-boot=>`. (Om den startar förbi U-Boot, stäng av och slå på den en gång till, eller fånga `u-boot=>` i en terminal och stäng den innan du ansluter.)"
     ],
     "drivers": {
       "win": "Om USB download gadget inte dyker upp eller inte går att öppna när Fastboot ansluter, använd Zadig för att ge den WinUSB-drivrutinen en gång. ADB använder Androids vanliga WinUSB-drivrutin.",

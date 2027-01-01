@@ -13,7 +13,7 @@
   "video.fit": "Immagine intera",
   "video.format": "Quel link non è un file video o audio che il pannello può riprodurre.",
   "video.ha": "In Home Assistant",
-  "video.how": "Da qualsiasi script o automazione, invia un link a un file video o audio o a un flusso HLS usando i campi url, title e data con subtitle, artwork e start. Tocca Chiudi sul pannello per interrompere la riproduzione. Il sensore Video tornerà inattivo.",
+  "video.how": "Da qualsiasi script o automazione, invia un link a un file video o audio o a un flusso HLS usando i campi url, title e data con subtitle, artwork, start e controls. Tocca Chiudi sul pannello per interrompere la riproduzione. Il sensore Video tornerà inattivo.",
   "video.https": "Il pannello riproduce questo contenuto solo tramite https.",
   "video.idle": "Pronto · niente in riproduzione",
   "video.live": "In diretta",

@@ -1,7 +1,7 @@
 // Glassworks on the SONOFF NSPanel Pro (Gen 2) over adb, once the patched Android is up.
 import type { PanelShell } from '@glassworks/adb';
 import { RADIO_OFF_MS, RADIO_POLL_MS, Steps, applySettings, compileInBackground, dropAdmin, grantPermissions, isInstalled, restoreRadioOff, type StepFn } from '@glassworks/app-adb';
-import { LauncherError, type AppPhase, type AppResult, type GiveBackResult } from '@glassworks/kiln-core';
+import { LauncherError, type AppPhase, type AppResult, type GiveBackProgress, type GiveBackResult } from '@glassworks/kiln-core';
 import { GEN2_APP, HOME, HOME_HOLD, VENDOR_APPS } from './app';
 
 export interface ProvisionOptions {
@@ -27,7 +27,7 @@ const brief = (activity: string) => {
 };
 
 export async function provision(p: PanelShell, o: ProvisionOptions, onStep: StepFn = () => {}): Promise<AppResult> {
-  const r = new Steps(p, onStep);
+  const r = new Steps(p, onStep, true);
   // Hold HOME while provisioning so an interrupted install never lets the agent take HOME early. Not when Glassworks has
   // it already: with a hold left behind, the agent wouldn't repair the home screen.
   const before = await homeActivity(p);
@@ -79,9 +79,26 @@ export async function provision(p: PanelShell, o: ProvisionOptions, onStep: Step
 export const LAST_MS = 15_000;
 export { RADIO_OFF_MS, RADIO_POLL_MS };
 
+/**
+ * The reasons after which the agent leaves the radio alone until its mode changes or it starts again: what zr_switch leaves
+ * in ZR_FAILED on the way back to SONOFF's firmware (the NSPanel Pro 120's glassworks_modes.sh, which this panel uses too).
+ * The last one is glassworks_radio.sh's: SONOFF's firmware is on the radio, and only its own service is missing.
+ * A test holds the list to the scripts.
+ */
+export const RADIO_STOPPED: readonly string[] = [
+  'incorrect SONOFF rollback snapshot',
+  'SONOFF cube service did not stop, no write',
+  'unrecognized radio, no write',
+  'could not record recovery state',
+  'could not confirm Gecko 2.x bootloader, no write',
+  'switch failed, previous radio firmware running',
+  'recovery failed, keep power connected and check Gecko',
+  "SONOFF's Zigbee stack did not come back; restart the panel",
+];
+
 export async function unprovision(
   p: PanelShell,
-  on: StepFn = () => {},
+  on: GiveBackProgress = () => {},
   sleep: (ms: number) => Promise<void> = (ms) => new Promise((res) => { setTimeout(res, ms); }),
   lastMs = LAST_MS,
   radioMs = RADIO_OFF_MS,
@@ -89,8 +106,8 @@ export async function unprovision(
 ): Promise<GiveBackResult> {
   const r = new Steps(p, on);
   // Restore the EFR32MG24 back to Zigbee NCP before removing Glassworks or handing HOME back to eWeLink.
-  await restoreRadioOff(p, r, sleep, { timeoutMs: radioMs, pollMs: radioPollMs });
-  r.step('Glassworks');
+  const radio = await restoreRadioOff(p, r, sleep, { timeoutMs: radioMs, pollMs: radioPollMs, stoppedFor: RADIO_STOPPED, app: GEN2_APP.package });
+  on('Glassworks', undefined, `controller-${radio}`);
   if (!(await dropAdmin(p, sleep, GEN2_APP))) return { app: 'running', launcher: 'not-tried', adminRetained: true, note: 'Glassworks kept its device admin, so Android won\'t remove it yet.' };
   // A retry after an earlier partial Undo finds the package already uninstalled. A lost connection throws instead.
   const removed = /Success/.test(await r.try(`pm uninstall ${GEN2_APP.package}`)) || !(await isInstalled(p, GEN2_APP.package));

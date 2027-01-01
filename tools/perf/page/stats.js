@@ -556,7 +556,31 @@
     return { ms: Math.round(now() - t0), clean: st.clean, closed, pending: o.pending, open: !!o.open, history: !!o.history };
   }
 
-  const api = { BUDGET_MS, FROZEN_MS, LINE_MAX, frameStats, intervals, nearestRank, band, frameBand, measureMs, consoleLines,
+  // Same physical x as ClaritySwipe.swipeX. HA puts 4 CSS px on either side of the
+  // columns. Aim midway between the column and the first card (4 to 8 CSS px) at one column.
+  function swipeX(width, dpr) {
+    const x = width < 600 ? 6 : width >= 900 && width < 1200 ? 4 + (width - 8) / 3 : width / 2;
+    return Math.round(x * dpr);
+  }
+
+  // Verify the actual hit through HA's shadow roots. Only empty layout space counts:
+  // a card may handle a tap even when the element under the finger has no button role.
+  function swipeGutter(doc, layout, x, y) {
+    if (!layout || !layout.shadowRoot) return false;
+    let hit = doc.elementFromPoint(x, y);
+    while (hit && hit !== layout && hit.shadowRoot) {
+      const next = hit.shadowRoot.elementFromPoint(x, y);
+      if (next === hit) return false;
+      hit = next;
+    }
+    if (hit !== layout) return false;
+    const columns = layout.shadowRoot.getElementById("columns");
+    const target = layout.shadowRoot.elementFromPoint(x, y);
+    return !!columns && !!target && (target === columns ||
+      (target.parentElement === columns && target.classList.contains("column")));
+  }
+
+  const api = { swipeX, swipeGutter, BUDGET_MS, FROZEN_MS, LINE_MAX, frameStats, intervals, nearestRank, band, frameBand, measureMs, consoleLines,
                 skyToViolet, usableStep, freeStep, hlsFetches, cardRendered, videoGaps, webrtcWindow, shownFrames,
                 pacedSleep, frameBlocking, dialogStep, missedRefreshes, dialogTimes, dialogEvent, pendingShows, carriedShows, settleStep, settleLoop };
   if (typeof module !== "undefined" && module.exports) module.exports = api;

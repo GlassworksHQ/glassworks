@@ -15,7 +15,7 @@ import dev.glassworks.esphome.TextSensorEntity
  * The video pane's Home Assistant entities, made once by [VideoPane].
  *
  * - `play_media`, the action HA lists as `esphome.<panel>_play_media`, with `url`, `title` and `data` (a JSON object:
- *   `subtitle`, `artwork`, `start`). It answers with success or the problem in words, so a mistake shows in the
+ *   `subtitle`, `artwork`, `start`, `controls`). It answers with success or the problem in words, so a mistake shows in the
  *   script's trace.
  * - `stop_media`, which closes the player.
  * - `video_status`, a sensor with what the player is doing: idle, loading, playing, paused or error. Close on the panel sets

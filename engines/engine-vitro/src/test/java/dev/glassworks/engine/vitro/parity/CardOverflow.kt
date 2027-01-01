@@ -174,6 +174,11 @@ internal object CardOverflow {
      * sides (run 50466191484). So the four corners and the four sides' middles, [RING] px out, are read, and when most of
      * them ([BG_MAJORITY]) agree within [NeighbourSpill.EDGE_INK], a corner that doesn't is read as that. Without such a
      * majority (a steep gradient behind the cards) each corner stands.
+     *
+     * So does a corner most of the four agree with ([USUAL_CORNERS]): no neighbour covers that many. The middles of the sides
+     * can lie on the card's own glow, and a glow faint enough agrees with the corners on one side of it and with more glow on
+     * the other. It was the majority's color then, the clean corners were read as glow, and the page itself as ink, out to the
+     * screen's edge: a theme's glow at 35 levels in HA's picture and 29 in Vitro's failed by 554 px (run of #5710).
      */
     private fun ends(px: IntArray, w: Int, h: Int, cell: IntArray): List<IntArray> {
         val raw = List(4) { side ->
@@ -185,11 +190,15 @@ internal object CardOverflow {
         fun agree(c: Int) = samples.count { NeighbourSpill.channelDiff(it, c) <= NeighbourSpill.EDGE_INK }
         val ref = samples.maxBy(::agree)
         if (agree(ref) < BG_MAJORITY) return raw
-        return raw.map { e -> IntArray(2) { if (NeighbourSpill.channelDiff(e[it], ref) > NeighbourSpill.EDGE_INK) ref else e[it] } }
+        fun usual(c: Int) = samples.take(4).count { NeighbourSpill.channelDiff(it, c) <= NeighbourSpill.EDGE_INK } >= USUAL_CORNERS
+        return raw.map { e -> IntArray(2) { if (NeighbourSpill.channelDiff(e[it], ref) > NeighbourSpill.EDGE_INK && !usual(e[it])) ref else e[it] } }
     }
 
     /** How many of [ends]' 8 reads must agree for a corner that doesn't to be left out: most of them. */
     private const val BG_MAJORITY = 5
+
+    /** How many of the four corners, itself included, must agree for one to be the background whatever the sides' middles say. */
+    private const val USUAL_CORNERS = 3
 
     /**
      * How far the ink connected to [cell]'s [side] runs out into the gap, px: its farthest pixel, plus that pixel's share

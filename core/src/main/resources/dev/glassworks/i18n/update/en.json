@@ -58,7 +58,7 @@
   "update.frame.progress": "{status}: {percent}%",
   "update.frame.not_installed": "Not installed: {why}",
   "update.frame.failed": "Install of frame {version} failed: {why}",
-  "update.frame.failed_update": "Install of frame the update failed: {why}",
+  "update.frame.failed_update": "Install of the frame update failed: {why}",
   "update.frame.timed_out.downloading": "timed out while downloading",
   "update.frame.timed_out.checking": "timed out while checking",
   "update.frame.timed_out.waiting": "Wait for the app update or optimization to finish, then try again.",

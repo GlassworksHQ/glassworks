@@ -61,6 +61,7 @@ object Subjects {
     /** The Gecko engine of this run, with the kiosk's helper extension, as the apps build it. */
     private fun gecko(
         space: (android.content.Context) -> GeckoEngine.Space? = { null },
+        fakeMedia: Boolean = false,
         settings: () -> EngineSettings,
     ) = GeckoEngine(
         space = space,
@@ -68,6 +69,8 @@ object Subjects {
         extension = GeckoEngine.Extension("resource://android/assets/extension/", "helper@s1kiosk.edm.sh", nativeApp = "glassworks"),
         logTag = "EngineContract",
         generatedBy = "the engine contract test",
+        // Use a synthetic source while still sending requests to the real permission delegate.
+        extraPrefs = if (fakeMedia) mapOf("media.navigator.streams.fake" to true, "media.navigator.permission.fake" to true) else emptyMap(),
     )
 
     private val geckoCapabilities get() = Capabilities(lockedDown = legacyGecko, contentProcesses = true, fallback = false)
@@ -89,9 +92,9 @@ object Subjects {
      * real Home Assistant, and a locked-down Gecko also gets the island server's loopback origin as its one more
      * ([EngineSettings.localOrigin]). [enabled] false is Vitro off at start: the plain Gecko engine's settings.
      */
-    fun vitro(ha: FakeHomeAssistant, enabled: Boolean = true): Subject {
+    fun vitro(ha: FakeHomeAssistant, enabled: Boolean = true, fakeMedia: Boolean = false): Subject {
         var vitro: VitroEngine? = null
-        val gecko = CountingEngine(gecko {
+        val gecko = CountingEngine(gecko(fakeMedia = fakeMedia) {
             settings(dashboard(ha), localOrigin = if (legacyGecko && enabled) vitro!!.islandOrigin() else null)
         })
         vitro = VitroEngine(

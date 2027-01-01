@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   BackupIntegrityError, BackupStore, STORAGE_COPY, backupContentKey, backupFile, backupZip, isBackupIdTaken,
-  parseBackupDate, readAllFirmwareVersions, readBackupZip, readFirmwareVersion, sha256sums, type BackupFile, type BackupMeta,
+  parseBackupDate, readAllFirmwareVersions, readBackupZip, readFirmwareVersion, readKernelLine, sha256sums, type BackupFile, type BackupMeta,
 } from '../src/backup';
 import { crc32, zipBlob } from '../src/zip';
 import { installFakeIdb } from './fakeIdb';
@@ -375,5 +375,30 @@ describe('BackupStore atomic saving, ordering, integrity, and firmware metadata'
     expect(calls.filter((c) => c === 'getprop ro.empty.prop')).toHaveLength(1);
     expect(calls.filter((c) => c === 'getprop ro.always.fail')).toHaveLength(2);
     expect(calls.filter((c) => c === 'getprop ro.build.display.id')).toHaveLength(1);
+  });
+});
+
+describe('readKernelLine', () => {
+  const panel = (answers: Record<string, (string | Error)[]>) => {
+    const sent: string[] = [];
+    return { sent, run: async (cmd: string) => {
+      sent.push(cmd);
+      const a = answers[cmd]?.shift();
+      if (a instanceof Error) throw a;
+      return { out: a ?? '', code: a === undefined ? 1 : 0 };
+    } };
+  };
+
+  it('asks for the release and the build only, never the hostname', async () => {
+    const p = panel({ 'uname -r': ['4.19.232\r\n'], 'uname -v': ['#66 SMP PREEMPT Wed Oct 15 09:55:57 UTC 2025\n'] });
+    expect(await readKernelLine(p)).toEqual({ release: '4.19.232', build: '#66 SMP PREEMPT Wed Oct 15 09:55:57 UTC 2025' });
+    expect(p.sent).toEqual(['uname -r', 'uname -v']);
+  });
+
+  it('tries each once more, then says nothing rather than half', async () => {
+    expect(await readKernelLine(panel({ 'uname -r': [new Error('timeout'), '4.19.232'], 'uname -v': ['#66'] }))).toEqual({ release: '4.19.232', build: '#66' });
+    const p = panel({ 'uname -r': ['4.19.232'] });
+    expect(await readKernelLine(p)).toBeUndefined();
+    expect(p.sent).toEqual(['uname -r', 'uname -v', 'uname -v']);
   });
 });

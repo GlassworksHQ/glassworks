@@ -175,7 +175,8 @@ class LightCardView(ctx: VitroCardContext, private val config: CardConfig) : Car
             var lastDragPct: Int? = null
             dial.onDragging = { pct ->
                 showDragBrightness(pct)
-                if (pct != lastDragPct) {
+                // A key preview ends its label with null. Canceling sends null again after restoring HA's value.
+                if (pct == null || pct != lastDragPct) {
                     lastDragPct = pct
                     describeDial(ctx.store[eid])
                 }

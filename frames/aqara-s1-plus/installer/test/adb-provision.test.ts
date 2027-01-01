@@ -185,6 +185,7 @@ describe('Undo puts back the two Android settings the frame agent changed (glass
       if (op === 'get') return { out: `${this.global.get(key!) ?? 'null'}\n`, code: 0 };
       if (op === 'delete') { this.global.delete(key!); return { out: 'Deleted 1 rows\n', code: 0 }; }
       if (set) { this.props[set[1]!] = set[2]!; return { out: '', code: 0 }; }
+      if (cmd === 'getprop sys.boot_completed') return { out: '1\n', code: 0 };
       if (cmd.startsWith('getprop ')) return { out: `${this.props[cmd.slice(8)] ?? ''}\n`, code: 0 };
       return super.run(cmd);
     }

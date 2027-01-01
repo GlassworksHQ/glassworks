@@ -12,6 +12,11 @@ internal interface MicrophonePeer : WebRtcPeer {
     fun replaceMicrophone(enabled: Boolean): Boolean
 }
 
+/** A peer whose sound [HaWebRtcPlayer.muted] switches. */
+internal interface PlayerPeer : MicrophonePeer {
+    fun setMuted(muted: Boolean)
+}
+
 internal interface MicrophoneEvents {
     fun onRecordingError()
     fun onLevel(level: Float)

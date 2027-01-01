@@ -54,7 +54,8 @@ allprojects {
         // Only on CI: a debugger's breakpoint is silent too.
         if (providers.environmentVariable("CI").isPresent) {
             fun seconds(name: String, default: Long) = providers.gradleProperty(name).map(String::toLong).getOrElse(default)
-            val watch = TestHangWatch(path, logger, seconds("testSilenceSeconds", 300), seconds("testLimitSeconds", 1200))
+            val lastClassFile = project.layout.buildDirectory.file("test-hang-watch/$name-last-class.txt")
+            val watch = TestHangWatch(path, logger, seconds("testSilenceSeconds", 300), seconds("testLimitSeconds", 1200), lastClassFile)
             addTestListener(watch)
             doFirst { watch.start() }
         }
@@ -348,17 +349,29 @@ class TestProcessGuard : TestListener {
  * no test of it has started or ended for [silence] seconds, and it hardly computes, so its tests wait for something that
  * won't come. One that computes may be a long test, so it gets until [limit]. The log then has the test that ran and all
  * the process's threads, and the task fails. A process whose tests are all done is watched until it's gone, too.
+ * On failure, also logs and records the last test class started (and each executor's when forked) for CI crash reports (#5708).
  */
-class TestHangWatch(private val task: String, private val logger: Logger, private val silence: Long, private val limit: Long) : TestListener {
+class TestHangWatch(
+    private val task: String,
+    private val logger: Logger,
+    private val silence: Long,
+    private val limit: Long,
+    private val lastStartedFile: Provider<RegularFile>,
+) : TestListener {
     /** What a test process last said it did, and when. [cpu], its processor time in ms, and [at] are from the last look at a silent one. */
     private class Process(val since: Long, val doing: String, var cpu: Long = -1, var at: Long = 0)
 
     private val running = HashMap<String, Process>()
+    private var lastClass: String? = null
+    private val lastClassByExecutor = LinkedHashMap<String, String>()
     private var timer: java.util.Timer? = null
 
     @Synchronized
     fun start() {
         running.clear()
+        lastClass = null
+        lastClassByExecutor.clear()
+        lastStartedFile.orNull?.asFile?.delete()
         timer?.cancel()
         // It wakes five times in [silence], and is a daemon thread, so it can't hold Gradle.
         timer = java.util.Timer("test-hang-watch", true).also { t ->
@@ -369,7 +382,10 @@ class TestHangWatch(private val task: String, private val logger: Logger, privat
     }
 
     override fun beforeSuite(suite: TestDescriptor) {
-        suite.className?.let { logger.lifecycle("$task: $it") }
+        suite.className?.let { cls ->
+            logger.lifecycle("$task: $cls")
+            recordClass(suite, cls)
+        }
         event(suite, "at the start of ${suite.className ?: suite.name}")
     }
 
@@ -378,19 +394,43 @@ class TestHangWatch(private val task: String, private val logger: Logger, privat
     override fun afterTest(test: TestDescriptor, result: TestResult) = event(test, "after ${test.className}.${test.name}")
 
     override fun afterSuite(suite: TestDescriptor, result: TestResult) {
-        if (suite.parent == null) finished() else event(suite, suite.className?.let { "after $it" } ?: DONE)
+        if (suite.parent == null) finished(result) else event(suite, suite.className?.let { "after $it" } ?: DONE)
     }
 
     /** Gradle ends the whole run once its processes are gone. */
     @Synchronized
-    private fun finished() {
+    private fun finished(result: TestResult) {
         timer?.cancel()
+        if (result.resultType == TestResult.ResultType.FAILURE) {
+            lastClass?.let { last ->
+                val executors = if (lastClassByExecutor.size > 1) {
+                    lastClassByExecutor.entries.joinToString(", ", " (", ")") { (exec, cls) -> "$exec: $cls" }
+                } else ""
+                val line = "$task: last test class started: $last$executors"
+                logger.lifecycle(line)
+                lastStartedFile.orNull?.asFile?.let { f ->
+                    runCatching {
+                        f.parentFile?.mkdirs()
+                        f.writeText("$line\n")
+                    }
+                }
+            }
+        }
         running.clear()
+    }
+
+    private fun executor(d: TestDescriptor): String? =
+        generateSequence(d) { it.parent }.map { it.name }.firstOrNull { it.startsWith("Gradle Test Executor") }
+
+    @Synchronized
+    private fun recordClass(suite: TestDescriptor, cls: String) {
+        lastClass = cls
+        executor(suite)?.let { lastClassByExecutor[it] = cls }
     }
 
     @Synchronized
     private fun event(d: TestDescriptor, doing: String) {
-        val name = generateSequence(d) { it.parent }.map { it.name }.firstOrNull { it.startsWith("Gradle Test Executor") } ?: return
+        val name = executor(d) ?: return
         running[name] = Process(System.nanoTime(), doing)
     }
 

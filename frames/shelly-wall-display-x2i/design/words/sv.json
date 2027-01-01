@@ -29,7 +29,7 @@
       "body": "USB-C-till-USB-C-kablar kan inte ansluta till den här panelen, och i det nedre hålet sitter bara en återställningsknapp. När du ångrar startar Kiln om i återställningsläget automatiskt. Om panelen startar om när skärmen tänds, sätt den på dess strömsatta väggbas och låt USB-C vara anslutet."
     },
     "recoveryHelp": {
-      "title": "Visade skärmen Shelly-logotypen eller en Android-robot (\"No command\")?",
+      "title": "Visade skärmen Shelly-logotypen eller en Android-robot (”No command”)?",
       "body": "Panelen kände inte av någon USB-dataanslutning från den här datorn. Koppla ur den, ta loss den från strömbasen och prova en annan USB-C-till-USB-A-datakabel eller datorport."
     },
     "recoveryMethods": [

@@ -32,6 +32,8 @@ import dev.glassworks.radio.ui.RadioFollowUp.Action
 import dev.glassworks.radio.ui.RadioFollowUp.Health
 import dev.glassworks.radio.ui.RadioFollowUp.Request
 import dev.glassworks.ui.Glass
+import dev.glassworks.ui.TightRow
+import dev.glassworks.ui.Wrap
 
 /**
  * The settings menu's Radio section: the modes as chips ([tiles], #63: the one in effect lit; tapping
@@ -242,16 +244,15 @@ class RadioSectionView(
         s.text(14.5f, SetupStyle.MU, SetupStyle.MEDIUM).apply {
             caption { RadioFollowUp.stackTitle(z) }
             setPadding(s.px(14f), s.px(8f), s.px(14f), s.px(8f))
+            gravity = Gravity.CENTER
             isClickable = true
             setOnClickListener { handle(Request.Stack(z)) }
         }
     }
-    private val stackRow = LinearLayout(context).apply {
-        orientation = LinearLayout.HORIZONTAL
-        gravity = Gravity.CENTER_VERTICAL
-        addView(s.text(15f, SetupStyle.MU, SetupStyle.MEDIUM).caption { radioText("radio.stack") }, LinearLayout.LayoutParams(-2, -2).apply { marginEnd = s.px(12f) })
-        addView(LinearLayout(context).apply {
-            orientation = LinearLayout.HORIZONTAL
+    /** The name and the two stacks: on to a line of their own, then one under the other, where the words are long. */
+    private val stackRow = Wrap(context, s.px(12f), s.px(8f)).apply {
+        addView(s.text(15f, SetupStyle.MU, SetupStyle.MEDIUM).caption { radioText("radio.stack") })
+        addView(TightRow(context, 0).apply {
             background = s.glass(14f)
             setPadding(s.px(3f), s.px(3f), s.px(3f), s.px(3f))
             stackSegments.values.forEach { addView(it) }
@@ -296,8 +297,7 @@ class RadioSectionView(
             caption { RadioFollowUp.DATASET_HINT + " " + RadioFollowUp.DATASET_KEY }
             setLineSpacing(0f, 1.2f)
         })
-        addView(LinearLayout(context).apply {
-            orientation = LinearLayout.HORIZONTAL
+        addView(TightRow(context, s.px(8f), share = 0.4f).apply {
             gravity = Gravity.CENTER_VERTICAL
             addView(datasetEdit, LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = s.px(10f) })
             addView(s.button("", accent = false).caption { radioText("radio.setDataset") }.apply { setOnClickListener { submitDataset() } })

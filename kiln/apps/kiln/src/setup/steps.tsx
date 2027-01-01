@@ -247,11 +247,24 @@ export function Panes({ busy, steps, setup, icons }: StepProps<'panes'> & { icon
   );
 }
 
+/**
+ * The radio's roles by the panel's ids (RadioStep.OPTIONS): the panel says them in English, as it doesn't know the browser's
+ * language. A role this page doesn't know shows as the panel gave it.
+ */
+const roles = (t: ReturnType<typeof useSetupT>): Record<string, [name: string, about: string]> => ({
+  off: [t('radio.role.off'), t('radio.role.off.about')],
+  zigbee_tcp: [t('radio.role.coordinator'), t('radio.role.coordinator.about')],
+  thread: [t('radio.role.borderRouter'), t('radio.role.borderRouter.about')],
+  zigbee_router: [t('radio.role.zigbeeRouter'), t('radio.role.zigbeeRouter.about')],
+  thread_router: [t('radio.role.threadRouter'), t('radio.role.threadRouter.about')],
+});
+
 /** The radio pane's one choice: what the Zigbee/Thread radio does. */
 export function Radio({ busy, steps, setup }: StepProps<'radio'>) {
   const t = useSetupT();
   const tx = useText();
   const [mode, setMode] = useState(setup.radio.mode);
+  const said = roles(t);
   return (
     <section className="card" aria-labelledby="h">
       <h2 id="h">{t('radio.title')}</h2>
@@ -260,7 +273,7 @@ export function Radio({ busy, steps, setup }: StepProps<'radio'>) {
         {setup.radio.options.map((o) => (
           <RadioGroup.Item key={o.id} value={o.id} className="opt" disabled={!setup.radio.helper && o.id !== 'off'}>
             <span className="rd" />
-            <span className="t"><span>{o.label}{o.experimental && <em className="tag">{t('radio.experimental')}</em>}</span><small>{o.detail}</small></span>
+            <span className="t"><span>{said[o.id]?.[0] ?? o.label}{o.experimental && <em className="tag">{t('radio.experimental')}</em>}</span><small>{said[o.id]?.[1] ?? o.detail}</small></span>
           </RadioGroup.Item>
         ))}
       </RadioGroup.Root>

@@ -24,7 +24,7 @@
       "body": "Ta loss skärmen från reläbasen med nätspänning innan du öppnar höljet. Driv panelen bara via den interna USB-C-kabeln från den här datorn."
     },
     "recoveryHelp": {
-      "title": "Visade skärmen SONOFF-logotypen eller en Android-robot (\"No command\")?",
+      "title": "Visade skärmen SONOFF-logotypen eller en Android-robot (”No command”)?",
       "body": "Panelen missade antingen UBOOT-knappen eller kände inte av någon USB-dataanslutning från den här datorn. Med den bakre reläbasen losstagen drar du ur USB-C, provar en annan USB-C-datakabel eller datorport och håller in UBOOT när du ansluter igen."
     },
     "undo": {

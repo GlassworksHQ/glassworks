@@ -42,6 +42,14 @@ class Glass(val context: Context, val colors: Colors = Colors.NIGHT) {
         includeFontPadding = false
     }
 
+    /** A name that keeps its words whole where its line is narrow ([WholeWords]). */
+    fun name(sp: Float, color: Int = colors.tx, weight: Int = Inter.REGULAR): WholeWords = WholeWords(context).apply {
+        textSize = sp
+        setTextColor(color)
+        typeface = Inter.typeface(context, weight, sp)
+        includeFontPadding = false
+    }
+
     /** The big light heading of a screen or step. */
     fun heading(sp: Float) = text(sp, colors.tx, Inter.LIGHT).apply { letterSpacing = -0.02f }
 

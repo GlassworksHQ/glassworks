@@ -166,7 +166,12 @@ export interface UndoState {
   /** The give-back over adb finished: the device is on its own apps again. Belongs to the panel; stays across backup picks. */
   appsBack: boolean;
   /** The controller step finished on this panel, even if app removal stopped afterward. */
-  controllerRestored?: boolean;
+  controllerRestored?: boolean; // false: removal went on, but nothing confirmed the controller
+  /**
+   * The radio may be written until `until` (ms since 1970), as far as Kiln knows: see RADIO_HOLD_MS. `wait`: the page says to
+   * leave the panel on, so nothing on it may lead to recovery mode.
+   */
+  radioHold?: { until: number; wait: boolean };
   /** Verified outcome of the app step when `appsBack` is true (`'removed'` or `'disabled'`); undefined if skipped or failed. */
   appOutcome?: 'removed' | 'disabled';
   /** True once an Undo restore started writing boot after removal; survives retries until restored, install starts, or LOADER_PUT_BACK proves boot is whole. */
@@ -191,11 +196,15 @@ export interface UndoState {
   skipped?: boolean;
   /** Set when a waiting bootloader command in `misc` stopped Install or Undo: never send the user to Remove Glassworks. */
   resetWaiting?: true;
-  /** Set when adb read a different firmware version on the panel than the chosen backup's recorded version. */
-  firmwareMismatch?: { panel: string; backup: string; matchingId?: string };
+  /**
+   * Set when the panel runs other firmware than the chosen backup's, by the version read over adb, or by the `kernel`.
+   * `unknown`: nothing says either way, so the person is asked before Glassworks is removed.
+   */
+  firmwareMismatch?: { panel?: string; backup?: string; kernel?: true; matchingId?: string; unknown?: true };
   /** `link`: a way forward when undo here can't go on, e.g. undoing by hand */
   /** `usable`: an error that leaves the backup already in use ready, so Continue stays on. */
-  note?: { kind: 'busy' | 'ok' | 'err'; title: string; sub: string; link?: { href: string; text: string }; usable?: boolean };
+  /** `fits`: the saved backup `sub` offers, which the page names by its date instead of its id. */
+  note?: { kind: 'busy' | 'ok' | 'err'; title: string; sub: string; link?: { href: string; text: string }; usable?: boolean; fits?: string };
   /** What the give-back couldn't confirm it put back (GiveBackResult `left`), for Done. */
   left?: readonly UsbUndoLeft[];
 }
@@ -686,9 +695,18 @@ export const undoDepth = (u: Pick<UndoState, 'depth'>, frame: Pick<KilnFrame, 'w
 export const undoCanFactoryReset = (frame: Pick<KilnFrame, 'wayBack'>): boolean =>
   !!frame.wayBack?.wipe && undoDepths(frame).includes('factory');
 
-/** Whether the Remove Glassworks step offers a skip/rescue path straight to recovery mode. */
-export const undoCanSkipRemove = (u: Pick<UndoState, 'depth'>, frame: Pick<KilnFrame, 'wayBack'>): boolean =>
-  undoDepth(u, frame) === 'factory' || !frame.wayBack?.wipe;
+/**
+ * How long a radio stop counts. The frame agent writes the radio's firmware by itself, and recovery mode starts with the
+ * panel unplugged, so after a stop that says it may be writing, or a restart that makes it try again, nothing leads there and
+ * a lost connection is no sign of a dead panel. A radio that was read and is fine ends it; so does this time, as an agent can
+ * repeat a harmless error forever and nobody may be locked in.
+ */
+export const RADIO_HOLD_MS = 5 * 60_000;
+export const undoRadioHeld = (u: Pick<UndoState, 'radioHold'>): boolean => !!u.radioHold && Date.now() < u.radioHold.until;
+
+/** Whether the Remove Glassworks step offers a skip/rescue path straight to recovery mode. A panel that may not start keeps it. */
+export const undoCanSkipRemove = (u: Pick<UndoState, 'depth' | 'radioHold'>, frame: Pick<KilnFrame, 'wayBack'>): boolean =>
+  (undoDepth(u, frame) === 'factory' || !frame.wayBack?.wipe) && !(undoRadioHeld(u) && u.radioHold?.wait);
 
 export function removalNote(r: GiveBackResult, frame: KilnFrame): NonNullable<UndoState['note']> {
   const launcher = frame.undoLauncher;
@@ -708,7 +726,7 @@ export function removalNote(r: GiveBackResult, frame: KilnFrame): NonNullable<Un
 /** Only a deliberate skip or an already pending reset tells us the radio step was skipped. */
 export function undoRadio(u: UndoState, frame: KilnFrame): DoneState['radioWarning'] | 'restored' {
   if (!frame.restoresControllerFirmwareOnRemoval) return undefined;
-  if (u.appsBack || u.controllerRestored) return 'restored';
+  if (u.controllerRestored ?? u.appsBack) return 'restored';
   return u.skipped || u.resetWaiting ? 'skipped' : 'unconfirmed';
 }
 
@@ -716,15 +734,16 @@ export function undoDone(u: UndoState, frame: KilnFrame): DoneState {
   const skipped = u.skipped && !u.appsBack;
   const body = frame.undo[skipped ? 'factory' : undoDepth(u, frame)].restored;
   const radio = undoRadio(u, frame);
+  const leftOver = u.appsBack && u.left?.length && undoDepth(u, frame) === 'keep' ? { left: u.left } : {};
   if (radio && radio !== 'restored') {
-    return { title: t('undo.done.bootOnly'), body, radioWarning: radio };
+    return { title: t('undo.done.bootOnly'), body, radioWarning: radio, ...leftOver };
   }
   if (u.appsBack && u.removal) {
     return { title: t('undo.restored.title'), body: t('undo.result.restarting'), removal: u.removal };
   }
-  return { title: t('undo.restored.title'), body, ...(u.appsBack && u.left?.length && undoDepth(u, frame) === 'keep' ? { left: u.left } : {}), ...(skipped && frame.launcherOffIfSkipped ? { launcherOff: frame.launcherOffIfSkipped } : {}) };
+  return { title: t('undo.restored.title'), body, ...leftOver, ...(skipped && frame.launcherOffIfSkipped ? { launcherOff: frame.launcherOffIfSkipped } : {}) };
 }
 
 /** Whether Undo's Continue goes on to recovery mode: the give-back is behind it, as far as this depth needs. */
-export const undoGivenBack = (u: Pick<UndoState, 'depth' | 'appsBack' | 'tried' | 'skipped' | 'resetWaiting'>, frame: Pick<KilnFrame, 'wayBack'>): boolean =>
-  Boolean(u.resetWaiting) || u.appsBack || !!u.skipped || (undoDepth(u, frame) === 'factory' && !!u.tried);
+export const undoGivenBack = (u: Pick<UndoState, 'depth' | 'appsBack' | 'tried' | 'skipped' | 'resetWaiting' | 'radioHold'>, frame: Pick<KilnFrame, 'wayBack'>): boolean =>
+  Boolean(u.resetWaiting) || u.appsBack || (!undoRadioHeld(u) && (!!u.skipped || (undoDepth(u, frame) === 'factory' && !!u.tried)));

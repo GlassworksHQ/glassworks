@@ -58,12 +58,17 @@ internal class BubbleSubButtonLayer(
     /** The card's layout puts the ones at its end in a grid, [Grid.rowSize] rows of the card tall (`--row-size`), each [Grid.rowHeight] with [Grid.rowGap] apart. */
     grid: Grid, templates: BubbleTemplates,
 ) : ViewGroup(ctx.context), FollowsViewport {
-    class Grid(val kind: BubbleSubButtons.Grid?, val rowSize: Float, val rowHeight: Float, val rowGap: Float)
+    class Grid(val kind: BubbleSubButtons.Grid?, val rowSize: Float, val rowHeight: Float, val rowGap: Float, val large: Boolean = kind != null)
 
     var row: View? = null
-    val sliderTop get() = top
+    /** Where a main-row tap-to-open slider starts from the top, CSS px; null: centered (`styles.css:462`). */
+    var sliderTop: Float? = top
+    /** Additional card views hidden while a main-row tap-to-open slider is open (e.g. media-player transport buttons). */
+    var extraHidden: () -> List<View> = { emptyList() }
+    /** Called before a tap-to-open sub-button slider opens (e.g. to close a media-player volume slider). */
+    var onOpenSlider: (() -> Unit)? = null
     val rowHeight = grid.rowHeight
-    val large = grid.kind != null || bubbleIsLarge(ctx, card, top != null)
+    val large = grid.large
     var openSlider: BubbleSubSlider? = null
 
     val views: Map<BubbleSubButtons.Button, BubbleSubButtonView> = subs.all.associateWith { b ->
@@ -72,6 +77,13 @@ internal class BubbleSubButtonLayer(
 
     /** The ones at the card's end, without those along its bottom. */
     val atEnd: List<View> get() = subs.main.flatMap { it.buttons }.map(views::getValue)
+
+    fun bottomGroupOf(button: BubbleSubButtons.Button): BubbleSubButtons.Group? =
+        subs.bottom.firstOrNull { button in it.buttons }
+
+    fun groupBox(group: BubbleSubButtons.Group): BubbleSubLayout.Box? = layout.groupBoxes[group]
+
+    fun groupViews(group: BubbleSubButtons.Group): List<View> = group.buttons.map(views::getValue)
 
     /** Every entity a sub-button shows or its conditions read. */
     val entities: Set<String> = views.values.flatMapTo(LinkedHashSet()) { it.entities }
@@ -161,6 +173,7 @@ internal class BubbleSubButtonLayer(
             val x = if (rtl) width - snap(box.x + box.w) else snap(box.x)
             v.layout(x, snap(box.y), x + v.measuredWidth, snap(box.y) + v.measuredHeight)
         }
+        openSlider?.followLayout()
     }
 
     override fun shouldDelayChildPressedState(): Boolean = false
@@ -224,7 +237,7 @@ internal class BubbleSubButtonView(
         val id = entity.orEmpty()
         val model = BubbleSlider(raw, id, ctx.haConfig().optJSONObject("unit_system")?.optString("temperature") == "°C")
         BubbleSliderFrame(ctx, raw, model, colors, radius * ctx.dp, id,
-            { resolvedName ?: ctx.store[id]?.friendlyName ?: id }, role = BubbleSliderFrame.Role.INLINE, look = look, host = blockingHost)
+            { resolvedName ?: ctx.store[id]?.friendlyName ?: id }, role = BubbleSliderFrame.Role.INLINE, look = look, host = blockingHost, inPopUp = card.opt("card_type") == "pop-up")
     } else null
 
     private val withInfo = slider?.withInfo == true
@@ -238,7 +251,8 @@ internal class BubbleSubButtonView(
     /** GeckoView uses a 1.6 line height while scrolling and 1.1 when the text wraps. */
     private val lineHeight = textLook.size * if (scrolls) 1.6f else 1.1f
     private val line = BubbleTextLine(ctx, textLook, scrolls, lineHeight, spills = false)
-    private val layout = raw.text("content_layout") ?: "icon-left"
+    // components/sub-button/create.js:506 puts content-* on the unattached host; inline slider info is always row-reverse (styles.css:684).
+    private val layout = if (inlineSub) "icon-left" else raw.text("content_layout") ?: "icon-left"
     private val icon = MdiIconView(ctx.context)
     private val picture = SubButtonPictureView(ctx.context).apply { visibility = GONE }
     private val corners = BubbleCorners(radius * ctx.dp, oval = subRadius == BubbleLook.ROUND)
@@ -286,17 +300,21 @@ internal class BubbleSubButtonView(
     }
 
     private fun openSubSlider() {
-        val id = entity ?: return
+        val id = entity.orEmpty()
         val layer = parent as? BubbleSubButtonLayer ?: return
         layer.openSlider?.let { it.dismiss(); return }
         if (!isAttachedToWindow || !OpenWindows.canOpen(context, this)) return
+        layer.onOpenSlider?.invoke()
+        val group = if (inBottom) layer.bottomGroupOf(button) else null
         val radius = colors.overlayRadius(layer.large, layer.rowHeight) * ctx.dp
         val slider = BubbleSliderFrame(ctx, raw,
             BubbleSlider(raw, id, ctx.haConfig().optJSONObject("unit_system")?.optString("temperature") == "°C"),
-            colors, radius, id, { resolvedName ?: ctx.store[id]?.friendlyName ?: id },
-            role = BubbleSliderFrame.Role.OVERLAY, look = look, host = blockingHost)
-        slider.render(ctx.store[id], layer.cardColor, colors.lightSliderHost(card, cardEntity?.let { ctx.store[it] }))
-        BubbleSubSlider(ctx, this, layer, colors, slider, radius).show()
+            colors, radius, id, { resolvedName ?: id.takeIf { it.isNotEmpty() }?.let { ctx.store[it]?.friendlyName ?: it } },
+            role = BubbleSliderFrame.Role.OVERLAY, look = look, host = blockingHost, inPopUp = card.opt("card_type") == "pop-up")
+        val host = cardEntity?.let { ctx.store[it] }
+        val behind = if (card.opt("button_type") == "slider") colors.behindInlineSlider(host, card) else layer.cardColor
+        slider.render(id.takeIf { it.isNotEmpty() }?.let { ctx.store[it] }, behind, colors.lightSliderHost(card, host))
+        BubbleSubSlider(ctx, this, layer, colors, slider, radius, group).show()
     }
 
     private fun bindActions() {
@@ -337,7 +355,11 @@ internal class BubbleSubButtonView(
             check()
             return
         }
-        if (opensSlider) openSlider?.slider?.render(s, cardColor, colors.lightSliderHost(card, cardEntity?.let { ctx.store[it] }))
+        if (opensSlider) {
+            val host = cardEntity?.let { ctx.store[it] }
+            val behind = if (card.opt("button_type") == "slider") colors.behindInlineSlider(host, card) else cardColor
+            openSlider?.slider?.render(s, behind, colors.lightSliderHost(card, host))
+        }
         val subLook = colors.subButton(s, raw, card, entity == cardEntity, cardColor, menu != null)
         // `.bubble-sub-button.is-select.background-on` has 3 classes (`components/sub-button/styles.css:371`), so an
         // active menu's background needs `!important`; all other sub-button background and text rules are 1 class.
@@ -348,7 +370,8 @@ internal class BubbleSubButtonView(
         val wanted = framedBg ?: if (bgColor == null) null else fill
         if (background !== wanted) background = wanted
         line.setTextColor(textColor)
-        picture(s?.takeIf { showsIcon }?.let(::pictureOf))
+        // components/sub-button/types/slider/index.js:526-555 never renders entity_picture on slider sub-buttons.
+        if (!opensSlider) picture(s?.takeIf { showsIcon }?.let(::pictureOf))
         val sliderIcon = if (opensSlider) when (raw.text("light_slider_type")) {
             "hue" -> "mdi:palette"
             "saturation" -> "mdi:contrast-circle"
@@ -461,6 +484,7 @@ internal class BubbleSubButtonView(
     private fun fitNumber() {
         if (slider?.dragging == false && numberRoom != measuredNumberRoom) requestLayout()
     }
+    // types/slider/index.js:333-336 always moves nameContainer into sliderInfoWrapper, keeping margin-inline-end: 16px even when empty (styles.css:694).
     private val numberRoom get() = (slider?.number?.textWidth ?: 0f) + if (withInfo) 16f else 0f
 
     /** Its `max-content` width. */
@@ -518,7 +542,13 @@ internal class BubbleSubButtonView(
     private val iconFirst get() = if (vertical) layout == "icon-top" else layout != "icon-right"
 
     /** Where its content starts, and its text; the arrow is at the text's other end from the icon. */
-    private val startX get() = if (inlineSub || atStart) inset else (exactWidth - iconSize - gap - textWidth - arrowWidth) / 2f
+    private val startX get() = when {
+        // `.with-button-info` uses `flex-direction: row-reverse; justify-content: flex-start`, so when the icon + value
+        // overflow the content box the icon shifts past the start padding from the end edge (`styles.css:684`).
+        withInfo -> minOf(inset, exactWidth - inset - measuredNumberRoom - gap - iconSize)
+        inlineSub || atStart -> inset
+        else -> (exactWidth - iconSize - gap - textWidth - arrowWidth) / 2f
+    }
     private val textX get() = if (vertical) (exactWidth - textWidth) / 2f else if (iconFirst) startX + iconSize + gap else startX + arrowWidth
 
     override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {

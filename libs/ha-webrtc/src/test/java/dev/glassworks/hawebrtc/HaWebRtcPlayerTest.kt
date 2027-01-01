@@ -26,6 +26,29 @@ import java.util.concurrent.TimeUnit
 class HaWebRtcPlayerTest {
     private val context = RuntimeEnvironment.getApplication()
 
+    @Test fun passiveVideoCannotSwitchTheSpeakerOfASimultaneousTalkPeer() {
+        val standard = HaWebRtcPlayer.Options(HaWebRtcStream.Options(audio = true)).pool
+        val camera = HaWebRtcPlayer.Options(HaWebRtcStream.Options(), VideoScaling.FIT,
+            VideoViewKind.TEXTURE_VIEW, passiveCamera = true).pool
+        assertEquals(null, standard.trials)
+        assertEquals("WebRTC-ForcePlayoutDelay/min_ms:250,max_ms:40950/", camera.trials)
+        assertEquals(standard, HaWebRtcPlayer.Options().pool)
+        val events = mutableListOf<String>()
+        camera.playout.join(false) { events += "camera $it" }
+        standard.playout.join(true) { events += "talk $it" }
+        camera.playout.join(false) { events += "camera $it" }
+        camera.playout.leave(false) { events += "camera $it" }
+        standard.playout.leave(true) { events += "talk $it" }
+        camera.playout.leave(false) { events += "camera $it" }
+        assertEquals(listOf("camera false", "talk true", "camera false", "talk false"), events)
+    }
+
+    @Test(expected = IllegalArgumentException::class)
+    fun audioCannotOptInEvenIfThePlayerWillStartMuted() {
+        HaWebRtcPlayer.Options(HaWebRtcStream.Options(audio = true), VideoScaling.FIT,
+            VideoViewKind.TEXTURE_VIEW, passiveCamera = true)
+    }
+
     @Test fun aStopOnAQuitWorkerStillReturnsTheGrant() {
         val player = HaWebRtcPlayer(context, FakeChannel(), "camera.door")
         val thread = HandlerThread("retired-player").apply { start() }

@@ -38,6 +38,8 @@ data class ImprovFacts(
     val failureRestored: String? = null,
     /** Why Bluetooth setup couldn't start or stopped by itself (no adapter, advertising failed...). */
     val startError: String? = null,
+    /** [startError] is that Bluetooth is off and the app can't turn it on: the step says to do that first. */
+    val bluetoothOff: Boolean = false,
     /** Joining needs the user to approve a Wi-Fi suggestion notification (no legacy Wi-Fi API). */
     val needsApproval: Boolean = false,
     /** The Bluetooth setup window timed out and can be restarted. */
@@ -103,7 +105,7 @@ object WifiStep {
             return when {
                 err != null -> ImprovLine(
                     Phase.UNAVAILABLE, T("onboarding.improv.label.off"), T("onboarding.improv.unavailable.title"),
-                    T("onboarding.improv.unavailable.body", "reason" to sentence(err)), Tone.ROSE, listOf(Action.RETRY),
+                    if (f.bluetoothOff) T("onboarding.improv.unavailable.bluetooth_off") else T("onboarding.improv.unavailable.body", "reason" to sentence(err)), Tone.ROSE, listOf(Action.RETRY),
                 )
                 f.expired -> ImprovLine(
                     Phase.OFF, T("onboarding.improv.label.timed_out"), T("onboarding.improv.timed_out.title"),

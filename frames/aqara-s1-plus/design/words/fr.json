@@ -51,7 +51,7 @@
     "undo": {
       "controllerSkipped": {
         "verified": "Kiln a comparé le logiciel de démarrage avec ta sauvegarde. Tu peux débrancher le câble dès que ton panneau a fini de démarrer.",
-        "next": "Si tu as changé le micrologiciel de la radio dans Glassworks, la radio l’utilise peut-être encore. Pour restaurer le micrologiciel radio d’origine d’Aqara, attends qu’Android démarre, réinstalle Glassworks, puis relance Annuler. Cette fois, va au bout de l’étape « Retirer Glassworks »."
+        "next": "Si tu as changé le micrologiciel de la radio dans Glassworks, la radio l’utilise peut-être encore. Pour restaurer le micrologiciel radio d’origine d’Aqara, attends qu’Android démarre, réinstalle Glassworks, puis relance Annuler. Cette fois, va au bout de l’étape « Supprimer Glassworks »."
       },
       "factory": {
         "title": "Rétablir les paramètres d’usine d’Aqara",

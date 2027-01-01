@@ -4,7 +4,7 @@
 import type { PanelShell } from '@glassworks/adb';
 import type { Fastboot } from '@glassworks/fastboot';
 import type { FelDevice } from '@glassworks/fel';
-import type { BackupMeta } from './backup';
+import type { BackupMeta, KernelLine } from './backup';
 
 /**
  * The device the connect step opens: FEL by default, or the frame's own (`FrameCode.usb.requestLoader`, e.g. a RockUSB
@@ -148,6 +148,13 @@ export interface BackupPlan {
    * Only checks parts that patching never modifies (kernel, DTB, os_version, non-logo RSCE entries).
    */
   compareBoot?: (installed: Uint8Array, backup: Uint8Array) => BootCompareResult | Promise<BootCompareResult>;
+  /**
+   * Reads the kernel's own line out of a boot image (`bootKernelLine` from `@glassworks/bootpatch`), so Undo can compare
+   * the backup with the kernel the panel runs before it removes Glassworks. Leave it out until `uname -r` and `uname -v`
+   * on a real panel were seen to match a backup's `boot`: some panels have a `kernel` partition too, and if that is the
+   * one that runs, a right backup would look wrong. Without it, only recovery mode compares the software (`compareBoot`).
+   */
+  kernelLine?: (boot: Uint8Array) => KernelLine | undefined;
   /**
    * Whole-boot verifier (`isWholeBootImage` from `@glassworks/bootpatch`) used when a panel arrived with Kiln's
    * temporary loader: returns true only when the installed boot parses and matches its full standard header `id`

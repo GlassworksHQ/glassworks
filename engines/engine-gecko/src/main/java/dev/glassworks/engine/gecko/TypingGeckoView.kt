@@ -9,6 +9,7 @@ import android.app.Activity
 import android.graphics.Canvas
 import android.os.Handler
 import android.os.Looper
+import android.view.Display
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputConnection
 import dev.glassworks.engine.countTyping
@@ -22,12 +23,16 @@ import java.util.concurrent.atomic.AtomicBoolean
  */
 @SuppressLint("ViewConstructor")
 internal class TypingGeckoView(activity: Activity, private val typed: () -> Unit) : GeckoView(activity) {
+    var capture: WebCapture? = null
+
     private val main = Handler(Looper.getMainLooper())
     private val waiting = AtomicBoolean()
     private val surfaceGuard = if (Platform.lostSurfaceCrashesSurfaceViews) LostSurfaceGuard(this) else null
 
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
+        // A parked island can miss the display's wake callback while detached.
+        display?.let { capture?.cover(WebCapture.Cover.SCREEN, it.state == Display.STATE_OFF) }
         surfaceGuard?.attach()
     }
 
@@ -38,6 +43,7 @@ internal class TypingGeckoView(activity: Activity, private val typed: () -> Unit
 
     override fun onScreenStateChanged(screenState: Int) {
         super.onScreenStateChanged(screenState)
+        capture?.cover(WebCapture.Cover.SCREEN, screenState == SCREEN_STATE_OFF)
         if (screenState == SCREEN_STATE_ON) surfaceGuard?.cameUp()
     }
 

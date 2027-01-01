@@ -337,7 +337,7 @@ class FrameUpdateModel(
         val v = attempt?.offer?.version?.toString()
         attempt = null
         enter(Phase.IDLE, phaseSince)
-        setStatus(Said("Install of frame ${v ?: "the update"} failed: ${why.ha}") {
+        setStatus(Said("Install of ${if (v == null) "the frame update" else "frame $v"} failed: ${why.ha}") {
             if (v == null) T("update.frame.failed_update", "why" to why.shown) else T("update.frame.failed", "version" to v, "why" to why.shown)
         }, Kind.ERROR)
     }

@@ -42,7 +42,10 @@
         "without": "o Glassworks não pode desligar a tela automaticamente"
       }
     },
-    "noHome": "O Fire OS manteve o iniciador da Amazon como tela inicial (protegido a partir do Fire OS 7.3.2.2 e no 8.3.x). O Glassworks está instalado e em execução. Se você tocar em Início, abra-o pela grade de aplicativos."
+    "noHome": "O Fire OS manteve o iniciador da Amazon como tela inicial (protegido a partir do Fire OS 7.3.2.2 e no 8.3.x). O Glassworks está instalado e em execução. Se você tocar em Início, abra-o pela grade de aplicativos.",
+    "screenLock": {
+      "line": "Este tablet Fire tem PIN ou senha na tela de bloqueio, então alguém teria que desbloqueá-lo toda vez que a tela apagasse. Antes de ativar um tempo limite de inatividade, abra Settings → Security & Privacy → Lock Screen Passcode e desative-o."
+    }
   },
   "picker": {
     "needs": [

@@ -12,6 +12,13 @@ import android.util.Log
 import dev.glassworks.platform.Platform
 import dev.glassworks.glassworks
 
+/** Who hears how Android's installer gets on with Glassworks Pocket's update. [session]: which one it's about. Main thread. */
+internal interface InstallAnswers {
+    /** Android wants someone's word first: [question] is its screen for that. */
+    fun onAsks(session: Int, question: Intent?)
+    fun onNotInstalled(session: Int, declined: Boolean, storage: Boolean, reason: String)
+}
+
 /**
  * Status of the PackageInstaller fallback session ([UpdateManager.installWithPackageInstaller]):
  * shows Android's confirmation when it asks for one (and tells the update entity it waits for a
@@ -22,6 +29,7 @@ open class UpdateInstallReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         val status = intent.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE)
         val message = intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE).orEmpty()
+        if (intent.getBooleanExtra(FOR_POCKET, false)) return forPocket(intent, status, message)
         when (status) {
             PackageInstaller.STATUS_PENDING_USER_ACTION -> {
                 val confirm = Platform.intentExtra(intent, Intent.EXTRA_INTENT)
@@ -43,6 +51,19 @@ open class UpdateInstallReceiver : BroadcastReceiver() {
         }
     }
 
+    /** Nobody hears it in a process that Android started only for this: the app was closed meanwhile, and starts over. */
+    private fun forPocket(intent: Intent, status: Int, message: String) {
+        val session = intent.getIntExtra(PackageInstaller.EXTRA_SESSION_ID, -1)
+        when (status) {
+            PackageInstaller.STATUS_PENDING_USER_ACTION -> pocket?.onAsks(session, Platform.intentExtra(intent, Intent.EXTRA_INTENT))
+            PackageInstaller.STATUS_SUCCESS -> Log.i(UpdateManager.TAG, "package installer: success")
+            else -> pocket?.onNotInstalled(
+                session, declined = status == PackageInstaller.STATUS_FAILURE_ABORTED,
+                storage = status == PackageInstaller.STATUS_FAILURE_STORAGE, reason = describe(status, message),
+            )
+        }
+    }
+
     private fun describe(status: Int, message: String): String {
         val what = when (status) {
             PackageInstaller.STATUS_FAILURE_ABORTED -> "canceled"
@@ -54,5 +75,11 @@ open class UpdateInstallReceiver : BroadcastReceiver() {
             else -> "failed ($status)"
         }
         return if (message.isBlank()) what else "$what: ${message.take(120)}"
+    }
+
+    companion object {
+        /** On an answer about Glassworks Pocket's update, which [pocket] hears instead of [UpdateManager]. */
+        internal const val FOR_POCKET = "pocket"
+        internal var pocket: InstallAnswers? = null
     }
 }

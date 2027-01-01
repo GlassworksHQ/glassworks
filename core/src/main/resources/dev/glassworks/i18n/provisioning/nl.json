@@ -3,8 +3,8 @@
   "provisioning.improv.no_touch.title": "Instellen via Bluetooth kan hier niet worden toegestaan",
   "provisioning.improv.no_touch.body": "Dit paneel heeft geen touchscreen. Wijzig de wifi met Kiln op een computer, via USB.",
   "provisioning.improv.ask.title": "Wifi instellen via Bluetooth toestaan?",
-  "provisioning.improv.ask.body": "Home Assistant (Instellingen → Apparaten & diensten) of improv-wifi.com kan wifi-instellingen via Bluetooth sturen. Tik alleen op Toestaan als je dit paneel nu instelt.",
-  "provisioning.improv.ask.body_offline": "Dit paneel heeft geen wifiverbinding. Home Assistant (Instellingen → Apparaten & diensten) of improv-wifi.com kan wifi-instellingen via Bluetooth sturen. Tik alleen op Toestaan als je dit paneel nu instelt.",
+  "provisioning.improv.ask.body": "Home Assistant (Instellingen → Apparaten en diensten) of improv-wifi.com kan wifi-instellingen via Bluetooth sturen. Tik alleen op Toestaan als je dit paneel nu instelt.",
+  "provisioning.improv.ask.body_offline": "Dit paneel heeft geen wifiverbinding. Home Assistant (Instellingen → Apparaten en diensten) of improv-wifi.com kan wifi-instellingen via Bluetooth sturen. Tik alleen op Toestaan als je dit paneel nu instelt.",
   "provisioning.improv.allow": "Toestaan",
   "provisioning.improv.not_now": "Niet nu",
   "provisioning.improv.stop": "Stoppen",
@@ -33,5 +33,6 @@
   "provisioning.hotspot.not_tethered": "De installatiewifi is gestart, maar Android heeft er geen adres aan gegeven, dus een telefoon kan het paneel niet bereiken.",
   "provisioning.hotspot.wifi_off": "Wifi staat uit en Glassworks kan het niet automatisch aanzetten. Zet eerst wifi aan.",
   "provisioning.hotspot.failed": "Het installatiewifinetwerk kon niet worden gestart.",
-  "provisioning.improv.didnt_start": "Bluetooth is niet gestart"
+  "provisioning.improv.didnt_start": "Bluetooth is niet gestart",
+  "provisioning.improv.bluetooth_off": "Bluetooth staat uit en kon niet worden aangezet"
 }

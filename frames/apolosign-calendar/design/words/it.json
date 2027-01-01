@@ -38,6 +38,9 @@
         "name": "Spegni lo schermo",
         "without": "Glassworks non può spegnere lo schermo automaticamente"
       }
+    },
+    "screenLock": {
+      "line": "Questo calendario ha un PIN, una sequenza o una password, quindi qualcuno dovrebbe sbloccarlo ogni volta che lo schermo si spegne. Glassworks tiene lo schermo acceso finché non scegli un timeout di inattività nelle impostazioni Schermo. Prima di attivarlo, imposta Impostazioni → Sicurezza → Blocco schermo su «Nessuno» o «Scorrimento»."
     }
   },
   "picker": {

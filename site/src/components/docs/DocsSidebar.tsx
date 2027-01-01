@@ -3,6 +3,8 @@ import { Mark } from "../Mark";
 import { GitHubGlyph } from "../Glyphs";
 import { SearchButton } from "../search/SearchButton";
 import { ThemeToggle } from "../shell/ThemeToggle";
+import { themeLabels } from "../shell/themeLabels";
+import { textFor } from "@/i18n/text";
 import { DocsTree } from "./DocsTree";
 import { docsTracks } from "@/lib/docs/nav";
 import { links } from "@/lib/site";
@@ -37,7 +39,7 @@ export async function DocsSidebar() {
           GlassworksHQ
         </a>
         <span className={s.whoEnd}>
-          <ThemeToggle />
+          <ThemeToggle labels={themeLabels(textFor("en"))} />
           MPL-2.0
         </span>
       </div>

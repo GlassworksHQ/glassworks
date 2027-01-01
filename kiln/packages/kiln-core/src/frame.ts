@@ -196,7 +196,7 @@ export interface FrameCode {
 }
 
 /** Report controller recovery separately because app removal can still fail afterward. */
-export type GiveBackProgress = (step: string, detail?: string, completed?: 'controller-restored') => void;
+export type GiveBackProgress = (step: string, detail?: string, completed?: 'controller-restored' | 'controller-unconfirmed') => void;
 
 /** A frame's own USB for the wizard (FrameCode `usb`). */
 export interface FrameUsb {

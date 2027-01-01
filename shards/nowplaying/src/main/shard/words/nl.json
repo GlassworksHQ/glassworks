@@ -5,7 +5,7 @@
   "nowplaying.wake": "Scherm aan houden zolang er muziek speelt",
   "nowplaying.lyrics": "Songteksten tonen",
   "nowplaying.lyricsHint": "Zoekt elk nummer op bij lrclib.net, dat de titel, artiest, album en duur krijgt",
-  "nowplaying.controlsHint": "Wil je de afspeelknoppen gebruiken? Open dit paneel onder ESPHome in Home Assistant, kies Configureren en sta toe dat het apparaat Home Assistant-acties uitvoert.",
+  "nowplaying.controlsHint": "Wil je de afspeelknoppen gebruiken? Open dit paneel onder ESPHome in Home Assistant, kies Configureer en sta toe dat het apparaat Home Assistant-acties uitvoert.",
   "nowplaying.show": "Now Playing tonen",
   "nowplaying.chooseFirst": "Kies een mediaspeler",
   "nowplaying.waiting": "Wachten op Home Assistant",

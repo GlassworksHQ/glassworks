@@ -14,6 +14,8 @@ Before it runs: the APK is installed, serve.py is up, and `adb reverse tcp:8089 
 are set (run.sh and the CI job do all of that). ADB names the adb to run (`adb.exe` from WSL).
 
 Per transport (each a view of home.py's dashboard, one live picture-entity card):
+  0. landing WebRTC only: the app starts on the camera's view, twice. The plain camera gets the passive player, the
+             doorbell the normal one, and so does every later player of theirs
   1. open    the app starts on a view without a camera (the thread baseline), then goes to the camera's view
   2. first   the stream's first frame (the seam's Listener.onFirstFrame, logged by the test app's CameraProbe) comes
              within the budget, from the expected kind of stream, and the fake serves that transport
@@ -53,6 +55,8 @@ TRANSPORTS = {
     "doorbell": ("camera.vitro_e2e_doorbell", "WEB_RTC"),
 }
 WEBRTC = ("webrtc", "doorbell")
+# Whether the camera plays with the passive (delayed) player: the plain camera does, a doorbell never (home.py).
+PASSIVE = {"webrtc": "true", "doorbell": "false"}
 # libwebrtc's threads while it plays a sound and while it records one (/proc's comm). A dashboard camera does neither.
 AUDIO_THREADS = re.compile(r"AudioTrackJava|AudioRecordJav")
 # Threads a process keeps for good once something used them, shared by every stream: Vitro's image loader pool,
@@ -304,6 +308,29 @@ def assert_rendered(m, what):
         raise Fail(f"{what}: the moving area has {m['hues']} of 6 hues: grey or noise, not the test pattern's colours")
 
 
+def check_player(name, cam, events):
+    """Every WebRTC player of the camera, a reopened one too, came from the factory it should."""
+    wrong = [e.get("id") for e in events if e["event"] == "open" and e.get("entity") == cam
+             and e.get("kind") == "WEB_RTC" and e.get("passive") != PASSIVE[name]]
+    if wrong:
+        raise Fail(f"{name}: expected passive={PASSIVE[name]} players, but streams {wrong} weren't")
+
+
+def landing(dev, probe, name, cam, url, budget_ms):
+    """The app starts on the camera's view: what its first WebRTC player is, before anything else was opened."""
+    dev.shell(f"am force-stop {PKG}")
+    dev.run("logcat", "-c")
+    probe.poll()
+    mark = len(probe.events)
+    dev.open(f"{url}/{name}", fresh=True)
+    first = probe.wait(lambda e: e["event"] == "first_frame" and e.get("entity") == cam and e.get("kind") == "WEB_RTC"
+                       and probe.events.index(e) >= mark, budget_ms / 1000 + 15)
+    if not first:
+        raise Fail(f"{name}: no WebRTC picture when the app starts on the camera's view")
+    check_player(name, cam, probe.events[mark:])
+    return next(e.get("passive") for e in probe.events[mark:] if e["event"] == "open" and e.get("entity") == cam)
+
+
 # ---- one transport
 
 
@@ -314,6 +341,10 @@ def run_transport(dev, fake, probe, name, base_url, budget_ms, out, seam_require
     # On screen WebRTC and its HLS fallback look the same: only the seam tells them apart.
     seam_required = seam_required or name in WEBRTC
     url = f"{base_url}/{DASHBOARD}"
+
+    # 0. The camera's view as the landing page, from a process start, twice: the second has Vitro's kept config.
+    if name in PASSIVE:
+        r["landing"] = [landing(dev, probe, name, cam, url, budget_ms) for _ in range(2)]
 
     # 1. A fresh app on the view without a camera: the threads it runs without any stream.
     dev.shell(f"am force-stop {PKG}")
@@ -441,6 +472,8 @@ def run_transport(dev, fake, probe, name, base_url, budget_ms, out, seam_require
         time.sleep(0.5)
         probe.poll()
         last = [e for e in probe.events if "live" in e][-1]
+        if name in PASSIVE:
+            check_player(name, cam, probe.events)
         r["live_after_close"] = int(last["live"])
         if r["live_after_close"] != 0:
             raise Fail(f"{name}: {last['live']} camera streams still open after the card went")

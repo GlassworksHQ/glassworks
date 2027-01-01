@@ -30,7 +30,15 @@ Alongside the graded tasks, Clarity records per-process and per-pane RAM usage, 
 
 ## Run it
 
-Before running Clarity, make sure you have `adb`, Python 3.11 or newer, `ffmpeg` with `libx264` (runs on your computer to generate camera streams), and a recent Glassworks build installed on the device (supporting the test hold and `test_dashboard` extras). The first run creates a local Python virtual environment in `~/.cache/glassworks-perf` for WebRTC cameras (`aiortc`, ~93 MB from `tools/perf/webrtc-requirements.txt`, verified by wheel hashes). Your computer needs an active non-loopback IPv4 interface (camera traffic stays strictly local).
+Before running Clarity, make sure you have `adb`, Python 3.11 or newer, `ffmpeg` with `libx264` (runs on your computer to generate camera streams), and Glassworks installed on the device.
+
+Graded runs require version code **10252 or newer**. The runner checks this before taking the test hold
+or switching engines. The web swipe check comes from the runner's page, so web works on 1.3.0-beta.2.
+Vitro's check comes from the app. Test builds from main may share beta.2's version code. If Vitro's
+first swipe request lacks `checked: true`, Clarity stops before sending the swipe, restores the dashboard
+and hold, and asks you to update Glassworks to 1.3.0 or newer.
+
+The first run creates a local Python virtual environment in `~/.cache/glassworks-perf` for WebRTC cameras (`aiortc`, ~93 MB from `tools/perf/webrtc-requirements.txt`, verified by wheel hashes). Your computer needs an active non-loopback IPv4 interface (camera traffic stays strictly local).
 
 Let the panel idle with its screen on for 10 minutes at room temperature with zoom left at default (`auto`). The benchmark never modifies your saved dashboard URL or Home Assistant sign-in (see [What it changes on the device](#what-it-changes-on-the-device)).
 
@@ -46,7 +54,7 @@ tools/perf/run.sh --frame aqara-s1-plus --name "Aqara S1 Plus" --runs 3 --out pe
 | `--package` | The frame's app | Glassworks package to test. Without it, the app the frame's data names (`frames/<id>/design/frame.json`, the first one installed): `dev.glassworks.shelly_xl` on the Shelly Wall Display XL, `dev.glassworks.generic_android` on the tablets, `dev.glassworks.generic_android.legacy` on the Mirror, and `sh.edm.s1kiosk` on the S1 or a frame the repo doesn't know |
 | `--no-compile` | Off | Grade the app as it is installed, without compiling it first (see [The app is compiled first](#the-app-is-compiled-first)) |
 | `--activity` | Auto-detected | Activity accepting Clarity extras (pass manually only if the app has not run since reboot; see [Other Glassworks apps, and Android 6](#other-glassworks-apps-and-android-6)) |
-| `--runs` | `3` | Number of measurement runs (report uses medians and ranges) |
+| `--runs` | `3` | Number of valid rounds required for a grade. Clarity may run one replacement for an invalid swipe round. |
 | `--pane-ram` | Off | Measure per-pane RAM impact by toggling switchable panes and restoring them afterward (the frame's switchable panes: on the S1 `assist`, `sendspin`, `wall-base`, `time-zone`, `diagnostics`, `mic`; on Generic Android and the frames based on it `assist`, `sendspin`, `camera`, `diagnostics`, `mic`); includes one unrecorded warm-up cycle (see [RAM](#ram)) |
 | `--taps` | `10` | Number of toggle taps per reference view (`0` skips tap timing and yields a provisional E) |
 | `--skip-synthetic`, `--skip-reference`, `--skip-real-use` | Off | Skip the animation ladder, graded reference views (yields no grade), or real-dashboard measurements |
@@ -189,7 +197,8 @@ tools/perf/run.sh --frame lululemon-mirror --serial <mirror-address>:5555 --pack
   sends Home once and checks that the kiosk is resumed in the home task. A regular task can leave
   Settings in front after a force-stop. If the kiosk stays in front in a regular task, Clarity warns
   and keeps the raw restart time as `ungraded_start_ms`. The dashboard tests still count. If another
-  app is in front, the runner stops before force-stopping the kiosk.
+  app is in front, the runner records the error in the round's file and stops that attempt before
+  force-stopping the kiosk. This preserves the sequence of attempts for regrading.
   Restarts then send the system `KEYCODE_WAKEUP` key (the kiosk's wake intent would start the app)
   and force-stop the app. A kiosk that is the device's home app, like the S1's, is started again by
   the system at once (0.2 s on the S1). Otherwise the runner starts it with `am start -W` after 3 s.
@@ -391,7 +400,8 @@ tablet), within its protocol, for the same reason. A bump here would send the S1
 "re-measure" for a change that doesn't touch them. No frame without touch has a stored result.
 
 **Portrait.** The pages place their taps and swipes from the page's own size (`innerWidth`, `innerHeight`,
-`devicePixelRatio`): the swipe runs down the middle from 85 % to 15 % of the height. Nothing assumes landscape.
+`devicePixelRatio`). Each swipe goes from 85% to 15% of the height, starting in a checked gap between
+cards or in the left margin on a one-column display. Nothing assumes landscape.
 The runner checks each request against the screen's current size, turned as it is shown (`cur=` in
 `dumpsys window displays`), which is what `input tap` takes. `wm size` gives the panel's own size, unturned: the
 Pixel Tablet's `1600x2560` while it shows 2560 × 1600, against which a tap right of x 1600 would be refused.
@@ -516,8 +526,8 @@ during the graded views. To try just the display and network checks on an S1 Plu
 tools/perf/run.sh --frame aqara-s1-plus --engine vitro --sf-check-only
 ```
 
-With `--sf-check-only`, the runner restores your dashboard even if the display check fails.
-If it fails, `sfcheck.json` explains what went wrong.
+The runner restores your dashboard if the display check fails or you interrupt it, both during
+a full run and with `--sf-check-only`. A completed check writes its findings to `sfcheck.json`.
 
 **The clock.** Vitro's lines are timed on the device's monotonic clock (`clock: "monotonic"`, ms after
 `origin_mono_ms`). That's the same clock logcat and SurfaceFlinger use, so `perflib.page_to_mono_ms` ties them
@@ -577,7 +587,8 @@ keeps it as `vitro_build`.
 
 **The compile state** is in `device.json` (see [The app is compiled first](#the-app-is-compiled-first)).
 
-To look at one view, run `profile.sh`. It restarts the app to the start view, opens the view once (no taps, swipes,
+To look at one view, run `profile.sh`. It serves the same compact or standard first screen as
+`run.sh`, using the `head` recorded in `device.json`. It restarts the app to the start view, opens the view once (no taps, swipes,
 dialogs, cameras or HLS copies, and no cooling wait), prints one screen and writes `profile.json`: the view's own
 lines, its splits, and the compile state under `compile`, as `device.json` has it:
 
@@ -619,6 +630,17 @@ release sends while it loads and runs a dashboard (recorded from it, `test/fakeh
 pictures come from `tools/perf/dashboards.py`, seeded, from the counts in `tools/perf/page/tiers.json`
 (pinned by `test/page.test.mjs` and `test/test_pages.py`). The counts are **project choices**, fixed
 before any frame was graded under protocol 4.
+
+**The cameras' devices** (since January 2027). The fake's entity and device lists held nothing before. Now they hold
+its eight cameras, each on a device of its own, in the shape Home Assistant core 2026.11.0 gives an ONVIF camera: a
+maker, a model and a firmware version, no area, no doorbell and no event entity. They're one-way cameras
+(`two_way_audio: false`). Vitro plays a WebRTC camera with a small extra delay, for fewer pauses, only when its device
+is known and shows no doorbell. Without a device the test cameras could never get that, and most real cameras have a
+device. Still, they're a favorable case. Real cameras keep the normal timing when they have an event entity Vitro can't
+classify, or when they come from a brand whose doorbells Home Assistant doesn't mark. The streams, entities, names, cards
+and dashboards are unchanged, and the lists hold nothing else. This isn't a new protocol: the tasks and their limits mean
+what they did. But it's **test home 2**, and Vitro's camera numbers don't compare across the change
+([Protocol and rubric versions](#protocol-and-rubric-versions)).
 
 **HA's icons.** Home Assistant core sends the frontend the icons of each integration it has loaded
 (`frontend/get_icons`), and the frontend draws an entity's default icon from them on every card that
@@ -775,7 +797,20 @@ Each view runs in phases, one log line per event:
    change back, as HA does.
 5. **Scroll.** 6 swipes while the updates still run. Before each, the view jumps back to its top and
    waits 0.5 s still; each swipe is then the same flick down the view, from 85% to 15% of the
-   screen's height in 300 ms. The fling is included.
+   screen's height in 300 ms. The fling is included. Both engines start in the same gap in
+   the reference dashboard. For two or four columns this is the center, for three the gap after
+   the first column, and for one 6 CSS pixels from the left, halfway across the 4–8 px gap.
+   Each harness checks the start before every
+   swipe. The runner refuses unchecked starts. A swipe starting or ending at the bottom
+   (`hit_edge`) is counted separately and excluded, even if it moved zero pixels. If every
+   swipe hits the edge, scrolling is unmeasured. Among the remaining swipes, if only some
+   move the view, the round counts and that view scores **slow** for scrolling in that round.
+   An obstructed start, a view where all eligible swipes are stationary, a dialog opened by a swipe,
+   or an unexpected service call from the first swipe through the end of the view invalidates the
+   round. The report matches each toggle tap to at most one later call on the fixture light in that
+   view, even when the call arrives during scrolling. This adds no wait to the measurement.
+   A timeout or page loss takes precedence over gesture evidence on that view. It counts as a
+   measured failure, and the runner never replaces a round containing one.
 6. **More-info dialogs** (#211). Back at the view's top, while the updates still run, HA's
    more-info dialog of a light, a thermostat and a sensor with its history graph, one after the
    other: each opened as a tile's tap opens it, timed until it has settled, read for 1 s, closed again
@@ -1589,7 +1624,7 @@ gets an error, which the frontend handles as it would from HA, and the fake logs
 | Task | How | Where it comes from |
 |---|---|---|
 | Tap | INP: the worst of 10 taps on the toggle, taken while the live updates run. Event Timing gives the delay, the handler time and the time to the next paint. Taps under 16 ms aren't reported by Event Timing; they count as 16 ms | Each page |
-| Scroll | Real swipes (`input swipe`), while the live updates run. A swipe's window runs from its first scroll event until 400 ms with no scroll event, the fling included, capped at 100 refreshes. A swipe that reached the end of the page anyway (`hit_edge`) is left out and counted: it stops early, so its window is mostly the flick's slow start. All of a run's other swipes are pooled: rAF over every swipe, SurfaceFlinger over the swipes whose history it kept (decided swipe by swipe). The frames are the worse of the two, judged on the run's scroll level (average fps over the swipes and p95; see [The grade](#the-grade)), and the page takes the median level. A run in which SurfaceFlinger kept no swipe rests on rAF only, which can't see frames the compositor dropped: the report says so and the grade is provisional. `scrolled_px` proves the page moved: a page that didn't move is "not measured". Each swipe logs how many state changes (sensor values and on/off changes, not the clock) ran during it (`changes_during`); a page where none did is provisional. A frame without touch isn't graded on it: `n/a`, no swipes sent ([No touchscreen](#other-glassworks-apps-and-android-6), rubric 2) | Each page; SurfaceFlinger |
+| Scroll | Real swipes (`input swipe`), while the live updates run. A swipe's window runs from its first scroll event until 400 ms with no scroll event, the fling included, capped at 100 refreshes. A swipe that starts or finishes at the bottom (`hit_edge`) has too little room for a full flick. Clarity counts it separately and excludes it even if no scroll event fired. All of a run's other swipes are pooled: rAF over every swipe, SurfaceFlinger over the swipes whose history it kept (decided swipe by swipe). The frames are the worse of the two, judged on the run's scroll level (average fps over the swipes and p95; see [The grade](#the-grade)), and the page takes the median level. A run in which SurfaceFlinger kept no swipe rests on rAF only, which can't see frames the compositor dropped: the report says so and the grade is provisional. A zero `scrolled_px` among eligible swipes in a view that also moved makes its scroll level slow for the round (`stationary_swipes`). If every eligible swipe is stationary, the round is invalid. If all swipes hit the edge, the scroll measurement is missing. Each swipe logs how many state changes (sensor values and on/off changes, not the clock) ran during it (`changes_during`); a page where none did is provisional. A frame without touch isn't graded on it: `n/a`, no swipes sent ([No touchscreen](#other-glassworks-apps-and-android-6), rubric 2) | Each page; SurfaceFlinger |
 | Live updates | **Change to screen**: per change, from when the fake sent it (from the stream's schedule; see [Change to screen](#change-to-screen)) to the first frame on screen that can show it. The harness notes when each change reached the page (before HA's own listener), when HA changed the card, and the next animation frame (the frame the change is drawn in); that frame can reach the screen one refresh later at the earliest, so the first SurfaceFlinger present after that is taken (frames presented sooner were already on their way). A change with no frame by the window's end counts as the time from it to the window's end, which is conservative: it may show later still (one less than 250 ms from the end isn't counted, and one that is counts as at least 250.1 ms, so it never passes fluid's 250 ms; for a sensor's number, 400 and 400.1 ms). A change that never reached the page in the window counts the same way. One SurfaceFlinger's history doesn't reach isn't counted, and if fewer than half are counted the run isn't. The two clocks are tied by the page's log line to within a few ms, so a value can be a refresh off; the bars are 150 and 250 ms, and 300 and 400 ms for a sensor's number. Each run's level is from the p95 over the window's changes; the page takes the median level. **Frame pacing** over the frames that had a change to draw (a rAF interval counts when it overlaps a change, from when it was due to when it ran plus its transition) decides only the premium level (A+) and is reported. A **live check** at the window's start logs whether the toggle and everything that changes are on screen, and the change log proves the updates ran. If something was off screen or there were no targets, the updates aren't graded (and, if off screen, the taps neither). The change log is the fake's schedule (since pre-release protocol 4), so updates that didn't arrive are never a reason to skip the window: they count | Each view; SurfaceFlinger |
 | Open the view | From the navigation to the view (HA's `navigate()`, as a view tab calls it, in the frontend that is already loaded) to the view's head and every card on its first screen **drawn**, on screen (the first v1's rubric 1 ran to usable: drawn and the main thread free; see [Open the view](#open-the-view-a-navigation-in-the-loaded-frontend) and [Usable](#usable)). The times come from the page's own clock, tied to logcat's by its log line. If the view never says it was usable, or no frame reached the screen after it, it is "not measured", never 0. (Pre-release protocols 1 to 3, and protocol 4 as first written, loaded the whole page for each dashboard) | Each view; SurfaceFlinger |
 | Blocking after the open | From the first screen drawn to usable (the main thread free for 500 ms), each animation frame's time past 50 ms, added up: Total Blocking Time measured on frames ([Usable](#usable)). A view that never became usable within the runner's deadline blocks for all of it | Each view's page |
@@ -1803,9 +1838,17 @@ example "Cameras on heavy weren't measured fully, but that can't change the lett
 short on blocking." So on the Pixel Tablet, heavy's camera stalls (getStats answered late) can't hold back
 a B: heavy only counts toward an A, and its blocking is already poor.
 
-Each band counts over the runs **attempted** (`plan.json`, written by `run.sh`), not only those that
-finished: a run that failed or left no file, a task measured in fewer runs than attempted, or a scroll that
-rests on rAF only also make it provisional, whatever the letter (`provisional_reasons`, the summary's `gaps`).
+Runs with `checked_swipes: true` in `plan.json` require the full number of valid rounds requested.
+The report preserves this flag for regrading. Older runs keep their original coverage rule, under
+which a shortfall makes the grade provisional. A zero-distance step without `hit_edge` gives no
+evidence of whether the page had room to scroll, so the report leaves that step out.
+
+After the planned rounds,
+if exactly one was invalid because of a swipe and the others counted, the runner makes **one**
+replacement in the invalid round's view order. A slow score never triggers a retry. The report keeps
+every attempt, counts discarded rounds and lists the reasons. A shortfall means **not graded**, even
+when exporting with `--allow-provisional`. A task measured in only some valid rounds or scrolling
+measured with rAF alone can still make a grade provisional (`provisional_reasons`, the summary's `gaps`).
 Why a camera is missing when every one of its runs was left open (stalls n/a, or a gap or a total the
 counts' edge leaves open) is the one reason that goes with the missing measurement: when the letter can't
 change, it goes to `grade.unmeasured` (the summary's `unmeasured`), and report.md lists it under "Not
@@ -2261,7 +2304,7 @@ spread of the `all-on` samples, the report says "within noise". On the S1:
 | `clarity` | The Clarity version the pages ran, as they recorded it: `3` now, `2` or `1` for an earlier run (rebuilt by v3's code it keeps its own, and is re-measured); `null` for a report from before v1 (pre-release) or of mixed versions, which the site shows as "re-measure". See [Versions](#versions) |
 | `protocol_version` | The measurement protocol the pages ran (`null` if the runs disagree). See [Protocol and rubric versions](#protocol-and-rubric-versions) |
 | `measured_on` | The run's date (UTC, from the computer that ran it) |
-| `runs_attempted` | Graded runs attempted (`plan.json`), the count each band is over |
+| `runs_attempted` | Total attempts, including the replacement if one ran. When different, `runs_requested` records how many valid rounds the grade needs. |
 | `frame` | `id`, `name`, `device` (model, Android, API, ABI, SoC, CPU, RAM, display with density and refresh, temperatures, `touch`: whether the frame has a touchscreen, from its frame data; a report from before it has none and is graded as having touch; `compile`: the dexopt lines before (`before`) and as graded (`dexopt`, each `isa`, `status`, `reason`), `clarity_compiled`, `profile_installer_result`, `compile_said`, `odex_bytes_before`, `odex_bytes`, `primary_cpu_abi`, `compiled`, `warning`, `notes`, see [The app is compiled first](#the-app-is-compiled-first)), `app` (package, version, APK bytes on the device, GeckoView version) |
 | `apk` | One entry per APK given with `--apk`: `abis`, `bytes`, `parts_bytes` (dex, native, assets, resources, other) |
 | `notes` | What's good and what holds it back, in words ([The notes](#the-notes-whats-good-what-holds-it-back)): `good` and `limits` (a sentence each, or `null`), `causes` (the likely cause and memory, each a sentence, either may be missing), `text` (the paragraph), `rubric` (the rubric version it judged by) |
@@ -2314,6 +2357,7 @@ from real use, and nothing device-unique.
 | `notes` | The report's `notes` (`good`, `limits`, `causes`, `text`, `rubric`). Show them only when `rubric` is the site's rubric version: they judge tasks by that rubric |
 | `webrtc_transport` | Protocol 7: the camera video's path, `transport` (`lan-udp`, `lan-turn` or `adb`), `chosen_by` (`auto` or `flag`), `reason`, and `possibly_limited` (over adb, heavy's camera result may be the test's link's). Letters over different transports aren't comparable; `gradeSummary` returns `transport` and `transport_caveat` with the letter. `null` before protocol 7 |
 | `ha_transport` | `"lan"` when the fake Home Assistant reached the panel over the LAN, not `adb reverse` ([Home Assistant over the LAN](#home-assistant-over-the-lan)); absent otherwise |
+| `test_home` | The test home's number (`2` since January 2027); absent means `1`. Vitro's camera numbers from different homes don't compare ([Protocol and rubric versions](#protocol-and-rubric-versions)) |
 
 The levels need each run's measurements (each run gets a level, then the median level is taken), which
 is why the summary carries `runs` and not only medians. Medians are kept for display. Fields are only
@@ -2335,6 +2379,12 @@ Glassworks palette, below, within protocol 3):
 |---|---|---|---|
 | `protocol_version` | `tiers.json` `PROTOCOL`, and `rubric.json` `protocol_version` (the protocol its rules are for; `page.test.mjs` pins them equal) | **How** something is measured changes: the pages, the first screen, the swipes, the update rate, the windows, the warm-up and order, or how the runner and report read them | From another protocol: **re-measure**. Its numbers mean something else |
 | `version` (rubric) | `rubric.json` | **How it is judged** changes: a threshold, a level, a letter rule, the restart cap | Graded again with the new rubric at render time. No re-measure |
+
+**Checked swipe starts keep the same protocol.** Choosing a clear gap changes the horizontal start
+point but preserves the vertical distance, speed and dashboard workload. In the nine published
+touchscreen results checked for this change, the recorded counts show that all 648 swipes moved
+the page. The two Mirror results have no swipes. Those counts establish movement only. The older
+harnesses did not record which element was under the finger.
 
 So a change to the letter table changes every frame's letter on the site without a new run, while a
 change to the pages makes the site ask for a new run. Protocol 1 (2026-11-12) added the warm-up, the
@@ -2454,6 +2504,12 @@ aren't comparable with v1's.
   `tools/perf/summary.py <run-dir>/report.json <out>`.
 - A later version raises `clarity` with a change that makes earlier results incomparable, and
   `protocol_version` and the rubric's `version` with each change to the measurement or the rules.
+- **One exception: the test home.** When the fake home changes and only some results move, while the tasks, the limits
+  and the other numbers mean the same, `clarity` stays and the home's own number goes up (`TEST_HOME` in
+  `tools/perf/dashboards.py`). The report and the summary carry it as `test_home`; a result without it is from home 1.
+  Home 2 (January 2027) put each test camera on a device, which only moves Vitro's camera numbers. Don't compare those
+  between homes: `summary.py` warns when it replaces a Vitro summary from another home, and `regrade.py` refuses raw files
+  and a report from different ones.
 
 ### Published results
 
@@ -2590,7 +2646,7 @@ load) and `t`:
 | `measure` | `stage`, `n`. A window starts. For `updates`, the live check: `moving`, `offscreen`, `targets`, `update_every_ms` |
 | `step` | `stage` (`updates`, `scroll`, or a ladder family), `n`, `window_ms` (the window's length on the page's clock), `raf` (frame stats). For `updates`: `t0` (the window's start on the page's clock), `pacing_ms` (the stretch `raf_times` covers), `from` (`sent`: the changes start when the fake sent them), `stream_at_ms` (when the harness asked for the stream), `raf_times` and `changes` (`[sent, arrived, transition ms, kind, tick]`: every change the fake sent up to the window's end, from its schedule; `arrived` and `tick` are `null` for one that hadn't reached the page when the window was logged; kind 0 a sensor value, 2 an on/off change (1, the clock, was protocol 3's); tick, the animation frame it was drawn in), all ms after `t0`. For `scroll`: `scrolled_px`, `hit_edge`, `changes_during`, `first_scroll_ms`, `raf_intervals`. The runner reads SurfaceFlinger |
 | `input-ready` | `x`, `y` (device pixels), `taps`. The runner taps |
-| `swipe-ready` | `n`, `x`, `y1`, `y2` (device pixels), `ms`. The runner swipes once |
+| `swipe-ready` | `n`, `x`, `y1`, `y2` (device pixels), `ms`, `checked: true`. The runner swipes once only after the harness confirms the gap is clear |
 | `input` | `stage`, `method`, `taps`, `values`, `inp_ms` |
 | `camera` | Views with streams (#174), logged before the swipes: `stage`, `path` (`web_rtc` or `hls`, protocol 6), `window_ms`, `t0_ms` and `nav_ms` (the window's start and the navigation, page clock; protocol 8), `fps`, `expected`, `found`, and per stream `w`, `h`, `first_frame_ms` (after the navigation), `shown_pct`, `max_gap_ms`, `stall_total_ms`, `frames` (presented, from the decoder), `callbacks` (`requestVideoFrameCallback`), `decoded`, `dropped`, `waiting`, `source`, `stall_presented` (frames presented inside the stalls, from rVFC's `presentedFrames`; `null` without rVFC), `gaps_source` (`webrtc`, `webrtc (bound)`, `webrtc (no freeze counts: n/a)`, `rvfc` or `timeupdate`: where `max_gap_ms` and `stall_total_ms` come from), `stalls_at` (where the stalls were, page clock), `callback_gaps` (WebRTC, protocol 8: the frame callbacks' `max_gap_ms`, `stall_total_ms`, `presented`, `callbacks`, `stalls_at`; detail), `span_ms` (WebRTC: the receiver samples' span, which shown is over), `path`, `others` (the camera's other players: `path`, `first_frame_ms`, `connected`), `webrtc` (WebRTC only: `stats.js` `webrtcStats`); then `fetches` (`segment` and `playlist`: `n`, `queued_ms`, `wait_ms`, `total_ms`, each `median`, `p95`, `max`; `segment.kb`, `segment.arrival_gap_max_ms`; `streams`) |
 | `dialog` | Clarity v3 (#211), one per more-info dialog, after the swipes (and after a restart with `stage` `warmup`, not graded): `stage` (the view), `n`, `of`, `entity`, `kind` (`light`, `climate`, `sensor`), `graph` (whether it has a history graph), `mode` (`bottom-sheet` or `dialog`, as HA showed it), `show_duration_ms` (its show animation, as the page computed it), `reduced_motion`, `opened`, `open_ms`, `shown_ms`, `graph_ms`, `settled_ms` (all after the tile's event; `null` when it didn't happen; `settled_ms`, graded, unrounded), `anim` (the open animation's frame stats), `anim_intervals`, `dropped` (refreshes missed), `longest_frame_ms`, `close_ms`, `close_longest_ms`, `error` and `close_error` (`null`, or why it didn't open, settle or close in time) |

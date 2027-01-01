@@ -293,6 +293,20 @@ class MiniGraphTouchTest {
     }
 
     @Test
+    fun aGroupedLegendsDotOpensItsSeriesInsteadOfTheFirstEntity() {
+        state("sensor.a", "31.5", "friendly_name" to "Hall")
+        state("sensor.b", "62", "friendly_name" to "Bath")
+        climb("sensor.a", 20.0, 0.5)
+        climb("sensor.b", 40.0, 1.0)
+        val card = card(""""group":true,"entities":["sensor.a","sensor.b"]""", width = 320)
+        val layout = all(card).filterIsInstance<MiniGraphLayout>().single()
+        val dot = layout.legend.last().dot
+        touch(card, layout.left + dot.x + dot.width / 2f, layout.top + dot.y + dot.height / 2f)
+        assertEquals(listOf("sensor.b"), opened)
+        assertEquals("Bath, 62, Current", card.contentDescription)
+    }
+
+    @Test
     fun aLegendsNameShowsItsState() {
         state("sensor.a", "31.5", "friendly_name" to "Hall")
         state("sensor.b", "62", "friendly_name" to "Bath")
