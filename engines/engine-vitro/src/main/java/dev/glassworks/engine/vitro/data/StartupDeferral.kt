@@ -44,31 +44,6 @@ internal class StartupDeferral(private val enabled: Boolean) {
         }
     }
 
-    /**
-     * Runs frontend string loading without blocking first paint: defers `GET /` until [onFirstPaint], skips it when
-     * cached strings already match [haVersion] (scheduling a later background recheck instead), and falls through to
-     * [fetchNow] when a caller awaits settlement ([hasSettled]) or no version-matched cache exists.
-     */
-    fun runStrings(
-        origin: String,
-        language: String,
-        haVersion: String?,
-        hasSettled: Boolean,
-        allowVersionSkip: Boolean,
-        scheduleRecheck: () -> Unit,
-        useCached: () -> Unit,
-        onDeferredPaint: () -> Unit,
-        fetchNow: () -> Unit,
-    ) {
-        if (!hasSettled && deferStrings(onDeferredPaint)) return
-        if (!hasSettled && allowVersionSkip && HaFrontend.cachedMatchesVersion(origin, language, haVersion)) {
-            useCached()
-            scheduleRecheck()
-            return
-        }
-        fetchNow()
-    }
-
     /** True when `config/device_registry/list` may be deferred until after the first paint. */
     fun deferDevices(): Boolean = synchronized(lock) { !painted && !devicesNeeded }
 

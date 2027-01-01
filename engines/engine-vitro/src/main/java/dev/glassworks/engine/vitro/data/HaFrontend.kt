@@ -198,7 +198,7 @@ object HaFrontend {
     private fun metaFile(app: String) = "meta-" + app + ".json"
     private fun stringsFile(prefix: String, lang: String, hash: String) = prefix + "-" + lang + "-" + hash + ".json"
 
-    /** True when the disk cache already holds complete strings for [origin]/[language] recorded for [haVersion]. */
+    /** True when the cache has all of [language]'s strings as [origin] served them with [haVersion]. Reads files. */
     fun cachedMatchesVersion(origin: String, language: String, haVersion: String?): Boolean {
         if (haVersion.isNullOrEmpty()) return false
         val cur = cached(currentFile(origin)) ?: return false
@@ -206,7 +206,7 @@ object HaFrontend {
         val app = cur.optString("app").takeIf { it.isNotEmpty() } ?: return false
         val meta = cached(metaFile(app)) ?: return false
         val (lang, hash) = fileOf(meta, language) ?: return false
-        return cached(stringsFile(STRINGS, lang, hash)) != null
+        return cacheDir?.let { File(it, stringsFile(STRINGS, lang, hash)) }?.isFile == true // whoever installs it reads it
     }
 
     /** Reads and installs [mine]'s words. True when Home Assistant gave them all. */
@@ -234,17 +234,41 @@ object HaFrontend {
     /** Once it's no longer [wanted], nobody joins it any more. */
     private fun Read.settle(ok: Boolean) = synchronized(lock) { waiting.toList().also { waiting.clear() } }.forEach { it(ok) }
 
-    /** The cached strings for [language] from the last complete read at [origin], without the network. */
-    fun ensureCached(requester: Any, origin: String, language: String, done: () -> Unit) {
-        val key = origin to language
+    /**
+     * The cached strings for [language] from the last complete read at [origin], without the network. It's the language wanted
+     * from now on, as with [ensure]: a start asks in the device's first, then in the one the user's profile says. [missing] runs
+     * when the cache doesn't have them.
+     */
+    fun ensureCached(requester: Any, origin: String, language: String, missing: () -> Unit = {}, done: () -> Unit) =
+        fromCache(requester, origin to language) { installCached(requester, origin to language, missing, done) }
+
+    /**
+     * [ensureCached] if the cache is of the release [haVersion], and [same] hears that it is. Else [missing]: Home Assistant was
+     * updated since. Files are only looked at on this object's thread, so the main thread can ask as the page comes up.
+     */
+    fun ensureRelease(
+        requester: Any, origin: String, language: String, haVersion: String, same: () -> Unit, missing: () -> Unit, done: () -> Unit,
+    ) = fromCache(requester, origin to language) {
+        if (!cachedMatchesVersion(origin, language, haVersion)) return@fromCache missing()
+        same()
+        installCached(requester, origin to language, missing, done)
+    }
+
+    /** Runs [block] in turn, unless another language or client is wanted by then. */
+    private fun fromCache(requester: Any, key: Pair<String, String>, block: () -> Unit) {
         synchronized(lock) {
             if (owner !== requester) return
-            if (latest == null) latest = key
+            latest = key
         }
         executor.execute {
-            val r = runCatching { readCached(origin, language) }.getOrNull()
-            if (r != null && install(requester, key, r)) done()
+            if (synchronized(lock) { owner === requester && latest == key }) runCatching(block)
         }
+    }
+
+    private fun installCached(requester: Any, key: Pair<String, String>, missing: () -> Unit, done: () -> Unit) {
+        if (synchronized(lock) { installed == key }) return
+        val r = runCatching { readCached(key.first, key.second) }.getOrNull()
+        if (r == null) missing() else if (install(requester, key, r)) done()
     }
 
     /**

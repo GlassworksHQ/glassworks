@@ -296,7 +296,7 @@ internal class HaBootstrapMetadata(
     /** The dashboards HA's frontend makes up itself (no config, `original-states`, the Home panel), made here instead. */
     private val generated = GeneratedDashboards(
         transport, shared, ::watchRegistries, PanelRequests(transport, ::panelLists), core,
-        { account }, { panels?.components }, { panelsAnswered }, EnergyWords(transport) { ensureStrings(revalidate = true, it) },
+        { account }, { panels?.components }, { panelsAnswered }, EnergyWords(transport) { words.ensure(revalidate = true, settled = it) },
         { home, version -> listener.onHomeSettings(home, version) }, { listener.homeVersionWanted() },
     ) { listener.onEnergyPrefs(it) }
 
@@ -701,7 +701,7 @@ internal class HaBootstrapMetadata(
             if (!closed.get() && !displayCount.isLast(gen)) store.renotifyWordsIn()
         },
         loadedComponents = { gen -> initialComponents?.takeIf { it.first == gen }?.second },
-        onComponentsSettled = { if (!closed.get() && transport.isAuthenticated) ensureStrings(revalidate = true, allowVersionSkip = true) },
+        onComponentsSettled = { if (!closed.get() && transport.isAuthenticated) words.ensure(revalidate = true, sameRelease = true) },
         onComponentLoaded = core::componentLoaded,
     )
 
@@ -750,7 +750,7 @@ internal class HaBootstrapMetadata(
             // On that connection only: a later one's startup asks for them itself.
             displayBatch(gen) { requests.load(it, displayIds()) }
         }
-        ensureStrings()
+        words.ensure()
     }
 
     /** HA's own origin, where its frontend files are (`http(s)://host:port`). */
@@ -758,32 +758,13 @@ internal class HaBootstrapMetadata(
 
     /** Lovelace resources merged with HA start-page extra modules and Bubble Card module probes. */
     private val resources = HaResources(haBase, origin, transport, listener, closed, fileProbe) {
-        ensureStrings(revalidate = true)
+        words.ensure(revalidate = true)
     }
 
-    private fun ensureStrings(revalidate: Boolean = false, settled: ((Boolean) -> Unit)? = null, allowVersionSkip: Boolean = false) {
-        val o = origin ?: return settled?.invoke(false) ?: Unit
-        val language = HaLocale.current.language
-        val ver = haVersion.ifEmpty { null }
-        val gen = transport.generation
-        deferral.runStrings(
-            origin = o, language = language, haVersion = ver, hasSettled = settled != null, allowVersionSkip = allowVersionSkip,
-            scheduleRecheck = {
-                if (deferral.claimVersionRecheck(gen)) transport.schedule(FRONTEND_RECHECK_DELAY_MS) {
-                    if (!closed.get() && transport.isAuthenticated && transport.generation == gen) ensureStrings(revalidate = true)
-                }
-            },
-            useCached = { HaFrontend.ensureCached(requester, o, language) { if (!closed.get()) localeChanged() } },
-            onDeferredPaint = { if (!closed.get() && transport.isAuthenticated) ensureStrings(revalidate = revalidate, allowVersionSkip = true) },
-            fetchNow = {
-                HaFrontend.ensure(requester, o, language, revalidate, resources.currentStartPageEpoch(), settled, haVersion = ver) {
-                    if (closed.get()) return@ensure
-                    if (HaLocale.current.language != language) languageChanged()
-                    localeChanged()
-                }
-            },
-        )
-    }
+    /** HA's strings in the user's language ([FrontendWords]), then the view draws again; a language HA matched anew too. */
+    private val words = FrontendWords(
+        transport, requester, origin, closed, deferral, { haVersion }, resources::currentStartPageEpoch, ::languageChanged, ::localeChanged,
+    )
 
     /** The dashboard the client's start asks for first. */
     fun startWith(dashboardUrlPath: String?) {
@@ -799,8 +780,7 @@ internal class HaBootstrapMetadata(
         HaLocale.newProfile()
         // HA's frontend strings as this HA served them last time, until it answers (or when it can't be reached).
         // This client's requests are the ones that install strings from now on (a retired one's late download doesn't).
-        origin?.let { HaFrontend.claim(requester, it, resources::onStartPage) }
-        origin?.let { o -> HaFrontend.ensureCached(requester, o, HaLocale.current.language) { if (!closed.get()) localeChanged() } }
+        words.claim(resources::onStartPage)
     }
 
     /**
@@ -828,7 +808,9 @@ internal class HaBootstrapMetadata(
         }
         // The components HA loads from now on, before any request for every component's words goes (#1809).
         requests.followComponents()
-        ensureStrings(revalidate = true, allowVersionSkip = true)
+        // HA's frontend strings in the language in use now; a profile language arriving asks again. HA may have been updated since
+        // the last connection: it's asked again on every one, once the page is there ([FrontendWords]).
+        words.ensure(revalidate = true, sameRelease = true)
         // Core config and updates. A refusal also settles a generated panel waiting on this connection.
         val configGen = transport.generation
         initialComponents = null
@@ -838,7 +820,7 @@ internal class HaBootstrapMetadata(
                 applyLocale { HaLocale.applyConfig(config) }
                 listener.onConfig(config)
             }
-            if (resources.onCoreConfig(config)) ensureStrings(revalidate = true, allowVersionSkip = true)
+            if (resources.onCoreConfig(config)) words.ensure(revalidate = true, sameRelease = true)
             generated.configChanged()
             defaultPanel.check()
             if (pathLock.locked { dashboardActive && retryOnStart == dashboardFetch && !core.dashboardsPending(drawnDashboard == requestedDashboardPath) }) {
@@ -931,8 +913,6 @@ internal class HaBootstrapMetadata(
     private companion object {
         /** The registries native cards draw with ([HaDisplay]), followed on every connection. */
         val DISPLAY_REGISTRIES = setOf(HassRegistries.Kind.ENTITIES, HassRegistries.Kind.DEVICES, HassRegistries.Kind.AREAS)
-        /** Delay before rechecking `/` when cached frontend strings already match `auth_ok`'s `ha_version`. */
-        internal const val FRONTEND_RECHECK_DELAY_MS = 60_000L
     }
 }
 
