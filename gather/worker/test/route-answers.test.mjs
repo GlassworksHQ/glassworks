@@ -82,6 +82,13 @@ function cloudflare({ records = start, quirk = () => {}, preview, rules = [], fa
     if (instead) return instead;
     const result = handle(method, path, body && JSON.parse(body));
     if (method !== 'GET') quirk(a, method, path);
+    // Lists come page by page. Only the one of the records says how many pages there are.
+    const query = new URL(url).searchParams;
+    if (Array.isArray(result) && query.has('page')) {
+      const [page, size] = [Number(query.get('page')), Number(query.get('per_page'))];
+      const info = { page, per_page: size, total_count: result.length, ...(path.includes('/dns_records') && { total_pages: Math.ceil(result.length / size) }) };
+      return Response.json({ success: true, result: result.slice((page - 1) * size, page * size), result_info: info });
+    }
     return Response.json(result ? { success: true, result } : { success: false, errors: [a.error ?? { code: 1, message: 'no' }] }, { status: result ? 200 : 400 });
   };
   /** The same account, through a connection that can hang. */
@@ -564,6 +571,76 @@ test('a run that was cut off can be done again', async () => {
   }
 });
 
+const otherRules = Array.from({ length: 60 }, (_, i) => ({ id: 'other' + i, enabled: true, matchers: [{ value: `other${i}@${zone}` }], actions: [{ type: 'forward', value: ['a@b.example'] }] }));
+
+test('long lists are read to their end', async () => {
+  const many = Array.from({ length: 230 }, (_, i) => ['A', `host${i}.${zone}`, '192.0.2.1']);
+  // The records that matter come last.
+  const a = cloudflare({ records: [...many, ...start], rules: otherRules });
+  const before = a.state();
+  assert.equal(await a.run({ go: true }), true, a.said.join('\n'));
+  assert.equal(a.saved.before.records.length, many.length + start.length);
+  assert.deepEqual(a.rules.slice(60).map((r) => r.matchers[0].value), ['reply@' + domain, 'hi@' + domain]);
+  a.calls.length = 0;
+  assert.equal(await a.run({ go: true }), true);
+  assert.ok(a.said.at(-1).startsWith('This is all set up already'), 'its own rules are on the second page');
+  assert.deepEqual(changes(a), []);
+  assert.equal(await a.run({ undo: true, go: true }), true, a.said.join('\n'));
+  assert.deepEqual(a.rules, otherRules);
+  assert.deepEqual(a.state().filter((r) => !r.startsWith('TXT cf2024-1.')), before);
+});
+
+test('when an old MX can’t be put back, Cloudflare’s goes all the same, and the last lines say what to add by hand', async () => {
+  // Cloudflare would refuse that mail for good. Without any MX, most servers try again.
+  const own = 'MX example.com 10 mail.provider.example',
+    sub = 'MX help.example.com 10 receive.sender.example';
+  const never = (...names) => (method, path, body) => method === 'POST' && path.endsWith('/dns_records') && names.includes(body.name);
+  const quirk = (a, method, path) => enabling(method, path) && moveTop(a);
+  const mx = (a) => a.state().filter((r) => r.startsWith('MX'));
+  for (const [names, lines] of [[[zone], [own]], [[domain], [sub]], [[zone, domain], [own, sub]]]) {
+    const a = cloudflare({ quirk, fail: never(...names) });
+    assert.equal(await a.run({ go: true }), false);
+    const text = a.said.join('\n');
+    assert.ok(!mx(a).some((r) => r.includes('cloudflare')), text);
+    assert.equal(mx(a).length, 2 - names.length, text);
+    for (const name of names) assert.ok(a.calls.filter((c) => c === 'POST /zones/z/dns_records').length >= 5, name + ' is tried again and again');
+    assert.ok(a.waited >= 30_000);
+    assert.deepEqual(a.said.slice(-lines.length), lines.map((line) => '!!!   ' + line), text);
+    const head = a.said.at(-lines.length - 1);
+    assert.match(head, /^!!! THESE ARE STILL MISSING\. ADD THEM BY HAND NOW, at Cloudflare under DNS > Records/);
+    assert.equal(head.includes('mail to example.com may not arrive'), names.includes(zone));
+    assert.ok(!text.includes('is as it was.'), text);
+  }
+  // The same for going back.
+  let back = false;
+  const a = cloudflare({ fail: (...args) => back && never(domain)(...args) });
+  assert.equal(await a.run({ go: true }), true);
+  back = true;
+  assert.equal(await a.run({ undo: true, go: true }), false);
+  assert.deepEqual([mx(a), a.said.at(-1)], [['MX example.com mail.provider.example 10'], '!!!   ' + sub]);
+  // Once everything is back, nothing is shouted.
+  const fine = cloudflare({ quirk });
+  await fine.run({ go: true });
+  assert.ok(!fine.said.some((line) => line.startsWith('!!!')));
+});
+
+test('when the records can’t be read at the end, the last lines say what has to be there', async () => {
+  const long = '"v=spf1 ' + 'include:_spf.provider.example '.repeat(5) + '~all"';
+  const records = start.map((r) => (r[0] === 'TXT' && r[1] === zone ? [...r.slice(0, 2), long] : r));
+  for (const undo of [false, true]) {
+    let blind = false;
+    const a = cloudflare({ records, fail: (method, path) => (enabling(method, path) ? undo === false && (blind = true) : blind && method === 'GET' && path.includes('/dns_records')), quirk: (a, method) => undo && method === 'DELETE' && (blind = true) });
+    if (undo) {
+      a.lines.push({ event: 'before', run: 'a', zone, domain, rules: [], subaddress: false, records: a.records.map((r) => ({ ...r })), line: 1 });
+      a.turnOn();
+    }
+    assert.equal(await a.run({ go: true, undo }), false);
+    assert.match(a.said.at(-4), /^!!! LOOK NOW WHETHER THESE ARE THERE/, a.said.join('\n'));
+    // In full, or nobody could type it in.
+    assert.deepEqual(a.said.slice(-3), ['!!!   MX example.com 10 mail.provider.example', '!!!   TXT example.com ' + long, '!!!   MX help.example.com 10 receive.sender.example']);
+  }
+});
+
 const fine = [{ type: 'MX', name: domain, content: 'route1.mx.cloudflare.net', priority: 11 }];
 const key = { type: 'TXT', name: 'cf2024-1._domainkey.' + zone, content: '"v=DKIM1; p=xyz"' };
 
@@ -590,6 +667,8 @@ test('it stops before the first change when something isn’t as expected', asyn
     'no mail of its own is seen': { records: start.filter(([type, name]) => name !== zone || type !== 'MX') },
     'the subdomain sends by itself': { records: [...start, ['TXT', domain, '"v=spf1 -all"']] },
     'hi@ goes somewhere else': { rules: [{ id: 'x', matchers: [{ value: 'hi@' + domain }], actions: [{ type: 'forward', value: ['a@b.example'] }] }] },
+    'the rule for hi@ is turned off': { rules: [{ id: 'x', enabled: false, matchers: [{ value: 'hi@' + domain }], actions: [{ type: 'worker', value: ['gather'] }] }] },
+    'the address goes somewhere else, on the second page': { rules: [...otherRules, { id: 'x', matchers: [{ value: 'reply@' + domain }], actions: [{ type: 'forward', value: ['a@b.example'] }] }] },
     'the address goes somewhere else': { rules: [{ id: 'x', matchers: [{ value: 'reply@' + domain }], actions: [{ type: 'forward', value: ['a@b.example'] }] }] },
   })) {
     const a = cloudflare(options);

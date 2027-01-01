@@ -33,7 +33,8 @@ const isCloudflares = (r) =>
   (r.type === 'TXT' && ownKey.test(nameOf(r)));
 /** What Email Routing leaves at the top of a zone when it took over the zone's own mail. */
 const tookOver = (r) => isCloudflares(r) || (isSpf(r) && /_spf\.mx\.cloudflare\.net/i.test(r.content));
-const shown = (r) => `${r.type} ${r.name} ${r.priority === undefined ? '' : r.priority + ' '}${String(r.content ?? '').slice(0, 90)}`;
+/** Mail records in full, because somebody may have to type them in. */
+const shown = (r) => `${r.type} ${r.name} ${r.priority === undefined ? '' : r.priority + ' '}${isMail(r) ? r.content : String(r.content ?? '').slice(0, 90)}`;
 
 export function difference(before, after) {
   const had = new Set(before.map(keyOf)),
@@ -54,12 +55,13 @@ export function client(token, ask = fetch) {
   };
 }
 
-async function allRecords(call, id) {
-  const records = [];
+/** A whole list, page by page. Not every list says how many pages it has, but then it says how long it is. */
+async function everything(call, path, size) {
+  const all = [];
   for (let page = 1; ; page++) {
-    const { result, result_info: info } = await call('GET', `/zones/${id}/dns_records?per_page=100&page=${page}`);
-    records.push(...result);
-    if (!info || page >= (info.total_pages ?? 1)) return records;
+    const { result, result_info: info } = await call('GET', `${path}?per_page=${size}&page=${page}`);
+    all.push(...result);
+    if (!result.length || !(page < info?.total_pages || all.length < info?.total_count)) return all;
   }
 }
 
@@ -119,8 +121,8 @@ export async function route({ call, zone, domain, worker, go, undo, saved = [], 
   if (found.length !== 1) throw Error('The token sees no zone ' + zone + '.');
   const { id } = found[0];
   const at = `/zones/${id}/email/routing`;
-  const records = () => allRecords(call, id);
-  const allRules = async () => (await call('GET', at + '/rules?per_page=50')).result;
+  const records = () => everything(call, `/zones/${id}/dns_records`, 100);
+  const allRules = () => everything(call, at + '/rules', 50);
   const ruleId = (rule) => rule.id ?? rule.tag;
   const goesTo = (rule, address) => rule.matchers?.some((m) => m.value?.toLowerCase() === address);
   const isOurs = (rule) => rule.actions?.some((a) => a.type === 'worker' && a.value?.includes(worker));
@@ -146,6 +148,10 @@ export async function route({ call, zone, domain, worker, go, undo, saved = [], 
    * Makes the records that `mine` is about what `saved` says, again and again until they are. It takes away only what
    * Email Routing adds. Mail records beside one that neither knows would break it, so there it writes nothing. But the
    * zone's own MX always comes back: that is where its mail arrives.
+   *
+   * Cloudflare's MX goes even while the old one can't be put back. At the zone itself Cloudflare has no rule for anybody, so
+   * it refuses every mail for good. Without any MX, most servers try again for days. At the subdomain it makes no difference
+   * to senders, because our rules go too. And Cloudflare may not let another server's MX in beside its own.
    */
   async function putBack(saved, mine, lock, rounds = 5) {
     for (let round = 0; round < rounds; round++) {
@@ -159,7 +165,7 @@ export async function route({ call, zone, domain, worker, go, undo, saved = [], 
         extra = added.filter((r) => mine(r) && isCloudflares(r));
       if (!missing.length && !extra.length) return;
       let good = true;
-      // First what is missing, so that there is never a moment without any.
+      // First what is missing, so that there is no moment without any if that works.
       for (const r of missing) {
         const { type, name, content, priority, ttl, proxied, comment, tags, data } = r;
         good = (await step('Put back: ' + shown(r), () => call('POST', `/zones/${id}/dns_records`, { type, name, content, priority, ttl, proxied, comment, tags, data }))) && good;
@@ -168,6 +174,14 @@ export async function route({ call, zone, domain, worker, go, undo, saved = [], 
       // Email Routing may lock the records it made.
       if (!good) await step('', () => call('PATCH', at + '/dns', lock));
     }
+  }
+  /** The last and loudest words of a run: what somebody has to add by hand. The zone's own mail comes first. */
+  function byHand(missing, sure = true) {
+    const first = missing.filter(ownMail),
+      list = [...first, ...missing.filter((r) => within(r))];
+    if (!list.length) return;
+    say(`!!! ${sure ? 'THESE ARE STILL MISSING. ADD THEM BY HAND NOW' : 'LOOK NOW WHETHER THESE ARE THERE, AND ADD WHAT IS MISSING BY HAND'}, at Cloudflare under DNS > Records${first.length ? `. Until then, mail to ${zone} may not arrive` : ''}:`);
+    for (const r of list) say(`!!!   ${shown(r)}`);
   }
   /** Rules that weren't there, and plus addresses. */
   async function settingsBack({ rules, subaddress }) {
@@ -229,7 +243,13 @@ export async function route({ call, zone, domain, worker, go, undo, saved = [], 
     await putBack(first.records, mine, { name: domain });
     const set = await settingsBack(first);
     say('Now:');
-    const after = await records();
+    let after;
+    await step('', async () => (after = await records()));
+    if (!after) {
+      say('Not everything could be checked.');
+      byHand(first.records.filter((r) => ownMail(r) || mine(r)), false);
+      return false;
+    }
     const done = report(after) && set;
     const change = ownMailChange(first.records, after);
     const wrong = isBroken(after.filter(ownMail));
@@ -240,6 +260,7 @@ export async function route({ call, zone, domain, worker, go, undo, saved = [], 
       for (const line of [...wrong, repair]) say('! ' + line);
       say(onPurpose + 'they can stay.');
     }
+    byHand(difference(first.records, after).gone.filter(mine));
     return done && same;
   }
 
@@ -282,6 +303,7 @@ export async function route({ call, zone, domain, worker, go, undo, saved = [], 
   for (const r of list) if (!within(r) && !isZoneKey(r)) wrong.push(`Cloudflare wants to change something outside ${domain}: ` + shown(r));
   for (const r of list) if (within(r) && !isCloudflares(r)) wrong.push('Cloudflare wants to add something unexpected: ' + shown(r));
   for (const address of addresses) if (rules.some((rule) => goesTo(rule, address) && !isOurs(rule))) wrong.push('The rule for ' + address + ' goes somewhere else.');
+  for (const address of addresses) if (rules.some((rule) => goesTo(rule, address) && isOurs(rule) && rule.enabled === false)) wrong.push('The rule for ' + address + ' is turned off. Turn it on at Cloudflare, or delete it there.');
   if (wrong.length) {
     for (const reason of wrong) say('! ' + reason);
     say('Nothing was changed.');
@@ -383,6 +405,8 @@ export async function route({ call, zone, domain, worker, go, undo, saved = [], 
     else say('NOT everything could be put back. ' + (first ? placeOf(first) : place) + ' has every record. Compare it with DNS > Records at Cloudflare now.');
     if (unsure) say(again);
     if (done && !unsure && /\b2008\b/.test(error.message)) say(`Cloudflare won't take the mail of ${domain} while another server takes that of ${zone}. Nothing has to be repaired.`);
+    if (left) byHand(left.gone);
+    else byHand(before.filter((r) => ownMail(r) || (within(r) && isMail(r))), false);
     return false;
   }
 }
