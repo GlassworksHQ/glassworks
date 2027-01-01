@@ -884,6 +884,7 @@ class HomeRelaunch(unittest.TestCase):
         b = test_report.Build()
         b.setUp()
         self.addCleanup(shutil.rmtree, b.dir)
+        b.write("plan.json", {"runs": 3, "checked_swipes": True})
         os.remove(os.path.join(b.dir, "refstart-2.json"))
         proc, record = refstart(b.dir, run=2, FAKE_HOME_ABSENT="1")
         self.assertNotEqual(proc.returncode, 0)
@@ -3306,8 +3307,14 @@ class SwipePolicy(unittest.TestCase):
             with self.subTest(engine=engine):
                 proc, _, _, commands, _ = self.run_engine(engine, FAKE_VERSION_CODE="10251")
                 self.assertEqual(proc.returncode, 2)
-                self.assertEqual(proc.stderr.strip(), "This app is too old for this Clarity version, update Glassworks to 1.3.0 or newer")
+                self.assertEqual(proc.stderr.strip(), "Update Glassworks to 1.3.0 or newer, then run Clarity again. This version is too old for it.")
                 self.assertFalse(any("am start" in c or "force-stop" in c or "compile" in c for c in commands))
+
+    def test_missing_version_gives_a_recovery_step(self):
+        proc, _, _, commands, _ = self.run_engine("web", FAKE_VERSION_CODE="unknown")
+        self.assertEqual(proc.returncode, 2)
+        self.assertIn("Check that Glassworks is installed and the panel is connected", proc.stderr)
+        self.assertFalse(any("am start" in c for c in commands))
 
     def test_unchecked_vitro_stops_at_the_first_swipe_and_restores_everything(self):
         legacy = {"t": "swipe-ready", "n": 0, "x": 720, "y1": 612, "y2": 108, "ms": 300}
@@ -3315,8 +3322,12 @@ class SwipePolicy(unittest.TestCase):
             tempfile.mkdtemp(), "--engine", "vitro", "--runs", "3", "--skip-synthetic", "--skip-real-use",
             "--sf-poll", "0", FAKE_VITRO="false", FAKE_VERSION_CODE="10252", FAKE_BAD_SWIPE=json.dumps(legacy))
         self.assertEqual(proc.returncode, 2, proc.stderr[-1200:])
-        self.assertEqual(proc.stderr.count("This app is too old for this Clarity version, update Glassworks to 1.3.0 or newer"), 1)
-        self.assertEqual(len([c for c in commands if c.startswith("view ")]), 1)
+        self.assertEqual(proc.stderr.count("Update Glassworks to 1.3.0 or newer, then run Clarity again. This version is too old for it."), 1)
+        # A new fake logcat reader can observe the same pending nonce again. Count
+        # actual /clarity/open commands at the fixture, independent of how often it was read.
+        with open(os.path.join(out, "fakeha.jsonl")) as f:
+            opens = [r["open"]["view"] for r in map(json.loads, f) if "open" in r]
+        self.assertEqual(opens, ["light"])
         self.assertFalse(any("input swipe" in c for c in commands))
         self.assertTrue(os.path.isfile(os.path.join(out, "refstart-1.json")))
         self.assertFalse(os.path.exists(os.path.join(out, "refstart-2.json")))

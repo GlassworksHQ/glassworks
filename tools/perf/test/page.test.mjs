@@ -850,8 +850,18 @@ test("settleLoop: closes one open at the limit before it stops, and counts dialo
   assert.deepEqual([r.clean, r.pending, r.closed], [false, ["climate.clarity_0"], 0]);
 });
 
+test("the rounded one-column start hits the gap at fractional pixel ratios", () => {
+  const columns = {}, column = { parentElement: columns, classList: { contains: (c) => c === "column" } };
+  const layout = { shadowRoot: { getElementById: () => columns,
+    elementFromPoint: (x) => x >= 4 && x < 8 ? column : null } };
+  for (const dpr of [1, 1.33, 1.5, 1.5625, 2, 2.625, 2.8125]) {
+    const x = S.swipeX(480, dpr);
+    assert.ok(S.swipeGutter({ elementFromPoint: () => layout }, layout, x / dpr, 408), dpr);
+  }
+});
+
 test("swipes start in the same masonry gap as Vitro and reject cards and overlays", () => {
-  for (const [width, dpr, expected] of [[360, 1, 4], [720, 1, 360], [960, 1.5, 482], [1024, 1, 343], [1280, 1, 640]]) {
+  for (const [width, dpr, expected] of [[360, 1, 6], [720, 1, 360], [960, 1.5, 482], [1024, 1, 343], [1280, 1, 640]]) {
     assert.equal(S.swipeX(width, dpr), expected);
   }
   const columns = {}, column = { parentElement: columns, classList: { contains: (c) => c === "column" } };

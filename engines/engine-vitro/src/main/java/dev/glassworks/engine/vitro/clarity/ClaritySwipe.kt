@@ -92,7 +92,7 @@ internal class ClaritySwipe private constructor(
         /** stats.js swipeX: the same masonry gap in both engines, in physical pixels. */
         internal fun swipeX(width: Int, density: Double): Int {
             val x = when (width) {
-                in 0..599 -> 4.0
+                in 0..599 -> 6.0
                 in 900..1199 -> 4.0 + (width - 8) / 3.0
                 else -> width / 2.0
             }

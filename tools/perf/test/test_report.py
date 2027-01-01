@@ -1783,9 +1783,80 @@ class Build(unittest.TestCase):
         self.assertEqual(g["viewport"]["state"], "unknown")
         self.assertTrue(g["provisional"])
 
+    def test_timeout_after_a_stationary_swipe_counts_as_a_failure(self):
+        self.check_failed_swipe({"timed_out_s": 180}, "timed_out")
+
+    def test_page_loss_after_a_stationary_swipe_counts_as_a_failure(self):
+        self.check_failed_swipe({"content_gone": {"cause": "crashed", "after_s": 30}}, "lost")
+
+    def check_failed_swipe(self, failure, flag):
+        run = refstart(1, 100)
+        entry = run["tiers"]["heavy"]
+        entry.update(failure, swipes=[{"scrolled_px": 0, "hit_edge": False}])
+        for conflict in ("none", "dialog", "service"):
+            with self.subTest(conflict=conflict):
+                if conflict == "dialog":
+                    entry["error"] = "invalid swipe: unexpected dialog"
+                elif conflict == "service":
+                    entry.pop("error", None)
+                    run["gestures_sent"] = [["heavy", 20, "swipe", 2]]
+                    write_fake_log(self.dir, [{"t": 21, "type": "call_service", "msg": {}}])
+                self.write("refstart-1.json", run)
+                rep = R.build(self.dir)
+                ref = rep["graded"]["reference"]
+                self.assertEqual(ref["graded_runs"], 3)
+                self.assertTrue(ref["per_run"][0]["tiers"]["heavy"]["scroll"][flag])
+                self.assertEqual(ref["tiers"]["heavy"]["scroll_levels"][0], G.BELOW)
+                self.assertIsNone(R.swipe_replacement(self.dir, 3))
+        # An independent invalid gesture elsewhere still cannot earn a retry of the failed page.
+        run["tiers"]["light"]["error"] = "invalid swipe: unexpected dialog"
+        self.write("refstart-1.json", run)
+        self.assertIsNone(R.swipe_replacement(self.dir, 3))
+
+    def test_unknown_legacy_zero_is_neither_a_stall_nor_an_edge(self):
+        run = refstart(1, 100)
+        steps = run["tiers"]["light"]["swipes"]
+        steps[0] = {"scrolled_px": 0}
+        tier = R.reference_run(run)["tiers"]["light"]
+        self.assertEqual(G.scroll_level(tier["scroll"]), "premium")
+        self.assertEqual(tier["swipes_at_edge"], 0)
+        steps[:] = [{"scrolled_px": 0}]
+        self.assertIsNone(R.invalid_swipe(run, []))
+        self.assertEqual(R.reference_run(run)["tiers"]["light"]["scroll_error"], "the page didn't scroll")
+
+    def test_strict_round_count_is_persisted_only_for_checked_runs(self):
+        os.remove(os.path.join(self.dir, "refstart-2.json"))
+        for checked in [False, True]:
+            self.write("plan.json", {"runs": 3, **({"checked_swipes": True} if checked else {})})
+            rep = R.build(self.dir)
+            self.assertEqual(rep["grade"]["grade"] is None, checked)
+            self.assertEqual(R.regrade_report(rep)["grade"], rep["grade"])
+
+    def test_late_toggle_calls_match_only_taps_already_sent_in_this_view(self):
+        run = refstart(1, 100)
+        run["gestures_sent"] = [["light", 10, "tap", 1], ["light", 20, "swipe", 2],
+                                ["light", 21, "tap", 1], ["heavy", 8, "tap", 1]]
+        run["tiers"]["light"]["done_at"] = 40
+        self.write("refstart-1.json", run)
+        def call(at, target="light.living_room", service="turn_on"):
+            return {"type": "call_service", "t": at, "msg": {
+                "domain": "light", "service": service, "service_data": {"entity_id": target}}}
+        for times, invalid in [
+            ([call(11), call(23)], False),
+            ([call(20.5, ["light.living_room"], "turn_off"), call(23)], False),
+            ([call(11), call(23), call(24)], True),
+            ([call(11), call(20.5)], True),  # the second tap has not been sent
+            ([call(23, "light.clarity_5")], True),
+            ([call(23, service="other")], True),
+        ]:
+            with self.subTest(times=times):
+                write_fake_log(self.dir, times)
+                self.assertEqual(R.swipe_replacement(self.dir, 3), 1 if invalid else None)
+                self.assertEqual(R.build(self.dir)["graded"]["reference"]["graded_runs"], 2 if invalid else 3)
+
     def test_a_mixed_view_counts_as_slow_even_if_all_moving_swipes_were_fast(self):
         run = refstart(1, 100)
-        run["tiers"]["light"]["swipes"][0]["scrolled_px"] = 0
+        run["tiers"]["light"]["swipes"][0].update(scrolled_px=0, hit_edge=False)
         self.write("refstart-1.json", run)
         rep = R.build(self.dir)
         ref = rep["graded"]["reference"]
@@ -1796,12 +1867,13 @@ class Build(unittest.TestCase):
         self.assertIsNone(R.swipe_replacement(self.dir, 3))
 
     def test_an_entirely_stationary_view_or_a_dialog_invalidates_the_whole_round(self):
+        self.write("plan.json", {"runs": 3, "checked_swipes": True})
         for kind in ("stationary", "dialog"):
             run = refstart(1, 100)
             entry = run["tiers"]["light"]
             if kind == "stationary":
                 for swipe_record in entry["swipes"]:
-                    swipe_record["scrolled_px"] = 0
+                    swipe_record.update(scrolled_px=0, hit_edge=False)
             else:
                 entry["error"] = "Error: invalid swipe: unexpected dialog"
             self.write("refstart-1.json", run)
@@ -1813,7 +1885,7 @@ class Build(unittest.TestCase):
             self.assertIsNone(R.build(self.dir)["grade"]["grade"])
 
     def test_replacement_retains_invalid_attempt_and_requested_count_on_regrade(self):
-        self.write("plan.json", {"runs": 3})
+        self.write("plan.json", {"runs": 3, "checked_swipes": True})
         bad = refstart(2, 100)
         bad["tiers"]["light"]["error"] = "invalid swipe: unexpected dialog"
         self.write("refstart-2.json", bad)
@@ -3242,8 +3314,14 @@ class Regrade(unittest.TestCase):
             again = json.load(f)
         self.assertEqual((again["complete"], G.grade_summary(again)["status"]), (False, "re-measure"))
 
+    def test_checked_run_cannot_silently_revert_to_legacy_coverage(self):
+        self.write("plan.json", {"runs": 3, "checked_swipes": True})
+        self.assertEqual(self.regrade(self.dir).returncode, 0)
+        self.write("plan.json", {"runs": 3})
+        self.assertIn("requires checked_swipes", self.regrade(self.dir).stderr)
+
     def test_replacement_needs_the_original_plan_when_rebuilding(self):
-        self.write("plan.json", {"runs": 3, "attempted": 4})
+        self.write("plan.json", {"runs": 3, "attempted": 4, "checked_swipes": True})
         bad = refstart(1, 100)
         bad["tiers"]["light"]["error"] = "invalid swipe: unexpected dialog"
         self.write("refstart-1.json", bad)

@@ -487,7 +487,9 @@ def live_check_failed(check, step=None):
 
 def eligible_swipes(swipes):
     """Exclude the bottom edge before counting stalls or deciding whether a round is valid."""
-    return [s for s in swipes if not s.get("hit_edge")]
+    # Older harnesses omitted hit_edge on zero-distance steps. They cannot establish
+    # a stall and were left out of the frame pool before checked swipes.
+    return [s for s in swipes if not s.get("hit_edge") and (s.get("scrolled_px") or s.get("hit_edge") is False)]
 
 
 def scroll_frames(swipes):
@@ -497,13 +499,13 @@ def scroll_frames(swipes):
     run rests on rAF only (`raf_only`), which misses frames the compositor drops; the grade is then
     provisional."""
     eligible = eligible_swipes(swipes)
-    edges = len(swipes) - len(eligible)
-    if not eligible:
-        return {"error": "every swipe reached the end of the page" if edges else "no swipes", "swipes_at_edge": edges}
+    edges = sum(bool(sw.get("hit_edge")) for sw in swipes)
+    if not eligible and edges:
+        return {"error": "every swipe reached the end of the page", "swipes_at_edge": edges}
     stationary = sum(sw.get("scrolled_px") == 0 for sw in eligible)
     moved = [sw for sw in eligible if sw.get("scrolled_px")]
     if not moved:
-        return {"error": "the page didn't scroll", "swipes_at_edge": edges}
+        return {"error": "the page didn't scroll" if swipes else "no swipes", "swipes_at_edge": edges}
     raf, sf, sf_swipes, period = [], [], 0, None
     for sw in moved:
         f = step_frames(sw, True)
@@ -600,6 +602,8 @@ def tier_run(tier, entry, presents_ms):
            "protocol": proto, "clarity": clarity}
     if entry.get("content_gone"):
         return lost(tier, out, entry["content_gone"])
+    if entry.get("timed_out_s") and "invalid swipe:" in (entry.get("error") or ""):
+        entry = dict(entry, error=None)  # Keep the actual timeout even if the gesture also opened a dialog.
     if entry.get("timed_out_s") and not entry.get("error"):
         return dict(timed_out(tier, tier_run(tier, dict(entry, timed_out_s=None), presents_ms) if page else out,
                               entry["timed_out_s"]), timed_out_after=entry.get("timed_out_after"))
@@ -813,22 +817,49 @@ APP_RESTART_NOTE = ("app-restart: Android ignored the force-stop (the app is pro
                     "is timed from that new process's start, as with a force-stop.")
 
 
-def invalid_swipe(c, service_times):
-    """Only the graded views. From the first swipe through dialog cleanup there are no
-    intentional service calls. The preceding toggle taps and later HLS copies are separate."""
+def toggle_call(msg):
+    """Only the fixed toggle tile can account for a late call. Keep no entity IDs in the report."""
+    target = (msg.get("service_data") or {}).get("entity_id") or (msg.get("target") or {}).get("entity_id")
+    return (msg.get("domain") == "light" and msg.get("service") in ("toggle", "turn_on", "turn_off")
+            and target in ("light.living_room", ["light.living_room"]))
+
+
+def unexpected_call(gestures, entry, service_calls):
+    """Match one fixture light call per tap already sent on this view, including delayed
+    calls. Use the runner and fake's shared host clock, without waiting on the measured page."""
+    swipes = [(at, at + duration) for _, at, kind, duration in gestures if kind == "swipe"]
+    if not swipes or not service_calls:
+        return False
+    start = min(at for at, _ in swipes)
+    end = entry.get("swipe_audit_end") or entry.get("done_at") or max(t for _, t in swipes)
+    taps = sorted(at for _, at, kind, _ in gestures if kind == "tap")
+    matched = 0
+    for at, toggle in sorted(service_calls):
+        if at > end:
+            break
+        if toggle and matched < len(taps) and taps[matched] <= at:
+            matched += 1
+        elif at >= start:
+            return True
+    return False
+
+
+def failed_view(entry):
+    return bool(entry.get("timed_out_s") or entry.get("content_gone"))
+
+
+def invalid_swipe(c, service_calls):
+    """A timeout or lost page already measures a failure. Never discard it for a gesture on that view."""
     for tier, entry in (c.get("tiers") or {}).items():
+        if failed_view(entry):
+            continue
         error = entry.get("error") or ""
         if "invalid swipe:" in error:
             why = "unexpected dialog" if "unexpected dialog" in error else "unsafe start"
             return f"{tier}: invalid swipe ({why})"
-        swipes = [(at, at + duration) for view, at, kind, duration in c.get("gestures_sent", [])
-                  if view == tier and kind == "swipe"]
-        if swipes and service_times:
-            start = min(at for at, _ in swipes)
-            # Even a timed-out view without a done line may have sent a service call during input.
-            end = entry.get("swipe_audit_end") or entry.get("done_at") or max(t for _, t in swipes)
-            if any(start <= t <= end for t in service_times):
-                return f"{tier}: invalid swipe (unexpected service call)"
+        gestures = [g for g in c.get("gestures_sent", []) if g[0] == tier]
+        if unexpected_call(gestures, entry, service_calls):
+            return f"{tier}: invalid swipe (unexpected service call)"
         steps = eligible_swipes(entry.get("swipes") or [])
         if steps and all(s.get("scrolled_px") == 0 for s in steps):
             return f"{tier}: invalid swipe (no movement on all {len(steps)} swipes)"
@@ -841,19 +872,21 @@ def swipe_replacement(run_dir, requested):
     paths = glob.glob(os.path.join(run_dir, "refstart-*.json"))
     if len(paths) != requested:
         return None
-    service_times = []
-    fake_ha_log(os.path.join(run_dir, "fakeha.jsonl"), service_times)
+    service_calls = []
+    fake_ha_log(os.path.join(run_dir, "fakeha.jsonl"), service_calls)
     invalid = []
     for path in paths:
         raw = read_json(path)
         if raw.get("error") or not 1 <= raw["run"] <= requested:
             return None
-        if invalid_swipe(raw, service_times):
+        if invalid_swipe(raw, service_calls):
+            if any(failed_view(entry) for entry in raw["tiers"].values()):
+                return None  # Another view was invalid, but the round also contains a real failure.
             invalid.append(raw["run"])
     return invalid[0] if len(invalid) == 1 else None
 
 
-def reference_run(c, service_times=()):
+def reference_run(c, service_calls=()):
     """One graded run: restart (protocol 4: process start to the reference dashboard the kiosk comes
     back to being usable; before it, to engine ready), then each reference dashboard."""
     base = {"run": c.get("run"), "ttid_ms": c.get("ttid_ms"), "launch": c.get("launch"), "own_page_state": c.get("own_page_state"),
@@ -914,7 +947,7 @@ def reference_run(c, service_times=()):
     warm = c.get("warmup")
     return dict(base, start_ms=start, start_error=start_error, tiers=tiers, order=order,
                 warmup=None if warm is None else {"tier": warm.get("tier"), "finished": "done" in warm},
-                between=c.get("between") or [], error=c.get("error") or invalid_swipe(c, service_times))
+                between=c.get("between") or [], error=c.get("error") or invalid_swipe(c, service_calls))
 
 
 median_band = G.median_band
@@ -1621,7 +1654,7 @@ CLOCK_RTT_MS = 40
 STREAM_LATE_MS = 200
 
 
-def fake_ha_log(path, service_times=None):
+def fake_ha_log(path, service_calls=None):
     """What fakeha.jsonl (run.sh --log) says about the fake Home Assistant: the commands the frontend
     sent, any it didn't know or that failed (the frontend then got an error HA wouldn't send), and how
     late the fake itself sent the stream's changes. None without the file (runs before 2026-11-13).
@@ -1656,8 +1689,8 @@ def fake_ha_log(path, service_times=None):
                 if e["seq"] == 1 or not runs:
                     runs.append(set())
                 runs[-1].add(e["seq"])
-            if service_times is not None and e.get("type") == "call_service" and isinstance(e.get("t"), (float, int)):
-                service_times.append(e["t"])
+            if service_calls is not None and e.get("type") == "call_service" and isinstance(e.get("t"), (float, int)):
+                service_calls.append((e["t"], toggle_call(e.get("msg") or {})))
             if "type" in e and "msg" in e:
                 commands += 1
             if "unknown" in e:
@@ -1820,7 +1853,7 @@ def coverage_reasons(ref, attempted, touch=True, settled=(), unmeasured=None):
     return out
 
 
-def grade_part(device, refs, requested, fake_log, transport_of, net_of):
+def grade_part(device, refs, requested, fake_log, transport_of, net_of, *, checked_swipes=False):
     """The graded part of a report from its graded runs (reference_run's records) and the run's device: the reference
     summary, the grade with its provisional reasons and headline, and the camera video's path and the test network
     (transport_of(ref), net_of(ref, transport): from the run's files, or from a stored report). build() and
@@ -1906,7 +1939,7 @@ def grade_part(device, refs, requested, fake_log, transport_of, net_of):
         # No reference dashboard was measured (--skip-reference, or no graded run left a file): there is
         # nothing to grade, so no letter, not an E.
         grade.update(grade=None, meaning=None, refused="the reference dashboards weren't measured")
-    if ref and ref["graded_runs"] != requested:
+    if checked_swipes and ref and ref["graded_runs"] != requested:
         grade.update(grade=None, meaning=None,
                      refused=f"not graded, {ref['graded_runs']} of {requested} required rounds were valid")
     if reasons:
@@ -1927,10 +1960,12 @@ def build(run_dir, apks=(), budgets=None):
     files = lambda pat: sorted(glob.glob(os.path.join(run_dir, pat)))  # noqa: E731
     syn = [synthetic_run(read_jsonl(p)) for p in files("synthetic-*.jsonl")]
     raw_refs = [read_json(p) for p in files("refstart-*.json")]
-    service_times = []
-    fake_log = fake_ha_log(os.path.join(run_dir, "fakeha.jsonl"), service_times)
-    refs = [reference_run(c, service_times) for c in raw_refs]
+    service_calls = []
+    fake_log = fake_ha_log(os.path.join(run_dir, "fakeha.jsonl"), service_calls)
+    refs = [reference_run(c, service_calls) for c in raw_refs]
     plan = read_json(os.path.join(run_dir, "plan.json")) if os.path.exists(os.path.join(run_dir, "plan.json")) else {}
+    # The protocol number didn't change. Keep pre-check runs on their original coverage rule.
+    checked_swipes = plan.get("checked_swipes", False)
     requested = plan.get("runs") or len(refs)
     attempted = max(len(refs), requested, plan.get("attempted", 0))
     cold = [coldstart_run(read_json(p)) for p in files("coldstart-*.json")]
@@ -1944,7 +1979,7 @@ def build(run_dir, apks=(), budgets=None):
 
     graded, grade, transport, net = grade_part(device, refs, requested, fake_log,
                                                lambda ref: webrtc_transport(run_dir, ref),
-                                               lambda ref, t: test_network(run_dir, ref, t))
+                                               lambda ref, t: test_network(run_dir, ref, t), checked_swipes=checked_swipes)
     ref = graded["reference"]
     name = device.get("frame_name") or device["frame"]
 
@@ -1976,6 +2011,7 @@ def build(run_dir, apks=(), budgets=None):
         "clarity": recorded_clarity(ref),
         "measured_on": device.get("measured_on"),
         "runs_attempted": attempted,
+        **({"checked_swipes": True} if checked_swipes else {}),
         **({"runs_requested": requested} if requested != attempted else {}),
         "frame": {"id": device["frame"], "name": name,
                   "device": {k: v for k, v in device.items() if k not in ("frame", "frame_name", "app", "measured_on")},
@@ -2026,7 +2062,8 @@ def regrade_report(rep):
                   measured_on=out.get("measured_on"))
     requested = out.get("runs_requested") or out.get("runs_attempted") or len(refs)
     graded, grade, _, _ = grade_part(device, refs, requested, out.get("fake_ha"),
-                                     lambda ref: out.get("webrtc_transport"), lambda ref, t: out.get("test_network"))
+                                     lambda ref: out.get("webrtc_transport"), lambda ref, t: out.get("test_network"),
+                                     checked_swipes=out.get("checked_swipes", False))
     ref = graded["reference"]
     band = censoring_band(refs)
     if band:
@@ -2633,7 +2670,7 @@ def markdown(rep):
                 if errs:
                     out.append(f"{t}: {what} not measured in {len(errs)} run(s) ({'; '.join(sorted(set(errs)))}).")
         required = rep.get("runs_requested", rep.get("runs_attempted", ref["graded_runs"]))
-        if ref["graded_runs"] < required:
+        if rep.get("checked_swipes") and ref["graded_runs"] < required:
             out.append(f"{required - ref['graded_runs']} of {required} graded runs failed or are missing.")
         if ref["errors"]:
             out.append(f"Failed runs, not graded: {len(ref['errors'])} ({'; '.join(sorted(set(ref['errors'])))}).")

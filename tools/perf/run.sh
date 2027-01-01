@@ -192,7 +192,7 @@ fi
 # anything else on it is touched. Without it, this asks the device nothing.
 python3 "$HERE/clock.py" --check || exit 2
 update_required() {
-  echo "This app is too old for this Clarity version, update Glassworks to 1.3.0 or newer" >&2
+  echo "Update Glassworks to 1.3.0 or newer, then run Clarity again. This version is too old for it." >&2
   exit 2
 }
 # Builds from main can have beta.2's version code. The web harness comes from this runner.
@@ -200,7 +200,7 @@ update_required() {
 if [ "$REF" = 1 ] && [ -z "$IDLE_ONLY" ]; then
   code=$(sh_dev dumpsys package "$PACKAGE" | awk '/^[[:space:]]*versionCode=[0-9]+/ && !seen++ { sub(/.*versionCode=/,""); print $1 }')
   if ! [[ "$code" =~ ^[0-9]+$ ]]; then
-    echo "Clarity could not read the installed Glassworks version." >&2
+    echo "Check that Glassworks is installed and the panel is connected, then run Clarity again. Clarity could not read the installed version." >&2
     exit 2
   fi
   [ "$code" -ge 10252 ] || update_required
@@ -560,7 +560,7 @@ fi
 if [ "$REF" = 1 ]; then
   FALLBACK=$(python3 -c 'import json,sys; print(",".join(json.load(open(sys.argv[1])).get("FALLBACK", {})))' "$HERE/page/tiers.json")
   # Keep the required sample size even when an attempt leaves no file or one round is replaced.
-  printf '{"runs": %d}\n' "$RUNS" > "$OUT/plan.json"
+  printf '{"runs": %d, "checked_swipes": true}\n' "$RUNS" > "$OUT/plan.json"
   # The graded part. The kiosk shows the reference dashboard's start view as its test dashboard; each
   # run force-stops it, times the restart to that view being usable, then opens the four reference
   # views in turn within the loaded frontend (the order turns each run).
@@ -584,7 +584,7 @@ if [ "$REF" = 1 ]; then
       order_run=$(python3 "$HERE/report.py" "$OUT" --replacement "$RUNS")
       [ -n "$order_run" ] || break
       log "replacing swipe-invalid round $order_run once, in the same view order"
-      printf '{"runs": %d, "attempted": %d}\n' "$RUNS" "$k" > "$OUT/plan.json"
+      printf '{"runs": %d, "attempted": %d, "checked_swipes": true}\n' "$RUNS" "$k" > "$OUT/plan.json"
     fi
     # The hold and the test dashboard again before every later run (#1609): an app that crashed since can come back
     # without them, on its own dashboard, and every run after that would fail. One that still has them says "already"

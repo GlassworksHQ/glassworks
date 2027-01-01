@@ -89,8 +89,11 @@ def regrade(run_dir):
         # The file count alone cannot distinguish a replacement from an extra required round.
         plan_path = os.path.join(run_dir, "plan.json")
         requested = (old or {}).get("runs_requested")
-        if requested and (not os.path.exists(plan_path) or R.read_json(plan_path).get("runs") != requested):
+        plan = R.read_json(plan_path) if os.path.exists(plan_path) else {}
+        if requested and plan.get("runs") != requested:
             lost.append(f"plan.json (report.json has runs_requested {requested})")
+        elif (old or {}).get("checked_swipes") and not plan.get("checked_swipes"):
+            lost.append("plan.json (report.json requires checked_swipes)")
         elif ((old or {}).get("runs_attempted") or 0) > len(refstarts) and not os.path.exists(plan_path):
             lost.append(f"plan.json (report.json has runs_attempted {old['runs_attempted']})")
         if lost:

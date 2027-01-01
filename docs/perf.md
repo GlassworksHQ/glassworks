@@ -400,7 +400,8 @@ tablet), within its protocol, for the same reason. A bump here would send the S1
 "re-measure" for a change that doesn't touch them. No frame without touch has a stored result.
 
 **Portrait.** The pages place their taps and swipes from the page's own size (`innerWidth`, `innerHeight`,
-`devicePixelRatio`): the swipe runs down the middle from 85 % to 15 % of the height. Nothing assumes landscape.
+`devicePixelRatio`). Each swipe goes from 85% to 15% of the height, starting in a checked gap between
+cards or in the left margin on a one-column display. Nothing assumes landscape.
 The runner checks each request against the screen's current size, turned as it is shown (`cur=` in
 `dumpsys window displays`), which is what `input tap` takes. `wm size` gives the panel's own size, unturned: the
 Pixel Tablet's `1600x2560` while it shows 2560 × 1600, against which a tap right of x 1600 would be refused.
@@ -787,14 +788,18 @@ Each view runs in phases, one log line per event:
    waits 0.5 s still; each swipe is then the same flick down the view, from 85% to 15% of the
    screen's height in 300 ms. The fling is included. Both engines start in the same gap in
    the reference dashboard. For two or four columns this is the center, for three the gap after
-   the first column, and for one the left margin. Each harness checks the start before every
+   the first column, and for one 6 CSS pixels from the left, halfway across the 4–8 px gap.
+   Each harness checks the start before every
    swipe. The runner refuses unchecked starts. A swipe starting or ending at the bottom
    (`hit_edge`) is counted separately and excluded, even if it moved zero pixels. If every
    swipe hits the edge, scrolling is unmeasured. Among the remaining swipes, if only some
    move the view, the round counts and that view scores **slow** for scrolling in that round.
    An obstructed start, a view where all eligible swipes are stationary, a dialog opened by a swipe,
-   or a service call from the first swipe through the end of the view invalidates the whole
-   round. The earlier intentional toggle taps are outside that window.
+   or an unexpected service call from the first swipe through the end of the view invalidates the
+   round. The report matches each toggle tap to at most one later call on the fixture light in that
+   view, even when the call arrives during scrolling. This adds no wait to the measurement.
+   A timeout or page loss takes precedence over gesture evidence on that view. It counts as a
+   measured failure, and the runner never replaces a round containing one.
 6. **More-info dialogs** (#211). Back at the view's top, while the updates still run, HA's
    more-info dialog of a light, a thermostat and a sensor with its history graph, one after the
    other: each opened as a tile's tap opens it, timed until it has settled, read for 1 s, closed again
@@ -1822,7 +1827,12 @@ example "Cameras on heavy weren't measured fully, but that can't change the lett
 short on blocking." So on the Pixel Tablet, heavy's camera stalls (getStats answered late) can't hold back
 a B: heavy only counts toward an A, and its blocking is already poor.
 
-Clarity requires the full number of valid rounds requested in `plan.json`. After the planned rounds,
+Runs with `checked_swipes: true` in `plan.json` require the full number of valid rounds requested.
+The report preserves this flag for regrading. Older runs keep their original coverage rule, under
+which a shortfall makes the grade provisional. A zero-distance step without `hit_edge` gives no
+evidence of whether the page had room to scroll, so the report leaves that step out.
+
+After the planned rounds,
 if exactly one was invalid because of a swipe and the others counted, the runner makes **one**
 replacement in the invalid round's view order. A slow score never triggers a retry. The report keeps
 every attempt, counts discarded rounds and lists the reasons. A shortfall means **not graded**, even
@@ -2357,6 +2367,12 @@ Glassworks palette, below, within protocol 3):
 |---|---|---|---|
 | `protocol_version` | `tiers.json` `PROTOCOL`, and `rubric.json` `protocol_version` (the protocol its rules are for; `page.test.mjs` pins them equal) | **How** something is measured changes: the pages, the first screen, the swipes, the update rate, the windows, the warm-up and order, or how the runner and report read them | From another protocol: **re-measure**. Its numbers mean something else |
 | `version` (rubric) | `rubric.json` | **How it is judged** changes: a threshold, a level, a letter rule, the restart cap | Graded again with the new rubric at render time. No re-measure |
+
+**Checked swipe starts keep the same protocol.** Choosing a clear gap changes the horizontal start
+point but preserves the vertical distance, speed and dashboard workload. In the nine published
+touchscreen results checked for this change, the recorded counts show that all 648 swipes moved
+the page. The two Mirror results have no swipes. Those counts establish movement only. The older
+harnesses did not record which element was under the finger.
 
 So a change to the letter table changes every frame's letter on the site without a new run, while a
 change to the pages makes the site ask for a new run. Protocol 1 (2026-11-12) added the warm-up, the

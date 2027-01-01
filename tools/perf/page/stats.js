@@ -557,9 +557,9 @@
   }
 
   // Same physical x as ClaritySwipe.swipeX. HA puts 4 CSS px on either side of the
-  // columns. Choose the outer gap for one column and an interior gap otherwise.
+  // columns. Aim midway between the column and the first card (4 to 8 CSS px) at one column.
   function swipeX(width, dpr) {
-    const x = width < 600 ? 4 : width >= 900 && width < 1200 ? 4 + (width - 8) / 3 : width / 2;
+    const x = width < 600 ? 6 : width >= 900 && width < 1200 ? 4 + (width - 8) / 3 : width / 2;
     return Math.round(x * dpr);
   }
 

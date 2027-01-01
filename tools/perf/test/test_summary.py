@@ -52,7 +52,7 @@ def fixture(variant):
             run["tiers"]["typical-nocam"]["swipes"] = [T.swipe(70.0, i, T.late(60, 45, 66.67)) for i in range(3)]
             run["tiers"]["light"]["page"]["usable"]["first_screen_cards"] = 5     # light's open not measured
         elif variant == "mixed-scroll":
-            run["tiers"]["light"]["swipes"][0]["scrolled_px"] = 0
+            run["tiers"]["light"]["swipes"][0].update(scrolled_px=0, hit_edge=False)
         elif variant == "capped":
             run["proc_mono"], run["engine_mono"] = 20.0, 26.0
         elif variant == "zoom":
