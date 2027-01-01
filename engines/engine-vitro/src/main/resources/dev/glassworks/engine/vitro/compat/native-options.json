@@ -2129,6 +2129,7 @@
         ".bubble-container": "@bubbleContainerStyle",
         ".bubble-icon-container": {"keys": {"--mdc-icon-size": "@bubbleIconPx", "background": "@bubbleBackground", "background-color": "@bubblePaint", "border-radius": {"anyOf": ["@bubblePx", {"values": ["50%"]}]}, "opacity": "@bubbleOpacity", "cursor": "@bubbleCursor"}},
         ".bubble-button-background": {"keys": {"border": "@bubbleBorder", "border-radius": "@bubblePx", "color": "@bubblePaint", "background": "@bubbleBackground", "background-color": "@bubblePaint", "opacity": "@bubbleOpacity", "cursor": "@bubbleCursor"}},
+        ".bubble-range-fill": {"keys": {"background": "@bubbleBackground", "background-color": "@bubblePaint", "opacity": "@bubbleOpacity", "border-radius": "@bubblePx", "cursor": "@bubbleCursor"}},
         ".bubble-sub-button-icon": {"keys": {"color": "@bubblePaint", "--mdc-icon-size": {"anyOf": ["@bubbleIconPx", {"values": ["inherit"]}]}}},
         ".bubble-sub-button": "@bubbleSubButtonStyle",
         ".bubble-sub-button-*": "@bubbleSubButtonStyle"

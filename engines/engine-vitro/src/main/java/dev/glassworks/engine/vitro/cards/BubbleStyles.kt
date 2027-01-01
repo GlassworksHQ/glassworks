@@ -595,7 +595,7 @@ internal class BubbleUses(private val raw: org.json.JSONObject, private val enti
     private val hasBackdrop = popUp && !raw.optBoolean("hide_backdrop", false)
 
     private val icon = separatorTitle?.hasIcon ?: (!standalone && hasHeader && raw.optBoolean("show_icon", true))
-    private val isColorSlider = !separator && !media && !popUp && button == "slider" && entity?.startsWith("light.") == true &&
+    private val isColorSlider = !separator && !media && button == "slider" && entity?.startsWith("light.") == true &&
         raw.text("light_slider_type") in COLOR_SLIDERS
 
     /** Container selectors that hit this card's main block. */

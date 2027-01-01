@@ -57,6 +57,7 @@ internal class BubbleSliderFrame(
     role: Role = Role.CARD,
     private val look: BubbleLook = BubbleLook.NONE,
     private val host: String? = null,
+    private val inPopUp: Boolean = false,
 ) : FrameLayout(ctx.context), DragControl {
     enum class Role { CARD, VOLUME, INLINE, OVERLAY }
     private val steady = role != Role.CARD
@@ -130,12 +131,12 @@ internal class BubbleSliderFrame(
         val base = if (inlineSub) palette.subSliderFill(s, raw, behind, lightHost) else palette.sliderFill(s, raw)
         val fillLook = if (slider.color != null) base else {
             // `.slider-use-*-color` sets `background-color: ... !important` while on; `.is-light .bubble-range-fill` is
-            // two classes (color and opacity). On a color slider `.is-color-slider .bubble-range-fill` is two classes
-            // with `!important` and beats any 1-class rule.
+            // two classes (color and opacity), which a pop-up's confined `:not(...)` selector (tools/style-processor.js:174)
+            // beats by order without `!important`. On a color slider `.is-color-slider .bubble-range-fill` beats any 1-class rule.
             val isLight = s?.domain == "light" && !raw.optBoolean("use_accent_color", false)
             val lightClass = if (inlineSub) lightHost else isLight
-            val color = look.background(BubbleStyles.RANGE_FILL, inline = on || lightClass) ?: base.first
-            val opacity = look.number(BubbleStyles.RANGE_FILL, "opacity", inline = lightClass || (on && isLight)) ?: base.second
+            val color = look.background(BubbleStyles.RANGE_FILL, inline = on || (lightClass && !inPopUp)) ?: base.first
+            val opacity = look.number(BubbleStyles.RANGE_FILL, "opacity", inline = !inPopUp && (lightClass || (on && isLight))) ?: base.second
             color to opacity
         }
         track.tint(fillLook)
@@ -221,6 +222,9 @@ internal class BubbleSliderFrame(
     override fun onTouchEvent(event: MotionEvent): Boolean = follow(event) || pressed || moved || inlineSub || super.onTouchEvent(event)
 
     override fun fingerAt(x: Float, y: Float) = DragControl.Finger.SLIDES.takeIf { taps && isEnabled && !slider.readOnly && !holdsAt(x, y) }
+
+    /** Bubble sets `.is-dragging` on `pointerdown` with `tap_to_slide` (blocking `slide-to-close.js:229-233`), except on the icon or sub-buttons. */
+    internal fun locksSheetAt(x: Float, y: Float): Boolean = taps && editable() && !holdsAt(x, y)
 
     // The parent inverse-transforms events while sliderAppear scales us. Bubble uses the original rectangle.
     private fun touchX(e: MotionEvent, i: Int) = pivotX + (e.getX(i) - pivotX) * scaleX

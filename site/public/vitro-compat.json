@@ -8753,6 +8753,7 @@
           ".bubble-container": "@bubbleContainerStyle",
           ".bubble-icon-container": {
             "keys": {
+              "--mdc-icon-size": "@bubbleIconPx",
               "background": "@bubbleBackground",
               "background-color": "@bubblePaint",
               "border-radius": {
@@ -8766,25 +8767,32 @@
                 ]
               },
               "opacity": "@bubbleOpacity",
-              "cursor": "@bubbleCursor",
-              "--mdc-icon-size": "@bubbleIconPx"
+              "cursor": "@bubbleCursor"
             }
           },
           ".bubble-button-background": {
             "keys": {
+              "border": "@bubbleBorder",
+              "border-radius": "@bubblePx",
+              "color": "@bubblePaint",
               "background": "@bubbleBackground",
               "background-color": "@bubblePaint",
               "opacity": "@bubbleOpacity",
-              "cursor": "@bubbleCursor",
-              "border": "@bubbleBorder",
-              "border-radius": "@bubblePx",
-              "color": "@bubblePaint"
+              "cursor": "@bubbleCursor"
             }
           },
-          ".bubble-sub-button": "@bubbleSubButtonStyle",
-          ".bubble-sub-button-*": "@bubbleSubButtonStyle",
+          ".bubble-range-fill": {
+            "keys": {
+              "background": "@bubbleBackground",
+              "background-color": "@bubblePaint",
+              "opacity": "@bubbleOpacity",
+              "border-radius": "@bubblePx",
+              "cursor": "@bubbleCursor"
+            }
+          },
           ".bubble-sub-button-icon": {
             "keys": {
+              "color": "@bubblePaint",
               "--mdc-icon-size": {
                 "anyOf": [
                   "@bubbleIconPx",
@@ -8794,10 +8802,11 @@
                     ]
                   }
                 ]
-              },
-              "color": "@bubblePaint"
+              }
             }
-          }
+          },
+          ".bubble-sub-button": "@bubbleSubButtonStyle",
+          ".bubble-sub-button-*": "@bubbleSubButtonStyle"
         }
       },
       "bubbleStateContent": {
