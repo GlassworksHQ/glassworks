@@ -37,6 +37,14 @@ class WholeWords(context: Context) : TextView(context) {
         super.onMeasure(widthMeasureSpec, heightMeasureSpec)
     }
 
+    /** Whether the whole name shows in [room] px and its maxLines, every word in one piece. Measures it: call it before the row's own pass. */
+    fun fits(room: Int): Boolean {
+        if (room <= 0) return false
+        measure(MeasureSpec.makeMeasureSpec(room + paddingLeft + paddingRight, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
+        val l = layout ?: return true
+        return (0 until l.lineCount).none { l.getEllipsisCount(it) > 0 } && HeadingWidth.longest(this, paint) <= room
+    }
+
     private fun sizeFor(room: Int): Float {
         val p = TextPaint(paint)
         p.textSize = full

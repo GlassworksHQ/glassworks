@@ -11,15 +11,16 @@ import android.widget.LinearLayout
 /**
  * A row that stands its children one under the other, each as wide as it is, where they don't fit side by side. A child with
  * a weight counts as [share] of the width: a field beside a long button is never squeezed to nothing. [gap] is between them
- * when stacked, in px.
+ * when stacked, in px. [tight] says it otherwise, for children that share the width: whether they have too little of the
+ * row's, in px.
  */
-class TightRow(context: Context, private val gap: Int, private val share: Float = 0f) : LinearLayout(context) {
+class TightRow(context: Context, private val gap: Int, private val share: Float = 0f, private val tight: ((room: Int) -> Boolean)? = null) : LinearLayout(context) {
     private val beside = HashMap<View, LayoutParams>()
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         if (MeasureSpec.getMode(widthMeasureSpec) != MeasureSpec.UNSPECIFIED) {
             val room = MeasureSpec.getSize(widthMeasureSpec) - paddingLeft - paddingRight
-            stack(need() > room)
+            stack(tight?.invoke(room) ?: (need() > room))
         }
         super.onMeasure(widthMeasureSpec, heightMeasureSpec)
     }
