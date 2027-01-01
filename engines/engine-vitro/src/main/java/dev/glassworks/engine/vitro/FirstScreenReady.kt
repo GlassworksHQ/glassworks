@@ -6,118 +6,102 @@ package dev.glassworks.engine.vitro
 
 import dev.glassworks.engine.vitro.ui.VitroView
 import dev.glassworks.engine.vitro.ui.firstScreenDrawn
-import dev.glassworks.engine.vitro.ui.firstScreenStatesReady
-import dev.glassworks.engine.vitro.ui.hasUnsettledPlaceholders
-import dev.glassworks.engine.vitro.ui.onLoadingSlotsSettled
+import dev.glassworks.engine.vitro.ui.firstStatesIn
 import java.util.concurrent.atomic.AtomicBoolean
 
 /**
- * Coordinates lifting the host's loading cover for a native [VitroView]: signals ready as soon as the active view's
- * first screen has been drawn AND its first states are settled (no placeholders or guessed states), while cards below
- * the fold continue building in slices. Used identically by the home app, Pocket, and screensaver return.
+ * When the host's loading cover goes, for the native view on screen:
+ * - **Early**, once its first screen is drawn and Home Assistant has answered for all its entities, while the cards below
+ *   keep coming.
+ * - **At the latest when the whole view is built**, with or without its states: they show as placeholders or as unavailable, as
+ *   they do on a page that's open already. A view is always built: its waits for states and resources end by themselves.
+ * - **After [LIMIT_MS] whatever happens**, should a build ever not end. The host says from this that a start got going.
  *
- * Main thread only (EntityStore callbacks marshal via [post]).
+ * Main thread only. The store's listeners come from the socket's, through [post].
+ *
+ * @param later runs a block after so many ms; the result takes it back
  */
 internal class FirstScreenReady(
     private val view: VitroView,
     private val post: (() -> Unit) -> Unit,
+    private val later: (Long, () -> Unit) -> (() -> Unit),
     private val active: () -> Boolean,
     private val hasClient: () -> Boolean,
     private val onReady: (why: String) -> Unit,
 ) {
     private var pendingWhy: String? = null
-    private var unsubStates: (() -> Unit)? = null
+    private var stopWatching: (() -> Unit)? = null
+    private var stopLimit: (() -> Unit)? = null
 
-    init {
-        view.onLoadingSlotsSettled { index ->
-            if (index == view.currentViewIndex) tryReveal(index, completed = view.currentViewBuilt)
-        }
-    }
+    /** Somebody waits for the view on screen. */
+    val pending: Boolean get() = pendingWhy != null
 
-    /** Clears any pending ready signal and detaches state watchers (on navigation, fallback, or dispose). */
+    /** Nobody waits any more: another page, the web engine's, or none. */
     fun clear() {
         pendingWhy = null
-        stopWatching()
+        stopWatching?.invoke()
+        stopWatching = null
+        stopLimit?.invoke()
+        stopLimit = null
     }
 
-    /** Signals ready now if the current view's first screen (or whole view) is drawn and settled, else waits for it. */
+    /** Says ready for [why] now if the view on screen is, else as soon as it is. */
     fun whenReady(why: String) {
+        // A dashboard with no views has nothing to build: it's ready as it is, its "Connecting…" gone.
         val empty = view.dashboard?.views?.isEmpty() == true
-        if (empty) {
-            view.hideStatus()
-            clear()
-            onReady(why)
-            return
-        }
-        val idx = view.currentViewIndex
-        if (canReveal(idx, completed = view.currentViewBuilt)) {
-            clear()
-            onReady(why)
-            return
-        }
+        if (empty) view.hideStatus()
         pendingWhy = why
-        if (view.currentViewBuilt || view.firstScreenDrawn(idx)) watchStates(idx)
+        if (empty || ready()) return reveal()
+        // Counted from the first time: the same page's config can come again meanwhile.
+        if (stopLimit == null) stopLimit = later(LIMIT_MS) { if (active()) reveal() }
+        if (view.firstScreenDrawn(view.currentViewIndex)) watchStates()
     }
 
-    /** The first screen of a sliced view has been drawn; lift the loading cover if its states are already settled. */
-    fun onFirstScreenDrawn(index: Int) {
-        if (pendingWhy == null || !active() || index != view.currentViewIndex) return
-        if (!tryReveal(index, completed = false)) watchStates(index)
+    /** View [index]'s first screen is drawn. */
+    fun onFirstScreenDrawn(index: Int) = check(index)
+
+    /** View [index] has all its cards. */
+    fun onViewBuilt(index: Int) = check(index)
+
+    /** Nothing covers the page any more (a screensaver). */
+    fun onUncovered() = check(view.currentViewIndex)
+
+    private fun check(index: Int) {
+        if (!pending || !active() || index != view.currentViewIndex) return
+        if (ready()) reveal() else if (view.firstScreenDrawn(index)) watchStates()
     }
 
-    /** All slices of [index] finished building. */
-    fun onViewBuilt(index: Int) {
-        if (pendingWhy == null || !active() || index != view.currentViewIndex) return
-        if (!tryReveal(index, completed = true)) watchStates(index)
+    private fun ready(): Boolean {
+        if (!active()) return false
+        if (view.currentViewBuilt) return true
+        val index = view.currentViewIndex
+        return view.firstScreenDrawn(index) && (!hasClient() || view.firstStatesIn(index))
     }
 
-    /** Returning from screensaver or another full-screen cover: reveal immediately if the first screen is ready. */
-    fun onUncovered() {
-        if (pendingWhy == null || !active()) return
-        tryReveal(view.currentViewIndex, completed = view.currentViewBuilt)
-    }
-
-    private fun canReveal(index: Int, completed: Boolean): Boolean {
-        if (!active() || index != view.currentViewIndex) return false
-        if (view.hasUnsettledPlaceholders(index)) return false
-        if (completed) return view.currentViewBuilt
-        if (!view.firstScreenDrawn(index)) return false
-        if (!hasClient()) return true
-        return view.firstScreenStatesReady(index)
-    }
-
-    private fun tryReveal(index: Int, completed: Boolean): Boolean {
-        val why = pendingWhy ?: return false
-        if (!canReveal(index, completed)) return false
+    private fun reveal() {
+        val why = pendingWhy ?: return
         clear()
         onReady(why)
-        return true
     }
 
-    private fun watchStates(index: Int) {
-        if (unsubStates != null || !hasClient()) return
+    private fun watchStates() {
+        if (stopWatching != null || !hasClient()) return
+        // One check queued at a time: a snapshot tells of hundreds of entities at once.
         val queued = AtomicBoolean(false)
-        fun schedule() {
+        fun look() {
             if (!queued.compareAndSet(false, true)) return
             post {
                 queued.set(false)
-                if (pendingWhy != null && active() && index == view.currentViewIndex) {
-                    tryReveal(index, completed = view.currentViewBuilt)
-                }
+                check(view.currentViewIndex)
             }
         }
-        val unsubSnap = view.store.subscribeSnapshot { schedule() }
-        val unsubAny = view.store.subscribeAny { schedule() }
-        unsubStates = {
-            unsubSnap()
-            unsubAny()
-        }
-        // Catch states that settled between the check and subscribing.
-        if (canReveal(index, completed = view.currentViewBuilt)) schedule()
+        val stops = listOf(view.store.subscribeSnapshot { look() }, view.store.subscribeAny { look() })
+        stopWatching = { stops.forEach { it() } }
+        look() // what came in between the check before and the listeners
     }
 
-    private fun stopWatching() {
-        unsubStates?.invoke()
-        unsubStates = null
+    companion object {
+        /** As long as the host waits for a web page that never says it's ready. */
+        const val LIMIT_MS = 15_000L
     }
 }

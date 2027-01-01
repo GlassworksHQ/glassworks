@@ -110,7 +110,7 @@ class FirstScreenReadyTest {
         val ready = ArrayList<String>()
         val metrics = ArrayList<VitroMetrics>()
         val controller = FirstScreenReady(
-            view = vv, post = { it() }, active = { true }, hasClient = { true }, onReady = { ready += it },
+            view = vv, post = { it() }, later = { _, _ -> {} }, active = { true }, hasClient = { true }, onReady = { ready += it },
         )
         vv.onFirstScreenDrawn = { controller.onFirstScreenDrawn(it) }
         vv.onMetrics = { m -> metrics += m; controller.onViewBuilt(m.viewIndex) }
@@ -162,7 +162,7 @@ class FirstScreenReadyTest {
         val vv = buildView(store, holdStatesMs = 0L)
         val ready = ArrayList<String>()
         val controller = FirstScreenReady(
-            view = vv, post = { it() }, active = { true }, hasClient = { true }, onReady = { ready += it },
+            view = vv, post = { it() }, later = { _, _ -> {} }, active = { true }, hasClient = { true }, onReady = { ready += it },
         )
         vv.onFirstScreenDrawn = { controller.onFirstScreenDrawn(it) }
         vv.onMetrics = { controller.onViewBuilt(it.viewIndex) }
@@ -188,7 +188,7 @@ class FirstScreenReadyTest {
         val vv = buildView(store)
         val ready = ArrayList<String>()
         val controller = FirstScreenReady(
-            view = vv, post = { it() }, active = { true }, hasClient = { true }, onReady = { ready += it },
+            view = vv, post = { it() }, later = { _, _ -> {} }, active = { true }, hasClient = { true }, onReady = { ready += it },
         )
         vv.onFirstScreenDrawn = { controller.onFirstScreenDrawn(it) }
         vv.onMetrics = { controller.onViewBuilt(it.viewIndex) }
@@ -216,7 +216,7 @@ class FirstScreenReadyTest {
         val vv = buildView(store)
         val ready = ArrayList<String>()
         val controller = FirstScreenReady(
-            view = vv, post = { it() }, active = { true }, hasClient = { true }, onReady = { ready += it },
+            view = vv, post = { it() }, later = { _, _ -> {} }, active = { true }, hasClient = { true }, onReady = { ready += it },
         )
         vv.onFirstScreenDrawn = { controller.onFirstScreenDrawn(it) }
         vv.onMetrics = { controller.onViewBuilt(it.viewIndex) }
@@ -295,6 +295,45 @@ class FirstScreenReadyTest {
                 engine.islandServer.stop()
             }
         } finally {
+            server.shutdown()
+        }
+    }
+
+    /** The host's own limit counts from the first paint, so it's told of that without waiting for the states. */
+    @Test
+    fun theHostHearsTheFirstPaintBeforeTheStatesAreIn() {
+        val server = FakeHaServer()
+        server.haVersion = "2027.1.0"
+        server.dashboardConfig = heavyTileDashboard(60)
+        server.holdEntitySnapshot = true
+        val host = RecordingHost()
+        val engine = VitroEngine(
+            fallback = RecordingEngine(), enabled = { true },
+            settings = { dev.glassworks.engine.EngineSettings(secureHosts = listOf("192.0.2.10"), zoom = 1f, remoteDebugging = false, dashboard = "${FakeHaServer.BASE}/lovelace/0") },
+            tokenProvider = { _, done -> done(dev.glassworks.engine.vitro.data.HaToken.Ok(FakeHaServer.TOKEN)) },
+            socketFactory = server::connect,
+        ).also { it.warmStart = false }
+        try {
+            val page = engine.open(activity, host, Color.BLACK)
+            try {
+                activity.setContentView(page.view)
+                val vv = page.javaClass.getDeclaredField("vitroView").apply { isAccessible = true }.get(page) as VitroView
+                var now = 0L
+                vv.scheduler.sliceClock = { now += 25L; now }
+                vv.scheduler.postSlice = { task, _ -> queue.addLast(task); ({ queue.remove(task) }) }
+                page.load("${FakeHaServer.BASE}/lovelace/0")
+                awaitCondition("sliced build started", tick = { shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(50)) }) { vv.buildInProgress }
+                runNextChunk()
+                assertEquals("painted", 1, host.firstPaints.get())
+                assertTrue("not ready: no state yet, and more cards to come", host.readyMessages().isEmpty())
+                while (vv.buildInProgress && queue.isNotEmpty()) runNextChunk()
+                assertEquals("the whole view is there", 1, host.readyMessages().size)
+                assertEquals("told once", 1, host.firstPaints.get())
+            } finally {
+                page.close()
+            }
+        } finally {
+            engine.islandServer.stop()
             server.shutdown()
         }
     }

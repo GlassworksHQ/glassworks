@@ -6,38 +6,22 @@ package dev.glassworks.engine.vitro.ui
 
 import dev.glassworks.engine.vitro.model.CardRouter
 
-/**
- * First-screen readiness checks for [VitroView]: whether the active view's first screen has been drawn while
- * below-the-fold cards continue building in chunks, and whether all its entities are settled with no loading
- * placeholders or guessed states waiting.
- */
+/** View [index]'s first screen has been drawn, while the cards below it may still come in chunks ([SlicedBuild]). */
 internal fun VitroView.firstScreenDrawn(index: Int): Boolean {
     if (scheduler.resourceHold != null || scheduler.hasDeferredRebuild || viewCache[index] == null) return false
     val b = scheduler.building ?: return currentViewBuilt && index == currentViewIndex
     return b.foreground && b.index == index && b.firstScreenTold
 }
 
-/** True when [LoadingSlots] still holds any placeholder card for view [index]. */
-internal fun VitroView.hasUnsettledPlaceholders(index: Int): Boolean =
-    scheduler.loading.waits[index]?.pending?.isNotEmpty() == true
-
 /**
- * True when view [index] has no pending resource/deferred hold, no active placeholder slots, no guessed states or
- * pending state-driven rebuild, and every entity referenced by the view is settled in [EntityStore].
+ * Nothing on view [index] waits for a state: Home Assistant has answered for every entity it reads, and no card was made on
+ * a guess. Asks the store, never who still waits in [LoadingSlots]: a card made after its state came, an error tile and a web
+ * card don't sign off there.
  */
-internal fun VitroView.firstScreenStatesReady(index: Int): Boolean {
-    if (scheduler.resourceHold != null || scheduler.hasDeferredRebuild || viewCache[index] == null) return false
-    if (hasUnsettledPlaceholders(index)) return false
+internal fun VitroView.firstStatesIn(index: Int): Boolean {
     if (index in scheduler.stateRebuilds) return false
-    val active = scheduler.building?.takeIf { it.index == index }
-    if (active != null && active.unfinished.guessedStates.isNotEmpty()) return false
-    val viewCfg = dashboard?.views?.getOrNull(index) ?: return false
-    if (CardRouter.followsAllEntities(viewCfg)) return store.settledAll
-    val refs = CardRouter.referencedEntities(viewCfg)
-    return refs.all(store::isSettled)
-}
-
-/** Hooks a callback notified on the main thread when [LoadingSlots] clears the last pending entity for a view. */
-internal fun VitroView.onLoadingSlotsSettled(listener: ((Int) -> Unit)?) {
-    scheduler.loading.onSettled = listener
+    if (scheduler.building?.takeIf { it.index == index }?.unfinished?.guessedStates?.isNotEmpty() == true) return false
+    val view = dashboard?.views?.getOrNull(index) ?: return false
+    if (CardRouter.followsAllEntities(view)) return store.settledAll
+    return CardRouter.referencedEntities(view).all(store::isSettled)
 }

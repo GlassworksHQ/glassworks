@@ -830,9 +830,16 @@ class VitroEngine(
                 entities.onViewBuilt(m.viewIndex)
                 firstReady.onViewBuilt(m.viewIndex)
             }
-            // A long view's first screen is drawn well before its last cards are added: lift the loading cover once
-            // it has drawn AND its first states are settled, while cards below the fold keep building in slices.
-            vitroView.onFirstScreenDrawn = { index -> firstReady.onFirstScreenDrawn(index) }
+            // A long view's first screen is drawn well before its last cards are added: that's the page's first paint, which
+            // the app's start-up work waits for (AfterFirstFrame), and its limit on the loading cover counts from. Only for the
+            // build the page's readiness waits on.
+            vitroView.onFirstScreenDrawn = { index ->
+                if (firstReady.pending && nativeActive && !disposed && !firstPaintReported && index == vitroView.currentViewIndex) {
+                    firstPaintReported = true
+                    host.onFirstPaint()
+                }
+                firstReady.onFirstScreenDrawn(index)
+            }
             // A view's first build waits (up to a second) for its states, as HA's frontend does: no wrong layout first,
             // and no second build once they land.
             vitroView.holdFirstBuildForStatesMs = FIRST_STATES_WAIT_MS
@@ -1442,13 +1449,13 @@ class VitroEngine(
             frontendDashboards.why(OAuth.origin(url) to LovelaceParser.parseRoute(url).first) != VitroDrawing.ADMIN_ONLY &&
             vitroView.drawsWith(url, config, currentUserId())
 
-        /** Coordinates lifting the loading cover as soon as the first screen is drawn and its first states are in. */
         private val firstReady = FirstScreenReady(
-            view = vitroView, post = { main.post(it) }, active = { nativeActive && !disposed }, hasClient = { client != null },
-            onReady = ::signalReady,
+            view = vitroView, post = { main.post(it) },
+            later = { ms, run -> Runnable(run).let { r -> main.postDelayed(r, ms); { main.removeCallbacks(r) } } },
+            active = { nativeActive && !disposed }, hasClient = { client != null }, onReady = ::signalReady,
         )
 
-        /** Ready now if the view's first screen (or whole view) is drawn and settled, else when it is. */
+        /** Says why the page is ready: now if the view on screen is, else once it is ([FirstScreenReady]). */
         private fun readyWhenBuilt(why: String) = firstReady.whenReady(why)
 
         private fun openNativePanel(url: String): Boolean = NativePanels.open(vitroView, url, container.width / vitroView.dp,
