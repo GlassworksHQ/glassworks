@@ -61,7 +61,7 @@ end on a real panel.
 
 ## Status
 
-**Clarity v1: web D, Vitro A** (measured 2026-12-07, app build 33a683af8). On the web engine it performs well as a wall panel for light Home Assistant dashboards. Typical dashboards hold it back from a C: without a live camera, scrolling averages 31.7 fps and the main thread stays blocked for 2.3 seconds after the view draws. With [Vitro](../../docs/vitro.md) on, it's a good wall panel even for large dashboards, short of an A+ only because a more-info dialog's open animation on the heavy dashboard misses a few refreshes. See the full reports for [the web engine](clarity/web/report.md) and [Vitro](clarity/vitro/report.md) ([Clarity performance grades](../../docs/clarity.md)).
+**Clarity v1: web D, Vitro A+** (measured 2026-12-31, app 1.3.0-beta.2). On the web engine it's a good wall panel for light Home Assistant dashboards. Typical dashboards without a camera hold it back from a C: scrolling averages 31.5 fps (p95 83 ms) and the main thread stays blocked for 2.5 s after the view is drawn. With [Vitro](../../docs/vitro.md) on, it earns A+ (premium)—every task holds 60 fps on large dashboards: on the 120-card heavy dashboard, scrolling averages 58.9 fps (p95 16.7 ms), live updates land in 72.2 ms (p95), more-info dialogs settle in 169 ms with 0 missed refreshes, and app RAM peaks at 361 MB of 979 MB. See the full reports for [the web engine](clarity/web/report.md) and [Vitro](clarity/vitro/report.md) ([Clarity performance grades](../../docs/clarity.md)).
 
 What works today:
 
