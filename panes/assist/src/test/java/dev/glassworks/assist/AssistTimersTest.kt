@@ -213,6 +213,77 @@ class AssistTimersTest {
         assertTrue(!running.single().active)
     }
 
+    private val day = 86_400_000L
+    private fun AssistTimers.pausedRice() = onTimer(TimerEventType.UPDATED, "rice", "Rice", 90, 17, false)
+    private fun AssistTimers.daysLater(ms: Long) { wall += ms; elapsed += ms; checkClock() }
+
+    @Test fun aPausedTimerNobodyTouchesGoesAfterADayWhileTheAppRuns() {
+        wall = 1_800_000_000_000
+        val timers = start()
+        timers.tea(200_000)
+        timers.pausedRice()
+        timers.daysLater(day - 1)
+        assertEquals(listOf("tea", "rice"), running.map { it.id })
+        timers.pausedRice() // changed again: another day
+        timers.daysLater(day - 1)
+        assertEquals(listOf("tea", "rice"), running.map { it.id })
+        timers.daysLater(1)
+        assertEquals("a running one stays", listOf("tea"), running.map { it.id })
+        assertTrue(!file.readText().contains("Rice"))
+        assertTrue(finishes.isEmpty())
+    }
+
+    @Test fun aPausedTimerADayOldIsNotRestored() {
+        wall = 1_800_000_000_000
+        start().apply { pausedRice(); stop() }
+        boot++
+        elapsed = 5_000
+        wall += day
+        start()
+        assertTrue(running.isEmpty())
+        assertTrue(!file.readText().contains("Rice"))
+    }
+
+    @Test fun aPausedTimerFromAnOlderAppGetsADayFromTheFirstRead() {
+        wall = 1_800_000_000_000
+        start().apply { pausedRice(); stop() }
+        file.writeText(org.json.JSONObject(file.readText()).apply { getJSONArray("timers").getJSONObject(0).remove("pausedAt") }.toString())
+        wall += 10 * day
+        start().apply { assertEquals(listOf("rice"), running.map { it.id }); stop() }
+        wall += day - 1
+        start().apply { assertEquals(listOf("rice"), running.map { it.id }); stop() }
+        wall++
+        start()
+        assertTrue(running.isEmpty())
+    }
+
+    @Test fun aClockThatIsSetLateStartsThePausedTimersDayThen() {
+        wall = 5_000
+        val timers = start()
+        timers.pausedRice()
+        wall = 1_800_000_000_000
+        timers.checkClock()
+        assertEquals(listOf("rice"), running.map { it.id })
+        timers.daysLater(day)
+        assertTrue(running.isEmpty())
+    }
+
+    @Test fun aPausedTimerTakenOffThePanelStillRingsIfHomeAssistantGoesOnWithIt() {
+        val timers = start()
+        timers.tea(60)
+        timers.pausedRice()
+        timers.removePaused("tea")
+        next()
+        assertEquals("a running one can't be taken off", listOf("tea", "rice"), running.map { it.id })
+        timers.removePaused("rice")
+        next()
+        assertEquals(listOf("tea"), running.map { it.id })
+        assertTrue(!file.readText().contains("Rice"))
+        // Resumed while the panel was offline: only the end arrives.
+        timers.onTimer(TimerEventType.FINISHED, "rice", "Rice", 90, 0, false)
+        assertEquals(listOf("rice"), finishes.map { it.id })
+    }
+
     @Test fun anEarlyFinishIsStillRecoverableUntilTheFirstSound() {
         val timers = start()
         timers.tea(60)

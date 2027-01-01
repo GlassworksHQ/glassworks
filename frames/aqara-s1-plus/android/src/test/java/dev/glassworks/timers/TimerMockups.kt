@@ -137,6 +137,18 @@ class TimerMockups {
         idle(500)
         save("t3-hide-control", s.root)
 
+        // 3b. Tap a paused timer: it can also be taken off the panel.
+        s.timers.refresh(); idle(5_000)
+        set(Entry("p", "Pasta", 600, 273, false))
+        s.timers.refresh(); settle(s.root)
+        touch(dock, MotionEvent.ACTION_DOWN, dock.width / 2f, dock.height / 2f)
+        touch(dock, MotionEvent.ACTION_UP, dock.width / 2f, dock.height / 2f)
+        idle(500)
+        save("t3b-paused-control", s.root)
+        idle(5_000)
+        set(Entry("p", "Pasta", 600, 492, true), Entry("e", "Eggs", 420, 220, true))
+        s.timers.refresh(); settle(s.root)
+
         // 4. Hidden: tucked into the edge (beam + edge chip in Edge glow mode).
         s.timers.getChildAt(2).performClick()
         idle()

@@ -100,6 +100,7 @@ class TimersPane(
 
     override fun start() {
         TimerBoard.onShown = { ids -> session?.delivered(ids) }
+        TimerBoard.onRemove = { id -> session?.removePaused(id) }
         TimerBoard.onDismissed = { d ->
             // Another timer may have finished since the list was cleared: its chimes go on.
             synchronized(ringing) { if (TimerBoard.done.all { it.silenced }) chimes.stop() }
@@ -153,6 +154,7 @@ class TimersPane(
     override fun stop() {
         session = null
         TimerBoard.onShown = null
+        TimerBoard.onRemove = null
         TimerBoard.onDismissed = null
         chimes.stop()
     }

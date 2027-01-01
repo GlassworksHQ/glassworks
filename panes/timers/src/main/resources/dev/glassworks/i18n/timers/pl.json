@@ -20,6 +20,7 @@
   "timers.board.paused": "Wstrzymany",
   "timers.board.hide": "Ukryj",
   "timers.chip.hide": "Ukryj minutniki",
+  "timers.chip.remove": "Usuń z panelu",
   "timers.chip.drag": "Przeciągnij, aby przesunąć",
   "timers.unnamed": "Minutnik",
   "timers.unit.hours": "{n} h",

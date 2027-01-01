@@ -20,6 +20,7 @@
   "timers.board.paused": "Gepauzeerd",
   "timers.board.hide": "Verbergen",
   "timers.chip.hide": "Timers verbergen",
+  "timers.chip.remove": "Van paneel verwijderen",
   "timers.chip.drag": "Sleep om te verplaatsen",
   "timers.unnamed": "Timer",
   "timers.unit.hours": "{n} h",

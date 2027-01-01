@@ -122,6 +122,56 @@ class TimerOverlayTest {
         assertTrue("digits drawn in theme glassInk", colors.single() == pill.look.glassInk)
     }
 
+    private fun tap(v: View, x: Float, y: Float) {
+        val now = SystemClock.uptimeMillis()
+        v.dispatchTouchEvent(MotionEvent.obtain(now, now, MotionEvent.ACTION_DOWN, x, y, 0))
+        v.dispatchTouchEvent(MotionEvent.obtain(now, now + 50, MotionEvent.ACTION_UP, x, y, 0))
+    }
+
+    private fun relayout(t: TimerOverlay) {
+        t.rootView.measure(View.MeasureSpec.makeMeasureSpec(1440, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(720, View.MeasureSpec.EXACTLY))
+        t.rootView.layout(0, 0, 1440, 720)
+        idle()
+    }
+
+    /** Taps the only pill and gives back the control that comes up. */
+    private fun chipOf(t: TimerOverlay, e: Entry): View {
+        TimerBoard.update(listOf(e))
+        t.refresh(); relayout(t)
+        val dock = t.getChildAt(1)
+        tap(dock, dock.width / 2f, dock.height / 2f)
+        relayout(t)
+        return t.getChildAt(2).also { assertEquals(View.VISIBLE, it.visibility) }
+    }
+
+    @Test fun aPausedTimerCanBeTakenOffThePanelAndARunningOneOnlyHidden() {
+        val removed = ArrayList<String>()
+        val t = overlay()
+        TimerBoard.onRemove = { removed += it }
+        val dp = t.resources.displayMetrics.density
+        val low = (38 + 8 + 19) * dp // the middle of a second pill, below the first
+        val running = chipOf(t, Entry("p", "Pasta", 600, 480, true))
+        assertTrue("one pill and the tag", running.height < 2 * 38 * dp)
+        t.refresh(); idle(5_000)
+
+        val chip = chipOf(t, Entry("p", "Pasta", 600, 480, false))
+        assertTrue("two pills", chip.height > 2 * 38 * dp)
+        tap(chip, chip.width / 2f, low)
+        idle()
+        assertEquals(listOf("p"), removed)
+        assertEquals("the control closes", View.GONE, chip.visibility)
+
+        val again = chipOf(t, Entry("p", "Pasta", 600, 480, false))
+        TimerBoard.update(listOf(Entry("p", "Pasta", 600, 480, true)))
+        t.refresh()
+        assertEquals("resumed meanwhile: it can't be taken off", View.GONE, again.visibility)
+
+        tap(chipOf(t, Entry("p", "Pasta", 600, 480, false)), 30 * dp, 19 * dp)
+        idle()
+        assertEquals("Hide timers still only hides", listOf("p"), removed)
+        assertEquals(View.VISIBLE, t.getChildAt(3).visibility)
+    }
+
     @Test fun finishedTimerHidesRunningDockAndRestoresAfterDismiss() {
         val t = overlay()
         TimerBoard.update(listOf(Entry("p", "Pasta", 600, 480, true), Entry("e", "Eggs", 420, 0, true)))

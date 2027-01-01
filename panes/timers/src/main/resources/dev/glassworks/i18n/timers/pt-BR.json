@@ -26,6 +26,7 @@
   "timers.board.paused": "Pausado",
   "timers.board.hide": "Ocultar",
   "timers.chip.hide": "Ocultar temporizadores",
+  "timers.chip.remove": "Remover do painel",
   "timers.chip.drag": "Arraste para mover",
   "timers.done.stop": "Parar"
 }
