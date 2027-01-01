@@ -157,7 +157,7 @@ describe('Connect failure help on wizard frames (#4666)', () => {
 
   it('on Windows, a device whose docs don\'t say it always needs the setup names it in one folded line', async () => {
     as(WINDOWS);
-    const frame = dahuaFrame;
+    const frame = { ...dahuaFrame, drivers: { ...dahuaFrame.drivers, winUsb: undefined } };
     const line = frame.drivers.win;
     expect(frame.drivers.winUsb).toBeUndefined();
     const s = await onConnect({ frame, sim: dahuaSim });

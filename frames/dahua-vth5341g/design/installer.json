@@ -62,6 +62,7 @@
     ],
     "felPick": "Rockchip MaskROM / Loader (2207:330d)",
     "drivers": {
+      "winUsb": { "id": "2207 330D", "stops": "RKDevTool", "why": "Rockchip MaskROM and RockUSB Loader open on Windows only through WinUSB, put on with Zadig once (README.md, One-time setup for your computer)" },
       "win": "If Rockchip MaskROM / Loader (2207:330d) doesn't show up or won't open, use Zadig to give it the WinUSB driver once, then unplug your panel and put it back in recovery mode.",
       "linux": "If Rockchip MaskROM / Loader (2207:330d) doesn't show up or won't open, add a one-time udev rule for 2207:330d, then unplug your panel and put it back in recovery mode."
     },
@@ -69,7 +70,7 @@
       "recovery": "https://github.com/GlassworksHQ/glassworks/blob/main/frames/dahua-vth5341g/README.md#how-it-installs",
       "undo": "https://github.com/GlassworksHQ/glassworks/blob/main/docs/restore-rockusb.md#dahua-vth5341g",
       "undoCli": "rkdeveloptool wl 0x22000 boot.img (from the backup, in U-Boot Loader)",
-      "drivers": "https://github.com/GlassworksHQ/glassworks/blob/main/frames/dahua-vth5341g/README.md#status",
+      "drivers": "https://github.com/GlassworksHQ/glassworks/blob/main/frames/dahua-vth5341g/README.md#one-time-setup-for-your-computer",
       "learn": "https://github.com/GlassworksHQ/glassworks/blob/main/frames/dahua-vth5341g/README.md"
     },
     "undo": {

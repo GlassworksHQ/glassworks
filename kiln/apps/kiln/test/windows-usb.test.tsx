@@ -84,6 +84,7 @@ const FRAMES: [string, DemoFrame, string][] = [
   ['the S1 Plus', s1Demo, '1F3A EFE8'],
   ['the XL', { frame: xlFrame, sim: xlSim }, '2207 350A'],
   ['the X2i, which restarts into recovery mode over USB', { frame: x2iFrame, sim: x2iSim }, '2207 330D'],
+  ['the Dahua VTH5341G-W', { frame: dahuaFrame, sim: dahuaSim }, '2207 330D'],
 ];
 
 describe('the one-time USB setup on Windows', () => {
@@ -236,8 +237,9 @@ describe('the one-time USB setup on Windows', () => {
 
   it('a frame that doesn\'t declare it has no such step', async () => {
     as(WINDOWS);
+    const withoutWinUsb = { ...dahuaFrame, drivers: { ...dahuaFrame.drivers, winUsb: undefined } };
     for (const state of ['connect', 'error-no-recovery'] as const) {
-      const s = await show({ frame: dahuaFrame, sim: dahuaSim }, state);
+      const s = await show({ frame: withoutWinUsb, sim: dahuaSim }, state);
       expect(document.body.textContent, state).not.toMatch(/set up USB once for Windows/i);
       s.close();
       cleanup();
@@ -313,7 +315,8 @@ describe('the setup\'s data and words', () => {
       expect(page.toLowerCase(), frame).toContain(id);
     }
     expect(ids).toEqual({
-      'aqara-s1-plus': '1F3A EFE8', 'lululemon-mirror': '18D1 D00D', 'shelly-wall-display-x1i': '2207 330D', 'shelly-wall-display-x2i': '2207 330D',
+      'aqara-s1-plus': '1F3A EFE8', 'dahua-vth5341g': '2207 330D', 'lululemon-mirror': '18D1 D00D',
+      'shelly-wall-display-x1i': '2207 330D', 'shelly-wall-display-x2i': '2207 330D',
       'shelly-wall-display-xl': '2207 350A', 'sonoff-nspanel-pro-120': '2207 330D', 'sonoff-nspanel-pro-gen2': '2207 330D',
     });
   });
