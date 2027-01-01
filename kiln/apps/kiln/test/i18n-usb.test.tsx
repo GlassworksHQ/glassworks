@@ -24,7 +24,7 @@ afterEach(() => cleanup());
 
 const de = (ns: string): Record<string, string> => JSON.parse(readFileSync(`${process.cwd()}/src/i18n/catalogs/${ns}/de.json`, 'utf8'));
 const german = (children: ReactNode) => <I18nProvider loaders={{}} initial={{ lang: 'de', catalogs: { setup: de('setup'), kiln: de('kiln') } }}>{children}</I18nProvider>;
-const heading = () => document.querySelector('h2')?.textContent ?? '';
+const heading = () => document.querySelector('h1')?.textContent ?? '';
 
 describe('Android over USB in German', () => {
   it('explains how to remove the remaining Play app', async () => {

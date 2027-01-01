@@ -98,7 +98,7 @@ function Device({ on, go, release }: P & { release?: Release }) {
   );
   return (
     <section className="card" aria-labelledby="h">
-      <h2 id="h">{nameOf(t, on)}</h2>
+      <h1 id="h">{nameOf(t, on)}</h1>
       <p className="lede">{t('onDevice.device.lede')}</p>
       {/* On Uplight, the 3D DeviceModel stands on the lit line in the stage column instead of inside the card. */}
       {look && !uplight ? (
@@ -145,7 +145,7 @@ function Elsewhere({ onTablet, load }: { onTablet: () => void; load: (line: Line
   useEffect(() => { setShown(`${location.host}${withBase(here)}`); }, [here]);
   return (
     <section className="card" aria-labelledby="h">
-      <h2 id="h">{t('onDevice.downloadApp')}</h2>
+      <h1 id="h">{t('onDevice.downloadApp')}</h1>
       <ApkDownload lines={dev.onDevice.lines} load={load} frame={dev.id} />
       <p className="lede">{t('onDevice.chooseBuild')}</p>
       <div className="well"><span className="grow"><span className="small">{t('onDevice.elsewhere.open', { the: dev.the })}</span><code className="addr">{shown}</code></span></div>
@@ -161,7 +161,7 @@ function TooOld({ on }: { on: OnDevice }) {
   const t = useKilnT();
   return (
     <section className="card err" aria-labelledby="h">
-      <h2 id="h">{t('onDevice.tooOld.title')}</h2>
+      <h1 id="h">{t('onDevice.tooOld.title')}</h1>
       <p className="lede">{t('onDevice.tooOld.lede', { form: on.form, release: on.release ?? '' })}</p>
       <Foot back={null}><Link className="btn ghost" href="/">{t('onDevice.tooOld.pick')}</Link></Foot>
     </section>
@@ -188,7 +188,7 @@ function Get({ on, go, releases, load }: P & { releases: Partial<Record<Line, Re
     return (
       <section className="card" aria-labelledby="h">
         <span className="row"><span className="pill soon">{t('onDevice.none.pill')}</span></span>
-        <h2 id="h">{t('onDevice.none.title', { app: dev.app })}</h2>
+        <h1 id="h">{t('onDevice.none.title', { app: dev.app })}</h1>
         <p className="lede">{t('onDevice.none.lede')}</p>
         <Foot back={{ run: () => { go('device'); } }} backLabel={t('common.back')}>
           <a className="btn ghost" href={dev.off.follow}>{t('usb.off.follow')}</a>
@@ -199,7 +199,7 @@ function Get({ on, go, releases, load }: P & { releases: Partial<Record<Line, Re
   }
   return (
     <section className="card" aria-labelledby="h">
-      <h2 id="h">{t('onDevice.get.title')}</h2>
+      <h1 id="h">{t('onDevice.get.title')}</h1>
       <p className="lede">{t('onDevice.get.lede')}</p>
       {r.state === 'loading' && <p className="status work" role="status">{t('onDevice.get.checking')}</p>}
       {r.state === 'error' && <>
@@ -265,7 +265,7 @@ function Setup({ go }: Pick<P, 'go'>) {
   const { dev } = useWhere();
   return (
     <section className="card" aria-labelledby="h">
-      <h2 id="h">{t('onDevice.setup.title')}</h2>
+      <h1 id="h">{t('onDevice.setup.title')}</h1>
       <p className="lede">{t('onDevice.setup.lede', { the: dev.the })}</p>
       <ol className="num">
         <li><b>Home Assistant</b><small>{t('onDevice.setup.ha', { the: dev.the })}</small></li>
@@ -299,7 +299,7 @@ function Kiln({ on, go }: P) {
   useEffect(() => { setHere(`${location.host}${withBase(base)}`); }, [base]);
   return (
     <section className="card" aria-labelledby="h">
-      <h2 id="h">{t('usb.debug.title')}</h2>
+      <h1 id="h">{t('usb.debug.title')}</h1>
       <p className="lede">{t('onDevice.kiln.lede')}</p>
       <ol className="num">
         <li><b>{t('usb.debug.open')}</b> <Path path={st.unlock.path} /> <a className="link" href={SETTINGS_LINKS.about}>{t('onDevice.kiln.openIt')}</a>

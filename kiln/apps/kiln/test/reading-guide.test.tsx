@@ -869,4 +869,32 @@ describe('phone phrasing (all 9 languages), QR round-trip decode, and localizati
     // Header lede must be German, not the English frame.json summary
     expect(container.querySelector('header p')?.textContent).not.toMatch(/touchscreen with a Zigbee/i);
   });
+
+  it('does not repeat the header lede verbatim in lower sections', () => {
+    const count = (haystack: string, needle: string) => haystack.split(needle).length - 1;
+
+    // Wizard install guide
+    const wizardView = render(<WizardReadingGuide frame={s1Frame} base="/aqara-s1-plus" pathname="/aqara-s1-plus" />);
+    const wizardLede = wizardView.container.querySelector('article header p')?.textContent?.trim() ?? '';
+    expect(wizardLede.length).toBeGreaterThan(20);
+    expect(count(wizardView.container.textContent ?? '', wizardLede)).toBe(1);
+    cleanup();
+
+    // Mirror install guide (both tabs)
+    const mirrorView = render(<DeviceReadingGuide frame={mirrorFrame} base={MIRROR_BASE} />);
+    const inPlaceLede = mirrorView.container.querySelector('article header p')?.textContent?.trim() ?? '';
+    expect(inPlaceLede.length).toBeGreaterThan(20);
+    expect(count(mirrorView.container.textContent ?? '', inPlaceLede)).toBe(1);
+    fireEvent.click(screen.getByRole('tab', { name: /A whole new system/i }));
+    const imageLede = mirrorView.container.querySelector('article header p')?.textContent?.trim() ?? '';
+    expect(imageLede.length).toBeGreaterThan(20);
+    expect(count(mirrorView.container.textContent ?? '', imageLede)).toBe(1);
+    cleanup();
+
+    // Mirror undo guide
+    const undoView = render(<DeviceReadingGuide frame={mirrorFrame} base={MIRROR_BASE} undo />);
+    const undoLede = undoView.container.querySelector('article header p')?.textContent?.trim() ?? '';
+    expect(undoLede.length).toBeGreaterThan(20);
+    expect(count(undoView.container.textContent ?? '', undoLede)).toBe(1);
+  });
 });

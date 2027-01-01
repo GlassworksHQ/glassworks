@@ -76,7 +76,7 @@ describe('the error screen, one demo per failure', () => {
     render(<Wizard session={s} frame={s1PlusUi} base="/aqara-s1-plus" />);
     await act(() => enterDemo(s, s1Demo, which));
     expect(s.store.state.screen).toBe('error');
-    expect(document.querySelector('h2')?.textContent).toBe(title);
+    expect(document.querySelector('h1')?.textContent).toBe(title);
   }, 20_000);
 
   it('a failure after the new software is in place says so, as the session\'s own does (fail with installed)', async () => {

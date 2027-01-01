@@ -186,7 +186,7 @@ describe('"Report a problem"', () => {
     here('/android');
     const s = await androidDemo('find', true);
     render(<Screens session={s} />);
-    await settle(() => document.querySelector('h2'));
+    await settle(() => document.querySelector('h1'));
     await click('Report a problem');
     type(/^What happened/, 'It stopped at Connect.');
     act(() => { window.dispatchEvent(new Event('resize')); });
@@ -248,7 +248,7 @@ describe('"Tell us how it goes"', () => {
     here('/android/done');
     const s = await androidDemo('done-untested', true);
     render(<Screens session={s} />);
-    await settle(() => document.querySelector('h2')?.textContent === 'You’re all set');
+    await settle(() => document.querySelector('h1')?.textContent === 'You’re all set');
     await click('Tell us how it goes');
     expect(field('Device model').value).toMatch(/Teclast/);
     expect(field('Android version').value).toMatch(/^[\d.]+ \(API \d+\)$/);

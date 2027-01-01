@@ -29,3 +29,42 @@ it('the ember fill is for buttons only, and covers the button to its border', ()
   // the far colour at each end of the pill
   expect(rules('.btn.ember')[0]!.background).toMatch(/border-box/);
 });
+
+it('stage captions wrap so localized labels stay inside narrow viewports', () => {
+  const stageCss = readFileSync(new URL('../src/components/UplightStage.module.css', import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+  const stageRules = (selector: string) => [...stageCss.matchAll(/(?<=^|\})\s*([^{}]+?)\s*\{([^}]*)\}/g)]
+    .filter((m) => m[1] === selector)
+    .map((m) => Object.fromEntries(m[2]!.split(';').map((d) => d.split(':').map((x) => x.trim())).filter(([k]) => k)));
+
+  const asideSpan = stageRules('.aside span');
+  expect(asideSpan.length).toBeGreaterThan(0);
+  for (const r of asideSpan) expect(r['white-space']).not.toBe('nowrap');
+  expect(asideSpan[0]!['white-space']).toBe('normal');
+
+  const towerLabel = stageRules('.towerLabel');
+  expect(towerLabel.length).toBeGreaterThan(0);
+  for (const r of towerLabel) expect(r['white-space']).not.toBe('nowrap');
+  expect(towerLabel[0]!['white-space']).toBe('normal');
+  expect(towerLabel[0]!['max-width']).toBeTruthy();
+});
+
+it('small touch controls expand their hit area to at least 44px without growing the drawn control', () => {
+  const readCss = (rel: string) => readFileSync(new URL(rel, import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+  expect(readCss('../src/wizard/screens.module.css')).toMatch(/\.ticksWrap :global\(\.inum\)::after[\s\S]*?44px/);
+  expect(readCss('../src/components/UplightShell.module.css')).toMatch(/\.phoneStepBtn::after[\s\S]*?44px/);
+  expect(readCss('../src/components/AdbKeyDialog.module.css')).toMatch(/\.trigger::after[\s\S]*?44px/);
+  expect(readCss('../src/components/AndroidLanding.module.css')).toMatch(/\.quietLink::after[\s\S]*?44px/);
+  expect(readCss('../src/components/ReadingGuide.module.css')).toMatch(/\.qrToggle::after[\s\S]*?44px/);
+  expect(readCss('../src/app/globals.css')).toMatch(/\.lang-pick\s*\{[^}]*min-height:\s*44px/);
+});
+
+it('Done card action buttons stretch consistently on phones', () => {
+  const installedCss = readFileSync(new URL('../src/wizard/Installed.module.css', import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+  expect(installedCss).toMatch(/\.more\s*>\s*:global\(\.btn\)\s*\{\s*width:\s*100%;?\s*\}/);
+});
+
+it('the ADB key link’s larger tap area stays under the controls beside it', () => {
+  const css = readFileSync(new URL('../src/components/AdbKeyDialog.module.css', import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+  expect(css).toMatch(/:has\(~ \.trigger\),\s*\.trigger ~ \* \{ position: relative; z-index: 1; \}/);
+  expect(css).toMatch(/:has\(> \.trigger\) \{ isolation: isolate; \}/);
+});

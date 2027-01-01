@@ -71,6 +71,9 @@ code { font: 500 0.82em var(--f-mono); background: var(--well); padding: 2px 6px
 .lang-pick { font-size: 14px; color: var(--muted); border: 1px solid transparent; border-radius: 999px; padding: 5px 10px; background: transparent; cursor: pointer; field-sizing: content; }
 .lang-pick:hover { color: var(--fg); background: var(--glass); border-color: var(--edge); }
 .lang-pick option { background: var(--bg); color: var(--fg); }
+@media (max-width: 860px) {
+  .lang-pick { min-height: 44px; padding-block: 10px; margin-block: -6px; }
+}
 
 /* ---- Uplight lamp: shared ground for Kiln screens (light: 2px line, no glow; dark: warm ember wash + bright pale core) ---- */
 .uplight-lamp {
@@ -289,8 +292,8 @@ html[data-i18n-pending] body { visibility: hidden; }
   animation: enter 0.28s ease both;
 }
 @keyframes enter { from { opacity: 0; transform: translateY(4px); } }
-h2 { font-weight: 380; font-size: clamp(28px, 3vw, 36px); letter-spacing: -0.04em; line-height: 1.12; text-wrap: balance; }
-h2:focus { outline: none; }
+.card h1, h2 { font-weight: 380; font-size: clamp(28px, 3vw, 36px); letter-spacing: -0.04em; line-height: 1.12; text-wrap: balance; }
+.card h1:focus, h2:focus { outline: none; }
 .lede { color: var(--muted); max-width: 60ch; font-size: 16px; line-height: 1.55; }
 /* small text is still read: --muted, never --faint (WCAG AA on both themes) */
 .small { font-size: 13.5px; color: var(--muted); }
@@ -483,7 +486,7 @@ details > summary, .disclose { cursor: pointer; }
   .sb-n { font-size: 12px; color: var(--faint); }
   .sb-t b { font-weight: 500; font-size: 15px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .card { padding: 20px 18px; border-radius: 18px; gap: 16px; }
-  h2 { font-size: 25px; }
+  .card h1, h2 { font-size: 25px; }
   .lede { font-size: 15px; }
   .fields, .dlg-cols { grid-template-columns: minmax(0, 1fr); }
   /* the foot stays in reach: stuck to the bottom of the screen, Back beside the main button, the rest above them */
@@ -633,7 +636,7 @@ details > summary, .disclose { cursor: pointer; }
 @media (max-width: 760px) { .ask { grid-template-columns: minmax(0, 1fr); } }
 
 /* ---- errors ---- */
-.card.err h2 { color: var(--fg); }
+.card.err h1, .card.err h2 { color: var(--fg); }
 .card.err { border-color: color-mix(in srgb, var(--problem) 35%, transparent); }
 .fix { display: grid; gap: 6px; padding: 2px 0 2px 16px; border-left: 2px solid var(--ink); font-size: 15px; color: var(--muted); }
 .fix b { color: var(--fg); font-weight: 500; font-size: 17px; }
@@ -810,7 +813,7 @@ details > summary, .disclose { cursor: pointer; }
   .card { gap: 14px; }
   .outcome { gap: 12px; padding-bottom: 12px; }
   .outcome svg { width: 58px; height: auto; }
-  .outcome h2 { font-size: 23px; }
+  .outcome h1, .outcome h2 { font-size: 23px; }
   .howto { gap: 10px; }
   .howto .isteps > li { padding-inline: 0 6px; gap: 9px; }
   .howto .inum { width: 34px; height: 34px; }
