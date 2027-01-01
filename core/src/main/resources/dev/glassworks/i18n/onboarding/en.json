@@ -37,6 +37,7 @@
   "onboarding.improv.label.done": "Bluetooth setup · done",
   "onboarding.improv.unavailable.title": "Couldn't start Bluetooth setup",
   "onboarding.improv.unavailable.body": "{reason} Try again or choose another way to connect.",
+  "onboarding.improv.unavailable.bluetooth_off": "Bluetooth is off. Turn it on, then try again. You can also choose another way to connect.",
   "onboarding.improv.timed_out.title": "Bluetooth setup stopped waiting",
   "onboarding.improv.timed_out.body": "Turn it back on to send your Wi-Fi from Home Assistant.",
   "onboarding.improv.off.title": "Bluetooth setup is off",

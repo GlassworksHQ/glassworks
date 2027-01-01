@@ -37,6 +37,7 @@
   "onboarding.improv.label.done": "Konfiguration via Bluetooth · klar",
   "onboarding.improv.unavailable.title": "Det gick inte att starta Bluetooth-konfigurationen",
   "onboarding.improv.unavailable.body": "{reason} Försök igen eller välj ett annat sätt att ansluta.",
+  "onboarding.improv.unavailable.bluetooth_off": "Bluetooth är av. Slå på det och försök igen. Du kan också välja ett annat sätt att ansluta.",
   "onboarding.improv.timed_out.title": "Bluetooth-konfigurationen slutade vänta",
   "onboarding.improv.timed_out.body": "Slå på den igen för att skicka ditt wifi från Home Assistant.",
   "onboarding.improv.off.title": "Konfiguration via Bluetooth är av",

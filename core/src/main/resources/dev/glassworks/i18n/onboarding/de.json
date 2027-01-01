@@ -37,6 +37,7 @@
   "onboarding.improv.label.done": "Bluetooth-Einrichtung · fertig",
   "onboarding.improv.unavailable.title": "Bluetooth-Einrichtung konnte nicht starten",
   "onboarding.improv.unavailable.body": "{reason} Versuche es erneut oder wähle einen anderen Weg zum Verbinden.",
+  "onboarding.improv.unavailable.bluetooth_off": "Bluetooth ist aus. Schalte es ein und versuche es dann erneut. Du kannst auch einen anderen Weg zum Verbinden wählen.",
   "onboarding.improv.timed_out.title": "Bluetooth-Einrichtung wartet nicht mehr",
   "onboarding.improv.timed_out.body": "Schalte sie wieder ein, um dein WLAN aus Home Assistant zu senden.",
   "onboarding.improv.off.title": "Die Bluetooth-Einrichtung ist aus",

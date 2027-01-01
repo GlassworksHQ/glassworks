@@ -33,5 +33,6 @@
   "provisioning.hotspot.not_tethered": "De installatiewifi is gestart, maar Android heeft er geen adres aan gegeven, dus een telefoon kan het paneel niet bereiken.",
   "provisioning.hotspot.wifi_off": "Wifi staat uit en Glassworks kan het niet automatisch aanzetten. Zet eerst wifi aan.",
   "provisioning.hotspot.failed": "Het installatiewifinetwerk kon niet worden gestart.",
-  "provisioning.improv.didnt_start": "Bluetooth is niet gestart"
+  "provisioning.improv.didnt_start": "Bluetooth is niet gestart",
+  "provisioning.improv.bluetooth_off": "Bluetooth staat uit en kon niet worden aangezet"
 }

@@ -37,6 +37,7 @@
   "onboarding.improv.label.done": "Instellen via Bluetooth · klaar",
   "onboarding.improv.unavailable.title": "Bluetooth-installatie kon niet starten",
   "onboarding.improv.unavailable.body": "{reason} Probeer het opnieuw of kies een andere manier om te verbinden.",
+  "onboarding.improv.unavailable.bluetooth_off": "Bluetooth staat uit. Zet het aan en probeer het opnieuw. Je kunt ook een andere manier kiezen om te verbinden.",
   "onboarding.improv.timed_out.title": "Bluetooth-installatie is gestopt met wachten",
   "onboarding.improv.timed_out.body": "Zet het weer aan om je wifi vanuit Home Assistant te sturen.",
   "onboarding.improv.off.title": "Instellen via Bluetooth staat uit",

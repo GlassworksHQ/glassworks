@@ -37,6 +37,7 @@
   "onboarding.improv.label.done": "Konfiguracja przez Bluetooth · gotowe",
   "onboarding.improv.unavailable.title": "Nie udało się uruchomić konfiguracji Bluetooth",
   "onboarding.improv.unavailable.body": "{reason} Spróbuj ponownie albo wybierz inny sposób połączenia.",
+  "onboarding.improv.unavailable.bluetooth_off": "Bluetooth jest wyłączony. Włącz go i spróbuj ponownie. Możesz też wybrać inny sposób połączenia.",
   "onboarding.improv.timed_out.title": "Konfiguracja Bluetooth przestała czekać",
   "onboarding.improv.timed_out.body": "Włącz ją ponownie, aby wysłać swoje Wi-Fi z Home Assistant.",
   "onboarding.improv.off.title": "Konfiguracja Bluetooth wyłączona",
