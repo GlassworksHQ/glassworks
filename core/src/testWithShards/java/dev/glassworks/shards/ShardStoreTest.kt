@@ -7,6 +7,7 @@ package dev.glassworks.shards
 import android.app.Application
 import android.content.Context
 import dev.glassworks.shard.format.ShardManifest
+import dev.glassworks.shard.format.ShardPackage
 import dev.glassworks.shard.format.ShardPackageWriter
 import dev.glassworks.shard.format.ShardPanel
 import dev.glassworks.shard.format.ShardRefusal
@@ -107,6 +108,16 @@ class ShardStoreTest {
         refused(ShardRefusal.Kind.NOT_NEWER) { s.install(gwp("1.0.0").inputStream()) }
         refused(ShardRefusal.Kind.NOT_NEWER) { s.install(gwp("0.9.0").inputStream()) }
         assertEquals("1.0.0", s.installed("hello")!!.manifest.version)
+    }
+
+    @Test fun anUpdateThatReplacesAMissingManifestKeepsTheSwitchAndPinnedKey() {
+        val s = store()
+        val first = s.install(gwp("1.0.0").inputStream())
+        assertTrue(s.setEnabled("hello", true))
+        assertTrue(File(first.dir, ShardPackage.MANIFEST).delete())
+        assertNull(s.installed("hello"))
+        refused(ShardRefusal.Kind.WRONG_KEY) { s.install(gwp("1.1.0", key = OTHER).inputStream()) }
+        assertTrue(s.install(gwp("1.1.0").inputStream()).enabled)
     }
 
     @Test fun `an update keeps the version that ran until it starts, and can go back to it`() {

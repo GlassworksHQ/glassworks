@@ -1,0 +1,90 @@
+[
+  {
+    "id": "studio",
+    "view": "studio",
+    "dark": false,
+    "changes": {
+      "fan.studio": {
+        "state": "on",
+        "attributes": {
+          "percentage": 65
+        }
+      },
+      "light.studio": {
+        "state": "on",
+        "attributes": {
+          "brightness": 153
+        }
+      },
+      "sensor.fans_on": "3",
+      "sensor.demand_kw": "1.5"
+    }
+  },
+  {
+    "id": "afternoon",
+    "view": "home",
+    "dark": false,
+    "changes": {}
+  },
+  {
+    "id": "bedroom",
+    "view": "bedroom",
+    "dark": true,
+    "changes": {
+      "sensor.time": "21:17",
+      "light.bedroom": {
+        "state": "on",
+        "attributes": {
+          "brightness": 153
+        }
+      },
+      "cover.bedroom": {
+        "state": "open",
+        "attributes": {
+          "current_position": 100
+        }
+      },
+      "media_player.stereo": "paused",
+      "vacuum.pip": "paused",
+      "sensor.lights_on": "4",
+      "sensor.blinds_open": "4",
+      "sensor.demand_kw": "1.5"
+    }
+  },
+  {
+    "id": "night",
+    "view": "home",
+    "dark": true,
+    "changes": {
+      "sensor.time": "21:17",
+      "light.kitchen": {
+        "state": "off",
+        "attributes": {
+          "brightness": 0
+        }
+      },
+      "light.bedroom": {
+        "state": "on",
+        "attributes": {
+          "brightness": 64
+        }
+      },
+      "light.studio": {
+        "state": "off",
+        "attributes": {
+          "brightness": 0
+        }
+      },
+      "cover.bedroom": {
+        "state": "open",
+        "attributes": {
+          "current_position": 100
+        }
+      },
+      "vacuum.pip": "paused",
+      "sensor.lights_on": "2",
+      "sensor.blinds_open": "4",
+      "sensor.demand_kw": "1.3"
+    }
+  }
+]

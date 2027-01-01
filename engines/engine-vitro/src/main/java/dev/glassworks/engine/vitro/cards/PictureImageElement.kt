@@ -10,6 +10,7 @@ import android.graphics.Canvas
 import android.graphics.ColorMatrixColorFilter
 import android.graphics.Paint
 import android.graphics.Rect
+import android.graphics.drawable.Animatable
 import android.view.View
 import android.view.ViewTreeObserver
 import android.widget.FrameLayout
@@ -18,6 +19,7 @@ import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.model.actionOf
 import dev.glassworks.engine.vitro.model.stateImages
 import dev.glassworks.engine.vitro.model.text
+import dev.glassworks.engine.vitro.ui.AnimatedWebp
 import dev.glassworks.engine.vitro.ui.DashboardCamera
 import dev.glassworks.engine.vitro.ui.DashboardCover
 import dev.glassworks.engine.vitro.ui.MediaSourceResolver
@@ -85,7 +87,21 @@ internal class PictureImageElement(
         (raw.actionOf("tap_action")?.text("action") ?: "more-info") != "none"
     }
 
-    private val imageView: ImageView = PhotoView(ctx.context).apply {
+    private var frameFilters = emptyList<Paint>()
+    private val imageView: ImageView = object : PhotoView(ctx.context) {
+        override fun onDraw(canvas: Canvas) {
+            if (frameFilters.isEmpty() || drawable !is Animatable) {
+                super.onDraw(canvas)
+                return
+            }
+            // A layer applies its filter when restored. Unwind in CSS order to clamp after
+            // each step, just like the static image, without copying each animated frame.
+            val saved = canvas.saveCount
+            for (paint in frameFilters) canvas.saveLayer(0f, 0f, width.toFloat(), height.toFloat(), paint)
+            super.onDraw(canvas)
+            canvas.restoreToCount(saved)
+        }
+    }.apply {
         scaleType = if (aspectRatio != null) ImageView.ScaleType.CENTER_CROP else ImageView.ScaleType.FIT_XY
     }
     private val sized = SizedPicture(ctx, imageView) { pictureBox() }
@@ -124,6 +140,9 @@ internal class PictureImageElement(
     /** How tall the last picture was drawn (`_lastImageHeight`), px: as tall is the box of one that isn't there. */
     private var lastHeight = 0
     private var windowVisible = false
+    private var playback: AnimatedWebp? = null
+    private var playbackPaused = false
+    private var covered = false
     private val visibleRect = Rect()
     private val onScrolled = ViewTreeObserver.OnScrollChangedListener { followOnScreen(scrolled = true) }
     private val onLaidOut = ViewTreeObserver.OnGlobalLayoutListener { followOnScreen(scrolled = false) }
@@ -178,7 +197,13 @@ internal class PictureImageElement(
         updateVisuals()
     }
 
-    internal fun stopFeed() {
+    internal fun pausePlayback(paused: Boolean) {
+        playbackPaused = paused
+        if (playback != null && isAttachedToWindow) followShown()
+    }
+
+    internal fun stopMedia() {
+        pausePlayback(true)
         runGuarded("camera") { feed?.stop() }
     }
 
@@ -239,6 +264,7 @@ internal class PictureImageElement(
     private fun clearShownImage() {
         shownUrl = null
         filtered.show(null)
+        updatePlayback()
         if (natWidth != 0 || natHeight != 0) {
             natWidth = 0
             natHeight = 0
@@ -263,6 +289,7 @@ internal class PictureImageElement(
         if (css == appliedFilterCss) return
         appliedFilterCss = css
         filtered.steps = CssFilter.steps(css)
+        updatePlayback()
         streamHost?.let { host ->
             val colorFilter = CssFilter.matrix(css)?.let { ColorMatrixColorFilter(it) }
             if (colorFilter != null) {
@@ -322,6 +349,7 @@ internal class PictureImageElement(
         if (!cameraUnavailable) placeholder?.visibility = GONE
         broken.hide()
         filtered.show(bmp)
+        updatePlayback()
         val (natW, natH) = VitroImageCache.naturalSize(bmp) ?: (bmp.width to bmp.height)
         takeNaturalSize(natW, natH)
     }
@@ -367,10 +395,32 @@ internal class PictureImageElement(
         setMeasuredDimension(hostW, hostH)
     }
 
-    private val media = feed?.let { DashboardCover.Media(::followShown) }
+    private var media = feed?.let { DashboardCover.Media(::followShown) }
     private val windowAwake get() = windowVisible && media?.asleep != true
 
+    private fun updatePlayback() {
+        if (feed != null || ctx.scope.lookOnly) return
+        // Equivalent CSS filters leave the running drawable in place.
+        if (imageView.drawable is Animatable) return
+        val next = filtered.source?.let { AnimatedWebp.forImage(imageView, it, ctx.main) }
+        if (playback == null && next == null) return
+        playback?.show(false)
+        if (playback != null && isAttachedToWindow) unlinkMedia()
+        playback = next
+        // A single filter is already on the ImageView. The still bitmap has the entire chain baked in.
+        frameFilters = if (next != null && filtered.steps.size > 1) {
+            filtered.steps.asReversed().map { step -> Paint().apply { colorFilter = ColorMatrixColorFilter(step) } }
+        } else emptyList()
+        media = next?.let { DashboardCover.Media(::followShown) }
+        if (next != null && isAttachedToWindow) {
+            linkMedia()
+            followShown()
+        }
+    }
+
     override fun setCoveredBySheet(covered: Boolean) {
+        this.covered = covered
+        if (playback != null) followShown()
         feed?.setCovered(covered)
     }
 
@@ -383,7 +433,7 @@ internal class PictureImageElement(
             val c = getChildAt(i)
             c.layout(padL, padT, padL + c.measuredWidth, padT + c.measuredHeight)
         }
-        if (feed != null && isAttachedToWindow) followOnScreen(scrolled = false)
+        if (media != null && isAttachedToWindow) followOnScreen(scrolled = false)
     }
 
     override fun dispatchDraw(canvas: Canvas) {
@@ -399,27 +449,32 @@ internal class PictureImageElement(
         canvas.restoreToCount(saved)
     }
 
+    private fun linkMedia() {
+        val owner = findVitroView()
+        media?.attach(owner)
+        covered = owner?.isCoveredByOverlay(this) == true
+        feed?.setCovered(covered)
+        viewTreeObserver.addOnScrollChangedListener(onScrolled)
+        viewTreeObserver.addOnGlobalLayoutListener(onLaidOut)
+    }
+
+    private fun unlinkMedia() {
+        media?.detach()
+        viewTreeObserver.removeOnScrollChangedListener(onScrolled)
+        viewTreeObserver.removeOnGlobalLayoutListener(onLaidOut)
+    }
+
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
         windowVisible = windowVisibility == VISIBLE
-        if (feed != null) {
-            val owner = findVitroView()
-            media?.attach(owner)
-            feed.setCovered(owner?.isCoveredByOverlay(this) == true)
-            viewTreeObserver.addOnScrollChangedListener(onScrolled)
-            viewTreeObserver.addOnGlobalLayoutListener(onLaidOut)
-        } else if (shownUrl == null && loadingUrl == null) {
-            updateVisuals()
-        }
+        if (media != null) linkMedia()
+        else if (shownUrl == null && loadingUrl == null) updateVisuals()
         followShown()
     }
 
     override fun onDetachedFromWindow() {
-        media?.detach()
-        if (feed != null) {
-            viewTreeObserver.removeOnScrollChangedListener(onScrolled)
-            viewTreeObserver.removeOnGlobalLayoutListener(onLaidOut)
-        }
+        playback?.show(false)
+        if (media != null) unlinkMedia()
         earlyStarted = false
         runGuarded("camera") { feed?.stop() }
         super.onDetachedFromWindow()
@@ -439,6 +494,7 @@ internal class PictureImageElement(
     private var earlyStarted = false
 
     private fun followOnScreen(scrolled: Boolean) {
+        playback?.show(!playbackPaused && windowAwake && !covered && isShown && getGlobalVisibleRect(visibleRect))
         val f = feed ?: return
         runGuarded("camera") {
             CameraRest.followView(
@@ -449,6 +505,7 @@ internal class PictureImageElement(
     }
 
     private fun followShown() {
+        if (playback != null) followOnScreen(scrolled = false)
         val f = feed ?: return
         runGuarded("camera") { CameraRest.followShown(this, f, stream, cameraUnavailable, windowAwake) { followOnScreen(scrolled = false) } }
     }

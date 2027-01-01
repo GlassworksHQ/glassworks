@@ -1,0 +1,76 @@
+[
+  {
+    "id": "christmas",
+    "view": "home",
+    "dark": true,
+    "changes": {}
+  },
+  {
+    "id": "morning",
+    "view": "home",
+    "dark": false,
+    "changes": {
+      "input_boolean.winter": "off",
+      "sensor.time": "09:15",
+      "sensor.date_line": "Saturday 6 June",
+      "sensor.price": "78",
+      "sensor.price_hour": "9",
+      "sensor.price_range": "57 – 112",
+      "sensor.price_shape": "morning",
+      "sensor.weather_summary": "Sunny until 16:00",
+      "sensor.weather_shape": "rise",
+      "sensor.outdoor_temperature": "18",
+      "sensor.weather_range": "H 23°  ·  L 15°",
+      "switch.charger": "off",
+      "sensor.car_range": "402",
+      "sensor.car_fuel": "52",
+      "vacuum.pip": "cleaning",
+      "media_player.stereo": "paused"
+    }
+  },
+  {
+    "id": "garage",
+    "view": "garage",
+    "dark": false,
+    "changes": {
+      "sensor.time": "10:35",
+      "sensor.date_line": "Friday 4 December",
+      "input_boolean.winter": "off",
+      "fan.garage": {
+        "state": "on",
+        "attributes": {
+          "percentage": 60
+        }
+      },
+      "light.carport": "on",
+      "climate.garage": {
+        "state": "heat",
+        "attributes": {
+          "temperature": 15
+        }
+      }
+    }
+  },
+  {
+    "id": "bedroom",
+    "view": "bedroom",
+    "dark": true,
+    "changes": {
+      "sensor.time": "22:10",
+      "light.bedroom": {
+        "state": "on",
+        "attributes": {
+          "brightness": 180
+        }
+      },
+      "light.bedside": {
+        "state": "on",
+        "attributes": {
+          "brightness": 64
+        }
+      },
+      "media_player.stereo": "paused",
+      "fan.living": "off"
+    }
+  }
+]

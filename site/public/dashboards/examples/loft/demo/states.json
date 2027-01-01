@@ -1,0 +1,273 @@
+{
+  "climate.garage": {
+    "state": "heat",
+    "attributes": {
+      "friendly_name": "Garage",
+      "current_temperature": 6.5,
+      "temperature": 10,
+      "min_temp": 5,
+      "max_temp": 25,
+      "hvac_modes": [
+        "off",
+        "heat"
+      ],
+      "supported_features": 1
+    }
+  },
+  "cover.bedroom": {
+    "state": "closed",
+    "attributes": {
+      "friendly_name": "Bedroom blinds",
+      "current_position": 0,
+      "device_class": "blind",
+      "supported_features": 15
+    }
+  },
+  "fan.bedroom": {
+    "state": "on",
+    "attributes": {
+      "friendly_name": "Bedroom fan",
+      "percentage": 65,
+      "supported_features": 49
+    }
+  },
+  "fan.garage": {
+    "state": "off",
+    "attributes": {
+      "friendly_name": "Garage fan"
+    }
+  },
+  "fan.living": {
+    "state": "on",
+    "attributes": {
+      "friendly_name": "Living room fan",
+      "percentage": 65,
+      "supported_features": 49
+    }
+  },
+  "input_boolean.scene_cooking": {
+    "state": "off",
+    "attributes": {
+      "friendly_name": "Cooking mode"
+    }
+  },
+  "input_boolean.scene_cozy": {
+    "state": "off",
+    "attributes": {
+      "friendly_name": "Cozy mode"
+    }
+  },
+  "input_boolean.scene_gameboard": {
+    "state": "off",
+    "attributes": {
+      "friendly_name": "Board game mode"
+    }
+  },
+  "input_boolean.winter": {
+    "state": "on",
+    "attributes": {
+      "friendly_name": "Christmas tree"
+    }
+  },
+  "light.all_indoor": {
+    "state": "on",
+    "attributes": {
+      "friendly_name": "All lights",
+      "entity_id": [
+        "light.living",
+        "light.bedroom",
+        "light.game",
+        "light.bedside"
+      ]
+    }
+  },
+  "light.bedroom": {
+    "state": "off",
+    "attributes": {
+      "friendly_name": "Bedroom light",
+      "brightness": 0,
+      "color_mode": "brightness",
+      "supported_color_modes": [
+        "brightness"
+      ]
+    }
+  },
+  "light.bedside": {
+    "state": "on",
+    "attributes": {
+      "friendly_name": "Bedside",
+      "brightness": 128,
+      "color_mode": "brightness",
+      "supported_color_modes": [
+        "brightness"
+      ]
+    }
+  },
+  "light.carport": {
+    "state": "off",
+    "attributes": {
+      "friendly_name": "Carport"
+    }
+  },
+  "light.game": {
+    "state": "off",
+    "attributes": {
+      "friendly_name": "Game room"
+    }
+  },
+  "light.garage": {
+    "state": "on",
+    "attributes": {
+      "friendly_name": "Garage spots"
+    }
+  },
+  "light.living": {
+    "state": "on",
+    "attributes": {
+      "friendly_name": "Living room light",
+      "brightness": 153,
+      "color_mode": "brightness",
+      "supported_color_modes": [
+        "brightness"
+      ]
+    }
+  },
+  "media_player.stereo": {
+    "state": "playing",
+    "attributes": {
+      "friendly_name": "Studio radio",
+      "media_title": "Afterglow",
+      "media_artist": "Mira Sol",
+      "volume_level": 0.45,
+      "supported_features": 16383
+    }
+  },
+  "scene.cooking_mode": {
+    "state": "unknown",
+    "attributes": {
+      "friendly_name": "Cooking"
+    }
+  },
+  "scene.cozy_mode": {
+    "state": "unknown",
+    "attributes": {
+      "friendly_name": "Cozy"
+    }
+  },
+  "scene.gameboard_mode": {
+    "state": "unknown",
+    "attributes": {
+      "friendly_name": "Board games"
+    }
+  },
+  "scene.lights_on": {
+    "state": "unknown",
+    "attributes": {
+      "friendly_name": "Lights on"
+    }
+  },
+  "sensor.car_fuel": {
+    "state": "76",
+    "attributes": {
+      "friendly_name": "Fuel"
+    }
+  },
+  "sensor.car_range": {
+    "state": "526",
+    "attributes": {
+      "friendly_name": "Car range"
+    }
+  },
+  "sensor.date_line": {
+    "state": "Sunday 20 December",
+    "attributes": {
+      "friendly_name": "Date"
+    }
+  },
+  "sensor.outdoor_temperature": {
+    "state": "4",
+    "attributes": {
+      "friendly_name": "Outdoor temperature"
+    }
+  },
+  "sensor.price": {
+    "state": "100",
+    "attributes": {
+      "friendly_name": "Current price"
+    }
+  },
+  "sensor.price_hour": {
+    "state": "19",
+    "attributes": {
+      "friendly_name": "Price hour"
+    }
+  },
+  "sensor.price_range": {
+    "state": "20 – 117.5",
+    "attributes": {
+      "friendly_name": "Today’s price range"
+    }
+  },
+  "sensor.price_shape": {
+    "state": "evening",
+    "attributes": {
+      "friendly_name": "Price profile"
+    }
+  },
+  "sensor.time": {
+    "state": "19:00",
+    "attributes": {
+      "friendly_name": "Time"
+    }
+  },
+  "sensor.vacuum_level": {
+    "state": "87",
+    "attributes": {
+      "friendly_name": "Vacuum battery"
+    }
+  },
+  "sensor.weather_range": {
+    "state": "H 6.1°  ·  L 0.8°",
+    "attributes": {
+      "friendly_name": "Today’s temperature range"
+    }
+  },
+  "sensor.weather_shape": {
+    "state": "dip",
+    "attributes": {
+      "friendly_name": "Forecast trend"
+    }
+  },
+  "sensor.weather_summary": {
+    "state": "Partly cloudy · rain 10:00",
+    "attributes": {
+      "friendly_name": "Weather"
+    }
+  },
+  "switch.charger": {
+    "state": "on",
+    "attributes": {
+      "friendly_name": "Car charger"
+    }
+  },
+  "switch.console": {
+    "state": "off",
+    "attributes": {
+      "friendly_name": "Game console"
+    }
+  },
+  "switch.heat_pump": {
+    "state": "on",
+    "attributes": {
+      "friendly_name": "Heat pump"
+    }
+  },
+  "vacuum.pip": {
+    "state": "docked",
+    "attributes": {
+      "friendly_name": "Pip",
+      "supported_features": 12288,
+      "battery_level": 75
+    }
+  }
+}

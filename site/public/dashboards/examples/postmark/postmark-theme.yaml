@@ -1,0 +1,30 @@
+Postmark:
+  ha-card-border-width: 0px
+  ha-card-border-radius: 12px
+  ha-card-background: transparent
+  ha-card-box-shadow: none
+  ha-font-family-body: Inter, Roboto, system-ui, sans-serif
+  ha-view-sections-column-min-width: 304px
+  ha-view-sections-column-max-width: 415px
+  ha-view-sections-column-gap: 12px
+  ha-view-sections-narrow-column-gap: 8px
+  ha-view-sections-row-gap: 12px
+  modes:
+    light:
+      primary-background-color: '#f5efdb'
+      lovelace-background: '#f5efdb'
+      primary-text-color: '#253b49'
+      secondary-text-color: '#4b6764'
+      card-background-color: '#f5efdb'
+      primary-color: '#c5523d'
+      app-header-background-color: '#f5efdb'
+      app-header-text-color: '#253b49'
+    dark:
+      primary-background-color: '#172632'
+      lovelace-background: '#172632'
+      primary-text-color: '#faf5db'
+      secondary-text-color: '#c5cdce'
+      card-background-color: '#172632'
+      primary-color: '#fead66'
+      app-header-background-color: '#172632'
+      app-header-text-color: '#faf5db'

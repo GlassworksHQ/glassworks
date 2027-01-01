@@ -211,6 +211,18 @@ class SettingsOverlayTest {
         assertEquals(LampLight.of(theme), slider().light)
     }
 
+    @Test
+    fun settingsScrollersAvoidFadingEdgeSaveLayersAndKeepFadeLength() {
+        val o = withOverview()
+        Mockup.layout(o)
+        val scrollers = views(o).filterIsInstance<android.widget.ScrollView>().toList()
+        assertTrue("settings scrollers present", scrollers.isNotEmpty())
+        for (s in scrollers) {
+            assertFalse("no saveLayer fading edge", s.isVerticalFadingEdgeEnabled)
+            assertTrue("fade length preserved for layout contrast checks", s.verticalFadingEdgeLength > 0)
+        }
+    }
+
     /** #252: a sign-in on the panel. Its password is write-only: never shown, an empty field keeps it, Clear removes it. */
     @Test
     fun aSignInsPasswordNeverShows() {
@@ -1206,5 +1218,150 @@ class SettingsOverlayTest {
         o.refresh()
         assertTrue(shown(o, "Hey Jarvis"))
         assertFalse(shown(o, "Okay Nabu"))
+    }
+
+    @Test
+    fun switchingTabsReusesSidebarRowsAndReleasesLayersOnClose() {
+        val o = withOverview()
+        Mockup.layout(o)
+        val sidebar = views(o).filterIsInstance<SettingsSidebar>().single()
+        assertEquals("wide sidebar avoids persistent FBO layer", View.LAYER_TYPE_NONE, sidebar.layerType)
+        val screenRow = views(sidebar).first { it.isClickable && it.contentDescription == "Screen" }
+        val overviewRow = views(sidebar).first { it.isClickable && it.contentDescription == "Overview" }
+        assertTrue("overview selected initially", overviewRow.isSelected)
+        assertFalse("screen unselected initially", screenRow.isSelected)
+
+        screenRow.performClick()
+        Mockup.idle()
+        assertFalse("in-place pill alpha toggle avoids sidebar relayout", sidebar.isLayoutRequested)
+        Mockup.layout(o)
+        assertTrue("same sidebar row view reused in place", views(sidebar).any { it === screenRow })
+        assertTrue("same overview row view reused in place", views(sidebar).any { it === overviewRow })
+        assertTrue("screen selected after switch", screenRow.isSelected)
+        assertFalse("overview unselected after switch", overviewRow.isSelected)
+
+        overviewRow.performClick()
+        Mockup.idle()
+        Mockup.layout(o)
+        assertTrue("overview selected again", overviewRow.isSelected)
+        assertFalse("screen unselected again", screenRow.isSelected)
+
+        // Page stays unlayered on open and tab switch, then promotes lazily on first scroll touch when scrollable.
+        val ov = views(o).filterIsInstance<OverviewPage>().single()
+        var p: View? = ov.parent as? View
+        while (p != null && p !is android.widget.ScrollView) p = p.parent as? View
+        val scroller = p as android.widget.ScrollView
+        assertEquals("no eager FBO allocated on open or tab switch", View.LAYER_TYPE_NONE, ov.layerType)
+        val down = android.view.MotionEvent.obtain(0L, 0L, android.view.MotionEvent.ACTION_DOWN, 100f, 100f, 0)
+        scroller.dispatchTouchEvent(down)
+        down.recycle()
+        val up = android.view.MotionEvent.obtain(0L, 10L, android.view.MotionEvent.ACTION_UP, 100f, 100f, 0)
+        scroller.dispatchTouchEvent(up)
+        up.recycle()
+        if (ov.height > scroller.height) {
+            assertEquals("scrollable page promotes lazily on first touch", View.LAYER_TYPE_HARDWARE, ov.layerType)
+        }
+
+        o.hide()
+        Mockup.idle()
+        assertEquals("overlay layer cleared on close", View.LAYER_TYPE_NONE, o.layerType)
+        assertEquals("sidebar layer stays none", View.LAYER_TYPE_NONE, sidebar.layerType)
+        assertTrue("settled page layers cleared on close", views(o).filterIsInstance<OverviewPage>().all { it.layerType == View.LAYER_TYPE_NONE })
+    }
+
+    @Test
+    fun overviewReusesPassedModel() {
+        val f = dev.glassworks.manage.ManageFixture()
+        val a = Mockup.activity()
+        val m = MenuFixture.model(a, radioDefinition(a, FixedReadout(null, running = true)))
+        val panes = m.sections.filter { it.id in m.panes }.map { dev.glassworks.manage.paneRow(it.id, it) }
+        var fallbackCalls = 0
+        var reusedCalls = 0
+        var seenModel: KioskSettingsOverlay.Model? = null
+        val o = KioskSettingsOverlay(a).apply {
+            overview = KioskSettingsOverlay.Overview(
+                status = {
+                    fallbackCalls++
+                    f.status.copy(panes = panes, sections = m.sections)
+                },
+                actions = f.actions,
+                statusFor = { passed ->
+                    reusedCalls++
+                    seenModel = passed
+                    f.status.copy(panes = panes, sections = m.sections)
+                },
+            )
+        }
+        a.setContentView(o, ViewGroup.LayoutParams(-1, -1))
+        o.show(m)
+        Mockup.idle()
+        assertEquals("reused model path used instead of duplicate model build", 0, fallbackCalls)
+        assertTrue("statusFor invoked", reusedCalls >= 1)
+        assertEquals("statusFor received the exact passed model", m, seenModel)
+    }
+
+    @Test
+    fun scrollLayerReleasesAfterIdleAndOnTrimMemoryClearsLayer() {
+        val a = Mockup.activity()
+        val f = dev.glassworks.manage.ManageFixture()
+        val m = MenuFixture.model(a, radioDefinition(a, FixedReadout(null, running = true)))
+        val panes = m.sections.filter { it.id in m.panes }.map { dev.glassworks.manage.paneRow(it.id, it) }
+        val o = KioskSettingsOverlay(a).apply {
+            reload = { m }
+            overview = KioskSettingsOverlay.Overview(
+                status = { f.status.copy(panes = panes, sections = m.sections) },
+                actions = f.actions,
+                statusFor = { f.status.copy(panes = panes, sections = m.sections) },
+            )
+        }
+        a.setContentView(o, ViewGroup.LayoutParams(-1, -1))
+        o.show(m)
+        Mockup.idle()
+        Mockup.layout(o)
+
+        val ov = views(o).filterIsInstance<OverviewPage>().single()
+        var p: View? = ov.parent as? View
+        while (p != null && p !is android.widget.ScrollView) p = p.parent as? View
+        val scroller = p as android.widget.ScrollView
+
+        // Touch promotes scrollable page layer; settling past idle delay drops it automatically.
+        val down = android.view.MotionEvent.obtain(0L, 0L, android.view.MotionEvent.ACTION_DOWN, 100f, 100f, 0)
+        scroller.dispatchTouchEvent(down)
+        down.recycle()
+        val up = android.view.MotionEvent.obtain(0L, 10L, android.view.MotionEvent.ACTION_UP, 100f, 100f, 0)
+        scroller.dispatchTouchEvent(up)
+        up.recycle()
+        assertTrue("overview is taller than scroll viewport", ov.height > scroller.height)
+        assertEquals("scrollable page promotes on touch", View.LAYER_TYPE_HARDWARE, ov.layerType)
+
+        org.robolectric.shadows.ShadowLooper.idleMainLooper(1000L, java.util.concurrent.TimeUnit.MILLISECONDS)
+        assertEquals("scroll layer released shortly after scrolling stops", View.LAYER_TYPE_NONE, ov.layerType)
+
+        // Promote again, then send onTrimMemory: active hardware layer drops immediately.
+        val down2 = android.view.MotionEvent.obtain(1000L, 1000L, android.view.MotionEvent.ACTION_DOWN, 100f, 100f, 0)
+        scroller.dispatchTouchEvent(down2)
+        down2.recycle()
+        val up2 = android.view.MotionEvent.obtain(1000L, 1010L, android.view.MotionEvent.ACTION_UP, 100f, 100f, 0)
+        scroller.dispatchTouchEvent(up2)
+        up2.recycle()
+        assertEquals("layer re-promoted on next touch", View.LAYER_TYPE_HARDWARE, ov.layerType)
+
+        (a.applicationContext as Application).onTrimMemory(android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW)
+        assertEquals("onTrimMemory releases active scroll layer", View.LAYER_TYPE_NONE, ov.layerType)
+
+        // Promote again, start hiding (which cancels idleRelease), then reopen before the close fade ends:
+        // temporary page layer must not remain stuck on idle Overview.
+        val down3 = android.view.MotionEvent.obtain(2000L, 2000L, android.view.MotionEvent.ACTION_DOWN, 100f, 100f, 0)
+        scroller.dispatchTouchEvent(down3)
+        down3.recycle()
+        val up3 = android.view.MotionEvent.obtain(2000L, 2010L, android.view.MotionEvent.ACTION_UP, 100f, 100f, 0)
+        scroller.dispatchTouchEvent(up3)
+        up3.recycle()
+        assertEquals("layer re-promoted before interrupted hide", View.LAYER_TYPE_HARDWARE, ov.layerType)
+
+        o.hide()
+        o.show(m)
+        Mockup.idle()
+        assertEquals("interrupted hide must not retain temporary scroll layer", View.LAYER_TYPE_NONE, ov.layerType)
     }
 }

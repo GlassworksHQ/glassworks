@@ -38,13 +38,14 @@ class SettingsSidebar(context: Context) : LinearLayout(context) {
     private val heading = g.text(18f, Glass.TX, Inter.MEDIUM)
     private val frameName = g.text(13.5f, Glass.MU).apply { setSingleLine(); ellipsize = TextUtils.TruncateAt.END }
     private val list = LinearLayout(context).apply { orientation = VERTICAL }
-    private val scroll = ScrollView(context).apply {
+    private val scroll = FadeScrollView(context).apply {
         isVerticalScrollBarEnabled = false
-        isVerticalFadingEdgeEnabled = true
         setFadingEdgeLength(g.px(24f))
-        overScrollMode = View.OVER_SCROLL_NEVER
         addView(list, LayoutParams(-1, -2))
     }
+
+    /** True while the sidebar list is being dragged or recently scrolled. */
+    internal val isScrolling: Boolean get() = scroll.isScrolling
 
     init {
         orientation = VERTICAL
@@ -68,40 +69,75 @@ class SettingsSidebar(context: Context) : LinearLayout(context) {
 
     /** Draws [nav] with [selected] picked. [overview]: the menu has an Overview. [frame]: the frame's name, under "Settings". */
     fun bind(nav: SettingsNav, selected: String?, overview: Boolean, frame: String) {
-        // The refresh ticks bind the same list again: drawn anew, it would cancel a tap in progress.
-        val key = listOf(nav, selected, overview, frame, settingsText.language())
-        if (key == drawn) return
-        drawn = key
+        val offOpen = nav.off.isNotEmpty() && nav.off.any { it.id == selected }
+        val struct = listOf(nav, overview, frame, settingsText.language(), offOpen)
+        // Fast path: only the selected tab changed (no fold/nav/language change) — restyle the 2 affected rows in place.
+        if (struct == drawnStruct) {
+            if (selected == shown) return
+            val prev = shown
+            shown = selected
+            prev?.let { rowHolders[it]?.select(false) }
+            selected?.let { rowHolders[it]?.select(true) }
+            scrollSelectedIntoView()
+            return
+        }
+        drawnStruct = struct
         val moved = selected != shown
         shown = selected
         heading.text = settingsText("settings.nav.title")
         frameName.text = frame
         frameName.visibility = if (frame.isEmpty()) View.GONE else View.VISIBLE
         list.removeAllViews()
+        rowHolders.clear()
         if (overview) add(row(SettingsNav.OVERVIEW, settingsText("settings.nav.overview"), selected))
         group(settingsText("settings.nav.panel"), nav.panel.map { row(it.id, it.title, selected) })
         val off = if (nav.off.isEmpty()) emptyList() else {
-            val open = nav.off.any { it.id == selected }
-            listOf(fold(nav.off.size, open) { onTap?.invoke(nav.off.first().id) }) + if (open) nav.off.map { row(it.id, it.title, selected, it.state) } else emptyList()
+            listOf(fold(nav.off.size, offOpen) { onTap?.invoke(nav.off.first().id) }) + if (offOpen) nav.off.map { row(it.id, it.title, selected, it.state) } else emptyList()
         }
         group(settingsText("settings.nav.panes"), nav.panes.map { row(it.id, it.title, selected, it.state) } + off)
         group(SettingsNav.shardsTitle, nav.shards.map { row(it.id, it.title, selected) })
         group(settingsText("settings.nav.system"), nav.system.map { row(it.id, it.title, selected) })
         // A page picked from elsewhere (the Overview's list) brings its row into view; the refresh ticks don't move the list.
-        if (moved) scroll.post {
-            val row = (0 until list.childCount).map(list::getChildAt).firstOrNull { it.isSelected } ?: return@post
+        if (moved) scrollSelectedIntoView()
+    }
+
+    private fun scrollSelectedIntoView() {
+        scroll.post {
+            val row = shown?.let { rowHolders[it]?.view } ?: return@post
             if (row.top < scroll.scrollY || row.bottom > scroll.scrollY + scroll.height) scroll.scrollTo(0, row.top - (scroll.height - row.height) / 2)
         }
     }
 
     /** Lets go of the list: a narrow screen has [SettingsListPage]. */
-    fun clear() { drawn = null; shown = null; list.removeAllViews() }
+    fun clear() {
+        drawnStruct = null
+        shown = null
+        rowHolders.clear()
+        list.removeAllViews()
+    }
 
     /** The page the list was last drawn for. */
     private var shown: String? = null
 
-    /** What the list was last drawn from. */
-    private var drawn: List<Any?>? = null
+    /** What the list's structure (excluding selection within the same fold state) was last drawn from. */
+    private var drawnStruct: List<Any?>? = null
+
+    private inner class RowHolder(val view: LinearLayout, val label: TextView, val pill: android.graphics.drawable.GradientDrawable, val cantRun: Boolean) {
+        fun select(on: Boolean) {
+            label.setTextColor(
+                when {
+                    cantRun -> g.colors.fa
+                    on -> Glass.TX
+                    else -> Glass.MU
+                },
+            )
+            val a = if (on) 255 else 0
+            if (pill.alpha != a) pill.alpha = a
+            view.isSelected = on
+        }
+    }
+
+    private val rowHolders = HashMap<String, RowHolder>()
 
     private fun group(title: String, rows: List<View>) {
         if (rows.isEmpty()) return
@@ -121,23 +157,32 @@ class SettingsSidebar(context: Context) : LinearLayout(context) {
         gravity = Gravity.CENTER_VERTICAL
         setPadding(g.px(12f), 0, g.px(12f), 0)
         val on = id == selected
+        val cantRun = state?.kind == PaneState.Kind.CANT_RUN
         val color = when {
-            state?.kind == PaneState.Kind.CANT_RUN -> g.colors.fa
+            cantRun -> g.colors.fa
             // The page that's open stands out, as in Manage's menu.
             on -> Glass.TX
             else -> Glass.MU
         }
         // A long name ("Home Assistant & dashboard" in the S1's narrow sidebar) takes a second line.
-        addView(g.text(16f, color).apply { text = title; maxLines = 2; ellipsize = TextUtils.TruncateAt.END; setLineSpacing(0f, 1.1f) }, LayoutParams(0, -2, 1f))
+        val label = g.text(16f, color).apply {
+            text = title
+            maxLines = 2
+            ellipsize = TextUtils.TruncateAt.END
+            setLineSpacing(0f, 1.1f)
+        }
+        addView(label, LayoutParams(0, -2, 1f))
         // The pane's state as a dot at the row's end, every name at the same x; its word is the Overview's chip.
         state?.statusWord?.let { word ->
             addView(g.dot(dotColor(state)).apply { contentDescription = settingsText("settings.nav.status", "word" to word) }, LayoutParams(g.px(8f), g.px(8f)).apply { marginStart = g.px(10f) })
         }
-        background = if (on) g.surface(Tokens.R_PANE.toFloat()) else null
+        val pill = g.surface(Tokens.R_PANE.toFloat()).apply { alpha = if (on) 255 else 0 }
+        background = pill
         isSelected = on
         contentDescription = title
         isClickable = true
         setOnClickListener { onTap?.invoke(id) }
+        rowHolders[id] = RowHolder(this, label, pill, cantRun)
     }
 
     /** "Off · N" and a chevron, quieter than a row: right while folded, down while open. */

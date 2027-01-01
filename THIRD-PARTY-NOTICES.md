@@ -868,6 +868,12 @@ here, and `semver` (ISC) needs `LICENSES/ISC.txt`.
 against the lockfile on 2026-11-15. What it ships, beyond this project's own code and the frame
 renders above:
 
+- **Loft** adapts the dashboard and artwork from [Rudy Mens's Home Assistant
+  Dashboard](https://github.com/ruudmens/home-assistant-dashboard/tree/deb1e15946e09ca3d997a47e31c109319e23336a).
+  Copyright (c) 2026 Rudy Mens - LazyAdmin.nl. [MIT](LICENSES/MIT-home-assistant-dashboard.txt).
+  Rudy credits [Handj](https://dribbble.com/shots/20757344-Smart-Home-Concept-Design-originality)
+  for the original wall design. The [notice](site/public/dashboards/examples/loft/www/loft/LICENSE.txt)
+  travels with the gallery artwork.
 - **Next.js** 16.4.6, **React** and **React DOM** 19.3.0, **scheduler** 0.28.0, **styled-jsx** 5.1.6
   and **@swc/helpers** 0.5.23: the same packages and licences as Kiln's, above.
 - **Inter** and **JetBrains Mono**: OFL-1.1, the same lines as Kiln's, above. The pages get the font
