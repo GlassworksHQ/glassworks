@@ -4,8 +4,10 @@
 
 package dev.glassworks.settings
 
+import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.view.View
+import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.LinearLayout.LayoutParams as LP
@@ -27,25 +29,34 @@ internal fun shardGrid(
         orientation = LinearLayout.VERTICAL
         background = surface(20f)
         setPadding(px(9f), px(9f), px(9f), px(15f))
-        card.artwork()?.use { stream ->
-            val bytes = stream.readBytes()
-            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-            BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
-            val maxDim = maxOf(bounds.outWidth, bounds.outHeight)
-            if (bounds.outWidth > 0 && bounds.outHeight > 0 && maxDim <= 2048) {
-                var sample = 1
-                while (maxDim / sample > 960) sample *= 2
-                val bmp = BitmapFactory.decodeByteArray(bytes, 0, bytes.size, BitmapFactory.Options().apply { inSampleSize = sample })
-                if (bmp != null) {
-                    addView(ImageView(context).apply {
-                        setImageBitmap(bmp)
-                        adjustViewBounds = true
-                        maxHeight = px(180f)
-                        scaleType = ImageView.ScaleType.FIT_CENTER
-                    }, LP(-1, -2))
+        val artSlot = FrameLayout(context)
+        fun showArtwork(bmp: Bitmap) {
+            artSlot.removeAllViews()
+            artSlot.addView(ImageView(context).apply {
+                setImageBitmap(bmp)
+                adjustViewBounds = true
+                maxHeight = px(180f)
+                scaleType = ImageView.ScaleType.FIT_CENTER
+            }, FrameLayout.LayoutParams(-1, -2))
+            artSlot.visibility = View.VISIBLE
+        }
+        val initialArt = decodeShardArtwork(card)
+        if (initialArt != null) {
+            showArtwork(initialArt)
+        } else {
+            artSlot.visibility = View.GONE
+            var loaded = false
+            live += {
+                if (!loaded) {
+                    val bmp = decodeShardArtwork(card)
+                    if (bmp != null) {
+                        loaded = true
+                        showArtwork(bmp)
+                    }
                 }
             }
         }
+        addView(artSlot, LP(-1, -2))
         fun inset(top: Float, weight: Float = 0f) = LP(-1, -2, weight).apply {
             setMargins(px(8f), px(top), px(8f), 0)
         }
@@ -80,4 +91,15 @@ internal fun shardGrid(
         addView(text(13f, Glass.MU).apply { text = card.usesLine }, inset(10f))
     })
     grid
+}
+
+private fun decodeShardArtwork(card: ShardCatalogRows.Card): Bitmap? = card.artwork()?.use { stream ->
+    val bytes = stream.readBytes()
+    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+    BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+    val maxDim = maxOf(bounds.outWidth, bounds.outHeight)
+    if (bounds.outWidth <= 0 || bounds.outHeight <= 0 || maxDim > 2048) return@use null
+    var sample = 1
+    while (maxDim / sample > 960) sample *= 2
+    BitmapFactory.decodeByteArray(bytes, 0, bytes.size, BitmapFactory.Options().apply { inSampleSize = sample })
 }

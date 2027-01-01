@@ -2447,6 +2447,8 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
         if (!::root.isInitialized) return
         panelLanguage?.menuOpened()
         dev.glassworks.ui.Inter.warmSettings(applicationContext)
+        // Warm the background blueprint check while the user reads Overview.
+        blueprints.access()
         // Resolved once per opening: the model is made again on each refresh tick (#235 N4).
         deviceSettings = S1Settings.hasDeviceSettings(glassworks, this)
         toPocket = PocketMode.offer(this, ::useAsPocket)
@@ -2458,9 +2460,13 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
         handler.postDelayed(settingsTick, 500)
     }
 
-    private fun settingsOverview() = HaAuth.manage?.let { m -> KioskSettingsOverlay.Overview(m::status, m.actions, m.log, m::onlyHere) {
-        dev.glassworks.platform.PanelAddress.now(this)?.let { "$it:${dev.glassworks.auth.OAuth.SIGNIN_PORT}" }
-    } }
+    private fun settingsOverview() = HaAuth.manage?.let { m ->
+        KioskSettingsOverlay.Overview(
+            m::status, m.actions, m.log, m::onlyHere,
+            address = { dev.glassworks.platform.PanelAddress.now(this)?.let { "$it:${dev.glassworks.auth.OAuth.SIGNIN_PORT}" } },
+            statusFor = (m as? dev.glassworks.manage.AppManage)?.let { it::status },
+        )
+    }
 
     /**
      * The panel's language (docs/i18n.md): the Android one, read again here since a new one recreates the activity,
