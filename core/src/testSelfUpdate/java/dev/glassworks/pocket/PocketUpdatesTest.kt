@@ -546,7 +546,7 @@ class PocketUpdatesTest {
 
     @Test fun aProcessThatEndsInTheMiddleLeavesTheUpdateToBeHad() {
         val updates = available()
-        work.got = { it.downloaded(0.4); throw Error("killed") }
+        work.got = { it.downloaded(0.4); throw InternalError("killed") }
         runCatching { updates.go() }
         val next = start().seen()
         next.expect<PocketUpdates.State.Available>()

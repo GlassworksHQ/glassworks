@@ -206,7 +206,8 @@ internal class PocketUpdates(
         val mine = Any().also { turn = it }
         looking = if (asked) null else mine
         background {
-            val next = try { ask(asked) } catch (e: Exception) {
+            val next = runCatching { ask(asked) }.getOrElse { e ->
+                if (e !is Exception) throw e // the process is going, not the check
                 store.failed(work.now() + RETRY_MS)
                 Log.w(TAG, "Pocket: no update check: ${e.javaClass.simpleName}: ${e.message?.take(80)}")
                 State.CheckFailed(network = e is IOException && (GithubHttp.isNetworkError(e) || e is javax.net.ssl.SSLException))
@@ -301,7 +302,7 @@ internal class PocketUpdates(
         Log.i(TAG, "Pocket: getting ${offer.version} (${offer.apk?.size} bytes)")
         background {
             var last = 0
-            val got = try {
+            val got = runCatching {
                 work.download(offer, object : ApkDownload.Progress {
                     override fun over() = turn !== mine
                     override fun downloaded(fraction: Double) {
@@ -312,7 +313,8 @@ internal class PocketUpdates(
                     }
                     override fun complete() = Unit
                 })
-            } catch (e: Exception) {
+            }.getOrElse { e ->
+                if (e !is Exception) throw e
                 failed(mine, offer, if (full(e)) Why.STORAGE else if (e is IOException) Why.NETWORK else Why.INSTALL, "${e.javaClass.simpleName}: ${e.message?.take(120)}")
                 return@background
             }

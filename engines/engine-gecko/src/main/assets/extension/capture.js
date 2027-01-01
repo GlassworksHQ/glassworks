@@ -1,3 +1,4 @@
+/* global ExtensionAPI, ChromeUtils */
 /* Glassworks helper (MIT). Built-in extension experiment, in Gecko's parent process. */
 this.glassworksCapture = class extends ExtensionAPI {
   // Keep the result across event page sleeps. A late retry from a cached document

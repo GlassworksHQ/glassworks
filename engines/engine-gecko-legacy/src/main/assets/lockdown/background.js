@@ -5,6 +5,7 @@
 // The lockdown's background script (#198). It blocks every request a page makes outside the panel's Home
 // Assistant (policy.js) or, for the app's own loopback pages, outside that server, hears the allowed origin and the app's own refusals from the app (Lockdown.kt), and
 // passes each refusal to the page's note (note.js). A blocked frame shows blocked.html in its place.
+/* global browser */
 "use strict";
 
 let haOrigin = null;

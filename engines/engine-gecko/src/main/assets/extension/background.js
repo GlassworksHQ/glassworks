@@ -1,3 +1,4 @@
+/* global browser */
 /* Glassworks helper (MIT). Gecko starts an event page at every launch if it
  * has no persisted listeners. Check the experiment at install time. Gecko
  * persists onInstalled, so on later launches the first stop wakes this page.

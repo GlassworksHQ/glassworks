@@ -4,6 +4,7 @@
 
 // blocked.html, in place of a frame the lockdown blocked (#198): names the host from the fragment, in the panel's
 // language (the background script has the words).
+/* global browser */
 "use strict";
 browser.runtime.sendMessage({ type: "words" }).then((words) => {
   let host = "";

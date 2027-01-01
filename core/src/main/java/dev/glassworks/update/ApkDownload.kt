@@ -190,6 +190,7 @@ internal class ApkDownload(private val context: Context, private val http: Updat
         fun commit(context: Context, apk: File, ready: (Int) -> android.content.IntentSender) {
             val pi = context.packageManager.packageInstaller
             val id = pi.createSession(UpdateManager.sessionParams(context.packageName, apk.length(), Platform))
+            var handedOver = false
             try {
                 pi.openSession(id).use { s: PackageInstaller.Session ->
                     s.openWrite("base.apk", 0, apk.length()).use { out ->
@@ -198,9 +199,9 @@ internal class ApkDownload(private val context: Context, private val http: Updat
                     }
                     s.commit(ready(id))
                 }
-            } catch (e: Exception) {
-                runCatching { pi.abandonSession(id) }
-                throw e
+                handedOver = true
+            } finally {
+                if (!handedOver) runCatching { pi.abandonSession(id) }
             }
         }
     }

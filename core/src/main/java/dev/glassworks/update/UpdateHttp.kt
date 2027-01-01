@@ -13,7 +13,9 @@ import java.net.URL
 internal open class UpdateHttp(private val agent: String) {
 
     open fun open(url: String): HttpURLConnection {
-        val c = URL(url).openConnection() as HttpURLConnection
+        val target = URL(url)
+        if (target.protocol != "https") throw IOException("refusing non-HTTPS download $url")
+        val c = target.openConnection() as HttpURLConnection
         c.connectTimeout = 15_000
         c.readTimeout = 30_000
         c.instanceFollowRedirects = true // https -> https only (HttpURLConnection never switches protocol)

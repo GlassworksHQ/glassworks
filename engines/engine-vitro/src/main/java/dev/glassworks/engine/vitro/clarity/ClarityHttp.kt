@@ -4,6 +4,7 @@
 
 package dev.glassworks.engine.vitro.clarity
 
+import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
 
@@ -12,12 +13,16 @@ fun interface ClarityHttp {
     fun get(url: String, timeoutMs: Int): Pair<Int, String?>
 
     companion object {
+        private val LOOPBACK = setOf("127.0.0.1", "localhost")
+
         /**
          * HTTP to the fake on the loopback. No redirect is followed (CWE-918): whatever else answered on the port can't
          * send the harness, its nonce or its reads to another host; a 3xx is any other non-200, with no body read.
          */
         val Loopback = ClarityHttp { url, timeoutMs ->
-            val conn = URL(url).openConnection() as HttpURLConnection
+            val target = URL(url)
+            if (target.protocol != "http" || target.host !in LOOPBACK) throw IOException("Clarity only asks this device")
+            val conn = target.openConnection() as HttpURLConnection
             try {
                 conn.connectTimeout = timeoutMs
                 conn.readTimeout = timeoutMs
