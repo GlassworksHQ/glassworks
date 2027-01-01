@@ -427,5 +427,5 @@ def notes(rep):
                 "text": f"Not graded: {g['refused']}."}
     good, limits = good_sentence(rep), limits_sentence(rep)
     causes = [s for s in (lost_sentence(rep), cause_sentence(rep), memory_sentence(rep)) if s]
-    parts = [s for s in [good, limits] + causes + [provisional_sentence(rep)] if s]
+    parts = [s for s in [good, limits] + causes + [provisional_sentence(rep), rep.get("conditions")] if s]
     return {"good": good, "limits": limits, "causes": causes, "text": " ".join(parts), "rubric": g.get("rubric_version")}

@@ -185,9 +185,17 @@ tools/perf/run.sh --frame lululemon-mirror --serial <mirror-address>:5555 --pack
   and the next page opens only after the last page's gestures are done. Nothing else is touched.
   On a frame without touch ([No touchscreen](#other-glassworks-apps-and-android-6)) the graded views ask for no
   swipes: only the taps go.
-- **Restarts** send the system `KEYCODE_WAKEUP` key (the kiosk's wake intent would start the app)
+- **Restarts** first check which app handles Home. If the kiosk does, the runner wakes the screen,
+  sends Home once and checks that the kiosk is resumed in the home task. A regular task can leave
+  Settings in front after a force-stop. If the kiosk stays in front in a regular task, Clarity warns
+  and keeps the raw restart time as `ungraded_start_ms`. The dashboard tests still count. If another
+  app is in front, the runner stops before force-stopping the kiosk.
+  Restarts then send the system `KEYCODE_WAKEUP` key (the kiosk's wake intent would start the app)
   and force-stop the app. A kiosk that is the device's home app, like the S1's, is started again by
   the system at once (0.2 s on the S1). Otherwise the runner starts it with `am start -W` after 3 s.
+  If Android starts the process, the runner gives the activity 3 s from that process start.
+  Without a Displayed line, it checks the resumed activity with `dumpsys activity activities`
+  and sends the same command if the kiosk isn't in front. Timing still starts at the original process start.
   When the app is the device's Device Owner, Android 11 and later ignore the force-stop, as on the
   Shelly Wall Display XL. The runner then sends the app's own restart instead
   (`am start --ez restart true`), which ends the app's process and starts a new one
@@ -500,11 +508,16 @@ measured on Vitro (this build's cameras don't report to Clarity …)`).
 that window's layer (`perflib.window_layers`: `<package>/<activity>#0` on Android 10). A layer's history length
 is SurfaceFlinger's own, the same for both layers on the same Android.
 
-The SurfaceFlinger check before the run (`--sf-poll auto`, the default) doesn't work on Vitro yet. It is meant to
-open its page in Vitro's GeckoView fallback and read the SurfaceView, but Vitro takes the page's address for a
-dashboard (`LovelaceModel.isDashboardUrl` sends only Home Assistant's own panels to the fallback) and tries to draw
-it natively, so the check finds no frames and stops the run. Until Vitro sends that page to its fallback, give
-Vitro runs the reading the check would pick: `--sf-poll 0` on the S1, and `--sf-poll 0.3` on the Pixel Tablet.
+Leave `--sf-poll auto` on for Vitro. Before the run, Vitro opens `sfcheck.html` in its GeckoView
+fallback. The runner reads that page's SurfaceView to choose how often to sample the app's window
+during the graded views. To try just the display and network checks on an S1 Plus, run
+
+```sh
+tools/perf/run.sh --frame aqara-s1-plus --engine vitro --sf-check-only
+```
+
+With `--sf-check-only`, the runner restores your dashboard even if the display check fails.
+If it fails, `sfcheck.json` explains what went wrong.
 
 **The clock.** Vitro's lines are timed on the device's monotonic clock (`clock: "monotonic"`, ms after
 `origin_mono_ms`). That's the same clock logcat and SurfaceFlinger use, so `perflib.page_to_mono_ms` ties them
@@ -2451,7 +2464,7 @@ A frame's published results live in its folder, `frames/<id>/clarity/`, one fold
 |---|---|
 | `web/` | The web engine's result, HA's frontend in GeckoView: the frame's grade even when the app starts on Vitro |
 | `vitro/` | Vitro's ([Vitro](#vitro)), when the frame has one. Its summary says `engine: "vitro"` |
-| the folder itself | `clarity.json`, `report.json` and `report.md`: a byte-for-byte copy of `web/`'s, which glassworks.dev and the README's Clarity badge read until the site reads the engine folders. `test_summary.py` fails when the two differ. A frame with only a Vitro result so far has no copy, so the site shows it no grade |
+| the folder itself | `clarity.json`, `report.json` and `report.md`: a byte-for-byte copy of `web/`'s, which glassworks.dev and the README's Clarity badge read until the site reads the engine folders. `test_summary.py` fails when the two differ. A frame with only a Vitro result has no top-level copy. The site and badge can show its Vitro grade while the web grade is pending. |
 
 Each engine's folder holds:
 
@@ -2462,8 +2475,9 @@ Each engine's folder holds:
 | `clarity.json` | The summary (`glassworks.perf-summary/3`), which the site grades with `grade.ts`; its `report` is report.md's GitHub URL (web's points at the top-level copy, the link the site has always used) |
 
 The engines a frame's app carries are in its `frame.json` (`engines`, [frames/README.md](../frames/README.md#engines)): which
-one is the default, which is in beta, and whether glassworks.dev may show its grade yet. The S1 Plus, Shelly Wall Display XL, Pixel Tablet
-and original lululemon Studio Mirror publish [Vitro results](../frames/README.md#engines). The Mirror's
+one is the default, which is in beta, and whether glassworks.dev may show its grade yet. The S1 Plus, Shelly Wall Display XL and X2i,
+Pixel Tablet, Dahua VTH5341G and original lululemon Studio Mirror publish [Vitro results](../frames/README.md#engines).
+The Dahua has a Vitro result only. Its web grade is pending. The Mirror's
 [Vitro B is provisional](../frames/lululemon-mirror/clarity/vitro/report.md). A frame can keep a result
 off the site until it's ready by setting `published: false`.
 
@@ -2471,7 +2485,12 @@ off the site until it's ready by setting `published: false`.
 again): `tools/perf/regrade.py <run-dir>` rewrites its report.json, report.md and summary (clarity.json in a
 published folder, else summary.json). From the raw files when the folder has them, else from the
 report.json alone; touches no device. `--dry-run` only says what the grade would be. Give it each published folder:
-`frames/<id>/clarity/web`, `frames/<id>/clarity/vitro` and the top-level copy.
+`frames/<id>/clarity/web`, `frames/<id>/clarity/vitro` and the top-level copy, where present.
+
+For conditions the runner cannot observe, such as other work on the test computer, add
+`--conditions "…"` when regrading the engine folder before publication. This text appears in the report
+and site notes. Check it for private details first. Regrading keeps it unless you pass new text or
+`--conditions ""` to clear it. It has no effect on the grade.
 
 ```sh
 # <engine> is web or vitro, as the run's device.json says

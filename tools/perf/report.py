@@ -202,7 +202,7 @@ def usable_on_screen(page, presents_ms, period=None, free=True):
     if not u or u.get("rendered_tick_ms") is None:
         return None, "the page didn't report when it was usable"
     if u.get("head_cards") is not None and (u.get("first_screen_cards") or 0) < u["head_cards"]:
-        # F1: every view's head (10 cards) is on its first screen; fewer means it wasn't all drawn.
+        # F1: every configured head card must be on the first screen, for either layout.
         return None, f"usable with {u.get('first_screen_cards')} cards on the first screen, fewer than the {u['head_cards']} head cards"
     period = period or P.BUDGET_MS
     earliest = P.page_to_mono_ms(page, u["rendered_tick_ms"]) + period - PRESENT_SLACK_MS
@@ -838,6 +838,9 @@ def reference_run(c):
         start_error = f"the engine's first page was {c['engine_uri']}, not about:blank"
     else:
         start = round((engine - proc) * 1000)
+    if c.get("start_excluded"):
+        base["ungraded_start_ms"] = start
+        start, start_error = None, c["start_excluded"]
     tiers = {t: tier_run(t, e, c.get("presents_mono_ms") or []) for t, e in (c.get("tiers") or {}).items()}
     for t, r in tiers.items():
         if r.get("camera_run") is not None:
@@ -1286,12 +1289,16 @@ def app_memory(idle, package_roles=None):
 
 
 def app_cpu(idle, package):
-    cpu = idle.get("cpu") or {}
+    cpu = idle["cpu"]
     procs = cpu.get("procs_pct_of_core") or {}
     roles = {n: p["role"] for n, p in idle["processes"].items()}
     app = sum(v for n, v in procs.items() if n.startswith(package))
     radio = sum(v for n, v in procs.items() if roles.get(n) == "radio")
     return {"app_pct_of_core": round(app, 2), "radio_pct_of_core": round(radio, 2), "device_busy_pct": cpu.get("device_busy_pct")}
+
+
+def app_cpu_samples(runs, package):
+    return [app_cpu(i, package)["app_pct_of_core"] for i in runs if i.get("cpu")]
 
 
 def idle_frames(idle):
@@ -1307,7 +1314,7 @@ def real_use_summary(cold, idles, package):
     idles = {k: [i for i in v if not i.get("screen_off")] for k, v in idles.items()}
     on = idles.get("all-on", [])
     mems = [app_memory(i) for i in on]
-    cpus = [app_cpu(i, package) for i in on]
+    cpus = [app_cpu(i, package) for i in on if i.get("cpu")]
     allmem = [app_memory(i) for runs in idles.values() for i in runs]
     roles = sorted({r for m in mems for r in m["by_role"]})
     return {
@@ -1349,22 +1356,24 @@ def pane_diffs(idles, package):
     if not on:
         return []
     on_pss = [app_memory(i)["app_pss_kb"] for i in on]
-    on_cpu = [app_cpu(i, package)["app_pct_of_core"] for i in on]
+    on_cpu = app_cpu_samples(on, package)
     out = []
     for label, runs in sorted(idles.items()):
         runs = [i for i in runs if app_memory(i)["app_pss_kb"] is not None]
         if not label.endswith("-off") or not runs:
             continue
         off_pss = [app_memory(i)["app_pss_kb"] for i in runs]
-        off_cpu = [app_cpu(i, package)["app_pct_of_core"] for i in runs]
+        off_cpu = app_cpu_samples(runs, package)
         d_pss = statistics.median(on_pss) - statistics.median(off_pss)
-        d_cpu = statistics.median(on_cpu) - statistics.median(off_cpu)
+        d_cpu = statistics.median(on_cpu) - statistics.median(off_cpu) if on_cpu and off_cpu else None
+        noise = max(on_cpu) - min(on_cpu) if on_cpu else None
         out.append({
             "id": label[:-4], "method": "off-diff", "samples_on": len(on), "samples_off": len(runs),
             "pss_kb": round(d_pss), "pss_noise_kb": max(on_pss) - min(on_pss),
             "pss_measurable": abs(d_pss) > max(on_pss) - min(on_pss),
-            "cpu_pct_of_core": round(d_cpu, 2), "cpu_noise_pct": round(max(on_cpu) - min(on_cpu), 2),
-            "cpu_measurable": abs(d_cpu) > max(on_cpu) - min(on_cpu),
+            "cpu_pct_of_core": round(d_cpu, 2) if d_cpu is not None else None,
+            "cpu_noise_pct": round(noise, 2) if noise is not None else None,
+            "cpu_measurable": d_cpu is not None and abs(d_cpu) > noise,
         })
     return out
 
@@ -1424,7 +1433,7 @@ def pane_on_alone(ref_idles, package, panes=None):
     muted_only = any((i.get("panes_state") or {}).get("voice") for i in off)
     off_m = [app_memory(i) for i in off]
     off_pss = [_without_boot(m) for m in off_m]
-    off_cpu = [app_cpu(i, package)["app_pct_of_core"] for i in off]
+    off_cpu = app_cpu_samples(off, package)
     out = []
     for label, pairs in sorted(checked.items()):
         if not (label.startswith(REF_LABEL) and label.endswith("-on")) or not pairs:
@@ -1437,14 +1446,14 @@ def pane_on_alone(ref_idles, package, panes=None):
             continue
         on_m = [app_memory(i) for i in runs]
         on_pss = [_without_boot(m) for m in on_m]
-        on_cpu = [app_cpu(i, package)["app_pct_of_core"] for i in runs]
+        on_cpu = app_cpu_samples(runs, package)
         d = statistics.median(on_pss) - statistics.median(off_pss)
         # Under two samples on either side there is no spread to read: no tolerance, not measurable.
         bands = [P.noise_band(off_pss), P.noise_band(on_pss)]
         tol = None if None in bands else round(max(bands))
         roles = sorted({r for m in on_m + off_m for r in m["by_role"]} - {"boot"})
         boot = [m["by_role"]["boot"]["pss_kb"] for m in on_m + off_m if "boot" in m["by_role"]]
-        d_cpu = statistics.median(on_cpu) - statistics.median(off_cpu)
+        d_cpu = statistics.median(on_cpu) - statistics.median(off_cpu) if on_cpu and off_cpu else None
         cpu_bands = [P.noise_band(off_cpu), P.noise_band(on_cpu)]
         cpu_tol = None if None in cpu_bands else max(cpu_bands)
         out.append({
@@ -1455,7 +1464,8 @@ def pane_on_alone(ref_idles, package, panes=None):
             "boot_pss_kb": round(statistics.median(boot)) if boot else None,
             "by_role_pss_kb": {r: round(statistics.median([m["by_role"].get(r, {}).get("pss_kb", 0) for m in on_m])
                                         - statistics.median([m["by_role"].get(r, {}).get("pss_kb", 0) for m in off_m])) for r in roles},
-            "cpu_pct_of_core": round(d_cpu, 2), "cpu_tolerance_pct": None if cpu_tol is None else round(cpu_tol, 2),
+            "cpu_pct_of_core": round(d_cpu, 2) if d_cpu is not None else None,
+            "cpu_tolerance_pct": None if cpu_tol is None else round(cpu_tol, 2),
             "cpu_measurable": cpu_tol is not None and abs(d_cpu) > cpu_tol,
             "verified": off_verified and all(ok for _, ok in pairs if ok is not False),
             "excluded": bad + off_bad,
@@ -1486,7 +1496,7 @@ def reference_ram(ref_idles, refstarts, package, budgets, mem_total_kb):
             "main_kb": {k: P.spread([m["main"].get(k) for m in im]) for k in sorted({k for m in im for k in m["main"]})},
             "device_used_pct": P.spread([100 - 100 * m["mem_available_kb"] / m["mem_total_kb"] for m in im
                                          if m["mem_total_kb"] and m["mem_available_kb"] is not None]),
-            "cpu_app_pct_of_core": P.spread([app_cpu(i, package)["app_pct_of_core"] for i in idle if i.get("cpu")]),
+            "cpu_app_pct_of_core": P.spread(app_cpu_samples(idle, package)),
         } if im else None,
         "graded_peak": {
             "samples": len(bm),
@@ -2461,6 +2471,9 @@ def markdown(rep):
            *([compiled, ""] if compiled else []),
            *([f"**Warning: {warning}.**", ""] if warning else []),
            f"**{g['headline']}**", "", notes_md(rep.get("notes") or N.notes(rep)), "",
+           *([rep["conditions"], ""] if rep.get("conditions") else []),
+           *(["First screen: " + dev["head"] + ". Compare timings only with the same first-screen layout.", ""]
+             if dev.get("head") else []),
            # Rubric 2: a frame without touch isn't graded on scrolling, and says so plainly.
            *[x for task, why in na.items() for x in (f"{NA_WORDS.get(task, task)}: not applicable, {why}.", "")],
            # A measurement missing that can't change the letter: why it is missing (the headline says it can't).
@@ -2716,9 +2729,10 @@ def ram_markdown(ram):
             pb = (ram.get("pane_budget") or {}).get(p["id"]) or {}
             word = "not measurable" if pb.get("measurable") is False else budget_word(pb.get("ok"))
             cap = "none" if pb.get("budget_kb") is None else f"{pb['budget_kb'] / 1024:.0f} MB, {word}"
+            cpu = p["cpu_pct_of_core"]
+            cpu_cell = "n/a" if cpu is None else f"{cpu:+.1f} % of a core{noise_word(p['cpu_measurable'], p['cpu_tolerance_pct'])}"
             out.append(f"| {p['id']} | {p['pss_kb'] / 1024:+.1f} MB{noise_word(p['pss_measurable'], p['pss_tolerance_kb'])} "
-                       f"| {tol_cell(p)} | {cap} "
-                       f"| {p['cpu_pct_of_core']:+.1f} % of a core{noise_word(p['cpu_measurable'], p['cpu_tolerance_pct'])} |")
+                       f"| {tol_cell(p)} | {cap} | {cpu_cell} |")
         out += [""] + [f"- {n}" for n in notes] if notes else []
     if ram.get("screen_off_samples"):
         out += ["", "The screen went off in " + ", ".join(ram["screen_off_samples"]) + "; those samples are left out."]

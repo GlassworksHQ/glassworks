@@ -135,6 +135,7 @@ class Runner(unittest.TestCase):
     def test_report_has_every_part(self):
         r = self.rep
         self.assertEqual(r["schema"], "glassworks.perf/4")
+        self.assertEqual(r["frame"]["device"]["head"], "standard")
         self.assertEqual(r["frame"]["device"]["model"], "Test Panel")
         self.assertEqual(r["frame"]["app"]["geckoview"], "159.0")
         g = r["grade"]
@@ -270,7 +271,8 @@ class Runner(unittest.TestCase):
         # The compile an update does (run.sh's default): these two commands, once each, and nothing else of the kind.
         compile_ = ["am broadcast -a androidx.profileinstaller.action.INSTALL_PROFILE -n sh.edm.s1kiosk/"
                     "androidx.profileinstaller.ProfileInstallReceiver", "cmd package compile -m speed-profile -f sh.edm.s1kiosk"]
-        self.assertEqual([c for c in shell if forbidden.search(c)], compile_)
+        resolve_home = "cmd package resolve-activity --brief -a android.intent.action.MAIN -c android.intent.category.HOME"
+        self.assertEqual([c for c in shell if forbidden.search(c)], compile_ + [resolve_home, resolve_home])
         extras = {m for c in shell for m in re.findall(r"--e\w \w+", c)}
         self.assertEqual(extras, {"--es open", "--es test_dashboard", "--ez test_hold", "--ei test_hold_s"})
         opens = [re.search(r"--es open '([^']+)'", c).group(1) for c in shell if "--es open" in c]
@@ -840,6 +842,73 @@ class StopsPartway(unittest.TestCase):
 class HomeRelaunch(unittest.TestCase):
     """The S1's kiosk is the home app: force-stop and the system starts it again at once."""
 
+    def test_home_alias_must_resume_in_the_home_task_before_stopping(self):
+        dev = mock.Mock(package="dev.kiosk")
+        normal = """Stack #1:
+          * TaskRecord{abc #42 A=dev.kiosk U=0}
+          mResumedActivity: ActivityRecord{abc u0 dev.kiosk/.MainActivity t42}
+        Stack #0:
+          * TaskRecord{xyz #7 A=dev.kiosk U=0}"""
+        home = normal.replace("t42}", "t7}")
+        dev.sh.side_effect = ["dev.kiosk/.Launcher", "", "", normal, home]
+        with mock.patch.object(perfrun.C, "sleep"):
+            perfrun.prepare_home(dev)
+        self.assertEqual([call.args[0] for call in dev.sh.call_args_list[1:]], [
+            "input keyevent KEYCODE_WAKEUP", "input keyevent KEYCODE_HOME",
+            "dumpsys activity activities", "dumpsys activity activities"])
+
+    def test_a_different_home_app_is_left_alone(self):
+        dev = mock.Mock(package="dev.kiosk")
+        dev.sh.return_value = "dev.kiosk.other/.Launcher"
+        perfrun.prepare_home(dev)
+        dev.sh.assert_called_once()
+
+    def test_unconfirmed_home_stops_before_force_stop(self):
+        dev = mock.Mock(package="dev.kiosk")
+        dev.sh.side_effect = ["dev.kiosk/.Launcher", "", "", "no resumed activity"]
+        with mock.patch.object(perfrun.C, "now", side_effect=[0, 6]), self.assertRaisesRegex(SystemExit, "isn't in front"):
+            perfrun.prepare_home(dev)
+
+    def test_normal_task_excludes_only_the_cold_start(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            p, c = refstart(tmp, FAKE_NORMAL_TASK="1")
+            self.assertEqual(p.returncode, 0, p.stderr[-2000:])
+            self.assertIn("cold start not graded", p.stderr)
+            with open(os.path.join(tmp, "state", "commands.log")) as f:
+                commands = f.read()
+            self.assertEqual(commands.count("input keyevent KEYCODE_HOME"), 1)
+            self.assertLess(commands.index("input keyevent KEYCODE_HOME"), commands.index("am force-stop"))
+            run = report.reference_run(c)
+            self.assertIsNone(run["start_ms"])
+            self.assertGreater(run["ungraded_start_ms"], 0)
+            self.assertIn("outside the home task", run["start_error"])
+            ref = report.reference_summary([run])
+            self.assertEqual(ref["graded_runs"], 1)
+            self.assertFalse(ref["start_ms"])
+            self.assertEqual(sorted(ref["tiers"]), ["heavy", "light", "typical", "typical-nocam"])
+
+    def test_modern_home_task_uses_its_type(self):
+        tasks = """RootTask #16: type=home
+            * Task{abc #55 type=home A=dev.kiosk}
+            topResumedActivity=ActivityRecord{abc u0 dev.kiosk/.Launcher t55}"""
+        self.assertTrue(perfrun.resumed_home(tasks, "dev.kiosk"))
+        self.assertFalse(perfrun.resumed_home(tasks.replace("type=home", "type=standard"), "dev.kiosk"))
+
+    def test_a_process_alone_does_not_relaunch_the_kiosk(self):
+        for mode, launch in (("service", "am-start"), ("finished", "am-start"), ("service-then-home", "relaunched-by-system")):
+            with self.subTest(mode=mode), tempfile.TemporaryDirectory() as tmp:
+                env, state = fake_env(tmp, FAKE_HOME_RELAUNCH=mode)
+                p = subprocess.run([sys.executable, os.path.join(os.path.dirname(HERE), "perfrun.py"), "coldstart",
+                                    "--out", tmp, "--run", "1", "--settle", "3", "--timeout", "15"],
+                                   env=env, capture_output=True, text=True, timeout=30)
+                self.assertEqual(p.returncode, 0, p.stderr[-2000:])
+                with open(os.path.join(tmp, "coldstart-1.json")) as f:
+                    c = json.load(f)
+                self.assertEqual(c["launch"], launch)
+                self.assertIsNotNone(c["page_stop_mono"])
+                with open(os.path.join(state, "commands.log")) as f:
+                    self.assertEqual(f.read().count("am start -W"), int(launch == "am-start"))
+
     def test_the_system_relaunch_is_the_cold_start(self):
         tmp = tempfile.mkdtemp()
         env, state = fake_env(tmp, FAKE_HOME_RELAUNCH="1")
@@ -1384,6 +1453,15 @@ class SurfaceFlingerCheckInRunSh(unittest.TestCase):
                            env=env, capture_output=True, text=True, timeout=300)
         return p, out, state
 
+    def assert_dashboard_restored(self, state):
+        with open(os.path.join(state, "commands.log")) as f:
+            commands = f.read().splitlines()
+        opened = next(i for i, cmd in enumerate(commands) if "/sfcheck.html" in cmd)
+        am = [cmd for cmd in commands[opened + 1:] if cmd.startswith("shell am ")]
+        self.assertEqual(am[:2], ["shell am force-stop sh.edm.s1kiosk",
+                                  "shell am start -n sh.edm.s1kiosk/.MainActivity"])
+        self.assertTrue(am[-1].endswith("--ez test_hold false"))
+
     def test_check_only(self):
         p, out, state = self.run_sh("--sf-check-only")
         self.assertEqual(p.returncode, 0, p.stderr[-2000:])
@@ -1397,6 +1475,43 @@ class SurfaceFlingerCheckInRunSh(unittest.TestCase):
             log = f.read()
         self.assertNotIn("lanprobe", log)
         self.assertNotIn("nc ", log)                                     # no LAN probe for the check alone
+        self.assert_dashboard_restored(state)
+
+    def test_check_only_failure_restores_the_dashboard(self):
+        p, _, state = self.run_sh("--sf-check-only", FAKE_SF_UNNAMED="1")
+        self.assertEqual(p.returncode, 2, p.stderr[-2000:])
+        self.assertIn("SurfaceFlinger check failed", p.stderr)
+        self.assert_dashboard_restored(state)
+
+    def test_documented_vitro_check_uses_the_fallback(self):
+        with open(os.path.join(HERE, "../../../docs/perf.md")) as f:
+            example = next((line for line in f if line.startswith("tools/perf/run.sh ") and
+                            "--engine vitro" in line and "--sf-check-only" in line), None)
+        self.assertIsNotNone(example, "Missing Vitro display check example")
+        p, out, state = self.run_sh(*shlex.split(example)[1:], FAKE_SF_WRAPPED="1", FAKE_VITRO="true")
+        self.assertEqual(p.returncode, 0, p.stderr[-2000:])
+        with open(os.path.join(out, "device.json")) as f:
+            self.assertEqual(json.load(f)["engine"], "vitro")
+        self.assertIn("checks done (--sf-check-only)", p.stderr)
+        self.assert_dashboard_restored(state)
+
+    def test_unreadable_last_cpu_zone_keeps_the_other_readings(self):
+        p, out, _ = self.run_sh("--sf-check-only", FAKE_THERMAL="partial")
+        self.assertEqual(p.returncode, 0, p.stderr[-2000:])
+        self.assertIn("CPU 42 °C", p.stderr)
+        self.assertEqual(report.read_thermal(os.path.join(out, "thermal.tsv")),
+                         [{"phase": "start", "zones": {"cpu0": 42.0, "gpu": 55.0}}])
+
+    def test_no_readable_cpu_temperature_skips_the_cooldown(self):
+        p, _, _ = self.run_sh("--sf-check-only", FAKE_THERMAL="unavailable")
+        self.assertEqual(p.returncode, 0, p.stderr[-2000:])
+        self.assertIn("CPU temperature unavailable", p.stderr)
+
+    def test_adb_failure_while_waiting_to_cool_stops_the_run(self):
+        p, _, _ = self.run_sh("--sf-check-only", FAKE_THERMAL="disconnect")
+        self.assertNotEqual(p.returncode, 0)
+        self.assertIn("device offline", p.stderr)
+        self.assertNotIn("checks done", p.stderr)
 
     def test_a_short_history_stops_the_run_before_it_starts(self):
         p, out, state = self.run_sh(FAKE_SF_HISTORY="3", GW_PERF_TIME_SCALE="1")

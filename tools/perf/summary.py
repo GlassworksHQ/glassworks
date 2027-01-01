@@ -180,7 +180,8 @@ def measurements(rep, report_url="report.json"):
     ref = (rep.get("graded") or {}).get("reference") or {}
     tiers = ref.get("tiers") or {}
     seen = sorted({(tuple(css) if css else None, dpr) for s in tiers.values() for css, dpr in s.get("viewport") or []}, key=str)
-    dens = ((rep["frame"].get("device") or {}).get("display") or {}).get("density")
+    device = rep["frame"].get("device") or {}
+    dens = (device.get("display") or {}).get("density")
     try:
         default_dpr = int(str(dens)) / 160
     except ValueError:
@@ -188,10 +189,10 @@ def measurements(rep, report_url="report.json"):
     vp = g.get("viewport") or {}
     # Rubric 2: a frame without touch isn't graded on scrolling (grade_summary reads `touch`). Only said when false, so
     # a frame with touch keeps its summary byte for byte (test_summary).
-    no_touch = {"touch": False} if (rep["frame"].get("device") or {}).get("touch") is False else {}
+    no_touch = {"touch": False} if device.get("touch") is False else {}
     # The engine, only when it isn't the web engine (Vitro, Settings → Labs): a Vitro result is never shown as the
     # frame's web one, and a web summary stays byte for byte.
-    engine = (rep["frame"].get("device") or {}).get("engine")
+    engine = device.get("engine")
     vitro = {"engine": engine} if engine and engine != "web" else {}
     return {
         "schema": SCHEMA,
@@ -204,6 +205,8 @@ def measurements(rep, report_url="report.json"):
         "frame": {"id": rep["frame"]["id"], "name": rep["frame"]["name"]},
         **no_touch,
         **vitro,
+        # Older reports predate the compact layout. Preserve their published summaries byte for byte.
+        **({"head": device["head"]} if device.get("head") else {}),
         "app_version": (rep["frame"].get("app") or {}).get("version_name"),
         "viewport": {"css": list(seen[0][0]) if len(seen) == 1 and seen[0][0] else None,
                      "dpr": seen[0][1] if len(seen) == 1 else None, "default_dpr": default_dpr},

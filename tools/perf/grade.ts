@@ -69,6 +69,8 @@ export interface PageSummary {
 }
 
 export interface Summary {
+  /** Earlier summaries always used the standard first screen. */
+  head?: "standard" | "compact";
   clarity?: number | null;
   measured_on?: string | null;
   protocol_version?: number | null;
@@ -411,6 +413,8 @@ export function gradeSummary(summary: Summary, rubric: Rubric): Grade {
   const [tiers, start] = summaryInputs(summary, rubric);
   // A summary says touch: false only for a frame without a touchscreen (summary.py); without it, touch.
   const g = gradeBands(tiers, start, rubric, summary.touch !== false);
+  // The site shows the two engines' meanings side by side. Keep a different workload visible.
+  if (summary.head === "compact") g.meaning += " (compact first screen, compare timings only with compact)";
   // Missing measurements only when they could change the letter (gradeBands); a gap always.
   g.provisional = !!g.provisional || (summary.gaps || []).length > 0;
   g.limits = nextLimits(g, rubric);
