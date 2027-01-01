@@ -1118,14 +1118,28 @@ class GeckoBehaviourPinTest {
     @Test fun everyCoverAndTheStopMustClearBeforeAnotherRequest() = harness().use { h ->
         val page = h.page()
         val port = h.coverRecording()
-        page.setDark(true)
+        page.setActive(false)
         page.setCovered(false)
         assertEquals("reject", h.askForMic())
         h.answerStop(port, ok = true)
         assertEquals("reject", h.askForMic())
-        page.setDark(false)
+        page.setActive(true)
         assertEquals("grant video=null audio=Mic", h.askForMic())
         assertEquals(1, port.posted.count { it.optString("type") == "stopCapture" })
+    }
+
+    @Test fun aCardCanAskOnWakeBeforeFingerUp() = harness().use { h ->
+        val page = h.page()
+        h.at(dash)
+        val port = h.connect(dash)
+        assertEquals("grant video=null audio=Mic", h.askForMic())
+        page.setDark(true)
+        page.setCovered(true)
+        h.answerStop(port, ok = true)
+        assertEquals("reject", h.askForMic())
+        page.setCovered(false)
+        assertEquals("grant video=null audio=Mic", h.askForMic())
+        page.setDark(false)
     }
 
     @Test fun wakingWithoutATouchscreenOrWithKeysOrTalkBackAllowsANewRequest() = harness().use { h ->
@@ -1293,8 +1307,48 @@ class GeckoBehaviourPinTest {
         assertFalse("s1.reload" in h.events)
     }
 
+    @Test fun androidCanAskThroughAnInactiveWindowForTheVisiblePage() = harness().use { h ->
+        h.at(dash)
+        h.connect(dash)
+        val shown = h.session
+        val host = MainActivity::class.java.getDeclaredField("pageHost").apply { isAccessible = true }.get(h.activity) as PageHost
+        val warm = h.app.glassworks.engine.open(h.activity, host, 0)
+        try {
+            warm.setActive(false)
+            assertTrue(shown !== h.session)
+            shadowOf(h.app).denyPermissions(Manifest.permission.RECORD_AUDIO)
+            h.permissionDialogAnswered()
+            val grant = Grant()
+            val mic = arrayOf(Manifest.permission.RECORD_AUDIO)
+            h.permission.onAndroidPermissionsRequest(h.session, mic, grant)
+            assertEquals(2, shadowOf(h.activity).lastRequestedPermission.requestCode)
+            h.activity.onRequestPermissionsResult(2, mic, intArrayOf(PackageManager.PERMISSION_GRANTED))
+            assertEquals(listOf("grant"), grant.calls)
+            val media = Media()
+            val source = h.mediaSource(MediaSource.SOURCE_MICROPHONE, "Mic")
+            shown.permissionDelegate!!.onMediaPermissionRequest(shown, dash, null, arrayOf(source), media)
+            assertEquals(listOf("grant video=null audio=Mic"), media.calls)
+            assertEquals("reject", h.askForMic())
+        } finally {
+            warm.close()
+        }
+    }
+
+    @Test fun coveringAPromptWithoutATopLevelPortDoesNotReloadThePage() = harness().use { h ->
+        shadowOf(h.app).denyPermissions(Manifest.permission.RECORD_AUDIO)
+        h.permissionDialogAnswered()
+        val frame = h.connect(dash, topLevel = false)
+        h.permission.onAndroidPermissionsRequest(h.session, arrayOf(Manifest.permission.RECORD_AUDIO), Grant())
+        h.page().setCovered(true)
+        h.advance(6_000)
+        assertFalse(frame.posted.any { it.optString("type") == "stopCapture" })
+        assertFalse("s1.reload" in h.events)
+    }
+
     @Test fun coverInvalidatesEvenAnAndroidGrantDeliveredAfterWake() = harness().use { h ->
         val page = h.page()
+        h.at(dash)
+        val port = h.connect(dash)
         shadowOf(h.app).denyPermissions(Manifest.permission.RECORD_AUDIO)
         h.permissionDialogAnswered()
         val grant = Grant()
@@ -1303,9 +1357,29 @@ class GeckoBehaviourPinTest {
         val covered = Grant()
         h.permission.onAndroidPermissionsRequest(h.session, arrayOf(Manifest.permission.RECORD_AUDIO), covered)
         assertEquals(listOf("reject"), covered.calls)
+        h.answerStop(port, ok = true)
         page.setCovered(false)
         h.activity.onRequestPermissionsResult(2, arrayOf(Manifest.permission.RECORD_AUDIO), intArrayOf(PackageManager.PERMISSION_GRANTED))
         assertEquals(listOf("reject"), grant.calls)
+        assertEquals("reject", h.askForMic())
+        shadowOf(h.app).grantPermissions(Manifest.permission.RECORD_AUDIO)
+        val fresh = Grant()
+        h.permission.onAndroidPermissionsRequest(h.session, arrayOf(Manifest.permission.RECORD_AUDIO), fresh)
+        assertEquals(listOf("grant"), fresh.calls)
+        assertEquals("grant video=null audio=Mic", h.askForMic())
+    }
+
+    @Test fun geckoCanStillAskForMediaAfterAndroidSaidNo() = harness().use { h ->
+        h.at(dash)
+        h.connect(dash)
+        shadowOf(h.app).denyPermissions(Manifest.permission.RECORD_AUDIO)
+        h.permissionDialogAnswered()
+        val grant = Grant()
+        val mic = arrayOf(Manifest.permission.RECORD_AUDIO)
+        h.permission.onAndroidPermissionsRequest(h.session, mic, grant)
+        h.activity.onRequestPermissionsResult(2, mic, intArrayOf(PackageManager.PERMISSION_DENIED))
+        assertEquals(listOf("reject"), grant.calls)
+        assertEquals("reject", h.askForMic())
     }
 
     private class Media : PermissionDelegate.MediaCallback {

@@ -99,7 +99,7 @@ function page({ launchScreen = true, externalAuth = true, search = null, origin 
       removeItem: (k) => { delete items[k]; },
     },
     CustomEvent: class { constructor(t, o) { this.type = t; Object.assign(this, o); } },
-    browser: { runtime: { sendMessage: async (message) => { toBackground.push(message); return true; }, connectNative: () => ({
+    browser: { runtime: { sendMessage: async (message) => { toBackground.push({ ...message }); return true; }, connectNative: () => ({
       postMessage: (m) => posted.push(JSON.parse(JSON.stringify(m))),
       onMessage: { addListener: (fn) => fromApp.push(fn) },
       onDisconnect: { addListener() {} },
@@ -2224,7 +2224,7 @@ test("only the native port asks the helper to stop capture, without a page-suppl
   p.emit("stopCapture", {});
   assert.deepEqual(p.toBackground, []);
   p.send({ type: "stopCapture", request: 3, tabId: 42 });
-  assert.deepEqual(p.toBackground, ["stopCapture"]);
+  assert.deepEqual(p.toBackground, [{ type: "stopCapture", request: 3 }]);
   await new Promise(resolve => setImmediate(resolve));
   assert.deepEqual(p.posted.find(m => m.type === "captureStopped"), { type: "captureStopped", request: 3, ok: true });
 });
@@ -2237,13 +2237,15 @@ test("the helper only revokes in the sending tab, including nested frames", asyn
     currentWindowGlobal: { getActor: () => ({ sendQuery: name => calls.push([id, name]) }) },
   });
   const tree = frame(1, [frame(2, [frame(3)]), frame(4)]);
+  const tab = { browser: { browsingContext: tree } };
   const context = { extension: { tabManager: { get(id) {
     assert.equal(id, 7);
-    return { browser: { browsingContext: tree } };
+    return tab;
   } } } };
   const parent = { ExtensionAPI: class {}, ChromeUtils: { registerWindowActor() {} } };
   vm.runInNewContext(script("capture.js"), parent);
-  const browser = new parent.glassworksCapture().getAPI(context);
+  const api = new parent.glassworksCapture();
+  const browser = api.getAPI(context);
   let receive, installed;
   browser.runtime = {
     onInstalled: { addListener: fn => { installed = fn; } },
@@ -2252,19 +2254,28 @@ test("the helper only revokes in the sending tab, including nested frames", asyn
   vm.runInNewContext(script("background.js"), { browser });
   installed();
   const sender = { tab: { id: 7 }, frameId: 0 };
+  const stop = { type: "stopCapture", request: 1, tabId: 8 };
   await receive({ tabId: 8 }, sender);
-  await receive("stopCapture", { ...sender, frameId: 1 });
-  await receive("stopCapture", {});
+  await receive(stop, { ...sender, frameId: 1 });
+  await receive(stop, {});
   assert.deepEqual(calls, []);
-  assert.equal(await receive("stopCapture", sender), true);
+  const pending = receive(stop, sender);
+  assert.equal(receive(stop, sender), pending);
+  assert.equal(await pending, true);
+  browser.glassworksCapture = api.getAPI(context).glassworksCapture;
+  assert.equal(receive(stop, sender), pending, "a late retry must leave a new stream alone");
   assert.deepEqual(calls.sort(), [1, 2, 3, 4].map(id => [id, "Stop"]));
   calls.length = 0;
+  const next = { ...stop, request: 2 };
   const child = tree.children[0];
   child.currentWindowGlobal.getActor = () => { throw new Error("actor unavailable"); };
-  await assert.rejects(receive("stopCapture", sender), /actor unavailable/);
+  await assert.rejects(receive(next, sender), /actor unavailable/);
   assert.deepEqual(calls.sort(), [1, 3, 4].map(id => [id, "Stop"]));
   child.currentWindowGlobal.getActor = () => ({
     sendQuery() { child.currentWindowGlobal = null; throw new Error("gone"); },
   });
-  assert.equal(await receive("stopCapture", sender), true);
+  assert.equal(await receive(next, sender), true);
+  calls.length = 0;
+  assert.equal(await receive(stop, sender), true);
+  assert.deepEqual(calls, []);
 });

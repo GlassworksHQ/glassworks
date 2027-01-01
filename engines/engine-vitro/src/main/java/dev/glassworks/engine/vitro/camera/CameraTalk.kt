@@ -12,7 +12,7 @@ import dev.glassworks.engine.vitro.camera.CameraMicrophone.State
 import dev.glassworks.engine.vitro.ui.DashboardCover
 
 /** The page's two-way camera, which hears from [cover] when the page is hidden. */
-internal class CameraTalkPage(private val host: PageHost, cover: DashboardCover? = null, private val post: (() -> Unit) -> Unit = { it() }) {
+internal class CameraTalkPage(private val host: PageHost, private val cover: DashboardCover? = null, private val post: (() -> Unit) -> Unit = { it() }) {
     private val webPages = mutableSetOf<Page>()
     private var active = true
     private var resumed = true
@@ -26,10 +26,13 @@ internal class CameraTalkPage(private val host: PageHost, cover: DashboardCover?
     /** Nobody sees the page: another one is shown, the screen is dark or its saver runs. A camera's sound waits then. */
     val quiet: Boolean get() = !active || !screenOn || covered
 
+    // A web card can request capture on screenOn at finger down. Dark lasts until finger up.
+    private val webCovered get() = !active || !screenOn || (cover?.let { it.covered || it.assistCovering } ?: covered)
+
     /** The dashboard's fallback and web cards follow the same covers, including cards opened under one. */
     fun watch(page: Page): Page {
         webPages += page
-        if (quiet) page.setCovered(true)
+        if (webCovered) page.setCovered(true)
         return object : Page by page {
             override fun close() {
                 webPages -= page
@@ -39,7 +42,7 @@ internal class CameraTalkPage(private val host: PageHost, cover: DashboardCover?
     }
 
     private fun followCover() {
-        for (page in webPages.toList()) page.setCovered(quiet)
+        for (page in webPages.toList()) page.setCovered(webCovered)
     }
 
     /** [quiet] may have changed: the open camera dialog's. */

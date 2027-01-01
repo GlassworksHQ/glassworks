@@ -282,7 +282,7 @@ You do not need a dedicated doorbell plugin—your doorbell is already in Home A
 
 Web pages and embedded cards stop using the panel’s microphone and camera when the screensaver or photos appear, the screen goes dark or locks, or the settings menu, a full-screen shard or Vitro’s Assist dialog covers the dashboard. Switching tabs or scrolling a card well out of view also ends its capture.
 
-When the page comes back into view, the old recording stays stopped. A card that asks again automatically can start listening again without a tap, including a doorbell card that opens when the panel wakes. For other cards, tap the talk button again.
+When the page comes back into view, the old recording stays stopped. A card can start listening without a tap if it asks again after wake. Pages get no notification when photos or the settings menu close. A card needs to keep retrying or ask again once it’s visible. If it doesn’t, tap the talk button again.
 
 Muting the Assist microphone also stops Vitro’s native *Talk* control. It **doesn’t mute web pages or web cards**.
 
@@ -291,7 +291,7 @@ Muting the Assist microphone also stops Vitro’s native *Talk* control. It **do
 
 The built-in browser helper uses a privileged API in Gecko’s parent process. Only the helper’s own content script can request a stop for its tab. Web pages can’t call the API or select another tab.
 
-An Android permission prompt alone should leave a conversation running. We checked the prompt behavior only in unit tests.
+An Android permission prompt alone leaves a conversation running. If the page is covered while Android is asking, choosing *Allow* won’t start that recording. The page must ask again.
 
 </details>
 

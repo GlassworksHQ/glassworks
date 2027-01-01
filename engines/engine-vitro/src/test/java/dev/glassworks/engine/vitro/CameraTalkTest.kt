@@ -152,6 +152,24 @@ class CameraTalkTest {
 
     private val cover by lazy { VitroView(Robolectric.buildActivity(android.app.Activity::class.java).setup().get(), EntityStore(), 0).cover }
 
+    @Test fun webCardCanAskOnFingerDownWhileNativeTalkWaitsForFingerUp() {
+        val talk = CameraTalkPage(host, cover)
+        val changes = mutableListOf<Boolean>()
+        val inner = RecordingPage(Robolectric.buildActivity(android.app.Activity::class.java).setup().get())
+        val card = talk.watch(object : Page by inner {
+            override fun setCovered(covered: Boolean) { changes += covered }
+        })
+        cover.setDark(true)
+        cover.set(true)
+        assertTrue(changes.last())
+        cover.set(false)
+        assertFalse(changes.last())
+        assertTrue(talk.quiet)
+        cover.setDark(false)
+        assertFalse(talk.quiet)
+        card.close()
+    }
+
     @Test fun webCardsFollowOverlappingCoversIncludingWhenOpenedDuringSleep() {
         val talk = CameraTalkPage(host, cover)
         val changes = mutableListOf<Boolean>()

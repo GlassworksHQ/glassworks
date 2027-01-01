@@ -8,7 +8,7 @@ browser.runtime.onInstalled.addListener(() => {
 
 // Only the built-in content script can send this. Use Gecko's sender, never a tab named in the message.
 browser.runtime.onMessage.addListener((message, sender) => {
-  if (message === "stopCapture" && sender.tab && sender.frameId === 0) {
-    return browser.glassworksCapture.stop(sender.tab.id).then(() => true);
+  if (message?.type === "stopCapture" && Number.isSafeInteger(message.request) && sender.tab && sender.frameId === 0) {
+    return browser.glassworksCapture.stop(sender.tab.id, message.request);
   }
 });

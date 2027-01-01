@@ -15,17 +15,21 @@ import java.util.WeakHashMap
 /** One Gecko page, on the main thread. Reopening the page to requests never revives an ended track. */
 internal class WebCapture(
     private val main: Handler,
+    private val hasHelper: () -> Boolean,
     private val send: (Long) -> Int,
     private val failed: () -> Unit,
 ) {
-    enum class Cover { SAVER, BLACKOUT, SCREEN, ACTIVITY, INACTIVE, PANEL }
+    enum class Cover { SAVER, SCREEN, ACTIVITY, INACTIVE, PANEL }
 
     private val covers = mutableSetOf<Cover>()
     private var granted = false
 
-    /** An Android prompt can outlive a whole sleep and wake. */
-    var generation = 0L
-        private set
+    /** A cover can come and go while Android is still asking. */
+    private val prompts = mutableSetOf<Prompt>()
+    class Prompt
+
+    fun beginPrompt(prompt: Prompt) { prompts += prompt }
+    fun finishPrompt(prompt: Prompt) = prompts.remove(prompt) && allowed
 
     val allowed get() = covers.isEmpty() && pending == null
 
@@ -40,11 +44,11 @@ internal class WebCapture(
     fun newDocument() {
         pending = null
         granted = false
-        generation++
+        prompts.clear()
     }
 
     fun stop() {
-        if (pending != null) return
+        if (pending != null || !hasHelper()) return
         val stop = Stop(++sequence)
         pending = stop
         stop.repliesDue = send(stop.id)
@@ -77,8 +81,9 @@ internal class WebCapture(
         if (!hidden) {
             covers.remove(reason)
         } else if (covers.add(reason) && covers.size == 1) {
-            generation++
-            if (granted) stop()
+            // Gecko's revoke also cancels getUserMedia while it waits for Android to enumerate devices.
+            if (granted || prompts.isNotEmpty()) stop()
+            prompts.clear()
             granted = false
         }
     }

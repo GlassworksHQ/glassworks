@@ -79,6 +79,9 @@ class GeckoEngine(
 
     private var runtime: GeckoRuntime? = null
     private val sessions = mutableSetOf<GeckoPage>()
+    // Gecko continues enumeration even after AndroidPermission is rejected. The next successful
+    // Android request for that device allows MediaPermission again, whichever window received it.
+    private val deniedDevices = mutableSetOf<String>()
     private val visibility = CaptureVisibility { activity, hidden ->
         for (page in sessions) page.activityHidden(activity, hidden)
     }
@@ -270,7 +273,7 @@ class GeckoEngine(
     ) : Page {
         private var surfaceColor: Int? = null
         private val main = Handler(Looper.getMainLooper())
-        private val capture = WebCapture(main, ::stopCapture) {
+        private val capture = WebCapture(main, ::hasHelper, ::stopCapture) {
             Log.e(logTag, "Couldn't confirm capture stopped after two attempts. Reloading the affected page.")
             reload()
         }
@@ -469,6 +472,8 @@ class GeckoEngine(
             if (owner === activity) capture.cover(WebCapture.Cover.ACTIVITY, hidden)
         }
 
+        private fun hasHelper() = ports.any { it.topLevel }
+
         private fun stopCapture(request: Long): Int {
             // Back/forward cache can leave a frozen document's port last. The helper stops the current tab.
             val message = JSONObject().put("type", "stopCapture").put("request", request)
@@ -482,7 +487,6 @@ class GeckoEngine(
         private var closed = false
 
         override fun setCovered(covered: Boolean) = capture.cover(WebCapture.Cover.SAVER, covered)
-        override fun setDark(dark: Boolean) = capture.cover(WebCapture.Cover.BLACKOUT, dark)
 
         override fun setActive(active: Boolean) {
             capture.cover(WebCapture.Cover.INACTIVE, !active)
@@ -521,11 +525,29 @@ class GeckoEngine(
                 callback: PermissionDelegate.Callback
             ) {
                 val requested = permissions.orEmpty().toList()
-                val media = Manifest.permission.RECORD_AUDIO in requested || Manifest.permission.CAMERA in requested
-                val generation = capture.generation
-                fun allowed() = here(session) && (!media || (capture.allowed && capture.generation == generation))
-                if (!allowed()) return callback.reject()
-                host.onAndroidPermissions(requested) { ok -> if (ok && allowed()) callback.grant() else callback.reject() }
+                if (!here(session)) return callback.reject()
+                val devices = requested.filter { it == Manifest.permission.RECORD_AUDIO || it == Manifest.permission.CAMERA }
+                if (devices.isEmpty()) {
+                    host.onAndroidPermissions(requested) { ok -> if (ok && here(session)) callback.grant() else callback.reject() }
+                    return
+                }
+                // Gecko asks its most recent window, which can be an inactive card. Only the later
+                // MediaPermission names the requester. Until then any visible page may need a revoke.
+                val prompt = WebCapture.Prompt()
+                val candidates = sessions.map { it.capture }.filter { it.allowed }
+                candidates.forEach { it.beginPrompt(prompt) }
+                fun answer(ok: Boolean) {
+                    var stillVisible = false
+                    for (page in candidates) if (page.finishPrompt(prompt)) stillVisible = true
+                    if (ok && stillVisible && here(session)) {
+                        deniedDevices.removeAll(devices)
+                        callback.grant()
+                    } else {
+                        deniedDevices.addAll(devices)
+                        callback.reject()
+                    }
+                }
+                if (candidates.isEmpty()) answer(false) else host.onAndroidPermissions(requested, ::answer)
             }
 
             // Gecko sends the top-level page as uri (the frame that asks, for storage access) and the frame that asks as
@@ -559,7 +581,9 @@ class GeckoEngine(
                     return
                 }
                 // Without the built-in helper we have no way to revoke a grant on cover.
-                if (ports.none { it.topLevel }) return callback.reject()
+                if (!hasHelper()) return callback.reject()
+                if (!audio.isNullOrEmpty() && Manifest.permission.RECORD_AUDIO in deniedDevices) return callback.reject()
+                if (!video.isNullOrEmpty() && Manifest.permission.CAMERA in deniedDevices) return callback.reject()
                 val mic = audio?.firstOrNull { it.source == MediaSource.SOURCE_MICROPHONE } ?: audio?.firstOrNull()
                 val cam = video?.firstOrNull { it.source == MediaSource.SOURCE_CAMERA } ?: video?.firstOrNull()
                 Log.i(logTag, "Granting media for ${forLog(uri)}: audio=${mic?.name} video=${cam?.name}")

@@ -265,7 +265,8 @@
     port.onMessage.addListener((m) => {
       if (m?.type === "stopCapture") {
         const reply = ok => port?.postMessage({ type: "captureStopped", request: m.request, ok });
-        browser.runtime.sendMessage("stopCapture").then(stopped => reply(stopped === true), () => reply(false));
+        browser.runtime.sendMessage({ type: "stopCapture", request: m.request })
+          .then(stopped => reply(stopped === true), () => reply(false));
         return;
       }
       if (m && m.type === "reply" && pending.has(m.id)) {
