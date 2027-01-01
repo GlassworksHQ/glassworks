@@ -174,25 +174,25 @@ Your chosen time zone is preserved automatically across reboots (see [Time zone]
 
 *Don't forget to also click **Add** on the discovered ESPHome device inside Home Assistant under **Settings → Devices & services**.*
 
-**Radio:** Choose how you want to use the panel's built-in Zigbee/Thread radio and click **Finish**. It defaults to **Off**, and you can change roles anytime later from the panel or Home Assistant.
+**Radio:** Kiln asks whether the panel should join the network you have, connect new devices, or leave its radio off for now. For the first two, pick **Zigbee** or **Thread**, then click **Continue**. Without a choice it stays at **Not now**, and you can change this anytime later on the panel or in Home Assistant.
 
 <table>
 <tr>
-<td width="50%"><img src="../../../docs/img/kiln/radio.webp" alt="What should the radio do? Off (selected), Zigbee coordinator, Thread border router, Zigbee router (repeater), Thread router (repeater). Buttons: Finish and Skip for now."></td>
+<td width="50%"><img src="../../../docs/img/kiln/radio.webp" alt="Got smart lights or sensors? Three choices: Join the network you have, Connect new devices here (selected), and Not now. Inside the selected one, Zigbee is chosen over Thread: For ZHA or Zigbee2MQTT. Makes this panel a Zigbee coordinator. Button: Continue."></td>
 <td width="50%"><img src="../../../docs/img/kiln/radio-next.webp" alt="Use the radio in Home Assistant, after choosing Zigbee coordinator: first add the panel to Home Assistant; add the radio (radio type EZSP, serial path socket://192.0.2.50:6638 with a Copy link); pair your Zigbee devices; using Zigbee2MQTT instead. The first three steps have an Open in Home Assistant link; the Zigbee2MQTT step has Copy links for its values."></td>
 </tr>
 <tr>
-<td><em>Select your preferred radio role.</em></td>
+<td><em>Choose what the radio is for, then Zigbee or Thread.</em></td>
 <td><em>Tailored Home Assistant next steps with direct links and one-click copy buttons.</em></td>
 </tr>
 </table>
 
-| Radio mode | Description |
-|---|---|
-| **Off** (default) | Leaves the radio idle. |
-| **Zigbee coordinator** | Hosts a Zigbee network over your LAN for ZHA or Zigbee2MQTT. |
-| **Thread border router** | Runs a Thread network for Home Assistant's OpenThread Border Router integration (must share Home Assistant's network). |
-| **Zigbee router / Thread router (repeater)** | Joins and extends your existing Zigbee or Thread network. |
+| Your choice in Kiln | Radio mode | Description |
+|---|---|---|
+| Not now | **Off** (default) | Leaves the radio idle. |
+| Connect new devices here, Zigbee | **Zigbee coordinator** | Hosts a Zigbee network over your LAN for ZHA or Zigbee2MQTT. |
+| Connect new devices here, Thread | **Thread border router** | Runs a Thread network for Home Assistant's OpenThread Border Router integration (must share Home Assistant's network). |
+| Join the network you have | **Zigbee router / Thread router (repeater)** | Joins and extends your existing Zigbee or Thread network. |
 
 See [radio-guide.md](radio-guide.md) for detailed configuration steps for each role.
 

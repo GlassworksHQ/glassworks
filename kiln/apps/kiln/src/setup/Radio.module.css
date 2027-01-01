@@ -1,0 +1,253 @@
+.choices {
+  display: grid;
+  gap: 10px;
+}
+
+.card {
+  border-radius: 17px;
+  border: 1px solid var(--edge);
+  background: var(--glass);
+  transition: background 0.15s, border-color 0.15s;
+}
+
+@media (hover: hover) {
+  .card:not([data-selected]):not([data-disabled]):hover {
+    background: var(--track);
+  }
+}
+
+.card[data-selected] {
+  background: color-mix(in srgb, var(--fg) 6%, var(--glass));
+  border-color: color-mix(in srgb, var(--fg) 52%, transparent);
+  box-shadow: inset 0 0 0 0.5px color-mix(in srgb, var(--fg) 32%, transparent);
+}
+
+.card[data-disabled] {
+  opacity: 0.45;
+}
+
+/* Outer card row: neutralize UplightShell's generic radio-button box so the enclosing .card owns the frame. */
+:global(.card) .choices .card button.cardBtn[role='radio'],
+.cardBtn {
+  display: grid;
+  grid-template-columns: 24px minmax(0, 1fr) 20px;
+  gap: 14px;
+  align-items: center;
+  width: 100%;
+  padding: 14px 16px;
+  border: 0;
+  border-radius: 16px;
+  background: transparent;
+  box-shadow: none;
+  text-align: start;
+  cursor: pointer;
+}
+
+:global(.card) .choices .card button.cardBtn[role='radio'][data-state='checked'][aria-checked='true'],
+.cardBtn[data-state='checked'] {
+  background: transparent;
+  border-color: transparent;
+  box-shadow: none;
+}
+
+/* The ring stays inside the card: outside the button it would run over the card's edge and the Zigbee | Thread row. */
+.cardBtn:focus-visible {
+  outline-offset: -4px;
+}
+
+.cardBtn[data-disabled] {
+  cursor: default;
+}
+
+.icon {
+  width: 22px;
+  height: 22px;
+  color: var(--muted);
+  transition: color 0.15s;
+}
+
+.card[data-selected] .icon {
+  color: var(--fg);
+}
+
+.copy {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.name {
+  font-size: 15.5px;
+  font-weight: 500;
+  line-height: 1.3;
+  color: var(--fg);
+}
+
+.detail {
+  font-size: 13.5px;
+  line-height: 1.4;
+  color: var(--muted);
+  text-wrap: pretty;
+}
+
+.check {
+  display: grid;
+  place-items: center;
+  width: 19px;
+  height: 19px;
+  border: 1.5px solid var(--faint);
+  border-radius: 50%;
+  color: var(--bg);
+  flex: none;
+  transition: background 0.15s, border-color 0.15s;
+}
+
+.check > span {
+  display: flex;
+}
+
+.cardBtn[data-state='checked'] .check {
+  border-color: transparent;
+  background: var(--fg);
+  color: var(--bg);
+}
+
+/* Nested Zigbee | Thread area inside the selected card */
+.sub {
+  display: grid;
+  gap: 10px;
+  padding-block: 12px 14px;
+  padding-inline: 54px 16px;
+  border-top: 1px solid var(--edge);
+}
+
+.halves {
+  display: grid;
+  /* side by side, or one under the other when enlarged text needs it */
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 7em), 1fr));
+  gap: 8px;
+}
+
+:global(.card) .half,
+.half {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 9px;
+  min-height: 40px;
+  padding: 8px 13px;
+  border-radius: 11px;
+  border: 1px solid var(--edge);
+  background: var(--well);
+  color: var(--fg);
+  font-size: 14.5px;
+  font-weight: 450;
+  text-align: start;
+  cursor: pointer;
+  transition: background 0.15s, border-color 0.15s, color 0.15s;
+}
+
+:global(.card) .half:hover:not([data-disabled]):not([data-state='checked']),
+.half:hover:not([data-disabled]):not([data-state='checked']) {
+  background: var(--track);
+}
+
+:global(.card) .choices .card .sub .halves button.half[role='radio'][data-state='checked'][aria-checked='true'],
+.half[data-state='checked'] {
+  background: var(--fg);
+  border-color: var(--fg);
+  box-shadow: none;
+  color: var(--bg);
+  font-weight: 500;
+}
+
+/* its card is dimmed already */
+.half[data-disabled] {
+  cursor: default;
+}
+
+.dot {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  border: 1.5px solid var(--faint);
+  flex: none;
+  display: grid;
+  place-items: center;
+}
+
+/* Override UplightShell's generic span[aria-hidden] inversion on checked radio buttons */
+:global(.card) .choices .card .sub .halves button.half[role='radio'][aria-checked='true'] > span.dot[aria-hidden='true'],
+.half[data-state='checked'] > .dot {
+  border-color: var(--bg);
+  background: transparent;
+  color: var(--bg);
+}
+
+.dot > span {
+  display: block;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--bg);
+}
+
+.subHint {
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--muted);
+  text-wrap: pretty;
+}
+
+.only {
+  font-size: 13.5px;
+  line-height: 1.45;
+  color: var(--muted);
+  text-wrap: pretty;
+}
+
+.only b {
+  font-weight: 500;
+  color: var(--fg);
+}
+
+.said:empty {
+  position: absolute;
+}
+
+/* High contrast takes the fills away, so the chosen ones get the system's own. */
+@media (forced-colors: active) {
+  .card[data-selected] {
+    border-color: Highlight;
+    outline: 1px solid Highlight;
+  }
+
+  :global(.card) .choices .card .sub .halves button.half[role='radio'][data-state='checked'][aria-checked='true'],
+  .half[data-state='checked'] {
+    forced-color-adjust: none;
+    border-color: Highlight;
+    background: Highlight;
+    color: HighlightText;
+  }
+
+  :global(.card) .choices .card .sub .halves button.half[role='radio'][aria-checked='true'] > span.dot[aria-hidden='true'],
+  .half[data-state='checked'] > .dot {
+    border-color: HighlightText;
+  }
+
+  .dot > span {
+    background: HighlightText;
+  }
+
+  .card[data-disabled] {
+    opacity: 1;
+    border-color: GrayText;
+  }
+}
+
+@media (max-width: 560px) {
+  .sub {
+    padding: 12px 14px 14px;
+  }
+}

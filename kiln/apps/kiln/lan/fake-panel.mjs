@@ -2,7 +2,7 @@
 // app's Inter, and plays the panel's /setup/pair, /setup/done and /setup/channel with made-up state. For
 // screenshots and trying the page without a panel; it touches no device and only listens on localhost.
 //
-//   node kiln/apps/kiln/lan/fake-panel.mjs [--port 8099] [--closed] [--offline] [--no-radio]
+//   node kiln/apps/kiln/lan/fake-panel.mjs [--port 8099] [--closed] [--offline] [--no-radio] [--radio MODE] [--no-helper]
 //   then open http://localhost:8099/setup; the code the "panel" shows is printed here (482913).
 //
 // Sign in on the Home Assistant step goes to this fake's /signin/continue?then=setup in the same tab, which signs
@@ -14,6 +14,8 @@
 // offers Familiar or Faster for them, as one with Vitro does.
 // --silent: set_ha is never answered, as by a panel that lost its power.
 // --no-radio: a frame without a radio (the Mirror): the state has no `radio`, so setup has no radio step.
+// --radio MODE: the radio is in this mode already (`thread`); one the page doesn't know works too. --no-helper: the
+// panel's system software is too old for any role.
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { createServer } from 'node:http';
@@ -66,10 +68,14 @@ const state = {
     options: [
       { id: 'off', label: 'Off', detail: 'The radio stays off.' },
       { id: 'zigbee_tcp', label: 'Zigbee coordinator', detail: 'Home Assistant\'s ZHA uses the radio over the network.' },
+      { id: 'thread', label: 'Thread border router', detail: 'Runs a Thread network for Home Assistant (OTBR).' },
+      { id: 'zigbee_router', label: 'Zigbee router (repeater)', detail: 'Joins the Zigbee network you already have.' },
       { id: 'thread_router', label: 'Thread router', detail: 'A Thread border router for Home Assistant (repeater).' },
     ],
   },
 };
+if (args.includes('--radio')) Object.assign(state.radio, { mode: args[args.indexOf('--radio') + 1], status: 'Running' });
+if (args.includes('--no-helper')) state.radio.helper = false;
 if (noRadio) delete state.radio;
 let shown = false;
 const sessions = new Set();
