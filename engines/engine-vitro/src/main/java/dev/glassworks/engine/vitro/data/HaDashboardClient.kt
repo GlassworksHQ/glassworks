@@ -205,7 +205,7 @@ class HaDashboardClient(
      * their panels, the dashboards and the requested one's config, resources, themes, language and strings, and the
      * registries. Its KDoc has the client's lock order.
      */
-    internal val metadata: HaBootstrapMetadata = HaBootstrapMetadata(
+    private val metadata: HaBootstrapMetadata = HaBootstrapMetadata(
         haBase = haBase,
         store = store,
         transport = transport,

@@ -200,6 +200,7 @@ class CardGate internal constructor(
  * another card: those outlive the card's showing ([VitroCardContext]'s own).
  */
 internal class CardAsks(private val session: VitroSession, private val gate: CardGate?) {
+    /** Whether the card asks now: false while it's hidden. For one that asks as it shows, or on a timer. */
     val now: Boolean get() = gate?.isOpen != false
     val isShelved: Boolean get() = gate?.isShelved == true
     val shelvedLive: Boolean get() = gate != null && gate.isOpen && gate.isShelved

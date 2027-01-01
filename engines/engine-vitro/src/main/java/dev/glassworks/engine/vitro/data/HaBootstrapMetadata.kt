@@ -288,7 +288,7 @@ internal class HaBootstrapMetadata(
      * A refetch was skipped while the page showed the fallback; the next claim fetches instead of reusing. Cleared
      * only by [dashboardShown], where the page puts a config on screen: an answer dropped on the way leaves it set.
      */
-    @Volatile internal var missedRefetch = false
+    @Volatile private var missedRefetch = false
 
     /** The page put the config it got on screen: nothing skipped is owed any more. */
     fun dashboardShown() = pathLock.locked {

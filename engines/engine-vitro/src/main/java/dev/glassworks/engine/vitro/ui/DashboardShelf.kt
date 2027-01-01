@@ -9,15 +9,11 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
 import dev.glassworks.engine.Page
-import dev.glassworks.engine.vitro.DashboardEntities
-import dev.glassworks.engine.vitro.FrontendLinks
 import dev.glassworks.engine.vitro.MAX_DASHBOARD_ENTITIES
 import dev.glassworks.engine.vitro.compat.IslandFrontend
 import dev.glassworks.engine.vitro.compat.IslandScripts
 import dev.glassworks.engine.vitro.data.FrontendLocale
-import dev.glassworks.engine.vitro.data.HaDashboardClient
 import dev.glassworks.engine.vitro.data.HaLocale
-import dev.glassworks.engine.vitro.data.HaRelease
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.model.CardRouter
 import dev.glassworks.engine.vitro.model.DashboardConfig
@@ -44,7 +40,7 @@ internal class DashboardShelf(private val owner: VitroView) {
     internal data class Stamp(
         val locale: Triple<FrontendLocale, String, Long>, val userId: String?, val isAdmin: Boolean,
         val unitSystem: String?, val resources: List<LovelaceResource>, val bubbleModules: Boolean,
-        val viewportWidthPx: Int, val dark: Boolean, val userTheme: String?, val release: Any?,
+        val viewportWidthPx: Int, val dark: Boolean, val userTheme: String?,
     )
 
     internal class Entry(
@@ -229,7 +225,7 @@ internal class DashboardShelf(private val owner: VitroView) {
         Triple(HaLocale.current, HaLocale.timeZone().id, HaText.version), userId, owner.isAdminForBuild(),
         owner.session?.haConfig?.invoke()?.optJSONObject("unit_system")?.toString(), owner.resourcesList,
         (owner.resourcesList as? LovelaceResourceList)?.bubbleModules == true, owner.viewport.widthPx,
-        owner.darkMode, owner.userThemeName, HaRelease.drawnBy(owner.themeCatalog.haVersion),
+        owner.darkMode, owner.userThemeName,
     )
 
     private fun fallbackStillClear(viewCfg: ViewConfig): Boolean =
@@ -240,117 +236,5 @@ internal class DashboardShelf(private val owner: VitroView) {
 
     companion object {
         internal const val KEEP_MS = 2 * 60_000L
-    }
-}
-
-/** Coordinates [VitroEngine]'s route, client access, and walk-generation state with [VitroView.shelf]. */
-internal class VitroShelfHost(
-    private val vitroView: VitroView, private val entities: DashboardEntities, private val client: () -> HaDashboardClient?,
-    private val disposed: () -> Boolean, private val displayedDashboard: () -> Pair<String?, String?>?,
-    private val setDisplayedDashboard: (Pair<String?, String?>?) -> Unit, private val setLastNativeUrl: (String?) -> Unit,
-    private val currentUserId: () -> String?, private val getWalkGen: () -> Int, private val setWalkGen: (Int) -> Unit,
-    private val publishLabs: () -> Unit, private val onRestoredReady: () -> Unit,
-) {
-    private val shelf = vitroView.shelf
-    internal val walkedViews: MutableSet<Int> = java.util.Collections.newSetFromMap(java.util.concurrent.ConcurrentHashMap())
-    internal var configConfirmed = false
-    private var nextWalkGen = 0
-    val restoring: Boolean get() = shelf.restoring
-
-    init {
-        shelf.onEvicted = { entities.onShelvedEntitiesChanged() }
-    }
-
-    fun followAllForIsland(viewIndex: Int, generation: Int = getWalkGen()) {
-        if (disposed() || viewIndex < 0 || generation != getWalkGen() || !walkedViews.add(viewIndex)) return
-        if (client()?.everyEntityTooLarge == true) return vitroView.leaveForFrontend()
-        if (viewIndex == vitroView.currentViewIndex) entities.followAllOnActiveView()
-    }
-
-    fun beforeConfigSwap(
-        outgoing: Pair<String?, String?>?, incoming: DashboardConfig, viewPath: String?,
-        another: Boolean, editable: Boolean, kept: Boolean,
-    ) {
-        if (another) {
-            val budget = incomingBudget(incoming, viewPath)
-            if (!(configConfirmed && !editable && shelveOutgoing(outgoing, budget))) {
-                shelf.evictIfExceedsBudget(budget)
-            }
-        }
-        configConfirmed = !kept
-        walkedViews.clear()
-        setWalkGen(++nextWalkGen)
-    }
-
-    private fun incomingBudget(incoming: DashboardConfig, viewPath: String?): Int =
-        CardRouter.dashboardEntities(incoming, MAX_DASHBOARD_ENTITIES)?.size
-            ?: incoming.views.getOrNull(incoming.viewIndex(viewPath, currentUserId()))?.let { view ->
-                if (CardRouter.followsAllEntities(view)) MAX_DASHBOARD_ENTITIES else CardRouter.referencedEntities(view).size
-            }
-            ?: MAX_DASHBOARD_ENTITIES
-
-    private fun shelveOutgoing(outgoing: Pair<String?, String?>?, budget: Int): Boolean {
-        val origin = outgoing?.first ?: return false
-        val c = client()?.takeIf { it.accessKnown() && it.mayOpen(outgoing.second) && it.isPanel(outgoing.second) } ?: return false
-        val idx = vitroView.currentViewIndex
-        return shelf.shelveCurrent(
-            ShelfKey(origin, outgoing.second), getWalkGen(), idx in walkedViews,
-            entities.runtimeEntitiesFor(idx), entities.selectedFollowsAll && !c.everyEntityTooLarge, budget,
-        )
-    }
-
-    fun tryRestore(
-        origin: String, dashPath: String?, viewPath: String?, pageUrl: String,
-        freshVisit: Boolean, editable: Boolean,
-    ): Boolean {
-        val c = client() ?: return false
-        if (c.metadata.missedRefetch || !c.accessKnown() || !c.mayOpen(dashPath) || !c.isPanel(dashPath)) {
-            shelf.evict(ShelfKey(origin, dashPath))
-            return false
-        }
-        val entry = shelf.peekValid(ShelfKey(origin, dashPath), viewPath, currentUserId()) ?: return false
-        val viewCfg = entry.config.views[entry.viewIndex]
-        if ('#' in pageUrl && FrontendLinks.targetsView(pageUrl, viewCfg, entry.config, currentUserId(), dashPath) &&
-            !vitroView.popUps.draws(viewCfg, pageUrl) &&
-            FrontendLinks.opensPopUp(pageUrl, viewCfg, IslandScripts.of(vitroView.resourcesList))
-        ) return false
-        val outgoing = displayedDashboard()
-        val shelveOut = configConfirmed && !editable && outgoing != null && outgoing != (origin to dashPath)
-        shelf.completeRestore(entry, freshVisit) {
-            vitroView.popUps.reset()
-            OpenWindows.leave(vitroView)
-            if (shelveOut) shelveOutgoing(outgoing, incomingBudget(entry.config, viewPath))
-            vitroView.dropBuiltViews(keepIslands = false, keepShelf = true)
-            vitroView.viewCache.forgetViewState()
-            setDisplayedDashboard(origin to dashPath)
-            setLastNativeUrl(pageUrl)
-            configConfirmed = true
-            walkedViews.clear()
-            if (entry.walkedView) walkedViews += entry.viewIndex
-            setWalkGen(entry.walkGen)
-            entities.onDashboardRestored(entry.config, viewCfg, entry.walkedView, entry.runtimeEntities)
-            c.claimDashboard(dashPath)
-        }
-        publishLabs()
-        onRestoredReady()
-        return true
-    }
-
-    fun evictInaccessible() {
-        val c = client()?.takeIf { it.accessKnown() } ?: return
-        val admin = vitroView.isAdminForBuild()
-        shelf.evictIf { e -> !c.mayOpen(e.key.dashboardPath) || !c.isPanel(e.key.dashboardPath) || e.stamp.isAdmin != admin }
-    }
-
-    fun evictFollowsAll() = shelf.evictIf { it.followsAll }
-
-    fun evict(origin: String?, urlPath: String?, invalidateDisplayed: Boolean = false) {
-        if (origin != null) shelf.evict(ShelfKey(origin, urlPath))
-        if (invalidateDisplayed && displayedDashboard() == (origin to urlPath)) configConfirmed = false
-    }
-
-    fun reset() {
-        configConfirmed = false
-        shelf.clear()
     }
 }
