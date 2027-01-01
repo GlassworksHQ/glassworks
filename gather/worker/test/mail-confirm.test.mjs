@@ -257,6 +257,27 @@ test('a wrong address shows on the receipt as soon as the confirmation bounces',
   assert.equal(main.mails.length, before);
 });
 
+test('a link that may have arrived keeps working when the mail can’t be tried again', async () => {
+  let say = () => undefined;
+  const s = await setup({ patch: [['address: 2, day: 25', 'address: 2, day: 2']], answer: () => say() });
+  const other = await s.report('other@example.com');
+  await s.later();
+  await s.reply(other.id);
+  await s.later(4.5 * minute);
+  // Resend may have sent this one, and its answer got lost. Before the next try, a reply uses up what is left for confirmations.
+  say = () => new Response('{}', { status: 500 });
+  const r = await s.report('down@example.com');
+  await s.later();
+  const token = /#open=([a-f0-9]{80})/.exec(s.mails.at(-1).text)[1];
+  say = () => undefined;
+  await s.later(0.5 * minute);
+  await s.later(minute);
+  assert.deepEqual(to(s.mails), ['other@example.com', 'down@example.com', 'other@example.com']);
+  assert.equal(s.mails.filter((m) => m.to[0] === 'down@example.com').length, 1);
+  await ok(s.send('/kiln-reports/link', { origin: kiln, Authorization: 'Bearer ' + randomBytes(32).toString('hex') }, { token }));
+  assert.deepEqual(await r.see(), ['on', undefined]);
+});
+
 test('with Resend down it is tried for an hour, with its quota used up not at all, and never the next day', async () => {
   let log = '';
   let say = () => new Response('{}', { status: 500 });

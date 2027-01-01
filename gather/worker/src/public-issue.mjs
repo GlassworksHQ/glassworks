@@ -28,10 +28,14 @@ function keyBytes(pem) {
   return Uint8Array.from([0x30, ...derLength(inside.length), ...inside]);
 }
 
+function request(url, options) {
+  if (githubOrigins.has(url.origin)) {
+    return fetch(url, options);
+  }
+  throw Error('Invalid GitHub origin');
+}
 async function github(token, path, method = 'GET', data) {
-  const url = new URL(path, api);
-  if (!githubOrigins.has(url.origin)) throw Error('Invalid GitHub origin');
-  const r = await fetch(url, {
+  const r = await request(new URL(path, api), {
     method,
     headers: { Accept: 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28', 'User-Agent': 'glassworks-gather-reports', Authorization: 'Bearer ' + token, ...(data && { 'Content-Type': 'application/json' }) },
     redirect: 'manual',
@@ -40,7 +44,9 @@ async function github(token, path, method = 'GET', data) {
   });
   if (!r.ok) {
     await r.body?.cancel();
-    throw Object.assign(Error('GitHub answers ' + r.status), { status: r.status });
+    // GitHub says 403 for too many requests as well, and then it says when to come back.
+    const busy = r.status === 403 && (r.headers.has('Retry-After') || r.headers.get('X-RateLimit-Remaining') === '0');
+    throw Object.assign(Error('GitHub answers ' + r.status), { status: r.status, refused: [301, 403, 404, 410, 422].includes(r.status) && !busy });
   }
   return r.json();
 }
@@ -91,10 +97,32 @@ export async function readIssue(env, number) {
     throw error;
   }
 }
-/** An issue GitHub opened without us hearing of it: one of the bot's since then, with this report's reference in it. */
-export async function findIssue(env, since, reference) {
-  const query = new URLSearchParams({ labels: labels.at(-1), state: 'all', per_page: '100', since: new Date(since - 5 * minute).toISOString() });
-  const all = await ask(env, '?' + query);
-  const found = (Array.isArray(all) ? all : []).find((issue) => issue.user?.type === 'Bot' && issue.body?.includes('`' + reference + '`'));
-  return found && numberOf(found);
+/** More pages than GitHub can have of them in any outage we'd wait for. */
+const maxPages = 10;
+/**
+ * An issue GitHub opened without us hearing of it: one of the bot's since then, with one of these references in it. Throws
+ * when it can't say that there is none, because then another one would be the second.
+ */
+export async function findIssue(env, since, references) {
+  const from = since - 5 * minute;
+  for (let page = 1; page <= maxPages; page++) {
+    const query = new URLSearchParams({ labels: labels.at(-1), state: 'all', sort: 'created', direction: 'desc', per_page: '100', page: String(page), since: new Date(from).toISOString() });
+    const all = await ask(env, '?' + query);
+    if (!Array.isArray(all)) throw Error('GitHub gave no list');
+    const found = all.find((issue) => issue.user?.type === 'Bot' && references.some((reference) => issue.body?.includes('`' + reference + '`')));
+    if (found) return numberOf(found);
+    // The newest come first, so older ones can't be it.
+    if (all.length < 100 || Date.parse(all.at(-1).created_at) < from) return;
+  }
+  throw Error('GitHub has too many issues to look through');
 }
+
+const letter = /[\w-]/;
+/** A text without this reference, wherever it is, and otherwise just as it was. */
+export function without(text, reference) {
+  const parts = text.split(reference);
+  // Only the whole name, not the beginning of a longer one.
+  return parts.reduce((done, part, n) => done + (letter.test(parts[n - 1].at(-1) ?? '') || letter.test(part[0] ?? '') ? reference : 'deleted') + part);
+}
+/** The references in a text of ours. */
+export const referencesIn = (text) => [...(text ?? '').matchAll(/`(K-[A-Z0-9]{6})`/g)].map(([, reference]) => reference);

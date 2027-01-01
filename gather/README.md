@@ -185,8 +185,11 @@ text and opens it with one press. Only a person can, never an agent. A good resu
 Only the inbox's alarm talks to GitHub. It opens at most 3 new ones an hour and 10 a day, a minute after the report, and writes a text at most
 once an hour, without comments. It tries again after 1, 5 and 30 minutes, then every 6 hours. A text that may not have arrived is no edit: the next try
 writes it again. If somebody edits the text, Gather leaves
-it alone from then on. An issue that is closed as completed opens again as a new one only for a report from a Kiln built after
-that. A Kiln version from the future doesn't count. One closed in any other way never does. After a report is gone, only its reference, the issue's number and the day stay, until the issue
+it alone from then on, but for one thing: when a report is deleted, its reference in an issue's text becomes "deleted", also in an edited or
+closed one, and nothing else changes. GitHub's own history of edits still shows it. If GitHub refuses the change, it stays. An issue that is closed as completed opens again as a new one only for a report from a Kiln built after
+that. The new one counts and names only such reports, and the others stay with the old one. Before Gather opens an issue again because GitHub's
+answer got lost, it looks through all of the bot's issues since the first try, up to 1,000. If that isn't enough to be sure, it opens none
+and looks again later. A Kiln version from the future doesn't count. One closed in any other way never does. After a report is gone, only its reference, the issue's number and the day stay, until the issue
 is closed.
 
 To turn it on, deploy Gather first, then Kiln and the site. Until the last step here nothing changes for anyone. An owner of

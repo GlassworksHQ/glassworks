@@ -72,6 +72,10 @@ let wanted = { id: '', turn: 0 };
 let listing = 0;
 /** They stop the timer for the open report's end, and for the next end in the list. */
 let stopExpiry = () => {};
+/** The open report's end, while it waits for the one somebody is on the way to. */
+let overdue;
+/** Whether another report was asked for and isn't here yet. */
+const leaving = (id) => wanted.turn === generation && wanted.id !== id;
 let stopList = () => {};
 /**
  * When to look again at something that ends then. Gather just gave it to us, so if that is over already, this computer's clock
@@ -325,18 +329,24 @@ const unmailed = (r) =>
 
 function display(r) {
   stopExpiry();
+  overdue = undefined;
   current = shown = r.id;
   generation++;
   status.textContent = '';
   if (!canWrite(r)) drafts.delete(r.id);
   // An expired report leaves the page too, also while another tab is open.
-  stopExpiry = atTime(notPast(r.expires), () => {
+  const ends = () => {
     // Its owner may have used it meanwhile, and then it's still there.
-    if (renews(r)) return void (trends || read(r.id));
+    if (renews(r)) {
+      if (leaving(r.id)) overdue = ends;
+      else if (!trends) void read(r.id);
+      return;
+    }
     if (!trends) return failure({ status: 410 });
     drafts.delete(r.id);
     current = '';
-  });
+  };
+  stopExpiry = atTime(notPast(r.expires), ends);
   const columns = part('div', '', 'columns'),
     facts = part('div', '', 'stack'),
     aside = part('aside', '', 'stack');
@@ -424,8 +434,10 @@ function removal(r) {
     const now = button('Delete now', async () => {
       await api('/' + r.id, { op: 'delete' });
       drafts.delete(r.id);
-      forget();
-      status.textContent = 'The report is deleted.';
+      if (current === r.id) {
+        forget();
+        if (!trends) status.textContent = 'The report is deleted.';
+      }
       void list();
     });
     const keep = button('Keep it', () => box.replaceChildren(ask));
@@ -537,6 +549,10 @@ async function read(id) {
     if (before !== generation) return;
     wanted.id = current;
     failure(e, id);
+    // The one that is still open may have ended meanwhile.
+    const late = overdue;
+    overdue = undefined;
+    if (current) late?.();
   }
 }
 async function counts() {

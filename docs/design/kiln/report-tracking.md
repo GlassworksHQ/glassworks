@@ -98,11 +98,12 @@ The key is device, check, step and code. Storing the report, adding it to the ke
 without an `await` in between, so two reports at once can't both open an issue. Only the alarm talks to GitHub.
 
 - **Count:** the alarm writes the body again from its own rows, at most once an hour per issue. Editing a body notifies
-  nobody, and there are no comments. If a person edited the body, Gather leaves it alone from then on.
+  nobody, and there are no comments. If a person edited the body, Gather leaves it alone from then on, except for the reference of
+  a report that is deleted: that one becomes "deleted", also after the issue was closed.
 - **Lost answer:** GitHub may have opened the issue although we never heard. Before trying again, the alarm lists the bot's
-  issues since the first attempt and looks for the reference.
+  issues since the first attempt, on every page, and looks for a reference that was in the text it sent.
 - **Closed as completed:** a report from a Kiln built after that opens a new issue that links the old one. One from an older
-  Kiln only counts in the inbox.
+  Kiln only counts in the inbox, and stays with the old issue.
 - **Closed as not planned or duplicate:** no new issue. The inbox says so.
 
 ## When something is down

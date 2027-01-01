@@ -884,6 +884,65 @@ test('a maintainer deletes a report with a second press, and it leaves the page 
   assert.equal(el('kilnList').querySelectorAll('.row').length, 3);
 });
 
+test('a report deleted while another one is opened leaves that one alone', async (t) => {
+  for (const arrived of [true, false]) {
+    const state = server();
+    const works = state.answer;
+    let deleted, opened;
+    state.answer = (url, init) => {
+      if (init?.body && JSON.parse(init.body).op === 'delete') return new Promise((resolve) => (deleted = () => {
+        state.rows = state.rows.filter((r) => r.id !== url.slice(14));
+        resolve(new Response(null, { status: 204 }));
+      }));
+      if (!arrived && url.endsWith('/' + state.rows.at(-1).id)) return new Promise((resolve) => (opened = () => resolve(works(url, init))));
+      return works(url, init);
+    };
+    const { el } = visit(t, 'inbox', state);
+    await delay(20);
+    el('kilnList').querySelector('.row').click();
+    await delay(20);
+    for (const label of ['Delete report', 'Delete now']) [...el('kilnView').querySelectorAll('button')].find((b) => b.textContent === label).click();
+    [...el('kilnList').querySelectorAll('.row')].at(-1).click();
+    await delay(20);
+    deleted();
+    await delay(20);
+    opened?.();
+    await delay(20);
+    assert.equal(el('kilnView').querySelector('h1').textContent, 'Panel 4');
+    assert.equal(el('kilnState').textContent, '');
+    assert.equal(el('kilnList').querySelectorAll('.row').length, 3);
+  }
+});
+
+test('a report that ends while another one is on its way doesn’t take its place', async (t) => {
+  for (const fails of [false, true]) {
+    const state = server();
+    const works = state.answer;
+    const first = state.rows[0];
+    first.expires = Date.now() + 150;
+    first.created = first.expires - 30 * 86400000;
+    let arrive;
+    state.answer = (url, init) =>
+      url.endsWith('/' + state.rows[1].id) ? new Promise((resolve) => (arrive = () => resolve(fails ? new Response(null, { status: 503 }) : works(url, init)))) : works(url, init);
+    const { el } = visit(t, 'inbox', state);
+    await delay(20);
+    const row = (n) => el('kilnList').querySelectorAll('.row')[n];
+    row(0).click();
+    await delay(20);
+    row(1).click();
+    // Its owner used the first one meanwhile.
+    first.expires = Date.now() + 1e6;
+    await delay(250);
+    const asked = () => state.calls.filter(([url]) => url.endsWith('/' + first.id)).length;
+    assert.equal(asked(), 1);
+    arrive();
+    await delay(30);
+    assert.equal(el('kilnView').querySelector('h1').textContent, fails ? 'Panel 1' : 'Panel 2');
+    // If the other one doesn't come, the first is looked at again then.
+    assert.equal(asked(), fails ? 2 : 1);
+  }
+});
+
 test('a computer whose clock runs ahead doesn’t ask for the reports again and again', async (t) => {
   const state = server();
   const month = 30 * 86400000;
@@ -914,6 +973,32 @@ test('sessions that were quiet for a week fold away, unless one waits for a revi
   assert.deepEqual(names(quiet), ['Long ago']);
   assert.equal(quiet.open, false);
   assert.equal(quiet.querySelector('summary').textContent, 'Quiet for more than a week · 1');
+});
+
+test('after a move the focus is on the session’s button again, also in the folded list', async (t) => {
+  const state = server();
+  const day = 86400000,
+    idle = 30 * day;
+  const session = (title, frame) => ({ frame, title, key: crypto.randomUUID(), idle, expires: Date.now() + idle - 20 * day });
+  state.rooms = [session('First', 'example'), session('Second', 'other')];
+  const works = state.answer;
+  state.answer = (url, init) => {
+    if (url !== '/rooms/frame') return works(url, init);
+    state.rooms[1].frame = JSON.parse(init.body).frame;
+    return Response.json({});
+  };
+  const { el, w } = visit(t, '', state);
+  await delay(20);
+  el('frames').querySelector('.new').click();
+  await delay(20);
+  el('directory').querySelector('.session button').click();
+  await delay(0);
+  [...el('sheetBody').querySelectorAll('.framelist label')].find((l) => l.textContent.includes('Example panel')).querySelector('input').click();
+  el('sheet').querySelector('form').dispatchEvent(new w.Event('submit', { cancelable: true }));
+  await delay(40);
+  const card = w.document.activeElement.closest('.session');
+  assert.equal(card?.querySelector('strong').textContent, 'Second');
+  assert.ok(card.closest('details').open);
 });
 
 test('what an owner answered by email is in its report, and we can write again', async (t) => {

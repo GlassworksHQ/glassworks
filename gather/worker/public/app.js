@@ -2861,7 +2861,10 @@ async function moveSession(session, current, name) {
     await load();
     // The list is new, so the button that opened this is gone. Go to the same one on the moved card.
     el('sheet').close?.();
-    const card = [...el('directory').children].find((c) => c.querySelector('.enter')?.hash === '#' + session);
+    const card = [...el('directory').querySelectorAll('.session')].find((c) => c.querySelector('.enter')?.hash === '#' + session);
+    // Nothing in a folded list can have the focus.
+    const folded = card?.closest('details');
+    if (folded) folded.open = true;
     card?.querySelector('button').focus();
   };
   sheet(
