@@ -153,6 +153,10 @@ SETUP = ("Get started", "Sign in on this panel instead", *ENGINES.values(), "Ope
          "Restart now", "Log in")
 
 
+# They start as that button does: a row that makes the app Android's home, and what the "Add it in Home Assistant" step says.
+NOT_OPEN = ("Open by itself", "Open Home Assistant on your phone")
+
+
 def next_tap(found, engine, picked):
     """What to tap on a screen that shows [found] ([Emulator.texts]): (its words, x, y), or None. [picked]: the engine's
     question is answered, and its answer stays on the screen."""
@@ -163,8 +167,8 @@ def next_tap(found, engine, picked):
     skip = set(ENGINES.values()) - (set() if picked else {ENGINES[engine]})
     for want in SETUP:
         for t, x, y in found:
-            # "Open" has the dashboard's name after it. "Open by itself, ..." is a row that makes the app Android's home.
-            if want not in skip and (t == want or want == "Open" and t.startswith("Open ") and not t.startswith("Open by itself")):
+            # "Open" has the dashboard's name after it.
+            if want not in skip and (t == want or want == "Open" and t.startswith("Open ") and not t.startswith(NOT_OPEN)):
                 return want, x, y
     return None
 

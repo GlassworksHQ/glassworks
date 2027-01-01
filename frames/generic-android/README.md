@@ -175,6 +175,8 @@ Updates arrive in Home Assistant under **Settings → Updates** just like on the
 
 You can opt into pre-releases by changing **Update channel** from **Stable** to **Beta** on the panel's Device settings page or the [Manage page](../../docs/manage.md). Switching back to Stable waits for a newer stable release rather than downgrading.
 
+**Glassworks Pocket** (the phone mode) has no Home Assistant device, so it looks for updates itself: once a day while it's open, after the dashboard is on screen, or with **Check for updates** in its settings. A newer version shows as an **Update Glassworks** button in Vitro's sidebar and at the top of Pocket's settings. With **Drawn by: Browser**, it's only in the settings. Nothing downloads before you tap, and where the connection may charge for data, Pocket says the size first. Android asks to allow installs from Glassworks the first time, and may ask again before each install. Glassworks closes while Android installs the update. Open it again, and it's back on the same dashboard. A beta gets newer betas until a newer stable version is out; a stable version gets only stable ones, unless you picked **Beta** while the app was a wall panel.
+
 Without a root update daemon, Generic Android installs updates via Android's `PackageInstaller`. Three paths allow hands-free updates without tapping the screen:
 
 | Method | Android version | One-time setup |
@@ -214,7 +216,7 @@ The Google Play closed beta for Android 8 or newer uses a separate app, `dev.gla
 
 Play's policy bans an app installing its own updates, so this build has none of that. It has no Install unknown apps,
 no Silent updates and no Update channel (Play has its own testing tracks), and Android's privileged-app permissions
-are taken out. Home Assistant's update card still shows a new version, with its notes, once Play serves it:
+are taken out. Glassworks Pocket's own updater isn't compiled into it. Home Assistant's update card still shows a new version, with its notes, once Play serves it:
 the release carries `google-play-<version>.txt`, which the release side adds when Play's production track has that
 version. Install there wakes the screen and opens Glassworks in Google Play on the panel, where someone taps Update.
 Play also updates it on its own, but usually not while it's on screen, which a panel almost always is.

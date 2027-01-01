@@ -264,9 +264,28 @@ class SidebarRow(
     val icon: String,
     /** It opens another app: the sidebar closes behind it. Otherwise the sidebar stays, for [open] to draw over. */
     val leaves: Boolean = false,
+    /**
+     * It tells how something goes on, in words that change while the sidebar is open, instead of [label]. It stands by
+     * itself, where it comes and goes without moving the other rows.
+     */
+    val live: SidebarLive? = null,
     /** Someone tapped it. */
     val open: (SidebarPlace) -> Unit,
 )
+
+/** What a [SidebarRow.live] row says. The same one as long as the row is there. Main thread. */
+interface SidebarLive {
+    val label: String
+
+    /** Smaller words under it, or "". */
+    val under: String
+
+    /** How far it is, 0 to 100, or null without a bar. */
+    val percent: Int?
+
+    fun listen(changed: () -> Unit)
+    fun unlisten(changed: () -> Unit)
+}
 
 /** The sidebar a [SidebarRow] was tapped in: where it is, for the app to draw something of its own in the same place. */
 class SidebarPlace(
