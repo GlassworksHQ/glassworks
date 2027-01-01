@@ -27,6 +27,7 @@ import dev.glassworks.engine.vitro.model.BubbleSubButtons
 import dev.glassworks.engine.vitro.model.text
 import dev.glassworks.engine.vitro.theme.CssVariables
 import dev.glassworks.engine.vitro.theme.ThemeResolver
+import dev.glassworks.engine.vitro.ui.HaGridSize
 import dev.glassworks.engine.vitro.ui.LayerPool
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.VitroAccess
@@ -70,7 +71,9 @@ internal class BubblePopUpSheet(
     private val backdropVars = if (look.backdropVars.isEmpty()) cardVars else CssVariables(cardVars, look.backdropVars)
     private fun dpx(v: Float): Int = (v * ctx.dp).roundToInt()
 
-    internal val header: BubbleCardView? = if (hasHeader()) BubbleCardView(ctx.sizedFor(popUp.card.type), popUp.card, look) else null
+    /** `--row-size` inherited from `hui-grid-section` on the pop-up's own card wrapper (`hui-grid-section.ts:122`); `.bubble-pop-up-container` resets it to 1 for content cards (`pop-up/styles.css:15`). */
+    private val headerRowSize: Float? = popUp.gridRowOwner?.let { HaGridSize.of(it, haConfig = ctx.haConfig()).rowSize?.toFloat()?.takeIf { r -> r > 0f } }
+    internal val header: BubbleCardView? = if (hasHeader()) BubbleCardView(ctx.sizedFor(popUp.card.type), popUp.card, look, popUpRowSize = headerRowSize) else null
     internal val closeIcon = MdiIconView(ctx.context).apply {
         setIcon("mdi:close", look.paint(BubbleStyles.CLOSE_ICON, "color", unset = ctx.theme.primaryTextColor) ?: ctx.theme.primaryTextColor)
         alpha = look.number(BubbleStyles.CLOSE_ICON, "opacity") ?: 1f
@@ -242,11 +245,16 @@ internal class BubblePopUpSheet(
 
     private fun place(w: Float, h: Float) {
         header?.measure(MeasureSpec.makeMeasureSpec(dpx(w), MeasureSpec.AT_MOST), MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
-        val button = if (bubbleIsLarge(ctx, raw, pinned = BubbleSubButtons.hasTruthyBottom(raw))) bubbleRowHeight(ctx) ?: 56f else 50f
+        val largeHeader = bubbleIsLarge(ctx, raw, pinned = BubbleSubButtons.hasTruthyBottom(raw))
+        val button = if (largeHeader) bubbleRowHeight(ctx) ?: 56f else 50f
+        val minHeader = if (largeHeader && headerRowSize != null) {
+            val size = minOf(headerRowSize, BUBBLE_MAX_ROWS)
+            button * size + bubbleRowGap(ctx) * (size - 1f) - BubblePopUpShape.PADDING - 22f
+        } else button
         val contentGap = look.popUpGap(old = false) ?: BubblePopUpShape.CONTENT_GAP
         val s = BubblePopUpShape(
             raw, popUp.old, w, h,
-            headerHeight = header?.let { it.measuredHeight / ctx.dp } ?: button, button = button, aside = aside() / ctx.dp,
+            headerHeight = header?.let { it.measuredHeight / ctx.dp } ?: maxOf(button, minHeader), button = button, aside = aside() / ctx.dp,
             contentGap = contentGap,
             containerGap = look.popUpGap(old = true) ?: contentGap,
         )
