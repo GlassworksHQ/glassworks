@@ -185,9 +185,15 @@ tools/perf/run.sh --frame lululemon-mirror --serial <mirror-address>:5555 --pack
   and the next page opens only after the last page's gestures are done. Nothing else is touched.
   On a frame without touch ([No touchscreen](#other-glassworks-apps-and-android-6)) the graded views ask for no
   swipes: only the taps go.
-- **Restarts** send the system `KEYCODE_WAKEUP` key (the kiosk's wake intent would start the app)
+- **Restarts** first check which app handles Home. If the kiosk does, the runner wakes the screen,
+  sends Home once and checks that the kiosk is resumed in the home task. A regular task can leave
+  Settings in front after a force-stop. If the home task cannot be confirmed, the cold start stops there.
+  Restarts then send the system `KEYCODE_WAKEUP` key (the kiosk's wake intent would start the app)
   and force-stop the app. A kiosk that is the device's home app, like the S1's, is started again by
   the system at once (0.2 s on the S1). Otherwise the runner starts it with `am start -W` after 3 s.
+  If Android starts the process, the runner gives the activity 3 s from that process start.
+  Without a Displayed line, it checks the resumed activity with `dumpsys activity activities`
+  and sends the same command if the kiosk isn't in front. Timing still starts at the original process start.
   When the app is the device's Device Owner, Android 11 and later ignore the force-stop, as on the
   Shelly Wall Display XL. The runner then sends the app's own restart instead
   (`am start --ez restart true`), which ends the app's process and starts a new one

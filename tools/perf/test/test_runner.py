@@ -271,7 +271,8 @@ class Runner(unittest.TestCase):
         # The compile an update does (run.sh's default): these two commands, once each, and nothing else of the kind.
         compile_ = ["am broadcast -a androidx.profileinstaller.action.INSTALL_PROFILE -n sh.edm.s1kiosk/"
                     "androidx.profileinstaller.ProfileInstallReceiver", "cmd package compile -m speed-profile -f sh.edm.s1kiosk"]
-        self.assertEqual([c for c in shell if forbidden.search(c)], compile_)
+        resolve_home = "cmd package resolve-activity --brief -a android.intent.action.MAIN -c android.intent.category.HOME"
+        self.assertEqual([c for c in shell if forbidden.search(c)], compile_ + [resolve_home, resolve_home])
         extras = {m for c in shell for m in re.findall(r"--e\w \w+", c)}
         self.assertEqual(extras, {"--es open", "--es test_dashboard", "--ez test_hold", "--ei test_hold_s"})
         opens = [re.search(r"--es open '([^']+)'", c).group(1) for c in shell if "--es open" in c]
@@ -840,6 +841,55 @@ class StopsPartway(unittest.TestCase):
 
 class HomeRelaunch(unittest.TestCase):
     """The S1's kiosk is the home app: force-stop and the system starts it again at once."""
+
+    def test_home_alias_must_resume_in_the_home_task_before_stopping(self):
+        dev = mock.Mock(package="dev.kiosk")
+        normal = """Stack #1:
+          * TaskRecord{abc #42 A=dev.kiosk U=0}
+          mResumedActivity: ActivityRecord{abc u0 dev.kiosk/.MainActivity t42}
+        Stack #0:
+          * TaskRecord{xyz #7 A=dev.kiosk U=0}"""
+        home = normal.replace("t42}", "t7}")
+        dev.sh.side_effect = ["dev.kiosk/.Launcher", "", "", normal, home]
+        with mock.patch.object(perfrun.C, "sleep"):
+            perfrun.prepare_home(dev)
+        self.assertEqual([call.args[0] for call in dev.sh.call_args_list[1:]], [
+            "input keyevent KEYCODE_WAKEUP", "input keyevent KEYCODE_HOME",
+            "dumpsys activity activities", "dumpsys activity activities"])
+
+    def test_a_different_home_app_is_left_alone(self):
+        dev = mock.Mock(package="dev.kiosk")
+        dev.sh.return_value = "dev.kiosk.other/.Launcher"
+        perfrun.prepare_home(dev)
+        dev.sh.assert_called_once()
+
+    def test_unconfirmed_home_stops_before_force_stop(self):
+        dev = mock.Mock(package="dev.kiosk")
+        dev.sh.side_effect = ["dev.kiosk/.Launcher", "", "", "no resumed activity"]
+        with mock.patch.object(perfrun.C, "now", side_effect=[0, 6]), self.assertRaisesRegex(SystemExit, "home task"):
+            perfrun.prepare_home(dev)
+
+    def test_modern_home_task_uses_its_type(self):
+        tasks = """RootTask #16: type=home
+            * Task{abc #55 type=home A=dev.kiosk}
+            topResumedActivity=ActivityRecord{abc u0 dev.kiosk/.Launcher t55}"""
+        self.assertTrue(perfrun.resumed_home(tasks, "dev.kiosk"))
+        self.assertFalse(perfrun.resumed_home(tasks.replace("type=home", "type=standard"), "dev.kiosk"))
+
+    def test_a_process_alone_does_not_relaunch_the_kiosk(self):
+        for mode, launch in (("service", "am-start"), ("finished", "am-start"), ("service-then-home", "relaunched-by-system")):
+            with self.subTest(mode=mode), tempfile.TemporaryDirectory() as tmp:
+                env, state = fake_env(tmp, FAKE_HOME_RELAUNCH=mode)
+                p = subprocess.run([sys.executable, os.path.join(os.path.dirname(HERE), "perfrun.py"), "coldstart",
+                                    "--out", tmp, "--run", "1", "--settle", "3", "--timeout", "15"],
+                                   env=env, capture_output=True, text=True, timeout=30)
+                self.assertEqual(p.returncode, 0, p.stderr[-2000:])
+                with open(os.path.join(tmp, "coldstart-1.json")) as f:
+                    c = json.load(f)
+                self.assertEqual(c["launch"], launch)
+                self.assertIsNotNone(c["page_stop_mono"])
+                with open(os.path.join(state, "commands.log")) as f:
+                    self.assertEqual(f.read().count("am start -W"), int(launch == "am-start"))
 
     def test_the_system_relaunch_is_the_cold_start(self):
         tmp = tempfile.mkdtemp()

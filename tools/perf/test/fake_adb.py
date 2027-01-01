@@ -323,6 +323,9 @@ def shell(cmd):
         return "".join(f"{stamp(at)}  5151  5151 I ClarityClock: {msg}\n" for at, msg in state("clock_marks.json", []))
     if "/proc/timer_list" in cmd and "ClarityClock" in cmd:
         return clock_pairs(cmd) if ANDROID6 else ""
+    if cmd.startswith("dumpsys activity activities"):
+        top = PKG if state("home_resumed.json") else "other.home"
+        return f"mResumedActivity: ActivityRecord{{abc u0 {top}/.Launcher t1}}\n"
     if cmd == "dumpsys activity recents":
         if os.environ.get("FAKE_NO_TASK"):
             return "ACTIVITY MANAGER RECENT TASKS (dumpsys activity recents)\n"
@@ -562,7 +565,7 @@ def shell(cmd):
             save("dash_refusals.json", int(os.environ.get("FAKE_HOLD_LOST_REFUSES", "0")))
         save("stopped.json", True)
         save("session_up.json", False)
-        if os.environ.get("FAKE_HOME_RELAUNCH"):
+        if os.environ.get("FAKE_HOME_RELAUNCH") == "1":
             save("cold.json", True)
         return ""
     return ""
@@ -1036,7 +1039,8 @@ def restart_refdash(origin):
 def dashboard():
     """A cold start as on the S1: Displayed, then 0.6 s later GeckoView's own about:blank (the session
     is up from here), then the kiosk's own dashboard."""
-    line("ActivityManager", f"Start proc 5555:{PKG}/u0a83 for activity {{{PKG}/{PKG}.MainActivity}}", pid=1918)
+    if os.environ.get("FAKE_HOME_RELAUNCH") not in ("service", "service-then-home", "finished"):
+        line("ActivityManager", f"Start proc 5555:{PKG}/u0a83 for activity {{{PKG}/{PKG}.MainActivity}}", pid=1918)
     if not os.environ.get("FAKE_NO_CHILD_START"):
         # The browser page's process, which the low-memory killer names (FAKE_LMK); FAKE_NO_CHILD_START: started
         # before the runner read logcat, so no line for it.
@@ -1189,6 +1193,19 @@ def logcat(fmt):
         if state("stopped.json"):
             save("stopped.json", None)
             line("ActivityManager", f"Force stopping {PKG} appid=10083 user=0: from pid 777", pid=1918)
+            relaunch = os.environ.get("FAKE_HOME_RELAUNCH")
+            if relaunch == "finished":
+                line("ActivityManager", f"Start proc 5555:{PKG}/u0a83 for activity {{{PKG}/{PKG}.MainActivity}}", pid=1918)
+                line("ActivityManager", f"START u0 {{cmp={PKG}/.Launcher}} from uid 1000", pid=1918)
+                line("ActivityManager", f"Force finishing activity {PKG}/.Launcher", pid=1918)
+            if relaunch in ("service", "service-then-home"):
+                line("ActivityManager", f"Start proc 5555:{PKG}/u0a83 for service {{{PKG}/.SyncService}}", pid=1918)
+                if relaunch == "service-then-home":
+                    C.sleep(0.5)
+                    line("ActivityTaskManager", f"START u0 {{cmp={PKG}/.Launcher}} from uid 1000", pid=1918)
+                    save("home_resumed.json", True)
+                    C.sleep(3)
+                    dashboard()
         if state("stop_ignored.json"):
             save("stop_ignored.json", None)
             line("ActivityManager", f"Ignoring request to force stop protected package {PKG} u0", pid=1918)

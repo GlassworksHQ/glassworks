@@ -21,6 +21,8 @@
 #     Refuses to run if the kiosk doesn't say in its log that it took the hold.
 #   - Sends Android's wake key (`input keyevent KEYCODE_WAKEUP`) through each restart, while the app
 #     is down or starting.
+#   - Before a cold start, checks which app handles Home. If it is the kiosk, sends KEYCODE_HOME
+#     and verifies that the kiosk is resumed in the home task before force-stopping it.
 #   - Taps each reference dashboard's "Living room" toggle (`input tap`) and swipes it (`input swipe`),
 #     only where and when the page asks, to measure taps and scrolling.
 #   - Compiles the app before the graded runs, as an update does (frame-agent/glassworks_update.sh): the

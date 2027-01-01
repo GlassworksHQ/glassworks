@@ -1106,10 +1106,47 @@ def watch_threads():
     return errors
 
 
+def resumed_home(text, package):
+    """A launcher alias can also open in an ordinary task. Match the resumed task to the home stack."""
+    homes = set()
+    resumed = None
+    in_home = False
+    for line in text.splitlines():
+        stack = re.search(r"\b(?:Stack|RootTask) #(\d+)", line)
+        if stack:
+            # Android 8 uses stack 0 for home. Later releases name the activity type.
+            in_home = "type=home" in line or (stack[1] == "0" and "type=" not in line)
+        task = re.search(r"\bTask(?:Record)?\{[^}]*#(\d+)\b", line)
+        if task and ("type=home" in line or (in_home and "type=" not in line)):
+            homes.add(task[1])
+        if re.search(r"\b(?:mResumedActivity|ResumedActivity|topResumedActivity)\s*[:=]", line):
+            m = re.search(rf"\s{re.escape(package)}/\S+ t(\d+)\b", line)
+            if m:
+                resumed = m[1]
+    return resumed in homes
+
+
+def prepare_home(dev):
+    """Never send HOME to a device where it would take us away from the kiosk."""
+    home = dev.sh("cmd package resolve-activity --brief -a android.intent.action.MAIN -c android.intent.category.HOME")
+    if not any(line.strip().startswith(dev.package + "/") for line in home.splitlines()):
+        return
+    dev.sh("input keyevent KEYCODE_WAKEUP")
+    dev.sh("input keyevent KEYCODE_HOME")
+    end = C.now() + 5
+    while True:
+        if resumed_home(dev.sh("dumpsys activity activities"), dev.package):
+            return
+        if C.now() >= end:
+            sys.exit("the kiosk owns HOME but did not resume as the home task; skipping the cold start")
+        C.sleep(0.5)
+
+
 def cmd_coldstart(dev, a):
     """Force-stop, then time the next launch. A kiosk that is the home app is relaunched by the
     system at once (the S1 does it in 0.2 s), so logcat is followed from before the stop, and
-    `am start -W` is sent only if nothing relaunched the app within --settle seconds.
+    `am start -W` is sent if the activity hasn't started within --settle seconds. On the Dahua
+    the process came back almost two minutes before the home activity.
 
     Both record when the engine is ready: GeckoView's first PageStart (its own about:blank), which
     comes before the kiosk does anything for Home Assistant.
@@ -1145,6 +1182,7 @@ def cmd_coldstart(dev, a):
     # The HLS fallback views (#202; detail, not graded) come after the graded ones, in a fixed order.
     fallback = [t for t in a.fallback.split(",") if t] if ref else []
     slots = (["warmup"] if ref and a.warmup_tier else []) + tiers + fallback
+    prepare_home(dev)
     lc = dev.logcat()
     lines = queue.Queue()
     threading.Thread(target=lambda: [lines.put(l) for l in lc.stdout], daemon=True).start()
@@ -1394,7 +1432,7 @@ def cmd_coldstart(dev, a):
                 return False
         if res["proc_mono"] is None and proc_re.search(msg):
             res["proc_mono"] = rec["mono"]
-            res["launch"] = res["launch"] or "relaunched-by-system"
+            st["proc_seen_at"] = C.now()
         if res["engine_mono"] is None and res["proc_mono"] is not None and VITRO_START_RE.search(msg):
             # Vitro's start: the native renderer's page is open (it loads no about:blank). Engine ready, detail.
             res["engine_mono"], res["engine_uri"] = rec["mono"], "vitro"
@@ -1403,6 +1441,8 @@ def cmd_coldstart(dev, a):
             res["ttid_ms"] = P.parse_displayed(msg, dev.package)
             if res["ttid_ms"] is not None:
                 res["displayed_mono"] = rec["mono"]
+        if res["launch"] is None and res["proc_mono"] is not None and res["ttid_ms"] is not None:
+            res["launch"] = "relaunched-by-system"
         cur = st["current"]
         if ref:
             note_media(rec, cur)
@@ -1701,6 +1741,15 @@ def cmd_coldstart(dev, a):
             if rec and handle(rec):
                 return True
 
+    def launch_due():
+        return res["launch"] is None and not st.get("stop_ignored") and C.now() - st.get("proc_seen_at", t0) > a.settle
+
+    def kiosk_resumed():
+        # A force-stop can finish the very activity Android just started the process for.
+        # A slow first draw can also leave a real home activity without a Displayed line yet.
+        top = dev.sh("dumpsys activity activities | grep -E 'mResumedActivity:|topResumedActivity=|ResumedActivity:'")
+        return re.search(rf"\s{re.escape(dev.package)}/", top) is not None
+
     if ref:
         # No command left from a view that was cut short: the frontend after the restart must not run it.
         try:
@@ -1815,10 +1864,17 @@ def cmd_coldstart(dev, a):
                                     f"{res['recoveries'][-1]['after']} timed out")
                     break
                 continue
-        if res["launch"] is None and C.now() - t0 > a.settle:
+        if launch_due():
             if drain():
                 break
-            if res["launch"] is None and not st.get("stop_ignored"):   # still nothing relaunched it
+            # Draining can reveal a new process. Give its activity the same grace period.
+            if launch_due() and res["proc_mono"] is not None:
+                resumed = kiosk_resumed()
+                if drain():
+                    break
+                if resumed:
+                    res["launch"] = "relaunched-by-system"
+            if launch_due():
                 res["launch"] = "am-start"
                 am = dev.sh(f"am start -W -n {dev.component}", timeout=120)
                 res["am_total_ms"] = int((re.findall(r"TotalTime: (\d+)", am) or [0])[0]) or None
