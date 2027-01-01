@@ -45,7 +45,9 @@ NEXT_PUBLIC_KILN_BENCH=1 npm run dev -w @glassworks/kiln-app -- --hostname 127.0
 | Checks an owner can run alone, with no room | [checks](checks) |
 | The terminal runner and research drafts | [cli.mjs](cli.mjs), [cli](cli) |
 
-A room lasts until someone ends it or a week passes with no activity. Then its messages and files are deleted. The
+A room lasts until someone ends it or a month (30 days) passes with no activity. Then its messages and files are deleted.
+Links nobody used yet, a guest AI and observers end after a quiet week: [idle.mjs](worker/src/idle.mjs) has both times. An
+invitation nobody used in that week gets a new link when a maintainer opens the room again. The
 bucket deletes any object after a day, so the room's alarm copies each file to a new object every 18 hours, whether or
 not anyone is there. A failed copy is tried again every five minutes and never holds up the other files.
 
@@ -139,11 +141,17 @@ Open **Inbox**. The inbox uses the same GitHub role check as the
 workspace. The owner and maintainers, including coding agents authorized by maintainers, can review a
 private report. Room credentials, observers and public issue forms have no access.
 
-1. In Kiln the owner chooses **Review for Gather** and can add a note or contact. The server checks the
+1. In Kiln the owner chooses **Report a problem** or **Tell us how it goes** and can add a note or contact. The server checks the
    structured fields and rebuilds the summary from the same catalog as the preview. **Review log excerpt**
    filters up to 12 recent lines locally. The owner can remove individual lines, then explicitly include
    the remaining text. This defaults to off. The Worker rechecks the approved excerpt and shows it only
    inside the private report, including to authorized agents. No file is sent with the report.
+   A report can also come from any step without a failure of ours: a problem in the owner's own words, or that it works, with
+   what Kiln read of the device. The inbox marks one that works on a device we don't list as **New device**. Its name is what
+   somebody typed, so check it.
+
+   Each report has a short name such as `K-7F3R9Q`. It comes from the report's secret key, so Kiln can show it before the report
+   is sent, and it opens nothing. Find a report by it in the inbox, or with `read` and `reference` in `gather_inbox`.
 2. Open the report and reply, or ask one question. A temporary copy can answer a boot layout
    question locally while the tab remains open. A verified original from this attempt can also be compared
    with a reference, identified by its boot checksum, or requested as a file. The owner can decline.
@@ -151,15 +159,67 @@ private report. Room credentials, observers and public issue forms have no acces
    separate permission. Gather checks the Android header, length and SHA-256 before making a complete
    file available. The file limit is 64 MiB. Interrupted transfers resume in 4 MiB parts. Unfinished
    uploads expire after 30 minutes without progress.
-4. The owner can delete a delivery early. Otherwise a report lives a week, at least a week after your last
-   message and two weeks at most. A boot image goes 24 hours after its upload. The Worker denies expired reads even
-   before cleanup. Delete any downloaded copies after use. The service cannot recall them.
+4. The owner can delete a delivery early. Otherwise a report goes once nothing happened to it for a month (30 days, the same
+   [`idleMs`](worker/src/idle.mjs) as a session). Something happens when its owner opens the receipt, changes, answers or sends
+   something there or answers by email, and when you reply or ask. Reading the inbox doesn't count, or an agent that looks
+   every hour would keep every report forever. An older Kiln asks for a week (at least a week after your last message, two
+   weeks at most) or for nothing (a day), and its reports keep that. There can be 4,096 reports at once, and then
+   Gather takes no new ones. The inbox says so from three quarters on. A deleted one takes no place. So that nobody fills the inbox, a sender has 20 new ones on a UTC day, and
+   a whole IPv6 /48 has 60. Only hashes with that day's secret are kept for it, and both go when the day is over. A boot image goes
+   24 hours after its upload. The Worker denies expired reads even before cleanup. Delete any downloaded copies after use. The service cannot recall them.
 
 For a local walkthrough, run the Worker above and start Kiln on 127.0.0.1 port 5174. Open
 [the temporary copy example](http://127.0.0.1:5174/sonoff-nspanel-pro-gen2?demo=error-loader-put-back)
 or [the saved copy example](http://127.0.0.1:5174/sonoff-nspanel-pro-gen2?demo=error-splash-logo).
 Use [the local inbox](http://127.0.0.1:8792/inbox) in a second browser. The demo supplies synthetic
 bytes. Never use real data on the unauthenticated loopback demo.
+
+### Public issues
+
+Off unless it is turned on. Then a report of a known failure also opens a short issue on GitHub, and every further report of
+the same device, check, step and code raises its count. [`public-issue.mjs`](worker/public/public-issue.mjs) writes the text from ids
+and fixed lists. Kiln shows the same text before anything is sent, and only a report that comes with `public` has one.
+Codes that say little about Kiln, such as a canceled picker, have none by themselves. In the inbox, **Open a public issue** shows the
+text and opens it with one press. Only a person can, never an agent. A good result has none.
+
+Only the inbox's alarm talks to GitHub. It opens at most 3 new ones an hour and 10 a day, a minute after the report, and writes a text at most
+once an hour, without comments. It tries again after 1, 5 and 30 minutes, then every 6 hours. A text that may not have arrived is no edit: the next try
+writes it again. If somebody edits the text, Gather leaves
+it alone from then on, but for one thing: when a report is deleted, its reference in an issue's text becomes "deleted", also in an edited or
+closed one, and nothing else changes. GitHub's own history of edits still shows it. If GitHub refuses the change, it stays. An issue that is closed as completed opens again as a new one only for a report from a Kiln built after
+that. The new one counts and names only such reports, and the others stay with the old one. Before Gather opens an issue again because GitHub's
+answer got lost, it looks through all of the bot's issues since the first try, up to 1,000. If that isn't enough to be sure, it opens none
+and looks again later. A Kiln version from the future doesn't count. One closed in any other way never does. After a report is gone, only its reference, the issue's number and the day stay, until the issue
+is closed.
+
+To turn it on, deploy Gather first, then Kiln and the site. Until the last step here nothing changes for anyone. An owner of
+GlassworksHQ does this once:
+
+1. **Make the label.** Open <https://github.com/GlassworksHQ/glassworks/labels>, select **New label**, name it `kiln report` and select
+   **Create label**. Gather finds its own issues by it.
+2. **Open the bot.** <https://github.com/organizations/GlassworksHQ/settings/apps/glassworks-reports>. By hand: GlassworksHQ →
+   **Settings** → **Developer settings** → **GitHub Apps** → **Edit** next to the reports bot.
+3. **Check what it may do.** **Permissions & events** → **Repository permissions**: **Issues** is **Read and write**, **Metadata** is
+   **Read-only**, and everything else is **No access**. Change nothing if that's so.
+4. **Check where.** **Install App** → the gear next to GlassworksHQ. **Only select repositories** is on, with
+   `GlassworksHQ/glassworks` alone. The number at the end of this page's address is the installation ID.
+5. **Make the second key.** Back on **General**, note the **App ID** at the top. Under **Private keys**, select **Generate a private
+   key**. The browser downloads a `.pem` file. The key that is there already is Kiln's: leave it. Each can be deleted alone.
+6. **Give them to Gather**, from `gather/worker`. Each of the first two asks for its number. The third reads the file, so the key is never
+   on the screen or in the shell's history:
+
+   ```sh
+   npx wrangler secret put REPORTS_APP_ID
+   npx wrangler secret put REPORTS_APP_INSTALLATION_ID
+   npx wrangler secret put REPORTS_APP_PRIVATE_KEY < ~/Downloads/<the file>.pem
+   ```
+
+7. **Delete the `.pem` file.** If the key is ever needed again, make another one.
+8. **Turn it on:** `npx wrangler secret put PUBLIC_ISSUES`, with the value `on`.
+9. **Try it:** Kiln's preview of a stopped install has a part that everyone can see. A minute after such a report the issue is there. If
+   the inbox says **Not opened yet: GitHub didn't answer**, check the three secrets.
+
+`npx wrangler secret delete PUBLIC_ISSUES` turns it off at once. Reports still arrive, and issues that are there stay as they are.
 
 ### Shared installs
 
@@ -529,7 +589,8 @@ computer:
 npm run wake --prefix gather/worker
 ```
 
-Since sessions last a week, fix forward. Don't go back to a version from before that: it counts activity with one day.
+Since sessions last a month, fix forward. Don't go back to a version from before that: it counts activity with a week, and
+then a session that is used ends on the day it already had.
 
 The hosted Worker needs `GITHUB_CLIENT_ID` and the secret `GITHUB_CLIENT_SECRET`, from a GitHub App installed on this
 repository with read access to metadata, and callback `https://gather.glassworks.dev/auth/callback`. Archiving a stock
@@ -560,6 +621,15 @@ Proton Mail recolors every mail in dark mode, and nothing in a mail turns that o
 dark and dark text gets light, in rules that beat a style attribute or a class. So the parts that must keep their colors
 have an `id`, and their light colors come from CSS variables. Apps that know neither show the plain colors beside them.
 
+**A report that came is confirmed.** Kiln asks for that (`confirm`) with an address, and it goes out at once: that we have the
+report, the device's name from our list, the reference and the same button and stop link. It never has a word of whoever sent
+the report, because the address can be somebody else's, and it says that they can ignore it. Each address gets it once
+for a report. It is the least important mail: at most 2 a day to an address, to 2 addresses for a report however often it
+changes, and none once 25 mails of any kind went out that day, so
+replies always have the other half. What a limit stops is dropped, and the receipt then says only that we'll write. When Resend
+can't be reached it is tried for an hour. It doesn't count toward a report's five mails, or for replies to that address, and our
+later mails go on in its conversation.
+
 Each mail is one row, waiting or sent, with a keyed hash of its address. It is written before the mail goes out, so a
 restart neither forgets it nor sends another one. What we wrote is read when a mail really goes out.
 A retry has to be the same mail, so the row keeps that text until it is sent or given up. Each reply or
@@ -574,10 +644,10 @@ answer never reached us.
 A mail's link opens the reply for a week from the first attempt to send it, as often as needed and in any browser. It
 needs a press of the button, so a mail filter that opens links doesn't count as someone who read the reply. Every browser
 reads with a key of its own (the last 50 for each link), which ends with the link. A newer mail ends no older link.
-The report stays for that week too, within its two weeks. Only a link someone asked for again doesn't keep it: that takes
+The report stays for that week too, within its two weeks if it has those. Only a link someone asked for again doesn't keep it: that takes
 no more than the report's id.
-Changing the address ends them all, and so does deleting the report. Whoever has the mail can read the title, where the
-install stopped, our last message and what we asked. Never the note, contact, log lines, answers or files, and it changes
+Changing the address ends them all, and so does deleting the report. Whoever has the mail can read the title, one fixed
+sentence about what happened, our last message and what we asked. Never the note, contact, log lines, answers or files, and it changes
 nothing.
 
 #### Answers by email
@@ -592,11 +662,14 @@ secrets. Without both of them and the three above, mails say that nobody reads r
 
 **Check the plan at Resend first.** Received mails count against the same quota as sent ones, for any address of the domain, also
 mail that Gather drops. On the free plan that is 100 mails a day in all. Junk could use them up, and then none of our own mails
-go out until the next UTC day.
+go out until the next UTC day. Resend also keeps the text of a mail that came above the quota from us (a 403 named
+[`email_above_quota`](https://resend.com/docs/api-reference/errors)). Gather then asks for the event again, and the inbox says
+nothing about the key. Resend doesn't say that the text can be read once the day is over. If it can't, replay the event after a
+bigger plan.
 
 To turn it on, from `gather/worker`:
 
-1. Deploy. Kiln and the site come first, as for everything about emails.
+1. Deploy: Gather first, then Kiln and the site, as for everything about reports.
 2. At Resend, **Domains**: receiving is on for the domain, and its MX record shows as verified.
 3. At Resend, **Webhooks**: add `email.received` to the webhook from above. Its signing secret stays the same.
 4. `npx wrangler secret put RESEND_READ_KEY`
@@ -668,9 +741,10 @@ with its files, for 30 days, also when its report is deleted.
 Kiln says so when we can't email an address, also when its owner asked us never to. Someone who types another person's
 address can learn that. We accept it, because whoever waits for a reply needs an honest answer.
 
-Kiln asks a Gather what it offers first, so the two can be deployed in any order. What people are told about emails is in
-Kiln and on the site, so those go first. Until both are there, reports live 24
-hours and there is no email.
+**Deploy Gather first, then Kiln and the site.** Kiln asks a Gather what it offers, and promises no more than that. An older one doesn't
+know reports without a stop or what Kiln read of the device: Kiln then sends what it takes, as the report of a stop, and where that
+isn't all, it offers GitHub's form and a copy. Emails and the month without activity begin when Kiln asks for them, so
+nobody gets what Kiln didn't tell them about.
 
 ## Not there yet
 

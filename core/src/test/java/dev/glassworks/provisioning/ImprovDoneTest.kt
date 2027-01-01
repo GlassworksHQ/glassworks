@@ -72,6 +72,22 @@ class ImprovDoneTest {
     }
 
     @Test
+    fun `a network that comes back to a set-up panel is no news, a join somebody made is`() {
+        val p = ImprovDone.JoinPath()
+        p.sessionStarted()
+        assertFalse(p.showsCard(setUp = true))
+        assertTrue("not set up yet", p.showsCard(setUp = false))
+        for (via in Via.entries - Via.OTHER) {
+            p.sent(via, "Example-Home")
+            p.joined()
+            assertTrue(via.name, p.showsCard(setUp = true))
+        }
+        p.sent(Via.PANEL, "Example-Wrong")
+        p.failed(Via.PANEL)
+        assertFalse("Android went back to the old network", p.showsCard(setUp = true))
+    }
+
+    @Test
     fun `a failed join names no network, so Android going back to the old one isn't credited to it`() {
         val p = ImprovDone.JoinPath()
         p.sent(Via.BLUETOOTH, "Example-Wrong")

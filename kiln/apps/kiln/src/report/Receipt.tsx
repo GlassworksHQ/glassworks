@@ -1,10 +1,11 @@
 'use client';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { copy } from '../components/copy';
 import { useKilnT } from '../i18n/kiln';
 import { inspectEvidence, reopenOriginal, type BootEvidence } from './bootEvidence';
 import {
   deleteReceipt,
+  drop,
   extendable,
   follow,
   forget,
@@ -12,15 +13,20 @@ import {
   lastDay,
   normalizeContact,
   readReceipt,
-  remember,
+  renews,
+  atTime,
   sendOriginal,
   tickets,
+  update,
+  wasForgotten,
   type FollowUp,
   type Receipt,
   type Ticket,
 } from './handoff';
 import { CopyReport, ReportPreview } from './CopyReport';
 import { ReceiptContact } from './ReceiptContact';
+import { REPO } from './report';
+import { SheetScroll } from './SheetScroll';
 import x from './handoff.module.css';
 
 /** How soon "seen" may be said again after it didn't reach Gather. A mail waits longer than that. */
@@ -136,11 +142,13 @@ function Request({
   );
 }
 
-export function ReceiptPanel({ ticket, initial, local }: { ticket: Ticket; initial?: Receipt; local?: BootEvidence }) {
+/** `close`: in a sheet, what closes it. Then the receipt scrolls and its buttons stay below. */
+export function ReceiptPanel({ ticket, initial, local, close }: { ticket: Ticket; initial?: Receipt; local?: BootEvidence; close?: ReactNode }) {
   const t = useKilnT();
   const [receipt, setReceipt] = useState(initial);
-  const [gone, setGone] = useState(false);
-  const [confirm, setConfirm] = useState(false);
+  const [gone, setGone] = useState(() => wasForgotten(ticket.id));
+  const [confirm, setConfirm] = useState<'delete' | 'forget'>();
+  const [forgotten, setForgotten] = useState(gone);
   const [copied, setCopied] = useState(false);
   const [busy, setBusy] = useState(false);
   const [fraction, progress] = useState<number>();
@@ -151,6 +159,8 @@ export function ReceiptPanel({ ticket, initial, local }: { ticket: Ticket; initi
   const polling = useRef(false);
   const [saved] = useState(() => tickets().some((item) => item.id === ticket.id));
   const end = useRef(ticket.expires);
+  /** The ticket as it is now: its end moves with what happens to the report. */
+  const latest = useRef(ticket);
   /** Someone asked for this receipt just now, so they see what it says. */
   const here = useRef(false);
   const [source] = useState(
@@ -170,7 +180,7 @@ export function ReceiptPanel({ ticket, initial, local }: { ticket: Ticket; initi
     async (task: (signal: AbortSignal) => Promise<Receipt | null>, quiet = false, contact?: (latest: Receipt, code: number) => 'contact' | 'meanwhile' | undefined) => {
       if (running.current && (quiet || !polling.current)) return;
       running.current?.abort();
-      if (lastDay(ticket) <= Date.now()) {
+      if (lastDay(latest.current) <= Date.now()) {
         remove();
         return;
       }
@@ -190,7 +200,8 @@ export function ReceiptPanel({ ticket, initial, local }: { ticket: Ticket; initi
           // A reply can move the end. Keep the key to the report as long as that.
           if (saved && updated.expires !== end.current) {
             end.current = updated.expires;
-            remember(follow(ticket, updated));
+            latest.current = follow(ticket, updated);
+            update(latest.current);
           }
         } else remove();
         error(undefined);
@@ -226,17 +237,28 @@ export function ReceiptPanel({ ticket, initial, local }: { ticket: Ticket; initi
   useEffect(() => {
     if (gone) return;
     if (!initial) void refresh();
-    const expires = setTimeout(remove, Math.max(0, lastDay(ticket) - Date.now()));
+    const stopExpiry = atTime(lastDay(ticket), remove);
     const timer = setInterval(() => {
       if (document.visibilityState === 'visible' && !running.current) void refresh(true);
     }, 20_000);
     return () => {
-      clearTimeout(expires);
+      stopExpiry();
       clearInterval(timer);
       running.current?.abort();
       running.current = null;
     };
   }, [ticket, initial, gone, refresh, remove]);
+
+  // Forgotten in another tab: it goes from this one too.
+  useEffect(() => {
+    const look = () => {
+      if (!wasForgotten(ticket.id)) return;
+      setForgotten(true);
+      remove();
+    };
+    window.addEventListener('storage', look);
+    return () => { window.removeEventListener('storage', look); };
+  }, [ticket.id, remove]);
 
   const ask = receipt?.request;
   // Gather mails about a reply nobody has seen. An open tab alone doesn't count: only someone who is using it.
@@ -270,7 +292,7 @@ export function ReceiptPanel({ ticket, initial, local }: { ticket: Ticket; initi
     };
   }, [news, mails, ticket]);
 
-  async function saveContact(contact: string | undefined, mail?: string) {
+  async function saveContact(contact: string | undefined, mail?: string, confirm?: boolean) {
     let done = false;
     const wrong = (latest: Receipt, code: number) => {
       const mails = !!latest.mail && latest.mail !== 'stopped';
@@ -282,7 +304,7 @@ export function ReceiptPanel({ ticket, initial, local }: { ticket: Ticket; initi
     setBadContact(false);
     await perform(async (signal) => {
       try {
-        const updated = await readReceipt(ticket, signal, { op: 'contact', ...(contact ? { contact } : {}), ...(mail ? { mail } : {}) });
+        const updated = await readReceipt(ticket, signal, { op: 'contact', ...(contact ? { contact } : {}), ...(mail ? { mail, ...(confirm ? { confirm } : {}) } : {}) });
         done = true;
         return updated;
       } catch (e) {
@@ -311,17 +333,18 @@ export function ReceiptPanel({ ticket, initial, local }: { ticket: Ticket; initi
     progress(undefined);
     void perform((signal) => readReceipt(ticket, signal, { op: 'cancel', request: ask.id }));
   }
-  if (gone) return <p role="status">{t('handoff.gone')}</p>;
+  if (gone) return <><p role="status">{forgotten ? t('handoff.forgotten') : t('handoff.gone')}</p>{close && <div className="report-foot">{close}</div>}</>;
   const link = '/reports#' + ticket.id;
   // In the order it was written. An answer by email can be newer than our last reply.
   const talk: NonNullable<Receipt['messages']> = [...(receipt?.messages ?? []), ...(receipt?.reply ? [{ id: 'reply', from: 'team' as const, ...receipt.reply }] : [])].sort((a, b) => a.at - b.at);
-  return (
+  const content = (
     <div className={x.details}>
       {receipt && (
         <>
           <div className={x.status}>
             <strong>{receipt.title}</strong>
-            <span>{t('handoff.arrived', { when: clock(receipt.created) })}</span>
+            <span>{t('handoff.arrived', { when: clock(receipt.created) })}{receipt.reference && ` · ${t('handoff.reference', { reference: receipt.reference })}`}</span>
+            {receipt.issue && (receipt.issue.number ? <a className="link" href={`https://github.com/${REPO}/issues/${receipt.issue.number}`} rel="noreferrer" target="_blank">{t('handoff.public.link', { number: String(receipt.issue.number) })}</a> : <span>{t('handoff.public.waits')}</span>)}
             <span>{receipt.opened ? t('handoff.opened', { when: clock(receipt.opened) }) : t('handoff.waiting')}</span>
           </div>
           {talk.map(({ id, from, text, cut, files }) => (
@@ -380,7 +403,7 @@ export function ReceiptPanel({ ticket, initial, local }: { ticket: Ticket; initi
             {receipt.note && <p className={x.note}>{receipt.note}</p>}
             <CopyReport title={receipt.title} body={receipt.body} />
           </details>
-          <p className="small">{extendable(receipt) ? t('handoff.expiresWeek', { when: clock(receipt.expires) }) : t('handoff.expires', { when: clock(receipt.expires) })}</p>
+          <p className="small">{renews(receipt) ? t('handoff.expiresMonth', { when: clock(receipt.expires) }) : extendable(receipt) ? t('handoff.expiresWeek', { when: clock(receipt.expires) }) : t('handoff.expires', { when: clock(receipt.expires) })}</p>
           {saved ? (
             <div className={x.links}>
               <a className="link" href={link} rel="noreferrer" target="_blank">
@@ -394,6 +417,7 @@ export function ReceiptPanel({ ticket, initial, local }: { ticket: Ticket; initi
               >
                 {copied ? t('handoff.copied') : t('handoff.copyLink')}
               </button>
+              {confirm !== 'forget' && <button type="button" className="link" onClick={() => { setConfirm('forget'); }}>{t('handoff.forget')}</button>}
               <p className="small">{t('handoff.sameBrowser')}</p>
             </div>
           ) : (
@@ -406,53 +430,37 @@ export function ReceiptPanel({ ticket, initial, local }: { ticket: Ticket; initi
           {status === 'contact' ? t('handoff.contactFailed') : status === 'meanwhile' ? t('handoff.contactMeanwhile') : status === 422 ? t('handoff.changed') : t('handoff.error')}
         </p>
       )}
-      <div className={x.actions}>
-        <button
-          className="btn ghost"
-          disabled={busy}
-          onClick={() => {
-            void refresh();
-          }}
-        >
-          {t('handoff.refresh')}
-        </button>
-        {receipt && !confirm && (
-          <button
-            className="link"
-            disabled={busy}
-            onClick={() => {
-              setConfirm(true);
-            }}
-          >
-            {t('handoff.delete')}
-          </button>
-        )}
-      </div>
-      {confirm && (
-        <div className={x.request}>
-          <p>{t('handoff.confirm')}</p>
-          <div className={x.actions}>
-            <button
-              className="btn strong"
-              disabled={busy}
-              onClick={() => {
-                void perform((signal) => deleteReceipt(ticket, signal));
-              }}
-            >
-              {t('handoff.deleteNow')}
-            </button>
-            <button
-              className="link"
-              disabled={busy}
-              onClick={() => {
-                setConfirm(false);
-              }}
-            >
-              {t('handoff.keep')}
-            </button>
-          </div>
-        </div>
-      )}
     </div>
   );
+  // The question takes the place of what asked it, so its answers are where the eye already is.
+  const buttons = confirm ? (
+    <div className={x.request}>
+      <p>{confirm === 'forget' ? t('handoff.forget.ask') : t('handoff.confirm')}</p>
+      <div className={x.actions}>
+        {confirm === 'forget' ? (
+          <button type="button" className="btn strong" onClick={() => { drop(ticket.id); setForgotten(true); remove(); }}>{t('handoff.forget')}</button>
+        ) : (
+          <button type="button" className="btn strong" disabled={busy} onClick={() => { void perform((signal) => deleteReceipt(ticket, signal)); }}>
+            {t('handoff.deleteNow')}
+          </button>
+        )}
+        <button type="button" className="link" disabled={busy} onClick={() => { setConfirm(undefined); }}>
+          {t('handoff.keep')}
+        </button>
+      </div>
+    </div>
+  ) : (
+    <div className={close ? 'report-foot' : x.actions}>
+      <button type="button" className="btn ghost" disabled={busy} onClick={() => { void refresh(); }}>
+        {t('handoff.refresh')}
+      </button>
+      {receipt && (
+        <button type="button" className="link" disabled={busy} onClick={() => { setConfirm('delete'); }}>
+          {t('handoff.delete')}
+        </button>
+      )}
+      {close}
+    </div>
+  );
+  return close ? <><SheetScroll>{content}</SheetScroll>{buttons}</> : <div className={x.details}>{content}{buttons}</div>;
 }

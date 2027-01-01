@@ -123,10 +123,14 @@
   position: absolute;
   left: calc(100% - 4px);
   transform: translateY(-50%);
+  width: max-content;
+  max-width: 124px;
   font-size: 13px;
   font-weight: 500;
   line-height: 1.25;
-  white-space: nowrap;
+  white-space: normal;
+  text-wrap: balance;
+  overflow-wrap: break-word;
   color: var(--fg);
   opacity: 0;
   transition: opacity 0.45s var(--lamp-ease), top 0.65s var(--lamp-ease);
@@ -140,7 +144,11 @@
   position: absolute;
   top: 24px;
   right: 8px;
-  width: 96px;
+  width: max-content;
+  max-width: 132px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
   text-align: center;
   color: var(--fg);
   transition: opacity 0.4s var(--lamp-ease), transform 0.5s var(--lamp-ease);
@@ -148,17 +156,21 @@
 
 .aside svg {
   display: block;
-  width: 100%;
+  width: 96px;
   height: auto;
   overflow: visible;
 }
 
 .aside span {
   display: block;
+  max-width: 100%;
   font-size: 13px;
   font-weight: 500;
+  line-height: 1.25;
   margin-top: 6px;
-  white-space: nowrap;
+  white-space: normal;
+  text-wrap: balance;
+  overflow-wrap: break-word;
 }
 
 .aside.miss span {
@@ -377,6 +389,16 @@
 }
 
 /* ---- Phone / narrow viewports (<= 860px) ---- */
+@media (max-width: 1120px) and (min-width: 861px) {
+  .towerWrap {
+    width: clamp(180px, 18vw, 220px);
+  }
+
+  .towerLabel {
+    max-width: 104px;
+  }
+}
+
 @media (max-width: 860px) {
   .stage {
     padding-top: 8px;
@@ -424,11 +446,17 @@
   .aside {
     top: 8px;
     right: 6px;
+    width: max-content;
+    max-width: 92px;
+  }
+
+  .aside svg {
     width: 58px;
   }
 
   .aside span {
     font-size: 11.5px;
+    line-height: 1.2;
     margin-top: 4px;
   }
 
@@ -475,6 +503,13 @@
   .deviceArea {
     min-height: 166px;
     padding-bottom: 12px;
+  }
+}
+
+@media (max-width: 380px) {
+  .aside {
+    right: 0;
+    max-width: 78px;
   }
 }
 

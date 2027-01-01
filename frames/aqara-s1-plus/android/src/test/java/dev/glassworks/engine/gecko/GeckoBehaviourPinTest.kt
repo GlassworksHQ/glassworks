@@ -1592,7 +1592,7 @@ class GeckoBehaviourPinTest {
         val state = port.posted[0].getJSONObject("state")
         assertEquals(setOf("presence", "proximityRaw", "lux", "screenOn", "voice"), state.keys().asSequence().toSet())
         assertEquals("off", state.getString("voice"))
-        assertEquals("""{"hideHeader":true,"hideSidebar":true,"pageStorage":false}""", port.posted[1].getJSONObject("config").toString())
+        assertEquals("""{"hideHeader":true,"hideSidebar":true,"pageStorage":false,"watchConnection":true}""", port.posted[1].getJSONObject("config").toString())
     }
 
     @Test
@@ -1609,7 +1609,7 @@ class GeckoBehaviourPinTest {
     fun `config, state and unknown requests are answered on the port with their id`() = harness().use { h ->
         val port = h.connect(dash)
         assertEquals(
-            listOf("""{"config":{"hideHeader":true,"hideSidebar":true,"pageStorage":false},"type":"reply","id":1}"""),
+            listOf("""{"config":{"hideHeader":true,"hideSidebar":true,"pageStorage":false,"watchConnection":true},"type":"reply","id":1}"""),
             h.send(port, org.json.JSONObject().put("type", "config").put("id", 1)).map { it.toString() },
         )
         val state = h.send(port, org.json.JSONObject().put("type", "state").put("id", 2)).single()
@@ -1730,7 +1730,7 @@ class GeckoBehaviourPinTest {
         // The greeting (its state and the settings), then the state that changed.
         assertEquals(listOf("state", "config", "state"), a.posted.map { it.getString("type") })
         h.newIntent(Intent().putExtra("hide_header", false))
-        assertEquals("""{"type":"config","config":{"hideHeader":false,"hideSidebar":true,"pageStorage":false}}""", b.posted.last().toString())
+        assertEquals("""{"type":"config","config":{"hideHeader":false,"hideSidebar":true,"pageStorage":false,"watchConnection":true}}""", b.posted.last().toString())
         b.delegate!!.onDisconnect(b)
         h.activity.glassworks.screen.onStateChanged!!.invoke()
         assertEquals(5, a.posted.size)

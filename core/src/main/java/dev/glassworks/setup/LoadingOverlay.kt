@@ -479,7 +479,7 @@ class LoadingOverlay(
                 else -> 5
             }
             s is State.Offline && s.secondaryAction != null -> 3
-            s is State.Offline -> 2
+            s is State.Offline -> 12 // as many as the way out takes: its last step is the one that helps
             s is State.Unreachable && s.other -> if (scaleFloor > 0f) 8 else 4
             s is State.Unreachable && scaleFloor > 0f -> 5
             else -> 1
@@ -491,6 +491,7 @@ class LoadingOverlay(
                 s is State.Unreachable && s.other -> null
                 else -> TextUtils.TruncateAt.END
             }
+            s is State.Offline && s.secondaryAction == null -> null
             else -> if (scaleFloor > 0f || lines == 3) TextUtils.TruncateAt.END else null
         }
         val strategy = if (!boot && enlarged) Layout.BREAK_STRATEGY_BALANCED else defaultBreak

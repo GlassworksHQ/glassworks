@@ -562,7 +562,7 @@ test(
       ...options,
       modules: modules(config.main, {
         'index.mjs': [
-          ["import { idleMs, lengthen } from './idle.mjs';", 'const idleMs = 1800, lengthen = () => false;'],
+          ["import { guestsEnd, idleMs, lengthen } from './idle.mjs';", 'const idleMs = 1800, lengthen = () => false, guestsEnd = () => Infinity;'],
           ['const refreshMs = 60_000', 'const refreshMs = 100'],
           ['18 * 60 * 60_000', '1100'],
         ],

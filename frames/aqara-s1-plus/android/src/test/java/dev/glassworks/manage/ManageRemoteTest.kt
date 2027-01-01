@@ -66,6 +66,13 @@ class ManageRemoteTest {
         assertTrue(r.text().contains("data-allowed=\"1\""))
     }
 
+    /** The script or what it loads may not arrive: the page says so itself, with a way to try again. The script takes that away. */
+    @Test fun thePageSaysWhatToDoWhenItsScriptDoesntLoad() {
+        val html = b.get(ManageRemote.PATH).text().substringAfter("id=\"gw-remote\"").substringBefore("</section>")
+        assertTrue(html, html.contains("<p class=\"rmn rmw\">Loading. If nothing shows up in a few seconds, reload the page. <a href=\"/remote\">Reload</a></p>"))
+        assertTrue("without JavaScript, only that it needs it", html.contains("<noscript><style>.rmw{display:none}</style>"))
+    }
+
     // ------------------------------------------------------------------ in control
 
     @Test fun controlShowsOnThePanelAndTouchesLand() {
@@ -106,6 +113,24 @@ class ManageRemoteTest {
         start()
         repeat(5) { assertEquals(200, send(ManageRemote.PICTURE, mapOf("live" to "1")).status) }
         assertEquals(1, f.events.count { "looked at" in it })
+    }
+
+    /** The page sends no touch on an old picture, but a slow network can hold one up on its way here. */
+    @Test fun aTouchThatArrivesLateDoesNotLand() {
+        start()
+        fun seen() = send(ManageRemote.PICTURE, mapOf("live" to "1")).also { assertEquals(200, it.status) }.headers.getValue(ManageRemote.SEEN_HEADER)
+        val first = seen()
+        f.monoMs += ManageRemote.FRESH_MS
+        assertEquals(200, send(ManageRemote.TOUCH, tap + (ManageRemote.SEEN to first)).status)
+        f.touches.clear()
+        f.monoMs += 1_000
+        val late = send(ManageRemote.TOUCH, tap + (ManageRemote.SEEN to first))
+        assertEquals(409, late.status)
+        assertTrue(late.problem().startsWith("The connection is too slow"))
+        assertTrue(f.touches.isEmpty())
+        assertEquals("a long drag takes its time", 200, send(ManageRemote.TOUCH, mapOf("g" to "0.5,0.25,0;0.5,0.5,5000", ManageRemote.SEEN to first)).status)
+        assertEquals("the next picture is fresh", 200, send(ManageRemote.TOUCH, tap + (ManageRemote.SEEN to seen())).status)
+        assertEquals("Back needs no picture", 200, send(ManageRemote.KEY, mapOf("k" to "back")).status)
     }
 
     @Test fun onlyAGestureOnTheScreenIsOne() {

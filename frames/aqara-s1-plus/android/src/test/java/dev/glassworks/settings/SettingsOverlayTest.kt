@@ -361,6 +361,26 @@ class SettingsOverlayTest {
         assertTrue(shown(o, "After 2 minutes"))
     }
 
+    /** A shard's port: no slider can be put on one of 64,512 places. */
+    @Test
+    fun aPortIsTyped() {
+        var port = 8100f
+        val o = one(listOf(SettingsItem.Slider("Port", { port }, 1024f, 65535f, 1f, { it.toInt().toString() }) { v, done -> port = v; done(null) }))
+        assertTrue(shown(o, "8100"))
+        row(o, "Port").performClick()
+        Mockup.idle()
+        editor(o)!!.setText("80")
+        Mockup.label(o, "Save").performClick()
+        Mockup.idle()
+        assertTrue("stays open and says why", shown(o, "Pick from 1024 to 65535."))
+        assertEquals(8100f, port)
+        editor(o)!!.setText("8101")
+        Mockup.label(o, "Save").performClick()
+        settle()
+        assertEquals(8101f, port)
+        assertTrue(shown(o, "8101"))
+    }
+
     @Test
     fun aRestartIsStillOfferedWhenTheEditorClosedBeforeItSaved() {
         // CodeRabbit on #163: the save's answer came after Cancel, and the restart it needs was dropped.

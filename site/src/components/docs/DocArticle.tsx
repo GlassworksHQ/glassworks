@@ -84,10 +84,11 @@ export function DocArticle({
   const section = SECTIONS.find((s) => s.id === doc.section)!.label;
   const frame = doc.frame ? frameById(doc.frame) : undefined;
   const toc = doc.toc.length >= 2 ? doc.toc : [];
+  const weight = doc.section === "user" ? "4" : doc.section === "developers" ? "1.5" : "0.5";
   return (
     <div className={d.layout}>
       <div className={d.column}>
-      <article className={`${m.card} ${d.article}`} data-pagefind-body data-pagefind-meta={`section:${section}`}>
+      <article className={`${m.card} ${d.article}`} data-pagefind-body data-pagefind-meta={`section:${section}`} data-pagefind-weight={weight}>
         <header className={d.head}>
           <nav className={d.crumbs} aria-label="Breadcrumb" data-pagefind-ignore>
             <Link href="/docs">Docs</Link>

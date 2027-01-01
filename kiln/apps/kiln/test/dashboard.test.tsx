@@ -41,7 +41,7 @@ it.each([1, 6, 30])('allows saving immediately and keeps the choice as outlines 
     expect(art().getAttribute('aria-hidden')).toBe('true');
     expect(art().querySelector('image, text, foreignObject')).toBeNull();
     expect(last.getAttribute('aria-checked')).toBe('true');
-    expect(last.textContent).toContain(count === 1 ? 'Fully native' : 'Unchecked');
+    expect(last.textContent).toContain(count === 1 ? 'All cards faster' : 'Not checked yet');
     for (const invalid of [[], [''], ['unknown'], ['ooooooo'], ['d', 'g', 'w', 'p'], [null], 'o']) {
       rerender(view({ [count - 1]: invalid as string[] }));
       expect(art().querySelector('linearGradient')).toBeTruthy();
@@ -154,14 +154,14 @@ it('shows compatibility, keeps the dashboard choice and installs selected shards
       return <SetUp session={session} frame={session.standard} s={s} />;
     }
     render(<Screen />);
-    expect(screen.getByRole('radio', { name: /Default Unchecked/ }).getAttribute('aria-checked')).toBe('true');
-    expect(screen.getByRole('radio', { name: /Cameras Unchecked/ })).toBeTruthy();
-    fireEvent.click(screen.getByRole('radio', { name: /Energy HA frontend/ }));
-    expect(screen.getByText(/needs the full Home Assistant/)).toBeTruthy();
-    fireEvent.click(screen.getByRole('radio', { name: /Tablet 1 card in browser/ }));
-    expect(screen.getByText(/opens 1 card/)).toBeTruthy();
-    fireEvent.click(screen.getByRole('radio', { name: /Browser Standard/ }));
-    expect(screen.queryByText('Fully native')).toBeNull();
+    expect(screen.getByRole('radio', { name: /Default Not checked yet/ }).getAttribute('aria-checked')).toBe('true');
+    expect(screen.getByRole('radio', { name: /Cameras Not checked yet/ })).toBeTruthy();
+    fireEvent.click(screen.getByRole('radio', { name: /Energy The familiar way/ }));
+    expect(screen.getByText('This one opens the familiar way.')).toBeTruthy();
+    fireEvent.click(screen.getByRole('radio', { name: /Tablet 1 card the familiar way/ }));
+    expect(screen.getByText('One card here opens the familiar way.')).toBeTruthy();
+    fireEvent.click(screen.getByRole('radio', { name: /^Familiar/ }));
+    expect(screen.queryByText('All cards faster')).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
     await screen.findByRole('heading', { name: 'Add shards' });
     expect(screen.getByRole('button', { name: 'Skip for now' })).toBeTruthy();
@@ -173,7 +173,7 @@ it('shows compatibility, keeps the dashboard choice and installs selected shards
     await screen.findByRole('button', { name: /^Intercom/ });
     expect(screen.queryByRole('button', { name: /^Photos/ })).toBeNull();
     await act(() => session.route('home-assistant'));
-    expect((await screen.findByRole('radio', { name: /Tablet HA frontend/ })).getAttribute('aria-checked')).toBe('true');
+    expect((await screen.findByRole('radio', { name: /Tablet The familiar way/ })).getAttribute('aria-checked')).toBe('true');
   } finally {
     session.close();
   }
@@ -211,11 +211,11 @@ it('preserves unsaved dashboard and display mode across Back to Wi-Fi and return
       return <SetUp session={session} frame={session.standard} s={s} />;
     }
     render(<Screen />);
-    fireEvent.click(screen.getByRole('radio', { name: /Browser Standard/ }));
+    fireEvent.click(screen.getByRole('radio', { name: /^Familiar/ }));
     fireEvent.click(screen.getByRole('radio', { name: /^Tablet/ }));
     await act(() => session.route('wifi'));
     await act(() => session.route('home-assistant'));
-    expect((await screen.findByRole('radio', { name: /Browser Standard/ })).getAttribute('aria-checked')).toBe('true');
+    expect((await screen.findByRole('radio', { name: /^Familiar/ })).getAttribute('aria-checked')).toBe('true');
     expect(screen.getByRole('radio', { name: /^Tablet/ }).getAttribute('aria-checked')).toBe('true');
   } finally {
     session.close();

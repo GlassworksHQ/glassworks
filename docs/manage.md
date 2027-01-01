@@ -72,7 +72,7 @@ If a panel cannot reach Wi-Fi during setup, it can broadcast its own temporary h
 
 Every change you make on Manage validates and saves through the exact same checks as the panel's on-device menu: switches apply immediately, sliders apply on **Save**, and dialogs apply on confirmation. If a setting requires an app restart to take effect, the page tells you and offers **Restart now**. Sensitive actions—like turning the radio off—always ask for confirmation first.
 
-Manage renders live values when each page loads rather than streaming updates over JavaScript, so refresh the page if you changed a setting simultaneously on the panel or in Home Assistant. *(The one exception is a docking tablet's Device page, which refreshes every 3 seconds while showing **Docked / Not docked**—with a **Pause** link whenever you want to freeze it—and never refreshes while a dialog is open.)* Every setting change is recorded in the **Log** with the administrator's name and the new value.
+Manage renders live values when each page loads rather than streaming updates over JavaScript, so refresh the page if you changed a setting simultaneously on the panel or in Home Assistant. *(The one exception is a docking tablet's Device page, which refreshes every 3 seconds while showing **Docked / Not docked**—with a **Pause** link whenever you want to freeze it—and never refreshes while a dialog is open.)* Every setting change is recorded in the **Log** with the administrator's name. For a pick from a list on a panel's own page, the Log also says what was picked.
 
 **Camera stream credentials:** Passwords for the ONVIF/RTSP stream are strictly write-only—once saved, neither the panel nor Manage will ever display the password again. Open the Sign-in dialog to update the username (leaving the password blank keeps the existing one), set a new password, or **Clear** both. Write the password down in your password manager when creating it so you can enter it into Home Assistant's ONVIF integration, Frigate, or UniFi Protect.
 
@@ -135,8 +135,10 @@ Then open the Network page again. If it still asks for location access, location
 
 - **Changes that ask first**, such as the radio's role, show their question and start unchecked.
 - **One panel's own settings** (its dashboard, screen rotation and relay names) also start unchecked. Check them only if the file came from this panel.
-- **A pane that's off** has to come on before its settings can be restored. Restore its on/off first, and the rest then appears on the same page.
+- **A setting that only shows with another one**, such as a pane's settings while the pane is off, says so and comes back in the same step. If it turns out to belong to one panel, asks first, or isn't what the list said, the page offers it again and leaves it to you.
 - **Settings this panel doesn't have**, or values it can't take, are listed and left alone.
+
+**Restore** brings back everything you left checked and nothing else. If the panel refuses a change or something didn't come back, the page says so.
 
 The file stays in the panel's memory until you click **Done** or **Cancel**, for up to 30 minutes, and it's gone if the app restarts.
 
@@ -151,7 +153,7 @@ The file stays in the panel's memory until you click **Done** or **Cancel**, for
 
 It's off until then, and stays on until someone turns it off in the same place.
 
-Then click **Take control** on the Remote page. Click to tap, hold to hold, and drag or scroll to swipe. **Back**, **Dashboard** and **Wake the screen** do what they say.
+Then click **Take control** on the Remote page. The picture stays dim until a live one arrives, and again if they stop coming. Touches only go out while it's live, and one that reaches the panel too late isn't made. If the connection is too slow to touch the screen, the page says so. Click to tap, hold to hold, and drag or scroll to swipe. **Back**, **Dashboard** and **Wake the screen** do what they say.
 
 **On the Overview** you see a drawing of the panel. With the same yes at the panel, **Show it live** puts its real screen there, only to look at, for up to two minutes at a time. It also stops when you switch to another tab or leave the page, when someone presses **Stop** at the panel, and when someone takes control on the Remote page. While the panel's screen is dark, or shows its settings, a QR code or an entity's details, the drawing stays. The panel says *"Alex is watching this panel"* the whole time. Watching neither wakes its screen nor keeps it on, and the pictures aren't kept anywhere.
 
@@ -272,7 +274,7 @@ Each panel has these on its own row, most of them under **···**. The buttons 
 
 **The Settings tab** has your panels' settings as each panel's own page shows them. At the top, *Applying settings to* says which panels they're for: all of them, until you pick others. A panel that can't be reached keeps its settings. If you pick panels one by one, a panel that comes back later isn't added to them.
 
-- **A change saves at once** on every panel you picked, and the row says where it's saved and where it isn't. **Undo** gives each panel back the value it had, until someone changes it again.
+- **A change saves at once** on every panel you picked, and the row says where it's saved and where it isn't. **Undo** gives each panel back the value it had, until someone changes it again. For a custom color, which also picks the Custom theme, it brings back the theme too.
 - **A setting that differs** shows as **Mixed**, with what each panel has. Set it once for all of them, or click **Each panel** to set them apart. **Different** at the top lists only these.
 - **Changes that ask first**, such as turning on a radio, still ask, for the panels they're about. A panel that can't take a value is left alone, and one that has to restart its app for it says so.
 
@@ -280,7 +282,7 @@ Each panel's own things (its Home Assistant address, its dashboard, its relays) 
 
 **The Shards tab** lists the official shards and which panels have them. Pick one, choose the panels, and click **Install**: each panel downloads it from GitHub, verifies it against Glassworks' hardcoded signing key and SHA-256 (from the bundled catalog or the cached `glassworks.dev` official index), and restarts its app to start it. A shard from a file or a link stays on each panel's own **Shards** page (not exposed over the fleet API).
 
-**Copy settings**, at the bottom of the Settings tab, makes one panel like another: pick a source and a destination to see every setting that differs (*current value → new value*), then copy only the ones you leave checked. Hardware-specific or unsupported options, credentials, and each panel's Home Assistant URL are never copied.
+**Copy settings**, at the bottom of the Settings tab, makes one panel like another: pick a source and a destination to see every setting that differs (*current value → new value*), then copy only the ones you leave checked. A setting that only shows with another one is listed too, and copied in the same step. What you uncheck stays unchecked while the page is open. A difference that turns up later, or a value that changes meanwhile, comes unchecked. Hardware-specific or unsupported options, credentials, and each panel's Home Assistant URL are never copied.
 
 Panels on an older Glassworks still list, open and copy. Update them to get the rest.
 

@@ -8,7 +8,7 @@ import assert from 'node:assert/strict';
 import { createHash, randomBytes } from 'node:crypto';
 import { test } from 'node:test';
 import { readFileSync } from 'node:fs';
-import { words, fill, panelKeep, ACCESS_MS, FORGET_MS, TOKEN_MS, MAX_WAIT_S, SETTINGS_MS, TRIES, WRITE_MS, accepts, copyRows, authorizeUrl, hello, localHost, manageOrigin, panelAccess, panelForget, revokeAt, storedFor, tokenRequest, usable, writeSetting, outcome, panelsFrom, pkceChallenge, plan, reachability, readPanel, retrying, sha256 } from '../../main/assets/manage/panels-core.js';
+import { words, fill, panelKeep, ACCESS_MS, FORGET_MS, TOKEN_MS, MAX_WAIT_S, SETTINGS_MS, TRIES, WRITE_MS, accepts, backToTheme, copyOver, copyRows, authorizeUrl, hello, localHost, manageOrigin, panelAccess, panelForget, revokeAt, storedFor, tokenRequest, usable, writeSetting, outcome, pair, panelsFrom, picks, pkceChallenge, plan, reachability, readPanel, retrying, sha256, signedOutBy } from '../../main/assets/manage/panels-core.js';
 
 const english = JSON.parse(readFileSync(new URL('../../main/resources/dev/glassworks/i18n/manage/en.json', import.meta.url)));
 for (const [k, v] of Object.entries(english)) if (k.startsWith('manage.panels.')) words[k.slice('manage.panels.'.length)] = v;
@@ -119,6 +119,38 @@ test('Wake sound copies both ways using the receiving panel’s key', () => {
     assert.deepEqual(sent(older, now), [[stable, 'off']]);
   }
   assert.equal(plan(voice('1.2', stable, 'on', 'other'), voice('1.3', beta, 'off', 'other')).rows[0].state, 'missing');
+});
+
+test('what is unchecked for a copy stays so, and a difference nobody has seen comes unchecked', () => {
+  const row = (key, value) => ({ section: 'screen', key, state: 'send', value });
+  const on = (m) => Object.fromEntries([...m].map(([k, v]) => [k.split('\n')[1], v.on]));
+  const first = picks(undefined, [row('Full screen', 'on'), row('Range', '1.2')]);
+  assert.deepEqual(on(first), { 'Full screen': true, Range: true }, 'the first time, all of them');
+  first.get('screen\nFull screen').on = false;
+  const later = picks(first, [row('Full screen', 'on'), row('Range', '1.9'), row('Lock', 'off')]);
+  assert.deepEqual(on(later), { 'Full screen': false, Range: false, Lock: false }, 'another value to send than the one seen is new too');
+  assert.deepEqual(on(picks(first, [row('Range', '1.2')])), { Range: true }, 'the same again is as it was');
+  const voice = (on) => panel('1.3', [sec('assist', 'Voice', [sw('on', on), ...(on === 'on' ? [choice('Wake word', on === 'on' ? 'jarvis' : 'nabu', ['nabu', 'jarvis'])] : [])])]);
+  const other = panel('1.3', [sec('assist', 'Voice', [sw('on', 'on'), choice('Wake word', 'nabu', ['nabu', 'jarvis'])])]);
+  const before = picks(undefined, plan(voice('on'), voice('off')).rows);
+  before.get('assist\nWake word').on = false;
+  assert.deepEqual(on(before), { on: true, 'Wake word': false }, 'one that comes with another has its box too');
+  assert.deepEqual(on(picks(before, plan(voice('on'), other).rows)), { 'Wake word': false }, 'and keeps it once it is there by itself');
+  before.get('assist\nWake word').on = true;
+  assert.deepEqual(on(picks(before, plan(voice('on'), other).rows)), { 'Wake word': true }, 'the same value as the one seen');
+  const gone = picks(picks(first, []), [row('Range', '1.2')]);
+  assert.deepEqual(on(gone), { Range: false }, 'gone and back is new');
+});
+
+test('a copy is between two panels by their address, whichever read of them the card was drawn with', () => {
+  const p = (name) => ({ origin: 'http://' + name, name, local: true, trusted: true, settings: { sections: [] } });
+  const old = [p('kitchen'), p('bedroom'), p('study')];
+  const now = [p('kitchen'), p('bedroom'), p('study')];
+  const names = (from, to) => pair(now, from, to).map((x) => { assert.ok(now.includes(x), 'as it is now'); return x.name; });
+  assert.deepEqual(names(), ['kitchen', 'bedroom']);
+  assert.deepEqual(names(now[2], old[1]), ['study', 'bedroom'], 'the other end stays');
+  assert.deepEqual(names(now[1], old[1]), ['bedroom', 'kitchen'], 'never to itself');
+  assert.equal(pair(now.slice(0, 1))[1], undefined);
 });
 
 test('a dimming panel copied to one that turns off or stays on brings how dark it gets (#5399)', () => {
@@ -625,6 +657,19 @@ test("a tab's own sign-in goes to its own panel to keep, with the form token (20
   }
 });
 
+test('a sign-in that is over is told apart from an answer that did not come', async () => {
+  const problem = async (status) => tokenRequest('http://192.0.2.10:8123', {}, async () => ({ status, headers: new Map(), json: async () => ({ error: 'x' }) })).then(() => null, (e) => e);
+  for (const status of [400, 401, 403]) assert.ok(signedOutBy(await problem(status)), String(status));
+  // A proxy on the way, or Home Assistant's ban of an address: no word of its own about the sign-in.
+  const page = async (status, body) => tokenRequest('http://192.0.2.10:8123', {}, async () => ({ status, headers: new Map(), json: async () => { if (!body) throw new SyntaxError('403: Forbidden'); return body; } })).catch((e) => e);
+  for (const status of [400, 401, 403]) for (const body of [null, {}]) assert.ok(!signedOutBy(await page(status, body)), status + ' from something else');
+  for (const status of [302, 404, 429, 500, 503]) assert.ok(!signedOutBy(await problem(status)), status + ' says nothing about the sign-in');
+  assert.ok(!signedOutBy(await tokenRequest('http://192.0.2.10:8123', {}, async () => { throw new TypeError('offline'); }).catch((e) => e)));
+  assert.ok(signedOutBy({ panel: true, manageEnded: true }) && signedOutBy({ panel: true, stale: true }));
+  assert.ok(!signedOutBy({ panel: true }), "the panel's outage");
+  assert.ok(!signedOutBy(null));
+});
+
 test('copy matches English wire keys and displays the localized path', () => {
   const panel = (title, item) => ({ sections: [{ id: 'screen', title, items: [{ kind: 'switch', key: 'Auto brightness', ...item }] }] });
   const de = panel('Bildschirm', { path: 'Automatische Helligkeit', value: 'on' });
@@ -634,4 +679,163 @@ test('copy matches English wire keys and displays the localized path', () => {
   assert.equal(row.key, 'Auto brightness');
   assert.equal(row.state, 'send');
   assert.equal(plan(en, de).rows[0].state, 'send');
+});
+
+/** A panel that keeps what it's told, as `/manage/api/settings` lists it: [list] gives its sections for its values. */
+class Kept {
+  constructor(list, values, change = (v, key, value) => { v[key] = value; }) { Object.assign(this, { list, values: { ...values }, change, log: [] }); }
+  at() { return { name: 'Bedroom panel', local: true, trusted: true, settings: panel('1.3', this.list(this.values)) }; }
+  write = async (p, access, rows) => new Map(rows.map((r) => {
+    this.log.push(r.key + '=' + r.value);
+    const why = this.change(this.values, r.key, r.value);
+    return [r.section + '\n' + r.key, why ? { state: 'failed', why } : { state: 'done', restart: false }];
+  }));
+  read = async () => this.at();
+}
+const noPause = async () => {};
+/** Copies all of [from] that the page checks by itself to [to], in one press. */
+const copyAll = async (from, to, pick = () => true) => {
+  const { rows, kept } = plan(from, to.at().settings);
+  const picked = rows.filter((r) => (r.state === 'send' || r.state === 'with') && pick(r));
+  const over = await copyOver(from, to.at(), 'TOKEN', picked, { kept, read: to.read, write: to.write, pause: noPause });
+  return { ...over, listed: rows.map((r) => [r.key, r.state]) };
+};
+
+test('one copy brings what shows only once another setting is set, and the list says so first', async () => {
+  const list = (v) => [
+    sec('assist', 'Voice', [sw('on', v.on), ...(v.on === 'on' ? [choice('Wake word', v['Wake word'], ['nabu', 'jarvis'])] : [])]),
+    sec('shard_photos', 'Photos', [choice('source', v.source, ['ha', 'immich']), ...(v.source === 'immich' ? [sw('videos', v.videos)] : [])]),
+  ];
+  const from = new Kept(list, { on: 'on', 'Wake word': 'jarvis', source: 'immich', videos: 'on' }).at().settings;
+  const to = new Kept(list, { on: 'off', 'Wake word': 'nabu', source: 'ha', videos: 'off' });
+  const { listed, result } = await copyAll(from, to);
+  assert.deepEqual(listed, [['on', 'send'], ['Wake word', 'with'], ['source', 'send'], ['videos', 'with']]);
+  assert.deepEqual(to.values, { on: 'on', 'Wake word': 'jarvis', source: 'immich', videos: 'on' });
+  assert.equal(result.size, 4);
+  const left = new Kept(list, { on: 'off', 'Wake word': 'nabu', source: 'ha', videos: 'off' });
+  await copyAll(from, left, (r) => r.key !== 'videos');
+  assert.equal(left.values.videos, 'off', 'what a person unchecked stays');
+});
+
+test('a copy ends when a panel turns a value down, and tries it again once after others went through', async () => {
+  const list = (v) => [sec('camera', 'Camera', [choice('use', v.use, ['presence', 'camera']), sw('privacy', v.privacy), sw('stuck', v.stuck)])];
+  const to = new Kept(list, { use: 'presence', privacy: 'on', stuck: 'off' }, (v, key, value) => {
+    if (key === 'stuck' || key === 'use' && v.privacy === 'on') return 'No.';
+    v[key] = value;
+  });
+  const { result } = await copyAll(new Kept(list, { use: 'camera', privacy: 'off', stuck: 'on' }).at().settings, to);
+  assert.deepEqual(to.log, ['use=camera', 'privacy=off', 'stuck=on', 'use=camera', 'stuck=on']);
+  assert.equal(to.values.use, 'camera');
+  assert.equal(result.get('camera\nuse').state, 'done');
+  assert.equal(result.get('camera\nstuck').why, 'No.');
+});
+
+const text = (key, value) => ({ key, title: key, kind: 'text', value, shown: value });
+/** The Appearance page, in the order [order] lists it: a color picks the Custom theme as it's saved (CoreSettings.customColours). */
+const THEMES = ['ha/auto', 'glassworks/dark', 'custom/dark', 'custom/light'];
+const looks = (order) => (v) => [sec('appearance', 'Appearance', [choice('Theme/Theme', v['Theme/Theme'], THEMES), text('Custom theme, dark/Accent', v['Custom theme, dark/Accent']), text('Custom theme, light/Accent', v['Custom theme, light/Accent'])].sort((a, b) => order * ((a.key === 'Theme/Theme') - (b.key === 'Theme/Theme'))))];
+const colors = (v, key, value) => { v[key] = value; if (key !== 'Theme/Theme') v['Theme/Theme'] = key.includes('dark') ? 'custom/dark' : 'custom/light'; };
+const look = (theme, dark, light) => ({ 'Theme/Theme': theme, 'Custom theme, dark/Accent': dark, 'Custom theme, light/Accent': light });
+
+test('the theme is what it was there, whichever version lists it first', async () => {
+  for (const source of [-1, 1]) for (const target of [-1, 1]) for (const theme of THEMES) for (const had of THEMES) {
+    const to = new Kept(looks(target), look(had, '#000001', '#000002'), colors);
+    const from = new Kept(looks(source), look(theme, '#111111', '#222222')).at().settings;
+    await copyAll(from, to);
+    assert.deepEqual(to.values, look(theme, '#111111', '#222222'), `${theme} onto ${had}`);
+    const without = new Kept(looks(target), look(had, '#000001', '#000002'), colors);
+    let asked = '';
+    const write = async (p, access, r) => { asked = r.value; without.values['Theme/Theme'] = r.value; return { state: 'done' }; };
+    if (theme === had) continue;
+    const { rows, kept } = plan(from, without.at().settings);
+    await copyOver(from, without.at(), 'TOKEN', rows.filter((r) => r.kind === 'text'), { kept, read: without.read, write: without.write, pause: noPause });
+    if (await backToTheme(without.at(), 'TOKEN', had, undefined, undefined, write)) assert.equal(asked, had);
+    assert.equal(without.values['Theme/Theme'], had, 'unchecked, the theme stays');
+  }
+});
+
+test('an older page copies in the order a panel lists, so a panel lists its theme last', async () => {
+  const to = new Kept(looks(-1), look('ha/auto', '#000001', '#000002'), colors);
+  // 1.2.0 and the 1.3 betas: one write per setting, in the order of the source's list.
+  for (const i of new Kept(looks(1), look('glassworks/dark', '#111111', '#222222')).at().settings.sections[0].items) to.change(to.values, i.key, i.value);
+  assert.equal(to.values['Theme/Theme'], 'glassworks/dark');
+});
+
+test("Undo of a custom color puts the theme back, but not over one someone picked since", async () => {
+  const wrote = [];
+  const write = async (p, access, r) => { wrote.push(r.value); return { state: 'done' }; };
+  const now = (theme) => new Kept(looks(1), look(theme, '#111111', '#222222')).at();
+  assert.equal(await backToTheme(now('custom/dark'), 'TOKEN', 'glassworks/dark', 'custom/dark', undefined, write), true);
+  assert.equal(await backToTheme(now('ha/auto'), 'TOKEN', 'glassworks/dark', 'custom/dark', undefined, write), false, 'picked since');
+  assert.equal(await backToTheme(now('custom/dark'), 'TOKEN', 'custom/dark', 'custom/dark', undefined, write), false, 'it was Custom');
+  assert.deepEqual(wrote, ['glassworks/dark']);
+});
+
+test('an idle time set in Home Assistant copies to a panel that says it takes any', () => {
+  const at = (v, more) => panel('1.3', [sec('screen', 'Screen', [{ ...dur(IDLE, v, [30, 60, 120, 300, 600, 1800, 0]), ...more }])]);
+  const any = { min: '0', max: '3600' };
+  assert.deepEqual(sent(at(20), at(120, any)), [[IDLE, '20']], "the Panel night mode blueprint's");
+  assert.deepEqual(sent(at(3601), at(120, any)), []);
+  assert.equal(plan(at(20), at(120)).rows[0].state, 'cant', 'an older one only takes its choices');
+});
+
+test('an idle time copied without Sleep mode leaves a screen that stays on as it is', async () => {
+  const list = (v) => [sec('screen', 'Screen', [choice('sleep_mode', v.sleep_mode, ['off', 'dim', 'none']), dur(IDLE, v.sleep_mode === 'none' ? 0 : v[IDLE], [30, 60, 120, 300, 600, 1800, 0])])];
+  const follows = (v, key, value) => { v[key] = key === IDLE ? Number(value) : value; if (key === IDLE && Number(value) && v.sleep_mode === 'none') v.sleep_mode = 'off'; };
+  const from = new Kept(list, { sleep_mode: 'off', [IDLE]: 300 }).at().settings;
+  const to = new Kept(list, { sleep_mode: 'none', [IDLE]: 120 }, follows);
+  await copyAll(from, to, (r) => r.key !== 'sleep_mode');
+  assert.deepEqual(to.values, { sleep_mode: 'none', [IDLE]: 300 }, 'unchecked, the mode stays');
+  await copyAll(from, to);
+  assert.deepEqual(to.values, { sleep_mode: 'off', [IDLE]: 300 });
+});
+
+test('a screen that stays on does so all through a copy, also one that ends early', async () => {
+  const list = (v) => [sec('screen', 'Screen', [choice('sleep_mode', v.sleep_mode, ['off', 'dim', 'none']), dur(IDLE, v.sleep_mode === 'none' ? 0 : v[IDLE], [30, 60, 120, 300, 600, 1800, 0]), sw('later', v.later)])];
+  const follows = (v, key, value) => { v[key] = key === IDLE ? Number(value) : value; if (key === IDLE && Number(value) && v.sleep_mode === 'none') v.sleep_mode = 'off'; };
+  const from = new Kept(list, { sleep_mode: 'off', [IDLE]: 300, later: 'on' }).at().settings;
+  const to = new Kept(list, { sleep_mode: 'none', [IDLE]: 120, later: 'off' }, follows);
+  const { rows, kept } = plan(from, to.at().settings);
+  let out = false;
+  await copyOver(from, to.at(), 'TOKEN', rows.filter((r) => r.key !== 'sleep_mode'), { kept, read: to.read, pause: noPause, stop: () => out,
+    write: async (p, access, todo) => { const all = await to.write(p, access, todo); out = true; return all; } });
+  assert.deepEqual(to.log, [IDLE + '=300', 'sleep_mode=none', 'later=on']);
+  assert.equal(to.values.sleep_mode, 'none', 'signed out right after');
+});
+
+test("a copy doesn't wait for rows an older panel never shows", async () => {
+  let waits = 0;
+  const saver = (v) => choice('screensaver', v.screensaver, ['', 'photos']);
+  const now = (v) => [sec('screen', 'Screen', [saver(v), sw('Full', v.Full), choice('screensaver_approach', 'saver', ['dashboard', 'saver'])])];
+  // It has the screensaver, and not yet the setting for someone who walks up.
+  const before = (v) => [sec('screen', 'Screen', [saver(v), sw('Full', v.Full)])];
+  const copy = async (from, to) => {
+    const { rows, kept } = plan(from, to.at().settings);
+    await copyOver(from, to.at(), 'TOKEN', rows.filter((r) => r.state !== 'missing'), { kept, read: to.read, write: to.write, pause: async () => { waits++; } });
+    return rows.find((r) => r.key === 'screensaver_approach').state;
+  };
+  const from = new Kept(now, { screensaver: 'photos', Full: 'on' }).at().settings;
+  assert.equal(await copy(from, new Kept(before, { screensaver: '', Full: 'off' })), 'with', 'it may come with the screensaver');
+  assert.equal(await copy(from, new Kept(before, { screensaver: 'photos', Full: 'off' })), 'missing', 'it would be there');
+  assert.equal(waits, 0, "the app's own rows are there at once");
+  // A pane's come a moment later: for those it waits, as long as something changed in the same pane.
+  const voice = (v) => [sec('assist', 'Voice', [sw('on', v.on), ...(v.on === 'on' && waits > 1 ? [choice('Wake word', v['Wake word'], ['nabu', 'jarvis'])] : [])]), sec('screen', 'Screen', [sw('Full', v.Full)])];
+  const late = new Kept(voice, { on: 'off', 'Wake word': 'nabu', Full: 'off' });
+  const all = [sec('assist', 'Voice', [sw('on', 'on'), choice('Wake word', 'jarvis', ['nabu', 'jarvis'])]), sec('screen', 'Screen', [sw('Full', 'on')])];
+  const { rows, kept } = plan(panel('1.3', all), late.at().settings);
+  await copyOver(panel('1.3', all), late.at(), 'TOKEN', rows, { kept, read: late.read, write: late.write, pause: async () => { waits++; } });
+  assert.equal(late.values['Wake word'], 'jarvis');
+});
+
+test('brightness set by hand comes along with Auto brightness going off', async () => {
+  const list = (v) => [sec('screen', 'Screen', [sw('Auto brightness', v['Auto brightness']), ...(v['Auto brightness'] === 'off' ? [{ key: 'Brightness', title: 'Brightness', kind: 'slider', value: v.Brightness, min: '1', max: '100', step: '1', shown: v.Brightness + ' %' }] : [])])];
+  const to = new Kept(list, { 'Auto brightness': 'on', Brightness: '100' });
+  const { listed } = await copyAll(new Kept(list, { 'Auto brightness': 'off', Brightness: '40' }).at().settings, to);
+  assert.deepEqual(listed, [['Auto brightness', 'send'], ['Brightness', 'with']]);
+  assert.deepEqual(to.values, { 'Auto brightness': 'off', Brightness: '40' });
+});
+
+test("the theme comes last in its own section, where the list has it", () => {
+  const at = (theme, accent, on) => panel('1.3', [...looks(1)(look(theme, accent, accent)).map((s) => ({ ...s, items: s.items.toReversed() })), sec('assist', 'Voice', [sw('on', on)])]);
+  assert.deepEqual(plan(at('glassworks/dark', '#111111', 'on'), at('ha/auto', '#000001', 'off')).rows.map((r) => r.key), ['Custom theme, light/Accent', 'Custom theme, dark/Accent', 'Theme/Theme', 'on']);
 });

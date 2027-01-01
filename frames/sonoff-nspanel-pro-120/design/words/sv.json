@@ -91,6 +91,7 @@
     "usbConnectStep": "**Anslut en micro-USB-datakabel** från den här datorn till det interna uttaget längst ned på kretskortet (låt den bakre strömlådan vara bortkopplad) och **vänta tills panelen har startat**."
   },
   "picker": {
+    "tell": "Hög, och modellnamnet börjar med NSPanel120.",
     "needs": [
       "En datakabel från micro-USB till USB-A (det enda USB-uttaget sitter inuti höljet)",
       "En liten krysskruvmejsel och en plastspudger för bakstycket",

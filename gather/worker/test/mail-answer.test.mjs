@@ -543,6 +543,47 @@ test('with a key that Resend refuses, answers come again for a day, and after th
   assert.equal(await notice(), null);
 });
 
+test('a mail above Resend’s quota comes again and says nothing about the key, but any other 403 does', async () => {
+  let log = '',
+    say;
+  const s = await setup({ hear: (...streams) => streams.forEach((stream) => stream.on('data', (data) => (log += data))), read: () => say?.() });
+  const notice = async () => JSON.parse((await s.team()).headers.get('X-Unread-Answers'));
+  const r = await s.asked();
+  const mail = { id: '<one@phone.example>', email: randomUUID() };
+  const quota = { statusCode: 403, name: 'email_above_quota', message: 'quiet words' };
+  say = () => Response.json(quota, { status: 403 });
+  // Also after more than the day that a refused key gets. It is counted once, in words of its own.
+  for (const wait of [0, 2 * day]) {
+    await s.later(wait);
+    assert.equal((await s.send(r.to, mail)).status, 503);
+    const { above, aboveLast, ...key } = await notice();
+    assert.deepEqual([above, typeof aboveLast, key], [1, 'number', {}]);
+  }
+  assert.ok(!JSON.stringify(await s.peek('SELECT * FROM above')).includes(mail.email));
+  say = undefined;
+  assert.equal((await s.send(r.to, mail)).status, 200);
+  assert.equal(await notice(), null, 'it could be read after all');
+  assert.deepEqual(answers(await r.see()), ['It works now.']);
+  assert.match(log, /Resend answers 403/);
+  assert.doesNotMatch(log, /quota|quiet words/);
+  // It takes that name in a short answer. Everything else is a refused key, as before.
+  for (const [name, answer] of Object.entries({
+    'another name': () => Response.json({ name: 'suspended_api_key' }, { status: 403 }),
+    'no JSON': () => new Response('email_above_quota', { status: 403 }),
+    'no answer': () => new Response(null, { status: 403 }),
+    'far too long': () => Response.json({ ...quota, message: 'x'.repeat(5000) }, { status: 403 }),
+    'the name with a 401': () => Response.json(quota, { status: 401 }),
+    'a deleted key': () => Response.json({ name: 'validation_error', message: 'API key is invalid' }, { status: 400 }),
+  })) {
+    say = answer;
+    assert.equal((await s.send(r.to, { id: '<two@phone.example>' })).status, 503, name);
+    assert.equal(typeof (await notice())?.since, 'number', name);
+    say = undefined;
+    await s.send(r.to, { id: '<' + randomUUID() + '@phone.example>' });
+    assert.equal(await notice(), null, name);
+  }
+});
+
 test('a key that works again in time leaves nothing behind', async () => {
   let refuse = true;
   const s = await setup({ read: () => (refuse ? new Response(null, { status: 401 }) : undefined) });
@@ -558,6 +599,23 @@ test('a key that works again in time leaves nothing behind', async () => {
   await s.later(2 * day);
   refuse = true;
   assert.equal((await s.send(r.to, { id: '<two@phone.example>' })).status, 503);
+});
+
+test('the mail that says a report came can be answered too, before we wrote anything', async () => {
+  const { post, later, mails, send, team } = main;
+  const headers = { origin: kiln, Authorization: 'Bearer ' + random() };
+  const { id, title, reference } = await ok(post('/kiln-reports/mine', headers, { op: 'create', facts: { ...facts, contact: 'robin@example.com' }, keep: 'month', mail: 'en', confirm: true }));
+  await later(0);
+  const mail = mails.at(-1);
+  assert.ok(mail.subject === mailWords('en').got && mail.text.includes(title) && mail.text.includes(mailWords('en').answerMail));
+  // Our own lines aren't theirs, its device and reference too.
+  assert.ok((await send(mail.reply_to[0], { text: 'I found the cause.\n\nOn Fri, 1 Jan 2027 at 10:00, Glassworks wrote:\n' + mail.text.replace(/^/gm, '> ') })).status === 200);
+  const seen = await ok(team(id));
+  assert.deepEqual(answers(seen), ['I found the cause.']);
+  assert.ok(reference && !seen.messages[0].text.includes(reference));
+  await ok(team(id, { op: 'reply', text: 'Great!' }));
+  await later(5 * minute);
+  assert.equal(mails.at(-1).subject, 'Re: ' + mail.subject);
 });
 
 test('an answer that is only our own mail is kept whole, unless a file is the answer', async () => {
@@ -612,6 +670,7 @@ test('when Resend or the inbox can’t be reached, the event comes again, and co
     'too many requests': () => Response.json({ name: 'rate_limit_exceeded', message: 'quiet words' }, { status: 429 }),
     'a server error': () => new Response('quiet words', { status: 500 }),
     'a key that isn’t right yet': () => Response.json({ name: 'restricted_api_key' }, { status: 401 }),
+    'another bad request': () => Response.json({ name: 'invalid_idempotency_key' }, { status: 400 }),
     'not there yet': () => Response.json({ name: 'not_found' }, { status: 404 }),
     'a way to somewhere else': () => new Response(null, { status: 302, headers: { Location: 'https://evil.example/' } }),
     'an answer that stops in the middle': (id, n, stored) => new Response(JSON.stringify(stored.get(id)).slice(0, -20)),
@@ -894,7 +953,7 @@ test('with only a part of the settings, mails say nobody reads replies, and noth
     assert.equal((await s.send('reply+' + 'a'.repeat(40) + '@' + domain)).status, 200, name);
     assert.deepEqual(s.gets, [], name);
     const offers = (w) => ok(w.post('/kiln-reports/offers', { origin: kiln }));
-    assert.deepEqual([await offers(s), await offers(main)], [{ week: true, mail: true }, { week: true, mail: true, answers: true }]);
+    assert.deepEqual([await offers(s), await offers(main)], [{ week: true, month: true, every: true, confirms: true, mail: true }, { week: true, month: true, every: true, confirms: true, mail: true, answers: true }]);
     // The inbox hears it with the report, also in the answer to a reply. The owner's own view doesn't need it.
     const other = await main.report();
     assert.deepEqual([(await r.see()).answers, (await ok(r.reply())).answers], [undefined, undefined]);

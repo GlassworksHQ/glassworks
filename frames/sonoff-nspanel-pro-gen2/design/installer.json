@@ -193,6 +193,7 @@
     }
   },
   "picker": {
+    "tell": "Square, and the model name ends in “Relay”. Without “Relay”, it's the first NSPanel Pro, which Kiln can't install on yet.",
     "needs": [
       "A USB-C data cable (plugs into the internal port once the board is tilted slightly)",
       "A small Phillips screwdriver to remove the 4 back-plate screws and loosen the 4 top board screws",

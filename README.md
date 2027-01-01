@@ -136,7 +136,7 @@ Each frame's README lists which panes it supports. If you want to build a new pa
 
 Shards are optional, signed add-ons installed on the panel from the **Shards** page (never in Home Assistant), so features that not everyone wants stay out of Core:
 
-- **Photos:** Shows a clock over your pictures while the screen is idle, from Home Assistant media or an Immich album.
+- **Photos:** Shows your pictures from Home Assistant media or an Immich album while the screen is idle, with a clock and, from 1.3, [your own dashboard cards on top](shards/photos/README.md#your-dashboard-over-the-photos).
 - **Intercom:** Encrypted panel-to-panel voice and video calling with no server to set up, plus SIP door station support with H.264 video both ways. A panel's camera stays off for calls until you turn it on.
 
 Browse official shards at [glassworks.dev/shards](https://www.glassworks.dev/shards) or build your own with the developer-preview SDK ([writing a shard](docs/shards-authoring.md)).

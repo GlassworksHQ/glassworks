@@ -36,8 +36,8 @@ class CameraPrefs(private val sp: SharedPreferences) {
         set(v) { sp.edit().putBoolean(KEY_ONVIF, v).apply() }
 
     var sensitivity: Int
-        get() = sp.getInt(KEY_SENSITIVITY, CameraPresence.DEFAULT_SENSITIVITY).coerceIn(1, 10)
-        set(v) { sp.edit().putInt(KEY_SENSITIVITY, v.coerceIn(1, 10)).apply() }
+        get() = sp.getInt(KEY_SENSITIVITY, CameraPresence.DEFAULT_SENSITIVITY).coerceIn(SENSITIVITY)
+        set(v) { sp.edit().putInt(KEY_SENSITIVITY, v.coerceIn(SENSITIVITY)).apply() }
 
     /**
      * The stream's sign-in, or null until both parts are set. Only the person sets it, and no surface
@@ -77,6 +77,8 @@ class CameraPrefs(private val sp: SharedPreferences) {
         const val KEY_PRIVACY = "camera_privacy"
         const val KEY_ONVIF = "onvif_stream"
         const val KEY_SENSITIVITY = "camera_sensitivity"
+        /** 1 (least) to 10 (most), on the page and in Home Assistant. */
+        val SENSITIVITY = 1..10
         const val KEY_STREAM_USER = "camera_stream_user"
         const val KEY_STREAM_PASSWORD = "camera_stream_password"
 

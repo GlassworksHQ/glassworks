@@ -1239,5 +1239,8 @@
   "guide.other.ipad.body": "Não. O Glassworks é um app Android.",
   "guide.other.ask": "Tem algum aparelho que deveríamos suportar?",
   "guide.other.tellUs": "Conte para a gente.",
-  "device.kiln.readable": "Instala no Chrome ou Edge em um computador — abra no celular ou em outro navegador para ler cada passo antes."
+  "device.kiln.readable": "Instala no Chrome ou Edge em um computador — abra no celular ou em outro navegador para ler cada passo antes.",
+  "notFound.title": "Página não encontrada",
+  "notFound.lede": "Não encontramos nenhuma página neste endereço. Volte para o início ou veja os dispositivos compatíveis e a documentação.",
+  "notFound.home": "Início"
 }

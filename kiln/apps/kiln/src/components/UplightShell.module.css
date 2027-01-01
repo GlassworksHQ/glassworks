@@ -217,6 +217,7 @@
 }
 
 .phoneStepBtn {
+  position: relative;
   display: none;
   align-items: center;
   gap: 6px;
@@ -229,6 +230,16 @@
   font-size: 13px;
   white-space: nowrap;
   cursor: pointer;
+}
+
+.phoneStepBtn::after {
+  content: '';
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  width: max(100%, 44px);
+  height: max(100%, 44px);
 }
 
 .phoneStepBtn:hover {
@@ -518,8 +529,10 @@
   border: 0;
 }
 
+.col > :global(.card) > h1,
 .col > :global(.card) > h2,
 .col :global(.uHeading),
+.col :global(.outcome) h1,
 .col :global(.outcome) h2 {
   font-size: clamp(32px, 3.6vw, 44px);
   font-weight: 500;
@@ -1130,8 +1143,10 @@
     overflow: visible;
   }
 
+  .col > :global(.card) > h1,
   .col > :global(.card) > h2,
   .col :global(.uHeading),
+  .col :global(.outcome) h1,
   .col :global(.outcome) h2 {
     font-size: clamp(25px, 6.5vw, 31px);
     overflow-wrap: break-word;
@@ -1217,7 +1232,7 @@
   }
 
   .page .top :global(.lang-pick) {
-    padding: 4px 8px;
+    padding-inline: 8px;
     font-size: 12.5px;
   }
 }

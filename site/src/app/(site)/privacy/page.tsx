@@ -209,21 +209,30 @@ export default function PrivacyPage() {
             <b>Private Kiln reports.</b> Gather receives the details you preview, including any note or contact you add.
             You can also choose to include up to 12 recent technical log lines. This is off by default. Kiln filters
             likely private details locally. Review the excerpt and remove anything personal before including it.
+            A report can come from any step in Kiln and can include what Kiln read of your device, such as its model and
+            Android version, and your browser&rsquo;s name and version. You see all of it first.
             No file goes with the initial report. You can decline a follow-up or separately approve a check result,
-            checksum or original boot image. Kiln stores access to your receipt in this browser. Delete the report
-            from the receipt, or it expires a week after delivery. A message from us keeps it for another week, up to two
-            weeks in total. Your receipt shows the date. If Gather can&rsquo;t confirm the week when you send it, it&rsquo;s
-            one day. Replies go with it. A boot image is deleted 24 hours after you send it. Incomplete uploads
+            checksum or original boot image. Kiln stores access to your receipt in this browser, for
+            up to seven months after you last opened it. It forgets a report that is gone when you open that report, or
+            when you open the list after the date it shows there. On a shared computer, use <b>Forget on this computer</b>
+            on the receipt or the list. To limit spam, Gather counts how many reports one sender has in a day, with a
+            scrambled form of the IP address and its network that can&rsquo;t be traced back once that UTC day is over. Delete the report
+            from the receipt, or it&rsquo;s deleted after a month (30 days) without activity. Opening your receipt,
+            answering us or a message from us starts the month again. Maintainers and their agents reading it
+            doesn&rsquo;t. Your receipt shows the date. If Gather can&rsquo;t confirm the month when you send it, it&rsquo;s
+            one day. Reports sent before this change keep the end they were promised, two weeks at most. Replies go with it. A boot image is deleted 24 hours after you send it. Incomplete uploads
             expire after 30 minutes without progress.
           </li>
-          <li>
-            <b>Emails about a reply.</b> Optional. If you leave an email address with a private Kiln report, Gather emails you
+          <li id="report-emails">
+            <b>Emails about your report.</b> Optional. If you leave an email address with a private Kiln report, Gather emails you
+            once when the report arrives, with the device&rsquo;s name and the report&rsquo;s reference and nothing you wrote, and
             when we reply or ask something, at most five times until you answer one by email. A message you&rsquo;ve already seen in
             Kiln isn&rsquo;t emailed, and messages close together share one email. Maintainers and coding agents they authorize can see the address. Anyone who can read the
             mailbox can read what we wrote, and your phone may show its first words in a notification. Nothing else from your
             report is in the email. Its button works for up to a week, on any device. It also shows the panel model, where
             the install stopped and what we asked, but never your note, contact, log lines, answers or files. We don&rsquo;t track whether you open or click it.
-            We delete the address with the report. A fingerprint of it, from which it can&rsquo;t be read, stays with the
+            We delete the address with the report. Resend sends these emails for us and keeps each one, with your address, for up
+            to 30 days. A fingerprint of it, from which it can&rsquo;t be read, stays with the
             record of each email until the report is deleted and that day is over. You can stop the emails from the receipt or from any
             email. If you ask us never to email you again, we keep such a fingerprint for a year.
           </li>
@@ -238,12 +247,20 @@ export default function PrivacyPage() {
           </li>
           <li>
             <b>Live Gather rooms.</b> A room stores messages, files and results you share. Check the audience before
-            sending. Ending the room or leaving it idle for a week deletes its history and files. Deleting a report
+            sending. Ending the room or leaving it idle for a month (30 days) deletes its history and files. Links
+            nobody used yet, a guest AI and observers lose access after a week without activity. Deleting a report
             or room can&rsquo;t recall copies someone already downloaded.
           </li>
           <li>
-            <b>Public GitHub issues.</b> If you choose the public report form, the fields shown become public on GitHub.
-            To limit spam, Kiln&rsquo;s reporting service holds a hash of your IP address in memory for up to an hour.
+            <b>Public GitHub issues.</b> If the preview of a report has a part that everyone can see, we open a short public
+            issue with exactly that, or count your report in the one for the same problem. It has the device&rsquo;s name from our
+            list, where Kiln stopped, Kiln&rsquo;s version and the report&rsquo;s reference, and nothing you wrote or typed. Only
+            maintainers and coding agents they authorize can open the report behind a reference. The issue stays when the report is
+            deleted, and we take the reference out of its text. GitHub&rsquo;s own history of edits and any comments can still
+            show it, but it opens nothing then. If GitHub doesn&rsquo;t let us change the issue, the reference stays in its text.
+            Kiln can also open GitHub&rsquo;s own form with your report filled in, without your contact. What you submit there is
+            public. A Kiln page that was opened before this change can still send its
+            public form through Kiln. To limit spam, that service holds a hash of your IP address in memory for up to an hour.
           </li>
         </ul>
       </section>
