@@ -17,7 +17,7 @@ Each letter answers one practical question: **how busy a Home Assistant dashboar
 
 Because a live WebRTC camera feed is the heaviest load most dashboards carry—and plenty of wall panels don't show cameras—Clarity grades typical dashboards both without a camera (**C**) and with a live 720p camera (**B**). Separate from dashboard load, a cold restart to the reference dashboard that takes 5 seconds or more also caps the grade at **C**, even if the panel passes the heavy dashboard tests.
 
-The [SONOFF NSPanel Pro 120](../frames/sonoff-nspanel-pro-120/clarity/vitro/report.md) earned **C on Vitro**. A typical dashboard of controls and sensor readings scrolled at 57 fps. With one live camera, the panel showed 94% of the frames on 1.3.0-beta.2, just below the 95% needed for B. The browser has no grade yet.
+The [SONOFF NSPanel Pro 120](../frames/sonoff-nspanel-pro-120/clarity/vitro/report.md) earned **C on Vitro**. A typical dashboard of controls and sensor readings scrolled at 57 fps. With one live camera, the panel showed 94% of the frames on 1.3.0-beta.2, just below the 95% needed for B. The browser has no grade: [both attempts stopped after one of the three rounds](perf.md).
 
 ## What Clarity measures
 
