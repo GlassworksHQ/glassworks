@@ -9,6 +9,7 @@ import android.app.Application
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Paint
+import android.provider.Settings
 import android.view.View
 import android.view.ViewGroup
 import dev.glassworks.engine.vitro.cards.BubbleCardView
@@ -473,13 +474,18 @@ class BubbleMarqueeTest {
             line.drawn()
             assertTrue("resumes when card is unpaused", line.running)
 
-            dev.glassworks.engine.vitro.cards.AnimatorScale.reader = { 0f }
-            line.resume()
+            // "Remove animations" can change while the dashboard stays on screen.
+            fun scale(value: Float) {
+                dev.glassworks.engine.vitro.cards.AnimatorScale.reader = { value }
+                activity.contentResolver.notifyChange(Settings.Global.getUriFor(Settings.Global.ANIMATOR_DURATION_SCALE), null)
+                ShadowLooper.idleMainLooper()
+            }
+            scale(0f)
             line.drawn()
             assertFalse("stops when animations are disabled", line.running)
+            assertFalse(line.watchingScroll)
 
-            dev.glassworks.engine.vitro.cards.AnimatorScale.reader = { 1f }
-            line.resume()
+            scale(1f)
             line.drawn()
             assertTrue("runs again when animations are enabled", line.running)
 
