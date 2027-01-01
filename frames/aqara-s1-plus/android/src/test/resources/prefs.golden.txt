@@ -119,6 +119,7 @@ kiosk|timer_sound|Boolean|true
 kiosk|timer_sound_url|String|null
 kiosk|update_channel|String|null
 kiosk|url|String|null
+kiosk|vitro_card_scripts|Boolean|false
 kiosk|vitro_crash_strikes|Int|0
 kiosk|vitro_enabled|Boolean|false
 kiosk|vitro_late_strikes|Int|0

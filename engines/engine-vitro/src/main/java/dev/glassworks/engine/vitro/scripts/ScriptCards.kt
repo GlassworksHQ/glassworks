@@ -11,6 +11,7 @@ import dev.glassworks.engine.vitro.compat.CardVerdict
 import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.model.ViewConfig
 import dev.glassworks.i18n.Catalog
+import java.util.Collections
 import java.util.concurrent.ConcurrentHashMap
 
 private val T = Catalog("vitro")
@@ -65,7 +66,7 @@ object ScriptCards {
         internal set
 
     private val gaveUp = ConcurrentHashMap<String, String>()
-    private val types = ConcurrentHashMap.newKeySet<String>()
+    private val types: MutableSet<String> = Collections.newSetFromMap(ConcurrentHashMap())
 
     /** How many cards it has given up on: a view's own verdict may be another one since ([ViewConfig.webFallback]). */
     internal val givenUp: Int get() = gaveUp.size
