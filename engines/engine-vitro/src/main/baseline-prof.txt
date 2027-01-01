@@ -4,7 +4,7 @@
 # Android compiles these ahead of time the next time it optimizes the app. `*` is one package level, `**` any depth.
 # A package listed here runs at every start; the ones left out run only when someone opens them (the Clarity harness, engine/vitro/clarity).
 
-# The engine and its page, HA's websocket client, the Lovelace model, the layouts and cards, fonts, themes, cameras
+# The engine and its page, HA's websocket client, the Lovelace model, the layouts and cards, fonts, themes, icons, cameras
 HSPLdev/glassworks/engine/vitro/*;->**(**)**
 Ldev/glassworks/engine/vitro/*;
 HSPLdev/glassworks/engine/vitro/data/**;->**(**)**
@@ -27,6 +27,8 @@ HSPLdev/glassworks/engine/vitro/camera/**;->**(**)**
 Ldev/glassworks/engine/vitro/camera/**;
 HSPLdev/glassworks/engine/vitro/net/**;->**(**)**
 Ldev/glassworks/engine/vitro/net/**;
+HSPLdev/glassworks/engine/vitro/icons/**;->**(**)**
+Ldev/glassworks/engine/vitro/icons/**;
 
 # The libraries Vitro's open runs. The rules above leave every library to the interpreter: on the NSPanel Pro 120
 # (Android 8.1) Kotlin's standard library, kotlinx.coroutines, media3 and Guava ran in it for about a fifth of the main

@@ -1,0 +1,335 @@
+{
+ "case": "s-timer-list-base",
+ "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "a970b58990b67148150da7cd1b07d318e24bcdbf24abedc1dabcfb74bfe9a3a3",
+ "captureEnv": 5,
+ "textRev": 5,
+ "haVersion": "2026.12.4",
+ "now": 1794499680000,
+ "stable": true,
+ "viewport": {
+  "width": 960,
+  "height": 480,
+  "density": 1.5,
+  "touch": true
+ },
+ "clip": {
+  "x": 222,
+  "y": 16,
+  "width": 516,
+  "height": 391
+ },
+ "docSize": {
+  "width": 960,
+  "height": 480
+ },
+ "slots": [
+  {
+   "x": 230,
+   "y": 24,
+   "w": 500,
+   "h": 374.75,
+   "type": "hui-timer-list-card"
+  }
+ ],
+ "texts": [
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Add timer",
+   "x": 229.27,
+   "y": 29,
+   "w": 61.47,
+   "h": 16,
+   "size": 14,
+   "weight": 500,
+   "color": "rgb(55, 200, 253)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "0:00",
+   "x": 17,
+   "y": 73,
+   "w": 46.25,
+   "h": 28,
+   "size": 24,
+   "weight": 400,
+   "color": "rgb(219, 68, 55)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Eggs (finished)",
+   "x": 17,
+   "y": 104.8,
+   "w": 93,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(155, 155, 155)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "7:00",
+   "x": 17,
+   "y": 148.19,
+   "w": 46.25,
+   "h": 28,
+   "size": 24,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Pasta",
+   "x": 17,
+   "y": 179.98,
+   "w": 35.78,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(155, 155, 155)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "+1:00",
+   "x": 338.61,
+   "y": 165.78,
+   "w": 35.39,
+   "h": 16,
+   "size": 14,
+   "weight": 500,
+   "color": "rgb(55, 200, 253)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "1:02:00",
+   "x": 17,
+   "y": 223.38,
+   "w": 79.02,
+   "h": 28,
+   "size": 24,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Bread in the oven",
+   "x": 17,
+   "y": 255.17,
+   "w": 107.19,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(155, 155, 155)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "+1:00",
+   "x": 338.61,
+   "y": 240.97,
+   "w": 35.39,
+   "h": 16,
+   "size": 14,
+   "weight": 500,
+   "color": "rgb(55, 200, 253)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "1:35",
+   "x": 17,
+   "y": 298.56,
+   "w": 46.25,
+   "h": 28,
+   "size": 24,
+   "weight": 400,
+   "color": "rgb(155, 155, 155)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "5 minutes, 30 seconds (paused)",
+   "x": 17,
+   "y": 330.36,
+   "w": 198.69,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(155, 155, 155)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "+1:00",
+   "x": 338.61,
+   "y": 316.16,
+   "w": 35.39,
+   "h": 16,
+   "size": 14,
+   "weight": 500,
+   "color": "rgb(55, 200, 253)",
+   "transform": "none"
+  }
+ ],
+ "states": {
+  "timer_list.kitchen": {
+   "s": "3",
+   "a": {
+    "friendly_name": "Kitchen timers",
+    "supported_features": 63
+   },
+   "lc": 1794499440,
+   "lu": 1794499440
+  }
+ },
+ "templates": {},
+ "display": {
+  "entities": [],
+  "devices": [],
+  "requested": {
+   "domains": [
+    "timer_list"
+   ],
+   "platforms": []
+  },
+  "icons": {
+   "entity_component": {
+    "timer_list": {
+     "_": {
+      "default": "mdi:timer-outline"
+     }
+    }
+   },
+   "entity": {}
+  },
+  "translations": {
+   "entity_component": {},
+   "entity": {}
+  }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  },
+  {
+   "request": {
+    "type": "timer_list/item/subscribe",
+    "entity_id": "timer_list.kitchen"
+   },
+   "events": [
+    {
+     "type": "timers",
+     "timers": [
+      {
+       "timer_id": "a1",
+       "name": "Pasta",
+       "status": "active",
+       "created_duration": 600,
+       "total_duration": 600,
+       "created_at": "2026-11-12T15:58:00+00:00",
+       "finishes_at": "2026-11-12T16:15:00+00:00",
+       "paused_remaining": null,
+       "ended_at": null,
+       "remaining": 0
+      },
+      {
+       "timer_id": "a5",
+       "name": "Rice",
+       "status": "finished",
+       "created_duration": 900,
+       "total_duration": 900,
+       "created_at": "2026-11-12T15:58:00+00:00",
+       "finishes_at": null,
+       "paused_remaining": null,
+       "ended_at": "2026-11-12T16:02:00+00:00",
+       "remaining": 0
+      },
+      {
+       "timer_id": "a3",
+       "name": null,
+       "status": "paused",
+       "created_duration": 330,
+       "total_duration": 330,
+       "created_at": "2026-11-12T15:58:00+00:00",
+       "finishes_at": null,
+       "paused_remaining": 95,
+       "ended_at": null,
+       "remaining": 0
+      },
+      {
+       "timer_id": "a2",
+       "name": "Bread in the oven",
+       "status": "active",
+       "created_duration": 7200,
+       "total_duration": 7260,
+       "created_at": "2026-11-12T15:58:00+00:00",
+       "finishes_at": "2026-11-12T17:10:00+00:00",
+       "paused_remaining": null,
+       "ended_at": null,
+       "remaining": 0
+      },
+      {
+       "timer_id": "a6",
+       "name": "Cake",
+       "status": "cancelled",
+       "created_duration": 60,
+       "total_duration": 60,
+       "created_at": "2026-11-12T15:58:00+00:00",
+       "finishes_at": null,
+       "paused_remaining": null,
+       "ended_at": "2026-11-12T16:07:00+00:00",
+       "remaining": 0
+      },
+      {
+       "timer_id": "a4",
+       "name": "Eggs",
+       "status": "finished",
+       "created_duration": 420,
+       "total_duration": 420,
+       "created_at": "2026-11-12T15:58:00+00:00",
+       "finishes_at": null,
+       "paused_remaining": null,
+       "ended_at": "2026-11-12T16:07:00+00:00",
+       "remaining": 0
+      }
+     ]
+    }
+   ],
+   "result": null
+  }
+ ]
+}

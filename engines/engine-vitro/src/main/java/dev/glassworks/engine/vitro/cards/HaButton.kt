@@ -204,6 +204,7 @@ internal class HaButton(
 
     override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
         super.onLayout(changed, l, t, r, b)
+        centerContent()
         if (focusRingHost != null || wantsFocusRing) updateFocusRing()
     }
 
@@ -397,6 +398,18 @@ internal class HaButton(
     }
     private var startIcon: MdiIconView? = null
     private var startSpinner: HaSpinner? = null
+
+    /** For a button wider than what's in it (`width: 100%`): its icon and its label stand in the middle together. */
+    internal var centersContent = false
+
+    private fun centerContent() {
+        val icon = startIcon?.takeIf { centersContent && it.visibility == VISIBLE } ?: return
+        val spare = width - paddingLeft - paddingRight - icon.width - ctx.px(START_GAP) - label.width
+        if (spare <= 1) return
+        val by = if (pageRtl(this)) -spare / 2 else spare / 2
+        icon.offsetLeftAndRight(by)
+        label.offsetLeftAndRight(by)
+    }
 
     /**
      * The label [slotCss] and the slot's gap from the start. Set back as the label's params, not changed in place: a

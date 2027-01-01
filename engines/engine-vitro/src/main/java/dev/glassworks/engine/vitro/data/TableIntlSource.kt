@@ -78,6 +78,7 @@ object TableIntlSource : HaIntl.Source {
         private val relativeShort = json.optJSONObject("relativeShort") ?: JSONObject()
         private val unitShort = json.optJSONObject("unitShort") ?: JSONObject()
         private val listNarrow = json.optString("listUnitNarrow").takeIf { "{0}" in it && "{1}" in it } ?: "{0} {1}"
+        private val listLong = json.optJSONArray("listUnitLong").strings()
         private val date = json.optJSONObject("date") ?: JSONObject()
         private val names: List<List<String>> = json.optJSONArray("names")?.let { a -> List(a.length()) { a.optJSONArray(it).strings() } }.orEmpty()
         override val amPm: Boolean = json.optBoolean("amPm", false)
@@ -177,6 +178,11 @@ object TableIntlSource : HaIntl.Source {
             val u = narrow.optJSONObject(unit) ?: return "$n $unit"
             val pattern = u.optString(pluralOf(kotlin.math.abs(n)).toString()).ifEmpty { u.optString("o") }
             return pattern.replace("{0}", formatNumber(BigDecimal.valueOf(n), 0, 0, negative = negative))
+        }
+
+        override fun listUnitLong(parts: List<String>): String {
+            val pattern = listLong.getOrNull(parts.size - 2) ?: return super.listUnitLong(parts)
+            return parts.foldIndexed(pattern) { i, text, part -> text.replace("{$i}", part) }
         }
 
         override fun listUnitNarrow(first: String, second: String): String = listNarrow.replace("{0}", first).replace("{1}", second)

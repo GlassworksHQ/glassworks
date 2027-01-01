@@ -213,6 +213,11 @@ A diagnostic summary is optional. Where available, the checkbox shows the exact 
 Only a known code goes to the route, which reconstructs the sentence from
 [`diagnostics.ts`](src/report/diagnostics.ts). The technical log stays local.
 
+Both report types ask for an optional GitHub or Discord name, never an email address: the report is public. The line under
+the field gives the way to a reply by email: this screen's private report after a stop, which opens with what was written,
+otherwise hi@glassworks.dev. An address typed there stays, and **Preview** waits until it's gone (`hasEmail` in
+`src/report/report.ts`).
+
 Both report types offer **Copy report** from the preview and after a failed send. Copy includes
 the full cleaned title and body, even when the GitHub form URL would cut off an answer.
 The panel's setup page previews and copies the report locally. When online, people can open
@@ -244,6 +249,8 @@ What the route does (`src/report/server.ts`, `src/report/report.ts`, shared with
 - Removes what looks private: IPv4 and IPv6 addresses, MACs and EUI-64s, serials (11+ letters and digits with 4+
   digits), long digit runs (IMEIs), emails, JWTs, local names (`.local`, `.lan`, …), Nabu Casa addresses, and any URL
   except https ones on github.com and glassworks.dev. Each becomes "(removed)".
+- Refuses a report with an email address in the contact (422), also from an older open page, which shows why at the field and
+  keeps everything written. Taking the address out quietly would leave the person waiting for a reply.
 - Escapes the person's text for GitHub's markdown: HTML as text, no links or images, their backticks as apostrophes, and
   every @mention, issue reference and URL in a code span of its own, so a report can't ping anyone, link out, or load a tracking image.
 - Refuses a filled honeypot field, a form sent sooner than 4 s after it opened or older than 2 h (a time token signed

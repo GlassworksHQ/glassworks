@@ -46,7 +46,7 @@ DOMAINS = {
 NONE = {"alarm_control_panel", "alert", "assist_satellite", "binary_sensor", "button", "calendar", "camera", "counter", "date",
         "datetime", "group", "image", "input_boolean", "input_button", "input_number", "input_select", "input_text",
         "lawn_mower", "lock", "notify", "person", "plant", "remote", "scene", "script", "sun", "switch", "time",
-        "timer", "todo", "update", "valve", "zone"}
+        "timer", "timer_list", "todo", "update", "valve", "zone"}
 
 
 def table(release):

@@ -5,6 +5,7 @@
 package dev.glassworks.pocket
 
 import android.content.Context
+import dev.glassworks.settings.ResetFiles
 import dev.glassworks.update.GithubRelease
 import dev.glassworks.update.Releases
 import org.json.JSONArray
@@ -16,8 +17,8 @@ import java.io.File
  * [takePlace], which costs nothing but a look for a file that's only there after an install.
  */
 internal class PocketUpdateStore(context: Context) {
-    private val prefs by lazy { context.getSharedPreferences("pocket_update", Context.MODE_PRIVATE) }
-    private val placeFile by lazy { File(context.filesDir, "pocket-update-page.json") }
+    private val prefs by lazy { context.getSharedPreferences(ResetFiles.POCKET_UPDATE, Context.MODE_PRIVATE) }
+    private val placeFile by lazy { ResetFiles.pocketPage(context) }
 
     /** When GitHub last answered, and until when it isn't asked again by itself after it didn't. Wall clock, in ms. */
     val checkedAt: Long get() = prefs.getLong(CHECKED, 0)

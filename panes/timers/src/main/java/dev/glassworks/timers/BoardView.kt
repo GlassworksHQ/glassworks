@@ -19,6 +19,7 @@ import dev.glassworks.TimerBoard
 import dev.glassworks.i18n.Catalog
 import dev.glassworks.ui.Inter
 import java.util.Locale
+import kotlin.math.floor
 import kotlin.math.max
 import kotlin.math.min
 
@@ -131,8 +132,7 @@ class BoardView(context: Context) : View(context) {
 
         val rows = rowsFor(timers.size)
         var top = pad + HEAD_DP * dp
-        val soonest = timers.sortedWith(compareBy({ it.secondsLeft(now) }, { it.id }))
-        for ((i, t) in soonest.take(rows).withIndex()) {
+        for ((i, t) in listed(now).withIndex()) {
             if (i > 0) {
                 stroke.strokeWidth = 1f * dp
                 stroke.color = l.edge
@@ -146,6 +146,15 @@ class BoardView(context: Context) : View(context) {
             line.color = l.glassMu
             c.drawText(more, left, top + MORE_DP * dp * 0.62f, line)
         }
+    }
+
+    /** The timers with a row, soonest first. */
+    private fun listed(now: Long) = timers.sortedWith(compareBy({ it.secondsLeft(now) }, { it.id })).take(rowsFor(timers.size))
+
+    /** The timer whose row is at [y], in this view's coordinates. */
+    fun timerAt(y: Float): TimerBoard.Shown? {
+        val row = floor((y / dp - PAD_DP - HEAD_DP) / ROW_DP).toInt()
+        return listed(SystemClock.elapsedRealtime()).getOrNull(row)
     }
 
     /** Board row: name + length on the left, tabular time on the right, slim theme progress bar underneath. */

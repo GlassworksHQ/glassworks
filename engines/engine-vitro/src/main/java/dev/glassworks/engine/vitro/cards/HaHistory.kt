@@ -514,3 +514,17 @@ internal fun historyPath(entityIds: List<String>, startMs: Long): String {
 // ---------------------------------------------------------------------------------------------
 // Shared views: the card header and the chart legend
 // ---------------------------------------------------------------------------------------------
+
+/**
+ * A card's statistics as [lines], and the units its entities had when they were asked for. Home Assistant gives the values in
+ * those units, so once an entity has another they're asked for again: merged, they'd be a second chart in the old one.
+ */
+internal class HistoryStatistics(val lines: HistoryResult, private val asked: Map<String, EntityState?>) {
+    fun outdated(now: Map<String, EntityState?>): Boolean = asked.any { (id, before) ->
+        val was = before?.unit() ?: return@any false
+        val unit = now[id]?.unit() ?: return@any false
+        unit != was
+    }
+
+    private fun EntityState.unit() = attributes["unit_of_measurement"] as? String
+}

@@ -329,7 +329,7 @@ export function sizedCard(card, span) {
 }
 
 /** Fixture keys that hold one value per entity id (merged key by key). */
-const BY_ID = ['states', 'history', 'todo', 'forecast', 'calendar', 'release_notes'];
+const BY_ID = ['states', 'history', 'todo', 'timer_list', 'forecast', 'calendar', 'release_notes'];
 /** Registry lists, merged by their id field. */
 const LISTS = { entities: 'ei', devices: 'id', areas: 'area_id', floors: 'floor_id', users: 'id', persons: 'id' };
 

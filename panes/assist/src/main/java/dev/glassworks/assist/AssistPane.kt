@@ -27,6 +27,7 @@ import dev.glassworks.esphome.TextEntity
 import dev.glassworks.esphome.TextSensorEntity
 import dev.glassworks.esphome.VoiceSubscriptionHandler
 import dev.glassworks.voice.VoiceAssistantController
+import dev.glassworks.settings.ResetFiles
 import dev.glassworks.voice.ShareableVoiceInput
 import dev.glassworks.voice.VoiceInput
 import dev.glassworks.voice.VoiceReadiness
@@ -151,7 +152,7 @@ class AssistPane(
     /** A question waits for a tap ([VoiceEvent.Question]). */
     @Volatile private var asking = false
 
-    private val replyFiles by lazy { File(ctx.context.cacheDir, "assist-replies") }
+    private val replyFiles: File by lazy { ResetFiles.replies(ctx.context) }
 
     /** Where the assistant's replies are said: on the panel, or on a speaker of Home Assistant's. */
     internal val replies = ReplySpeaker(
@@ -267,7 +268,7 @@ class AssistPane(
     val timerSound: CustomSound by lazy { customSound(prefs::timerSoundUrl, "timer.wav") }
 
     private fun customSound(address: KMutableProperty0<String>, name: String) =
-        CustomSound(address, File(ctx.context.filesDir, "sounds/$name"), changed = { ctx.publishStates() })
+        CustomSound(address, File(ResetFiles.sounds(ctx.context), name), changed = { ctx.publishStates() })
 
     /**
      * The device stops for good: a sound still downloading is dropped, so it can't land under the next device. Not in
@@ -298,7 +299,7 @@ class AssistPane(
      * through [VoiceConfig.customWords]. Its model is in `custom/` of the models directory, its record in [prefs].
      */
     val customWords: CustomWords by lazy {
-        CustomWords(File(VoiceConfig.defaultModelsDir(ctx.context), "custom"), ctx.prefs(id)).also { it.onChanged = ::customWordChanged }
+        CustomWords(ResetFiles.customWords(VoiceConfig.defaultModelsDir(ctx.context)), ctx.prefs(id)).also { it.onChanged = ::customWordChanged }
     }
 
     /** Adds the word at [address], or removes it for an empty one. Downloads in the background ([CustomWords.add]). */

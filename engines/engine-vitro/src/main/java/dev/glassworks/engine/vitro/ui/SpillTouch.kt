@@ -18,6 +18,11 @@ import android.view.ViewGroup
  * room between its cards (#3489). A scroll that takes the gesture over cancels it as usual.
  */
 internal class SpillTouch(private val group: ViewGroup) {
+    /** A group that wants to hear of a finger put down on a child of its out there: what holds the group may never see it. */
+    interface Told {
+        fun spillTouched(down: MotionEvent)
+    }
+
     private val hosts = ArrayList<ViewGroup>(0)
 
     fun start() {
@@ -52,6 +57,7 @@ internal class SpillTouch(private val group: ViewGroup) {
         override fun onTouchEvent(event: MotionEvent): Boolean {
             if (event.actionMasked == MotionEvent.ACTION_DOWN) {
                 target = groups.firstNotNullOfOrNull { childAt(it, event.x.toInt() + host.scrollX, event.y.toInt() + host.scrollY) }
+                (target?.parent as? Told)?.spillTouched(event)
             }
             val to = target ?: return false
             if (event.actionMasked == MotionEvent.ACTION_UP || event.actionMasked == MotionEvent.ACTION_CANCEL) target = null

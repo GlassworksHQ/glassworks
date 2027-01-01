@@ -40,6 +40,7 @@
     "plant-status",
     "distribution",
     "toggle-group",
+    "timer-list",
     "shortcut",
     "alert",
     "home-summary",
@@ -101,8 +102,7 @@
   "haOnlyCoreTypes": [
     "error",
     "map",
-    "recovery-mode",
-    "timer-list"
+    "recovery-mode"
   ],
   "nativeHacsTypes": [
     "custom:mushroom-entity-card",
@@ -11307,6 +11307,18 @@
           "vertical": "@displayFlag"
         }
       },
+      "timer-list": {
+        "keys": {
+          "entity": "any",
+          "title": "text",
+          "hide_create": {
+            "values": [
+              true,
+              false
+            ]
+          }
+        }
+      },
       "updates": {
         "keys": {
           "hide_empty": "@displayFlag",
@@ -16299,6 +16311,23 @@
         "time_format",
         "type",
         "vertical",
+        "view_index",
+        "view_layout",
+        "visibility"
+      ],
+      "timer-list": [
+        "card_mod",
+        "disabled",
+        "entity",
+        "entity_id",
+        "grid_options",
+        "hide_create",
+        "index",
+        "layout_options",
+        "style",
+        "theme",
+        "title",
+        "type",
         "view_index",
         "view_layout",
         "visibility"

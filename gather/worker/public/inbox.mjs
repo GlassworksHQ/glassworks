@@ -87,6 +87,14 @@ function block(title) {
   return box;
 }
 
+/** While Gather can't read answers by email: since when, and how many were given up. */
+let unread = null;
+function unreadNotice({ since, lost, last }) {
+  const now = since ? `Gather can’t read answers by email since ${date(since)}: Resend refuses its key. Set a new RESEND_READ_KEY.` : '';
+  const many = lost === 1 ? '1 answer by email wasn’t read' : `${lost} answers by email weren’t read`;
+  const before = lost ? `${many}, the last one on ${date(last)}. Resend keeps them for 30 days: replay their events there, under Webhooks.` : '';
+  return part('p', [now, before].filter(Boolean).join(' '), 'unread');
+}
 async function api(path, action, binary = false) {
   if (path !== '' && !/^\/[0-9a-f]{32}(?:\/boot)?$/.test(path)) throw Error('Invalid receipt reference');
   const r = await host.fetch('/kiln-reports', {
@@ -99,6 +107,7 @@ async function api(path, action, binary = false) {
     body: action ? JSON.stringify(action) : undefined,
   });
   if (!r.ok) throw Object.assign(Error('Report not available'), { status: r.status });
+  if (path === '' && !action) unread = JSON.parse(r.headers?.get('X-Unread-Answers') ?? 'null');
   return binary ? r : r.json();
 }
 
@@ -258,7 +267,7 @@ function replyForm(report) {
         ? 'A reply closes the pending request. It cannot interrupt an upload.'
         : `A reply closes further requests${report.answers ? ' until the owner answers' : ''}. Leave out personal details.`,
     ),
-    part('small', `If they left an email address, your reply is also emailed there${report.answers ? ', and they can answer by email' : ''}.`),
+    part('small', `If they left an email address, your reply is also emailed there.${report.answers ? ' Most of them can answer that email.' : ''}`),
   );
   box.append(
     button(
@@ -395,6 +404,7 @@ function drawList() {
   );
   if (!rows.length)
     box.append(part('p', 'No active reports. An owner can send one from a stopped install in Kiln.'));
+  if (unread) box.prepend(unreadNotice(unread));
   if (focused) box.querySelector('[data-id="' + focused + '"]')?.focus();
   mark();
 }

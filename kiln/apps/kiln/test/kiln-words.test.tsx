@@ -22,7 +22,7 @@ import { KilnI18n } from '../src/i18n/KilnI18n';
 import { brandWhy, knows, usbSteps } from '../src/device/usbMenu';
 import { mount } from '../src/recovery/player';
 import { PLAYER_WORDS } from '../src/recovery/labels';
-import { backupReason } from '../src/wizard/backupReason';
+import { backupError, backupReason } from '../src/wizard/backupReason';
 import { useTabTitle } from '../src/wizard/stepTitles';
 
 const LANGS = ['de', 'es', 'fr', 'it', 'nl', 'pl', 'pt-BR', 'sv'];
@@ -148,6 +148,38 @@ describe("why a backup can't undo the install", () => {
   it('keeps a reason it does not know', () => {
     expect(backupReason('something else.')).toBe('Something else');
     expect(backupReason('')).toBe('');
+    expect(backupError('something else.')).toBe('something else.');
+  });
+
+  it.each([
+    [
+      'This backup is for Shelly Wall Display XL. Choose the one Kiln saved for this device. Its name starts with s1-backup, unless you renamed it.',
+      'Dieses Backup gehört zu Shelly Wall Display XL. Wähle das Backup, das Kiln für dieses Gerät gespeichert hat. Sein Name beginnt mit **s1-backup**, sofern du es nicht umbenannt hast.',
+      'Dieses Backup gehört zu Shelly Wall Display XL. Wähle das Backup, das Kiln für dieses Gerät gespeichert hat. Sein Name beginnt mit **s1-backup**, sofern du es nicht umbenannt hast. Kiln hat dein vorheriges Backup beibehalten.',
+    ],
+    [
+      "This ZIP isn't a Kiln backup. Choose the one Kiln saved for this device. Its name starts with s1-backup, unless you renamed it.",
+      'Diese .zip-Datei ist kein Kiln-Backup. Wähle das Backup, das Kiln für dieses Gerät gespeichert hat. Sein Name beginnt mit **s1-backup**, sofern du es nicht umbenannt hast.',
+      'Diese .zip-Datei ist kein Kiln-Backup. Wähle das Backup, das Kiln für dieses Gerät gespeichert hat. Sein Name beginnt mit **s1-backup**, sofern du es nicht umbenannt hast. Kiln hat dein vorheriges Backup beibehalten.',
+    ],
+    [
+      'Choose the ZIP Kiln saved for this device. Its name starts with s1-backup, unless you renamed it.',
+      'Wähle die .zip-Datei, die Kiln für dieses Gerät gespeichert hat. Ihr Name beginnt mit **s1-backup**, sofern du sie nicht umbenannt hast.',
+      'Wähle die .zip-Datei, die Kiln für dieses Gerät gespeichert hat. Ihr Name beginnt mit **s1-backup**, sofern du sie nicht umbenannt hast. Kiln hat dein vorheriges Backup beibehalten.',
+    ],
+  ])('translates wrong-backup reason alone and inside pickRefusedKept: %s', (raw, aloneDe, keptDe) => {
+    const Show = () => {
+      const tx = useText();
+      return (
+        <>
+          <p data-testid="alone">{tx(backupError(raw))}</p>
+          <p data-testid="kept">{tx(kilnText('undo.backup.pickRefusedKept', { reason: backupReason(raw) }, ['reason']))}</p>
+        </>
+      );
+    };
+    render(<I18nProvider loaders={{}} initial={{ lang: 'de', catalogs: { kiln: catalog('de') } }}><Show /></I18nProvider>);
+    expect(screen.getByTestId('alone').textContent).toBe(aloneDe);
+    expect(screen.getByTestId('kept').textContent).toBe(keptDe);
   });
 });
 

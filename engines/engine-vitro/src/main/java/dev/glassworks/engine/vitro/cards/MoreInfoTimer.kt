@@ -476,6 +476,11 @@ internal class TimerDurationField(private val ctx: VitroCardContext) : ViewGroup
             gravity = Gravity.CENTER
         }
     }
+    /** An input's width, CSS px: 60, or what three of them share of a wider field (`flex-grow: 1`). */
+    private var inputCss = INPUT
+
+    /** Where input [i] starts, px. */
+    private fun inputAt(i: Int) = ctx.px((inputCss + GAP) * i)
     private var binding = false
 
     /** The values [bind] last showed: a field that still shows them hasn't changed (HA fires no `change`). */
@@ -523,6 +528,8 @@ internal class TimerDurationField(private val ctx: VitroCardContext) : ViewGroup
         contentDescription = listOf("hh", "mm", "ss")[index]
         setOnFocusChangeListener { _, focused ->
             if (!focused) changed()
+            // `ha-input`'s label in the primary color while it has the focus.
+            labels[index].setTextColor(if (focused) ctx.theme.primaryColor else labelColor())
             invalidate()
             this@TimerDurationField.invalidate()
         }
@@ -587,6 +594,7 @@ internal class TimerDurationField(private val ctx: VitroCardContext) : ViewGroup
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         val w = MeasureSpec.getSize(widthMeasureSpec)
         val h = MeasureSpec.getSize(heightMeasureSpec)
+        inputCss = if (w <= ctx.px(3 * INPUT + 2 * GAP)) INPUT else (w / ctx.dp - 2 * GAP) / 3
         for (c in labels + separators) c.measure(MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED), MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
         for ((i, e) in inputs.withIndex()) {
             val (start, end) = contentEdges(i)
@@ -597,9 +605,9 @@ internal class TimerDurationField(private val ctx: VitroCardContext) : ViewGroup
 
     /** Input [i]'s value box, px from the field's left: its 60 px less 16 px at the outer ends and 4 px elsewhere. */
     private fun contentEdges(i: Int): Pair<Int, Int> {
-        val left = ctx.px(64f * i)
+        val left = inputAt(i)
         val start = left + ctx.px(if (i == 0) 16f else 4f)
-        val end = left + ctx.px(60f) - ctx.px(if (i == 2) 16f else 4f)
+        val end = left + ctx.px(inputCss) - ctx.px(if (i == 2) 16f else 4f)
         return start to end
     }
 
@@ -611,14 +619,14 @@ internal class TimerDurationField(private val ctx: VitroCardContext) : ViewGroup
             val top = cy - e.measuredHeight / 2
             e.layout(start, top, end, top + e.measuredHeight)
             val label = labels[i]
-            val lx = ctx.px(64f * i + 16f)
+            val lx = ctx.px((inputCss + GAP) * i + 16f)
             val ly = ctx.px(12f)
             label.layout(lx, ly, lx + label.measuredWidth, ly + label.measuredHeight)
         }
         // ha-base-time-input centers each colon in the content of its 56 px border box.
         val content = 56f * ctx.dp - CardSurface.borderPx(1f, ctx.dp)
         for ((i, s) in separators.withIndex()) {
-            val left = ctx.px(62f + 64f * i) - s.measuredWidth / 2
+            val left = ctx.px(inputCss + GAP / 2 + (inputCss + GAP) * i) - s.measuredWidth / 2
             val top = ((content - s.measuredHeight) / 2f).roundToInt()
             s.layout(left, top, left + s.measuredWidth, top + s.measuredHeight)
         }
@@ -631,15 +639,15 @@ internal class TimerDurationField(private val ctx: VitroCardContext) : ViewGroup
         val bottom = height.toFloat()
         val borderTop = bottom - CardSurface.borderPx(1f, ctx.dp)
         for (i in inputs.indices) {
-            val left = ctx.px(64f * i).toFloat()
-            val right = ctx.px(64f * i + 60f).toFloat()
+            val left = inputAt(i).toFloat()
+            val right = ctx.px((inputCss + GAP) * i + inputCss).toFloat()
             val focused = inputs[i].isFocused
             line.color = if (focused) ctx.theme.primaryColor else lineColor
             val top = Math.round(bottom + topRemainder - (if (focused) 2f else 1f) * ctx.dp)
             canvas.drawRect(left, top.toFloat(), right, bottom, line)
             if (i < inputs.lastIndex) {
                 line.color = lineColor
-                canvas.drawRect(right, borderTop, ctx.px(64f * (i + 1)).toFloat(), bottom, line)
+                canvas.drawRect(right, borderTop, inputAt(i + 1).toFloat(), bottom, line)
             }
         }
     }
@@ -652,5 +660,9 @@ internal class TimerDurationField(private val ctx: VitroCardContext) : ViewGroup
 
     private companion object {
         const val MAX_DIGITS = 9
+
+        /** An input and the colon's room between two, CSS px. */
+        const val INPUT = 60f
+        const val GAP = 4f
     }
 }

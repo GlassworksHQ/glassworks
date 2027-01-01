@@ -5,6 +5,7 @@
 .report-form legend { padding: 0 6px; font-size: 13px; color: var(--faint); }
 .report-form textarea { resize: vertical; min-height: 72px; font: inherit; font-size: 15px; line-height: 1.45; }
 .report-form .status { font-size: 13px; }
+.report-form .contact-note { color: var(--fg); } /* an email address in a public report: the same line, easier to see */
 .report-trap { position: absolute; left: -10000px; width: 1px; height: 1px; overflow: hidden; }
 .report-preview { display: grid; gap: 8px; border: 1px solid var(--edge); border-radius: 12px; padding: 12px 14px; background: var(--well); }
 .report-title { font-weight: 500; overflow-wrap: anywhere; }
