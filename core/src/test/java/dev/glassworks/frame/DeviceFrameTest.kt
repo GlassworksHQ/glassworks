@@ -5,15 +5,21 @@
 package dev.glassworks.frame
 
 import android.app.Application
+import android.app.admin.DevicePolicyManager
+import android.content.ComponentName
+import android.provider.Settings
+import dev.glassworks.pane.SettingsItem
 import dev.glassworks.testing.RepoFiles
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowBuild
 
@@ -157,6 +163,106 @@ class DeviceFrameTest {
             val props = mapOf("ro.product.device" to dev, "ro.product.model" to model)
             assertNull("$dev/$model must not match APOLOSIGN_CALENDAR", DeviceFrame.of { props[it].orEmpty() })
         }
+    }
+
+    @Test fun metaPortalTabletopModelsGoByTheirFrameAndSkipSystemGrantDialogs() {
+        val pairs = listOf(
+            Triple("omni", "Portal", "meta-portal" to "Portal"),
+            Triple("atlas", "Portal Mini", "meta-portal" to "Portal"),
+            Triple("aloha", "Portal", "meta-portal" to "Portal"),
+            Triple("cipher", "Portal+", "meta-portal-plus" to "Portal+"),
+            Triple("ohana", "Portal Plus", "meta-portal-plus" to "Portal+"),
+        )
+        for ((dev, model, expected) in pairs) {
+            val (board, frameModel) = expected
+            val frame = device("Facebook", model, mapOf("ro.product.device" to dev, "ro.product.model" to model))
+            val generic = device("Facebook", model)
+            assertEquals("$dev/$model", generic.nodeName(mac), frame.nodeName(mac))
+            assertEquals("$dev/$model", model, frame.friendlyName())
+            assertEquals("$dev/$model", "Meta", frame.hardware.manufacturer)
+            assertEquals("$dev/$model", frameModel, frame.hardware.model)
+            assertEquals("$dev/$model", board, frame.board)
+            assertEquals("$dev/$model", false, frame.mayHaveBattery)
+            assertEquals("$dev/$model", true, frame.mayAutoRotate)
+            assertEquals("$dev/$model", Orientation.ANY, frame.orientation)
+            assertEquals("$dev/$model", SleepMode.BACKLIGHT_OFF, frame.sleepMode)
+            assertEquals("$dev/$model", NamedBy.MODEL, frame.namedBy)
+            assertFalse("$dev/$model", frame.offersSystemGrantDialogs)
+            assertNull("$dev/$model", frame.frameRelease)
+        }
+    }
+
+    @Test fun metaPortalGoGoesByItsFrameAndPreservesBatteryAndDockBehavior() {
+        for (model in listOf("Portal Go", "Portal")) {
+            val frame = device("Facebook", model, mapOf("ro.product.device" to "terry", "ro.product.model" to model))
+            val generic = device("Facebook", model)
+            assertEquals("terry/$model", generic.nodeName(mac), frame.nodeName(mac))
+            assertEquals("terry/$model", model, frame.friendlyName())
+            assertEquals("terry/$model", "Meta", frame.hardware.manufacturer)
+            assertEquals("terry/$model", "Portal Go", frame.hardware.model)
+            assertEquals("terry/$model", "meta-portal-go", frame.board)
+            assertEquals("terry/$model must keep battery diagnostics enabled", true, frame.mayHaveBattery)
+            assertEquals("terry/$model must keep standard Android dock detection", Dock.IF_SEEN, frame.dock)
+            assertEquals("terry/$model", true, frame.mayAutoRotate)
+            assertEquals("terry/$model", Orientation.ANY, frame.orientation)
+            assertEquals("terry/$model", SleepMode.BACKLIGHT_OFF, frame.sleepMode)
+            assertEquals("terry/$model", NamedBy.MODEL, frame.namedBy)
+            assertFalse("terry/$model", frame.offersSystemGrantDialogs)
+            assertNull("terry/$model", frame.frameRelease)
+        }
+    }
+
+    @Test fun portalTvAndMismatchedPortalDevicesAreExcluded() {
+        val excluded = listOf(
+            "ripley" to "Portal TV",
+            "ripley" to "Portal",
+            "terry" to "Portal+",
+            "terry" to "Pixel Tablet",
+            "omni" to "Portal Go",
+            "omni" to "Pixel Tablet",
+            "cipher" to "Portal Go",
+            "tangorpro" to "Portal",
+            "tangorpro" to "Portal Go",
+        )
+        for ((dev, model) in excluded) {
+            val props = mapOf("ro.product.device" to dev, "ro.product.model" to model)
+            assertNull("$dev/$model must not match any Meta Portal frame", DeviceFrame.of { props[it].orEmpty() })
+        }
+    }
+
+    @Test fun devicePageOffersConfirmedRemoveActionOnlyWhenActiveAdminAndNotOwner() {
+        val frame = device("Facebook", "Portal", mapOf("ro.product.device" to "omni", "ro.product.model" to "Portal"))
+        assertFalse(frame.deviceSection(app).items.any { it is SettingsItem.Action && it.title == GenericAndroid.REMOVE_TITLE })
+
+        val dpm = app.getSystemService(DevicePolicyManager::class.java)!!
+        val admin = ComponentName(app.packageName, "dev.glassworks.Admin")
+        shadowOf(dpm).setActiveAdmin(admin)
+
+        val action = frame.deviceSection(app).items
+            .filterIsInstance<SettingsItem.Action>()
+            .single { it.title == GenericAndroid.REMOVE_TITLE }
+        assertTrue(action.confirm != null)
+        assertTrue(action.needsCode)
+
+        var err: String? = "unset"
+        action.run { err = it }
+        assertNull(err)
+        assertFalse("device admin must be dropped", GenericAndroid.adminActive(app))
+        val started = shadowOf(app).nextStartedActivity
+        assertEquals(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, started.action)
+        assertEquals("package:${app.packageName}", started.dataString)
+
+        shadowOf(dpm).setDeviceOwner(admin)
+        assertFalse(
+            "device owner must undo in Kiln instead of local remove",
+            frame.deviceSection(app).items.any { it is SettingsItem.Action && it.title == GenericAndroid.REMOVE_TITLE },
+        )
+        // A confirmation opened while we were an ordinary admin can still fire after promotion.
+        action.run { err = it }
+        assertTrue(err?.contains("Kiln") == true)
+        assertTrue(dpm.isDeviceOwnerApp(app.packageName))
+        assertTrue(dpm.isAdminActive(admin))
+        assertNull(shadowOf(app).nextStartedActivity)
     }
 
     @Test fun aMirrorBootImageOnAnotherBoardIsNotAMirror() {

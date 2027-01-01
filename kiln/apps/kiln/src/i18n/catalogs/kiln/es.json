@@ -1523,6 +1523,7 @@
   "usb.find.cable": "Conecta {the} a este ordenador con un cable USB de datos. De momento, Kiln solo comprueba el dispositivo. Puedes dejar la depuración USB desactivada.",
   "usb.find.prepared": "Kiln instala el APK de prueba, solicita acceso al micrófono y al bloqueo de pantalla y comprueba que la app se abre antes de cambiar HOME. Deshacer restaura el launcher original.",
   "usb.prepared.title": "Conectar con Android",
+  "usb.prepared.pickAgain": "Cuando el navegador vuelva a preguntarte, elige el mismo dispositivo y haz clic en Conectar.",
   "usb.prepared.undoTitle": "Restaurar el launcher original",
   "usb.prepared.undoNote": "Deshacer elimina Glassworks y sus datos. El firmware no cambia.",
   "usb.prepared.connectInstall": "Conectar e instalar",

@@ -18,7 +18,7 @@ import { parsePreferredHome } from '@glassworks/lululemon-mirror-installer';
 import { SETUP_SOCKET, SetupChannel, type SetupState } from '@glassworks/setup-channel';
 import { APPS, MIN_API, androidName, appFor, type GenericApp } from './app';
 import { OwnFrameRefused, Refused, type UsbHand, type UsbUndoLeft, type UsbUndoResult } from '@glassworks/kiln-core';
-import { identifyAdb, ownFrame, type Identified } from './devices';
+import { OWN_FRAMES, identifyAdb, ownFrame, type Identified } from './devices';
 
 /** What adb reads off the device before anything changes. */
 export interface DeviceFacts {
@@ -52,7 +52,7 @@ export interface Plan {
 
 /** One permission or power the app asks for, and whether adb could give it. */
 export interface Grant {
-  what: 'microphone' | 'camera' | 'notifications' | 'secure-settings' | 'overlay' | 'device-admin';
+  what: 'microphone' | 'camera' | 'notifications' | 'secure-settings' | 'overlay' | 'device-admin' | 'presence';
   /** `granted`: read back as on; `not-asked`: this build doesn't ask for it; `refused`: the device said no */
   result: 'granted' | 'not-asked' | 'refused';
   /** for `refused`: what the device answered, one line */
@@ -128,6 +128,16 @@ export interface GenericOptions {
    * up next over the same USB (issue 621): it arms the setup page itself, at Done.
    */
   handoff?: boolean;
+  /** Frame id allowed to bypass `ownFrame` refusal when running from that frame's own page. */
+  allowOwnFrame?: string;
+  /** Pass `-g` to `pm install -r` (default true). Set false to grant only the explicit permissions below. */
+  grantAllOnInstall?: boolean;
+  /** Grants to skip during `pm grant` and report as `not-asked` (e.g. `['camera', 'device-admin']`). */
+  skipGrants?: readonly Grant['what'][];
+  /** Additional runtime/shell permissions to grant via `pm grant` and read back from `dumpsys package` (e.g. `READ_LOGS` on Portal). */
+  extraPermissions?: readonly { what: Grant['what']; permission: string }[];
+  /** Save frame-specific state after the device and APK checks and before adding a new Home app. */
+  beforeInstall?: (plan: Plan) => Promise<void>;
   /**
    * Optional hook called when `cmd package set-home-activity` does not make Glassworks the resolved
    * home screen (Android 7+). Return `'retry'` to try `set-home-activity` once more (skipping the
@@ -161,12 +171,19 @@ export async function readDevice(p: PanelShell): Promise<DeviceFacts> {
  * with a frame of its own (OwnFrameRefused), below Android 6, for an APK that isn't Glassworks, for the other build, or for an APK without code for this
  * processor.
  */
-export async function planInstall(p: PanelShell, apk: Uint8Array): Promise<Plan> {
+export async function planInstall(p: PanelShell, apk: Uint8Array, o: { allowOwnFrame?: string } = {}): Promise<Plan> {
   const device = await readDevice(p);
   // without ro.hardware Kiln can't rule out a frame of its own (the S1), so it doesn't guess
   if (!device.hardware) throw new Refused('Kiln couldn\'t read this device\'s hardware (ro.hardware), so it can\'t tell whether it is a panel with its own install, such as the Aqara S1 Plus. Unplug it, plug it in again and try again.');
-  const own = ownFrame(device);
-  if (own) throw new OwnFrameRefused(own, `This is an ${own.name}, which has its own install in Kiln (${own.route}). Glassworks for Android would take its app's place as the home screen.`);
+  let own = ownFrame({ hardware: device.hardware });
+  if (!own && OWN_FRAMES.some((f) => f.models?.some((m) => m.toLowerCase() === device.model.trim().toLowerCase()))) {
+    const productDevice = await prop(p, 'ro.product.device');
+    own = ownFrame({ hardware: device.hardware, device: productDevice, model: device.model });
+  }
+  if (own && own.frame !== o.allowOwnFrame) {
+    const article = /^[aeiou]/i.test(own.name) ? 'an' : 'a';
+    throw new OwnFrameRefused(own, `This is ${article} ${own.name}, which has its own install in Kiln (${own.route}). Glassworks for Android would take its app's place as the home screen.`);
+  }
   const app = appFor(device.sdk);
   if (!app) {
     throw new Refused(`Glassworks needs Android 6 (API ${MIN_API}) or newer, and this device runs Android ${device.release || androidName(device.sdk)} (API ${device.sdk || '?'}).`);
@@ -218,29 +235,38 @@ const NOTIFICATIONS = 'android.permission.POST_NOTIFICATIONS';
  * device admin it turns the screen off with. Each is read back from the device: a vendor build may answer 0 and still not
  * grant it.
  */
-async function grant(r: Steps, app: GenericApp, apk: Uint8Array, sdk: number): Promise<Grant[]> {
+async function grant(
+  r: Steps,
+  app: GenericApp,
+  apk: Uint8Array,
+  sdk: number,
+  skip: ReadonlySet<Grant['what']> = new Set(),
+  extraPermissions: readonly { what: Grant['what']; permission: string }[] = [],
+): Promise<Grant[]> {
   const asks = new Set(await apkPermissions(apk, sdk));
   if (sdk < NOTIFICATIONS_API) asks.delete(NOTIFICATIONS);
   const pkg = app.package;
-  const PERMS = [
+  const PERMS: [Grant['what'], string][] = [
     ['microphone', 'android.permission.RECORD_AUDIO'],
     ['camera', 'android.permission.CAMERA'],
     ['notifications', NOTIFICATIONS],
     ['secure-settings', 'android.permission.WRITE_SECURE_SETTINGS'],
-  ] as const;
+    ...extraPermissions.map((e): [Grant['what'], string] => [e.what, e.permission]),
+  ];
   const answers = new Map<Grant['what'], string>();
   r.step('Permissions');
   for (const [what, perm] of PERMS) {
-    if (!asks.has(perm)) continue;
+    if (skip.has(what) || !asks.has(perm)) continue;
     const res = await r.p.run(`pm grant ${pkg} ${perm}`);
     if (res.code !== 0 || /Exception|not allowed|Error/i.test(res.out)) answers.set(what, firstLine(res.out) || `exit ${res.code}`);
   }
-  const overlay = asks.has('android.permission.SYSTEM_ALERT_WINDOW');
+  const overlay = !skip.has('overlay') && asks.has('android.permission.SYSTEM_ALERT_WINDOW');
   if (overlay) {
     const res = await r.p.run(`appops set ${pkg} SYSTEM_ALERT_WINDOW allow`);
     if (res.code !== 0 || /Exception|Error/i.test(res.out)) answers.set('overlay', firstLine(res.out) || `exit ${res.code}`);
   }
-  if (app.admin) {
+  const admin = !skip.has('device-admin') && !!app.admin;
+  if (admin && app.admin) {
     const res = await r.p.run(`dpm set-active-admin ${app.admin}`);
     if (res.code !== 0 || !/Success/.test(res.out)) answers.set('device-admin', firstLine(res.out) || `exit ${res.code}`);
   }
@@ -254,16 +280,16 @@ async function grant(r: Steps, app: GenericApp, apk: Uint8Array, sdk: number): P
   };
   const dump = await read(`dumpsys package ${pkg}`);
   const ops = overlay ? await read(`appops get ${pkg} SYSTEM_ALERT_WINDOW`) : '';
-  const admins = app.admin ? await read('dumpsys device_policy') : '';
+  const admins = admin ? await read('dumpsys device_policy') : '';
   const out: Grant[] = [];
   const result = (what: Grant['what'], on: boolean): Grant =>
     on ? { what, result: 'granted' } : { what, result: 'refused', detail: answers.get(what) ?? 'Android says it is still off' };
   for (const [what, perm] of PERMS) {
-    if (!asks.has(perm)) { out.push({ what, result: 'not-asked' }); continue; }
+    if (skip.has(what) || !asks.has(perm)) { out.push({ what, result: 'not-asked' }); continue; }
     out.push(result(what, new RegExp(`${perm.replace(/\./g, '\\.')}: granted=true`).test(dump)));
   }
   out.push(overlay ? result('overlay', overlayAllowed(ops)) : { what: 'overlay', result: 'not-asked' });
-  out.push(app.admin ? result('device-admin', admins.includes(`${app.package}/`)) : { what: 'device-admin', result: 'not-asked' });
+  out.push(admin ? result('device-admin', admins.includes(`${app.package}/`)) : { what: 'device-admin', result: 'not-asked' });
   for (const g of out) r.detail(`${g.result.padEnd(9)} ${g.what}${g.detail ? `: ${g.detail}` : ''}`);
   return out;
 }
@@ -380,12 +406,13 @@ async function setHome(p: PanelShell, r: Steps, app: GenericApp, plan: Plan, o: 
   let note: string | undefined;
   if (sdk >= 24) {
     phase({ step: 'home', how: 'set-home-activity' });
-    const trySetHome = async (): Promise<{ ok: true; home: string } | { ok: false; note: string; unread?: string }> => {
+    const trySetHome = async (): Promise<{ ok: true; home: string } | { ok: false; home?: string; note: string; unread?: string }> => {
       const res = await p.run(`cmd package set-home-activity ${app.home}`);
       const { home, why } = await readHome(p);
       if (home && ours(home)) return { ok: true, home };
       return {
         ok: false,
+        ...(home ? { home } : {}),
         ...(why === undefined ? {} : { unread: why }),
         note: res.code !== 0 || !/Success/i.test(res.out)
           ? `set-home-activity: ${firstLine(res.out) || `exit ${res.code}`}`
@@ -505,14 +532,15 @@ export async function installGeneric(shell: PanelShell, o: GenericOptions): Prom
   const phase = o.onPhase ?? (() => {});
   phase({ step: 'read' });
   r.step('Reading the device');
-  const plan = await planInstall(p, o.apk);
+  const plan = await planInstall(p, o.apk, o.allowOwnFrame ? { allowOwnFrame: o.allowOwnFrame } : undefined);
   const { device, app } = plan;
   r.detail(`${device.manufacturer} ${device.model}, Android ${device.release} (API ${device.sdk}), ${device.abis.join(', ')}`);
   r.detail(`${plan.identified.model?.name ?? plan.identified.brand?.name ?? 'untested device'}; APK ${plan.apk.package}${plan.abi ? ` for ${plan.abi}` : ''}`);
 
+  await o.beforeInstall?.(plan);
   r.step(plan.installed ? `Update ${app.name} (${plan.installed.name ?? plan.installed.code})` : `Install ${app.name}`);
   phase({ step: 'apk', stage: 'copy' });
-  const out = await r.tryInstall('glassworks', o.apk, true, () => phase({ step: 'apk', stage: 'install' }));
+  const out = await r.tryInstall('glassworks', o.apk, o.grantAllOnInstall ?? true, () => { phase({ step: 'apk', stage: 'install' }); });
   const keptNewer = isDowngrade(out) ? await r.keepNewer(o.apk, app).catch((e: unknown) => { throw e instanceof OtherKey ? new Refused(e.message) : e; }) : undefined;
   if (!keptNewer && !/Success/.test(out)) throw installError(out, app);
   await r.ensureOn(app, 'the device');
@@ -521,7 +549,7 @@ export async function installGeneric(shell: PanelShell, o: GenericOptions): Prom
   r.detail(`${app.name} ${version.name ?? ''} (${version.code}) ${keptNewer ? 'kept' : plan.installed ? 'updated' : 'installed'}`);
 
   phase({ step: 'grant', ...(keptNewer ? { kept: keptNewer } : {}) });
-  const grants = await grant(r, app, o.apk, device.sdk);
+  const grants = await grant(r, app, o.apk, device.sdk, new Set(o.skipGrants ?? []), o.extraPermissions ?? []);
 
   phase({ step: 'updates' });
   const silent = await silentUpdates(r, app, o.apk, device, o.silentUpdates ?? true);
@@ -560,7 +588,7 @@ async function isConfirmedNonFireDevice(p: PanelShell): Promise<boolean> {
 }
 
 /**
- * Read-only: whether an enabled app besides [ours] answers HOME. Settings' FallbackHome is only Android's empty stand-in.
+ * Read-only: whether an enabled app besides [ours] answers HOME. Android's chooser and fallback are not launchers.
  * `no` needs an answer that lists one of [ours], which is installed: without it, the list isn't whole.
  */
 export async function otherEnabledHome(p: PanelShell, ours: ReadonlySet<string>): Promise<'yes' | 'no' | 'error'> {
@@ -573,8 +601,10 @@ export async function otherEnabledHome(p: PanelShell, ours: ReadonlySet<string>)
     const pkg = m.at(1);
     const cls = m.at(2);
     if (pkg === undefined || cls === undefined) continue;
+    if (pkg === 'com.android.settings' && /(?:^|\.)FallbackHome$/.test(cls)) continue;
+    if (pkg === 'android' && /(?:^|\.)ResolverActivity$/.test(cls)) continue;
     if (ours.has(pkg)) listed = true;
-    else if (pkg !== 'com.android.settings' || !/(?:^|\.)FallbackHome$/.test(cls)) return 'yes';
+    else return 'yes';
   }
   return listed ? 'no' : 'error';
 }

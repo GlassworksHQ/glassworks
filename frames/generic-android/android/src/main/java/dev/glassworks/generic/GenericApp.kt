@@ -69,12 +69,15 @@ class GenericApp : Application(), GlassworksApp {
         const val PLAY_APPLICATION_ID = "dev.glassworks.play"
 
         /** The device as this app sees it: [GenericAndroid], with Android's standard proximity and light sensors. */
-        fun frame(app: Application): GenericAndroid = GenericAndroid(
-            app,
-            presence = ProximityPresence("Glassworks.Screen"),
-            light = AmbientLight("Glassworks.Screen"),
-            agent = FrameAgentFactory.forFrame(DeviceFrame.of(DeviceFrame::systemProperty), app.filesDir),
-        )
+        fun frame(app: Application): GenericAndroid {
+            val deviceFrame = DeviceFrame.of(DeviceFrame::systemProperty)
+            return GenericAndroid(
+                app,
+                presence = FrameAgentFactory.presenceFor(deviceFrame) ?: ProximityPresence("Glassworks.Screen"),
+                light = AmbientLight("Glassworks.Screen"),
+                agent = FrameAgentFactory.forFrame(deviceFrame, app.filesDir),
+            )
+        }
 
         /**
          * The runtime on [frame]: GeckoView with the kiosk's extension, and this app's panes ([GenericParts]). [vitro]:

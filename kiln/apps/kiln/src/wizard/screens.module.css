@@ -137,6 +137,20 @@
   padding-top: 1px;
 }
 
+.playStep {
+  display: block;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+
+.playStep:hover b { text-decoration: underline; text-underline-offset: 3px; }
+
 .ticksWrap :global(.itext b) {
   font-weight: 500;
   color: var(--fg);

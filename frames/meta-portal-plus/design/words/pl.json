@@ -1,0 +1,83 @@
+{
+  "device": {
+    "short": "Portal+",
+    "the": "Portal+",
+    "theForms": {
+      "acc": "Portal+",
+      "dat": "Portal+owi",
+      "gen": "Portal+u",
+      "ins": "Portal+em",
+      "loc": "Portal+u"
+    },
+    "app": "Glassworks na Androida",
+    "off": {
+      "title": "Kiln nie obsługuje jeszcze instalacji Glassworks na urządzeniu Meta Portal+"
+    },
+    "noHome": "Kiln przywrócił pierwotny ekran główny. Aby usunąć Glassworks, wybierz „Cofnij instalację” w Kiln.",
+    "prepared": {
+      "intro": "Nie wylogowuj się z konta Meta. Dotknij „ADB Enabled” tylko raz. W razie potrzeby wpisz PIN. Wygląd tej opcji nie zmienia się po włączeniu.",
+      "undoIntro": "Po ponownym uruchomieniu urządzenia ADB jest wyłączone. Aby włączyć je ponownie, dotknij „ADB Enabled” raz. W razie potrzeby wpisz PIN.",
+      "walkthrough": {
+        "corner": "Otwórz menu Glassworks",
+        "cornerDetail": "Szybko dotknij pięć razy lewego górnego rogu. Otwórz stronę z nazwą swojego urządzenia i dotknij „Ustawienia Androida”.",
+        "undoSettings": "Ustawienia Androida",
+        "cable": {
+          "title": "Podłącz kabel USB-C do transmisji danych",
+          "detail": "Połącz tylny port z komputerem. W modelu 14″ znajduje się nad gniazdem zasilania."
+        },
+        "offline": "Bez komputera wybierz Ustawienia Androida → Aplikacje → Glassworks → Odinstaluj."
+      },
+      "confirm": "Sprawdź, czy masz model Portal+ 14″ lub 15,6″ z głośnikiem w podstawie. Kiln sprawdzi model przed wprowadzeniem zmian.",
+      "undoConfirm": "Upewnij się, że chcesz przywrócić właśnie to urządzenie. Sprawdź, czy masz model Portal+ 14″ lub 15,6″ z głośnikiem w podstawie.",
+      "missing": "ADB przez USB nie jest jeszcze aktywne. „ADB Enabled” zawsze wygląda tak samo. W menu Settings → Debug dotknij tej opcji jeszcze raz i ponownie kliknij „Znajdź urządzenie”.",
+      "note": "Dotyczy modeli Portal+ 14″ i 15,6″ z zasilaniem przewodowym. Kiln sprawdza model i zapisuje ekran główny Meta. Twoje konto i aplikacje pozostają bez zmian. Nigdy nie przywracaj ustawień fabrycznych, aby cofnąć instalację.",
+      "undoNote": "Kiln najpierw przywraca ekran główny Meta, a potem usuwa Glassworks. Zachowujesz konto i pozostałe aplikacje. Nigdy nie przywracaj ustawień fabrycznych, aby cofnąć instalację."
+    },
+    "connect": {
+      "title": "Podłącz Portal+",
+      "body": "Włącz Settings → Debug → ADB Enabled. Podłącz kabel USB-C do transmisji danych do portu i dotknij „Zezwól” na ekranie."
+    },
+    "grants": {
+      "microphone": {
+        "name": "Mikrofon",
+        "without": "Assist nie będzie cię słyszeć"
+      },
+      "secure-settings": {
+        "name": "Automatyczna lokalizacja",
+        "without": "proxy Bluetooth nie włączy automatycznie lokalizacji"
+      },
+      "overlay": {
+        "name": "Wyświetlanie nad innymi aplikacjami",
+        "without": "kody parowania nie pojawią się nad innymi aplikacjami"
+      },
+      "presence": {
+        "name": "Wybudzanie po wykryciu obecności",
+        "without": "ekran nie włączy się automatycznie, gdy zbliżysz się do urządzenia"
+      }
+    }
+  },
+  "picker": {
+    "needs": [
+      "Meta Portal+ z zasilaniem przewodowym (14″ lub 15,6″) z aktywną sesją na koncie Meta",
+      "Kabel USB-C do transmisji danych",
+      "Włączona opcja „ADB Enabled” w menu Settings → Debug"
+    ],
+    "wayBack": "Konto i aplikacje Meta pozostają bez zmian. Po cofnięciu instalacji Kiln przywróci ekran główny Meta i usunie Glassworks."
+  },
+  "flows": {
+    "install": {
+      "steps": [
+        {},
+        {
+          "title": "Połącz"
+        },
+        {
+          "title": "Instalacja"
+        }
+      ]
+    }
+  },
+  "frame": {
+    "summary": "Wycofany z produkcji inteligentny ekran stołowy 14 cali z regulacją nachylenia i głośnikiem pokrytym tkaniną w podstawie. Glassworks działa na fabrycznym Androidzie 9–10 bez roota."
+  }
+}

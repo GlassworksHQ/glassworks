@@ -69,6 +69,8 @@ export interface UsbState {
   plan?: UsbPlan;
   /** the recipe's phases so far, the last one now */
   phases: UsbPhase[];
+  /** Undo reports steps instead of install phases, starting after the device checks. */
+  undoStarted?: boolean;
   /** each grant, read back from the device, once the recipe has them */
   granted?: { grants: UsbGrant[]; silentUpdates: UsbSilentUpdates };
   result?: UsbResult;
@@ -308,12 +310,13 @@ export class UsbSession {
     if (this.state.flow === 'undo') this.undoStats.begin(this.frame.id, 'remove');
     const kept = this.device;
     const { reopen, picked } = this.d;
+    const paired = !!this.frame.prepared && !this.frame.prepared.allowPrompt;
     const asking = kept ? Promise.resolve({ panel: kept }) : askAdb({
       request: () => this.d.connect(), ...(reopen ? { reopen: (o) => reopen.call(this.d, o) } : {}), ...(picked ? { picked: () => picked.call(this.d) } : {}),
     }, {
       // each try waits for Allow as long as the window has left, as the first one does: a deadline would close the
       // device and redraw its dialog under the person's finger
-      authMs: this.frame.prepared ? 15_000 : Number.POSITIVE_INFINITY, sleep: this.d.sleep ?? ((ms) => new Promise<void>((r) => setTimeout(r, ms))),
+      authMs: paired ? 15_000 : Number.POSITIVE_INFINITY, sleep: this.d.sleep ?? ((ms) => new Promise<void>((r) => setTimeout(r, ms))),
       onWait: (why) => this.log('', `${cap(this.d.frame.the)} didn't let this browser in yet (${why}). Asking again in 5 s.`),
     });
     this.set({ ...this.heldRelease(), screen: 'allow', connecting: true, connectError: undefined, error: undefined });
@@ -321,7 +324,7 @@ export class UsbSession {
     if (!asked.panel) {
       const e = asked.last;
       this.undoStats.fail(e);
-      this.set({ connecting: false, connectError: nothingPicked(e) && !asked.picked ? (this.frame.prepared ? t('usb.allow.nothingPickedPaired', { the: this.frame.the }) : t('usb.allow.nothingPicked', { the: this.frame.the })) : (e as Error).message });
+      this.set({ connecting: false, connectError: nothingPicked(e) && !asked.picked ? (paired ? t('usb.allow.nothingPickedPaired', { the: this.frame.the }) : t('usb.allow.nothingPicked', { the: this.frame.the })) : (e as Error).message });
       return;
     }
     this.device = asked.panel as Device;
@@ -436,6 +439,7 @@ export class UsbSession {
       this.undoStats.progress('remove', 'connected');
       const { removed, restored, left } = await this.d.frame.undo(this.limited(device), {
         onStep: (step, detail) => {
+          if (step && !this.state.undoStarted) this.set({ undoStarted: true });
           if (/^(Removing|Restoring) /.test(step)) this.undoStats.progress('remove', 'written');
           this.log(step, detail);
         }, sleep: this.d.sleep, onHand: (hand) => { this.set({ hand }); },
@@ -454,7 +458,7 @@ export class UsbSession {
       stats.begin(this.frame.id, false, 'connect', 'connected');
       this.activeStats = stats;
     }
-    this.set({ screen: 'working', older: undefined, slow: undefined, phases: [], granted: undefined, result: undefined, error: undefined, adminKept: undefined, own: undefined });
+    this.set({ screen: 'working', older: undefined, slow: undefined, phases: [], undoStarted: undefined, granted: undefined, result: undefined, error: undefined, adminKept: undefined, own: undefined });
     try {
       const result = await run(stats, (next) => {
         stage = next;

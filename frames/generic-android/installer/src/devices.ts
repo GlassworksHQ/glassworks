@@ -182,7 +182,8 @@ export function identifyPicked(id?: BrandId): Identified {
 
 /**
  * A device with a frame of its own, which Kiln installs from that frame's page: the generic app would take its
- * app's place as the home screen. Matched by `ro.hardware`, the check its own app uses to know its frame.
+ * app's place as the home screen or miss frame-specific safeguards. Matched by `ro.hardware` or by
+ * `ro.product.device` + `ro.product.model`.
  */
 export type { OwnFrame } from '@glassworks/kiln-core';
 
@@ -190,7 +191,37 @@ export const OWN_FRAMES: OwnFrame[] = [
   // AqaraS1Plus.HARDWARE (frames/aqara-s1-plus/android, read 2026-11-14). Its maker and model are Allwinner's SDK
   // defaults ("Allwinner", "QUAD-CORE R818 EVB2"), so they can't name it.
   { frame: 'aqara-s1-plus', name: 'Aqara S1 Plus', route: '/aqara-s1-plus', hardware: 'sun50iw10p1' },
+  // Meta Portal picture-frame models (Portal Mini 8" atlas, Portal 10" omni/aloha): saves Meta's Home
+  // before changing it, skips camera/admin, grants READ_LOGS for presence, and restores Meta's Home on Undo.
+  {
+    frame: 'meta-portal',
+    name: 'Meta Portal',
+    route: '/meta-portal',
+    devices: ['omni', 'atlas', 'aloha'],
+    models: ['Portal', 'Portal Mini'],
+  },
+  // Meta Portal+ (14" 2nd gen cipher, 15.6" 1st gen ohana): shares the unrooted Portal recipe with its own frame page.
+  {
+    frame: 'meta-portal-plus',
+    name: 'Meta Portal+',
+    route: '/meta-portal-plus',
+    devices: ['cipher', 'ohana'],
+    models: ['Portal+', 'Portal Plus'],
+  },
+  // Meta Portal Go (10" battery-powered terry): shares the unrooted Portal recipe on its own frame page.
+  {
+    frame: 'meta-portal-go',
+    name: 'Meta Portal Go',
+    route: '/meta-portal-go',
+    devices: ['terry'],
+    models: ['Portal Go', 'Portal'],
+  },
 ];
 
-/** The frame of its own this device is, from adb's `ro.hardware`; undefined for any other device. */
-export const ownFrame = (d: { hardware: string }): OwnFrame | undefined => OWN_FRAMES.find((f) => f.hardware === d.hardware.trim());
+/** The frame of its own this device is, from adb's `ro.hardware` or `ro.product.device` + `ro.product.model`; undefined for any other device. */
+export const ownFrame = (d: { hardware?: string; device?: string; model?: string }): OwnFrame | undefined => OWN_FRAMES.find((f) => {
+  if (f.hardware !== undefined && f.hardware !== d.hardware?.trim()) return false;
+  if (f.devices !== undefined && !f.devices.includes(d.device?.trim() ?? '')) return false;
+  if (f.models !== undefined && !f.models.some((m) => m.toLowerCase() === (d.model?.trim() ?? '').toLowerCase())) return false;
+  return f.hardware !== undefined || f.devices !== undefined || f.models !== undefined;
+});

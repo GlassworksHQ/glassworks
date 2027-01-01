@@ -1,0 +1,234 @@
+{
+  "id": "meta-portal-plus",
+  "kind": "device",
+  "name": "Meta Portal+",
+  "brand": "Meta",
+  "aka": "Portal+ 14\" (2nd gen, cipher), Portal+ 15.6\" (1st gen, ohana)",
+  "status": "beta",
+  "summary": "Discontinued 14\" tilting tabletop smart display on a fabric speaker base, running Glassworks on stock Android 9–10 with no root.",
+  "tagline": "14\" smart display on stock Android 9–10.",
+  "notice": "Covers corded Portal+ models: 14\" 2nd gen (cipher, 2160 × 1440, shown in the 3D model) and 15.6\" 1st gen (ohana, 1920 × 1080 rotating body). Use Meta Portal for 8\" Mini and 10\" models or Meta Portal Go for battery-powered Portal Go (terry); excludes Portal TV (ripley, no screen). Not yet verified on a Glassworks bench unit; stay signed in to Meta so Settings → Debug → ADB Enabled stays available.",
+  "kiln": "/meta-portal-plus",
+  "unverified": true,
+  "model": {
+    "body": {
+      "shape": "rect",
+      "width": 313,
+      "height": 214,
+      "depth": 8.5,
+      "radius": 8
+    },
+    "bezel": 8.5,
+    "screen": {
+      "radius": 2,
+      "width": 296,
+      "height": 197.3,
+      "top": 7.5
+    },
+    "sides": {
+      "dark": "#17181a",
+      "light": "#4a4c50"
+    },
+    "finish": "glass",
+    "face": "#0e0f11",
+    "mount": "desk",
+    "lean": 48,
+    "view": {
+      "rx": -2,
+      "ry": 50
+    },
+    "parts": [
+      {
+        "kind": "pedestal",
+        "width": 201,
+        "depth": 62,
+        "height": 134,
+        "gap": 66,
+        "zOffset": -31,
+        "seam": true,
+        "sides": {
+          "dark": "#b9b9b8",
+          "light": "#e8e8e7"
+        },
+        "foot": {
+          "height": 2.4,
+          "sides": {
+            "dark": "#5b5c5f",
+            "light": "#8e9093"
+          },
+          "tongue": {
+            "width": 44,
+            "depth": 12
+          }
+        }
+      },
+      {
+        "kind": "pod",
+        "x": 0,
+        "y": -107.5,
+        "z": -1,
+        "width": 39,
+        "height": 14.5,
+        "depth": 16,
+        "radius": 7.2,
+        "sides": {
+          "dark": "#0b0c0d",
+          "light": "#3a3b3e"
+        },
+        "caps": [
+          {
+            "dx": -12.6,
+            "radius": 5.6,
+            "color": "#4b4c50"
+          },
+          {
+            "dx": -12.6,
+            "radius": 4.7,
+            "color": "#111214"
+          },
+          {
+            "dx": -12.6,
+            "radius": 2.1,
+            "color": "#2b2d33"
+          }
+        ]
+      },
+      {
+        "kind": "pod",
+        "x": 6,
+        "y": -107.7,
+        "z": 8.6,
+        "width": 27,
+        "height": 13.4,
+        "depth": 3.2,
+        "radius": 6.7,
+        "sides": {
+          "dark": "#2e2f31",
+          "light": "#77797d"
+        }
+      }
+    ]
+  },
+  "render": "render.webp",
+  "display": {
+    "width": 2160,
+    "height": 1440
+  },
+  "abis": ["arm64-v8a"],
+  "engines": [
+    { "id": "web", "default": true },
+    { "id": "vitro", "maturity": "beta", "published": false }
+  ],
+  "specs": [
+    {
+      "label": "Size",
+      "value": "Portal+ 14\" 2nd gen (cipher, 313 × 214 mm tilting display on fabric speaker base) & 15.6\" 1st gen (ohana)"
+    },
+    {
+      "label": "SoC",
+      "value": "Qualcomm Snapdragon (arm64-v8a)"
+    },
+    {
+      "label": "Android",
+      "value": "Android 10 (API 29) on 2nd gen, Android 9 (API 28) on 1st gen (unrooted)"
+    },
+    {
+      "label": "Screen",
+      "value": "2160 × 1440 (3:2) on 14\" 2nd gen; 1920 × 1080 on 15.6\" 1st gen. Backlight-only sleep keeps Meta's Smart Camera presence wake active (untested)."
+    },
+    {
+      "label": "Audio",
+      "value": "Built-in stereo speaker base and microphones (far-field mics restricted to Meta-signed apps; com.millennium voice service may hold the mic)"
+    },
+    {
+      "label": "Mount",
+      "value": "Tabletop fabric speaker base, corded AC power adapter (no internal battery)"
+    }
+  ],
+  "provides": ["microphone", "speaker", "bluetooth-le"],
+  "panes": {
+    "assist": {
+      "support": "beta",
+      "note": "Far-field microphones are reported to be restricted to Meta-signed apps, and on Portal+ models Meta's background voice service (com.millennium) is reported to hold the microphone unless disabled, which Glassworks does not do."
+    },
+    "timers": {
+      "support": "beta",
+      "note": "Needs Assist."
+    },
+    "sendspin": {
+      "support": "beta",
+      "note": "Uses the Portal+'s built-in speaker base."
+    },
+    "notifications": {
+      "support": "beta",
+      "note": "In Glassworks for generic Android."
+    },
+    "bluetooth-proxy": {
+      "support": "beta",
+      "note": "Without root, keyed on the ESPHome MAC. Untested on a real Portal+."
+    },
+    "video": {
+      "support": "beta",
+      "note": "Uses the 14\"/15.6\" display and built-in speaker base."
+    },
+    "diagnostics": {
+      "support": "beta",
+      "note": "No CPU temperature sensor without root."
+    },
+    "camera": {
+      "support": "no",
+      "note": "Meta's Smart Camera service holds the camera. Kiln does not grant CAMERA; instead, Glassworks reads Meta's presence signal over READ_LOGS to wake the screen on approach (untested)."
+    },
+    "radio": {
+      "support": "no",
+      "note": "No Zigbee or Thread radio."
+    },
+    "wall-base": {
+      "support": "no",
+      "note": "S1 only."
+    },
+    "relay": {
+      "support": "no",
+      "note": "No built-in relay."
+    }
+  },
+  "install": {
+    "how": "Installs Glassworks for generic Android over USB-C in Chrome or Edge via Kiln after turning on Settings → Debug → ADB Enabled. Saves Meta's Home app first and leaves Meta's apps, account, and security checks untouched."
+  },
+  "ratings": {
+    "difficulty": {
+      "value": "easy",
+      "detail": "Turn on Settings → Debug → ADB Enabled and install over USB-C in Kiln"
+    },
+    "reversible": {
+      "value": "yes",
+      "detail": "Kiln Undo restores Meta's Home and removes Glassworks; without Device Admin, you can also uninstall directly from Android Settings"
+    },
+    "modifiesAndroid": {
+      "value": "no"
+    },
+    "root": {
+      "value": "none"
+    },
+    "opensDevice": {
+      "value": "no"
+    },
+    "vendorApps": {
+      "value": "kept",
+      "detail": "Meta apps, account sign-in, and system services stay untouched so the Debug menu stays available"
+    },
+    "wipes": {
+      "value": "no"
+    },
+    "backup": {
+      "value": "none"
+    },
+    "updates": {
+      "value": "manual",
+      "detail": "Update over USB with Kiln. Android 9–10 asks for a tap on Home Assistant updates, and Meta's verifier may block in-app updates (untested)."
+    }
+  },
+  "release": {
+    "app": ["generic-android"]
+  }
+}

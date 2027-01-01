@@ -229,12 +229,12 @@ class GenericAppTest {
         val manifest = javax.xml.parsers.DocumentBuilderFactory.newInstance().apply { isNamespaceAware = true }
             .newDocumentBuilder().parse(RepoFiles.file("frames/generic-android/android/src/main/AndroidManifest.xml"))
         val ns = "http://schemas.android.com/apk/res/android"
-        // #435: MANAGE_USB and READ_LOGS let the Manage page allow a new computer over adb, on Android 6 to 9 only.
+        // #435: MANAGE_USB stays capped at API 28 (Android 6 to 9, UsbDebugging). READ_LOGS reaches API 29
+        // (Android 10) for Meta Portal presence wake, while staying off Android 11+ (13+ prompts every launch).
         val perms = manifest.getElementsByTagName("uses-permission").let { l -> (0 until l.length).map { l.item(it) as org.w3c.dom.Element } }
             .associate { it.getAttributeNS(ns, "name") to it.getAttributeNS(ns, "maxSdkVersion") }
-        for (p in listOf("android.permission.MANAGE_USB", "android.permission.READ_LOGS")) {
-            assertEquals(p, "28", perms[p])
-        }
+        assertEquals("android.permission.MANAGE_USB", "28", perms["android.permission.MANAGE_USB"])
+        assertEquals("android.permission.READ_LOGS", "29", perms["android.permission.READ_LOGS"])
         fun names(filter: org.w3c.dom.Element, tag: String) = filter.getElementsByTagName(tag).let { l ->
             (0 until l.length).map { (l.item(it) as org.w3c.dom.Element).getAttributeNS(ns, "name").substringAfterLast('.') }
         }
@@ -249,14 +249,23 @@ class GenericAppTest {
 
     /**
      * The Pixel Tablet (Android 17, 2026-11-19): a test install over adb granted READ_LOGS, and Android 13 and later
-     * then showed its log-access dialog on every start of the app, Clarity's restarts included. The permission
-     * serves only "Allow a new computer", which runs on Android 6 to 9 (UsbDebugging), so from API 29 on the app
-     * doesn't ask for it, nor for MANAGE_USB.
+     * then showed its log-access dialog on every start of the app, Clarity's restarts included. MANAGE_USB stops at
+     * API 28 and READ_LOGS stops at API 29 (Android 10, for Meta Portal presence), so modern Android never asks for either.
      */
     @Test fun aNewAndroidIsNotAskedForTheLogs() {
         val requested = app.packageManager.getPackageInfo(app.packageName, PackageManager.GET_PERMISSIONS).requestedPermissions.orEmpty().toList()
         assertFalse("android.permission.READ_LOGS" in requested)
         assertFalse("android.permission.MANAGE_USB" in requested)
+    }
+
+    @Test fun metaPortalSelectsMetaPortalPresenceAndOtherDevicesKeepProximity() {
+        assertTrue(FrameAgentFactory.presenceFor(dev.glassworks.frame.DeviceFrame.META_PORTAL) is MetaPortalPresence)
+        assertTrue(FrameAgentFactory.presenceFor(dev.glassworks.frame.DeviceFrame.META_PORTAL_PLUS) is MetaPortalPresence)
+        assertTrue(FrameAgentFactory.presenceFor(dev.glassworks.frame.DeviceFrame.META_PORTAL_GO) is MetaPortalPresence)
+        assertNull(FrameAgentFactory.presenceFor(dev.glassworks.frame.DeviceFrame.APOLOSIGN_CALENDAR))
+        assertNull(FrameAgentFactory.presenceFor(null))
+        val playManifest = RepoFiles.file("frames/generic-android/android/src/play/AndroidManifest.xml").readText()
+        assertTrue("Play build must strip READ_LOGS", """android.permission.READ_LOGS" tools:node="remove"""" in playManifest)
     }
 
     @Test fun theFrameReadsAndroidsStandardSensors() {

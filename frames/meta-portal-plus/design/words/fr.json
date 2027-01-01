@@ -1,0 +1,80 @@
+{
+  "device": {
+    "short": "Portal+",
+    "the": "le Portal+",
+    "theForms": {
+      "de": "du Portal+",
+      "a": "au Portal+"
+    },
+    "app": "Glassworks pour Android",
+    "off": {
+      "title": "Kiln ne permet pas encore d’installer Glassworks sur le Meta Portal+"
+    },
+    "noHome": "Kiln a rétabli ton écran d’accueil d’origine. Pour retirer Glassworks, choisis « Annuler l’installation » dans Kiln.",
+    "prepared": {
+      "intro": "Garde ta session Meta ouverte. Appuie une seule fois sur « ADB Enabled » et saisis ton code PIN si nécessaire. La ligne ne change pas d’aspect.",
+      "undoIntro": "ADB se désactive au redémarrage. Pour le réactiver, appuie une fois sur « ADB Enabled » et saisis ton code PIN si nécessaire.",
+      "walkthrough": {
+        "corner": "Ouvre le menu Glassworks",
+        "cornerDetail": "Appuie rapidement cinq fois dans le coin supérieur gauche. Ouvre la page qui porte le nom de ton appareil, puis appuie sur « Paramètres Android ».",
+        "undoSettings": "Paramètres Android",
+        "cable": {
+          "title": "Branche un câble de données USB-C",
+          "detail": "Relie le port arrière à ton ordinateur. Sur le modèle de 14″, il se trouve au-dessus de la prise d’alimentation."
+        },
+        "offline": "Sans ordinateur, va dans Paramètres Android → Applications → Glassworks → Désinstaller."
+      },
+      "confirm": "Vérifie qu’il s’agit d’un Portal+ de 14″ ou 15,6″ avec haut-parleur intégré au socle. Kiln vérifie le modèle avant toute modification.",
+      "undoConfirm": "Vérifie que c’est bien l’appareil que tu souhaites restaurer. Vérifie qu’il s’agit d’un Portal+ de 14″ ou 15,6″ avec haut-parleur intégré au socle.",
+      "missing": "ADB n’est pas encore actif par USB. « ADB Enabled » ne change pas d’aspect. Appuie à nouveau une fois dessus dans Settings → Debug, puis clique à nouveau sur « Rechercher l’appareil ».",
+      "note": "Pour le Portal+ de 14″ ou 15,6″ sur secteur. Kiln vérifie le modèle et enregistre l’écran d’accueil Meta. Ton compte et tes applications restent en place. Ne rétablis jamais les paramètres d’usine pour annuler l’installation.",
+      "undoNote": "Kiln rétablit l’écran d’accueil Meta avant de supprimer Glassworks. Tu conserves ton compte et tes autres applications. Ne rétablis jamais les paramètres d’usine pour annuler l’installation."
+    },
+    "connect": {
+      "title": "Connecte ton Portal+",
+      "body": "Active Settings → Debug → ADB Enabled. Branche le câble de données USB-C sur le port, puis appuie sur « Autoriser » à l’écran."
+    },
+    "grants": {
+      "microphone": {
+        "name": "Microphone",
+        "without": "Assist ne pourra pas t’entendre"
+      },
+      "secure-settings": {
+        "name": "Activation automatique de la localisation",
+        "without": "le proxy Bluetooth ne peut pas activer automatiquement la localisation"
+      },
+      "overlay": {
+        "name": "Afficher au-dessus des autres applications",
+        "without": "les codes d’appairage ne peuvent pas apparaître au-dessus d’autres applications"
+      },
+      "presence": {
+        "name": "Réveil à l’approche",
+        "without": "l’écran ne s’allumera pas automatiquement quand tu t’approcheras de l’appareil"
+      }
+    }
+  },
+  "picker": {
+    "needs": [
+      "Un Meta Portal+ filaire (14″ ou 15,6″) connecté à ton compte Meta",
+      "Un câble de données USB-C",
+      "L’option « ADB Enabled » activée dans Settings → Debug"
+    ],
+    "wayBack": "Ton compte et les applications Meta restent intacts. Si tu annules l’installation, Kiln rétablit l’écran d’accueil de Meta et supprime Glassworks."
+  },
+  "flows": {
+    "install": {
+      "steps": [
+        {},
+        {
+          "title": "Se connecter"
+        },
+        {
+          "title": "Installer"
+        }
+      ]
+    }
+  },
+  "frame": {
+    "summary": "Écran connecté de table de 14 pouces, inclinable, avec une enceinte recouverte de tissu en guise de socle. Ce modèle n’est plus fabriqué. Glassworks fonctionne sous Android 9 à 10 d’origine sans accès root."
+  }
+}

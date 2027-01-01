@@ -1,10 +1,29 @@
-import type { UsbPlace } from '@glassworks/kiln-core';
+import type { UsbDebugSteps, UsbPlace } from '@glassworks/kiln-core';
 import { Mark } from '../components/Mark';
+import { useKilnT } from '../i18n/kiln';
+import { rich } from '../i18n/rich';
 
 const USB_DEBUGGING_SWITCH = 'USB debugging';
 
 /** Where the switch is: the path to the page it is on. */
 export const usbDebugPageOf = (p: UsbPlace) => (p.path.at(-1) === USB_DEBUGGING_SWITCH ? p.path.slice(0, -1) : p.path);
+
+export function UsbSources({ sources }: Pick<UsbDebugSteps, 'sources'>) {
+  const t = useKilnT();
+  if (!sources.length) return null;
+  return (
+    <p className="small">
+      {rich(t, 'usb.debug.sources', {
+        sources: sources.map((src, i) => (
+          <span key={src.href}>
+            {i > 0 && ` ${t('usb.debug.and')} `}
+            <a className="link" href={src.href} target="_blank" rel="noreferrer">{src.title.split(':')[0]}</a>
+          </span>
+        )),
+      })}
+    </p>
+  );
+}
 
 export function UsbGuide() {
   return (

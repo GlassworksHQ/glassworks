@@ -16,9 +16,12 @@ import { Screens } from '../src/device/UsbPage';
 import { UsbSession } from '../src/device/usbSession';
 import { kilnFrame as amazonFireTablet } from '@glassworks/amazon-fire-tablet-installer/kiln';
 import { kilnFrame as apolosign } from '@glassworks/apolosign-calendar-installer/kiln';
+import { kilnFrame as metaPortal } from '@glassworks/meta-portal-installer/kiln';
+import { kilnFrame as metaPortalGo } from '@glassworks/meta-portal-go-installer/kiln';
+import { kilnFrame as metaPortalPlus } from '@glassworks/meta-portal-plus-installer/kiln';
 import { noPanel } from './closed-list';
 
-it.each([android, apolosign, amazonFireTablet])('$id Undo checks the frame before removing a shared home app', async (frame) => {
+it.each([android, apolosign, amazonFireTablet, metaPortal, metaPortalPlus, metaPortalGo])('$id Undo checks the frame before removing a shared home app', async (frame) => {
   const tablet = new FakeAndroid({ installed: 700 });
   const run = tablet.run.bind(tablet);
   tablet.run = async (cmd) => cmd === 'getprop ro.glassworks.frame.id'
@@ -35,6 +38,8 @@ it.each([android, apolosign, amazonFireTablet])('$id Undo checks the frame befor
   expect(tablet.installed).toBe(700);
   expect(s.state.own?.frame).toBe('lululemon-mirror-1.1');
   expect(tablet.cmds.some((c) => /uninstall|remove-active-admin|appops set/.test(c))).toBe(false);
+  render(<Screens session={s} />);
+  expect(rail()[1]).toBe('Connect:bad');
 });
 
 beforeAll(() => {
@@ -262,6 +267,7 @@ describe('the screens', () => {
     const s = await show('undo-admin-kept', 'Undo didn\'t finish');
     expect(document.body.textContent).toContain('Deactivate Glassworks under “Device admin apps” in Android’s Settings on the tablet, then click Try again. Android doesn’t remove it before that.');
     expect(s.state.hand).toBeUndefined();
+    expect(rail()[2]).toBe('Undo:bad');
     expect(embers()).toEqual(['Try again']);
   });
 

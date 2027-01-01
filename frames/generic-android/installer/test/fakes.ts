@@ -33,6 +33,8 @@ export interface FakeAndroidOptions {
   abilist?: string;
   manufacturer?: string;
   model?: string;
+  /** ro.product.device */
+  productDevice?: string;
   /** ro.hardware */
   hardware?: string;
   /** `getprop ro.hardware` fails */
@@ -143,7 +145,7 @@ export class FakeAndroid implements PanelShell {
     const props: Record<string, string> = {
       'ro.build.version.sdk': String(sdk), 'ro.build.version.release': o.release ?? '14',
       'ro.product.cpu.abilist': o.abilist ?? 'arm64-v8a,armeabi-v7a,armeabi',
-      'ro.product.manufacturer': o.manufacturer ?? 'Google', 'ro.product.model': o.model ?? 'Pixel Tablet', 'ro.hardware': o.hardware ?? 'tangorpro',
+      'ro.product.manufacturer': o.manufacturer ?? 'Google', 'ro.product.model': o.model ?? 'Pixel Tablet', 'ro.product.device': o.productDevice ?? '', 'ro.hardware': o.hardware ?? 'tangorpro',
       'ro.build.fingerprint': `example/tablet/tablet:${o.release ?? '14'}/TEST.000000/1:user/release-keys`,
     };
     let m: RegExpExecArray | null;
@@ -161,7 +163,7 @@ export class FakeAndroid implements PanelShell {
       const perms = [...this.granted].map((p) => `      ${p}: granted=true\n`).join('');
       return ok(`Packages:\n  Package [${PKG}] (1a2b3c):\n    versionCode=${this.installed} minSdk=${this.app.apis.min} targetSdk=35\n    versionName=0.6.0\n    runtime permissions:\n${perms}`);
     }
-    if ((m = /^pm install -r -g (\S+)$/.exec(cmd))) {
+    if ((m = /^pm install -r (?:-g )?(\S+)$/.exec(cmd))) {
       if (o.installFails) return ok(`${o.installFails}\n`);
       if (!this.installed) this.chooser = true; // a new home app: Android asks again
       this.installed = 700;

@@ -1,0 +1,87 @@
+{
+  "device": {
+    "short": "Portal Go",
+    "the": "il Portal Go",
+    "theForms": {
+      "di": "del Portal Go",
+      "a": "al Portal Go",
+      "da": "dal Portal Go",
+      "in": "nel Portal Go",
+      "su": "sul Portal Go"
+    },
+    "app": "Glassworks per Android",
+    "off": {
+      "title": "Kiln non supporta ancora l’installazione di Glassworks su Meta Portal Go"
+    },
+    "noHome": "Kiln ha ripristinato la schermata iniziale originale. Per rimuovere Glassworks, scegli «Annulla installazione» in Kiln.",
+    "prepared": {
+      "intro": "Mantieni attivo l’accesso a Meta. Tocca «ADB Enabled» una sola volta e inserisci il PIN se richiesto. La voce appare identica quando è attiva e quando è disattivata.",
+      "undoIntro": "Al riavvio ADB si disattiva. Per riattivarlo, tocca «ADB Enabled» una volta e inserisci il PIN se richiesto.",
+      "walkthrough": {
+        "corner": "Apri il menu di Glassworks",
+        "cornerDetail": "Tocca rapidamente cinque volte l’angolo in alto a sinistra. Apri la pagina con il nome del dispositivo e tocca «Impostazioni Android».",
+        "undoSettings": "Impostazioni Android",
+        "handleCover": {
+          "title": "Solleva la copertura in gomma",
+          "detail": "Guarda dentro la maniglia posteriore. Con uno strumento piatto, solleva delicatamente la copertura in gomma e rimuovila per intero. Non toccare la base."
+        },
+        "cable": {
+          "title": "Collega un cavo dati USB-C",
+          "detail": "Collega la porta nella maniglia al computer. Un cavo per la sola ricarica non funziona."
+        },
+        "offline": "Senza computer, vai in Impostazioni Android → App → Glassworks → Disinstalla."
+      },
+      "confirm": "Cerca la maniglia sul retro. Il Portal Go ha una batteria e si solleva dalla base di ricarica. Kiln verifica il modello prima di apportare modifiche.",
+      "undoConfirm": "Assicurati che sia il dispositivo che vuoi ripristinare. Cerca la maniglia sul retro. Il Portal Go ha una batteria e si solleva dalla base di ricarica.",
+      "missing": "ADB non è ancora attivo tramite USB. La voce «ADB Enabled» non cambia aspetto. Toccala ancora una volta in Settings → Debug e fai di nuovo clic su «Trova dispositivo».",
+      "note": "Kiln verifica il modello e salva la schermata Home di Meta. L’account e le app rimangono invariati. Anche le impostazioni di ricarica restano invariate. Non ripristinare mai i dati di fabbrica per annullare l’installazione.",
+      "undoNote": "Kiln ripristina la schermata Home di Meta, poi rimuove Glassworks. Mantieni l’account e tutte le altre app. Non ripristinare mai i dati di fabbrica per annullare l’installazione."
+    },
+    "connect": {
+      "title": "Collega il tuo Portal Go",
+      "body": "Con Settings → Debug → ADB Enabled attivo, collega il cavo dati USB-C alla porta sotto la copertura in gomma nella maniglia posteriore e tocca «Consenti» sullo schermo."
+    },
+    "grants": {
+      "microphone": {
+        "name": "Microfono",
+        "without": "Assist non sarà in grado di sentirti"
+      },
+      "secure-settings": {
+        "name": "Posizione automatica",
+        "without": "il proxy Bluetooth non può attivare automaticamente la posizione"
+      },
+      "overlay": {
+        "name": "Mostra sopra altre app",
+        "without": "i codici di associazione non potranno apparire sopra le altre app"
+      },
+      "presence": {
+        "name": "Riattivazione per prossimità",
+        "without": "lo schermo non si accenderà automaticamente quando ti avvicini al dispositivo"
+      }
+    }
+  },
+  "picker": {
+    "needs": [
+      "Un Meta Portal Go carico o sulla base di ricarica, con l’accesso a Meta già effettuato",
+      "Un cavo USB-C per i dati e uno strumento piatto per sollevare la copertura in gomma della maniglia posteriore",
+      "L’opzione «ADB Enabled» attiva in Settings → Debug"
+    ],
+    "wayBack": "Il tuo account, le app di Meta e le impostazioni della batteria e della base di ricarica restano invariati. Se annulli l’installazione, Kiln ripristina la schermata Home di Meta e rimuove Glassworks."
+  },
+  "flows": {
+    "install": {
+      "steps": [
+        {},
+        {
+          "title": "Connetti"
+        },
+        {
+          "title": "Installa"
+        }
+      ]
+    }
+  },
+  "frame": {
+    "summary": "Schermo intelligente portatile da 10 pollici fuori produzione, con batteria, base di ricarica e Android 10 di serie. Glassworks si installa via USB senza root."
+  }
+}

@@ -34,6 +34,15 @@ import mirrorRender from '../../../frames/lululemon-mirror/design/render.webp';
 import mirrorV11 from '../../../frames/lululemon-mirror-1.1/design/frame.json';
 import mirrorV11Installer from '../../../frames/lululemon-mirror-1.1/design/installer.json';
 import mirrorV11Render from '../../../frames/lululemon-mirror-1.1/design/render.webp';
+import metaPortal from '../../../frames/meta-portal/design/frame.json';
+import metaPortalInstaller from '../../../frames/meta-portal/design/installer.json';
+import metaPortalRender from '../../../frames/meta-portal/design/render.webp';
+import metaPortalGo from '../../../frames/meta-portal-go/design/frame.json';
+import metaPortalGoInstaller from '../../../frames/meta-portal-go/design/installer.json';
+import metaPortalGoRender from '../../../frames/meta-portal-go/design/render.webp';
+import metaPortalPlus from '../../../frames/meta-portal-plus/design/frame.json';
+import metaPortalPlusInstaller from '../../../frames/meta-portal-plus/design/installer.json';
+import metaPortalPlusRender from '../../../frames/meta-portal-plus/design/render.webp';
 import galaxyTabA2016 from '../../../frames/samsung-galaxy-tab-a-10-1-2016/design/frame.json';
 import galaxyTabA2016Render from '../../../frames/samsung-galaxy-tab-a-10-1-2016/design/render.webp';
 import galaxyTabA2019 from '../../../frames/samsung-galaxy-tab-a-10-1-2019/design/frame.json';
@@ -58,7 +67,7 @@ import nspanelProGen2 from '../../../frames/sonoff-nspanel-pro-gen2/design/frame
 import nspanelProGen2Installer from '../../../frames/sonoff-nspanel-pro-gen2/design/installer.json';
 import nspanelProGen2Render from '../../../frames/sonoff-nspanel-pro-gen2/design/render.webp';
 
-export const FRAMES = [s1Plus, mirror, genericAndroid, pixelTablet, galaxyTabA2016, galaxyTabA2019, shellyXl, shellyX1i, shellyX2i, nspanelPro120, nspanelProGen2, mirrorV11, apolosignCalendar, amazonFireTablet, dahuaVth5341g] as FrameDesign[];
+export const FRAMES = [s1Plus, mirror, genericAndroid, pixelTablet, galaxyTabA2016, galaxyTabA2019, shellyXl, shellyX1i, shellyX2i, nspanelPro120, nspanelProGen2, mirrorV11, apolosignCalendar, metaPortal, metaPortalPlus, metaPortalGo, amazonFireTablet, dahuaVth5341g] as FrameDesign[];
 
 /**
  * The frame whose install a frame uses: its own, or for a tested device (`kind` tested), its `base`'s. A tested device
@@ -88,6 +97,9 @@ export const RENDERS: Record<string, string> = {
   [nspanelPro120.id]: url(nspanelPro120Render),
   [nspanelProGen2.id]: url(nspanelProGen2Render),
   [apolosignCalendar.id]: url(apolosignCalendarRender),
+  [metaPortal.id]: url(metaPortalRender),
+  [metaPortalPlus.id]: url(metaPortalPlusRender),
+  [metaPortalGo.id]: url(metaPortalGoRender),
   [amazonFireTablet.id]: url(amazonFireTabletRender),
   [dahuaVth5341g.id]: url(dahuaVth5341gRender),
 };
@@ -259,12 +271,15 @@ export const INSTALLERS: Record<string, Installer> = {
   [nspanelPro120.id]: installer(nspanelPro120Installer),
   [nspanelProGen2.id]: installer(nspanelProGen2Installer),
   [apolosignCalendar.id]: installer(apolosignCalendarInstaller),
+  [metaPortal.id]: installer(metaPortalInstaller),
+  [metaPortalPlus.id]: installer(metaPortalPlusInstaller),
+  [metaPortalGo.id]: installer(metaPortalGoInstaller),
   [amazonFireTablet.id]: installer(amazonFireTabletInstaller),
   [dahuaVth5341g.id]: installer(dahuaVth5341gInstaller),
 };
 
 /** The frames Kiln's shared wizard runs, by id: kiln.ts has a loader for each, and its routes are theirs. */
-export const ENGINE: readonly string[] = [s1Plus.id, mirror.id, mirrorV11.id, genericAndroid.id, shellyXl.id, shellyX1i.id, shellyX2i.id, nspanelPro120.id, nspanelProGen2.id, apolosignCalendar.id, amazonFireTablet.id, dahuaVth5341g.id];
+export const ENGINE: readonly string[] = [s1Plus.id, mirror.id, mirrorV11.id, genericAndroid.id, shellyXl.id, shellyX1i.id, shellyX2i.id, nspanelPro120.id, nspanelProGen2.id, apolosignCalendar.id, metaPortal.id, metaPortalPlus.id, metaPortalGo.id, amazonFireTablet.id, dahuaVth5341g.id];
 
 /** The frame.json `abis` of each frame, for `{abi}` in its release assets. */
 export const ABIS: Record<string, readonly string[]> = Object.fromEntries(FRAMES.map((f) => [f.id, (f as FrameDesign & { abis?: string[] }).abis ?? []]));
@@ -282,6 +297,8 @@ export interface DeviceIdentity {
   frameId?: string;
   hardware?: string;
   productVersion?: string;
+  device?: string;
+  model?: string;
   packages?: readonly string[];
 }
 
@@ -324,6 +341,12 @@ export function detectFrameFromIdentity(d: DeviceIdentity): DetectedFrame | unde
     return byId(shellyX1i.id, apps.has(shellyX1i.id));
   if (d.hardware?.trim() === 'rk30board' && /^shelly_x2_\d+\.\d+\.\d+$/.test(d.productVersion?.trim() ?? ''))
     return byId(shellyX2i.id, apps.has(shellyX2i.id));
+  if (['omni', 'atlas', 'aloha'].includes(d.device?.trim() ?? '') && /^(?:Portal|Portal\s+Mini)$/i.test(d.model?.trim() ?? ''))
+    return byId(metaPortal.id, false);
+  if (['cipher', 'ohana'].includes(d.device?.trim() ?? '') && /^Portal(?:\s+Plus|\+)$/i.test(d.model?.trim() ?? ''))
+    return byId(metaPortalPlus.id, false);
+  if (d.device?.trim() === 'terry' && /^(?:Portal|Portal\s+Go)$/i.test(d.model?.trim() ?? ''))
+    return byId(metaPortalGo.id, false);
   if (apps.size > 1) throw new Error('Several Glassworks apps are installed. Kiln could not identify this panel.');
   const [id] = apps;
   return id ? byId(id, true) : undefined;

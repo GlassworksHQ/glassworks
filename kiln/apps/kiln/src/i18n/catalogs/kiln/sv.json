@@ -1523,6 +1523,7 @@
   "usb.find.cable": "Anslut {the} till den här datorn med en USB-kabel för dataöverföring. Kiln kontrollerar bara enheten i det här steget. USB-felsökning kan vara avstängd tills vidare.",
   "usb.find.prepared": "Kiln installerar test-APK:n, begär åtkomst till mikrofonen och skärmlåset och kontrollerar sedan att appen öppnas innan HOME byts. Ångra återställer den ursprungliga startappen.",
   "usb.prepared.title": "Anslut till Android",
+  "usb.prepared.pickAgain": "När webbläsaren frågar igen väljer du samma enhet och klickar på Anslut.",
   "usb.prepared.undoTitle": "Återställ den ursprungliga startappen",
   "usb.prepared.undoNote": "Ångra tar bort Glassworks och dess appdata. Den fasta programvaran ändras inte.",
   "usb.prepared.connectInstall": "Anslut och installera",

@@ -1,4 +1,4 @@
-// A frame's recovery drawing (design/recovery.json), as Kiln's recovery-mode player (kiln/apps/kiln/src/recovery) draws it.
+// Kiln's illustrated instructions, from design/recovery.json or the frame's USB setup steps.
 export type Mm = [number, number];
 export interface Rect { kind: string; at: Mm; size: Mm }
 /** `[x, y]` on the back, or `[x, y, z]` in a side face the drawing shows (`x = w` or `y = h`), `z` mm down from the back. */
@@ -17,6 +17,10 @@ export interface BridgeHeader {
   avoid?: readonly string[];
   warning?: string;
 }
+
+/** Actions on a case, touchscreen or computer. Cover and plug apply to both exposed boards and rear ports. */
+export type GuideStep = 'screws' | 'cover' | 'cord' | 'uart' | 'hold' | 'plug' | 'power'
+  | 'corner' | 'menu' | 'pick' | 'trust' | 'allow';
 
 export interface RecoveryData {
   frame: string;
@@ -47,13 +51,16 @@ export interface RecoveryData {
     voltage: number;
     what: string;
   };
-  /** An internal socket sits `inset` mm in from the case edge, on the exposed board. */
-  port?: { edge: 'top' | 'bottom' | 'left' | 'right'; at: number; kind: string; inset?: number };
+  /** An internal socket sits `inset` mm from an edge. A rear socket is identified by the part it sits in. */
+  port?: { edge: 'top' | 'bottom' | 'left' | 'right'; at: number; kind: string; inset?: number }
+    | { edge: 'back'; at: 'handle' | 'speaker' | 'pedestal'; kind: 'usb-c' };
+  /** Visible labels for steps on the device and in the computer's USB chooser. */
+  screen?: { short: string; settings: string; page: string; tap: string; undoSettings: string };
   /** A power socket under the back at `at`, its cord running out toward a side face. The `cord` move plugs it in. */
   cord?: { at: Mm; toward: Shown; kind: string };
   /** A power switch in a side face, `at` mm along it. The `power` move flips it on. */
   power?: { edge: Shown; at: number; kind: string };
-  steps: ('screws' | 'cover' | 'cord' | 'uart' | 'hold' | 'plug' | 'power')[];
+  steps: GuideStep[];
   ready?: { seconds: number; says: string };
   labels?: Partial<Record<string, string>>;
 }

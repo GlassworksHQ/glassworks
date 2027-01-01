@@ -1,0 +1,83 @@
+{
+  "device": {
+    "short": "Portal",
+    "the": "il Portal",
+    "theForms": {
+      "di": "del Portal",
+      "a": "al Portal",
+      "da": "dal Portal",
+      "in": "nel Portal",
+      "su": "sul Portal"
+    },
+    "app": "Glassworks per Android",
+    "off": {
+      "title": "Kiln non supporta ancora l’installazione di Glassworks su Meta Portal"
+    },
+    "noHome": "Kiln ha ripristinato la schermata iniziale originale. Per rimuovere Glassworks, scegli «Annulla installazione» in Kiln.",
+    "prepared": {
+      "intro": "Mantieni attivo l’accesso a Meta. Tocca «ADB Enabled» una sola volta e inserisci il PIN se richiesto. La voce appare identica quando è attiva e quando è disattivata.",
+      "undoIntro": "Al riavvio ADB si disattiva. Per riattivarlo, tocca «ADB Enabled» una volta e inserisci il PIN se richiesto.",
+      "walkthrough": {
+        "corner": "Apri il menu di Glassworks",
+        "cornerDetail": "Tocca rapidamente cinque volte l’angolo in alto a sinistra. Apri la pagina con il nome del dispositivo e tocca «Impostazioni Android».",
+        "undoSettings": "Impostazioni Android",
+        "cable": {
+          "title": "Collega un cavo dati USB-C",
+          "detail": "Sul Portal da 10″ in figura, cerca la porta accanto all’altoparlante posteriore. Sul Mini da 8″ può trovarsi sotto la griglia dell’altoparlante. Non forzare."
+        },
+        "offline": "Senza computer, vai in Impostazioni Android → App → Glassworks → Disinstalla."
+      },
+      "confirm": "Controlla che sia un Portal Mini da 8″ o un Portal da 10″ con alimentazione via cavo. Kiln verifica il modello prima di apportare modifiche.",
+      "undoConfirm": "Assicurati che sia il dispositivo che vuoi ripristinare. Controlla che sia un Portal Mini da 8″ o un Portal da 10″ con alimentazione via cavo.",
+      "missing": "ADB non è ancora attivo tramite USB. La voce «ADB Enabled» non cambia aspetto. Toccala ancora una volta in Settings → Debug e fai di nuovo clic su «Trova dispositivo».",
+      "note": "Per il Mini da 8″ e il Portal da 10″ con alimentazione via cavo. Kiln verifica il modello e salva la schermata Home di Meta. L’account e le app rimangono invariati. Non ripristinare mai i dati di fabbrica per annullare l’installazione.",
+      "undoNote": "Kiln ripristina la schermata Home di Meta, poi rimuove Glassworks. Mantieni l’account e tutte le altre app. Non ripristinare mai i dati di fabbrica per annullare l’installazione."
+    },
+    "connect": {
+      "title": "Collega il tuo Portal",
+      "body": "Con Settings → Debug → ADB Enabled attivo, collega il cavo dati USB-C alla porta e tocca «Consenti» sullo schermo."
+    },
+    "grants": {
+      "microphone": {
+        "name": "Microfono",
+        "without": "Assist non sarà in grado di sentirti"
+      },
+      "secure-settings": {
+        "name": "Posizione automatica",
+        "without": "il proxy Bluetooth non può attivare automaticamente la posizione"
+      },
+      "overlay": {
+        "name": "Mostra sopra altre app",
+        "without": "i codici di associazione non potranno apparire sopra le altre app"
+      },
+      "presence": {
+        "name": "Riattivazione per prossimità",
+        "without": "lo schermo non si accenderà automaticamente quando ti avvicini al dispositivo"
+      }
+    }
+  },
+  "picker": {
+    "needs": [
+      "Un Meta Portal con alimentazione via cavo (Mini da 8″ o Portal da 10″) con l’accesso a Meta già effettuato",
+      "Un cavo USB-C per il trasferimento dei dati",
+      "L’opzione «ADB Enabled» attiva in Settings → Debug"
+    ],
+    "wayBack": "Il tuo account e le app di Meta restano invariati. Se annulli l’installazione, Kiln ripristina la schermata Home di Meta e rimuove Glassworks."
+  },
+  "flows": {
+    "install": {
+      "steps": [
+        {},
+        {
+          "title": "Connetti"
+        },
+        {
+          "title": "Installa"
+        }
+      ]
+    }
+  },
+  "frame": {
+    "summary": "Schermi intelligenti da tavolo da 8 e 10 pollici a forma di cornice, fuori produzione, con Android 9–10 di serie. Glassworks si installa via USB senza root."
+  }
+}

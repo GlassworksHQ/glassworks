@@ -13,7 +13,8 @@ import { Fragment, useEffect, useMemo, useRef, useState, type KeyboardEvent } fr
 import { withBase } from '../basePath';
 import { lines, rich as frameRich } from '../device/rich';
 import { totalTime as deviceTotalTime, word } from '../device/words';
-import { UsbGuide } from '../device/UsbGuide';
+import { UsbGuide, UsbSources } from '../device/UsbGuide';
+import { useUsbSetupGuide } from '../device/UsbSetupGuide';
 import { useUsbSteps } from '../device/usbMenu';
 import { useInstaller } from '../i18n/frameNames';
 import { cap, useText } from '../i18n/I18n';
@@ -166,13 +167,28 @@ function useActiveSection(ids: readonly string[], initialSection?: string) {
     }
     if (typeof IntersectionObserver !== 'function') return;
     const nodes = ids.map((id) => document.getElementById(id)).filter((el): el is HTMLElement => Boolean(el));
-    if (!nodes.length) return;
+    const first = nodes.at(0);
+    if (!first) return;
+    // A short chapter can fit entirely above a percentage-based top margin on
+    // a tall screen. Track it from the same position scrollIntoView uses.
+    const inset = getComputedStyle(first).scrollMarginTop || '0px';
+    // On a tall screen the last chapter can reach the bottom of the page
+    // without ever reaching the top of the viewport.
+    const last = nodes.at(-1)?.id;
+    const visible = new Map<string, number>();
     const observer = new IntersectionObserver(
       (entries) => {
-        const visible = entries
-          .filter((e) => e.isIntersecting)
-          .sort((a, b) => a.boundingClientRect.top - b.boundingClientRect.top);
-        const top = visible[0]?.target.id;
+        // A jump can bring two sections into view together. Prefer the chosen
+        // one on arrival, but let the guide follow a reader scrolling away.
+        const requested = window.location.hash.slice(1);
+        const picked = entries.some(entry => entry.target.id === requested && entry.isIntersecting
+          && (!visible.has(requested) || entry.intersectionRatio === 1));
+        for (const entry of entries) {
+          if (entry.isIntersecting) visible.set(entry.target.id, entry.intersectionRatio);
+          else visible.delete(entry.target.id);
+        }
+        const atEnd = last && visible.get(last) === 1;
+        const top = picked ? requested : atEnd ? last : ids.find(id => visible.has(id));
         if (top) {
           setActive(top);
           if (window.location.hash !== `#${top}`) {
@@ -180,7 +196,7 @@ function useActiveSection(ids: readonly string[], initialSection?: string) {
           }
         }
       },
-      { rootMargin: '-18% 0px -58% 0px', threshold: 0 },
+      { rootMargin: `-${inset} 0px 0px 0px`, threshold: [0, 1] },
     );
     for (const el of nodes) observer.observe(el);
     return () => { observer.disconnect(); };
@@ -1527,13 +1543,23 @@ export function UsbReadingGuide({
     { name: t('image.wayBack'), mark: active === 'guide-undo' ? 'now' : 'todo', go: { run: () => { jump('guide-undo'); } } },
   ];
 
-  const desktopStage = !narrow && (active === 'guide-permissions' || active === 'guide-setup')
-    ? <PanelStage frameId={dev.id} awake lamp={{ height: 1, cool: true }} />
-    : (
-      <UplightStageFrame lamp={{ height: 0.72 }}>
-        <UsbGuide />
-      </UplightStageFrame>
-    );
+  // The desktop stage follows the current section. On phones each player stays with its steps.
+  const inline = narrow || info.printing;
+  const chapter = active === 'guide-prepare' ? 'guide-debug' : active;
+  const reveal = (section: string) => inline || chapter === section ? undefined : () => { jump(section); };
+  const guide = useUsbSetupGuide(dev, 'install', { reveal: reveal('guide-debug') });
+  const undo = useUsbSetupGuide(dev, 'undo', { reveal: reveal('guide-undo') });
+  const allow = useUsbSetupGuide(dev, 'allow', { reveal: reveal('guide-allow') });
+  const current = chapter === 'guide-undo' ? undo : chapter === 'guide-allow' ? allow : guide;
+  const desktopStage = inline && guide
+    ? <DevicePreviewStage frameId={dev.id} label={dev.name} />
+    : !narrow && (chapter === 'guide-permissions' || chapter === 'guide-setup')
+      ? <PanelStage frameId={dev.id} awake lamp={{ height: 1, cool: true }} />
+      : current?.illustration ?? (
+        <UplightStageFrame lamp={{ height: 0.72 }}>
+          <UsbGuide />
+        </UplightStageFrame>
+      );
 
   const grants = Object.entries(dev.grants).filter((entry): entry is [string, NonNullable<typeof entry[1]>] => Boolean(entry[1]));
   const brandIds = useMemo(() => [...dev.brands.map((b) => b.id), 'other'], [dev.brands]);
@@ -1635,7 +1661,13 @@ export function UsbReadingGuide({
             </div>
           )}
 
-          {(info.printing && !dev.prepared ? brandIds : [brandId]).map(id => {
+          {guide ? (
+            <div className={g.guidedSteps} data-steps="pre-usb">
+              {inline && <div className={g.phoneStage}>{guide.illustration}</div>}
+              {guide.instructions}
+              <UsbSources sources={dev.identifyPicked().steps.sources} />
+            </div>
+          ) : (info.printing && !dev.prepared ? brandIds : [brandId]).map(id => {
             const steps = ownSteps(dev.identifyPicked(id === 'other' ? undefined : id).steps);
             const one = steps.debugging.length === 1;
             const first = steps.debugging[0];
@@ -1670,16 +1702,7 @@ export function UsbReadingGuide({
                 </ol>
                 {steps.english && <p className="small">{t('usb.menu.english')}</p>}
 
-                <p className="small">
-                  {rich(t, 'usb.debug.sources', {
-                    sources: steps.sources.map((src, i) => (
-                      <span key={src.href}>
-                        {i > 0 && ` ${t('usb.debug.and')} `}
-                        <a className="link" href={src.href} target="_blank" rel="noreferrer">{src.title.split(':')[0]}</a>
-                      </span>
-                    )),
-                  })}
-                </p>
+                <UsbSources sources={steps.sources} />
               </div>
             );
           })}
@@ -1703,16 +1726,21 @@ export function UsbReadingGuide({
             <p>{forReader(cap(t('usb.allow.lede', { the: dev.the })), info.handheld)}</p>
           </div>
 
-          <div className={`tab ${g.allowMock}`} aria-hidden="true">
-            <div className="scr">
-              <div className="dlg">
-                <b>{t('usb.allow.mock.title')}</b>
-                <span>{t('usb.allow.mock.fingerprint')}</span>
-                <span className="cb"><i />{t('usb.allow.mock.always')}</span>
-                <div className="acts"><span>{t('usb.allow.mock.cancel')}</span><span className="ring">{t('usb.allow.mock.allow')}</span></div>
+          {allow && !info.printing ? <>
+            {narrow && <div className={g.phoneStage}>{allow.illustration}</div>}
+            {allow.instructions}
+          </> : (
+            <div className={`tab ${g.allowMock}`} aria-hidden="true">
+              <div className="scr">
+                <div className="dlg">
+                  <b>{t('usb.allow.mock.title')}</b>
+                  <span>{t('usb.allow.mock.fingerprint')}</span>
+                  <span className="cb"><i />{t('usb.allow.mock.always')}</span>
+                  <div className="acts"><span>{t('usb.allow.mock.cancel')}</span><span className="ring">{t('usb.allow.mock.allow')}</span></div>
+                </div>
               </div>
             </div>
-          </div>
+          )}
         </section>
 
         <section id="guide-permissions" className={g.section} aria-labelledby="guide-permissions-h">
@@ -1747,8 +1775,11 @@ export function UsbReadingGuide({
         <section id="guide-undo" className={g.section} aria-labelledby="guide-undo-h">
           <div className={g.sectionHead}>
             <h2 id="guide-undo-h" tabIndex={-1}>{t('image.wayBack')}</h2>
-            <p>{t('usb.find.undoLede', { the: dev.the })}</p>
+            {!undo && <p>{dev.prepared?.undoIntro ?? t('usb.find.undoLede', { the: dev.the })}</p>}
           </div>
+          {inline && undo && <div className={g.phoneStage}>{undo.illustration}</div>}
+          {undo?.instructions}
+          {dev.prepared?.undoNote && <p>{dev.prepared.undoNote}</p>}
         </section>
 
         <footer className={g.guideFoot}>

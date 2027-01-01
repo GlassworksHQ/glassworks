@@ -8,6 +8,7 @@ import dev.glassworks.frame.DeviceFrame
 import dev.glassworks.frame.FrameAgent
 import dev.glassworks.frame.NoAgent
 import dev.glassworks.manage.AppManage
+import dev.glassworks.screen.PresenceSource
 import java.io.File
 
 /**
@@ -16,5 +17,6 @@ import java.io.File
  */
 internal object FrameAgentFactory {
     fun forFrame(frame: DeviceFrame?, filesDir: File? = null): FrameAgent = NoAgent
+    fun presenceFor(frame: DeviceFrame?): PresenceSource? = null
     fun manageOwn(agent: FrameAgent): AppManage.Own = AppManage.Own()
 }

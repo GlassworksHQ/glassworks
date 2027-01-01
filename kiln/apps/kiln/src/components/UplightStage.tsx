@@ -7,7 +7,7 @@ import type { FrameDesign } from '@glassworks/frame-card';
 import type { CSSProperties, ReactNode } from 'react';
 import { FRAMES, RENDERS } from '../frames/catalog';
 import { useKilnT } from '../i18n/kiln';
-import { Recovery } from '../recovery/Recovery';
+import { useRecovery } from '../recovery/Recovery';
 import type { RecoveryData, RecoveryPose } from '../recovery/player';
 import type { DeviceStageSpec } from '../wizard/truth';
 import { COMPACT_STAGE, poseFromModel, type StageBounds } from './deviceMorph';
@@ -162,34 +162,38 @@ export function StackStage({ lamp, ember = [1, 0, 0], coolTop = false, originalI
   );
 }
 
-export function RecoveryStage({ data, lamp = {}, dim = false, pose = 'play' }: {
-  data: RecoveryData;
+interface RecoveryStageOptions {
   lamp?: LampSpec;
   dim?: boolean;
   pose?: RecoveryPose;
-}) {
-  return (
+}
+
+/** The instruction list can seek the exact player shown on the recovery stage. */
+export function useRecoveryStage(data?: RecoveryData, { lamp = { height: 0.56 }, dim = false, pose = 'play' }: RecoveryStageOptions = {}) {
+  const guide = useRecovery(data, { uplight: true, pose });
+  if (!guide) return;
+  const illustration = (
     <div className={`${s.stage} ${s.stageRecovery} ${dim ? s.dim : ''} howto-art`}>
-      <Recovery
-        data={data}
-        uplight
-        pose={pose}
-        aboveClass={`${s.above} ${s.recoveryAbove}`}
-        belowClass={s.below}
-        lamp={
-          <>
-            <div className={s.hairline} aria-hidden="true" />
-            <div className={s.lampWrap} aria-hidden="true">
-              <div
-                className={`uplight-lamp ${s.lampPos}${lamp.cool ? ' cool' : ''}${lamp.off ? ' off' : ''}`}
-                style={lampStyleOf(lamp)}
-              />
-            </div>
-          </>
-        }
-      />
+      <div className="recview">
+        <div className={`${s.above} ${s.recoveryAbove}`}>
+          <div className={s.hairline} aria-hidden="true" />
+          <div className={s.lampWrap} aria-hidden="true">
+            <div
+              className={`uplight-lamp ${s.lampPos}${lamp.cool ? ' cool' : ''}${lamp.off ? ' off' : ''}`}
+              style={lampStyleOf(lamp)}
+            />
+          </div>
+          {guide.drawing}
+        </div>
+        <div className={s.below}>{guide.controls}</div>
+      </div>
     </div>
   );
+  return { ...guide, illustration };
+}
+
+export function RecoveryStage({ data, ...options }: RecoveryStageOptions & { data: RecoveryData }) {
+  return useRecoveryStage(data, options)?.illustration;
 }
 
 function panelAspect(design?: FrameDesign): 'wide' | 'square' | 'portrait' {

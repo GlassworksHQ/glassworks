@@ -48,11 +48,13 @@ const CLOTH = (() => {
  * model is then a labelled group rather than an image, so content that can be used stays reachable.
  * `face` is drawn on the front itself, over the screen and the frame around it, e.g. a sensor in a mirror's
  * forehead; it is placed in the front's box (a percentage of the body) and turns with the model.
+ * `rear` puts hardware on the back of the model, or on the back of its speaker if it has one.
+ * The slot stays mounted through a turn so a guide can animate its contents in place.
  */
 /** A slot holds something to render: not nothing, and not a list of nothing (React renders none of null, a boolean or '') */
 const present = (n: ReactNode) => Children.toArray(n).some((c) => c !== '');
 
-export function DeviceModel({ id, model, label, aspect = 2, screen, priority = false, view, children, face }: { id: string; model: FrameModel; label: string; aspect?: number; screen?: string; priority?: boolean; view?: View; children?: ReactNode; face?: ReactNode }) {
+export function DeviceModel({ id, model, label, aspect = 2, screen, priority = false, view, children, face, rear }: { id: string; model: FrameModel; label: string; aspect?: number; screen?: string; priority?: boolean; view?: View; children?: ReactNode; face?: ReactNode; rear?: ReactNode }) {
   const stage = useRef<HTMLDivElement>(null);
   const rx = view?.rx;
   const ry = view?.ry;
@@ -72,21 +74,28 @@ export function DeviceModel({ id, model, label, aspect = 2, screen, priority = f
   const heather = `frame-heather-${id}`;
   const cloth = `frame-cloth-${id}`;
   const shade = `frame-shade-${id}`;
-  const { dock, pedestal } = g;
+  const { dock, pedestal, rear: { visible: turned } } = g;
+  const stand = g.parts.map((p, i) => <line key={i} x1={p.x1} y1={p.y1} x2={p.x2} y2={p.y2} style={{ stroke: p.color }} strokeWidth={p.width} strokeLinecap="round" />);
   // live content in either slot makes the model a group that assistive technology can enter; with only a
   // `face`, the screen's own picture stays hidden. Without either, the model is one image
   const live = present(children);
   const open = live || present(face);
   return (
     <div ref={stage} className={s.stage} style={{ ...PAINT_VARS, aspectRatio: aspect }} role={open ? 'group' : 'img'} aria-label={label}>
-      <div className={s.model} data-layout={g.layout} data-finish={g.finish} data-mount={g.mount} data-dock={dock ? '' : undefined} data-pedestal={pedestal ? '' : undefined} data-recess={g.mat?.recess ? '' : undefined} style={{ transform: g.transform, ...g.vars } as CSSProperties}>
+      <div className={s.model} data-rear={turned ? '' : undefined} data-layout={g.layout} data-finish={g.finish} data-mount={g.mount} data-dock={dock ? '' : undefined} data-pedestal={pedestal ? '' : undefined} data-recess={g.mat?.recess ? '' : undefined} style={{ transform: g.transform, ...g.vars } as CSSProperties}>
         {g.mount === 'wall' && <div className={s.shadow} aria-hidden="true" />}
-        {(g.floorShadow || dock || pedestal) && (
-          // what stays put: the floor's shadow, and a dock or fixed pedestal
+        {g.floorShadow && (
           <svg className={s.sides} viewBox={`0 0 100 ${g.stageH}`} preserveAspectRatio="none" aria-hidden="true">
             <defs>
               {/* the blur's region is the stage's, not the shadow's: a flat floor shadow's own box would clip it */}
               <filter id={blur} filterUnits="userSpaceOnUse" x="-50" y={-g.stageH / 2} width="200" height={g.stageH * 2}><feGaussianBlur stdDeviation={dock || pedestal ? 1.1 : g.mount === 'desk' ? 1.35 : 1.6} /></filter>
+            </defs>
+            <polygon points={g.floorShadow} fill="black" fillOpacity={dock || pedestal ? 0.32 : g.mount === 'desk' ? 0.38 : 0.5} filter={`url(#${blur})`} />
+          </svg>
+        )}
+        {(dock || pedestal) && (
+          <svg className={s.sides} viewBox={`0 0 100 ${g.stageH}`} preserveAspectRatio="none" aria-hidden="true" style={{ zIndex: turned ? 1 : undefined }}>
+            <defs>
               {dock && (
                 // the fabric: a fine diagonal twill, drawn as lines so it stays sharp at any size, over a faint heather
                 <>
@@ -116,7 +125,6 @@ export function DeviceModel({ id, model, label, aspect = 2, screen, priority = f
                 </pattern>
               )}
             </defs>
-            {g.floorShadow && <polygon points={g.floorShadow} fill="black" fillOpacity={dock || pedestal ? 0.32 : g.mount === 'desk' ? 0.38 : 0.5} filter={`url(#${blur})`} />}
             {pedestal && (
               <>
                 <g>{pedestal.foot.map((f, i) => <polygon key={`pf${i}`} points={f.points} style={{ fill: f.fill, stroke: f.fill }} strokeWidth="0.12" strokeLinejoin="round" />)}</g>
@@ -135,7 +143,7 @@ export function DeviceModel({ id, model, label, aspect = 2, screen, priority = f
         {/* the body, which lifts off a dock on hover (--undock) */}
         <div className={s.slab} data-body="">
           <svg className={s.sides} viewBox={`0 0 100 ${g.stageH}`} preserveAspectRatio="none" aria-hidden="true">
-            {g.parts.map((p, i) => <line key={`p${i}`} x1={p.x1} y1={p.y1} x2={p.x2} y2={p.y2} style={{ stroke: p.color }} strokeWidth={p.width} strokeLinecap="round" />)}
+            {!turned && stand}
             {g.faces.map((f, i) => <polygon key={i} points={f.points} style={{ fill: f.fill, stroke: f.fill }} strokeWidth="0.12" strokeLinejoin="round" />)}
           </svg>
           {/* a picture, unless the caller's screen content is live and can be used */}
@@ -155,12 +163,21 @@ export function DeviceModel({ id, model, label, aspect = 2, screen, priority = f
               {face}
             </div>
           </div>
+          {turned && <div className={s.back} style={g.rear.paint as CSSProperties} aria-hidden="true" />}
+          {turned && stand.length > 0 && (
+            <svg className={s.podLayer} viewBox={`0 0 100 ${g.stageH}`} preserveAspectRatio="none" aria-hidden="true">{stand}</svg>
+          )}
           {g.pods.length > 0 && (
             <svg className={s.podLayer} viewBox={`0 0 100 ${g.stageH}`} preserveAspectRatio="none" aria-hidden="true">
               {g.pods.map((f, i) => <polygon key={`pod${i}`} points={f.points} style={{ fill: f.fill, stroke: f.fill }} strokeWidth="0.12" strokeLinejoin="round" />)}
             </svg>
           )}
         </div>
+        {present(rear) && (
+          <div className={s.rear} aria-hidden="true" style={g.rear.surface as CSSProperties}>
+            <div className={s.surface}>{rear}</div>
+          </div>
+        )}
       </div>
     </div>
   );

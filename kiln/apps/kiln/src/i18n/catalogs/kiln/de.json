@@ -1523,6 +1523,7 @@
   "usb.find.cable": "Verbinde {the.acc} über ein USB-Datenkabel mit diesem Computer. Kiln prüft hier nur das Gerät. Das USB-Debugging kann vorerst ausgeschaltet bleiben.",
   "usb.find.prepared": "Kiln installiert die Test-APK und bittet um die Erlaubnis, das Mikrofon zu verwenden und den Bildschirm zu sperren. Bevor Kiln den Startbildschirm wechselt, prüft es, ob die App startet. Mit „Rückgängig machen“ stellst du den ursprünglichen Launcher wieder her.",
   "usb.prepared.title": "Mit Android verbinden",
+  "usb.prepared.pickAgain": "Wenn dein Browser erneut fragt, wähle dasselbe Gerät aus und klicke auf „Verbinden“.",
   "usb.prepared.undoTitle": "Ursprünglichen Launcher wiederherstellen",
   "usb.prepared.undoNote": "„Rückgängig machen“ entfernt Glassworks und die zugehörigen App-Daten. Die Firmware bleibt unverändert.",
   "usb.prepared.connectInstall": "Verbinden und installieren",

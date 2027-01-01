@@ -4,10 +4,12 @@
 
 package dev.glassworks.frame
 
+import android.app.admin.DevicePolicyManager
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.hardware.input.InputManager
+import android.net.Uri
 import android.os.Build
 import android.provider.Settings
 import android.view.InputDevice
@@ -66,6 +68,9 @@ class GenericAndroid(
 
     /** A device frame's own (the lululemon Mirror does not auto-rotate); any other device may when it has an accelerometer. */
     override val mayAutoRotate = deviceFrame?.mayAutoRotate ?: true
+
+    /** Whether Android's Home and Device Admin dialogs work on this device during setup's This device step. */
+    val offersSystemGrantDialogs: Boolean = deviceFrame?.offersSystemGrantDialogs ?: true
 
     /**
      * A Samsung (#1930): One UI cancels a screen wake from an app whose notifications are off (read on a Galaxy S21
@@ -176,11 +181,41 @@ class GenericAndroid(
         val FRAME_VERSION_TITLE: String get() = T("device.frame_version")
         val FRAME_UPDATE_TITLE: String get() = T("device.frame_update")
         val FRAME_INSTALL: String get() = T("device.frame_update.install")
+        val REMOVE_TITLE: String get() = T("device.remove")
+        val REMOVE_DETAIL: String get() = T("device.remove.detail")
+        val REMOVE_ACTION: String get() = T("device.remove.action")
+        val REMOVE_NO_SETTINGS: String get() = T("device.remove.no_settings")
         /** One question per language, so the row asks the same one each time it's read. */
         val FRAME_INSTALL_CONFIRM: SettingsItem.Confirm get() = installConfirms.getOrPut(Language.current) {
             SettingsItem.Confirm(T("device.frame_update.confirm.title"), T("device.frame_update.confirm.body"), FRAME_INSTALL)
         }
+        val REMOVE_CONFIRM: SettingsItem.Confirm get() = removeConfirms.getOrPut(Language.current) {
+            SettingsItem.Confirm(T("device.remove.confirm.title"), T("device.remove.confirm.body"), REMOVE_ACTION)
+        }
         private val installConfirms = ConcurrentHashMap<String, SettingsItem.Confirm>()
+        private val removeConfirms = ConcurrentHashMap<String, SettingsItem.Confirm>()
+
+        /**
+         * Drops this app's active device administrator permission (without touching device owner) and opens Android's
+         * app details screen so the owner can uninstall Glassworks without a computer. Returns null on success or an
+         * error line if the app became device owner or Android's app details screen couldn't open.
+         */
+        fun dropAdminAndOpenUninstall(context: Context): String? {
+            // The confirmation can outlive the page's owner check. ScreenPolicy.removeAdmin also
+            // clears device ownership, which is reserved for Kiln's separate Undo flow.
+            if (SilentUpdates.deviceOwner(context)) return T("device.remove.owner")
+            runCatching {
+                val dpm = context.getSystemService(DevicePolicyManager::class.java) ?: return@runCatching
+                dpm.activeAdmins.orEmpty()
+                    .filter { it.packageName == context.packageName }
+                    .forEach { dpm.removeActiveAdmin(it) }
+            }
+            val details = Intent(
+                Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                Uri.fromParts("package", context.packageName, null),
+            ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            return if (runCatching { context.startActivity(details) }.isSuccess) null else REMOVE_NO_SETTINGS
+        }
 
         /**
          * The Device page's frame rows on a frame with releases of its own (#139). Frame version: the version, and when a
@@ -231,6 +266,17 @@ class GenericAndroid(
             add(SettingsItem.Info({ MODEL_TITLE }, { "${frame.hardware.manufacturer} ${frame.hardware.model}".trim() }))
             frame.frameRelease?.let { addAll(frameVersionItems(context, it, FrameUpdateModel.installs(it, frame.agent))) }
             add(SettingsItem.Info({ ANDROID_TITLE }, { Build.VERSION.RELEASE.orEmpty() }))
+            if (adminActive(context) && !SilentUpdates.deviceOwner(context)) {
+                add(
+                    SettingsItem.Action(
+                        REMOVE_TITLE,
+                        { REMOVE_DETAIL },
+                        REMOVE_ACTION,
+                        confirm = REMOVE_CONFIRM,
+                        needsCode = true,
+                    ) { done -> done(dropAdminAndOpenUninstall(context)) },
+                )
+            }
         }
 
         /**

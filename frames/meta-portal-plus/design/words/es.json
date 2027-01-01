@@ -1,0 +1,80 @@
+{
+  "device": {
+    "short": "Portal+",
+    "the": "el Portal+",
+    "theForms": {
+      "de": "del Portal+",
+      "a": "al Portal+"
+    },
+    "app": "Glassworks para Android",
+    "off": {
+      "title": "Kiln aún no permite instalar Glassworks en el Meta Portal+"
+    },
+    "noHome": "Kiln ha restaurado tu pantalla de inicio original. Para quitar Glassworks, elige «Deshacer instalación» en Kiln.",
+    "prepared": {
+      "intro": "No cierres la sesión de Meta. Toca «ADB Enabled» una sola vez e introduce el PIN si te lo pide. La opción tiene el mismo aspecto esté activada o no.",
+      "undoIntro": "ADB se desactiva al reiniciar el dispositivo. Para volver a activarlo, toca «ADB Enabled» una vez e introduce el PIN si te lo pide.",
+      "walkthrough": {
+        "corner": "Abre el menú de Glassworks",
+        "cornerDetail": "Toca cinco veces seguidas la esquina superior izquierda. Abre la página que lleva el nombre de tu dispositivo y toca «Ajustes de Android».",
+        "undoSettings": "Ajustes de Android",
+        "cable": {
+          "title": "Conecta un cable USB-C de datos",
+          "detail": "Conecta el puerto trasero al ordenador. En el modelo de 14″ está encima de la toma de alimentación."
+        },
+        "offline": "Sin ordenador, ve a Ajustes de Android → Aplicaciones → Glassworks → Desinstalar."
+      },
+      "confirm": "Comprueba que sea un Portal+ de 14″ o 15,6″ con altavoz en la base. Kiln comprueba el modelo antes de hacer cambios.",
+      "undoConfirm": "Asegúrate de que este es el dispositivo que quieres restaurar. Comprueba que sea un Portal+ de 14″ o 15,6″ con altavoz en la base.",
+      "missing": "ADB aún no está activo por USB. La opción «ADB Enabled» no cambia de aspecto. Tócala una vez más en Settings → Debug y vuelve a pulsar «Buscar dispositivo».",
+      "note": "Para el Portal+ de 14″ y 15,6″ con cable. Kiln comprueba el modelo y guarda la pantalla de inicio de Meta. Conserva tu cuenta y tus aplicaciones. Nunca restablezcas los valores de fábrica para deshacer la instalación.",
+      "undoNote": "Kiln restaura la pantalla de inicio de Meta y después elimina Glassworks. Conservas tu cuenta y el resto de las aplicaciones. Nunca restablezcas los valores de fábrica para deshacer la instalación."
+    },
+    "connect": {
+      "title": "Conecta tu Portal+",
+      "body": "Con «ADB Enabled» activado en Settings → Debug, conecta el cable USB-C de datos al puerto y toca «Permitir» en la pantalla."
+    },
+    "grants": {
+      "microphone": {
+        "name": "Micrófono",
+        "without": "Assist no podrá escucharte"
+      },
+      "secure-settings": {
+        "name": "Ubicación automática",
+        "without": "el proxy de Bluetooth no puede activar la ubicación automáticamente"
+      },
+      "overlay": {
+        "name": "Mostrar sobre otras aplicaciones",
+        "without": "los códigos de emparejamiento no pueden aparecer sobre otras aplicaciones"
+      },
+      "presence": {
+        "name": "Encender la pantalla al acercarte",
+        "without": "la pantalla no se encenderá automáticamente cuando te acerques al dispositivo"
+      }
+    }
+  },
+  "picker": {
+    "needs": [
+      "Un Meta Portal+ con cable (14″ o 15,6″) con la sesión de Meta iniciada",
+      "Un cable USB-C de datos",
+      "La opción «ADB Enabled» activada en Settings → Debug"
+    ],
+    "wayBack": "Tu cuenta y las aplicaciones de Meta se mantienen intactas. Al deshacer la instalación, Kiln restaura la pantalla de inicio de Meta y elimina Glassworks."
+  },
+  "flows": {
+    "install": {
+      "steps": [
+        {},
+        {
+          "title": "Conectar"
+        },
+        {
+          "title": "Instalar"
+        }
+      ]
+    }
+  },
+  "frame": {
+    "summary": "Pantalla inteligente de sobremesa de 14 pulgadas, inclinable y con un altavoz revestido de tela en la base. Ya no se fabrica. Glassworks funciona con Android 9–10 de fábrica sin acceso root."
+  }
+}

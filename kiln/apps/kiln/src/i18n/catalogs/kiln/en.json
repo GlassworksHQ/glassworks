@@ -1562,6 +1562,7 @@
   "usb.find.cable": "Plug {the} into this computer with a USB data cable. Kiln only checks what model it is — USB debugging can stay off for now.",
   "usb.find.prepared": "Kiln installs the test APK, requests microphone and screen lock access, then checks that the app opens before switching HOME. Undo restores the original launcher.",
   "usb.prepared.title": "Connect to Android",
+  "usb.prepared.pickAgain": "When your browser asks again, choose the same device and click Connect.",
   "usb.prepared.undoTitle": "Restore the original launcher",
   "usb.prepared.undoNote": "Undo removes Glassworks and its app data. Firmware stays unchanged.",
   "usb.prepared.connectInstall": "Connect and install",

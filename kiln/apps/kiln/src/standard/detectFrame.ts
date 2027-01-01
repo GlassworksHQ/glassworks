@@ -32,6 +32,8 @@ export async function identifyFrame(
 
   const hardware = await read('getprop ro.hardware');
   const productVersion = await read('getprop ro.product.version');
+  const device = await read('getprop ro.product.device');
+  const model = await read('getprop ro.product.model');
   const packages = (await read('pm list packages')).split(/\r?\n/).map(l => l.trim().replace(/^package:/, ''));
-  return detectFrameFromIdentity({ hardware, productVersion, packages });
+  return detectFrameFromIdentity({ hardware, productVersion, device, model, packages });
 }

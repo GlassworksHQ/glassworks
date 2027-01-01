@@ -19,5 +19,12 @@
   "device.frame_update.install": "Installa",
   "device.frame_update.confirm.title": "Vuoi installare l’aggiornamento della cornice?",
   "device.frame_update.confirm.body": "Il pannello lo scarica, lo controlla e si riavvia una volta per completare l’operazione. Ci vogliono alcuni minuti.",
-  "device.frame_update.no_service": "Il servizio di aggiornamento non è in esecuzione."
+  "device.frame_update.no_service": "Il servizio di aggiornamento non è in esecuzione.",
+  "device.remove": "Rimuovi Glassworks",
+  "device.remove.detail": "Revoca il permesso di amministratore del dispositivo e apre la pagina dell’app in Android per disinstallare Glassworks senza computer.",
+  "device.remove.action": "Rimuovi",
+  "device.remove.owner": "Prima di disinstallare Glassworks, rimuovi il ruolo di proprietario del dispositivo in Kiln.",
+  "device.remove.confirm.title": "Rimuovere Glassworks?",
+  "device.remove.confirm.body": "Glassworks rinuncerà al permesso di amministratore del dispositivo così Android potrà disinstallarlo, poi aprirà la pagina dell’app per completare.",
+  "device.remove.no_settings": "Il permesso di amministratore del dispositivo è stato rimosso, ma la pagina dell’app in Android non si è aperta. Disinstalla Glassworks dalle impostazioni di Android."
 }

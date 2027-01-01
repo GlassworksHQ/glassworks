@@ -19,5 +19,12 @@
   "device.frame_update.install": "Installieren",
   "device.frame_update.confirm.title": "Frame-Update installieren?",
   "device.frame_update.confirm.body": "Das Panel lädt es herunter, prüft es und startet zum Abschluss einmal neu. Das dauert ein paar Minuten.",
-  "device.frame_update.no_service": "Der Update-Dienst läuft nicht."
+  "device.frame_update.no_service": "Der Update-Dienst läuft nicht.",
+  "device.remove": "Glassworks entfernen",
+  "device.remove.detail": "Gibt die Geräteadministrator-Berechtigung frei und öffnet die Android-App-Seite, damit du Glassworks ohne Computer deinstallieren kannst.",
+  "device.remove.action": "Entfernen",
+  "device.remove.owner": "Entziehe Glassworks vor der Deinstallation in Kiln die Rolle „Geräteinhaber“.",
+  "device.remove.confirm.title": "Glassworks entfernen?",
+  "device.remove.confirm.body": "Glassworks gibt die Geräteadministrator-Berechtigung frei, damit Android die App deinstallieren kann, und öffnet dann die App-Seite zum Abschließen.",
+  "device.remove.no_settings": "Die Geräteadministrator-Berechtigung wurde entfernt, aber die Android-App-Seite konnte nicht geöffnet werden. Deinstalliere Glassworks in den Android-Einstellungen."
 }

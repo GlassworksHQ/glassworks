@@ -15,6 +15,9 @@ import { cleanup, render } from '@testing-library/react';
 import { s1Plus } from '@glassworks/aqara-s1-plus-installer';
 import { kilnFrame as amazonFireTabletFrame } from '@glassworks/amazon-fire-tablet-installer/kiln';
 import { kilnFrame as apolosignCalendarFrame } from '@glassworks/apolosign-calendar-installer/kiln';
+import { kilnFrame as metaPortalFrame } from '@glassworks/meta-portal-installer/kiln';
+import { kilnFrame as metaPortalGoFrame } from '@glassworks/meta-portal-go-installer/kiln';
+import { kilnFrame as metaPortalPlusFrame } from '@glassworks/meta-portal-plus-installer/kiln';
 import { VTH_APP } from '@glassworks/dahua-vth5341g-installer';
 import { kilnFrame as vthFrame } from '@glassworks/dahua-vth5341g-installer/kiln';
 import { kilnFrame as nsPanel } from '@glassworks/sonoff-nspanel-pro-120-installer/kiln';
@@ -50,6 +53,9 @@ const PACKAGES: Record<string, string> = {
   [mirror11Frame.id]: MIRROR11_APP.package,
   [android.id]: android.apps[0]!.package,
   [apolosignCalendarFrame.id]: apolosignCalendarFrame.apps[0]!.package,
+  [metaPortalFrame.id]: metaPortalFrame.apps[0]!.package,
+  [metaPortalPlusFrame.id]: metaPortalPlusFrame.apps[0]!.package,
+  [metaPortalGoFrame.id]: metaPortalGoFrame.apps[0]!.package,
   [amazonFireTabletFrame.id]: amazonFireTabletFrame.apps[0]!.package,
   [x1iFrame.id]: X1I_APP.package,
   [x2iFrame.id]: X2I_APP.package,

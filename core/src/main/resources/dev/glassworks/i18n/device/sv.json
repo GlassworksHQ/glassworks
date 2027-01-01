@@ -19,5 +19,12 @@
   "device.frame_update.install": "Installera",
   "device.frame_update.confirm.title": "Installera frame-uppdateringen?",
   "device.frame_update.confirm.body": "Panelen laddar ner den, kontrollerar den och startar om en gång för att slutföra. Det tar några minuter.",
-  "device.frame_update.no_service": "Uppdateringstjänsten körs inte."
+  "device.frame_update.no_service": "Uppdateringstjänsten körs inte.",
+  "device.remove": "Ta bort Glassworks",
+  "device.remove.detail": "Tar bort behörigheten som enhetsadministratör och öppnar Androids appsida så att du kan avinstallera Glassworks utan dator.",
+  "device.remove.action": "Ta bort",
+  "device.remove.owner": "Ta bort rollen som enhetsägare i Kiln innan du avinstallerar Glassworks.",
+  "device.remove.confirm.title": "Ta bort Glassworks?",
+  "device.remove.confirm.body": "Glassworks släpper behörigheten som enhetsadministratör så att Android kan avinstallera appen, och öppnar sedan appsidan för att slutföra.",
+  "device.remove.no_settings": "Behörigheten som enhetsadministratör har tagits bort, men Androids appsida kunde inte öppnas. Avinstallera Glassworks i Androids inställningar."
 }

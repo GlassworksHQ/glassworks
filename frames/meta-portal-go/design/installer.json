@@ -1,0 +1,87 @@
+{
+  "$comment": "Kiln's install for battery-powered Meta Portal Go (terry, hardware model TN49KC, FCC ID 2AGOZ-H38W, Android 10 / API 29) on the shared USB-debugging engine (kiln-core UsbFrame.prepared with Allow prompt). No root or boot patch: saves Meta's Home first, installs Glassworks for generic Android (arm64-v8a) without -g/camera/admin, grants READ_LOGS for presence wake, and leaves Meta packages, battery/dock behavior, and security checks untouched.",
+  "route": "/meta-portal-go",
+  "touch": true,
+  "flows": {
+    "install": {
+      "steps": [
+        { "id": "find", "route": "", "transport": "usb", "inputs": ["apk"] },
+        { "id": "connect", "route": "connect", "title": "Connect", "transport": "adb", "enter": { "how": "usb-debugging" }, "taps": ["allow-usb-debugging"] },
+        { "id": "install", "route": "install", "title": "Install", "transport": "adb", "writes": true, "checks": ["android-version", "abi", "own-frame"] }
+      ],
+      "then": "set-up"
+    }
+  },
+  "wayBack": { "how": "remove-app" },
+  "device": {
+    "name": "Meta Portal Go",
+    "short": "Portal Go",
+    "the": "the Portal Go",
+    "app": "Glassworks for Android",
+    "needs": {
+      "release": "Android 10",
+      "local": "Android 10",
+      "why": "Meta Portal Go (terry) runs Android 10 (API 29) on arm64-v8a."
+    },
+    "off": {
+      "title": "Kiln doesn't install on Meta Portal Go yet",
+      "follow": "https://github.com/GlassworksHQ/glassworks"
+    },
+    "picks": [],
+    "noHome": "Kiln restored your original home screen. To remove Glassworks, choose “Undo install” in Kiln.",
+    "prepared": {
+      "intro": "Stay signed in to Meta. Tap ADB Enabled once and enter your PIN if asked. The row looks the same on and off.",
+      "undoIntro": "ADB turns off when the Portal Go restarts. To turn it back on, tap ADB Enabled once. Enter your PIN if asked.",
+      "walkthrough": {
+        "corner": "Open the Glassworks menu",
+        "cornerDetail": "Tap the top-left corner five times quickly. Open the page named for your device, then tap Android settings.",
+        "undoSettings": "Android settings",
+        "handleCover": {
+          "title": "Lift the rubber cover",
+          "detail": "Look inside the handle on the back. Use a flat edge to gently lift out the whole rubber cover. Leave the base alone."
+        },
+        "cable": {
+          "title": "Plug in a USB-C data cable",
+          "detail": "Connect the port in the handle to your computer. A charge-only cable won’t work."
+        },
+        "offline": "Without a computer, go to Android settings → Apps → Glassworks → Uninstall."
+      },
+      "confirm": "Check for a handle on the back. The Portal Go has a battery and lifts off its charging dock. Kiln verifies the model before making changes.",
+      "undoConfirm": "Make sure this is the Portal Go you want to restore. Check for a handle on the back. The Portal Go has a battery and lifts off its charging dock.",
+      "missing": "ADB isn't active over USB yet. The Portal Go's ADB Enabled switch looks the same on and off—tap ADB Enabled once more in Settings → Debug, then click Find device again.",
+      "note": "Kiln checks the model and saves Meta’s Home screen. It leaves your account, apps, and charging setup alone. Never use a factory reset to undo.",
+      "undoNote": "Kiln restores Meta's Home screen first, then removes Glassworks. Your account and other apps stay in place. Never use a factory reset to undo.",
+      "allowPrompt": true
+    },
+    "connect": {
+      "title": "Connect to your Portal Go",
+      "body": "With Settings → Debug → ADB Enabled on, connect a USB-C data cable to the port under the rubber insert in the rear handle. Tap Allow on the Portal Go.",
+      "pick": "your Portal Go"
+    },
+    "grants": {
+      "microphone": { "name": "Microphone", "without": "Assist won't be able to hear you" },
+      "secure-settings": { "name": "Automatic location", "without": "the Bluetooth proxy can't turn Location on automatically" },
+      "overlay": { "name": "Show over other apps", "without": "pairing codes can't appear over other apps" },
+      "presence": { "name": "Presence wake", "without": "the screen won't wake automatically when you walk up to the Portal Go" },
+      "why": "Grants READ_LOGS for Meta's Smart Camera presence wake; omits Camera (held by Meta's presence service), Device Admin (Portal Go uses backlight-only sleep so presence stays awake and computerless uninstall stays open), and Notifications (Android 13+ only)."
+    },
+    "screenLock": {
+      "line": "This Portal Go has a passcode or lock set, so someone may need to unlock it when the screen wakes. Keep your Meta account signed in and check Settings → Security before turning on an idle screen-off timeout.",
+      "help": "https://developers.meta.com/vr/documentation/android-apps/portal-setup/"
+    },
+    "apk": {
+      "line": "generic-android",
+      "abi": "arm64-v8a",
+      "why": "Meta Portal Go (terry) runs arm64-v8a on Android 10 (API 29)."
+    }
+  },
+  "picker": {
+    "needs": [
+      "A Meta Portal Go signed in to Meta (charged or on its dock)",
+      "A USB-C data cable and a flat edge to lift the rubber insert in the rear handle",
+      "Settings → Debug → ADB Enabled turned on"
+    ],
+    "wayBack": "Meta's apps, account, and battery/dock behavior stay untouched. Undo restores Meta's Home and removes Glassworks.",
+    "why": "The picker's What you'll need bar."
+  }
+}

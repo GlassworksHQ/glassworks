@@ -1,0 +1,23 @@
+{
+  "name": "@glassworks/meta-portal-go-installer",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Kiln's unrooted USB installer for Meta Portal Go (10\" battery-powered terry), sharing @glassworks/meta-portal-installer.",
+  "license": "MIT",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./kiln": "./src/kiln.ts",
+    "./sim": "./src/sim.ts"
+  },
+  "scripts": {
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@glassworks/adb": "0.0.0",
+    "@glassworks/generic-android-installer": "0.0.0",
+    "@glassworks/kiln-core": "0.0.0",
+    "@glassworks/meta-portal-installer": "0.0.0"
+  }
+}

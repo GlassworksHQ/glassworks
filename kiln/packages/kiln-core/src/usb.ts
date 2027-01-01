@@ -15,7 +15,7 @@ export interface UsbPlace { path: string[]; note?: string }
 
 /** How to turn on USB debugging on a brand's devices. */
 export interface UsbDebugSteps {
-  /** where the person taps `tap` seven times to turn on developer options */
+  /** Where to find the setting. Standard Android takes seven taps. Prepared frames supply their own instructions. */
   unlock: UsbPlace & { tap: string };
   /** where USB debugging is then, the first that applies (some differ by Android version) */
   debugging: (UsbPlace & { when?: string })[];
@@ -95,7 +95,7 @@ export interface UsbInstallOptions {
 }
 
 /** A device with a frame of its own, which Kiln installs from that frame's page. */
-export interface OwnFrame { frame: string; name: string; route: string; hardware: string }
+export interface OwnFrame { frame: string; name: string; route: string; hardware?: string; devices?: readonly string[]; models?: readonly string[] }
 
 /** Refused before anything changed on the device. */
 export class Refused extends Error {
@@ -191,7 +191,27 @@ export interface UsbFrame {
   /** The page while it is locked to the public: its heading, and where to follow its work. */
   off: { title: string; follow: string };
   /** Devices that must already expose an Android debugging interface before Kiln can start. */
-  prepared?: { intro: string; confirm: string; missing: string };
+  prepared?: {
+    intro: string;
+    undoIntro?: string;
+    confirm: string;
+    undoConfirm?: string;
+    missing: string;
+    note?: string;
+    undoNote?: string;
+    /** Illustrated setup for a device with a direct debugging menu and a rear USB-C port.
+     * The menu path and switch label come from identifyPicked().steps.unlock. */
+    walkthrough?: {
+      corner: string;
+      cornerDetail: string;
+      undoSettings: string;
+      handleCover?: { title: string; detail: string };
+      cable: { title: string; detail: string };
+      offline: string;
+    };
+    /** True when the device shows Android's normal Allow USB debugging prompt instead of being pre-paired. */
+    allowPrompt?: boolean;
+  };
   /** The brands the brand screen offers, in order; "Other" follows them. */
   brands: { id: string; name: string }[];
   /** Each grant's name and what is missing without it, by UsbGrant `what`. */

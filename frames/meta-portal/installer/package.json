@@ -1,0 +1,23 @@
+{
+  "name": "@glassworks/meta-portal-installer",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Kiln's USB installer for 8\" and 10\" Meta Portal displays, with shared install and Undo logic for Portal+ and Portal Go.",
+  "license": "MIT",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./kiln": "./src/kiln.ts",
+    "./sim": "./src/sim.ts"
+  },
+  "scripts": {
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@glassworks/adb": "0.0.0",
+    "@glassworks/app-adb": "0.0.0",
+    "@glassworks/generic-android-installer": "0.0.0",
+    "@glassworks/kiln-core": "0.0.0"
+  }
+}

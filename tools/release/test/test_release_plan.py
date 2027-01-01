@@ -117,7 +117,7 @@ class TheRepoFrames(unittest.TestCase):
                           'shelly-wall-display-x2i', 'shelly-wall-display-xl', 'sonoff-nspanel-pro-120', 'sonoff-nspanel-pro-gen2'], sorted(self.lines))
         self.assertEqual(['aqara-s1-plus'], self.users['aqara-s1-plus'])
         self.assertEqual(['dahua-vth5341g'], self.users['dahua-vth5341g'])
-        self.assertEqual(['amazon-fire-tablet', 'apolosign-calendar', 'generic-android', 'google-pixel-tablet', 'lululemon-mirror-1.1', 'samsung-galaxy-tab-a-10-1-2016', 'samsung-galaxy-tab-a-10-1-2019'], self.users['generic-android'])
+        self.assertEqual(['amazon-fire-tablet', 'apolosign-calendar', 'generic-android', 'google-pixel-tablet', 'lululemon-mirror-1.1', 'meta-portal', 'meta-portal-go', 'meta-portal-plus', 'samsung-galaxy-tab-a-10-1-2016', 'samsung-galaxy-tab-a-10-1-2019'], self.users['generic-android'])
         self.assertEqual(['generic-android', 'lululemon-mirror'], self.users['generic-android-legacy'])
         self.assertEqual(['shelly-wall-display-x1i'], self.users['shelly-wall-display-x1i'])
         self.assertEqual(['shelly-wall-display-x2i'], self.users['shelly-wall-display-x2i'])
@@ -584,7 +584,7 @@ class NewFramesAreData(Fixture):
         self.sections(generic=['1.0.0'])
         self.frame('example-tablet', {'release': {'app': ['generic-android']}})
         p = self.plan()
-        self.assertEqual(['amazon-fire-tablet', 'apolosign-calendar', 'example-tablet', 'generic-android', 'google-pixel-tablet', 'lululemon-mirror-1.1', 'samsung-galaxy-tab-a-10-1-2016', 'samsung-galaxy-tab-a-10-1-2019'],
+        self.assertEqual(['amazon-fire-tablet', 'apolosign-calendar', 'example-tablet', 'generic-android', 'google-pixel-tablet', 'lululemon-mirror-1.1', 'meta-portal', 'meta-portal-go', 'meta-portal-plus', 'samsung-galaxy-tab-a-10-1-2016', 'samsung-galaxy-tab-a-10-1-2019'],
                          by(p, 'line', 'generic-android')['frames'])
         self.assertEqual(1, sum(1 for i in p['items'] if i['name'] == 'generic-android' and i['kind'] == 'line'))
         self.assertIn('example-tablet', by(p, 'line', 'generic-android')['frames'])

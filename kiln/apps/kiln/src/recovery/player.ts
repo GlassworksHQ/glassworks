@@ -1,4 +1,5 @@
-// The recovery-mode player from docs/design/kiln/recovery/player.js, typed. It draws a frame's device
+// Kiln's instruction player. One timeline controls the case,
+// touchscreen, rear USB close-up and browser chooser. The board drawing shows a device
 // face down at the brand's 30° angle and animates the steps into recovery mode from data alone, so
 // every frame gets this without its own art. Moves: screws (in the back or a side face, and a stand
 // that comes off with its screws), cover, uart, hold, plug, power (a switch in a side face); between them it
@@ -7,6 +8,7 @@
 // small, so the camera goes in close for them, and pulls back between two close-ups far apart.
 import type { Mm, RecoveryData, Rect, Screw, Shown } from '@glassworks/kiln-core';
 import { MATERIAL as M } from './materials';
+import { rearFace, rubberLip } from './rearFace';
 
 export type { RecoveryData, Screw } from '@glassworks/kiln-core';
 
@@ -62,7 +64,8 @@ const onStand = (f: RecoveryData, [x, y, z]: Screw) => !!f.stand && z !== undefi
 
 interface Span { start: number; end: number }
 interface Timeline {
-  beats: [number, number][];
+  beats: [start: number, end: number][];
+  turn?: Span; returnTurn?: Span;
   screws?: { starts: number[]; dur: number };
   stand?: Span;
   cover?: Span; reveal?: Span; focus?: Span; hold?: Span; toPort?: Span; plug?: Span; click?: Span;
@@ -81,14 +84,21 @@ export function timeline(f: RecoveryData): Timeline {
   // On a big device the camera travels further, so its moves take longer.
   const pan = () => (far ? 1.5 : 0.8);
   // The move that switches the device on: the later of plug, power, and cord.
-  const powers = f.steps.filter((st) => st === 'plug' || st === 'power' || st === 'cord').pop();
+  // Inserting a data cable into a rear socket doesn't turn on an already running device.
+  const rear = f.port?.edge === 'back';
+  const powers = f.steps.filter(st => (st === 'plug' && !rear) || st === 'power' || st === 'cord').pop();
   // A short wait plays faster, as a quick button always has; a longer hold plays in real time, so the
   // animation never says "let go" before the device is ready (a 5 s hold).
   const seconds = f.ready?.seconds ?? 2;
   const wait = seconds <= 2 ? seconds * 0.4 + 0.2 : seconds;
-  let t = 0.3;
+  const firstStep = f.steps.at(0);
+  const lastStep = f.steps.at(-1);
+  let t = firstStep && (rear || isDetail(firstStep)) ? 0 : 0.3;
   for (const step of f.steps) {
     const start = t;
+    if (rear && !tl.turn && (step === 'cover' || step === 'plug')) {
+      tl.turn = { start: t, end: t + 1 };
+    }
     if (step === 'screws') {
       const screws = f.cover?.screws ?? [];
       const last = screws.map((s) => onStand(f, s)).lastIndexOf(true);
@@ -101,9 +111,11 @@ export function timeline(f: RecoveryData): Timeline {
       tl.screws = { starts: screws.map((_, i) => t + i * 0.32 + (i > last ? shift : 0)), dur: 0.6 };
       t += screws.length * 0.32 + 0.6 + shift;
     } else if (step === 'cover') {
-      tl.cover = { start: t, end: t + 1.6 };
-      tl.reveal = { start: t + 1.4, end: t + 2.2 };
-      t += 1.8;
+      // A recessed insert needs time to bring a tool to its lip before lifting.
+      const pry = rear ? 1.6 : 0;
+      tl.cover = { start: t + pry, end: t + pry + (rear ? 1.9 : 1.6) };
+      tl.reveal = { start: t + (rear ? 2.5 : 1.4), end: t + (rear ? 3 : 2.2) };
+      t += rear ? 4.8 : 1.8;
     } else if (step === 'uart') {
       tl.toUart = { start: t, end: t + pan() };
       t = tl.toUart.end;
@@ -121,11 +133,18 @@ export function timeline(f: RecoveryData): Timeline {
       tl.cordClick = { start: t + d + 0.65, end: t + d + 1.2 };
       t += d + 1.2;
     } else if (step === 'plug') {
-      const d = pan();
-      tl.toPort = { start: t, end: t + d };
-      tl.plug = { start: t + d, end: t + d + 0.7 };
-      tl.click = { start: t + d + 0.65, end: t + d + 1.2 };
-      t += d + 0.7;
+      const d = rear ? 2.2 : pan();
+      tl.toPort = { start: tl.turn ? Math.max(t, tl.turn.end) : t, end: t + d };
+      tl.plug = { start: t + d, end: t + d + (rear ? 0.9 : 0.7) };
+      tl.click = { start: t + d + (rear ? 0.85 : 0.65), end: t + d + (rear ? 1.4 : 1.2) };
+      t += d + (rear ? 2.2 : 0.7);
+      if (rear) tl.returnTurn = { start: t - 0.9, end: t };
+    } else if (step === 'corner' || step === 'menu') {
+      t += 6;
+    } else if (step === 'pick') {
+      t += 5;
+    } else if (step === 'trust' || step === 'allow') {
+      t += 3;
     } else if (step === 'power') {
       const d = pan();
       tl.toSwitch = { start: t, end: t + d };
@@ -142,11 +161,19 @@ export function timeline(f: RecoveryData): Timeline {
   }
   if (tl.hold) tl.hold.end = tl.ready ? tl.ready.start : t;
   tl.out = t;
-  tl.T = t + 0.6;
+  tl.T = lastStep && (rear || isDetail(lastStep)) ? t : t + 0.6;
   return tl;
 }
 
-export interface Player { draw(t: number): void; play(): void; seek(index: number): void; stop(): void; duration: number; beat(t: number): number }
+export interface Player {
+  draw(t: number): void;
+  play(): void;
+  seek(index: number): void;
+  stop(): void;
+  setVisible(visible: boolean): void;
+  duration: number;
+  beat(t: number): number;
+}
 
 export type RecoveryPose = 'play' | 'waiting' | 'found' | 'stopped';
 export interface MountOptions {
@@ -154,19 +181,145 @@ export interface MountOptions {
   uplight?: boolean;
   /** Static pose matching Connect's non-playing states (Waiting, Found, Nothing found). */
   pose?: RecoveryPose;
+  /** Follow the model from its screen (0) to the rear hardware (1). */
+  onTurn?: (amount: number) => void;
 }
 
 /** Where the camera looks: `f` (pre-zoom) shows at `a` on screen, zoomed `z`; a spotlight of radius `r`, dimming `dim`. */
 interface Cam { f: Mm; a: Mm; z: number; r: number; dim: number }
 
-/** Draws `f` into `svg`. `onBeat` hears which step is playing (for the step chips). */
-export function mount(
+/** One molded connector, cable and strain relief, in plug-local coordinates. */
+function plugDrawing() {
+  const gradient = `<linearGradient id="kr-plugG" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${M.plugA}"/><stop offset=".5" stop-color="${M.plugB}"/><stop offset="1" stop-color="${M.plugC}"/></linearGradient>`;
+  const body = `<path d="M42 0 C 87 0, 112 26, 182 40" stroke="${M.cable}" stroke-width="9" fill="none" stroke-linecap="round"/>
+         <path d="M30 -4.5 L42 -3.6 L42 3.6 L30 4.5 Z" fill="${M.boot}"/>
+         <rect x="-10" y="-3.2" width="11" height="6.4" rx="1.6" fill="${M.pins}"/>
+         <rect x="0" y="-6.5" width="31" height="13" rx="3.5" fill="url(#kr-plugG)" style="stroke:var(--s-fg)" stroke-opacity=".25" stroke-width=".6"/>`;
+  return { gradient, body };
+}
+
+/** The socket pulses while the tip approaches, then goes quiet as it seats. */
+function socketGlow(t: number, approach: Span, insertion: Span) {
+  return t > approach.start + 0.1 && t < insertion.start + 0.55
+    ? 0.35 + 0.6 * (Math.sin((t - approach.start) * 7) + 1) / 2
+    : 0;
+}
+
+const connector = plugDrawing();
+// A plug on its cable, pointing in along +x of its own frame; `id` names its parts (the USB's has none).
+const plugArt = (id: string, [x, y]: Mm, angle: number, scale: number, flip = false) => `<g transform="translate(${x} ${y}) rotate(${angle})${scale !== 1 || flip ? ` scale(${scale}${flip ? ` ${-scale}` : ''})` : ''}"><clipPath id="kr-out${id}"><rect x="0" y="-60" width="400" height="120"/></clipPath>
+       <path id="kr-guide${id}" d="M8 0H8" style="stroke:var(--ember-a)" stroke-opacity=".55" stroke-width="1" stroke-dasharray="4 4" fill="none"/>
+       <g clip-path="url(#kr-out${id})"><g id="kr-plug${id}">
+         ${connector.body}
+       </g></g></g>`;
+
+const portRings = ([x, y]: Mm, g: number) => `<ellipse id="kr-portGlow" cx="${x}" cy="${y}" rx="${16 * g}" ry="${9 * g}" fill="none" style="stroke:var(--ember-b)" stroke-width="${1.6 * g}"/>
+  <ellipse id="kr-click" cx="${x}" cy="${y}" rx="${9 * g}" ry="${5 * g}" fill="none" style="stroke:var(--ember-a)" stroke-width="${1.5 * g}"/>`;
+
+const SVG_NS = 'http://www.w3.org/2000/svg';
+const drawingParts = new Set([
+  'g', 'defs', 'path', 'rect', 'circle', 'ellipse', 'polygon', 'text',
+  'clipPath', 'mask', 'pattern', 'linearGradient', 'radialGradient', 'stop',
+]);
+
+/** Read the player's two SVG templates as passive drawing primitives. Labels are assigned as text
+ * after mounting. The cable's one local <use> reference belongs to the React stage, outside this art. */
+export function drawingNodes(source: string) {
+  const root = new DOMParser().parseFromString(source, 'image/svg+xml').documentElement;
+  if (root.namespaceURI !== SVG_NS || root.localName !== 'svg') throw new Error('Invalid guide drawing');
+  for (const part of root.querySelectorAll('*')) {
+    if (part.namespaceURI !== SVG_NS || !drawingParts.has(part.localName)
+      || part.getAttributeNames().some(name => /^on|:|^href$/i.test(name))) {
+      throw new Error('Unsupported guide drawing element');
+    }
+  }
+  return Array.from(root.childNodes);
+}
+
+/** Bind the shared connector motion to the drawing that owns the socket. */
+function bindDrawing(svg: SVGSVGElement, drawing: string, tl: Timeline, prefix = 'kr-') {
+  const markup = drawing.replaceAll('id="kr-', 'id="' + prefix).replaceAll('url(#kr-', 'url(#' + prefix);
+  svg.replaceChildren(...drawingNodes(markup));
+  const $ = (id: string) => svg.querySelector('#' + prefix + id);
+  const set = (id: string, a: string, v: string | number) => { $(id)?.setAttribute(a, String(v)); };
+  // A plug: its guide line while the camera gets there, the glow on its socket, sliding in, the click.
+  const plugIn = (t: number, id: string, glow: string, click: string, [cx, cy]: Mm, tp: Span, pl: Span, cl: Span) => {
+    const gd = ease(seg(t, tp.start + 0.1, tp.end));
+    set('guide' + id, 'd', `M8 0H${(8 + 122 * gd).toFixed(1)}`);
+    set('guide' + id, 'opacity', t > tp.start && t < pl.start + 0.5 ? 1 - seg(t, pl.start + 0.2, pl.start + 0.5) : 0);
+    const strength = socketGlow(t, tp, pl);
+    set(glow, 'opacity', strength ? strength.toFixed(3) : 0);
+    const pp = seg(t, pl.start, pl.end);
+    const d = t < pl.start - 0.3 ? 170 : t < pl.start ? lerp(170, 120, ease(seg(t, pl.start - 0.3, pl.start))) : 120 * (1 - outBack(pp));
+    set('plug' + id, 'transform', `translate(${d.toFixed(2)} 0)`);
+    const out = ease(seg(t, tl.out - 0.8, tl.out));
+    set('plug' + id, 'opacity', (t > pl.start - 0.3 && t < tl.T ? ease(seg(t, pl.start - 0.3, pl.start + 0.3)) * (1 - out) : 0).toFixed(3));
+    const kc = seg(t, cl.start, cl.end);
+    const scl = 1 + 2.4 * kc;
+    set(click, 'transform', `translate(${cx} ${cy}) scale(${scl}) translate(${-cx} ${-cy})`);
+    set(click, 'opacity', t > cl.start && t < cl.end ? (1 - kc).toFixed(3) : 0);
+  };
+  return { $, set, plugIn };
+}
+
+/** Hardware on the model's rear surface. The model itself stays in the scene throughout. */
+function rearDrawing(svg: SVGSVGElement, at: Parameters<typeof rearFace>[0], tl: Timeline) {
+  const { w, h, x, y, art } = rearFace(at, !!tl.cover);
+  const port: Mm = [x, y];
+  svg.setAttribute('viewBox', `0 0 ${w} ${h}`);
+  svg.setAttribute('preserveAspectRatio', 'none');
+  const drawing = `<svg xmlns="${SVG_NS}"><defs>${connector.gradient}
+    <g id="kr-axis">${plugArt('', [0, 0], 0, 1, at === 'pedestal')}</g>
+  </defs>${art}${portRings(port, 1)}</svg>`;
+  // Reading guides can mount several chapters at once. Keep paint and clips local.
+  const owner = svg.parentElement?.closest('[id]')?.id.replace(/[^a-zA-Z0-9_-]/g, '');
+  const { $, set, plugIn } = bindDrawing(svg, drawing, tl, owner ? 'kr-' + owner + '-' : undefined);
+  const lead = svg.parentElement?.querySelector<SVGSVGElement>('svg[data-lead]');
+  const axis = $('axis');
+  if (lead && axis) {
+    lead.style.left = `${x / w * 100}%`;
+    lead.style.top = `${y / h * 100}%`;
+    lead.querySelector('use')?.setAttribute('href', '#' + axis.id);
+  }
+  return (t: number) => {
+    if (tl.cover && tl.reveal) {
+      const { cover, reveal } = tl;
+      const contact = cover.start - 0.32;
+      const approach = ease(seg(t, cover.start - 0.87, contact));
+      const slide = ease(seg(t, contact, cover.start));
+      const lever = ease(seg(t, cover.start, reveal.start - 0.25));
+      const release = ease(seg(t, reveal.start, reveal.end));
+      const withdraw = ease(seg(t, reveal.start + 0.1, cover.end - 0.18));
+      const pull = ease(seg(t, (reveal.start + reveal.end) / 2, cover.end));
+
+      // The tip slides behind the straight lower lip, then rises with it.
+      // The ends stay seated until they spring free and catch up with the center.
+      const lift = 24;
+      const reach = 1 - approach + withdraw;
+      const x = 5 * (1 - slide) - 0.7 * lift * lever + 30 * reach;
+      const y = 38 - 9 * slide - lift * lever + 155 * reach;
+      set('driver', 'transform', `translate(${x} ${y}) rotate(${78 + 13 * (lever - withdraw)}) scale(1.2)`);
+      set('driver', 'opacity', Math.min(1, approach * 3) * (1 - withdraw));
+      set('edge', 'opacity', 1 - slide);
+      const flex = lever - release;
+      set('lip', 'd', rubberLip(lift * flex));
+      set('lipSide', 'd', rubberLip((lift - 5) * flex));
+      set('insert', 'transform', `translate(${-0.7 * lift * release - 120 * pull} ${-lift * release - 168 * pull})`);
+      set('insert', 'opacity', 1 - pull);
+    }
+    if (tl.toPort && tl.plug && tl.click) plugIn(t, '', 'portGlow', 'click', port, tl.toPort, tl.plug, tl.click);
+  };
+}
+
+/** The isometric case and exposed board. Static poses share the same parts and dimensions. */
+function caseDrawing(
   svg: SVGSVGElement,
   f: RecoveryData,
-  onBeat?: (i: number) => void,
-  words: PlayerWords = PLAYER_WORDS,
+  tl: Timeline,
+  words: PlayerWords,
   options?: MountOptions,
-): Player {
+) {
+  if (f.port?.edge === 'back') return rearDrawing(svg, f.port.at, tl);
   const uplight = Boolean(options?.uplight);
   const pose: RecoveryPose = options?.pose ?? 'play';
   const W = f.body.w, H = f.body.h;
@@ -306,26 +459,17 @@ export function mount(
           <rect x="-.77" y="-4.4" width="1.54" height="4.4" rx=".2" fill="${M.caseSide}" stroke="${M.slot}" stroke-width=".08"/>
           <rect x="-.76" y="-3.9" width="1.52" height=".45" fill="${colour}"/>
         </g>
-        <text x="0" y="2.05" text-anchor="middle" font-size=".88" font-weight="600" fill="${colour}">${pin}</text>
+        <text x="0" y="2.05" text-anchor="middle" font-size=".88" font-weight="600" fill="${colour}"/>
       </g>`;
     }).join('')}
   </g>` : '';
   const uartNote = uart ? `<g id="kr-uartNote" opacity="0" text-anchor="middle" font-family="var(--f-sans)">
     <rect x="100" y="300" width="440" height="82" rx="16" style="fill:var(--night);stroke:var(--ember-a)" stroke-opacity=".5"/>
     <text id="kr-uartTitle" x="320" y="325" font-size="18" font-weight="600" style="fill:var(--ember-b)"/>
-    <text x="320" y="348" font-size="16" style="fill:var(--s-fg)">${words.wiring}</text>
-    <text x="320" y="369" font-size="15" style="fill:var(--s-fg)">${words.vcc}</text>
+    <text x="320" y="348" font-size="16" style="fill:var(--s-fg)"/>
+    <text x="320" y="369" font-size="15" style="fill:var(--s-fg)"/>
   </g>` : '';
 
-  // A plug on its cable, pointing in along +x of its own frame; `id` names its parts (the USB's has none).
-  const plugArt = (id: string, [x, y]: Mm, angle: number, scale: number, flip = false) => `<g transform="translate(${x} ${y}) rotate(${angle})${scale !== 1 || flip ? ` scale(${scale}${flip ? ` ${-scale}` : ''})` : ''}"><clipPath id="kr-out${id}"><rect x="0" y="-60" width="400" height="120"/></clipPath>
-       <path id="kr-guide${id}" d="M8 0H8" style="stroke:var(--ember-a)" stroke-opacity=".55" stroke-width="1" stroke-dasharray="4 4" fill="none"/>
-       <g clip-path="url(#kr-out${id})"><g id="kr-plug${id}">
-         <path d="M42 0 C 87 0, 112 26, 182 40" stroke="${M.cable}" stroke-width="9" fill="none" stroke-linecap="round"/>
-         <path d="M30 -4.5 L42 -3.6 L42 3.6 L30 4.5 Z" fill="${M.boot}"/>
-         <rect x="-10" y="-3.2" width="11" height="6.4" rx="1.6" fill="${M.pins}"/>
-         <rect x="0" y="-6.5" width="31" height="13" rx="3.5" fill="url(#kr-plugG)" style="stroke:var(--s-fg)" stroke-opacity=".25" stroke-width=".6"/>
-       </g></g></g>`;
   const plug = PORT ? plugArt('', PORT.at, PORT.angle, g < 1 ? g : 1) : '';
   // The power cord: its socket on the body under the back, the cord lying toward its face. A mains plug
   // is about twice a USB plug. Its cable bends the other way to the USB's, clear of a switch beside it.
@@ -406,12 +550,12 @@ export function mount(
     : '';
   const says = f.ready?.says ?? 'Ready.';
   svg.setAttribute('viewBox', `0 0 ${VB.w} ${VB.h}`);
-  svg.innerHTML = `
+  const drawing = `<svg xmlns="${SVG_NS}">
 <defs>
   <linearGradient id="kr-case" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${M.caseA}"/><stop offset="1" stop-color="${M.caseB}"/></linearGradient>
   <pattern id="kr-rib" width="5" height="10" patternUnits="userSpaceOnUse"><rect width="5" height="10" fill="${M.rib}"/><rect width="1.6" height="10" fill="${M.ribLine}"/></pattern>${f.cover?.features.some((c) => c.kind === 'grille') ? `
   <pattern id="kr-grille" width="${u(7)}" height="${u(7)}" patternUnits="userSpaceOnUse"><rect width="${u(7)}" height="${u(7)}" fill="${M.plate}"/><circle cx="${u(3.5)}" cy="${u(3.5)}" r="${u(2)}" fill="${M.dark}"/></pattern>` : ''}
-  <linearGradient id="kr-plugG" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${M.plugA}"/><stop offset=".5" stop-color="${M.plugB}"/><stop offset="1" stop-color="${M.plugC}"/></linearGradient>
+  ${connector.gradient}
   <linearGradient id="kr-sweepG" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="${M.sweep}" stop-opacity="0"/><stop offset=".5" stop-color="${M.sweep}" stop-opacity=".09"/><stop offset="1" stop-color="${M.sweep}" stop-opacity="0"/></linearGradient>
   <radialGradient id="kr-spot" gradientUnits="userSpaceOnUse" cx="${bx}" cy="${by}" r="80"><stop offset=".45" style="stop-color:var(--${uplight ? 'bg' : 'night'})" stop-opacity="0"/><stop offset="1" style="stop-color:var(--${uplight ? 'bg' : 'night'})" stop-opacity="${uplight ? '.62' : '.78'}"/></radialGradient>
   <radialGradient id="kr-warm" cx=".5" cy=".5" r=".5"><stop offset="0" style="stop-color:var(--ember-b)" stop-opacity=".14"/><stop offset="1" style="stop-color:var(--ember-b)" stop-opacity="0"/></radialGradient>
@@ -432,8 +576,7 @@ ${uplight ? '' : `<rect width="${VB.w}" height="${VB.h}" style="fill:var(--night
   ${uartArt}
   ${cordArt}
   ${switchArt}
-  ${PORT ? `<ellipse id="kr-portGlow" cx="${PORT.top[0]}" cy="${PORT.top[1]}" rx="${16 * g}" ry="${9 * g}" fill="none" style="stroke:var(--ember-b)" stroke-width="${1.6 * g}"/>
-  <ellipse id="kr-click" cx="${PORT.top[0]}" cy="${PORT.top[1]}" rx="${9 * g}" ry="${5 * g}" fill="none" style="stroke:var(--ember-a)" stroke-width="${1.5 * g}"/>` : ''}
+  ${PORT ? portRings(PORT.top, g) : ''}
   ${SW ? `<ellipse id="kr-swGlow" cx="${SW[0]}" cy="${SW[1]}" rx="${16 * g}" ry="${9 * g}" fill="none" style="stroke:var(--ember-b)" stroke-width="${1.6 * g}" opacity="0"/>
   <ellipse id="kr-swClick" cx="${SW[0]}" cy="${SW[1]}" rx="${9 * g}" ry="${5 * g}" fill="none" style="stroke:var(--ember-a)" stroke-width="${1.5 * g}" opacity="0"/>` : ''}
   ${PORT && PORT.visible ? plug : ''}
@@ -448,20 +591,25 @@ ${uplight ? '' : `<rect width="${VB.w}" height="${VB.h}" style="fill:var(--night
 ${callouts}
 ${resistorTag}
 ${uartNote}
-<g id="kr-hold" opacity="0"><rect x="0" y="-16" width="132" height="32" rx="16" style="fill:var(--night);stroke:var(--ember-a)" fill-opacity=".92" stroke-opacity=".45"/><circle cx="16" cy="0" r="4" style="fill:var(--ember-a)"/><text x="28" y="4.5" font-family="var(--f-sans)" font-size="12.5" style="fill:var(--s-fg)">${words.hold}</text></g>
-<g id="kr-ready" opacity="0"><rect x="0" y="-16" width="132" height="32" rx="16" style="fill:var(--night);stroke:var(--green)" fill-opacity=".92" stroke-opacity=".5"/><circle cx="16" cy="0" r="4" style="fill:var(--green)"/><text x="28" y="4.5" font-family="var(--f-sans)" font-size="12.5" style="fill:var(--s-fg)">${says}</text></g>
-</g>`;
+<g id="kr-hold" opacity="0"><rect x="0" y="-16" width="132" height="32" rx="16" style="fill:var(--night);stroke:var(--ember-a)" fill-opacity=".92" stroke-opacity=".45"/><circle cx="16" cy="0" r="4" style="fill:var(--ember-a)"/><text x="28" y="4.5" font-family="var(--f-sans)" font-size="12.5" style="fill:var(--s-fg)"/></g>
+<g id="kr-ready" opacity="0"><rect x="0" y="-16" width="132" height="32" rx="16" style="fill:var(--night);stroke:var(--green)" fill-opacity=".92" stroke-opacity=".5"/><circle cx="16" cy="0" r="4" style="fill:var(--green)"/><text x="28" y="4.5" font-family="var(--f-sans)" font-size="12.5" style="fill:var(--s-fg)"/></g>
+</g></svg>`;
 
-  const tl = timeline(f);
-  const $ = (id: string) => svg.querySelector('#kr-' + id);
+  const { $, set, plugIn } = bindDrawing(svg, drawing, tl);
   bridge?.labels.forEach((label, i) => { $('pad' + i)!.querySelector('text')!.textContent = label; });
   if (resistorText) { const rt = $('resistor')?.querySelector('text'); if (rt) rt.textContent = resistorText; }
-  const set = (id: string, a: string, v: string | number) => { $(id)?.setAttribute(a, String(v)); };
-  const title = $('uartTitle');
-  if (title && uart) title.textContent = words.uartTitle(uart.label, uart.voltage);
+  if (uart) {
+    uart.pins.forEach((pin, i) => {
+      const label = $('lead' + i)?.nextElementSibling;
+      if (label) label.textContent = pin;
+    });
+    const lines = [words.uartTitle(uart.label, uart.voltage), words.wiring, words.vcc];
+    $('uartNote')?.querySelectorAll('text').forEach((line, i) => { line.textContent = lines.at(i) ?? ''; });
+  }
   // Each note's pill fits its text, which is much longer in some languages than others. Tests have no text to measure.
   const pill = (id: string, text: string) => {
     const label = svg.querySelector<SVGTextElement>(`#kr-${id} text`);
+    if (label) label.textContent = text;
     const drawn = typeof label?.getComputedTextLength === 'function' ? label.getComputedTextLength() : 0;
     const width = Math.ceil(28 + Math.max(6.6 * text.length, drawn) + 14);
     svg.querySelector(`#kr-${id} rect`)?.setAttribute('width', String(width));
@@ -471,8 +619,6 @@ ${uartNote}
   const adjacent = $('adjacent');
   if (adjacent && row) adjacent.textContent = row.label;
   const never: Span = { start: 1e9, end: 1e9 };
-  const beat = (t: number) => tl.beats.findIndex(([a, e]) => t >= a && t < e);
-  let lastBeat = -2;
 
   // The camera: where it starts, then each move to a close-up, in order. Full-size parts zoom a little
   // around what they look at (a panel); small ones zoom in to full size and put it in the middle.
@@ -596,24 +742,8 @@ ${uartNote}
       });
       ($('btn') as SVGElement | null)?.style.setProperty('fill', holding ? 'var(--ember-b)' : M.button);
     }
-    // A plug: its guide line while the camera gets there, the glow on its socket, sliding in, the click.
-    const plugIn = (id: string, glow: string, click: string, [cx, cy]: Mm, tp: Span, pl: Span, cl: Span) => {
-      const gd = ease(seg(t, tp.start + 0.1, tp.end));
-      set('guide' + id, 'd', `M8 0H${(8 + 122 * gd).toFixed(1)}`);
-      set('guide' + id, 'opacity', t > tp.start && t < pl.start + 0.5 ? 1 - seg(t, pl.start + 0.2, pl.start + 0.5) : 0);
-      set(glow, 'opacity', t > tp.start + 0.1 && t < pl.start + 0.55 ? (0.35 + 0.6 * (Math.sin((t - tp.start) * 7) + 1) / 2).toFixed(3) : 0);
-      const pp = seg(t, pl.start, pl.end);
-      const d = t < pl.start - 0.3 ? 170 : t < pl.start ? lerp(170, 120, ease(seg(t, pl.start - 0.3, pl.start))) : 120 * (1 - outBack(pp));
-      set('plug' + id, 'transform', `translate(${d.toFixed(2)} 0)`);
-      const out = ease(seg(t, tl.out - 0.8, tl.out));
-      set('plug' + id, 'opacity', (t > pl.start - 0.3 && t < tl.T ? ease(seg(t, pl.start - 0.3, pl.start + 0.3)) * (1 - out) : 0).toFixed(3));
-      const kc = seg(t, cl.start, cl.end);
-      const scl = 1 + 2.4 * kc;
-      set(click, 'transform', `translate(${cx} ${cy}) scale(${scl}) translate(${-cx} ${-cy})`);
-      set(click, 'opacity', t > cl.start && t < cl.end ? (1 - kc).toFixed(3) : 0);
-    };
-    if (PORT && tl.plug && tl.click) plugIn('', 'portGlow', 'click', PORT.top, tl.toPort ?? never, tl.plug, tl.click);
-    if (CORD && tl.toCord && tl.cordIn && tl.cordClick) plugIn('C', 'cordGlow', 'cordClick', CORD, tl.toCord, tl.cordIn, tl.cordClick);
+    if (PORT && tl.plug && tl.click) plugIn(t, '', 'portGlow', 'click', PORT.top, tl.toPort ?? never, tl.plug, tl.click);
+    if (CORD && tl.toCord && tl.cordIn && tl.cordClick) plugIn(t, 'C', 'cordGlow', 'cordClick', CORD, tl.toCord, tl.cordIn, tl.cordClick);
     if (SW && tl.toSwitch && tl.flip) {
       const ts = tl.toSwitch, fl = tl.flip;
       set('swGlow', 'opacity', t > ts.start + 0.1 && t < fl.start + 0.1 ? (0.35 + 0.6 * (Math.sin((t - ts.start) * 7) + 1) / 2).toFixed(3) : 0);
@@ -633,8 +763,6 @@ ${uartNote}
     set('hold', 'opacity', holding ? 1 : 0);
     set('ready', 'opacity', tl.ready && t >= tl.ready.start && t < tl.out - 0.2 ? 1 : 0);
     set('all', 'opacity', (t < 0.4 ? seg(t, 0, 0.4) : 1 - seg(t, tl.out, tl.T)).toFixed(3));
-    const b = beat(t);
-    if (b !== lastBeat) { lastBeat = b; onBeat?.(b); }
   }
 
   function drawStaticPose(kind: Exclude<RecoveryPose, 'play'>) {
@@ -705,38 +833,159 @@ ${uartNote}
     set('all', 'opacity', '1');
   }
 
-  let raf = 0;
-  let position = 0.5;
-  function stop() {
-    cancelAnimationFrame(raf);
-    raf = 0;
+  if (pose !== 'play') drawStaticPose(pose);
+  return draw;
+}
+
+/** Front controls and the computer chooser get a straight-on view. */
+export function isDetail(step: RecoveryData['steps'][number]) {
+  return step === 'corner' || step === 'menu' || step === 'pick' || step === 'trust' || step === 'allow';
+}
+
+/** Store the screen pose on the stage so a React step change or a paused seek
+ * cannot miss its first frame. Physical actions always use the case drawing. */
+function drawDetail(node: HTMLDivElement, f: RecoveryData, tl: Timeline, index: number, t: number, still: boolean) {
+  if (index < 0) return;
+  const span = tl.beats.at(index);
+  if (!span) return;
+  const step = f.steps[index];
+  const [start, end] = span;
+  const u = seg(t, start, end);
+  const phase = (a: number, b: number) => ease(seg(u, a, b));
+  const set = (part: string, value: string | number) => {
+    node.style.setProperty('--' + part, typeof value === 'number' ? value.toFixed(4) : value);
+  };
+  const shift = (x: number, y: number, unit = 'px') => `translate(${x.toFixed(2)}${unit}, ${y.toFixed(2)}${unit})`;
+  const enter = phase(0, 0.09);
+  const turning = step === 'menu' && tl.turn;
+  set('view-opacity', turning ? 1 : 0.68 + 0.32 * enter - 0.22 * phase(0.95, 1));
+  set('view-shift', shift(0, turning ? 0 : 4 * (1 - enter)));
+
+  // A contact approaches the target, compresses on touch and fades as it lifts.
+  function tap(part: string, x: number, y: number, at: number, width: number) {
+    const since = (u - at) / width;
+    const approach = ease(seg(since, -1, -0.4));
+    const press = Math.sin(Math.PI * seg(since, -0.4, 0.4));
+    const release = ease(seg(since, 0.4, 1));
+    set(part + '-opacity', approach * (1 - release));
+    set(part, shift(x * (1 - approach), y * (1 - approach), '%') + ` scale(${1 - 0.32 * press + 0.35 * release})`);
   }
-  function play() {
-    if (pose !== 'play' || raf) return;
+
+  if (step === 'corner') {
+    // Five distinct presses inside the launcher's three-second window.
+    const press = Math.sin(Math.PI * 5 * seg(t - start, 0.45, 2.55)) ** 2;
+    set('corner-touch', `scale(${1.12 - 0.48 * press})`);
+    // In a still, show the five-tap shortcut and the menu it opens together.
+    set('corner-opacity', still ? 1 : 1 - phase(0.43, 0.51));
+    set('drawer', shift(100 * (1 - phase(0.43, 0.54)), 0, '%'));
+    tap('tap', -90, 100, 0.76, 0.19);
+  } else if (step === 'menu') {
+    set('menu-highlight', (100 * phase(0.24, 0.3)).toFixed(1) + '%');
+    set('menu-opacity', phase(0.25, 0.34));
+    set('menu-shift', shift(6 * (1 - phase(0.25, 0.34)), 0, '%'));
+    tap('first-tap', 80, 60, 0.25, 0.17);
+    tap('tap', -70, 160, 0.63, 0.21);
+  } else if (step === 'trust' || step === 'allow') {
+    tap('tap', 0, 0, 0.52, 0.48);
+  } else if (step === 'pick') {
+    const selected = phase(0.28, 0.32);
+    set('selected', (24 * selected).toFixed(1) + '%');
+    set('connect-opacity', 0.36 + 0.64 * selected);
+    const row = phase(0.07, 0.22), button = phase(0.36, 0.58), away = phase(0.8, 1);
+    const press = Math.sin(Math.PI * seg(u, 0.22, 0.34)) + Math.sin(Math.PI * seg(u, 0.6, 0.8));
+    set('pointer', shift(10 - 31 * row + 21 * button + 3 * away, -19 + 3 * row + 16 * button + 2 * away, 'cqw')
+      + ` scale(${1 - 0.25 * press})`);
+  }
+}
+
+/** Mount one guide. A case-only guide can use the SVG directly. A guide that
+ * also shows the screen can contain that same SVG alongside the active detail. */
+export function mount(
+  node: SVGSVGElement | HTMLDivElement,
+  f: RecoveryData,
+  onBeat?: (index: number) => void,
+  words: PlayerWords = PLAYER_WORDS,
+  options?: MountOptions,
+): Player {
+  const tl = timeline(f);
+  const svg = node instanceof SVGSVGElement ? node : node.querySelector<SVGSVGElement>('svg[data-case]');
+  const drawCase = svg && caseDrawing(svg, f, tl, words, options);
+  const enabled = !options?.pose || options.pose === 'play';
+  let position = tl.beats[0]?.[0] === 0 ? 0 : 0.5;
+  let lastBeat = -2;
+  let lastTurn = -1;
+  let playing = false;
+  let visible = true;
+  let raf: number | undefined;
+  const beat = (t: number) => tl.beats.findIndex(([start, end]) => t >= start && t < end);
+
+  function draw(t: number, still = false) {
+    const index = beat(t);
+    const step = f.steps[index];
+    if (tl.turn) {
+      const back = tl.returnTurn;
+      const turn = ease(seg(t, tl.turn.start, tl.turn.end)) - (back ? ease(seg(t, back.start, back.end)) : 0);
+      if (turn !== lastTurn) {
+        lastTurn = turn;
+        options?.onTurn?.(turn);
+      }
+      // A seek can skip the menu entirely. Keep its final screen on the front during the turn.
+      if (node instanceof HTMLDivElement && index !== lastBeat && (step === 'cover' || step === 'plug')) {
+        drawDetail(node, f, tl, f.steps.indexOf('menu'), tl.turn.start, still);
+      }
+    }
+    if (node instanceof HTMLDivElement && step && isDetail(step)) {
+      drawDetail(node, f, tl, index, t, still);
+    } else drawCase?.(t);
+    if (index !== lastBeat) {
+      lastBeat = index;
+      onBeat?.(index);
+    }
+  }
+
+  function schedule() {
+    if (raf !== undefined) cancelAnimationFrame(raf);
+    raf = undefined;
+    if (!playing || !visible) return;
     const start = performance.now() - position * 1000;
-    const loop = (now: number) => {
+    const tick = (now: number) => {
       position = Math.max(0, (now - start) / 1000) % tl.T;
+      raf = requestAnimationFrame(tick);
       draw(position);
-      raf = requestAnimationFrame(loop);
     };
-    raf = requestAnimationFrame(loop);
+    raf = requestAnimationFrame(tick);
+  }
+
+  function play() {
+    if (!enabled || playing) return;
+    playing = true;
+    schedule();
+  }
+  function stop() {
+    playing = false;
+    schedule();
+  }
+  function setVisible(value: boolean) {
+    if (visible === value) return;
+    visible = value;
+    schedule();
   }
   function seek(index: number) {
-    if (pose !== 'play') return;
-    if (!Number.isInteger(index) || index < 0 || index >= tl.beats.length) return;
+    if (!enabled || !Number.isInteger(index) || index < 0) return;
     const span = tl.beats.at(index);
-    if (!span) return;
-    const playing = !!raf;
-    stop();
-    // When paused, show the action after the camera arrives, before the next move.
-    position = playing ? span[0] : Math.min(span[1] - 0.15, tl.ready?.start ? tl.ready.start - 0.4 : tl.out);
-    draw(position);
-    if (playing) play();
+    const step = f.steps.at(index);
+    if (!span || !step) return;
+    const [start, end] = span;
+    // Seek to the start when playing, or show the action itself when paused.
+    if (playing) position = start;
+    else if (isDetail(step) || f.port?.edge === 'back') {
+      const fraction = step === 'corner' ? 0.76 : step === 'menu' || step === 'pick' || step === 'plug' ? 0.57 : 0.5;
+      position = lerp(start, end, fraction);
+    } else position = Math.min(end - 0.15, tl.ready?.start ? tl.ready.start - 0.4 : tl.out);
+    draw(position, !playing);
+    schedule();
   }
-  if (pose !== 'play') {
-    drawStaticPose(pose);
-  } else {
-    draw(position);
-  }
-  return { draw, play, stop, seek, duration: tl.T, beat };
+
+  if (enabled) draw(position);
+  return { draw, play, stop, seek, setVisible, duration: tl.T, beat };
 }

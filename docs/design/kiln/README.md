@@ -65,6 +65,13 @@ panel's own coordinates (lying face down, the long edge at `y = 0` furthest away
 draws the device at the brand's 30° angle and animates the steps. Adding a frame means measuring
 it, not drawing an animation. This section moves into the generated `frame.json` once #35 lands.
 
+Kiln also uses this player for USB setup. The app builds the same `steps` list from the frame
+model and `device.prepared.walkthrough` in its [installer data](../../../frames/meta-portal-go/design/installer.json).
+For example, Portal Go lifts a rubber insert and plugs a cable into the handle. Those are the
+same `cover` and `plug` moves as on a panel. The port tells the player which view to show.
+One list can include actions on the case, the touchscreen and the computer. The standalone
+prototype above shows the case view.
+
 Kiln reads the S1's data from [`frames/aqara-s1-plus/design/recovery.json`](../../../frames/aqara-s1-plus/design/recovery.json),
 which is the canonical copy, and the Mirror's from
 [`frames/lululemon-mirror/design/recovery.json`](../../../frames/lululemon-mirror/design/recovery.json).
@@ -84,10 +91,11 @@ prototype's input and adds only `photo`. Kiln's tests fail if the two differ oth
 | `board` | What's under the cover: `pcb`, `speaker`, `shield`, `chip`, `socket` rectangles, `window` circles, and `button` or `pad` (`at` only): a button or a bare contact next to the one to hold, drawn plain |
 | `uart` | Centre `at` in mm, three board `pins` in increasing x order (TX, RX, GND), header `label`, adapter logic `voltage` in volts and accessible wiring instructions `what`. Optional `supply` marks an unused pad before or after the signals; optional `square` (`"supply"` or a pin name) draws that pad square to match Pin 1 on the PCB. An unused parallel row can give its `adjacent.label` and signed y `offset` in mm. |
 | `button` | The button (or pad) to hold: `at` in mm, and `what` (a sentence for the photo's caption). Optional `bridge`: `to` (the second pad's `at`) and its two `labels`, for a frame held together with a jumper (the NSPanel's UBOOT to GND): the player holds both pads and draws the pair |
-| `port` | `edge` (`top`, `bottom`, `left`, `right`), `at` (mm along that edge), `kind`. Optional `inset`: mm in from that edge, for a socket on the exposed board rather than in the case's side |
+| `port` | For a socket on an edge, give `edge` (`top`, `bottom`, `left`, `right`), `at` (mm along that edge), `kind` and an optional `inset` (mm in from the edge). For a rear data socket use `edge: "back"`, `kind: "usb-c"` and the part containing the socket as `at` (`handle`, `speaker` or `pedestal`). |
+| `screen` | The device's short name, the menu labels to look for (`settings`, `page` and `tap`) and the name of the Android settings shortcut (`undoSettings`). |
 | `cord` | Optional. A power socket under the back: `at` in mm, `toward` (`right` or `bottom`), the face its cord runs out of, and `kind`. The `cord` move plugs it in |
 | `power` | Optional. A power switch in a side face the drawing shows: `edge` (`right` or `bottom`), `at` (mm along it), `kind` |
-| `steps` | Moves, in order: `screws`, `cover`, `cord`, `uart`, `hold`, `plug`, `power`. The last of `plug` and `power` is the one that switches the device on; `ready` counts from it |
+| `steps` | List the moves in order. Case moves are `screws`, `cover`, `cord`, `uart`, `hold`, `plug` and `power`. The last power connection starts the `ready` countdown. A rear data connection leaves the device running. For the screen, use `corner` to open the Glassworks menu, `menu` for device settings, `pick` for the browser's USB chooser, and `trust` and `allow` for the two parts of Android's approval prompt. |
 | `labels` | Optional. A step chip's words in place of the default, by move (the Mirror's `hold` is "Hold VOL−") |
 | `ready` | `seconds` until recovery mode, and what the label `says` |
 | `photo` | A real photo behind "Show me a photo" |

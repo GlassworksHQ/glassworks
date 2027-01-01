@@ -1,0 +1,258 @@
+.stage {
+  --screen-bg: color-mix(in srgb, var(--night) 80%, var(--s-fa));
+  --screen-panel: color-mix(in srgb, var(--night) 54%, var(--s-fa));
+  --screen-line: color-mix(in srgb, var(--night) 34%, var(--s-fa));
+  --screen-muted: color-mix(in srgb, var(--s-fg), var(--s-mu));
+  --screen-sky: color-mix(in srgb, var(--sky) 62%, var(--s-fg));
+  --tool-shadow: color-mix(in srgb, var(--night) 32%, transparent);
+  aspect-ratio: 640 / 400;
+  pointer-events: none;
+}
+
+.scene {
+  position: absolute;
+  inset: 0;
+  opacity: var(--view-opacity, 1);
+  transform: var(--view-shift, none);
+}
+
+.stage > svg[data-case] { width: 100%; height: 100%; }
+.hardware { display: block; width: 100%; height: 100%; overflow: visible; backface-visibility: hidden; }
+/* The plug extends straight out of the socket along the surface normal.
+   320 units across half the stage keeps the recovery cable at its original scale. */
+.lead {
+  position: absolute;
+  width: calc(var(--u) * 50);
+  height: auto;
+  transform-origin: left center;
+  transform: translateY(-50%) rotateY(-90deg);
+  filter:
+    drop-shadow(0 -0.6px 0 color-mix(in srgb, var(--s-fg) 14%, transparent))
+    drop-shadow(-1px 2px 2px var(--tool-shadow));
+  mask-image: linear-gradient(to right, black 60%, transparent 85%);
+}
+.scene > div:not(.laptop) {
+  transform: scale(1.1);
+  /* The projected cable can extend past the edge as it approaches the socket. */
+  overflow: clip;
+}
+.scene[data-scene="pick"] > div:not(.laptop) { display: none; }
+.laptop {
+  position: absolute;
+  inset: 15% 12%;
+  container-type: inline-size;
+  border-radius: 4% / 6%;
+  box-shadow: 0 0 0 1px var(--s-mu), 0 20px 36px color-mix(in srgb, var(--night) 30%, transparent);
+  background: var(--night);
+  color: var(--s-fg);
+}
+.laptop::after {
+  content: "";
+  position: absolute;
+  inset: 100% -8% -4%;
+  border-radius: 1px 1px 9% 9% / 0 0 100% 100%;
+  background: linear-gradient(var(--screen-muted), var(--s-mu) 45%, var(--screen-panel));
+}
+.browser {
+  position: absolute;
+  inset: 4% 3%;
+  background: linear-gradient(128deg, var(--screen-panel), var(--screen-bg));
+  border-radius: 2cqw;
+  display: grid;
+  place-items: center;
+}
+.chooser {
+  width: 81%;
+  position: relative;
+  display: grid;
+  gap: 3cqw;
+  font-size: 4.3cqw;
+  padding: 4cqw;
+  border-radius: 3cqw;
+  background: var(--screen-bg);
+  box-shadow: 0 1cqw 5cqw color-mix(in srgb, var(--night) 55%, transparent);
+}
+.choice {
+  display: flex;
+  align-items: center;
+  gap: 2cqw;
+  border-radius: 1.4cqw;
+  padding: 2.2cqw;
+  background: color-mix(in srgb, var(--sky) var(--selected, 24%), var(--screen-panel));
+}
+.choice svg { width: 6cqw; }
+.connect {
+  justify-self: end;
+  border-radius: 6cqw;
+  padding: 1.6cqw 4cqw;
+  background: var(--screen-sky);
+  color: var(--night);
+  font-weight: 520;
+  opacity: var(--connect-opacity, 1);
+}
+.cursor {
+  position: absolute;
+  width: 6.5cqw;
+  left: 82%;
+  top: 84%;
+  transform: var(--pointer, none);
+  filter: drop-shadow(0 1cqw 1cqw color-mix(in srgb, var(--night) 30%, transparent));
+}
+.screen {
+  position: absolute;
+  inset: 0;
+  font-size: 5.1cqw;
+  color: var(--s-fg);
+  background: linear-gradient(145deg, var(--screen-panel), var(--screen-bg) 78%);
+  font-weight: 450;
+  line-height: 1.22;
+  text-align: start;
+}
+
+.heading {
+  display: block;
+  margin-top: 4%;
+  text-align: center;
+  font-weight: 580;
+  font-size: 6cqw;
+}
+.sidebar {
+  position: absolute;
+  inset: 27% auto 7% 2.8%;
+  width: 32.4%;
+  padding-inline: 2.2cqw;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+}
+.sidebar i, .setting i, .drawer i {
+  display: block;
+  width: 60%;
+  height: 1.5cqw;
+  border-radius: 2cqw;
+  background: var(--s-fa);
+  opacity: .42;
+}
+.sidebar i:nth-child(2n) { width: 41%; }
+.sidebar i:nth-child(3n) { width: 79%; }
+.sidebar b {
+  position: relative;
+  padding: 1.4cqw 2.2cqw;
+  margin-inline: -2.2cqw;
+  border-radius: 1.6cqw;
+  font-weight: 520;
+  background: color-mix(in srgb, var(--screen-line) var(--menu-highlight, 100%), transparent);
+}
+.setting {
+  position: absolute;
+  inset: 27% 5% auto 41%;
+  padding-bottom: 4%;
+  border-bottom: 1px solid var(--screen-line);
+  opacity: var(--menu-opacity, 1);
+  transform: var(--menu-shift, none);
+}
+.setting i:last-child { width: 91%; }
+.setting .touch { right: 1.5cqw; }
+.setting > div, .drawer > div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  position: relative;
+  margin-block: 3.2cqw 2.5cqw;
+}
+.chevron {
+  width: 2.5cqw;
+  height: 2.5cqw;
+  margin-right: 1.75cqw;
+  border: solid var(--screen-muted);
+  border-width: .55cqw .55cqw 0 0;
+  transform: rotate(45deg);
+}
+.touch {
+  position: absolute;
+  right: 0;
+  top: 50%;
+  width: 6.4cqw;
+  height: 6.4cqw;
+  margin-top: -3.2cqw;
+  border-radius: 50%;
+  border: .55cqw solid var(--s-fg);
+  background: var(--ember-gradient);
+  box-shadow: 0 0 0 1.6cqw color-mix(in srgb, var(--lamp-a) 30%, transparent), 0 0 5cqw color-mix(in srgb, var(--ember-b) 60%, transparent);
+  opacity: var(--tap-opacity, 1);
+  transform: var(--tap, none);
+}
+.sidebar .touch { transform: var(--first-tap, none); opacity: var(--first-tap-opacity, 0); right: 3cqw; }
+.dialog {
+  position: absolute;
+  inset: 6% 7%;
+  padding: 4cqw;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 1cqw;
+  color: var(--screen-muted);
+  background: var(--screen-panel);
+  border-radius: 3cqw;
+  box-shadow: 0 2cqw 6cqw color-mix(in srgb, var(--night) 55%, transparent);
+  font-size: 3.85cqw;
+  line-height: 1.18;
+}
+.dialog > b { color: var(--s-fg); font-size: 4.8cqw; font-weight: 530; }
+.trust, .actions { display: flex; align-items: center; gap: 3cqw; }
+.trust i {
+  position: relative;
+  width: 5cqw;
+  height: 5cqw;
+  flex: none;
+  color: var(--night);
+  border: .4cqw solid var(--screen-sky);
+  border-radius: .8cqw;
+  text-align: center;
+  font-style: normal;
+  font-weight: 750;
+}
+.scene[data-scene="allow"] .trust i { background: var(--screen-sky); }
+.trust .touch { right: -1.1cqw; }
+.actions { justify-content: flex-end; color: var(--screen-sky); gap: 7cqw; }
+.actions b { position: relative; margin-right: 8cqw; }
+.actions .touch { right: -8cqw; }
+
+.dashboard { display: block; width: 100%; height: 100%; object-fit: cover; opacity: .65; }
+.gesture {
+  position: absolute;
+  inset: 3% auto auto 2%;
+  padding: 1.6cqw 3cqw 1.6cqw 12cqw;
+  background: color-mix(in srgb, var(--night) 85%, transparent);
+  border-radius: 6cqw;
+  opacity: var(--corner-opacity, 1);
+}
+.gesture .touch { left: 2cqw; opacity: 1; transform: var(--corner-touch, none); }
+.drawer {
+  position: absolute;
+  inset: 0 0 0 28%;
+  padding: 6cqw;
+  background: color-mix(in srgb, var(--screen-bg) 96%, transparent);
+  transform: var(--drawer, none);
+}
+.drawer i { margin-top: 6cqw; }
+.drawer i + i { width: 43%; }
+.drawer > div {
+  padding-block: 3.8cqw;
+  padding-inline-end: 9cqw;
+  font-size: 4.6cqw;
+  overflow-wrap: anywhere;
+  border-block: 1px solid var(--screen-line);
+  margin-top: 6cqw;
+}
+.drawer .chevron { position: absolute; right: 0; }
+
+@media (max-width: 860px) {
+  .scene > div:not(.laptop) { transform: scale(1.16); }
+}
+
+@media print {
+  .scene { opacity: 1; transform: none; }
+  .sidebar .touch, .setting, .setting .touch, .gesture { opacity: 1; transform: none; }
+  .drawer { transform: none; }
+}
