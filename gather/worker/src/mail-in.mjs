@@ -6,15 +6,18 @@ import { isFile, replyToken, takeMail } from './mail-answer.mjs';
 
 /** Far more than anyone writes. Pictures and files aren't in it, only their names. */
 const maxMail = 8 * 1024 * 1024;
+/** Of a mail's recipients that look like addresses for answers. An honest answer has one. */
+const maxTokens = 5;
 const list = (value) => (Array.isArray(value) ? value : []).filter((item) => typeof item === 'string');
 
+/** Resend's ids are UUIDs. Anything else could lead to another part of its API. */
+const isId = (id) => typeof id === 'string' && /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/.test(id);
+
 /**
- * One received mail, or nothing when it will never be readable. Throws when it may be there later. This request is the only
+ * One received mail, or nothing when it will never be readable. `id` has passed `isId`. Throws when it may be there later. This request is the only
  * use of RESEND_READ_KEY: Resend has no smaller right for it than full access to the account.
  */
 async function received(env, id) {
-  // Resend's ids are UUIDs. Anything else could lead to another part of its API.
-  if (!/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/.test(id)) return;
   // `cid`: without the pictures in the HTML.
   const r = await fetch('https://api.resend.com/emails/receiving/' + id + '?html_format=cid', {
     headers: { Authorization: 'Bearer ' + env.RESEND_READ_KEY },
@@ -70,7 +73,7 @@ async function readable(mail) {
 
 /**
  * Resend's `email.received`, with its signature checked. Resolves to 'again' when Resend has to send it once more: when it
- * or the inbox can't be reached, or the day is full. Everything else is over, and nobody hears about it.
+ * or the inbox can't be reached, the day is full, or the key was refused just now. Everything else is over, and nobody hears about it.
  */
 export async function mailIn(event, env, box) {
   // The account may have other domains, and other addresses of this one. Their mail is none of our business: nothing of it
@@ -78,17 +81,19 @@ export async function mailIn(event, env, box) {
   const addresses = ['to', 'cc', 'bcc', 'received_for'].flatMap((field) => list(event?.[field]));
   const bare = (address) => address.split('<').at(-1).split('>')[0];
   const tokens = [...new Set(addresses.map((address) => replyToken(env, bare(address))).filter(Boolean))];
-  if (!tokens.length || typeof event.from !== 'string' || typeof event.email_id !== 'string') return;
+  if (!tokens.length || typeof event.from !== 'string' || !isId(event.email_id)) return;
   try {
-    const open = [];
-    for (const token of tokens) if (await box.expectsAnswer(token, event.from)) open.push(token);
-    const mail = open.length ? await received(env, event.email_id) : undefined;
-    if (!mail) return;
-    const answer = await readable(mail);
-    for (const token of open) if ((await takeMail(env, box, token, answer)) === 'later') return 'again';
+    for (const token of tokens.slice(0, maxTokens)) {
+      const wrote = await box.expectsAnswer(token, event.from);
+      if (!wrote) continue;
+      const mail = await received(env, event.email_id);
+      await box.keyWorks();
+      return mail && (await takeMail(env, box, token, { ...(await readable(mail)), wrote })) === 'later' ? 'again' : undefined;
+    }
   } catch (error) {
     // Never the message of an error we didn't write: it could hold a piece of the mail.
     console.warn('Answer not read yet', /^Resend answers \d+$/.test(error?.message) ? error.message : error?.name);
-    return 'again';
+    if (!/^Resend answers 40[13]$/.test(error?.message)) return 'again';
+    return box.keyRefused().catch(() => 'again');
   }
 }

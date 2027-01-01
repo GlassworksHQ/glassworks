@@ -67,8 +67,10 @@ from. If the button no longer works, the report may be gone too. If it isn't, th
 reply to the email, from the address that received it, if the email says so. Your answer goes into the report, without
 attachments and up to 1,200 characters. Gather tries to take out the email you answer, your signature, serial numbers, network
 names and other private details, but it can miss some. Our email service keeps your whole email, with its attachments, for up to
-30 days, also if you delete the report. An answer is dropped, without an email about it, if your email provider doesn't
-confirm that it's from you. So check that it's on your receipt. A report takes at most 20 answers by email. **Stop these emails** at the bottom ends them, and so does **Stop emails** on the receipt.
+30 days, also if you delete the report. The email only says so if the domain of your address has a
+DMARC record, because without one nobody can confirm that an answer is from you. An answer is also dropped, without an email about it,
+if your email provider doesn't sign it for your domain (DKIM), for example where a domain relies on SPF alone. So check that it's on
+your receipt. A report takes at most 20 answers by email. **Stop these emails** at the bottom ends them, and so does **Stop emails** on the receipt.
 
 **Review log excerpt** shows up to 12 filtered technical log lines on this computer. Nothing from the
 log is selected by default. Remove anything personal, then check **Include these lines with this private

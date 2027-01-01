@@ -600,7 +600,7 @@
   "handoff.until": "Läuft ab: {when}",
   "handoff.contactHint": "Eine E-Mail-Adresse oder dein Name auf GitHub oder Discord",
   "handoff.contactMail": "Wir schicken unsere Antwort hierhin. Wer dieses Postfach lesen kann, kann auch sie lesen. Maintainer und ihre Coding-Agenten sehen deine Adresse. Wir löschen sie mit dem Bericht. Unser E-Mail-Dienst behält gesendete E-Mails bis zu 30 Tage.",
-  "handoff.contactAnswer": "Du kannst auf diese E-Mail auch antworten. Wir behalten deine Antwort beim Bericht, ohne Anhänge. Unser E-Mail-Dienst behält die E-Mail bis zu 30 Tage.",
+  "handoff.contactAnswer": "Wenn es in der E-Mail steht, kannst du einfach darauf antworten. Wir behalten deine Antwort beim Bericht, ohne Anhänge. Unser E-Mail-Dienst behält deine ganze E-Mail, auch die Anhänge, bis zu 30 Tage.",
   "handoff.expiresWeek": "Gather löscht diesen Bericht und die Antworten am {when}. Eine Nachricht von uns kann das verschieben, auf höchstens zwei Wochen insgesamt.",
   "handoff.fileGone": "24 Stunden nach dem Senden gelöscht",
   "handoff.mail.on": "Wir schreiben an {address}, wenn es eine Antwort gibt",

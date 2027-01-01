@@ -5,9 +5,9 @@ import { createHmac, randomBytes, randomUUID } from 'node:crypto';
 import { start } from './raw.mjs';
 import { look } from '../src/mail-look.mjs';
 import { languages, mailWords } from '../src/mail-words.mjs';
-import { isAutomatic, isGenuine, keptText, newText } from '../src/mail-answer.mjs';
+import { isAutomatic, isGenuine, keptText, newText, wholeText } from '../src/mail-answer.mjs';
 import { senderOf } from '../src/mail-in.mjs';
-import { replyReady, who } from '../src/mail.mjs';
+import { canProve, replyReady, who } from '../src/mail.mjs';
 import { longestText, open, optionsFor } from '../public/kiln-report.mjs';
 
 const kiln = 'http://127.0.0.1:5174';
@@ -29,13 +29,15 @@ const clock = 'globalThis.realNow ??= Date.now; Date.now = () => globalThis.real
 const key = 'read-' + random();
 const passed = { spf: 'pass', dkim: 'pass', dmarc: 'pass' };
 /** `answer` is what Resend says to a mail of ours, and `read` what it says when one it received is asked for. */
-async function setup({ patch = [], inbox = [], bindings = {}, hear, answer, read } = {}) {
+async function setup({ patch = [], inbox = [], bindings = {}, hear, answer, read, dns } = {}) {
   const mails = [],
     stored = new Map(),
     /** Every time a received mail was asked for. */
     gets = [],
     /** Whatever else was asked for, and never should be. */
     strange = [],
+    /** The names whose TXT records were asked for. */
+    lookups = [],
     secret = randomBytes(24).toString('base64');
   let ahead = 0;
   const s = await start(
@@ -63,7 +65,13 @@ async function setup({ patch = [], inbox = [], bindings = {}, hear, answer, read
       bindings: { LOCAL_DEMO: '1', RESEND_API_KEY: 'test-only', MAIL_KEY: random(), RESEND_WEBHOOK_SECRET: 'whsec_' + secret, RESEND_READ_KEY: key, MAIL_REPLY_DOMAIN: domain, ...bindings },
       ...(hear && { handleRuntimeStdio: hear }),
       outboundService: async (req) => {
-        if (new URL(req.url).hostname === 'cloudflare-dns.com') return Response.json({ Status: 0, Answer: [{ type: 15, data: '10 mx.example.' }] });
+        const url = new URL(req.url);
+        if (url.hostname === 'cloudflare-dns.com') {
+          const [name, type] = ['name', 'type'].map((key) => url.searchParams.get(key));
+          if (type === 'TXT') lookups.push(name);
+          if (type === 'TXT' && dns) return dns(name);
+          return Response.json({ Status: 0, Answer: [type === 'TXT' ? { type: 16, data: '"v=DMARC1; p=none"' } : { type: 15, data: '10 mx.example.' }] });
+        }
         const [, id] = /^https:\/\/api\.resend\.com\/emails\/receiving\/([^/?]+)\?html_format=cid$/.exec(req.url) ?? [];
         if (id) {
           gets.push({ id, method: req.method, authorization: req.headers.get('authorization') });
@@ -126,7 +134,7 @@ async function setup({ patch = [], inbox = [], bindings = {}, hear, answer, read
     assert.equal(mails.length, before + 1);
     return { ...r, to: mails.at(-1).reply_to[0], mail: mails.at(-1) };
   };
-  return { ...s, mails, stored, gets, strange, later, peek, team, report, send, event, asked, post };
+  return { ...s, mails, stored, gets, strange, lookups, testing, later, peek, team, report, send, event, asked, post };
 }
 const answers = (r) => (r.messages ?? []).filter((m) => m.from === 'owner').map((m) => m.text);
 
@@ -390,6 +398,185 @@ test('nobody wrote an automatic answer, and our own mails are none', async () =>
   assert.deepEqual(answers(await own.see()), []);
 });
 
+test('only who can prove an answer is asked for one, and only the domain is looked up', async () => {
+  const record = (...data) => Response.json({ Status: 0, Answer: data.map((text) => ({ type: 16, data: text })) });
+  const none = () => Response.json({ Status: 3 });
+  const names = { '_dmarc.example.com': () => record('"v=DMARC1; p=reject"'), '_dmarc.broken.example': () => new Response(null, { status: 500 }) };
+  let log = '';
+  const hear = (...streams) => streams.forEach((stream) => stream.on('data', (data) => (log += data)));
+  const s = await setup({ hear, dns: (name) => (names[name] ?? none)() });
+  const w = mailWords('en');
+  for (const [address, invited, asked] of [
+    ['robin@example.com', true, ['_dmarc.example.com']],
+    ['robin@mail.example.com', true, ['_dmarc.mail.example.com', '_dmarc.example.com']],
+    ['robin@none.example', false, ['_dmarc.none.example']],
+    ['robin@broken.example', false, ['_dmarc.broken.example']],
+  ]) {
+    s.lookups.length = 0;
+    const r = await s.report(address);
+    assert.deepEqual(s.lookups, [], 'not before there is a mail');
+    await r.ask('logo');
+    await s.later(5 * minute);
+    const mail = s.mails.at(-1);
+    assert.deepEqual(mail.to, [address]);
+    assert.deepEqual([!!mail.reply_to, mail.text.includes(w.answerMail), mail.text.includes(w.noReply)], [invited, invited, !invited], address);
+    assert.ok(mail.text.includes('#open='), 'the way to answer in Kiln is always there');
+    assert.deepEqual(s.lookups, asked);
+    const [row] = await s.peek(`SELECT answer FROM mails WHERE report = '${r.id}'`);
+    assert.equal(!!row.answer, invited, 'without an invitation no address leads here');
+  }
+  assert.equal(log, '');
+});
+
+test('a retry isn’t looked up again, and stays the mail it was', async () => {
+  let record = true;
+  const s = await setup({ answer: (n) => (n < 2 ? new Response(null, { status: 500 }) : undefined), dns: () => Response.json({ Status: 0, Answer: record ? [{ type: 16, data: '"v=DMARC1; p=none"' }] : [] }) });
+  const r = await s.report();
+  await r.ask('logo');
+  await s.later(5 * minute);
+  record = false;
+  await s.later(60 * minute);
+  assert.equal(s.mails.length, 2);
+  assert.deepEqual(s.mails[0], s.mails[1]);
+  assert.equal(s.lookups.length, 1);
+});
+
+test('which domains can prove an answer', async () => {
+  const good = '"v=DMARC1; p=none; rua=mailto:x@example.com"';
+  const can = async (domain, zone, asked) => {
+    const seen = [];
+    const result = await canProve('Robin@' + domain, async (url, { headers }) => {
+      const query = new URL(url).searchParams;
+      assert.deepEqual([query.get('type'), headers.accept, url.toLowerCase().includes('robin')], ['TXT', 'application/dns-json', false]);
+      seen.push(query.get('name').replace('_dmarc.', ''));
+      const found = zone[seen.at(-1)];
+      if (found instanceof Error) throw found;
+      return Response.json(typeof found === 'number' ? { Status: found } : { Status: found ? 0 : 3, Answer: [found ?? []].flat().map((data) => ({ type: 16, data })) });
+    });
+    if (asked) assert.deepEqual(seen, asked, domain);
+    return result;
+  };
+  for (const [domain, zone, asked] of [
+    ['example.com', { 'example.com': good }, ['example.com']],
+    ['Example.COM', { 'example.com': good }],
+    ['a.b.example.com', { 'example.com': good }, ['a.b.example.com', 'example.com']],
+    ['example.co.uk', { 'example.co.uk': good }, ['example.co.uk']],
+    ['example.com', { 'example.com': ['"v=spf1 -all"', '"v=DMARC1;p=quarantine"'] }],
+    ['example.com', { 'example.com': '"v=DMARC1; sp=none; " "p=reject"' }],
+  ]) assert.equal(await can(domain, zone, asked), true, domain);
+  for (const [domain, zone, asked] of [
+    ['example.com', {}, ['example.com']],
+    ['example.com', { com: good }, ['example.com']],
+    // Endings that many share, and that do have such a record.
+    ['school.gov.uk', { 'gov.uk': good }, ['school.gov.uk']],
+    ['firm.uk.com', { 'uk.com': good }, ['firm.uk.com']],
+    ['mail.example.de', { 'example.de': good }, ['mail.example.de']],
+    // The one in between isn't the organization's.
+    ['a.b.example.com', { 'b.example.com': good }, ['a.b.example.com', 'example.com']],
+    // Its own record counts, also when it is no good.
+    ['mail.example.com', { 'mail.example.com': '"v=DMARC1"', 'example.com': good }, ['mail.example.com']],
+    ['example.com', { 'example.com': [good, good] }],
+    ['example.com', { 'example.com': '"v=DMARC1; p=later"' }],
+    ['example.com', { 'example.com': '"v=DMARC10; p=none"' }],
+    ['example.com', { 'example.com': '"x v=DMARC1; p=none"' }],
+    ['example.com', { 'example.com': 2 }],
+    ['example.com', { 'example.com': new Error('offline') }],
+    ['mail.example.com', { 'example.com': 2 }],
+    ['mail.example.com', { 'mail.example.com': 2, 'example.com': good }, ['mail.example.com']],
+  ]) assert.equal(await can(domain, zone, asked), false, `${domain} ${JSON.stringify(zone)}`);
+  assert.equal(await canProve('a@example.com', async () => new Response('no', { status: 503 })), false);
+  assert.equal(await canProve('a@example.com', async () => new Response('<html>')), false);
+});
+
+test('of many addresses that look like ours, only the first five are looked up', async () => {
+  const s = await setup({ inbox: [['  async expectsAnswer(token, from) {', '  async looked() { return this.count ?? 0; }\n  async expectsAnswer(token, from) {\n    this.count = (this.count ?? 0) + 1;']] });
+  const looked = async () => (await s.testing({ call: 'looked' })).json();
+  const r = await s.asked();
+  const made = (n) => Array.from({ length: n }, () => `reply+${randomBytes(20).toString('hex')}@${domain}`);
+  assert.equal((await s.send(r.to, { told: { to: made(3400) } })).status, 200);
+  assert.equal(await looked(), 5);
+  assert.deepEqual(s.gets, []);
+  // It stops at the first that leads somewhere, and the same one again counts once.
+  const before = await looked();
+  await s.send(r.to, { told: { to: [...Array(50).fill(made(1)[0]), r.to, ...made(3)] } });
+  assert.equal((await looked()) - before, 2);
+  assert.deepEqual(answers(await r.see()), ['It works now.']);
+  // Two reports in one mail: the first gets it.
+  const other = await s.asked();
+  await s.send(r.to, { told: { to: [r.to, other.to] }, text: 'To both' });
+  assert.deepEqual([answers(await r.see()).at(-1), answers(await other.see())], ['To both', []]);
+});
+
+test('with a key that Resend refuses, answers come again for a day, and after that they are counted and maintainers hear of it', async () => {
+  let status = 403;
+  const s = await setup({ read: () => status && Response.json({ name: 'invalid_api_key' }, { status }) });
+  const notice = async () => JSON.parse((await s.team()).headers.get('X-Unread-Answers'));
+  const r = await s.asked();
+  assert.equal(await notice(), null);
+  const mail = { id: '<one@phone.example>', email: randomUUID() };
+  assert.equal((await s.send(r.to, mail)).status, 503);
+  const { since, lost } = await notice();
+  assert.deepEqual([typeof since, lost], ['number', 0]);
+  status = 401;
+  await s.later(day - 10 * minute);
+  assert.equal((await s.send(r.to, mail)).status, 503);
+  assert.deepEqual(await notice(), { since, lost: 0, last: null });
+  // Other trouble says nothing about the key, and always comes again.
+  await s.later(20 * minute);
+  status = 500;
+  assert.equal((await s.send(r.to, mail)).status, 503);
+  status = 403;
+  assert.equal((await s.send(r.to, mail)).status, 200);
+  assert.equal((await s.send(r.to, { id: '<two@phone.example>' })).status, 200);
+  const now = await notice();
+  assert.deepEqual([now.since, now.lost, now.last > since], [since, 2, true]);
+  // The list itself is as before, and its owner hears nothing of it.
+  assert.ok(Array.isArray(await ok(s.team())));
+  assert.equal((await s.post('/kiln-reports/offers', { origin: kiln })).headers.get('X-Unread-Answers'), null);
+  // What was given up is sent again by hand, and the count stays as long as Resend has the mails.
+  status = undefined;
+  assert.equal((await s.send(r.to, mail)).status, 200);
+  assert.deepEqual(answers(await r.see()), ['It works now.']);
+  assert.deepEqual(await notice(), { ...now, since: null });
+  await s.later(31 * day);
+  assert.equal(await notice(), null);
+});
+
+test('a key that works again in time leaves nothing behind', async () => {
+  let refuse = true;
+  const s = await setup({ read: () => (refuse ? new Response(null, { status: 401 }) : undefined) });
+  const r = await s.asked();
+  const mail = { id: '<one@phone.example>' };
+  assert.equal((await s.send(r.to, mail)).status, 503);
+  assert.equal(typeof JSON.parse((await s.team()).headers.get('X-Unread-Answers')).since, 'number');
+  refuse = false;
+  assert.equal((await s.send(r.to, mail)).status, 200);
+  assert.deepEqual(answers(await r.see()), ['It works now.']);
+  assert.equal((await s.team()).headers.get('X-Unread-Answers'), null);
+  // The next trouble has a day of its own.
+  await s.later(2 * day);
+  refuse = true;
+  assert.equal((await s.send(r.to, { id: '<two@phone.example>' })).status, 503);
+});
+
+test('an answer that is only our own mail is kept whole, unless a file is the answer', async () => {
+  const { asked, send } = main;
+  const r = await asked();
+  const mail = r.mail.text.replace(/^/gm, '> ');
+  await send(r.to, { text: mail });
+  await send(r.to, { text: mail, files: [{ filename: 'a.jpg', content_type: 'image/jpeg' }] });
+  const [whole, file] = (await r.see()).messages;
+  assert.match(whole.text, /^> A question about your Kiln report/);
+  assert.ok(whole.text.length <= longestText);
+  assert.doesNotMatch(whole.text, /[a-f0-9]{32}/, 'without the secrets in its links');
+  assert.deepEqual([file.text, file.files], [undefined, 1]);
+  // What we wrote is known as ours without any line above it. What they quote is theirs.
+  await ok(r.reply('Please send me a picture of the back of the panel.'));
+  await main.later(5 * minute);
+  await send(main.mails.at(-1).reply_to[0], { text: 'Here:\n\n> Error 5 in the log\n\nFine?\n\n> Please send me a picture of\n> the back of the panel.' });
+  assert.equal(answers(await r.see()).at(-1), 'Here:\n\n> Error 5 in the log\n\nFine?');
+});
+
 test('the same mail twice is one answer, also when both come at once', async () => {
   const { asked, send, event, stored } = main;
   const r = await asked();
@@ -410,12 +597,6 @@ test('the same mail twice is one answer, also when both come at once', async () 
   await send(r.to, { ...again, text: 'Without an id 2' });
   await send(r.to, { ...again, headers: { date: 'Fri, 01 Jan 2027 10:05:00 +0000' } });
   assert.deepEqual(answers(await r.see()).slice(2), ['Without an id 2', 'Without an id']);
-  // One mail to two reports is an answer in both, and is read once.
-  const other = await asked();
-  const before = main.gets.length;
-  await send(r.to, { told: { to: [r.to, other.to] }, text: 'To both' });
-  assert.deepEqual([answers(await r.see()).at(-1), answers(await other.see())], ['To both', ['To both']]);
-  assert.equal(main.gets.length, before + 1);
 });
 
 test('when Resend or the inbox can’t be reached, the event comes again, and counts once', async () => {
@@ -538,7 +719,7 @@ test('only an answer that is taken starts the count again', async () => {
   await send(r.to, { from: 'eve@example.com' });
   await send(r.to, { auth: { ...passed, dmarc: 'fail' } });
   await send(r.to, { headers: { 'auto-submitted': 'auto-replied' } });
-  await send(r.to, { text: '> only what we wrote' });
+  await send(r.to, { text: ' ' });
   await later(60 * minute);
   assert.deepEqual([mails.length, (await r.see()).unmailed], [before, true]);
 });
@@ -796,6 +977,11 @@ test('only what is new is kept, from every mail app and in every language', () =
     }))
       assert.equal(newText(mail), mine, language + ', ' + name);
   }
+  // Danish and Japanese Outlook, and Proton on a phone.
+  for (const head of ['Fra: Glassworks <hi@help.glassworks.dev>\nSendt: 1. januar 2027 10:00\nTil: robin@example.com\nEmne: A question', '差出人: Glassworks <hi@help.glassworks.dev>\n送信日時: 2027年1月1日 10:00\n宛先: robin@example.com\n件名: A question'])
+    assert.equal(newText(`${mine}\n\n________________________________\n${head}\n\n${ours('en')}`), mine, head);
+  for (const signature of ['Sent from Proton Mail for iOS', 'Sent from [Proton Mail](https://proton.me/mail/home) for iOS.'])
+    assert.equal(newText(`${mine}\n\n${signature}\n\n-------- Original Message --------\nOn 01/01/2027 10:00, Glassworks <hi@help.glassworks.dev> wrote:\n\n${quoted(ours('en'))}`), mine);
   const outlook = `${mine}\n\n________________________________\nVon: Glassworks <hi@help.glassworks.dev>\nGesendet: Freitag, 1. Januar 2027 10:00\nAn: robin@example.com\nBetreff: Eine Frage\n\n${ours('de')}`;
   assert.equal(newText(outlook), mine);
   assert.equal(newText(outlook.replace(/_{5,}/, '-----Ursprüngliche Nachricht-----')), mine);
@@ -803,9 +989,50 @@ test('only what is new is kept, from every mail app and in every language', () =
     assert.equal(newText(`${mine}\n\n${line}\n\n${intro.en}\n${quoted(ours('en'))}`), mine, line);
 });
 
+test('what somebody quotes themselves stays, wherever it is', () => {
+  const error = '> java.lang.Error: Glassworks\n> at line 5\n> at line 6\n> at line 7\n> at line 8';
+  const line = 'On Fri, Jan 1, 2027 at 10:00 AM Glassworks <hi@help.glassworks.dev> wrote:';
+  const mail = quoted(ours('en'));
+  for (const text of [
+    `I tried Glassworks 1.2.0 and this happened:\n\n${error}\n\nWhat now?`,
+    `I tried Glassworks 1.2.0 at 10:30 on 2027-01-01 and this happened:\n\n${error}`,
+    `At 10:30 on 1/1/2027 Glassworks showed:\n\n${error}`,
+    `${error}\n\nWhat now?`,
+    `See:\n\n${error}`,
+    error,
+    '> Error 5',
+    `Bob has it too:\n\nOn 1/1/2027 10:00, Bob wrote:\n\n${error}`,
+    // Our name, and a few words that are ours too, prove nothing.
+    '> Glassworks\n> Error 5',
+    'This:\n\n> Privacy\n> Error 5',
+    'This:\n\n> Kiln: Is there a second startup logo?\n> You can also just reply to this email, from the address that received it.\n> Error 5\n> Error 6',
+  ]) {
+    assert.equal(newText(text), text);
+    // Our own mail below it still goes, and above it too.
+    assert.equal(newText(`${text}\n\n${line}\n${mail}`), text, 'above our mail');
+    if (!text.startsWith('>')) assert.equal(newText(`${line}\n${mail}\n\n${text}`), text, 'below our mail');
+  }
+  // Our mail is known by its words, also without a line above it.
+  assert.equal(newText(`Yes, two.\n\n${mail}`), 'Yes, two.');
+  assert.equal(newText('Yes, two.\n\n> Please send me a picture of the back of it.', ['Hello,\nplease send me a picture\nof the back of it.']), 'Yes, two.');
+  assert.equal(newText('Yes, two.\n\n> Please send me a picture of the back of it.'), 'Yes, two.\n\n> Please send me a picture of the back of it.');
+  // Apps that leave our address out.
+  for (const intro of ['On 1/1/27 10:00, Glassworks wrote:', 'Am 01.01.2027 um 10:00 schrieb Glassworks:', 'Le 01/01/2027 à 10:00, Glassworks a écrit :', 'El 1/1/27 a las 10:00, Glassworks escribió:', 'Il 01/01/27 10:00, Glassworks ha scritto:', 'Op 01-01-2027 om 10:00 schreef Glassworks:', 'W dniu 1.01.2027 o 10:00, Glassworks pisze:', 'Em 01/01/2027 10:00, Glassworks escreveu:', 'Den 2027-01-01 kl. 10:00, skrev Glassworks:'])
+    assert.equal(newText(`Yes.\n\n${intro}\n> short\n`), 'Yes.', intro);
+});
+
+test('an answer with nothing new in it stays as it is, and only what is empty is nothing', () => {
+  const mail = quoted(ours('en'));
+  assert.equal(newText(mail), '');
+  assert.equal(wholeText(mail), mail.replace(/ +$/gm, '').trim());
+  for (const text of ['', '  \n\n', '>\n> \n>>', '\u00a0']) assert.equal(wholeText(text), '');
+});
+
 test('when in doubt, more is kept', () => {
   // Answers between our lines keep what they are about.
-  assert.equal(newText('> One\n> Two\n> Three\n> Is it blue?\nYes.\n\n> And round?\nNo.\n'), '> …\n> Two\n> Three\n> Is it blue?\n\nYes.\n\n> And round?\n\nNo.');
+  const ours = ['One and two are fine.\nThree is not: look at it again.\n\nIs the light on the left side blue?', 'And is the panel round or square?'];
+  const between = '> One and two are fine.\n> Three is not: look at it again.\n>\n> And is the panel\n> round or square?\n> Is the light on the left side blue?\nYes.\n\n> And is the panel round or square?\nNo.\n';
+  assert.equal(newText(between, ours), '> …\n> And is the panel\n> round or square?\n> Is the light on the left side blue?\n\nYes.\n\n> And is the panel round or square?\n\nNo.');
   for (const text of [
     'Glassworks 1.3 shows this:\nError 5',
     'I wrote at 10:00:\nhello',
@@ -815,7 +1042,6 @@ test('when in doubt, more is kept', () => {
     'a > b\n\nc',
   ])
     assert.equal(newText(text), text);
-  assert.equal(newText(quoted('only our mail')), '');
   // A hostile text costs no more than a long one.
   for (const text of ['>\n'.repeat(90_000), 'Glassworks 1:\n'.repeat(14_000), ':'.repeat(190_000), '-- \n'.repeat(45_000), '<(" '.repeat(45_000),
     // Lines of blanks or letters where a mail app's own line might be.

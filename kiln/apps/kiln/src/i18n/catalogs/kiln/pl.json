@@ -600,7 +600,7 @@
   "handoff.until": "Wygasa: {when}",
   "handoff.contactHint": "E-mail albo Twoja nazwa na GitHubie lub Discordzie",
   "handoff.contactMail": "Wyślemy tu naszą odpowiedź. Przeczyta ją każdy, kto ma dostęp do tej skrzynki. Opiekunowie i ich agenci programistyczni widzą Twój adres. Usuwamy go razem z raportem. Nasza usługa pocztowa przechowuje wysłane e-maile do 30 dni.",
-  "handoff.contactAnswer": "Na tę wiadomość możesz też odpowiedzieć. Odpowiedź przechowujemy z raportem, bez załączników. Nasza usługa pocztowa przechowuje wiadomość do 30 dni.",
+  "handoff.contactAnswer": "Jeśli tak jest napisane w wiadomości, możesz po prostu na nią odpowiedzieć. Odpowiedź przechowujemy z raportem, bez załączników. Nasza usługa pocztowa przechowuje całą Twoją wiadomość, także załączniki, do 30 dni.",
   "handoff.expiresWeek": "Gather usunie ten raport i odpowiedzi: {when}. Nasza wiadomość może je przedłużyć, łącznie do dwóch tygodni.",
   "handoff.fileGone": "Usunięto 24 godziny po wysłaniu",
   "handoff.mail.on": "Napiszemy na {address}, gdy będzie odpowiedź",

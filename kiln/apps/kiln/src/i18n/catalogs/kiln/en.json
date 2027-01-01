@@ -639,7 +639,7 @@
   "handoff.until": "Expires {when}",
   "handoff.contactHint": "An email, or your GitHub or Discord name",
   "handoff.contactMail": "We’ll email our reply here. Anyone who can read this mailbox can read it. Maintainers and their coding agents can see your address. We delete it with the report. Our email service keeps sent emails for up to 30 days.",
-  "handoff.contactAnswer": "You can answer that email too. We keep your answer with the report, without attachments. Our email service keeps the email for up to 30 days.",
+  "handoff.contactAnswer": "If the email says so, you can just reply to it. We keep your reply with the report, without attachments. Our email service keeps your whole email, attachments too, for up to 30 days.",
   "handoff.expiresWeek": "Gather deletes this report and its replies {when}. A message from us can keep them longer, up to two weeks in total.",
   "handoff.fileGone": "Deleted 24 hours after you sent it",
   "handoff.mail.on": "We’ll email {address} when there’s a reply",

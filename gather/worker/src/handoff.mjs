@@ -301,7 +301,11 @@ export async function handoff(req, env, url, isLocal) {
       return json(403);
     if (!(await principal(req, env))) return json(401);
     const box = inbox(env);
-    if (url.pathname === '/kiln-reports' && req.method === 'GET') return receipt(await box.list());
+    if (url.pathname === '/kiln-reports' && req.method === 'GET') {
+      const { unread, ...list } = await box.list();
+      // Beside the list, which is only the reports for everyone who reads it.
+      return receipt(list, unread && { 'X-Unread-Answers': JSON.stringify(unread) });
+    }
     const match = /^\/kiln-reports\/([a-f0-9]{32})(\/boot)?$/.exec(url.pathname);
     if (!match) return json(404);
     const id = match[1];
