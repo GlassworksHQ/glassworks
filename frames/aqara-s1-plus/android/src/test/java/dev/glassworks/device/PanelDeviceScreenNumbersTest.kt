@@ -165,6 +165,14 @@ class PanelDeviceScreenNumbersTest {
         assertEquals(0, prefs.idleOffSec)
     }
 
+    /** An automation may send any number in the range. */
+    @Test fun maxAutoBrightnessKeepsToTheStepsItsRowHas() = withDevice { set, state ->
+        for ((sent, kept) in listOf(33f to 35f, 20f to 20f, 5f to 5f, 6f to 5f, 100f to 100f)) {
+            set("max_brightness", sent)
+            assertEquals("$sent", kept, state("max_brightness"), 0f)
+        }
+    }
+
     /** What [block] writes to the Log. */
     private fun logged(block: () -> Unit): List<String> {
         val lines = java.util.Collections.synchronizedList(ArrayList<String>())

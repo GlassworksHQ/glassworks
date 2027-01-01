@@ -63,6 +63,7 @@ import dev.glassworks.update.UpdateManager
 import dev.glassworks.assist.Chimes
 import dev.glassworks.assist.ExoAudioPlayer
 import dev.glassworks.assist.TtsPlayer
+import dev.glassworks.pane.SettingsChange
 
 /**
  * The panel as one ESPHome device for Home Assistant: native API server (port 6053), mDNS,
@@ -805,7 +806,8 @@ class PanelDevice(
             "max_brightness", "Max auto brightness", "mdi:brightness-percent", min = CoreSettings.MAX_AUTO_MIN, max = 100f, step = CoreSettings.MAX_AUTO_STEP,
             unit = "%", mode = 1,
             get = { Math.round(prefs.maxBrightness * 100f).toFloat() },
-            set = { prefs.maxBrightness = (it / 100f).coerceIn(0.05f, 1f); ui { screen.refreshBrightness(immediate = true) } },
+            // Home Assistant doesn't hold an automation to the steps: a number between them couldn't be set on the Screen page, nor restored.
+            set = { prefs.maxBrightness = SettingsChange.snap(it, CoreSettings.MAX_AUTO_MIN, 100f, CoreSettings.MAX_AUTO_STEP) / 100f; ui { screen.refreshBrightness(immediate = true) } },
         ),
         NumberEntity(
             "presence_range", "Presence range", "mdi:signal-distance-variant", disabledByDefault = true, min = 0f, max = 2.5f, step = 0.1f,
