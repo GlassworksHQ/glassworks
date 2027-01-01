@@ -150,7 +150,7 @@ function Levels({ c, lang }: { c: Graded; lang: string }) {
         const lv = pageLevel(c.grade, p);
         return (
           <span key={p} className={`${s.level} ${s[tone(lv)]}`}>
-            <span className={s.levelName}>{said(lang, pageName(p))}</span>
+            <span className={s.levelName}>{said(lang, pageName(p))}</span>{" "}
             <span className={s.levelValue}>{said(lang, levelName(lv))}</span>
           </span>
         );
