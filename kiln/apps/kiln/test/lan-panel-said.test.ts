@@ -32,6 +32,18 @@ describe('what the panel answers when it refuses a network or an address', () =>
   });
 });
 
+describe("the radio's roles", () => {
+  it("are the panel's own words in English, each translated", () => {
+    const roles = readFileSync(join(process.cwd(), '../../../panes/zigbee-thread/src/main/java/dev/glassworks/radio/ui/RadioStep.kt'), 'utf8');
+    const keys = Object.keys(en).filter((k) => k.startsWith('radio.role.'));
+    expect(keys).toHaveLength(10);
+    for (const k of keys) {
+      expect(roles, k).toContain(`"${(en as Record<string, string>)[k]}"`);
+      expect(german[k], k).toBeTruthy();
+    }
+  });
+});
+
 describe('what the panel answers over Improv', () => {
   it.each([
     [errorMessage(0x03, 'panel'), 'lan.said.notJoined'], [errorMessage(0xff, 'panel'), 'lan.said.failed'],

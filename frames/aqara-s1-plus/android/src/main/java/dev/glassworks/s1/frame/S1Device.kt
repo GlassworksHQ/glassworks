@@ -20,6 +20,7 @@ import dev.glassworks.s1.frame.BootWriter.Loader
 import dev.glassworks.radio.RadioMode
 import dev.glassworks.radio.ShellProps
 import dev.glassworks.radio.SysProps
+import dev.glassworks.radio.ui.RadioStep
 import java.text.DateFormat
 import java.util.Date
 import java.util.concurrent.ConcurrentHashMap
@@ -110,7 +111,9 @@ class S1Device(
     /** The radio pane's `Radio mode`, else the mode the root helper was asked for. */
     private fun radioMode(running: (String) -> Pane?): String =
         running("radio")?.entities()?.firstOrNull { it.objectId == "radio_mode" }?.shownState()?.takeIf { it.isNotBlank() }
-            ?: cached("radio") { S1Agent(props).radio.setting(RadioSetting.MODE) }?.let { RadioMode.fromId(it)?.label ?: RadioMode.OFF.label } ?: T("s1.device.unknown")
+            // The entity keeps its English for Home Assistant; this row is in the panel's language.
+            ?.let { shown -> RadioMode.fromLabel(shown)?.let(RadioStep::modeLabel) ?: shown }
+            ?: cached("radio") { S1Agent(props).radio.setting(RadioSetting.MODE) }?.let { RadioStep.modeLabel(RadioMode.fromId(it) ?: RadioMode.OFF) } ?: T("s1.device.unknown")
 
     /** The app can see Aqara's apps (Android 10 lets it); on another firmware none is there and the row is left out. */
     private fun appsReadable(context: Context): Boolean = AQARA_APPS.keys.any { state(context, it) != null }
