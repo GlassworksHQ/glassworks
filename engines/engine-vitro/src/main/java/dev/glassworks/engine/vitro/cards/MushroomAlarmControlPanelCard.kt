@@ -6,6 +6,7 @@ package dev.glassworks.engine.vitro.cards
 
 import android.view.View
 import dev.glassworks.engine.vitro.data.EntityState
+import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.ui.MdiIcons
 import dev.glassworks.engine.vitro.ui.VitroCardContext
@@ -33,7 +34,7 @@ class MushroomAlarmControlPanelCardView(ctx: VitroCardContext, config: CardConfi
     }
     // Mushroom has one icon per button, with no label.
     private val armButtons = states.associateWith { st ->
-        mushroomButton(BUTTON_ICONS.getValue(st), "Arm " + st.removePrefix("armed_").replace('_', ' ')) { requests?.pick(st) }
+        mushroomButton(BUTTON_ICONS.getValue(st), armName(st)) { requests?.pick(st) }
     }
     private val disarmButton = if (row != null) mushroomButton("mdi:shield-off", haUi("ui.card.alarm_control_panel.disarm", "Disarm")) { requests?.pick("disarmed") } else null
 
@@ -87,6 +88,19 @@ class MushroomAlarmControlPanelCardView(ctx: VitroCardContext, config: CardConfi
     }
 
     private companion object {
+        /** What TalkBack says of a button that arms: HA's words in another language. In English ours, as HA's "Custom bypass" doesn't say that it arms. */
+        fun armName(state: String): String {
+            val english = "Arm " + state.removePrefix("armed_").replace('_', ' ')
+            return if (HaText.language?.startsWith("en") != false) english else haUi(ARM_KEYS.getValue(state), english)
+        }
+
+        val ARM_KEYS = mapOf(
+            "armed_home" to "ui.card.alarm_control_panel.arm_home",
+            "armed_away" to "ui.card.alarm_control_panel.arm_away",
+            "armed_night" to "ui.card.alarm_control_panel.arm_night",
+            "armed_vacation" to "ui.card.alarm_control_panel.arm_vacation",
+            "armed_custom_bypass" to "ui.card.alarm_control_panel.arm_custom_bypass",
+        )
         val BUTTON_ICONS = mapOf(
             "armed_home" to "mdi:home",
             "armed_away" to "mdi:lock",

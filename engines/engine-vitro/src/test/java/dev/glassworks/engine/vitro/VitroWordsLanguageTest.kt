@@ -13,6 +13,7 @@ import android.view.ViewGroup
 import android.widget.TextView
 import dev.glassworks.engine.vitro.cards.ClimateTargets
 import dev.glassworks.engine.vitro.cards.MiniMediaPlayerCardView
+import dev.glassworks.engine.vitro.cards.MushroomAlarmControlPanelCardView
 import dev.glassworks.engine.vitro.cards.MushroomCoverCardView
 import dev.glassworks.engine.vitro.cards.MushroomEntityCardView
 import dev.glassworks.engine.vitro.cards.MushroomLockCardView
@@ -51,6 +52,11 @@ class VitroWordsLanguageTest {
             "ui.card.media_player.media_next_track" to "Nächster Titel",
             "ui.card.media_player.media_pause" to "Pause",
             "ui.card.lock.lock" to "Verriegeln",
+            "ui.card.alarm_control_panel.arm_home" to "Aktivieren (Zuhause)",
+            "ui.card.alarm_control_panel.arm_away" to "Aktivieren (Abwesend)",
+            "ui.card.alarm_control_panel.arm_night" to "Aktivieren (Nacht)",
+            "ui.card.alarm_control_panel.arm_vacation" to "Aktivieren (Urlaub)",
+            "ui.card.alarm_control_panel.arm_custom_bypass" to "Aktivieren (Mit Bypass)",
             "ui.dialogs.more_info_control.vacuum.locate" to "Lokalisieren",
         ))
     }
@@ -98,6 +104,15 @@ class VitroWordsLanguageTest {
         assertEquals("Temperatur erhöhen", ThermostatCardView.stepperLabel(1, null))
         assertEquals("Untere Soll-Temperatur", ClimateTargets.lowName)
         assertEquals("Obere Soll-Temperatur", ClimateTargets.highName)
+    }
+
+    @Test fun theAlarmsButtons() {
+        fun arm() = said("""{"type":"custom:mushroom-alarm-control-panel-card","entity":"alarm_control_panel.x","states":["armed_home","armed_away","armed_night","armed_vacation","armed_custom_bypass"]}""",
+            ::MushroomAlarmControlPanelCardView, EntityState("alarm_control_panel.x", "disarmed", emptyMap()))
+        assertSays(arm(), "Aktivieren (Zuhause)", "Aktivieren (Abwesend)", "Aktivieren (Nacht)", "Aktivieren (Urlaub)", "Aktivieren (Mit Bypass)")
+        Language.setProfile("en")
+        HaText.install("en", mapOf("ui.card.alarm_control_panel.arm_home" to "Arm home", "ui.card.alarm_control_panel.arm_custom_bypass" to "Custom bypass"))
+        assertSays(arm(), "Arm home", "Arm away", "Arm night", "Arm vacation", "Arm custom bypass")
     }
 
     @Test fun mushroomsButtons() {
