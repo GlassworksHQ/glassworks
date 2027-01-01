@@ -8,7 +8,7 @@
 
 import { h } from './panels-bits.js';
 import { fill } from './panels-core.js';
-import { gesture, nextIn, trail, wheelSwipe } from './remote-core.js';
+import { feed, gesture, nextIn, trail, wheelSwipe } from './remote-core.js';
 
 const root = document.getElementById('gw-remote');
 const words = JSON.parse(root.dataset.words);
@@ -23,6 +23,11 @@ let starting = false;
 let timer = 0;
 /** Pictures in a row that didn't come. */
 let missed = 0;
+/** Whether the picture is live: a touch goes only to one that is, never to an older one that still stands there. */
+const live = feed();
+/** This control's number in [live]. */
+let session = 0;
+let stall = 0;
 
 const say = h('p', { role: 'status' });
 const img = h('img', { alt: words.screen, draggable: 'false', hidden: true });
@@ -40,6 +45,7 @@ function draw() {
   const inStage = stage.contains(had);
   if (!img.hidden && stage.firstChild !== img) stage.replaceChildren(img);
   stage.classList.toggle('on', on);
+  stage.classList.toggle('old', on && !live.left());
   for (const b of [back, home, wake, stop]) b.hidden = !on;
   start.hidden = on || !allowed;
   // Until there's a picture, its button stands where the picture will.
@@ -77,38 +83,72 @@ function failed(r) {
   tell(r.status === 401 ? words.signedOut : (r.body && r.body.problem) || words.gone, 'bad');
 }
 
+/** What a finger or a wheel has begun goes nowhere: the picture it began on is gone. */
+function letGo() {
+  path = null;
+  clearTimeout(wheel?.timer);
+  wheel = null;
+}
+
 function over() {
   on = false;
+  live.lost();
+  letGo();
   clearTimeout(timer);
+  clearTimeout(stall);
   draw();
+}
+
+/** Says so when the picture grows old: pictures stopped coming, or come too slowly to touch anything by. */
+function watch() {
+  clearTimeout(stall);
+  if (!on) return;
+  draw();
+  const ms = live.left();
+  if (ms) stall = setTimeout(watch, ms);
+  else tell(missed ? words.gone : words.looking, 'work');
 }
 
 /** Asks for the screen once; a second call while one is on its way waits for that one. */
 function picture() {
-  looking ??= (async () => {
+  const [inControl, mine, asked] = [on, session, Date.now()];
+  // One that control began or ended after is about before: nobody waits for it.
+  if (looking?.inControl === inControl && looking.mine === mine) return looking.coming;
+  const me = { inControl, mine };
+  looking = me;
+  me.coming = (async () => {
     if (!on) tell(words.looking);
-    const live = on;
-    const r = await post({ to: 'picture', ...(live ? { live: '1' } : {}) });
+    const r = await post({ to: 'picture', ...(inControl ? { live: '1' } : {}) });
     // Control ended or began meanwhile: this answer is about before.
-    if (live !== on) return;
+    if (inControl !== on || mine !== session) return;
     if (r.blob) {
-      missed = 0;
       const url = URL.createObjectURL(r.blob);
-      await new Promise((ok) => { img.onload = img.onerror = ok; img.src = url; });
+      const came = await new Promise((ok) => { img.onload = () => ok(true); img.onerror = () => ok(false); img.src = url; });
       if (shown) URL.revokeObjectURL(shown);
       shown = url;
+      if (inControl !== on || mine !== session) return;
+      missed = 0;
       img.hidden = false;
+      // Only what's on the page now can be touched: a picture that didn't load isn't.
+      if (came && on) live.shown(asked, mine);
+      else live.lost();
+      watch();
       draw();
+      if (on && !live.left()) return;
       if (r.asleep) tell(words.asleep, on ? 'work' : '');
       else tell(on ? words.live + ' ' + words.hint : fill(words.seen, { time: new Date().toLocaleTimeString(document.documentElement.lang) }));
       return;
     }
+    // What stands there is from before: nothing to touch until the next one.
+    live.lost();
+    clearTimeout(stall);
+    draw();
     // The panel busy, or a short gap on the network, isn't the end; a panel that stays away is.
     if (on && (r.status === 0 || r.status === 503) && ++missed < 6) return tell(words.gone, 'work');
     if (on && r.status === 0) { over(); return tell(words.lost, 'bad'); }
     failed(r);
-  })().finally(() => { looking = null; });
-  return looking;
+  })().finally(() => { if (looking === me) looking = null; });
+  return me.coming;
 }
 
 /** Keeps the pictures coming while in control. A page nobody looks at stops asking, and the panel ends its control. */
@@ -130,8 +170,10 @@ async function take() {
   on = true;
   missed = 0;
   touchedAt = Date.now();
+  // The picture that's there is from before control: it says it's live once one of now is.
+  session = live.restart();
   draw();
-  tell(words.live + ' ' + words.hint);
+  tell(words.looking, 'work');
   follow();
 }
 
@@ -155,7 +197,10 @@ const press = (k) => act({ to: 'key', k });
 
 /** One gesture at a time, in the order they were made: a quick double click is two taps, one after the other. */
 let queue = Promise.resolve();
-const play = (g) => { if (g) queue = queue.then(() => (on ? act({ to: 'touch', g }) : null)); };
+function play(g) {
+  const mine = session;
+  if (g) queue = queue.then(() => (on && mine === session && live.left() ? act({ to: 'touch', g }) : null));
+}
 
 let path = null;
 const at = (e) => { const b = img.getBoundingClientRect(); return [(e.clientX - b.left) / b.width, (e.clientY - b.top) / b.height]; };
@@ -172,6 +217,7 @@ function ripple([x, y]) {
 img.addEventListener('pointerdown', (e) => {
   if (!on || !e.isPrimary || e.button !== 0) return;
   e.preventDefault();
+  if (!live.left()) return;
   img.setPointerCapture(e.pointerId);
   path = trail(at(e), e.timeStamp);
   ripple(at(e));
@@ -190,6 +236,7 @@ let wheel = null;
 img.addEventListener('wheel', (e) => {
   if (!on) return;
   e.preventDefault();
+  if (!live.left()) return;
   // A wheel turns in many small steps: they make one swipe.
   wheel ??= { from: at(e), dx: 0, dy: 0 };
   const b = img.getBoundingClientRect();
@@ -200,7 +247,14 @@ img.addEventListener('wheel', (e) => {
   wheel.timer = setTimeout(() => { const w = wheel; wheel = null; play(wheelSwipe(w.from, w.dx, w.dy)); }, 90);
 }, { passive: false });
 
-document.addEventListener('visibilitychange', () => { if (on && !document.hidden) follow(); });
+document.addEventListener('visibilitychange', () => {
+  if (!on) return;
+  // Nobody asks for pictures while nobody looks: back here, the one that stands there is old.
+  live.lost();
+  letGo();
+  watch();
+  if (!document.hidden) follow();
+});
 // Leaving the page: tell the panel, so its banner goes at once. The panel notices by itself if this doesn't arrive.
 addEventListener('pagehide', () => { if (on) navigator.sendBeacon('/remote/stop', new URLSearchParams({ csrf })); });
 

@@ -6,7 +6,7 @@
 
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { MAX_MS, MAX_POINTS, gesture, nextIn, trail, wheelSwipe } from '../../main/assets/manage/remote-core.js';
+import { MAX_MS, MAX_POINTS, STALE_MS, feed, gesture, nextIn, trail, wheelSwipe } from '../../main/assets/manage/remote-core.js';
 
 const read = (g) => g.split(';').map((p) => p.split(',').map(Number));
 /** What the panel takes (ManageRemote.Gesture.read). */
@@ -54,4 +54,29 @@ test('a wheel turn is a swipe the other way, inside the screen, that comes to re
 test('pictures come quickly after a touch, then settle', () => {
   assert.ok(nextIn(100) < nextIn(10_000) && nextIn(10_000) < nextIn(120_000));
   assert.ok(nextIn(1e9) < 20_000 / 3, 'well inside the time after which the panel takes the browser for gone');
+});
+
+test('a touch goes only to a picture of this control that came in time', () => {
+  let t = 1_000;
+  const f = feed(() => t);
+  assert.equal(f.left(), 0, 'none yet');
+  const first = f.restart();
+  f.shown(t, first);
+  assert.equal(f.left(), STALE_MS);
+  t += STALE_MS - 1;
+  assert.equal(f.left(), 1);
+  t += 1;
+  assert.equal(f.left(), 0, 'no new one came');
+  f.shown(t - 3_000, first);
+  assert.equal(f.left(), STALE_MS - 3_000, 'as old as when it was asked for');
+  f.lost();
+  assert.equal(f.left(), 0);
+  const second = f.restart();
+  f.shown(t, first);
+  assert.equal(f.left(), 0, "the last control's late picture");
+  f.shown(t, second);
+  assert.ok(f.left());
+  t -= 60_000;
+  assert.equal(f.left(), 0, 'a clock set back');
+  assert.ok(nextIn(60_000) * 2 < STALE_MS, 'a feed in its slowest step stays live');
 });
