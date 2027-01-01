@@ -333,6 +333,11 @@ class OwnTextSizesTest {
                     assertEquals("${dpi}dpi theme 1em ha-card font-size 28px", 28f * dp, cornerPx(surface("ha-card { font-size: 28px; }", emRadius)), 0.05f)
                     assertEquals("${dpi}dpi theme 1em :host font-size 28px", 28f * dp, cornerPx(surface(":host { font-size: 28px; }", emRadius)), 0.05f)
                     assertEquals("${dpi}dpi theme 1em ha-card beats :host !important", 28f * dp, cornerPx(surface(":host { font-size: 20px !important; } ha-card { font-size: 28px; }", emRadius)), 0.05f)
+                    // The same relative size applies twice, first on the host and then on its ha-card.
+                    val both = ":host, ha-card { font-size: 150%; }"
+                    assertEquals("${dpi}dpi shared selector", 31.5f * dp, cornerPx(surface(both, emRadius)), 0.05f)
+                    val sheet = emRadius + mapOf("card-mod-theme" to "T", "card-mod-card" to both)
+                    assertEquals("${dpi}dpi shared theme selector", 31.5f * dp, cornerPx(surface(null, sheet)), 0.05f)
 
                     // 2. Theme --ha-card-border-radius in rem always uses HA's 14px root, unaffected by card_mod font-size.
                     assertEquals("${dpi}dpi theme 1rem ignores font-size 28px", 14f * dp, cornerPx(surface("ha-card { font-size: 28px; }", mapOf("ha-card-border-radius" to "1rem"))), 0.05f)
