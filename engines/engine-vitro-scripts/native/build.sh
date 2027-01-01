@@ -44,16 +44,16 @@ case $WHAT in
     jobs=()
     for abi in "$@"; do
       case $abi in
-        armeabi-v7a) target=armv7a-linux-androideabi ;;
-        arm64-v8a) target=aarch64-linux-android ;;
-        x86_64) target=x86_64-linux-android ;;
+        armeabi-v7a) target=armv7a-linux-androideabi clash= ;; # the NDK's compiler has no stack clash protection for 32-bit ARM
+        arm64-v8a) target=aarch64-linux-android clash=-fstack-clash-protection ;;
+        x86_64) target=x86_64-linux-android clash=-fstack-clash-protection ;;
         *) echo "unknown ABI $abi" >&2; exit 1 ;;
       esac
       mkdir -p "$OUT/$abi"
       # Everything a memory bug would have to get past, as the process's second wall. 16 KB pages: Google Play asks for them.
       # -Oz with link-time optimization: 309 KB in a 32-bit APK, where -Os makes 355, and a little faster.
       "$BIN/clang" --target="$target$API" -Oz -flto -fPIC -shared -fvisibility=hidden -ffunction-sections -fdata-sections \
-        -fno-unwind-tables -fno-asynchronous-unwind-tables -fstack-protector-strong -D_FORTIFY_SOURCE=2 \
+        -fno-unwind-tables -fno-asynchronous-unwind-tables -fstack-protector-strong $clash -D_FORTIFY_SOURCE=2 \
         -Wl,--gc-sections -Wl,--icf=all -Wl,-z,relro -Wl,-z,now -Wl,-z,max-page-size=16384 \
         -Wl,--build-id=none -s "${FLAGS[@]}" -o "$OUT/$abi/libscripts.so" "${FILES[@]}" "$HERE/src/jni.c" -lm &
       jobs+=($!)
@@ -63,7 +63,7 @@ case $WHAT in
     os=$(uname -s | tr '[:upper:]' '[:lower:]')
     "${CC:-cc}" -O1 -fPIC -shared "${FLAGS[@]}" -I"$JAVA_HOME/include" -I"$JAVA_HOME/include/$os" -o "$OUT/libscripts.so" "${FILES[@]}" "$HERE/src/jni.c" -lm ;;
   check)
-    "${CC:-cc}" -O1 -g -fsanitize=address,undefined -fno-sanitize-recover=undefined -fno-omit-frame-pointer "${FLAGS[@]}" -UNDEBUG \
+    "${CC:-cc}" -O1 -g -fsanitize=address,undefined -fno-sanitize-recover=undefined -fno-omit-frame-pointer "${FLAGS[@]}" -UNDEBUG -pthread \
       -o "$OUT/check" "${FILES[@]}" "$HERE/test/check.c" -lm ;;
   check32)
     "$(ls -d "${ANDROID_NDK_HOME:?the NDK}"/toolchains/llvm/prebuilt/*/bin | head -n 1)/clang" --target=i686-linux-android$API -static -O1 -g "${FLAGS[@]}" -UNDEBUG \

@@ -15,11 +15,14 @@ internal val TEST_SPACE = """
       const made = new Map();
       return {
         run(reader, script) {
-          if (!made.has(script)) made.set(script, new Function('states', 'hass', script));
+          if (!made.has(script)) made.set(script, new Function('states', 'hass', "'use strict';" + script));
           try {
             const v = made.get(script)(host.states, host.guard('hass'));
             return typeof v === 'object' ? JSON.stringify(v) : String(v);
-          } catch (e) { return 'threw ' + e.name; }
+          } catch (e) {
+            if (host.shared(e)) host.leave('shared');
+            return 'threw ' + e.name;
+          }
         },
       };
     })

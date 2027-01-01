@@ -20,12 +20,15 @@ open class ScriptService : Service() {
     /** The tests' own also tries what the process can reach. */
     internal open fun binder() = ScriptBinder()
 
-    /** An engine for each [ScriptConnection], whose intents differ. */
-    override fun onBind(intent: Intent): IBinder = binder()
+    private val bound = HashMap<String?, ScriptBinder>()
 
-    /** The app let go: nothing may outlive that, least of all a script that hangs. */
+    /** An engine for each [ScriptConnection], whose intents differ. */
+    override fun onBind(intent: Intent): IBinder = binder().also { bound[intent.action] = it }
+
+    /** Nobody is left: nothing may outlive that, least of all a script that hangs. While another connection is there, its engine goes on. */
     override fun onUnbind(intent: Intent): Boolean {
-        android.os.Process.killProcess(android.os.Process.myPid())
+        val gone = bound.remove(intent.action)
+        if (bound.isEmpty()) android.os.Process.killProcess(android.os.Process.myPid()) else gone?.let { Thread(it::close, "scripts-close").start() }
         return false
     }
 }
@@ -38,6 +41,12 @@ internal object Wire {
     const val RUN = OPEN + 3
     const val FORGET = OPEN + 4
 
+    /** What the process is busy with, asked while a call is under way: the place of the unit in [RUN]'s list, or -1, and [NativeEngine.busy]. */
+    const val NOW = OPEN + 5
+
+    /** The end of the process, whatever it does. Nobody waits for it. */
+    const val END = OPEN + 6
+
     /** Back to the app: one state, and a part of all of them. */
     const val STATE = OPEN
     const val PART = OPEN + 1
@@ -47,14 +56,28 @@ internal object Wire {
 }
 
 internal open class ScriptBinder : Binder() {
-    private var engine: NativeEngine? = null
+    @Volatile private var engine: NativeEngine? = null
     private var home: IBinder? = null
+    @Volatile private var running = -1
 
     override fun onTransact(code: Int, data: Parcel, reply: Parcel?, flags: Int): Boolean {
-        if (code !in Wire.OPEN..Wire.FORGET || reply == null) return super.onTransact(code, data, reply, flags)
+        if (code == Wire.END) { end(); return true }
+        if (code !in Wire.OPEN..Wire.NOW || reply == null) return super.onTransact(code, data, reply, flags)
+        if (code == Wire.NOW) { now(reply); return true } // not in turn: a script may hang in the call that is
         synchronized(this) { answer(code, data, reply) }
         return true
     }
+
+    internal open fun end() = android.os.Process.killProcess(android.os.Process.myPid())
+
+    private fun now(reply: Parcel) {
+        val at = running
+        val busy = engine?.busy ?: 0
+        reply.writeInt(if (at == running) at else -1)
+        reply.writeInt(busy)
+    }
+
+    fun close() = synchronized(this) { engine?.close(); engine = null }
 
     private fun answer(code: Int, data: Parcel, reply: Parcel) {
         if (code == Wire.OPEN) {
@@ -93,14 +116,16 @@ internal open class ScriptBinder : Binder() {
     private fun run(e: NativeEngine, data: Parcel, reply: Parcel) {
         val done = ArrayList<Pair<Int, Array<ByteArray?>>>()
         var size = 0
-        repeat(data.readInt()) {
+        repeat(data.readInt()) { place ->
             val reader = data.readInt()
             val space = data.createByteArray()!!
             val args = data.createByteArray()!!
             val ms = data.readInt()
             if (e.spent || size > Wire.MESSAGE) return@repeat // the app asks again for those without an answer
             val out = arrayOfNulls<ByteArray>(2)
+            running = place
             done += e.call(space, RUN, reader, args, ms, out) to out
+            running = -1
             size += out.sumOf { it?.size ?: 0 }
         }
         reply.writeInt(if (e.spent) 1 else 0)

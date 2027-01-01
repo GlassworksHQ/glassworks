@@ -34,4 +34,59 @@
   const console = {};
   for (const name of ['log', 'info', 'warn', 'error', 'debug', 'trace', 'table', 'group', 'groupEnd', 'time', 'timeEnd', 'assert']) console[name] = () => {};
   Object.defineProperty(all, 'console', { value: console, writable: true, configurable: true });
+
+  // A name `eval` declares would stand in front of everyone's built-in one.
+  all.eval = () => leave('eval');
+
+  // How an error's stack is made: no script of a card's needs it, and it hands out the engine's own functions.
+  for (const name of ['captureStackTrace', 'prepareStackTrace', 'stackTraceLimit']) {
+    Object.defineProperty(Error, name, { get: () => leave('stack'), set: () => leave('stack'), configurable: true });
+  }
+
+  // Every script shares these objects, and the spaces' own code uses them. So nothing that can be reached from here changes
+  // any more: a script that tries gets a TypeError, which its space turns into leaving (host.shared).
+  //
+  // A frozen property would also refuse `own.toString = …` on a script's own object, which a browser allows. These, which
+  // scripts do give their objects, are therefore a getter and a setter that puts it on the object itself.
+  const settable = (object, names) => {
+    for (const name of names) {
+      const { value } = Object.getOwnPropertyDescriptor(object, name);
+      Object.defineProperty(object, name, {
+        get: () => value,
+        set(own) {
+          if (this === object) leave('shared');
+          Object.defineProperty(this, name, { value: own, writable: true, enumerable: true, configurable: true });
+        },
+      });
+    }
+  };
+  settable(Object.prototype, ['constructor', 'toString', 'valueOf', 'toLocaleString', 'hasOwnProperty', 'isPrototypeOf', 'propertyIsEnumerable']);
+  settable(Function.prototype, ['constructor', 'toString', 'call', 'apply', 'bind']);
+  settable(Array.prototype, ['constructor', 'toString']);
+  for (const error of [Error, EvalError, RangeError, ReferenceError, SyntaxError, TypeError, URIError, AggregateError]) {
+    settable(error.prototype, ['constructor', 'name', 'message', ...(error === Error ? ['toString'] : [])]);
+  }
+
+  // What only syntax reaches, and then everything else, from the global object on.
+  const queue = [
+    all, function* () {}, async function () {}, async function* () {}, (function* () {})(), (async function* () {})(), [][Symbol.iterator](),
+    new Map()[Symbol.iterator](), new Set()[Symbol.iterator](), ''[Symbol.iterator](), ''.matchAll(/a/g), Iterator.from({ next() {} }), [].values().map((x) => x),
+  ];
+  const seen = new Set([Object.getPrototypeOf(all)]);
+  Object.preventExtensions(Object.getPrototypeOf(all));
+  for (let at = 0; at < queue.length; at++) {
+    const object = queue[at];
+    if (object === null || (typeof object !== 'object' && typeof object !== 'function') || seen.has(object)) continue;
+    seen.add(object);
+    queue.push(Object.getPrototypeOf(object));
+    for (const key of Reflect.ownKeys(object)) {
+      const d = Object.getOwnPropertyDescriptor(object, key);
+      queue.push(d.value, d.get, d.set);
+    }
+    Object.freeze(object);
+  }
+  // For a space: whether an error says that a script tried to change something it shares.
+  host.shared = (error) => error instanceof TypeError && /read-only|not extensible|not configurable|could not delete/.test(error.message);
+  Object.preventExtensions(host.states);
+  Object.freeze(host);
 })

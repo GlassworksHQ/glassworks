@@ -25,4 +25,11 @@ class ScriptsBoundaryTest {
         val main = File(module, "src/main/java").walk().filter { it.extension == "kt" } + File(module, "native/src").walk().filter { it.isFile }
         assertEquals(emptyList<String>(), main.filter { Regex("""\bLog\.|println|printf\(|__android_log|printStackTrace""").containsMatchIn(it.readText()) }.map { it.name }.toList())
     }
+
+    /** GitHub's runners name another one in ANDROID_NDK_HOME, and the library would differ with who builds it. */
+    @Test fun `the library is built with the one NDK this module names`() {
+        val build = File(module, "build.gradle.kts").readText()
+        assertTrue("ndkVersion.set(\"27.2.12479018\")" in build)
+        assertTrue("environmentVariable" !in build)
+    }
 }

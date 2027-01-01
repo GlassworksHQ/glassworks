@@ -353,6 +353,18 @@ class Patterns(unittest.TestCase):
         self.assertTrue(changes.matches('core/a.kt', ['!core/**', '**/*.kt']))
 
 
+class StepScripts(unittest.TestCase):
+    def test_a_step_reads_only_the_report_it_names_itself_and_checks_that_nothing_skipped(self):
+        steps = re.split(r'\n {6}- ', (ROOT / '.github/workflows/pr.yml').read_text(encoding='utf-8'))
+        named = [s for s in steps if re.search(r'^ +report=\S+TEST-', s, re.M)]
+        self.assertTrue(any('ControlPointInteropTest' in s for s in named))
+        for step in steps:
+            if '"$report"' in step:
+                self.assertRegex(step, r'(?m)^ +(for )?report[= ]', step.splitlines()[0])
+        for step in named:
+            self.assertIn('skipped="0"', step, step.splitlines()[0])
+
+
 class NSPanelRadio(unittest.TestCase):
     def test_inputs_select_the_build(self):
         for path in ('radio/radio-tool.c', 'radio/build-otbr.sh', 'radio/config/zcl/zcl_config.zap',

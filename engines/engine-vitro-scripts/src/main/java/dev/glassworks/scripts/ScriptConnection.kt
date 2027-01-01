@@ -10,11 +10,13 @@ import android.content.Context.BIND_AUTO_CREATE
 import android.content.Intent
 import android.content.ServiceConnection
 import android.os.IBinder
+import android.os.Parcel
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 
-/** [ScriptService] in its own process. Letting go of it ends the process: nothing else holds an isolated one. */
+/** [ScriptService] in its own process, which ends when the last connection lets go of it: nothing else holds an isolated one. */
 class ScriptConnection(context: Context, private val service: Class<out ScriptService> = ScriptService::class.java) : ScriptLink {
     private val app = context.applicationContext
 
@@ -22,13 +24,15 @@ class ScriptConnection(context: Context, private val service: Class<out ScriptSe
     private val name = "engine ${made.incrementAndGet()}"
     private var held: Held? = null
 
-    private class Held : ServiceConnection {
+    private inner class Held : ServiceConnection {
         val came = CountDownLatch(1)
+        val bound = AtomicBoolean(true)
         @Volatile var binder: IBinder? = null
         override fun onServiceConnected(name: ComponentName, service: IBinder) { binder = service; came.countDown() }
-        override fun onServiceDisconnected(name: ComponentName) = Unit // the next call finds it gone
+        /** The process is gone, which the next call finds. Bound any longer, Android would start an empty one in its place. */
+        override fun onServiceDisconnected(name: ComponentName) = release(this)
         override fun onNullBinding(name: ComponentName) = came.countDown()
-        override fun onBindingDied(name: ComponentName) = came.countDown()
+        override fun onBindingDied(name: ComponentName) { came.countDown(); release(this) }
     }
 
     override fun open(): IBinder? {
@@ -40,9 +44,19 @@ class ScriptConnection(context: Context, private val service: Class<out ScriptSe
         return mine.binder.also { if (it == null) close() }
     }
 
-    override fun close() {
-        val mine = synchronized(this) { held.also { held = null } } ?: return
-        runCatching { app.unbindService(mine) }
+    override fun close() { synchronized(this) { held }?.let(::release) }
+
+    override fun kill() {
+        val mine = synchronized(this) { held } ?: return
+        val nothing = Parcel.obtain()
+        runCatching { mine.binder?.transact(Wire.END, nothing, null, IBinder.FLAG_ONEWAY) }
+        nothing.recycle()
+        release(mine)
+    }
+
+    private fun release(mine: Held) {
+        synchronized(this) { if (held === mine) held = null }
+        if (mine.bound.compareAndSet(true, false)) runCatching { app.unbindService(mine) }
     }
 
     private companion object {

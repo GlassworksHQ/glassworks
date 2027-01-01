@@ -14,18 +14,15 @@ import java.net.Socket
 
 /** [ScriptService] with calls that try, from inside its process, what a script that broke out of the engine would. */
 class ReachService : ScriptService() {
-    /** The next script hangs, as a native call that never comes back would. */
-    @Volatile private var hangs = false
-
     override fun binder() = object : ScriptBinder() {
         override fun onTransact(code: Int, data: Parcel, reply: Parcel?, flags: Int): Boolean {
-            if (hangs && code == Wire.RUN) while (true) Thread.sleep(1_000)
             when (code) {
-                HANG -> hangs = true
                 WHO -> { reply!!.writeInt(Process.myUid()); reply.writeInt(Process.myPid()) }
                 READ -> reply!!.writeString(tried { FileInputStream(data.readString()!!).use { it.read() } })
                 WRITE -> reply!!.writeString(tried { File(data.readString()!!).writeText("x") })
                 CONNECT -> reply!!.writeString(tried { Socket().use { it.connect(InetSocketAddress("127.0.0.1", data.readInt()), 2_000) } })
+                // Its whole size needs a service this process can't reach on Android 8.
+                MEMORY -> { reply!!.writeLong(android.os.Debug.getNativeHeapAllocatedSize() / 1024); reply.writeLong(if (android.os.Build.VERSION.SDK_INT >= 29) android.os.Debug.getPss() else 0) }
                 DIE -> Process.killProcess(Process.myPid())
                 else -> return super.onTransact(code, data, reply, flags)
             }
@@ -41,7 +38,7 @@ class ReachService : ScriptService() {
         const val WRITE = WHO + 2
         const val CONNECT = WHO + 3
         const val DIE = WHO + 4
-        const val HANG = WHO + 5
+        const val MEMORY = WHO + 5
         const val DONE = "done"
     }
 }

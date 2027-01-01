@@ -27,6 +27,14 @@ import java.util.concurrent.atomic.AtomicInteger
 class ScriptProcessTest {
     /** A process in this one. [onRun] is asked before each run with its arguments, and may throw. */
     private class Link(private val onRun: (String) -> Unit = {}) : ScriptLink {
+        /** Of each message that runs scripts. */
+        val sizes: MutableList<Int> = java.util.Collections.synchronizedList(ArrayList())
+
+        /** Messages with states. */
+        val puts = AtomicInteger()
+
+        /** What the process says it's busy with, when it isn't asked for real. */
+        @Volatile var now: Pair<Int, Int>? = null
         val opened = AtomicInteger()
         val closed = AtomicInteger()
         @Volatile var comes = true
@@ -40,10 +48,16 @@ class ScriptProcessTest {
             return object : ScriptBinder() {
                 override fun onTransact(code: Int, data: Parcel, reply: Parcel?, flags: Int): Boolean {
                     if (mine.count == 0L) throw DeadObjectException()
+                    if (code == Wire.PUT) puts.incrementAndGet()
+                    val busy = now
+                    if (code == Wire.NOW && busy != null) { reply!!.writeInt(busy.first); reply.writeInt(busy.second); return true }
                     if (code == Wire.RUN) {
+                        sizes += data.dataSize()
+                        var place = 0
                         val at = data.dataPosition()
                         repeat(data.readInt()) {
                             data.readInt(); data.createByteArray()
+                            at(place++)
                             onRun(data.createByteArray()!!.decodeToString())
                             data.readInt()
                         }
@@ -55,9 +69,14 @@ class ScriptProcessTest {
         }
 
         /** As the system ends the process: nobody is told. */
-        fun kill() = gone.countDown()
+        fun stop() = gone.countDown()
         fun hang(): Nothing { gone.await(); throw DeadObjectException() }
-        override fun close() { closed.incrementAndGet(); kill() }
+        override fun close() { closed.incrementAndGet(); gone.countDown() }
+        override fun kill() = close()
+
+        /** The place of the unit whose turn it is. */
+        @Volatile var place = 0
+        private fun at(place: Int) { this.place = place }
     }
 
     private val home = TestHome(mapOf("light.a" to "on", "light.b" to "off", "light.c" to "on"))
@@ -109,7 +128,7 @@ class ScriptProcessTest {
         home.states["light.d"] = "y"
         scripts.changed(listOf("light.d"))
         assertEquals(mapOf("all" to "on,x,on,y"), next())
-        link.kill()
+        link.stop()
         home.states["light.e"] = "z"
         scripts.changed(listOf("light.e"))
         assertEquals("in a new process too", mapOf("all" to "on,x,on,y,z"), next())
@@ -184,7 +203,7 @@ class ScriptProcessTest {
         start(link)
         add("a", "return states['light.a'].state"); add("b", "return states['light.b'].state")
         next(2)
-        link.kill()
+        link.stop()
         change("light.a", "1")
         assertEquals(mapOf("a" to "1"), next())
         assertEquals(2, link.opened.get())
@@ -196,7 +215,7 @@ class ScriptProcessTest {
 
     @Test fun `a script that stops the process twice is over, and the others go on`() {
         lateinit var link: Link
-        link = Link { if ("crash" in it) { link.kill(); throw DeadObjectException() } }
+        link = Link { if ("crash" in it) { link.stop(); throw DeadObjectException() } }
         start(link)
         add("a", "return states['light.a'].state"); add("bad", "return 'crash'"); add("b", "return states['light.b'].state")
         val got = next(3)
@@ -214,12 +233,94 @@ class ScriptProcessTest {
         assertEquals(mapOf("bad" to "CRASHED", "a" to "on"), next(2))
     }
 
+    @Test fun `one that hangs is over at once, whoever else was in the call, and the others wait no longer than that`() {
+        lateinit var link: Link
+        link = Link { if ("hang" in it) { link.now = link.place to 60_000; link.hang() } }
+        start(link, ScriptLimits(hangMs = 60_000, stuckMs = 100))
+        add("a", "return states['light.a'].state"); add("bad", "return 'hang'"); add("b", "return states['light.b'].state")
+        assertEquals(mapOf("bad" to "CRASHED", "a" to "on", "b" to "off"), next(3))
+        assertEquals("it never ran again", 2, link.opened.get())
+    }
+
+    @Test fun `one that takes long while the process is well is left alone`() {
+        val link = Link { if ("slow" in it) Thread.sleep(700) }
+        start(link, ScriptLimits(hangMs = 20_000, stuckMs = 50))
+        add("slow", "return 'slow'")
+        assertEquals(mapOf("slow" to "slow"), next())
+        assertEquals(1, link.opened.get())
+    }
+
+    @Test fun `any number of bad scripts ends only themselves`() {
+        lateinit var link: Link
+        link = Link { if ("crash" in it) { link.stop(); throw DeadObjectException() } }
+        start(link)
+        repeat(9) { add("bad$it", "return 'crash$it'") }
+        add("a", "return states['light.a'].state")
+        assertEquals((0..8).associate { "bad$it" to "CRASHED" } + ("a" to "on"), next(10))
+        change("light.a", "x")
+        assertEquals(mapOf("a" to "x"), next())
+    }
+
+    @Test fun `one that had no memory left runs again alone before it's given up`() {
+        repeat(12) { home.states["sensor.s$it"] = "x".repeat(90_000) }
+        val link = Link()
+        start(link, ScriptLimits(runMs = 2_000, hangMs = 20_000, memory = 2_000_000))
+        add("all", "return Object.values(states).length"); add("b", "return ('y'.repeat(900000) + 1).length")
+        assertEquals(mapOf("all" to "15", "b" to "900001"), next(2))
+        assertEquals(2, link.opened.get())
+        add("bad", "return ('y'.repeat(3000000) + 1).length")
+        assertEquals(mapOf("bad" to "MEMORY"), next())
+    }
+
+    @Test fun `long arguments go over in several messages, and those of one unit that fill more than one need a browser`() {
+        val link = Link()
+        start(link, ScriptLimits(runMs = 2_000, hangMs = 20_000))
+        val long = "/*${"x".repeat(90_000)}*/"
+        repeat(10) { add("u$it", "return $it $long") }
+        add("longest", "return 1 /*${"x".repeat(250_000)}*/")
+        assertEquals((0..9).associate { "u$it" to "$it" } + ("longest" to "size"), next(11))
+        assertTrue("${link.sizes}", link.sizes.max() < 500_000)
+    }
+
+    @Test fun `an answer that isn't the process's own is no answer`() {
+        val calls = AtomicInteger()
+        start(object : ScriptLink {
+            override fun open() = object : ScriptBinder() {
+                override fun onTransact(code: Int, data: Parcel, reply: Parcel?, flags: Int): Boolean {
+                    if (code != Wire.RUN) return super.onTransact(code, data, reply, flags)
+                    calls.incrementAndGet()
+                    reply!!.writeInt(0); reply.writeInt(Int.MAX_VALUE)
+                    return true
+                }
+            }
+            override fun close() = Unit
+            override fun kill() = Unit
+        })
+        add("a", "return 1")
+        assertEquals(mapOf("a" to "CRASHED"), next())
+        assertEquals(2, calls.get())
+    }
+
+    @Test fun `while nobody sees a unit no state goes over, and then the newest does`() {
+        val link = Link()
+        start(link)
+        val a = add("a", "return states['light.a'].state"); val b = add("b", "return states['light.b'].state")
+        next(2)
+        scripts.pause(a, true); scripts.pause(b, true)
+        for (i in 1..20) change("light.a", "$i")
+        assertQuiet()
+        assertEquals(0, link.puts.get())
+        scripts.pause(a, false); scripts.pause(b, false)
+        assertEquals(mapOf("a" to "20"), next())
+        assertEquals(1, link.puts.get())
+    }
+
     @Test fun `a script that takes the memory is over, and the others run in a new process`() {
         val link = Link()
         start(link, ScriptLimits(runMs = 5_000, hangMs = 20_000))
         add("a", "return states['light.a'].state"); add("bad", "const a = []; for (;;) a.push('x'.repeat(1000) + a.length)"); add("b", "return states['light.b'].state")
         assertEquals(mapOf("a" to "on", "bad" to "MEMORY", "b" to "off"), next(3))
-        assertEquals(2, link.opened.get())
+        assertEquals("the first, one for it alone, and one for the others", 3, link.opened.get())
         change("light.a", "x")
         assertEquals(mapOf("a" to "x"), next())
     }
@@ -247,6 +348,7 @@ class ScriptProcessTest {
                 }
             }
             override fun close() = Unit
+            override fun kill() = Unit
         })
         add("a", "return states['light.a'].state")
         next()

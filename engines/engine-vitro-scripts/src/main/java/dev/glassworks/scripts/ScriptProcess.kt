@@ -28,8 +28,11 @@ interface ScriptLink {
     /** The process, started for this; null when it doesn't come. Waits, so never on the main thread. */
     fun open(): IBinder?
 
-    /** Ends the process, whatever it does. Any thread. */
+    /** Lets go of the process, which then ends. Nothing runs in it. */
     fun close()
+
+    /** Ends the process, whatever it does. Any thread. */
+    fun kill()
 }
 
 /** What [ScriptProcess] allows. */
@@ -40,9 +43,11 @@ class ScriptLimits(
     val memory: Long = 16L shl 20,
     /** A call that takes longer by the clock hangs, and the process is ended. Far more than a run may take: the panel may be busy. */
     val hangMs: Long = 4_000,
+    /** A run that has had this much processor time beyond its own is in a loop inside the engine, where nothing can end it but the process. */
+    val stuckMs: Int = 500,
     /** How long the process stays with nothing left to run. */
     val idleMs: Long = 30_000,
-    /** So many bad ends within [lossWindowMs], the process's own faults and the system's, and everything is given up. */
+    /** So many bad ends within [lossWindowMs], and everything is given up. Those that turned out to be one unit's don't count. */
     val losses: Int = 6,
     val lossWindowMs: Long = 10 * 60_000,
 )
@@ -55,6 +60,12 @@ class ScriptUnit internal constructor(
     internal val answered: (Answer) -> Unit,
 ) {
     internal var crashes = 0
+
+    /** It ran out of memory, maybe on what others left: once more, in an engine nobody has used. */
+    internal var full = false
+
+    /** When it was first there for a bad end: one of [ScriptProcess]'s losses until it turns out to be this unit's. */
+    internal var lossAt = 0L
     internal val reads = HashSet<String>()
     @Volatile internal var over = false
     @Volatile internal var paused = false
@@ -72,7 +83,7 @@ class ScriptUnit internal constructor(
  */
 class ScriptProcess(private val link: ScriptLink, private val home: ScriptHome, private val limits: ScriptLimits = ScriptLimits()) {
     private val thread: ScheduledExecutorService = timer("scripts")
-    private val watch: ScheduledExecutorService = timer("scripts-watch")
+    private val watch: ScheduledExecutorService = timer("scripts-watch", 2)
     private val spaces = LinkedHashMap<String, ByteArray>()
 
     /** Everything below: on [thread] only. */
@@ -81,11 +92,17 @@ class ScriptProcess(private val link: ScriptLink, private val home: ScriptHome, 
     private val waiting = LinkedHashSet<ScriptUnit>()
     private val readers = HashMap<String, MutableSet<ScriptUnit>>()
     private val changed = LinkedHashSet<String>()
+
+    /** States the process has an old version of: they go over before its next run, and not while nobody sees one. */
+    private val stale = LinkedHashSet<String>()
     private val losses = ArrayDeque<Long>()
 
     /** Ran in a call the process stopped in: each runs by itself next, which tells whose fault it is. */
     private val suspects = HashSet<ScriptUnit>()
     private var nextReader = 1
+
+    /** Whether anything ran in this process. */
+    private var used = false
     private var idleSince = 0
 
     /** What the process has been given, and has to hear of again: written by [thread] or, in a call of its, the one the process asks on. */
@@ -95,6 +112,12 @@ class ScriptProcess(private val link: ScriptLink, private val home: ScriptHome, 
     /** What a unit has read, in any process. */
     private val watched: MutableSet<String> = ConcurrentHashMap.newKeySet()
     @Volatile private var calling = false
+
+    /** The place in the call under way of the unit that hangs, or -1. */
+    @Volatile private var hung = -1
+
+    /** The call under way took longer than any may. */
+    @Volatile private var late = false
     @Volatile private var closed = false
 
     /** How many processes it has started, for tests. */
@@ -169,49 +192,80 @@ class ScriptProcess(private val link: ScriptLink, private val home: ScriptHome, 
     private fun work() {
         if (changed.isNotEmpty()) {
             // One nobody has read is new to a unit that went through them all.
-            for (id in changed) (readers[id] ?: readers[EVERY])?.let { waiting += it }
-            // A process that isn't there asks for what it needs by itself.
-            if (process != null && !put(changed.filter { allGiven || it in given })) lost(emptyList())
+            for (id in changed) {
+                (readers[id] ?: readers[EVERY])?.let { waiting += it }
+                // A process that isn't there asks for what it needs by itself.
+                if (process != null && (allGiven || id in given)) stale += id
+            }
             changed.clear()
         }
         while (true) {
             val due = waiting.filterNot { it.paused }
             if (due.isEmpty()) return
+            val alone = due.firstOrNull { it in suspects }
+            if (alone?.full == true && used) letGo()
             if (!up()) return giveUp()
-            val next = due.firstOrNull { it in suspects }?.let(::listOf) ?: due.take(TOGETHER)
-            waiting -= next.toSet()
-            run(next)
+            if (stale.isNotEmpty()) {
+                val ids = stale.toList()
+                stale.clear()
+                if (!put(ids)) { lost(emptyList()); continue }
+            }
+            run(alone?.let(::listOf) ?: due.take(TOGETHER))
         }
     }
 
     private class Ran(val answers: List<Answer>, val spent: Boolean)
 
-    private fun run(batch: List<ScriptUnit>) {
+    private fun run(due: List<ScriptUnit>) {
+        val batch = ArrayList<ScriptUnit>()
+        val args = ArrayList<ByteArray>()
+        var size = 0
+        for (unit in due) {
+            val a = unit.args()
+            if (a.size > Wire.MESSAGE) { waiting -= unit; answered(unit, Answer(Ending.LEFT, "size")); continue }
+            if (size + a.size > Wire.MESSAGE) break // the next call's
+            size += a.size
+            batch += unit
+            args += a
+        }
+        if (batch.isEmpty()) return
+        waiting -= batch.toSet()
+        val fresh = !used
+        used = true
         val ran = call(Wire.RUN, {
             writeInt(batch.size)
-            for (unit in batch) {
+            for ((i, unit) in batch.withIndex()) {
                 writeInt(unit.reader)
-                writeByteArray(unit.space.toByteArray()); writeByteArray(unit.args())
+                writeByteArray(unit.space.toByteArray()); writeByteArray(args[i])
                 writeInt(limits.runMs)
             }
         }) {
             val spent = readInt() != 0
-            Ran(List(readInt()) {
+            val count = readInt()
+            // The process stops early when its engine is spent or the answers fill a message: the rest runs in the next call.
+            if (count !in 1..batch.size) null else Ran(List(count) {
                 val status = readInt()
                 val text = createByteArray()?.toString(Charsets.UTF_8)
                 Answer(Ending.entries[status], text, createByteArray()?.toString(Charsets.UTF_8)?.split('\n')?.filter { it.isNotEmpty() }.orEmpty())
             }, spent)
         } ?: return lost(batch)
-        // The process stops early when its engine is spent or the answers fill a message: the rest runs in the next call.
-        if (ran.answers.isEmpty() || ran.answers.size > batch.size) return lost(batch)
         waiting += batch.drop(ran.answers.size)
         for ((unit, answer) in batch.zip(ran.answers)) {
-            unit.crashes = 0
             suspects -= unit
+            if (answer.ending == Ending.MEMORY && ran.spent && !(fresh && batch.size == 1)) {
+                unit.full = true
+                suspects += unit
+                waiting += unit
+                loss(listOf(unit))
+                continue
+            }
+            if (answer.ending == Ending.MEMORY) losses -= unit.lossAt
+            unit.crashes = 0
+            unit.full = false
             for (id in answer.reads) if (unit.reads.add(id)) { watched += id; readers.getOrPut(id) { LinkedHashSet() } += unit }
             answered(unit, answer)
         }
-        if (ran.spent) letGo()
+        if (ran.spent) letGo(kill = true)
     }
 
     private fun answered(unit: ScriptUnit, answer: Answer) {
@@ -220,14 +274,29 @@ class ScriptProcess(private val link: ScriptLink, private val home: ScriptHome, 
         unit.answered(answer)
     }
 
-    /** The process stopped or hung while [batch] ran. Once may be the system's doing; twice, the second time alone, is the script's. */
+    /**
+     * The process stopped or hung while [batch] ran. The one it hung with is over. A stop may be the system's doing once; twice, the
+     * second time alone, is the script's.
+     */
     private fun lost(batch: List<ScriptUnit>) {
-        letGo()
-        losses += System.nanoTime() / 1_000_000
-        suspects += batch
-        for (unit in batch) {
-            if (++unit.crashes >= 2 && batch.size == 1) answered(unit, Answer(Ending.CRASHED, null)) else waiting += unit
+        val bad = batch.getOrNull(hung) ?: batch.singleOrNull()?.takeIf { ++it.crashes >= 2 || late }
+        hung = -1
+        letGo(kill = true)
+        waiting += batch
+        if (bad != null) {
+            losses -= bad.lossAt
+            waiting -= bad
+            return answered(bad, Answer(Ending.CRASHED, null))
         }
+        if (batch.size > 1) batch.forEach { it.crashes++ }
+        suspects += batch
+        loss(batch)
+    }
+
+    private fun loss(units: List<ScriptUnit>) {
+        val now = System.nanoTime() / 1_000
+        losses += now
+        units.forEach { it.lossAt = now }
     }
 
     /** The process doesn't come, or keeps stopping: nothing runs scripts here any more. */
@@ -241,7 +310,7 @@ class ScriptProcess(private val link: ScriptLink, private val home: ScriptHome, 
     private fun up(): Boolean {
         while (process?.isBinderAlive != true) {
             if (process != null) letGo()
-            while (losses.isNotEmpty() && System.nanoTime() / 1_000_000 - losses.first() > limits.lossWindowMs) losses.removeFirst()
+            while (losses.isNotEmpty() && (System.nanoTime() / 1_000 - losses.first()) / 1_000 > limits.lossWindowMs) losses.removeFirst()
             if (losses.size >= limits.losses) return false
             process = link.open()?.also { new -> runCatching { new.linkToDeath(noted, 0) } }
             starts++
@@ -257,12 +326,14 @@ class ScriptProcess(private val link: ScriptLink, private val home: ScriptHome, 
         call(Wire.OPEN, { writeStrongBinder(Asked()); writeLong(limits.memory) }) { readInt() == 1 } == true &&
             spaces.all { (name, source) -> call(Wire.SPACE, { writeByteArray(name.toByteArray()); writeByteArray(source) }) { readInt() == 1 } == true }
 
-    private fun letGo() {
+    private fun letGo(kill: Boolean = false) {
         if (process == null) return
         process = null
+        used = false
         given.clear()
+        stale.clear()
         allGiven = false
-        link.close()
+        if (kill) link.kill() else link.close()
     }
 
     private fun put(ids: List<String>): Boolean {
@@ -289,7 +360,10 @@ class ScriptProcess(private val link: ScriptLink, private val home: ScriptHome, 
         val at = process ?: return null
         val data = Parcel.obtain()
         val reply = Parcel.obtain()
-        val hang = watch.schedule({ link.close() }, limits.hangMs, TimeUnit.MILLISECONDS)
+        hung = -1
+        late = false
+        val hang = watch.schedule({ late = true; link.kill() }, limits.hangMs, TimeUnit.MILLISECONDS)
+        val look = if (code == Wire.RUN) watch.scheduleWithFixedDelay({ look(at) }, limits.stuckMs.toLong(), LOOK_MS, TimeUnit.MILLISECONDS) else null
         calling = true
         try {
             data.write()
@@ -304,6 +378,25 @@ class ScriptProcess(private val link: ScriptLink, private val home: ScriptHome, 
         } finally {
             calling = false
             hang.cancel(false)
+            look?.cancel(false)
+            data.recycle()
+            reply.recycle()
+        }
+    }
+
+    /** Whether the unit that runs now is past any end: then the process is ended for it, long before [ScriptLimits.hangMs]. */
+    private fun look(at: IBinder) {
+        val data = Parcel.obtain()
+        val reply = Parcel.obtain()
+        try {
+            if (!at.transact(Wire.NOW, data, reply, 0)) return
+            val place = reply.readInt()
+            if (place < 0 || reply.readInt() <= limits.runMs + limits.stuckMs || !calling) return
+            hung = place
+            link.kill()
+        } catch (_: android.os.RemoteException) {
+        } catch (_: RuntimeException) {
+        } finally {
             data.recycle()
             reply.recycle()
         }
@@ -350,12 +443,15 @@ class ScriptProcess(private val link: ScriptLink, private val home: ScriptHome, 
         /** Units in one call: one trip costs about as much as running a card's scripts. */
         private const val TOGETHER = 16
 
+        /** Between two looks at a run that takes long. */
+        private const val LOOK_MS = 250L
+
         /** Every part of it is withheld. */
         private val TOO_LONG = """{"attributes":{},"withheld":{"state":["entity_id","state","attributes","last_changed","last_updated","context"]}}""".toByteArray()
 
-        /** One thread, which ends when it has had nothing to do for a while. */
-        private fun timer(name: String): ScheduledExecutorService =
-            ScheduledThreadPoolExecutor(1) { Thread(it, name).apply { isDaemon = true } }.apply {
+        /** Threads that end when they have had nothing to do for a while. */
+        private fun timer(name: String, threads: Int = 1): ScheduledExecutorService =
+            ScheduledThreadPoolExecutor(threads) { Thread(it, name).apply { isDaemon = true } }.apply {
                 setKeepAliveTime(10, TimeUnit.SECONDS)
                 allowCoreThreadTimeOut(true)
                 removeOnCancelPolicy = true
