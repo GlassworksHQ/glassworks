@@ -108,6 +108,12 @@ class Setup(unittest.TestCase):
         self.assertEqual(self.tap("Log in", "Back", "Scan to sign in", "Sign in on this panel instead"), "Sign in on this panel instead")
         self.assertEqual(self.tap("Made-up login", "Log in"), "Log in")
 
+    def test_a_sentence_that_starts_with_open_is_no_button(self):
+        step = ("Add it in Home Assistant", "Open Home Assistant on your phone or computer, then:", "Settings", "Do this later", "More")
+        self.assertEqual(self.tap(*step), "Do this later")
+        self.assertEqual(self.tap(step[0], step[1]), None)
+        self.assertEqual(self.tap("Open Home Assistant", "Back"), "Open")  # a dashboard may have that name
+
     def test_the_engine_is_picked_once_and_is_the_one_asked_for(self):
         ask = (*self.BEHIND, "Familiar", "Faster", "Continue")
         self.assertEqual(self.tap(*ask), "Faster")
