@@ -4,6 +4,7 @@
 
 package dev.glassworks.engine.gecko
 
+import android.Manifest
 import android.app.Activity
 import android.app.ActivityManager
 import android.content.Context
@@ -77,6 +78,10 @@ class GeckoEngine(
 
     private var runtime: GeckoRuntime? = null
     private val sessions = mutableSetOf<GeckoPage>()
+    private val visibility = CaptureVisibility { activity, hidden ->
+        for (page in sessions) page.activityHidden(activity, hidden)
+    }
+
     /** Null in the current engine: pages load anything. The legacy engine's locks them to Home Assistant. */
     private val guard: PageGuard? = GeckoVariant.guard(logTag)
     private var helper: GeckoResult<BuiltIn>? = null
@@ -262,7 +267,9 @@ class GeckoEngine(
         private val background: Int,
     ) : Page {
         private var surfaceColor: Int? = null
+        private val capture = WebCapture(::stopCapture)
         override val view: GeckoView = TypingGeckoView(activity) { host.onTyped() }
+            .also { it.capture = capture }
             .apply { if (host.clearsKeyboard) onKeyboardCovers { setPadding(0, 0, 0, it) } }
         private val main = Handler(Looper.getMainLooper())
         private var session: GeckoSession? = null
@@ -296,6 +303,12 @@ class GeckoEngine(
                     .build()
             )
             s.permissionDelegate = permissionDelegate
+            s.mediaDelegate = object : GeckoSession.MediaDelegate {
+                // A device can finish starting just after the cover's first revoke.
+                override fun onRecordingStatusChanged(session: GeckoSession, devices: Array<out GeckoSession.MediaDelegate.RecordingDevice>) {
+                    if (here(session) && !capture.allowed && devices.isNotEmpty()) stopCapture()
+                }
+            }
             s.contentDelegate = contentDelegate
             s.navigationDelegate = navigationDelegate
             s.progressDelegate = progressDelegate
@@ -334,6 +347,7 @@ class GeckoEngine(
             view.coverUntilFirstPaint(background)
             surfaceColor?.let { s.compositorController.setClearColor(it) }
             session = s
+            if (sessions.isEmpty()) activity.application.registerActivityLifecycleCallbacks(visibility)
             sessions += this
         }
 
@@ -345,7 +359,7 @@ class GeckoEngine(
 
         /** Keep the handle for the panel's next load. Close even pooled islands of the retired home. */
         fun release() {
-            sessions -= this
+            if (sessions.remove(this) && sessions.isEmpty()) activity.application.unregisterActivityLifecycleCallbacks(visibility)
             ports.clear()
             onceLoaded = null
             session?.let {
@@ -438,13 +452,34 @@ class GeckoEngine(
         override fun goBack() { if (canGoBack) session?.goBack() }
 
         override fun post(message: JSONObject) {
+            if (message.optString("type") == "state") {
+                val on = message.optJSONObject("state")?.opt("screenOn") as? Boolean
+                if (on != null) capture.cover(WebCapture.Cover.PANEL, !on)
+            }
             ports.toList().forEach { runCatching { it.post(message) } }
+        }
+
+        fun activityHidden(owner: Activity, hidden: Boolean) {
+            if (owner === activity) capture.cover(WebCapture.Cover.ACTIVITY, hidden)
+        }
+
+        private fun stopCapture() {
+            ports.toList().filter { it.topLevel }.forEach { port ->
+                runCatching { port.post(JSONObject().put("type", "stopCapture")) }
+                    .onFailure { Log.w(logTag, "Could not reach the page to end capture") }
+            }
         }
 
         /** True once [close] ran: the page has no session, and nothing makes one again. */
         private var closed = false
 
-        override fun setActive(active: Boolean) { session?.setActive(active) }
+        override fun setCovered(covered: Boolean) = capture.cover(WebCapture.Cover.SAVER, covered)
+        override fun setDark(dark: Boolean) = capture.cover(WebCapture.Cover.BLACKOUT, dark)
+
+        override fun setActive(active: Boolean) {
+            capture.cover(WebCapture.Cover.INACTIVE, !active)
+            session?.setActive(active)
+        }
 
         override fun setSurfaceColor(color: Int?) {
             if (closed || surfaceColor == color) return
@@ -477,7 +512,12 @@ class GeckoEngine(
                 permissions: Array<out String>?,
                 callback: PermissionDelegate.Callback
             ) {
-                host.onAndroidPermissions(permissions.orEmpty().toList()) { ok -> if (ok) callback.grant() else callback.reject() }
+                val requested = permissions.orEmpty().toList()
+                val media = Manifest.permission.RECORD_AUDIO in requested || Manifest.permission.CAMERA in requested
+                val generation = capture.generation
+                fun allowed() = here(session) && (!media || (capture.allowed && capture.generation == generation))
+                if (!allowed()) return callback.reject()
+                host.onAndroidPermissions(requested) { ok -> if (ok && allowed()) callback.grant() else callback.reject() }
             }
 
             // Gecko sends the top-level page as uri (the frame that asks, for storage access) and the frame that asks as
@@ -504,14 +544,18 @@ class GeckoEngine(
                 audio: Array<out MediaSource>?,
                 callback: PermissionDelegate.MediaCallback
             ) {
+                if (!here(session) || !capture.allowed) return callback.reject()
                 if (!trusted(uri)) {
                     Log.w(logTag, "Refusing media for ${forLog(uri)} on ${forLog(shown)}: not Home Assistant or a secure host")
                     callback.reject()
                     return
                 }
+                // Without the built-in helper we have no way to revoke a grant on cover.
+                if (ports.none { it.topLevel }) return callback.reject()
                 val mic = audio?.firstOrNull { it.source == MediaSource.SOURCE_MICROPHONE } ?: audio?.firstOrNull()
                 val cam = video?.firstOrNull { it.source == MediaSource.SOURCE_CAMERA } ?: video?.firstOrNull()
                 Log.i(logTag, "Granting media for ${forLog(uri)}: audio=${mic?.name} video=${cam?.name}")
+                capture.grant()
                 callback.grant(cam, mic)
             }
 

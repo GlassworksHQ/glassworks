@@ -6,12 +6,14 @@ package dev.glassworks.engine.vitro.camera
 
 import android.os.Handler
 import android.os.Looper
+import dev.glassworks.engine.Page
 import dev.glassworks.engine.PageHost
 import dev.glassworks.engine.vitro.camera.CameraMicrophone.State
 import dev.glassworks.engine.vitro.ui.DashboardCover
 
 /** The page's two-way camera, which hears from [cover] when the page is hidden. */
 internal class CameraTalkPage(private val host: PageHost, cover: DashboardCover? = null, private val post: (() -> Unit) -> Unit = { it() }) {
+    private val webPages = mutableSetOf<Page>()
     private var active = true
     private var resumed = true
     private var screenOn = true
@@ -24,12 +26,29 @@ internal class CameraTalkPage(private val host: PageHost, cover: DashboardCover?
     /** Nobody sees the page: another one is shown, the screen is dark or its saver runs. A camera's sound waits then. */
     val quiet: Boolean get() = !active || !screenOn || covered
 
+    /** The dashboard's fallback and web cards follow the same covers, including cards opened under one. */
+    fun watch(page: Page): Page {
+        webPages += page
+        if (quiet) page.setCovered(true)
+        return object : Page by page {
+            override fun close() {
+                webPages -= page
+                page.close()
+            }
+        }
+    }
+
+    private fun followCover() {
+        for (page in webPages.toList()) page.setCovered(quiet)
+    }
+
     /** [quiet] may have changed: the open camera dialog's. */
     var onQuiet: (() -> Unit)? = null
 
     fun setActive(active: Boolean) {
         this.active = active
         if (!active) hide()
+        followCover()
         post { onQuiet?.invoke() }
     }
 
@@ -37,12 +56,14 @@ internal class CameraTalkPage(private val host: PageHost, cover: DashboardCover?
     fun setCovered(covered: Boolean) {
         this.covered = covered
         if (covered) hide()
+        followCover()
         post { onQuiet?.invoke() }
     }
 
     fun setScreenOn(on: Boolean) {
         screenOn = on
         if (!on) hide()
+        followCover()
         post { onQuiet?.invoke() }
     }
 

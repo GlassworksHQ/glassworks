@@ -31,6 +31,7 @@ import dev.glassworks.s1.KioskApp
 import dev.glassworks.KioskPrefs
 import dev.glassworks.MainActivity
 import dev.glassworks.auth.HaAuth
+import dev.glassworks.engine.Page
 import dev.glassworks.engine.PageHost
 import dev.glassworks.web.WebContexts
 import org.mozilla.geckoview.GeckoView
@@ -1070,6 +1071,77 @@ class GeckoBehaviourPinTest {
         }
     }
 
+    private fun GeckoPinHarness.page() =
+        MainActivity::class.java.getDeclaredField("page").apply { isAccessible = true }.get(activity) as Page
+
+    private fun Page.touchDown() {
+        val down = MotionEvent.obtain(1L, 1L, MotionEvent.ACTION_DOWN, 10f, 10f, 0)
+        try { view.dispatchTouchEvent(down) } finally { down.recycle() }
+    }
+
+    @Test fun aPageWithoutItsHelperGetsNoCaptureItCannotEnd() = harness().use { h ->
+        h.at(dash)
+        val mic = h.mediaSource(MediaSource.SOURCE_MICROPHONE, "Mic")
+        val media = Media()
+        h.permission.onMediaPermissionRequest(h.session, dash, null, arrayOf(mic), media)
+        h.connect(dash, topLevel = false)
+        h.permission.onMediaPermissionRequest(h.session, dash, null, arrayOf(mic), media)
+        assertEquals(listOf("reject", "reject"), media.calls)
+    }
+
+    @Test fun lockEndsCaptureAtPauseButAnAndroidPromptDoesNot() = harness().use { h ->
+        val power = shadowOf(h.app.getSystemService(PowerManager::class.java))
+        h.at(dash)
+        val port = h.connect(dash)
+        val mic = h.mediaSource(MediaSource.SOURCE_MICROPHONE, "Mic")
+        h.permission.onMediaPermissionRequest(h.session, dash, null, arrayOf(mic), Media())
+        try {
+            power.setIsInteractive(true)
+            h.controller.pause().resume()
+            assertFalse(port.posted.any { it.optString("type") == "stopCapture" })
+            power.setIsInteractive(false)
+            h.controller.pause()
+            assertEquals(1, port.posted.count { it.optString("type") == "stopCapture" })
+        } finally {
+            power.setIsInteractive(true)
+            h.controller.resume()
+        }
+    }
+
+    @Test fun coverEndsCaptureAndRequiresAnotherTouch() = harness().use { h ->
+        h.at(dash)
+        val page = h.page()
+        val port = h.connect(dash)
+        val mic = h.mediaSource(MediaSource.SOURCE_MICROPHONE, "Mic")
+        val media = Media()
+        fun ask() = h.permission.onMediaPermissionRequest(h.session, dash, null, arrayOf(mic), media)
+        ask()
+        page.setCovered(true)
+        page.setDark(true)
+        page.setCovered(false)
+        page.touchDown()
+        ask()
+        page.setDark(false)
+        ask()
+        page.touchDown()
+        ask()
+        assertEquals(listOf("grant video=null audio=Mic", "reject", "reject", "grant video=null audio=Mic"), media.calls)
+        assertEquals(1, port.posted.count { it.optString("type") == "stopCapture" })
+    }
+
+    @Test fun coverInvalidatesEvenAnAndroidGrantDeliveredAfterTheNextTap() = harness().use { h ->
+        val page = h.page()
+        shadowOf(h.app).denyPermissions(Manifest.permission.RECORD_AUDIO)
+        h.permissionDialogAnswered()
+        val grant = Grant()
+        h.permission.onAndroidPermissionsRequest(h.session, arrayOf(Manifest.permission.RECORD_AUDIO), grant)
+        page.setCovered(true)
+        page.setCovered(false)
+        page.touchDown()
+        h.activity.onRequestPermissionsResult(2, arrayOf(Manifest.permission.RECORD_AUDIO), intArrayOf(PackageManager.PERMISSION_GRANTED))
+        assertEquals(listOf("reject"), grant.calls)
+    }
+
     private class Media : PermissionDelegate.MediaCallback {
         val calls = mutableListOf<String>()
         override fun grant(video: MediaSource?, audio: MediaSource?) { calls += "grant video=${video?.name} audio=${audio?.name}" }
@@ -1080,6 +1152,7 @@ class GeckoBehaviourPinTest {
     @Test
     fun `getUserMedia gets the microphone and the camera, else the first of each`() = harness().use { h ->
         h.at(dash)
+        h.connect(dash)
         val screen = h.mediaSource(MediaSource.SOURCE_SCREEN, "Screen")
         val camera = h.mediaSource(MediaSource.SOURCE_CAMERA, "Back camera")
         val other = h.mediaSource(MediaSource.SOURCE_OTHER, "Line in")
@@ -1123,6 +1196,7 @@ class GeckoBehaviourPinTest {
         val mic = h.mediaSource(MediaSource.SOURCE_MICROPHONE, "Mic")
         val m = Media()
         h.at("$signedIn/lovelace/0")
+        h.connect("$signedIn/lovelace/0")
         h.permission.onMediaPermissionRequest(h.session, "$signedIn/lovelace/0", null, arrayOf(mic), m)
         h.at("$dash?external_auth=1")
         h.permission.onMediaPermissionRequest(h.session, "http://cams.example:1984/webrtc.html", null, arrayOf(mic), m)

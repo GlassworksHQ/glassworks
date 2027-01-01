@@ -36,6 +36,7 @@ function page({ launchScreen = true, externalAuth = true, search = null, origin 
   const appended = [];
   const events = [];
   const fromApp = [];
+  const toBackground = [];
   const winListeners = {};
   // The page's localStorage ([storage]: its items, changed by the test as it goes).
   const items = storage ?? {};
@@ -98,7 +99,7 @@ function page({ launchScreen = true, externalAuth = true, search = null, origin 
       removeItem: (k) => { delete items[k]; },
     },
     CustomEvent: class { constructor(t, o) { this.type = t; Object.assign(this, o); } },
-    browser: { runtime: { connectNative: () => ({
+    browser: { runtime: { sendMessage: async (message) => toBackground.push(message), connectNative: () => ({
       postMessage: (m) => posted.push(JSON.parse(JSON.stringify(m))),
       onMessage: { addListener: (fn) => fromApp.push(fn) },
       onDisconnect: { addListener() {} },
@@ -135,7 +136,7 @@ function page({ launchScreen = true, externalAuth = true, search = null, origin 
   vm.runInNewContext(SOURCE, ctx);
 
   return {
-    steps, launchHolds, posted, toPage, window, appended, events, items, gets, huiRoot, huiElement, panelHolds, haHolds, lovelace, document,
+    steps, launchHolds, posted, toBackground, toPage, window, appended, events, items, gets, huiRoot, huiElement, panelHolds, haHolds, lovelace, document,
     location: ctx.location,
     resize(height) {
       window.innerHeight = height;
@@ -2216,4 +2217,39 @@ test("viewport shrink leaves already-visible inputs and non-text inputs alone (#
   p.resize(300);
   p.frame();
   assert.deepEqual(scrolls, [{ block: "nearest", inline: "nearest" }]);
+});
+
+test("only the native port asks the helper to stop capture, without a page-supplied target", () => {
+  const p = page();
+  p.emit("stopCapture", {});
+  assert.deepEqual(p.toBackground, []);
+  p.send({ type: "stopCapture", tabId: 42 });
+  assert.deepEqual(p.toBackground, ["stopCapture"]);
+});
+
+test("the helper only revokes in the sending tab, including nested frames", async () => {
+  const script = name => readFileSync(resolve(dirname(process.env.CONTENT_JS), name), "utf8");
+  const calls = [];
+  const frame = (id, children = []) => ({
+    children,
+    currentWindowGlobal: { getActor: () => ({ sendQuery: name => calls.push([id, name]) }) },
+  });
+  const tree = frame(1, [frame(2, [frame(3)]), frame(4)]);
+  const context = { extension: { tabManager: { get(id) {
+    assert.equal(id, 7);
+    return { browser: { browsingContext: tree } };
+  } } } };
+  const parent = { ExtensionAPI: class {}, ChromeUtils: { registerWindowActor() {} } };
+  vm.runInNewContext(script("capture.js"), parent);
+  const browser = new parent.glassworksCapture().getAPI(context);
+  let receive;
+  browser.runtime = { onMessage: { addListener: fn => { receive = fn; } } };
+  vm.runInNewContext(script("background.js"), { browser });
+  const sender = { tab: { id: 7 }, frameId: 0 };
+  await receive({ tabId: 8 }, sender);
+  await receive("stopCapture", { ...sender, frameId: 1 });
+  await receive("stopCapture", {});
+  assert.deepEqual(calls, []);
+  await receive("stopCapture", sender);
+  assert.deepEqual(calls.sort(), [1, 2, 3, 4].map(id => [id, "Stop"]));
 });
