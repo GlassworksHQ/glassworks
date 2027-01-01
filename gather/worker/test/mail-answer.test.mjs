@@ -2,7 +2,7 @@
 import { after, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createHmac, randomBytes, randomUUID } from 'node:crypto';
-import { start } from './raw.mjs';
+import { ownLog, start } from './raw.mjs';
 import { look } from '../src/mail-look.mjs';
 import { languages, mailWords } from '../src/mail-words.mjs';
 import { isAutomatic, isGenuine, keptText, newText, wholeText } from '../src/mail-answer.mjs';
@@ -263,7 +263,7 @@ test('mail that is none of our business ends with its event: nothing is asked fo
   assert.equal(JSON.stringify(await s.peek('SELECT * FROM reports')), before);
   assert.deepEqual(await s.peek('SELECT * FROM answers'), []);
   await new Promise((resolve) => setTimeout(resolve, 200));
-  assert.equal(log, '');
+  assert.equal(ownLog(log), '');
 });
 
 test('nothing in an event counts before its signature does', async () => {

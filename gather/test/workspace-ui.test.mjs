@@ -919,26 +919,35 @@ test('a report that ends while another one is on its way doesn’t take its plac
     const state = server();
     const works = state.answer;
     const first = state.rows[0];
-    first.expires = Date.now() + 150;
-    first.created = first.expires - 30 * 86400000;
     let arrive;
-    state.answer = (url, init) =>
-      url.endsWith('/' + state.rows[1].id) ? new Promise((resolve) => (arrive = () => resolve(fails ? new Response(null, { status: 503 }) : works(url, init)))) : works(url, init);
+    const asked = () => state.calls.filter(([url]) => url.endsWith('/' + first.id)).length;
+    state.answer = (url, init) => {
+      // It ends soon after it is there, however long a busy computer took until then.
+      if (url.endsWith('/' + first.id) && !asked()) {
+        first.expires = Date.now() + 150;
+        first.created = first.expires - 30 * 86400000;
+      }
+      return url.endsWith('/' + state.rows[1].id) ? new Promise((resolve) => (arrive = () => resolve(fails ? new Response(null, { status: 503 }) : works(url, init)))) : works(url, init);
+    };
     const { el } = visit(t, 'inbox', state);
-    await delay(20);
+    const title = () => el('kilnView').querySelector('h1')?.textContent;
+    const until = async (there) => {
+      for (let i = 0; i < 300 && !there(); i++) await delay(10);
+    };
     const row = (n) => el('kilnList').querySelectorAll('.row')[n];
+    await until(() => row(1));
     row(0).click();
-    await delay(20);
+    await until(() => title() === 'Panel 1');
     row(1).click();
     // Its owner used the first one meanwhile.
     first.expires = Date.now() + 1e6;
     await delay(250);
-    const asked = () => state.calls.filter(([url]) => url.endsWith('/' + first.id)).length;
     assert.equal(asked(), 1);
     arrive();
-    await delay(30);
-    assert.equal(el('kilnView').querySelector('h1').textContent, fails ? 'Panel 1' : 'Panel 2');
     // If the other one doesn't come, the first is looked at again then.
+    await until(() => (fails ? asked() === 2 : title() === 'Panel 2'));
+    await delay(30);
+    assert.equal(title(), fails ? 'Panel 1' : 'Panel 2');
     assert.equal(asked(), fails ? 2 : 1);
   }
 });
