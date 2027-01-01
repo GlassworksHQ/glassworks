@@ -380,9 +380,10 @@ class KeystoreSecretsTest {
         // Browser engine keeps the graphics chip's name and the Android build it asked on (gecko-gpu, #3963).
         // And a Wi-Fi change its way back (wifi_change, #660: network names and an id, never a password).
         // And the camera which of Android's cameras ever gave a picture (camera_seen, #2097: camera ids and counts).
+        // And the factory reset empties two of these itself (ResetFiles: timers, and when Pocket last looked for an update).
         assertEquals(
             setOf("SecretFiles.kt", "PaneFiles.kt", "WallBase.kt", "TimerOverlay.kt", "SetupPrefs.kt", "HaPageStorage.kt", "IslandPort.kt",
-                "HaPageData.kt", "ShardFiles.kt", "GpuPrefs.kt", "SettingsWifi.kt", "CameraWiring.kt"),
+                "HaPageData.kt", "ShardFiles.kt", "GpuPrefs.kt", "SettingsWifi.kt", "CameraWiring.kt", "ResetFiles.kt"),
             opens,
         )
         for (literal in SecretFiles.SECRETS.keys) {
