@@ -216,7 +216,7 @@
   "settings.sleep.dim": "Dimmen",
   "settings.sleep.dimLine": "Das Dashboard bleibt gedimmt sichtbar, wenn niemand da ist",
   "settings.sleep.blackLine": "Der Bildschirm wird schwarz, wenn niemand da ist",
-  "settings.sleep.none": "Anlassen",
+  "settings.sleep.none": "Bleibt an",
   "settings.sleep.noneLine": "Der Bildschirm bleibt an",
   "settings.sleep.dimTo": "Dimmen auf",
   "settings.sleep.backlightOff": "Hintergrundbeleuchtung aus",

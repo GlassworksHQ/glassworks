@@ -176,10 +176,10 @@ class PanelDevice(
                 it[0] = ((it[0].toInt() and 0xFC) or 0x02).toByte() // unicast, locally administered
             }
 
-        /** The library's logs go under the tag the docs use (`adb logcat -s Glassworks.ESPHome`). */
         /** How far apart the parts of one Home Assistant scene arrive, at most. */
         private const val SCENE_MS = 5_000L
 
+        /** The library's logs go under the tag the docs use (`adb logcat -s Glassworks.ESPHome`). */
         const val ESPHOME_LOG_TAG = "Glassworks.ESPHome"
 
         init { EspHomeLog.tag = ESPHOME_LOG_TAG }
