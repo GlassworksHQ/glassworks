@@ -91,6 +91,14 @@ describe("docs search", () => {
     expect(groups.reduce((n, g) => n + g.hits.length, 0)).toBe(10);
   });
 
+  it("shows every hit it read, so a strong match in Hardware Research isn't dropped behind many guide pages", () => {
+    const hit = (title: string, section: string): Data => ({ url: `/docs/${title}.html`, excerpt: "", meta: { title, section }, sub_results: [] });
+    const items = [hit("zigbee2mqtt", "Hardware Research"), ...Array.from({ length: 15 }, (_, i) => hit(`guide-${i}`, "User Guide"))];
+    const groups = orderSearchGroups(items);
+    expect(groups.map((g) => g.section)).toEqual(["User Guide", "Hardware Research"]);
+    expect(groups[1]!.hits.map((h) => h.title)).toEqual(["zigbee2mqtt"]);
+  });
+
   it("shows a quiet Searching… state while waiting for results", () => {
     HTMLDialogElement.prototype.showModal = function () { this.setAttribute("open", ""); };
     HTMLDialogElement.prototype.close = function () { this.removeAttribute("open"); };

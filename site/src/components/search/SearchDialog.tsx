@@ -10,6 +10,8 @@ import s from "./Search.module.css";
  * server, no third party. Results are grouped by section, guides first and engineering notes last.
  */
 const PAGEFIND = "/_next/static/pagefind/pagefind.js";
+/** How many hits are read and shown: as many, or sorting by section would drop a good match in a later one. */
+const HITS = 16;
 const ORDER = ["User Guide", "Developers & Hardware Makers", "Hardware Research"];
 
 export type Sub = { title: string; url: string; excerpt: string };
@@ -28,7 +30,7 @@ type Index = "idle" | "loading" | "ready" | "unavailable";
 /** Pagefind's URLs are its file paths: /docs/x.html#y → /docs/x#y */
 const clean = (u: string) => u.replace(/\/index\.html/, "/").replace(/\.html(?=#|$)/, "");
 
-export function orderSearchGroups(data: Data[], limit = 10): Group[] {
+export function orderSearchGroups(data: Data[], limit = HITS): Group[] {
   const by = new Map<string, Hit[]>();
   for (const d of data) {
     const section = d.meta.section ?? "Docs";
@@ -103,8 +105,8 @@ export function SearchDialog() {
       let next: Results;
       try {
         const r = query.trim() ? await pf.current!.search(query) : null;
-        const data = r ? await Promise.all(r.results.slice(0, 16).map((x) => x.data())) : [];
-        next = { q: query, groups: orderSearchGroups(data, 10) };
+        const data = r ? await Promise.all(r.results.slice(0, HITS).map((x) => x.data())) : [];
+        next = { q: query, groups: orderSearchGroups(data) };
       } catch {
         next = { q: query, failed: true };
       }
