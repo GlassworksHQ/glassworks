@@ -10,7 +10,7 @@
   "relay.buttons.none": "Home Assistant krijgt elke knopdruk als gebeurtenis",
   "relay.detail": "Netrelais, wandschakelaar, knoppen en leds",
   "relay.detail.no_buttons": "Netrelais en bedrade wandschakelaar",
-  "relay.base": "Wandvoet",
+  "relay.base": "Wandbasis",
   "relay.base.one": "1 uitgang",
   "relay.base.two": "2 uitgangen",
   "relay.base.live": "Relais 2 staat aan. Schakel het uit voordat je ‘1 uitgang’ kiest.",
