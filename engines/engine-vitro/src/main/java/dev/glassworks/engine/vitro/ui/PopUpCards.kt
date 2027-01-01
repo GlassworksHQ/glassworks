@@ -114,7 +114,12 @@ internal class PopUpCards private constructor(private val owner: VitroView, val 
         fun of(owner: VitroView, popUp: BubblePopUp, ctx: VitroCardContext, look: BubbleLook = BubbleLook.of(ctx, popUp.card)): PopUpCards {
             val cards = popUp.content
             val inherited = look.popUpContentVars(popUp.card, ctx.bubblePageTheme, ctx.theme, ctx.cardVars)
-            val contentCtx = VitroCardContext(ctx.session, ctx.scope.forChild(ctx.cardVars + inherited, ctx.cardLayout))
+            // `.bubble-pop-up-container > .bubble-cards-container` sets `--row-height: var(--ha-section-grid-row-height, 56px)`
+            // (`cards/pop-up/cards/styles.css:11`), even when the standalone pop-up is declared in a masonry view.
+            val gridVars = if (popUp.old) emptyMap() else mapOf(
+                "row-height" to (inherited["ha-section-grid-row-height"] ?: ctx.theme.vars["ha-section-grid-row-height"] ?: "56px"),
+            )
+            val contentCtx = VitroCardContext(ctx.session, ctx.scope.forChild(ctx.cardVars + inherited + gridVars, ctx.cardLayout))
             val states = CardStates(owner.store, haConfig = contentCtx.haConfig())
             val firstScreenDp = (owner.viewport.heightPx / contentCtx.dp).toDouble()
             if (popUp.old) {

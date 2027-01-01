@@ -14,7 +14,11 @@ import android.view.View.MeasureSpec
 import android.view.ViewGroup
 import android.widget.TextView
 import dev.glassworks.engine.vitro.cards.BubblePopUpSheet
+import dev.glassworks.engine.vitro.cards.CssLineBoxSpan
+import dev.glassworks.engine.vitro.cards.GeckoSnap
 import dev.glassworks.engine.vitro.cards.TileCardView
+import dev.glassworks.engine.vitro.cards.drawnBaseline
+import dev.glassworks.engine.vitro.cards.tileLinePx
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.model.LovelaceParser
@@ -22,9 +26,14 @@ import dev.glassworks.engine.vitro.model.LovelaceResource
 import dev.glassworks.engine.vitro.model.LovelaceResourceList
 import dev.glassworks.engine.vitro.parity.ParityViews
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
+import dev.glassworks.engine.vitro.ui.ExactOrigin
 import dev.glassworks.engine.vitro.ui.LayerPool
+import dev.glassworks.engine.vitro.ui.TileLineSpec
+import dev.glassworks.engine.vitro.ui.TileRowMetrics
+import dev.glassworks.engine.vitro.ui.TileVerticalInput
 import dev.glassworks.engine.vitro.ui.VitroView
 import dev.glassworks.engine.vitro.ui.dropBuiltViews
+import dev.glassworks.engine.vitro.ui.tileVerticalGeometry
 import java.time.Duration
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
@@ -1728,6 +1737,106 @@ class PopUpHostTest {
             }
         } finally {
             metrics.density = saved
+        }
+    }
+
+    /**
+     * `wide/bubble-pop-up-sections-48-grid`: a tile inside a standalone Bubble pop-up inherits `--row-height: 48px`
+     * from `.bubble-cards-container` (`pop-up/cards/styles.css:11`) and `hui-grid-section` (`hui-grid-section.ts:229`),
+     * so `ha-tile-container`'s `.content` centers icon and labels in 48 dp instead of 56 dp. Legacy pop-ups in masonry
+     * have neither grid and keep 56 dp.
+     */
+    @Test fun popUpTileInheritsRowHeightAtEveryPanelDensity() {
+        val metrics = activity.resources.displayMetrics
+        val saved = metrics.density
+        val threeMain = """{"entity":"light.kitchen","icon":"mdi:lamp"},{"entity":"light.desk","icon":"mdi:desk"},{"entity":"switch.fan","icon":"mdi:fan"}"""
+        fun findTile(v: View): TileCardView? {
+            if (v is TileCardView) return v
+            if (v is ViewGroup) for (i in 0 until v.childCount) findTile(v.getChildAt(i))?.let { return it }
+            return null
+        }
+        fun topIn(v: View, ancestor: View): Int = if (v === ancestor) 0 else v.top + topIn(v.parent as View, ancestor)
+        fun iconBadgeOf(t: TileCardView): View = TileCardView::class.java.getDeclaredField("iconBadge").apply { isAccessible = true }.get(t) as View
+        fun lineSpec(tv: TextView, linePx: Float): TileLineSpec {
+            val fm = tv.paint.fontMetrics
+            val above = CssLineBoxSpan.geckoAbove(-fm.ascent, fm.descent, tv.textSize, linePx, tv.typeface)
+            return TileLineSpec(if (tv.visibility == View.GONE) 0.0 else linePx.toDouble(), above.toDouble(), tv.visibility == View.VISIBLE)
+        }
+        try {
+            for (dp in listOf(1f, 1.33f, 1.5f, 2f, 2.625f)) {
+                metrics.density = dp
+                val w = Math.round(960 * dp)
+                val h = Math.round(600 * dp)
+                // VitroView caches resources.displayMetrics.density at construction, so build one per density.
+                val host = VitroView(activity, store, Color.BLACK).also { v ->
+                    v.holdFirstBuildForStatesMs = 0
+                    v.useTestSession(haBase = FakeHaServer.BASE, accessToken = { FakeHaServer.TOKEN }, haConfig = { JSONObject().put("version", version) })
+                    v.resourcesList = LovelaceResourceList(listOf(LovelaceResource("/hacsfiles/Bubble-Card/bubble-card.js", "module")), bubbleModules = false)
+                    v.onViewLink = { view -> v.popUps.ask(view, url); false }
+                    v.popUps.onAddress = { url = it }
+                    activity.setContentView(v)
+                }
+                fun layoutPopUp() {
+                    repeat(4) {
+                        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(100))
+                        host.measure(MeasureSpec.makeMeasureSpec(w, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(h, MeasureSpec.EXACTLY))
+                        host.layout(0, 0, w, h)
+                    }
+                }
+                host.setThemes(
+                    ThemeCatalog(
+                        "compact",
+                        themes = mapOf("compact" to ThemeCatalog.ThemeDefinition(mapOf("ha-section-grid-row-height" to "48px", "ha-section-grid-row-gap" to "8px"))),
+                    ),
+                )
+                fun openTile(pop: String, viewType: String): TileCardView {
+                    url = url.substringBefore('#')
+                    host.setDashboard(LovelaceParser.parseDashboard(JSONObject(dashboard(pop, viewType))), "a")
+                    layoutPopUp()
+                    url = url.substringBefore('#') + "#kitchen"
+                    host.popUps.follow(host.dashboard!!.views[host.currentViewIndex], url)
+                    layoutPopUp()
+                    return findTile(host.popUps.sheet!!)!!
+                }
+                fun closePop() {
+                    host.popUps.close()
+                    layoutPopUp()
+                }
+
+                // 1. Standalone pop-up in sections 48 px and in masonry 48 px: tile centers inside 48 dp.
+                val standalone = new(tile("Hall lamp"), options = """"card_layout":"large-sub-buttons-grid","sub_button":{"main":[$threeMain]},""")
+                for (vt in listOf("sections", "masonry")) {
+                    val t = openTile(standalone, vt)
+                    assertEquals("dp=$dp $vt standalone tile outer box 48 dp", Math.round(48 * dp), t.height)
+                    val ctx = t.cardContext
+                    val (pLine, sLine) = tileLinePx(ctx, t.infoStyle)
+                    val over = t.containerMarginPx.toDouble()
+                    val expected = tileVerticalGeometry(TileVerticalInput(
+                        cardFractionY = ExactOrigin.ofY(t),
+                        contentTopPx = over,
+                        allocatedRowHeightPx = 48.0 * dp - 2.0 * over,
+                        vertical = false, fixedInfo = false,
+                        primary = lineSpec(t.titleView, pLine),
+                        secondary = lineSpec(t.stateView, sLine),
+                        svgInsetPx = ExactOrigin.tileSvgInsetAu(ctx).toDouble() / GeckoSnap.perPx(dp),
+                        dp = dp,
+                        metrics = TileRowMetrics.ha(dp, vertical = false, fixedInfo = false).copy(minRowHeightPx = 48.0 * dp),
+                    ))
+                    assertEquals("dp=$dp $vt tile svg centered in 48 dp", expected.svgTop, topIn(iconBadgeOf(t), t))
+                    assertEquals("dp=$dp $vt tile title centered in 48 dp", expected.primaryBaseline, topIn(t.titleView, t) + t.titleView.drawnBaseline + Math.round(t.titleView.translationY))
+                    assertEquals("dp=$dp $vt tile state centered in 48 dp", expected.secondaryBaseline, topIn(t.stateView, t) + t.stateView.drawnBaseline + Math.round(t.stateView.translationY))
+                    closePop()
+                }
+
+                // 2. Legacy (old) pop-up in masonry: no hui-grid-section and no .bubble-cards-container -> keeps 56 dp.
+                val legacy = old(tile("Hall lamp"), options = """"card_layout":"large-sub-buttons-grid","sub_button":{"main":[$threeMain]},""")
+                val lt = openTile(legacy, "masonry")
+                assertEquals("dp=$dp legacy masonry tile keeps 56 dp", 56f * dp + 2f * lt.containerMarginPx, lt.exactHeightPx, 0.05f)
+                closePop()
+            }
+        } finally {
+            metrics.density = saved
+            activity.setContentView(vv)
         }
     }
 }

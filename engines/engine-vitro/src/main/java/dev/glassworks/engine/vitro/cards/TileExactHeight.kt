@@ -12,6 +12,7 @@ import dev.glassworks.engine.vitro.theme.CardModStyle
 import dev.glassworks.engine.vitro.ui.ExactOrigin
 import dev.glassworks.engine.vitro.ui.HaGridLayout
 import dev.glassworks.engine.vitro.ui.VitroCardContext
+import dev.glassworks.engine.vitro.ui.tileRowHeightCss
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
@@ -99,19 +100,20 @@ private fun TileCardView.tileContentCssAndLaid(
     var linesPx = 0
     if (title.visibility != View.GONE) linesPx += title.layoutParams.height
     if (state.visibility != View.GONE) linesPx += state.layoutParams.height
+    val rowMinCss = ctx.tileRowHeightCss()
     val infoCss: Float = if (!vertical) {
         // Taller text can set the row height here too. Keep its fraction for the cards below (#4721).
         when (row.measuredHeight) {
-            linesPx -> maxOf(56f, visibleTileLinesPx(ctx, title, state) / dp)
-            row.minimumHeight -> 56f
+            linesPx -> maxOf(rowMinCss, visibleTileLinesPx(ctx, title, state) / dp)
+            row.minimumHeight -> rowMinCss
             else -> return null
         }
     } else {
         val icon = ((row as? ViewGroup)?.getChildAt(0)?.layoutParams as? ViewGroup.MarginLayoutParams) ?: return null
         val padPx = row.paddingTop + row.paddingBottom
         val iconPx = icon.height + icon.bottomMargin
-        if (row.measuredHeight != padPx + iconPx + linesPx) return null
-        10f + 36f + 10f + 10f + visibleTileLinesPx(ctx, title, state) / dp
+        if (row.measuredHeight != maxOf(padPx + iconPx + linesPx, row.minimumHeight)) return null
+        maxOf(rowMinCss, 10f + 36f + 10f + 10f + visibleTileLinesPx(ctx, title, state) / dp)
     }
     val (featuresCss, featuresPx) = featuresCssAndLaid(ctx, container) ?: return null
     return (infoCss + featuresCss) to row.measuredHeight + featuresPx

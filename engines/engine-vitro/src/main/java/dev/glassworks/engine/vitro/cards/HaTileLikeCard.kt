@@ -21,6 +21,7 @@ import dev.glassworks.ui.Inter
 import kotlin.math.roundToInt
 import dev.glassworks.engine.vitro.ui.setCssLetterSpacing
 import dev.glassworks.engine.vitro.ui.pageRtl
+import dev.glassworks.engine.vitro.ui.tileRowHeightCss
 
 /**
  * HA's `ha-tile-container` with an `ha-tile-icon` and `ha-tile-info`, as the toggle-group, shortcut and alert cards
@@ -54,7 +55,7 @@ abstract class HaTileLikeCardView(ctx: VitroCardContext, protected val vertical:
             gravity = if (vertical) Gravity.CENTER else Gravity.CENTER_VERTICAL
             // `.content`: `padding: 0 10px`, or `.vertical`'s `10px var(--ha-space-2)`; `gap: 10px` either way.
             if (vertical) setPadding(ctx.px(8f), pad, ctx.px(8f), pad) else setPadding(pad, 0, pad, 0)
-            minimumHeight = ctx.px(56f)
+            minimumHeight = ctx.px(ctx.tileRowHeightCss())
         }
         val inset = ctx.px(6f)
         iconFrame.setPadding(inset, inset, inset, inset)
@@ -130,7 +131,8 @@ abstract class HaTileLikeCardView(ctx: VitroCardContext, protected val vertical:
             val icon = iconFrame.layoutParams as LinearLayout.LayoutParams
             val laid = if (vertical) row.paddingTop + row.paddingBottom + icon.height + icon.bottomMargin + lines.sumOf { it.first.layoutParams.height } else row.minimumHeight
             if (row.measuredHeight != maxOf(laid, row.minimumHeight)) return Float.NaN
-            val content = if (vertical) maxOf(66f + lines.sumOf { it.second.toDouble() }.toFloat(), 56f) else 56f
+            val rowMinCss = ctx.tileRowHeightCss()
+            val content = if (vertical) maxOf(66f + lines.sumOf { it.second.toDouble() }.toFloat(), rowMinCss) else rowMinCss
             // In a slot too low for a thick border the content runs out of the card ([keepMinimumHeight]): the slot sizes it.
             return (paddingTop + paddingBottom + content * ctx.dp + 2 * containerOver + borderPastTopPx(BORDER_BOTTOM)).takeIf { it < measuredHeight + 1.5f } ?: Float.NaN
         }
