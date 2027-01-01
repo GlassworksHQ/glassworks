@@ -275,8 +275,8 @@ internal class BubbleColors private constructor(
     fun subSliderFill(s: EntityState?, raw: JSONObject, behind: Int?, lightHost: Boolean): Pair<Int, Float> {
         val light = s?.domain == "light" && !raw.optBoolean("use_accent_color")
         if (s == null || !isStateOn(s)) return if (lightHost) (paint("bubble-light-color") ?: rgb(225, 225, 210)) to 0.7f else accent(false) to 1f
-        // getSurfaceStep compares the two page colors. CSS filters the actual (possibly local) fill.
-        val color = surface(s, raw, raw, ownEntity = true, behind, slider = true)
+        // buildSubSliderConfig (types/slider/index.js:12-40) does not pass light_background; keep raw as card for use_accent_color.
+        val color = surface(s, JSONObject(), raw, ownEntity = true, behind, slider = true)
         // .is-light .bubble-range-fill follows the parent. The more specific sub-slider light rule wins over it.
         return color to if (lightHost && !light) 0.7f else 1f
     }

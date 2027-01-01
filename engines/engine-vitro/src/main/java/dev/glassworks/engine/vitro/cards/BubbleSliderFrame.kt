@@ -57,6 +57,7 @@ internal class BubbleSliderFrame(
     role: Role = Role.CARD,
     private val look: BubbleLook = BubbleLook.NONE,
     private val host: String? = null,
+    private val inPopUp: Boolean = false,
 ) : FrameLayout(ctx.context), DragControl {
     enum class Role { CARD, VOLUME, INLINE, OVERLAY }
     private val steady = role != Role.CARD
@@ -109,6 +110,7 @@ internal class BubbleSliderFrame(
     private var state: EntityState? = null
     private var on = false
     private var shown = false
+    private var dimmed = false
     private var applied: EntityState? = null
     private val reconcile = guardedRunnable("slide") {
         if (!dragging && !track.editing && state !== applied) sync()
@@ -129,23 +131,27 @@ internal class BubbleSliderFrame(
         val base = if (inlineSub) palette.subSliderFill(s, raw, behind, lightHost) else palette.sliderFill(s, raw)
         val fillLook = if (slider.color != null) base else {
             // `.slider-use-*-color` sets `background-color: ... !important` while on; `.is-light .bubble-range-fill` is
-            // two classes (color and opacity). On a color slider `.is-color-slider .bubble-range-fill` is two classes
-            // with `!important` and beats any 1-class rule.
+            // two classes (color and opacity), which a pop-up's confined `:not(...)` selector (tools/style-processor.js:174)
+            // beats by order without `!important`. On a color slider `.is-color-slider .bubble-range-fill` beats any 1-class rule.
             val isLight = s?.domain == "light" && !raw.optBoolean("use_accent_color", false)
             val lightClass = if (inlineSub) lightHost else isLight
-            val color = look.background(BubbleStyles.RANGE_FILL, inline = on || lightClass) ?: base.first
-            val opacity = look.number(BubbleStyles.RANGE_FILL, "opacity", inline = lightClass || (on && isLight)) ?: base.second
+            val color = look.background(BubbleStyles.RANGE_FILL, inline = on || (lightClass && !inPopUp)) ?: base.first
+            // `.bubble-sub-button-slider .bubble-range-fill.slider-use-light-color` has 3 classes (`sub-button/styles.css:550`),
+            // beating a pop-up's 2-class confined `.bubble-range-fill:not(...)` rule for opacity while on.
+            val opacity = look.number(BubbleStyles.RANGE_FILL, "opacity", inline = (inlineSub && on && isLight) || (!inPopUp && (lightClass || (on && isLight)))) ?: base.second
             color to opacity
         }
         track.tint(fillLook)
         val enabled = available(s)
-        if (overlay && enabled != isEnabled) {
+        val unavailable = s?.state == "unavailable" || (host != null && ctx.store[host]?.state == "unavailable")
+        if (overlay && unavailable != dimmed) {
             // A separate window doesn't inherit Bubble's .is-unavailable opacity.
-            // Give an unavailable target the same cue as an unavailable host.
+            // Dim only when a state exists and is unavailable (or the host is); a missing/empty entity stays full opacity.
+            dimmed = unavailable
             animate().cancel()
             scaleX = 1f
             scaleY = 1f
-            alpha = if (enabled) 1f else .5f
+            alpha = if (unavailable) .5f else 1f
         }
         isEnabled = enabled
         track.isEnabled = isEnabled
@@ -218,6 +224,9 @@ internal class BubbleSliderFrame(
     override fun onTouchEvent(event: MotionEvent): Boolean = follow(event) || pressed || moved || inlineSub || super.onTouchEvent(event)
 
     override fun fingerAt(x: Float, y: Float) = DragControl.Finger.SLIDES.takeIf { taps && isEnabled && !slider.readOnly && !holdsAt(x, y) }
+
+    /** Bubble sets `.is-dragging` on `pointerdown` with `tap_to_slide` (blocking `slide-to-close.js:229-233`), except on the icon or sub-buttons. */
+    internal fun locksSheetAt(x: Float, y: Float): Boolean = taps && editable() && !holdsAt(x, y)
 
     // The parent inverse-transforms events while sliderAppear scales us. Bubble uses the original rectangle.
     private fun touchX(e: MotionEvent, i: Int) = pivotX + (e.getX(i) - pivotX) * scaleX
@@ -419,6 +428,7 @@ internal class BubbleSliderFrame(
         motion?.cancel()
         track.at = slider.visual(percentage).toFloat()
         content?.run { animate().cancel(); alpha = 1f }
+        dimmed = false
         animate().cancel(); scaleX = 1f; scaleY = 1f; alpha = 1f
         super.onDetachedFromWindow()
     }
