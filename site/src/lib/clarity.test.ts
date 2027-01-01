@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { gradeSummary, limits } from "../../../tools/perf/grade";
 import { PAGES, TASK_NAME, TASKS, clarityFor, frameGradeSummary, goal, lostDecides, measured, rubric, taskFactor, vitroFor, vitroSummary, type ClaritySummary, type Page } from "./clarity";
@@ -211,5 +213,19 @@ describe("what holds a grade back", () => {
         for (const task of l.tasks) expect(goal(task, l.needs, p), `${f.id} ${engine} ${l.page} ${task}`).not.toBeNull();
       }
     }
+  });
+
+  it("matches the Shelly Wall Display XL README to its published web and Vitro clarity summaries", () => {
+    const web = clarityFor("shelly-wall-display-xl");
+    const vitro = clarityFor("shelly-wall-display-xl", "vitro");
+    if (web.state !== "graded" || vitro.state !== "graded") throw new Error("expected graded XL summaries");
+    const readme = readFileSync(path.resolve(process.cwd(), "../frames/shelly-wall-display-xl/README.md"), "utf8");
+    const vitroDate = vitro.summary.measured_on;
+    const vitroVer = vitro.summary.app_version;
+    expect(vitroDate).toBeTruthy();
+    expect(vitroVer).toBeTruthy();
+    expect(readme).toContain(`Clarity v1: web ${web.grade.grade}, Vitro ${vitro.grade.grade}`);
+    expect(readme).toContain(vitroDate!);
+    expect(readme).toContain(vitroVer!);
   });
 });

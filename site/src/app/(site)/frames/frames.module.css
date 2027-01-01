@@ -64,7 +64,16 @@
 .table tr { border-bottom: 1px solid var(--edge); }
 .table :is(td,th) { text-align: left; padding: 16px 24px 16px 0; overflow-wrap: anywhere; }
 .table th { font-weight: 500; }
-.table a { display: inline-flex; gap: 9px; align-items: center; text-decoration: none; }
+.table a { position: relative; display: inline-flex; gap: 9px; align-items: center; text-decoration: none; }
+.table a::after {
+  content: "";
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  width: max(100%, 44px);
+  height: max(100%, 44px);
+}
 .table a:hover { color: var(--ink-sky); }
 .table thead { color: var(--muted); }
 .table thead a, .help summary { color: var(--ink-sky); }
