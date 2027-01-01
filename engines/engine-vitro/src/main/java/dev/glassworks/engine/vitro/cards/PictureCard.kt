@@ -14,6 +14,8 @@ import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
+import dev.glassworks.engine.vitro.camera.CameraFitFrame
+import dev.glassworks.engine.vitro.camera.CameraStreamKind
 import dev.glassworks.engine.vitro.ui.PictureBox
 import dev.glassworks.engine.vitro.ui.PhotoView
 import dev.glassworks.engine.vitro.ui.SizedPicture
@@ -615,9 +617,15 @@ class PictureCardView(ctx: VitroCardContext, private val config: CardConfig) : C
             covers || height == naturalHeight -> MATCH_PARENT
             else -> slotAspect?.let { Math.round(inner / it).coerceAtLeast(1) } ?: content
         }
-        img.fitBox(ownShape = loaded && slotAspect == null && (height == naturalHeight || box == content), fitMode)
+        // A live camera's still goes where its player's picture will. Without an `aspect_ratio` or a `fit_mode`, MJPEG's
+        // `<img>` keeps its own shape from the top, also in a card of another height.
+        val player = feed?.takeIf { stream }?.stillKind?.now
+        val stillBox = if (loaded && player == CameraStreamKind.MJPEG && slotAspect == null && !isFitMode(fitMode)) content else box
+        val stillFit = if (player == null) fitMode else CameraFitFrame.fitFor(fitMode, player)
+        img.fitBox(ownShape = loaded && slotAspect == null && (height == naturalHeight || stillBox == content), stillFit)
         changesInDefiniteHeight = loaded && naturalHeight < ctx.px(minHeightCss) && slotAspect == null && ctx.cardLayout != "grid"
-        for (v in listOfNotNull(img, streamHost, placeholder)) v.layoutParams?.height = box
+        img.layoutParams?.height = stillBox
+        for (v in listOfNotNull(streamHost, placeholder)) v.layoutParams?.height = box
         if (config.type == "picture") placeholder?.layoutParams?.height = MATCH_PARENT
         broken?.view?.layoutParams?.height = if (loaded || box != MATCH_PARENT) box else Math.round(inner / (slotAspect ?: PictureAspect.DEFAULT)).coerceAtLeast(1).takeIf { it < height - paddingTop - paddingBottom } ?: MATCH_PARENT
         super.measureCard(widthMeasureSpec, MeasureSpec.makeMeasureSpec(height, MeasureSpec.EXACTLY))
