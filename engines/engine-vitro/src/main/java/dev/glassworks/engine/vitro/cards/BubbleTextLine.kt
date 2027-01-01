@@ -84,8 +84,9 @@ internal class BubbleTextLine(
     private var held = false
     private var heldMs = 0L
 
-    /** Whether Android's animations are enabled, refreshed on attach and resume rather than each frame. */
+    /** Keep following "Remove animations" while the line overflows, even when its frame loop is stopped. */
     private var animating = true
+    private var stopWatchingScale: (() -> Unit)? = null
 
     /** Whether the hosting card explicitly paused this line (also covers media and sub-button lines). */
     private var hostPaused = false
@@ -195,13 +196,28 @@ internal class BubbleTextLine(
     }
 
     private fun syncOnScreen() {
-        if (scrolling && animated && !held && !hostPaused && animating && isAttachedToWindow && windowVisibility == VISIBLE && isShown) {
+        if (!scrolling || !animated || held || hostPaused || !isAttachedToWindow || windowVisibility != VISIBLE || !isShown) {
+            stopWatching()
+            return
+        }
+        if (stopWatchingScale == null) {
+            stopWatchingScale = AnimatorScale.follow(context, ::resume)
+            animating = AnimatorScale.animating(context)
+        }
+        if (animating) {
             val wasAttached = onScreen.isAttached
             onScreen.attach()
             if (!wasAttached) onScreen.follow()
         } else {
+            stand()
             onScreen.detach()
         }
+    }
+
+    private fun stopWatching() {
+        stopWatchingScale?.invoke()
+        stopWatchingScale = null
+        onScreen.detach()
     }
 
     /** Pauses or resumes ticking and scroll watching when the hosting card's pause state changes. */
@@ -235,7 +251,7 @@ internal class BubbleTextLine(
     /** Refreshes animation state and invalidates so an overflowing marquee can resume ticking. */
     internal fun resume() {
         if (!scrolling) return
-        animating = AnimatorScale.animating(context)
+        if (stopWatchingScale != null) animating = AnimatorScale.animating(context)
         syncOnScreen()
         if (!hostPaused) invalidate()
     }
@@ -506,15 +522,12 @@ internal class BubbleTextLine(
 
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
-        if (scrolling) {
-            animating = AnimatorScale.animating(context)
-            syncOnScreen()
-        }
+        if (scrolling) syncOnScreen()
     }
 
     override fun onDetachedFromWindow() {
         if (scrolling) {
-            onScreen.detach()
+            stopWatching()
             stand()
         }
         super.onDetachedFromWindow()
@@ -538,7 +551,7 @@ internal class BubbleTextLine(
         if (!scrolling) return
         if (visibility == VISIBLE) resume() else {
             stand()
-            onScreen.detach()
+            stopWatching()
         }
     }
 
