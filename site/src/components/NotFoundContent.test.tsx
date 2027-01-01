@@ -1,15 +1,24 @@
 // @vitest-environment jsdom
 import { act, type ReactNode } from "react";
-import { createRoot, type Root } from "react-dom/client";
+import { createRoot, hydrateRoot, type Root } from "react-dom/client";
+import { renderToString } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+let mockPathname = "/";
+vi.mock("next/navigation", () => ({
+  usePathname: () => mockPathname,
+}));
+
 import SiteNotFound from "../app/(site)/not-found";
 import DocsNotFound from "../app/docs/not-found";
 import ResearchNotFound from "../app/research/not-found";
+import { SkipLink } from "./SkipLink";
 
 let host: HTMLDivElement;
 let root: Root;
 
 beforeEach(() => {
+  mockPathname = "/";
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   host = document.body.appendChild(document.createElement("div"));
   root = createRoot(host);
@@ -34,5 +43,37 @@ describe("nested 404 pages", () => {
     expect(host.querySelectorAll("footer")).toHaveLength(0);
     expect(host.querySelectorAll("nav")).toHaveLength(0);
     expect(host.querySelector("h1")?.textContent).toBe("Page not found");
+  });
+
+  it("localizes 404 heading and links for non-English URLs", () => {
+    mockPathname = "/de/does-not-exist-404";
+    render(<SiteNotFound />);
+    expect(host.querySelector("h1")?.textContent).toBe("Seite nicht gefunden");
+    const hrefs = [...host.querySelectorAll("a")].map((a) => a.getAttribute("href"));
+    expect(hrefs).toEqual(["/de", "/de/frames", "/de/panes", "/docs"]);
+  });
+
+  it("hydrates SkipLink on a non-English 404 without a mismatch error", () => {
+    const texts = { en: "Skip to content", de: "Zum Inhalt springen" };
+    // Server prerenders /_not-found with pathname "/_not-found"
+    mockPathname = "/_not-found";
+    const ssr = renderToString(<SkipLink texts={texts} />);
+    expect(ssr).toContain("Skip to content");
+
+    // Client hydrates on /de/does-not-exist-404
+    const hydrateHost = document.body.appendChild(document.createElement("div"));
+    hydrateHost.innerHTML = ssr;
+    const errors: unknown[] = [];
+    mockPathname = "/de/does-not-exist-404";
+    let hRoot!: Root;
+    act(() => {
+      hRoot = hydrateRoot(hydrateHost, <SkipLink texts={texts} />, {
+        onRecoverableError: (err) => errors.push(err),
+      });
+    });
+    expect(errors).toEqual([]);
+    expect(hydrateHost.textContent).toBe("Zum Inhalt springen");
+    act(() => hRoot.unmount());
+    hydrateHost.remove();
   });
 });
