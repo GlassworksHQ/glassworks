@@ -9,7 +9,6 @@ import android.graphics.drawable.GradientDrawable
 import android.view.View
 import android.view.ViewGroup
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
-import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.widget.LinearLayout
 import android.widget.TextView
 import dev.glassworks.engine.vitro.data.HaChange
@@ -118,8 +117,7 @@ class EnergyGraphCardView internal constructor(
         }
     }
 
-    private val column = LinearLayout(ctx.context).apply { orientation = LinearLayout.VERTICAL }
-    override val noticeSpot get() = column
+    override val noticeSpot: LinearLayout get() = column
     // Gecko fits whole app units into each pixel. At 213 dpi a 350 CSS px chart
     // takes 467 device px. Use that scale for the canvas, its labels and gestures.
     private val chartDp = 60f / GeckoSnap.perPx(ctx.dp)
@@ -128,14 +126,9 @@ class EnergyGraphCardView internal constructor(
     private var pointed = 0L
     private val legend = ChartLegendView(ctx)
     private val chips = Chips(ctx)
-    private var header: ExactHeight? = null
-    private var fixedHeight = false
-    override val exactHeightPx: Float
-        get() = if (fixedHeight || column.childCount > if (header != null) 2 else 1) Float.NaN
-            else paddingTop + paddingBottom + (header?.exactHeightPx ?: 0f) + (if (header == null) 32f else 16f) * ctx.dp + chart.heightCss * chartDp + legend.exactHeightPx
-    override val exactAtPx: Int get() = if (fixedHeight || column.childCount > if (header != null) 2 else 1) -1 else measuredHeight
-    private fun legendOrigin(): Float =
-        ExactOrigin.ofY(this) + (header?.exactHeightPx ?: 0f) + (if (header == null) 16f * ctx.dp else 0f) + chart.heightCss * chartDp - ((header as? View)?.measuredHeight ?: ctx.px(16f)) - host.measuredHeight
+    private val column = EnergyChartColumn(ctx, config.raw.truthyText("title"), chips, host, legend, chartDp)
+    override val exactHeightPx: Float get() = paddingTop + paddingBottom + column.exactHeightPx
+    override val exactAtPx: Int get() = if (column.exactHeightPx.isNaN()) -1 else measuredHeight
     private val words = energyMessage(ctx, "")
 
     /** The words in the middle of the card: a block as wide as its room once they wrap, read from its start. */
@@ -152,18 +145,8 @@ class EnergyGraphCardView internal constructor(
     @Volatile private var live: Set<String> = emptySet()
 
     init {
-        val title = config.raw.truthyText("title")
-        if (title != null) header = (energyChartHeader(ctx, title, chips) as ExactHeight).also { column.addView(it as View, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT)) }
-        val content = LinearLayout(ctx.context).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(ctx.px(16f), if (title == null) ctx.px(16f) else 0, ctx.px(16f), ctx.px(16f))
-            addView(host, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
-            addView(legend, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
-        }
-        column.addView(content, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         addView(column, LayoutParams(MATCH_PARENT, MATCH_PARENT))
         addView(message, LayoutParams(MATCH_PARENT, MATCH_PARENT))
-        legend.origin = ::legendOrigin
         legend.expanded = truthy(config.raw.opt("expand_legend"))
         legend.onToggle = ::toggle
         ctx.onColors(chart) { refreshPalette() }
@@ -178,7 +161,7 @@ class EnergyGraphCardView internal constructor(
     }
 
     override fun measureCard(widthMeasureSpec: Int, heightMeasureSpec: Int) {
-        fixedHeight = MeasureSpec.getMode(heightMeasureSpec) == MeasureSpec.EXACTLY
+        column.fixedHeight = MeasureSpec.getMode(heightMeasureSpec) == MeasureSpec.EXACTLY
         // `_getDefaultHeight`: half its width, 200 px at least and `--chart-max-height` (350) at most.
         val width = ((ExactOrigin.exactWidthOf(this, MeasureSpec.getSize(widthMeasureSpec)) ?: MeasureSpec.getSize(widthMeasureSpec).toFloat()) - paddingLeft - paddingRight) / chartDp - 32f
         host.sizeInCard(this, (width / 2).coerceIn(200f, 350f))
@@ -577,7 +560,7 @@ private class NoData(private val ctx: VitroCardContext, private val words: TextV
 }
 
 /** `.card-header`: the title and, at the row's end, the [chips]. */
-internal fun energyChartHeader(ctx: VitroCardContext, title: String, chips: Chips): View = ChartHeader(ctx, cssBlockText(ctx.headerText(), ctx.titleSize(), ctx.titleColor()).apply {
+internal fun energyChartHeader(ctx: VitroCardContext, title: String, chips: Chips): ChartHeader = ChartHeader(ctx, cssBlockText(ctx.headerText(), ctx.titleSize(), ctx.titleColor()).apply {
     tag = CARD_TITLE
     text = title
     setCssLetterSpacing(HEADER_SPACING)
@@ -593,7 +576,7 @@ internal const val HEADER_SPACING = -0.012f
  * row's end, past the card too, as nothing in HA's page cuts it.
  */
 @SuppressLint("ViewConstructor")
-private class ChartHeader(private val ctx: VitroCardContext, private val title: TextView, private val words: String, private val chips: Chips) : ViewGroup(ctx.context), ExactHeight {
+internal class ChartHeader(private val ctx: VitroCardContext, private val title: TextView, private val words: String, private val chips: Chips) : ViewGroup(ctx.context), ExactHeight {
     private val top = GeckoSnap.snap(20 * 60, ctx.dp)
     private val spill = CardSpill(this)
     override var exactHeightPx = 0f

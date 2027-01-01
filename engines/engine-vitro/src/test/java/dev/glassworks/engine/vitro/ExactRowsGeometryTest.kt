@@ -174,6 +174,34 @@ class ExactRowsGeometryTest {
         }
     }
 
+    @Test fun solarChartSnapsItsBottomFromTheStackAndTitleAtFractionalWidths() {
+        for (dpi in listOf(160, 213, 240, 320, 420)) {
+            RuntimeEnvironment.setQualifiers("+${dpi}dpi")
+            Robolectric.buildActivity(Activity::class.java).setup().use { controller ->
+                val c = ctx(controller.get())
+                val config = LovelaceParser.parseCard(JSONObject("{type:'energy-solar-graph',title:'Solar production'}"))
+                val card = EnergyGraphCardView(c, config, EnergyGraphCardView.Kind.SOLAR)
+                val cell = HaGridLayout.LayoutParams(12).apply { exactWidthCss = 497.8f }
+                card.layoutParams = cell
+                val chart = all(card).filterIsInstance<ChartView>().single()
+                val border = CardSurface.borderPx(1f, c.dp)
+                val scale = 60.0 / GeckoSnap.perPx(c.dp)
+                val width = 497.8 * c.dp
+                val plot = (width - 2 * border - 32 * scale) / 2
+                // theme-color-names at 1.5x: 2413.05 + 1 + 73.2 + 348.35 ends at 2835.6, snapped to 2836.
+                for (fraction in listOf(0.05f, -0.4f, 0.4f)) {
+                    cell.originFractionY = fraction
+                    ExactOrigin.relayoutY(card)
+                    place(card, Math.round(width).toInt())
+                    val top = fraction + border + 48.8 * c.dp
+                    val where = "$dpi dpi, fraction $fraction"
+                    assertEquals("top $where", ExactOrigin.roundHalfUp(top), GeckoSnap.topIn(chart, card))
+                    assertEquals("bottom $where", ExactOrigin.roundHalfUp(top + plot), GeckoSnap.topIn(chart, card) + chart.height)
+                }
+            }
+        }
+    }
+
     @Test fun wideEnergyChartKeepsItsTitleInsetAndCappedHeightAboveTotals() {
         for (dpi in listOf(160, 213, 240, 320, 420)) {
             RuntimeEnvironment.setQualifiers("+${dpi}dpi")
