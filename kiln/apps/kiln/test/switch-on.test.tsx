@@ -26,7 +26,7 @@ beforeEach(() => {
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'Date'] });
   vi.spyOn(console, 'error').mockImplementation(() => {});
   vi.stubGlobal('fetch', async (url: string, init: RequestInit) => {
-    if (url.endsWith('/kiln-stats')) counted.push(JSON.parse(String(init.body)) as Record<string, unknown>);
+    if (url.endsWith('/kiln-stats')) counted.push(JSON.parse(init.body as string) as Record<string, unknown>);
     return new Response(null, { status: 204 });
   });
 });
@@ -52,7 +52,7 @@ function bench(port = new FakePort()) {
   const session = new Session({
     recipe: kilnFrame.recipe as unknown as SessionDeps['recipe'], frame: kilnFrame, simulated: true,
     devices: { knownFastboot: async () => undefined, requestFastboot: () => new Promise(() => {}), knownAdb: async () => undefined, requestAdb: () => new Promise(() => {}) },
-    requestFel: (before?: () => Promise<void>) => kilnFrame.usb!.requestLoader(before),
+    requestFel: (before?: () => Promise<void>) => kilnFrame.usb?.requestLoader(before),
     asset: async () => new Uint8Array(4), hasAsset: async () => false,
     backups: { save: async () => {}, files: async () => [], original: async () => undefined },
     loadKey: async () => ({ publicKey: 'QAAAAtest kiln@test' }), openTab: () => null, confirm: () => true, download: () => {},
@@ -62,7 +62,7 @@ function bench(port = new FakePort()) {
   return { port, session, pick, connect: async () => { fireEvent.click(screen.getByRole('button', { name: 'Connect' })); await pass(1000); } };
 }
 const heading = () => screen.getByRole('heading', { level: 1 }).textContent;
-const text = () => document.body.textContent ?? '';
+const text = () => document.body.textContent;
 
 it('says in its heading what to do now, follows what Kiln hears, and goes on by itself once the Mirror is caught', async () => {
   const { port, connect } = bench();
@@ -117,7 +117,7 @@ describe('what is counted', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Back to steps' }));
     await pass(100);
     expect(counted).toMatchObject([{ result: 'failure', phase: 'boot', reason, last: 'connected', step: 'read' }]);
-    expect(counted[0]!.detail).toContain(detail);
+    expect(counted[0]?.detail).toContain(detail);
     expect(JSON.stringify(counted)).not.toContain(SECRET);
   });
 

@@ -111,7 +111,7 @@ export function flowUi(dispatch: (a: Action) => void, asks: AskBridge): FlowUi &
     /** A line of the wizard's own, stamped like the engine's. */
     note: (line) => dispatch({ type: 'log', line: `${stamp()} ${line}` }),
     progress: (p) => dispatch({ type: 'progress', p }),
-    heard: (heard) => dispatch({ type: 'heard', heard }),
+    heard: (heard) => { dispatch({ type: 'heard', heard }); },
     partition: (part, state, info) => dispatch({ type: 'partition', part, state, info }),
     ask: (kind, action, signal) => asks.open(kind, action, signal),
   };

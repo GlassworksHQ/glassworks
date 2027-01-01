@@ -128,7 +128,8 @@ describe('catches the Mirror', () => {
     port.repeats = [2100, 2100];
     const w = await waiting(port);
     await pass(4200, 8);
-    expect(port.atPrompt && w.end).toEqual({}); // 2 s after the first prompt
+    expect(port).toHaveProperty('atPrompt', true);
+    expect(w.end).toEqual({}); // 2 s after the first prompt
     await pass(600, 8);
     expect(w.end).toEqual({ caught: true });
     clean(w);

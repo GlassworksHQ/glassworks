@@ -154,7 +154,7 @@ export class WebSerialUbootLoader implements Mirror11Loader {
         this.reader = reader;
         try {
           while (this.reading) {
-            const { value, done } = await reader.read();
+            const { value, done }: { value?: Uint8Array; done: boolean } = await reader.read();
             if (done) break;
             if (!value) continue;
             this.ear?.add(value, Date.now());
