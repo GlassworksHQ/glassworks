@@ -78,7 +78,8 @@ separately. It includes the step, backup source, reset choice, whether removal w
 could verify. Kiln reports whether it restored the radio, skipped the step or couldn’t confirm the result. Kiln does not send the backup, its name, date or digest.
 Each install result can also say which try it was (1st, 2nd, 3rd to 5th, later),
 the version of Kiln and the computer's system in one word, and where in the connect part it stopped. Successes include
-a time range. APK download clicks include the build line and ABI. See the [privacy policy](https://www.glassworks.dev/privacy#kiln-stats) and
+a time range. APK download clicks include the build line and ABI. Gather counts these details by week and keeps four calendar
+weeks. By day it counts only the model and the result, for 28 days. See the [privacy policy](https://www.glassworks.dev/privacy#kiln-stats) and
 [how results are counted](../gather/README.md#shared-installs).
 
 If you're testing an unmerged change, use the beta link the maintainer sent. Check the PR and commit shown
