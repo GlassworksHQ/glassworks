@@ -48,7 +48,7 @@ describe('the pick after a good write', () => {
   it('says it isn\'t finished, and what is still missing', async () => {
     await atThePick();
     expect(sheet().textContent).toContain('Not finished yet: pick the panel');
-    expect(sheet().textContent).toContain('The new software is already on your panel. Glassworks itself still has to be installed.');
+    expect(sheet().textContent).toContain('Glassworks itself still has to be installed. Take your time: Kiln waits until you pick the panel.');
     expect(sheet().textContent).not.toContain('we\'re in');
   });
 

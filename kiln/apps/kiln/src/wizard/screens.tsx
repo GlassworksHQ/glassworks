@@ -11,7 +11,7 @@ import Link from 'next/link';
 import { BuiltOn, stepCredits } from '../components/Credit';
 import { StarOnGitHub } from '../components/StarOnGitHub';
 import { LastRun } from '../components/LastRun';
-import { useEffect, useMemo, useReducer, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useReducer, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import type { AppPhase, AskCopy, AskKind, BackupMeta, KilnFrame, UndoDepth } from '@glassworks/kiln-core';
 import type { StandardFrame } from '../standard/frame';
 import { withBase } from '../basePath';
@@ -509,9 +509,30 @@ type Asks = Partial<Record<AskKind, Omit<AskCopy, 'title'> & { title?: string }>
 /** What the "your turn" sheet calls itself. The pick after an install isn't the end of it, whatever the frame's words say. */
 export const askTitle = (t: T, kind: AskKind, asks: Asks, the: string) => (kind === 'adb' ? t('ask.unfinished.title', { the }) : asks[kind]?.title ?? '');
 
-/** 3 · Your turn: a sheet over the step when the browser needs a click. */
-export function YourTurn({ s, session, asks, the = 'the panel', frame }: { s: WizardState; session: StandardSession; asks: Asks; the?: string; frame?: KilnFrame }) {
+/** How high the strips at the top of the window are (layout.tsx: Gather's sharing, a beta's bar). They stay over an open sheet. */
+function useTopBars() {
+  const [height, setHeight] = useState(0);
+  useEffect(() => {
+    const bars = document.querySelector<HTMLElement>('.kiln-top-bars');
+    if (!bars) return undefined;
+    const size = new ResizeObserver(() => { setHeight(bars.offsetHeight); });
+    size.observe(bars);
+    return () => { size.disconnect(); };
+  }, []);
+  return height;
+}
+
+/**
+ * 3 · Your turn: a sheet over the step when the browser needs a click. What to do is on the left; on the right, what the
+ * browser's list looks like, or the help for a panel it doesn't have.
+ */
+export function YourTurn({ s, session, asks, the = 'the panel', frame, named = !!frame }: {
+  s: WizardState; session: StandardSession; asks: Asks; the?: string; frame?: KilnFrame;
+  /** `pick` is what the browser's list calls it, not only what people do (StandardFrame `listed`) */
+  named?: boolean;
+}) {
   const t = useKilnT();
+  const st = useSetupT();
   const tx = useText();
   const ask = s.ask;
   const copy = ask && asks[ask.kind];
@@ -527,43 +548,57 @@ export function YourTurn({ s, session, asks, the = 'the panel', frame }: { s: Wi
     const timer = setTimeout(() => { setLate(true); }, UNSEEN_MS);
     return () => { clearTimeout(timer); };
   }, [canHelp]);
+  const bars = useTopBars();
   const empty = !!ask?.notPicked;
   useEffect(() => { if (empty) setChosen(undefined); }, [empty]);
   const help = canHelp && (chosen ?? (late || empty));
   // before the app is on it, a panel whose own home screen is off already shows Android's "is starting", for as long as that takes
   const appNext = ask?.kind === 'adb' || (ask?.kind === 'connect' && s.setup.phase === 'waiting' && s.setup.appNext);
+  const note = appNext && [t('ask.stillStarting', { the }), frame?.power?.before].filter(Boolean).join(' ');
+  // the drawing of the browser's list, only with the one name the list has for it: a made-up one sends people looking
+  const listed = named && copy && !copy.pick.includes(' / ') ? copy.pick : undefined;
   return (
     <Dialog.Root open={!!ask}>
       <Dialog.Portal>
         <Dialog.Overlay className="overlay" />
-        <Dialog.Content className={`sheet confirmation ${x.turnSheet}`} onEscapeKeyDown={(e) => { e.preventDefault(); }} onPointerDownOutside={(e) => { e.preventDefault(); }}>
-          {copy && <>
-            <span className={x.turnEyebrow}><i className={`${x.dot} ${x.dotWarn} ${x.dotPulse}`} aria-hidden="true" />{t('wizard.yourTurn')}</span>
-            <Dialog.Title asChild><h3>{askTitle(t, ask.kind, asks, the)}</h3></Dialog.Title>
-            <Dialog.Description asChild>
-              <div className={x.turnText}>
-                {/* with the help open, only what it doesn't say itself: the sheet stays short enough for a laptop */}
-                {!help && <p>{copy.body}{ask.kind === 'connect' ? '' : ` ${t('ask.modeChanged')}`}</p>}
-                {ask.kind === 'adb' && <p>{t('explain.said.installed')} <b>{t('ask.unfinished.body', { app })}</b> {t('ask.waits', { the })}</p>}
-                {appNext && !help && <p>{t('ask.stillStarting', { the })}{frame?.power && ` ${frame.power.before}`}</p>}
+        <Dialog.Content className={`sheet confirmation ${x.turnSheet} ${listed ? x.turnTwo : ''} ${canHelp ? x.turnTall : ''}`} style={{ '--bars': `${bars}px` } as CSSProperties} onEscapeKeyDown={(e) => { e.preventDefault(); }} onPointerDownOutside={(e) => { e.preventDefault(); }}>
+          {copy && (
+            <Collapsible.Root open={help} onOpenChange={setChosen} className={x.turnCols}>
+              {/* down to the button it's the same with and without the help: the button stays where it is */}
+              <div className={x.turnNow}>
+                <span className={x.turnEyebrow}><i className={`${x.dot} ${x.dotWarn} ${x.dotPulse}`} aria-hidden="true" />{t('wizard.yourTurn')}</span>
+                <Dialog.Title asChild><h3>{askTitle(t, ask.kind, asks, the)}</h3></Dialog.Title>
+                <Dialog.Description asChild>
+                  <div className={x.turnText}>
+                    {ask.kind === 'adb' && <p><b>{t('ask.unfinished.body', { app })}</b> {t('ask.waits', { the })}</p>}
+                    <p>{copy.body}{ask.kind === 'fastboot' ? ` ${t('ask.modeChanged')}` : ''}</p>
+                  </div>
+                </Dialog.Description>
+                <div className="confirm-pick"><span>{t('ask.pickDevice')}</span><code>{copy.pick}</code></div>
+                <button type="button" className="btn ember pulsing" disabled={ask.busy} aria-describedby={note && !help ? 'turn-note' : undefined} onClick={() => void session.asks.click()}>{upperFirst(t('ask.choose', { the }))}</button>
+                {ask.busy && <p className="status work" role="status">{t('ask.selecting', { the })}</p>}
+                {ask.error && <p className="status err" role="alert">{tx(ask.error)}{canHelp && ask.notPicked && <span className={x.turnSaid}> {t('ask.notListed')}</span>}</p>}
+                {canHelp && (
+                  <div className={x.unseenActs}>
+                    <Collapsible.Trigger className={x.quietLink}>{t('ask.unseen.open')}</Collapsible.Trigger>
+                    {help && ask.kind === 'adb' && !ask.busy && <button type="button" className={x.quietLink} onClick={() => session.asks.finishLater()}>{t('ask.later')}</button>}
+                  </div>
+                )}
+                {/* below the button, so the help can take its place: it says the same and more */}
+                {note && !help && <p id="turn-note" className={`small ${x.turnNote}`}>{note}</p>}
+                {/* set-up's connect only: after a reload with the device off, the person isn't stuck in the sheet */}
+                {ask.kind === 'connect' && !ask.busy && session.asks.declinable() && <button type="button" className="link" onClick={() => session.asks.decline()}>{t('ask.notNow')}</button>}
               </div>
-            </Dialog.Description>
-            <div className="confirm-pick"><span>{t('ask.pickDevice')}</span><code>{copy.pick}</code></div>
-            <button type="button" className="btn ember pulsing" disabled={ask.busy} onClick={() => void session.asks.click()}>{upperFirst(t('ask.choose', { the }))}</button>
-            {ask.busy && <p className="status work" role="status">{t('ask.selecting', { the })}</p>}
-            {ask.error && <p className="status err" role="alert">{tx(ask.error)}{canHelp && ask.notPicked ? ` ${t('ask.notListed')}` : ''}</p>}
-            {canHelp && (
-              <Collapsible.Root open={help} onOpenChange={setChosen} className={x.unseenBox}>
-                <div className={x.unseenActs}>
-                  <Collapsible.Trigger className={x.quietLink}>{t('ask.unseen.open')}</Collapsible.Trigger>
-                  {help && ask.kind === 'adb' && !ask.busy && <button type="button" className={x.quietLink} onClick={() => session.asks.finishLater()}>{t('ask.later')}</button>}
+              {/* the other column: what comes next, and the help in its place. Without room for it, only the help, below */}
+              {listed && !help && (
+                <div className={x.turnPicture}>
+                  <BrowserAsk listed={listed} short={the} the={the}>{st('kit.ask.body', { the })}</BrowserAsk>
+                  {note && <p>{note}</p>}
                 </div>
-                <Collapsible.Content><Unseen app={app} frame={frame} /></Collapsible.Content>
-              </Collapsible.Root>
-            )}
-            {/* set-up's connect only: after a reload with the device off, the person isn't stuck in the sheet */}
-            {ask.kind === 'connect' && !ask.busy && session.asks.declinable() && <button type="button" className="link" onClick={() => session.asks.decline()}>{t('ask.notNow')}</button>}
-          </>}
+              )}
+              {canHelp && <Collapsible.Content className={x.turnHelp}><Unseen app={app} frame={frame} /></Collapsible.Content>}
+            </Collapsible.Root>
+          )}
         </Dialog.Content>
       </Dialog.Portal>
     </Dialog.Root>
