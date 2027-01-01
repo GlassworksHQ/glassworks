@@ -29,6 +29,7 @@ import dev.glassworks.engine.vitro.model.BubblePopUps
 import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.model.CardRouter
 import dev.glassworks.engine.vitro.model.CardTier
+import dev.glassworks.engine.vitro.model.DashboardConfig
 import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.model.LovelaceResource
 import dev.glassworks.engine.vitro.model.ViewConfig
@@ -49,6 +50,7 @@ internal class PopUpHost(private val owner: VitroView) {
     private class Open(
         val view: Int, val viewPath: String?, val dashboardKey: String?, val hash: String, val sheet: BubblePopUpSheet, val cards: PopUpCards,
         val config: BubblePopUp, val ctx: VitroCardContext, val resources: List<LovelaceResource>, val icons: List<IconWebCard>,
+        val dashboard: DashboardConfig?,
     ) {
         val autoCloseMs: Long = BubblePopUps.autoCloseMs(config.card.raw)
         var ready: Boolean = false
@@ -197,7 +199,11 @@ internal class PopUpHost(private val owner: VitroView) {
             val samePopUp = !current.sheet.dismissed && asked != null && current.hash == asked?.second &&
                 current.dashboardKey == nextDash &&
                 (current.view == asked?.first || (current.viewPath != null && current.viewPath == view.path))
-            if (!samePopUp) {
+            if (samePopUp) {
+                current.closeActionFired = false // back before the page it had [leave]d for was there
+            } else {
+                // An edited dashboard can move its view to another place: nobody left it then.
+                if (owner.dashboard === current.dashboard && view.index != current.view) leave(current, url)
                 current.runCloseActionOnFinish = false
                 drop(current)
             }
@@ -246,6 +252,27 @@ internal class PopUpHost(private val owner: VitroView) {
         pageUrl?.let { url -> FrontendLinks.withoutFragment(url).let { pageUrl = it; onAddress?.invoke(it) } }
         dismiss(o, runCloseAction = true)
         return true
+    }
+
+    /**
+     * The page goes to [url], from dashboard [shown]. When that's away from the pop-up's view, an old one runs its
+     * `close_action`, as Bubble does before Home Assistant takes the view off the page (cards/pop-up/helpers.js:3102 and 2875).
+     * A standalone one's waits for a slide that going away cuts short (helpers.js:3156). Not [runs]: never for this opening.
+     */
+    fun leave(url: String, shown: String?, runs: Boolean) {
+        val o = open ?: return
+        val view = owner.dashboard?.views?.getOrNull(o.view) ?: return
+        if (FrontendLinks.targetsView(url, view, owner.dashboard, owner.currentUserId(), shown)) return
+        if (runs) leave(o, url) else o.closeActionFired = true
+    }
+
+    private fun leave(o: Open, url: String?) {
+        if (o.sheet.dismissed || !o.config.old) return
+        // `hasIncomingPopupNavigation`: Bubble knows the pop-ups of the view being left, and no others.
+        val hash = url?.let(FrontendLinks::fragmentOf)
+        val known = owner.dashboard?.views?.getOrNull(o.view)?.let(BubblePopUps::of)?.values.orEmpty()
+        if (hash != null && known.any { FrontendLinks.matchesPopUpHash(hash, it.hash) }) return
+        runCloseAction(o, leaving = true)
     }
 
     /** It slides away, and what isn't made of it yet never is. */
@@ -443,7 +470,7 @@ internal class PopUpHost(private val owner: VitroView) {
                 onAttached = { if (open === made && made.ready && !made.settling) finishOpen(made) },
                 onDetached = { cancelAutoClose(made) },
             )
-            made = Open(view.index, view.path, previous?.dashboardKey ?: dashboardKeyOf(pageUrl), popUp.hash, sheet, cards, popUp, ctx, owner.resourcesList, icons)
+            made = Open(view.index, view.path, previous?.dashboardKey ?: dashboardKeyOf(pageUrl), popUp.hash, sheet, cards, popUp, ctx, owner.resourcesList, icons, owner.dashboard)
             open = made
             if (slides) cards.makeFirst(began) else cards.makeAll()
             owner.addView(sheet, at, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT).also { it.applySidebarInset(owner) })
@@ -540,10 +567,12 @@ internal class PopUpHost(private val owner: VitroView) {
         o.ctx.performAction(action, o.config.card.entity)
     }
 
-    private fun runCloseAction(o: Open) {
+    /** [leaving]: somebody is on the way to another page. One that leads elsewhere, or asks or shows something on top, isn't run over that. */
+    private fun runCloseAction(o: Open, leaving: Boolean = false) {
         if (o.closeActionFired) return
         o.closeActionFired = true
         val action = BubblePopUps.lifecycleAction(o.config.card.raw, "close_action") ?: return
+        if (leaving && (action.action in TAKES_THE_PAGE || o.ctx.asks(action.confirmation))) return
         o.ctx.performAction(action, o.config.card.entity)
     }
 
@@ -566,6 +595,8 @@ internal class PopUpHost(private val owner: VitroView) {
     }
 
     private companion object {
+        val TAKES_THE_PAGE = setOf("navigate", "url", "more-info", "assist")
+
         /** After a view is shown: its first pictures, history and late states are in by then. */
         const val PREPARE_MS = 2_000L
 
