@@ -4,9 +4,13 @@
 
 package dev.glassworks.engine.vitro.cards
 
+import android.animation.Animator
+import android.animation.AnimatorListenerAdapter
 import android.animation.ValueAnimator
 import android.view.View
 import android.view.animation.PathInterpolator
+import java.util.Collections
+import java.util.WeakHashMap
 import kotlin.math.roundToInt
 import dev.glassworks.engine.vitro.ui.VitroView
 import dev.glassworks.engine.vitro.ui.runGuarded
@@ -60,6 +64,11 @@ internal object HaMotion {
     fun run(view: View, durationMs: Long, onFrame: (Float) -> Unit): ValueAnimator? =
         run(view, durationMs, standard(), onFrame)
 
+    private val active: MutableSet<ValueAnimator> = Collections.newSetFromMap(WeakHashMap())
+
+    /** True while at least one foreground card transition animator is in flight. */
+    internal val hasActive: Boolean get() = active.isNotEmpty()
+
     fun run(
         view: View,
         durationMs: Long,
@@ -73,6 +82,11 @@ internal object HaMotion {
         return ValueAnimator.ofFloat(0f, 1f).apply {
             duration = durationMs
             interpolator = easing
+            active.add(this)
+            addListener(object : AnimatorListenerAdapter() {
+                override fun onAnimationEnd(animation: Animator) { active.remove(animation) }
+                override fun onAnimationCancel(animation: Animator) { active.remove(animation) }
+            })
             // An animator's frame runs outside every card guard: a throw in [onFrame] goes to the card's ([runGuarded]).
             addUpdateListener { a -> view.runGuarded("frame") { onFrame(a.animatedValue as Float) } }
             start()

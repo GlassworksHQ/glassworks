@@ -39,6 +39,7 @@ import dev.glassworks.engine.vitro.ui.VitroSession
 import dev.glassworks.engine.vitro.ui.VitroView
 import dev.glassworks.engine.vitro.ui.buildView
 import dev.glassworks.engine.vitro.ui.linkedViewIndices
+import dev.glassworks.engine.vitro.ui.needsParts
 import dev.glassworks.engine.vitro.ui.renderView
 import dev.glassworks.engine.vitro.ui.resolveViewTheme
 import dev.glassworks.engine.vitro.ui.sheetOpen
@@ -2341,5 +2342,54 @@ class IdleViewPreparerTest {
         assertSame(a, vv.viewCache[1])
         assertSame(b, vv.viewCache[2])
         assertEquals(setOf(2), vv.viewCache.preparedViews)
+    }
+
+    @Test fun activeForegroundHaMotionPausesOffscreenPreparation() {
+        val vv = makeVitro(EntityStore())
+        vv.setDashboard(dashboard(listOf(
+            masonryView("home", "Home", listOf(navButton("Rooms", "/lovelace/rooms"))),
+            masonryView("rooms", "Rooms", listOf(markdownCard("Kitchen"))),
+        )), null)
+        val anim = checkNotNull(dev.glassworks.engine.vitro.cards.HaMotion.run(vv, 180L) {})
+        assertTrue(dev.glassworks.engine.vitro.cards.HaMotion.hasActive)
+        assertFalse("off-screen prep pauses while a foreground transition runs", vv.idlePreparer.mayContinueOffscreen())
+        anim.cancel()
+        assertFalse(dev.glassworks.engine.vitro.cards.HaMotion.hasActive)
+        assertTrue(vv.idlePreparer.mayContinueOffscreen())
+    }
+
+    @Test fun offscreenFramePaceYieldsBusyFramesWithForwardProgressCap() {
+        val vv = makeVitro(EntityStore())
+        val pace = vv.scheduler.offscreenPace
+        assertFalse("idle frame does not yield", pace.shouldYield(0L))
+        assertFalse("2 ms frame does not yield", pace.shouldYield(2L))
+        repeat(dev.glassworks.engine.vitro.ui.OffscreenFramePace.MAX_YIELDS) {
+            assertTrue("busy frame yields", pace.shouldYield(dev.glassworks.engine.vitro.ui.OffscreenFramePace.FRAME_YIELD_MS))
+        }
+        assertFalse("caps consecutive yields for forward progress", pace.shouldYield(10L))
+        assertEquals(4L, pace.budgetFor(2L))
+    }
+
+    @Test fun largeOffscreenMasonryViewChunksPrepStepsAndSplitsMediumEntitiesCards() {
+        val store = EntityStore()
+        for (i in 0 until 6) store.putLocal(EntityState("sensor.s$i", "21", mapOf("unit_of_measurement" to "C")))
+        val threeRow = LovelaceParser.parseCard(JSONObject().put("type", "entities").put("entities", JSONArray(List(3) { "sensor.s$it" })))
+        val fourRow = LovelaceParser.parseCard(JSONObject().put("type", "entities").put("entities", JSONArray(List(4) { "sensor.s$it" })))
+        assertFalse(threeRow.needsParts())
+        assertTrue(fourRow.needsParts())
+
+        val vv = makeVitro(store)
+        val bigCards = List(48) { markdownCard("Card $it") }
+        val dash = dashboard(listOf(
+            masonryView("home", "Home", listOf(navButton("Big", "/lovelace/big"))),
+            masonryView("big", "Big", bigCards),
+        ))
+        vv.setDashboard(dash, null)
+        val big = dash.views[1]
+        vv.buildView(1, big, vv.resolveViewTheme(big), sliceAll = true)
+        val unfinished = checkNotNull(vv.viewCache.unfinished[1])
+        assertTrue("large off-screen masonry view queues prepSteps", unfinished.prepSteps.isNotEmpty())
+        vv.navigateToView("big")
+        assertTrue("opening mid-prep promotes first screen cleanly", collectTexts(vv.viewCache.getValue(1)).any { it.contains("Card 0") })
     }
 }

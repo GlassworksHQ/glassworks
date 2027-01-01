@@ -42,7 +42,7 @@ object HaMasonry {
      */
     fun place(
         cards: List<CardConfig>, widthDp: Int, state: (CardConfig) -> EntityState? = { null },
-        docked: Boolean = false, shown: (CardConfig) -> Boolean = { true },
+        docked: Boolean = false, sizesOut: DoubleArray? = null, shown: (CardConfig) -> Boolean = { true },
     ): Pair<IntArray, Int> {
         val n = min(available(widthDp, docked), cards.size)
         if (n == 0) return IntArray(0) to 0
@@ -54,7 +54,9 @@ object HaMasonry {
                 if (sizes[k] < 5) { pick = k; break }
                 if (sizes[k] < sizes[pick]) pick = k
             }
-            sizes[pick] += HaCardSize.of(c, shown, state)
+            val size = HaCardSize.of(c, shown, state)
+            sizesOut?.set(i, size)
+            sizes[pick] += size
             raw[i] = pick
         }
         // Empty columns go; the rest keep their order.

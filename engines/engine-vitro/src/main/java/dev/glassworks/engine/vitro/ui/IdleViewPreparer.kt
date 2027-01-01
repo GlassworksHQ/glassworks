@@ -9,6 +9,7 @@ import android.content.Context
 import android.os.SystemClock
 import android.view.MotionEvent
 import android.view.View
+import dev.glassworks.engine.vitro.cards.HaMotion
 import dev.glassworks.engine.vitro.compat.CompatWarmup
 import dev.glassworks.engine.vitro.compat.IslandScripts
 import dev.glassworks.engine.vitro.icons.IconSets
@@ -181,7 +182,7 @@ internal class IdleViewPreparer(private val owner: VitroView) {
 
     /** Called when [BuildScheduler.runSlice] pauses an off-screen build due to temporary activity (typing/dialog). */
     fun onOffscreenPaused() {
-        if (canScheduleNow()) scheduleLater(IDLE_DELAY_MS)
+        if (canScheduleNow()) scheduleLater(if (blockedFor() == ANIMATION_WAIT_MS) ANIMATION_WAIT_MS else IDLE_DELAY_MS)
     }
 
     /** A prepared view was dropped (e.g. guessed states or a web font arrived): schedule another pass once idle. */
@@ -364,6 +365,12 @@ internal class IdleViewPreparer(private val owner: VitroView) {
         if (!canScheduleNow()) return
         stepCancel = owner.scheduler.postSlice(Runnable {
             stepCancel = null
+            if (!canScheduleNow()) return@Runnable
+            val pace = owner.scheduler.offscreenPace
+            if (pace.shouldYield(pace.takeFrameSpent())) {
+                postStep(action)
+                return@Runnable
+            }
             action()
         }, false)
     }
@@ -419,6 +426,7 @@ internal class IdleViewPreparer(private val owner: VitroView) {
     private fun blockedFor(): Long? = when {
         owner.header.menu.open || OpenDialogs.any(owner) || OpenWindows.holdsCards(owner) -> BLOCKED_CHECK_MS
         owner.scheduler.graphWaiting || owner.typedWithin(IDLE_DELAY_MS) -> IDLE_DELAY_MS
+        HaMotion.hasActive -> ANIMATION_WAIT_MS
         else -> null
     }
 
@@ -756,6 +764,9 @@ internal class IdleViewPreparer(private val owner: VitroView) {
 
         /** Short yield between finishing one prepared view and starting the next. */
         const val NEXT_VIEW_DELAY_MS = 100L
+
+        /** Short backoff while a foreground card transition ([HaMotion]) is in flight. */
+        const val ANIMATION_WAIT_MS = 250L
 
         /** Pause after [onLowMemory] before idle preparation may start again. */
         const val LOW_MEMORY_COOLDOWN_MS = 30 * 60_000L
