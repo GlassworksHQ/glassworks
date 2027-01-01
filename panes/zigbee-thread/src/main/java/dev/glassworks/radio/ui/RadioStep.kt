@@ -45,11 +45,7 @@ object RadioStep {
     }
 
     // OPTIONS also goes over the setup channel. Translate only the labels drawn by the pane.
-    fun title(m: RadioMode): String = when (m) {
-        RadioMode.ZIGBEE_ROUTER -> radioText("radio.routerZigbee")
-        RadioMode.THREAD_ROUTER -> radioText("radio.routerThread")
-        else -> shortName(m)
-    }
+    fun title(m: RadioMode): String = shortName(m)
 
     fun modeLabel(m: RadioMode): String =
         if (m == RadioMode.ZIGBEE_TCP) radioText("radio.tcp") else title(m)

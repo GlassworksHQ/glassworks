@@ -4,6 +4,7 @@
 
 package dev.glassworks.manage
 
+import dev.glassworks.i18n.Catalog
 import dev.glassworks.pane.PaneState
 import dev.glassworks.pane.SettingsItem
 import dev.glassworks.pane.SettingsSection
@@ -29,7 +30,19 @@ class PanelHealth(private val s: PanelStatus) {
     /** A pane that's on without the hardware for it isn't one to fix, but not everything works either. */
     private val lacking = s.panes.any { isOn(s, it) && it.state.kind == PaneState.Kind.CANT_RUN }
 
+    /**
+     * Nothing is wrong, but the panel isn't in Home Assistant, and nobody said to leave it so: that comes first. What's missing, and
+     * where in Home Assistant it's added, in setup's words.
+     */
+    val toAdd: Trouble? = s.tiles.firstOrNull { it.tone == Tile.Tone.OFF }?.takeIf { troubles.isEmpty() }?.let { t ->
+        val way = listOf(t.label, SETUP("onboarding.ha.step.settings"), SETUP("onboarding.ha.step.devices"), SETUP("onboarding.ha.step.add", "name" to s.name))
+        Trouble(manageText("manage.overview.add"), "${t.label} · ${t.value}", way.joinToString(" › "), s.haBase?.let { it.trimEnd('/') + "/config/integrations/dashboard" })
+    }
+
     val fine: Boolean get() = troubles.isEmpty()
+
+    /** [fine], with nothing left to do: the green dot. */
+    val allFine: Boolean get() = fine && toAdd == null
 
     /** The page [t] is about in the panel's menu: its pane's or its section's id, or null. One of Manage's own (/signin) isn't there. */
     fun section(t: Trouble): String? {
@@ -41,7 +54,7 @@ class PanelHealth(private val s: PanelStatus) {
     val main: Trouble? get() = troubles.firstOrNull { section(it) != null }
 
     val headline: String get() = when (troubles.size) {
-        0 -> if (lacking) settingsText("settings.overview.running") else manageText("manage.overview.fine")
+        0 -> toAdd?.headline ?: if (lacking) settingsText("settings.overview.running") else manageText("manage.overview.fine")
         1 -> troubles.single().headline
         else -> manageText("manage.panels.needLook", "n" to troubles.size, "count" to troubles.size)
     }
@@ -51,6 +64,7 @@ class PanelHealth(private val s: PanelStatus) {
 
     companion object {
         const val SUNK = 0.3f
+        private val SETUP = Catalog("onboarding")
 
         /** A pane's line on its card: its status, after the pane's own word (Playing) or, without a [switch] to say it, whether it runs. */
         fun line(state: PaneState, switch: SettingsItem.Switch?): String {

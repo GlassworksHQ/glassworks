@@ -65,9 +65,9 @@ class HomeAddressesTest {
         override fun vpn(home: Boolean) = Unit
         override fun back() = Unit
     }
+    private var look = OverlayLook(Themes.Palette(Glass.SKY, Glass.VIOLET, Glass.BG))
     private val screen by lazy {
         Inter.load = { RepoFiles.inModule("src/main/res/font/inter.ttf").readBytes() }
-        val look = OverlayLook(Themes.Palette(Glass.SKY, Glass.VIOLET, Glass.BG))
         HomeAddresses(app, look, { home }, actions)
     }
 
@@ -210,6 +210,18 @@ class HomeAddressesTest {
             assertTrue(label.width > 0)
             assertEquals(route.url.length, label.layout.getLineEnd(label.lineCount - 1))
             assertTrue(label.layout.height <= label.height)
+        }
+    }
+
+    /** Opened from the settings of a light dashboard, it's in their colors, and everything on it can be read. */
+    @Test fun itIsReadableInALightDashboardsColors() {
+        look = OverlayLook(Themes.Palette(0xff03a9f4.toInt(), 0xffff9800.toInt(), 0xfffafafa.toInt()))
+        layout()
+        screenshot("order-light")
+        val ground = (screen.background as android.graphics.drawable.ColorDrawable).color
+        assertEquals("the settings' own ground", look.colors.bg, ground)
+        for (t in views().filterIsInstance<TextView>().filter { it.text.isNotBlank() }) {
+            assertTrue("${t.text}: ${Themes.contrast(t.currentTextColor or (0xff shl 24), ground)}", Themes.contrast(t.currentTextColor or (0xff shl 24), ground) >= 4.5)
         }
     }
 }

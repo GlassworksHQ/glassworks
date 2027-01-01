@@ -11,9 +11,9 @@ private val T = Catalog("pane")
 /**
  * Whether a pane runs now, for the Manage page: its [kind], the line under its name ([detail], "Wake word
  * “Okay Nabu” · Assist", or the reason it can't run), and the chip's word when not the kind's own
- * ([chip], "Playing").
+ * ([chip], "Playing"). [waiting]: it runs, and what it's for isn't there yet, as [detail] says: no green dot then, and no "Running".
  */
-data class PaneState(val kind: Kind, val detail: String, val chip: String? = null) {
+data class PaneState(val kind: Kind, val detail: String, val chip: String? = null, val waiting: Boolean = false) {
     enum class Kind { RUNNING, OFF, CANT_RUN, PROBLEM, UNKNOWN }
 
     companion object {
@@ -41,7 +41,7 @@ fun paneState(section: SettingsSection?, running: () -> PaneState? = { section?.
 
 /** The chip's word: the pane's own ([PaneState.chip]) else its kind's (Running, Off, Can't run, Problem); null for none. */
 val PaneState.chipWord: String?
-    get() = chip ?: when (kind) {
+    get() = chip ?: if (waiting) null else when (kind) {
         PaneState.Kind.RUNNING -> T("pane.state.running")
         PaneState.Kind.OFF -> T("pane.state.off")
         PaneState.Kind.CANT_RUN -> T("pane.state.cant_run")
@@ -54,7 +54,7 @@ enum class ChipTone { OK, PROBLEM, QUIET }
 
 val PaneState.chipTone: ChipTone
     get() = when (kind) {
-        PaneState.Kind.RUNNING -> ChipTone.OK
+        PaneState.Kind.RUNNING -> if (waiting) ChipTone.QUIET else ChipTone.OK
         PaneState.Kind.PROBLEM -> ChipTone.PROBLEM
         else -> ChipTone.QUIET
     }

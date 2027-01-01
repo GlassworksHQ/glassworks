@@ -305,7 +305,13 @@ object RadioFollowUp {
             }
             RadioMode.ZIGBEE_ROUTER -> {
                 val add = RadioStep.zhaAddUrl(f.haBase)
-                Card(
+                // In a network there's nothing left to join: what it says and offers is the way out.
+                if (health(f) == Health.JOINED) Card(
+                    f.mode, radioText("radio.joinedZigbee"), emptyList(),
+                    state = statusDetail(f),
+                    actions = listOf(Action.ROUTER_LEAVE) + leave,
+                    more = listOf(radioText("radio.forgetZigbee")),
+                ) else Card(
                     f.mode, radioText("radio.openZha"), emptyList(),
                     qr = add?.let { Qr(it, radioText("radio.scanJoin")) },
                     state = statusDetail(f),

@@ -94,6 +94,7 @@
   "assist.none": "Inget",
   "assist.notAllowed": "Mikrofonen är inte tillåten",
   "assist.notSaved": "Modellen sparades inte",
+  "assist.notSet": "Inte angett",
   "assist.off": "Röst är av. Mikrofonen är stängd, och dess entiteter är otillgängliga i Home Assistant tills du slår på den.",
   "assist.offline": "Modellen för väckningsordet kunde inte laddas ner: panelen kunde inte nå GitHub. Kontrollera att den når internet.",
   "assist.overlay": "Röstöverlägg",

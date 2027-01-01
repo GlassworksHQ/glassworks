@@ -13,6 +13,10 @@ import org.junit.Test
 class GeckoPrefsTest {
     private val settings = EngineSettings(secureHosts = listOf("homeassistant.local", "192.0.2.10"), zoom = 0f, remoteDebugging = false)
 
+    /** nsStandardURL::Host leaves the brackets out, and the list is compared with that. */
+    @Test fun anIpv6HostIsInTheListWithoutItsBrackets() =
+        assertEquals("nas,2001:db8::1", SecureHosts.listOf(settings.copy(secureHosts = listOf("nas", "[2001:db8::1]"))))
+
     @Test
     fun theAppsOwnPrefsWithoutExtras() {
         val p = geckoPrefs(settings, null, emptyMap())

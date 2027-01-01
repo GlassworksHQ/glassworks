@@ -94,6 +94,7 @@
   "assist.none": "Nenhum",
   "assist.notAllowed": "Acesso ao microfone negado",
   "assist.notSaved": "Modelo não salvo",
+  "assist.notSet": "Não definido",
   "assist.off": "O módulo de voz está desativado. O microfone fica desligado e as entidades do módulo ficam indisponíveis no Home Assistant até você reativá-lo.",
   "assist.offline": "O modelo da palavra de ativação não pôde ser baixado: o painel não conseguiu acessar o GitHub. Verifique se ele pode acessar a internet.",
   "assist.overlay": "Sobreposição de voz",

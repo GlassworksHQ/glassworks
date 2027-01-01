@@ -70,6 +70,8 @@ class CoreSettings(
     private val deviceTitle: String? = null,
     /** Current screen brightness (0.01..1) for the manual Brightness slider. */
     private val brightnessLevel: () -> Float = { prefs.manualBrightness.takeIf { it > 0f } ?: 1f },
+    /** The room has set the brightness: until the light sensor's first reading, it's still Android's. */
+    private val setByRoom: () -> Boolean = { true },
     private val screensavers: (() -> List<Pair<String, String>>)? = { emptyList() },
     /** The PIN in front of managing the panel; null leaves its row out. */
     private val pin: PinLock? = null,
@@ -143,14 +145,16 @@ class CoreSettings(
                 live.fullScreen()
             },
             SettingsItem.Text(
-                settingsText("settings.dashboard.zoom"), settingsText("settings.dashboard.auto"), TextKind.DECIMAL, value = { if (prefs.zoom > 0f) number(prefs.zoom) else "" },
+                settingsText("settings.dashboard.zoom"), settingsText("settings.dashboard.zoomHint"), TextKind.DECIMAL, value = { if (prefs.zoom > 0f) number(prefs.zoom) else "" },
                 shown = { v -> v.toFloatOrNull()?.let { "${number(it)}×" } ?: settingsText("settings.dashboard.auto") }, restartsApp = true,
                 problem = { v -> if (KioskPrefs.zoomFits(v.toFloatOrNull() ?: 0f)) null else SettingsChange.outOfRange(KioskPrefs.ZOOM.start, KioskPrefs.ZOOM.endInclusive) },
             ) { v, done -> prefs.zoom = v.toFloatOrNull() ?: 0f; done(null) },
-            text(
+            SettingsItem.Text(
                 settingsText("settings.dashboard.hosts"), settingsText("settings.dashboard.hostsHint"), TextKind.ADDRESS,
                 value = { prefs.extraSecureHosts }, restartsApp = true,
-            ) { prefs.extraSecureHosts = it },
+                problem = { v -> if (TrustedHosts.parse(v) == null) settingsText("settings.dashboard.hostsInvalid") else null },
+                saves = { v -> TrustedHosts.parse(v).orEmpty().joinToString(", ") },
+            ) { v, done -> prefs.extraSecureHosts = v; done(null) },
         )),
         SettingsPlace.SCREEN to SettingsSection(SCREEN, settingsText("settings.screen.title"), screen()),
         SettingsPlace.SOUND to SettingsSection(SOUND, SOUND_TITLE, volume?.let(::sound).orEmpty()),
@@ -224,7 +228,7 @@ class CoreSettings(
     private fun screen(): List<SettingsItem> {
         val level = brightness()
         // While the panel follows the room, the number is what the room made it; set there, it's by hand again.
-        val dial = LampDial(level, settingsText("settings.screen.byRoom"), showAlternate = { !byHand() })
+        val dial = LampDial(level, settingsText("settings.screen.byRoom"), showAlternate = { !byHand() && setByRoom() })
         val sleeps = sleepMode() != NONE
         val rows = listOfNotNull(wakeBlockedNote(), sleep(), if (sleeps) timeout() else null, if (sleepMode() == DIM) dimTo() else null) + presence(sleeps) + listOfNotNull(
             if (sleeps) returnToDashboard() else null, // the timeout is what returns
@@ -604,22 +608,23 @@ class CoreSettings(
      * "Allow setup over the network" (#34): pairing for the setup page at `/setup` is open until Home Assistant
      * adds the panel; after that this opens it for 30 minutes, as the Home Assistant button and Kiln over USB do.
      */
-    private fun setupOverNetwork() = SettingsItem.Action(
+    private fun setupOverNetwork(): SettingsItem = if (!prefs.lanSetupOver) SettingsItem.Info(title = { SETUP_OVER_NETWORK }, detail = ::setupLine) else SettingsItem.Action(
         title = SETUP_OVER_NETWORK,
-        detail = {
-            val page = panelIp()?.let { "http://$it:${dev.glassworks.auth.OAuth.SIGNIN_PORT}${dev.glassworks.setup.LanSetup.PAGE}" }
-            val until = prefs.lanSetupUntil
-            when {
-                !prefs.lanSetupOver -> if (page == null) settingsText("settings.security.first")
-                    else settingsText("settings.security.firstUrl", "url" to page)
-                now() < until -> if (page == null) settingsText("settings.security.until", "time" to setupTime(until))
-                    else settingsText("settings.security.untilUrl", "time" to setupTime(until), "url" to page)
-                else -> settingsText("settings.security.setupHint")
-            }
-        },
+        detail = ::setupLine,
         label = settingsText("settings.security.allow"),
         needsCode = true,
     ) { done -> prefs.armLanSetupFully(); done(null) }
+
+    private fun setupLine(): String {
+        val page = panelIp()?.let { "http://$it:${dev.glassworks.auth.OAuth.SIGNIN_PORT}${dev.glassworks.setup.LanSetup.PAGE}" }
+        val until = prefs.lanSetupUntil
+        return when {
+            !prefs.lanSetupOver -> if (page == null) settingsText("settings.security.first") else settingsText("settings.security.firstUrl", "url" to page)
+            now() < until -> if (page == null) settingsText("settings.security.until", "time" to setupTime(until))
+                else settingsText("settings.security.untilUrl", "time" to setupTime(until), "url" to page)
+            else -> settingsText("settings.security.setupHint")
+        }
+    }
 
     private fun setupTime(ms: Long) = java.text.SimpleDateFormat("HH:mm", Locale.ENGLISH).format(java.util.Date(ms))
 
@@ -716,11 +721,6 @@ class CoreSettings(
 
     private fun distance(metres: Float) = number(metres).replace('.',
         java.text.DecimalFormatSymbols.getInstance(Locale.forLanguageTag(settingsText.language())).decimalSeparator)
-
-    private fun text(
-        title: String, hint: String, kind: TextKind, value: () -> String,
-        shown: (String) -> String = { it }, restartsApp: Boolean = false, perPanel: Boolean = false, save: (String) -> Unit,
-    ) = SettingsItem.Text(title, hint, kind, value, shown = shown, restartsApp = restartsApp, perPanel = perPanel, save = { v, done -> save(v.trim()); done(null) })
 
     /**
      * The theme picker (#691): on the panel and on the Manage page a lamp per theme ([LampThemes]). Home Assistant is the default when nothing is saved.

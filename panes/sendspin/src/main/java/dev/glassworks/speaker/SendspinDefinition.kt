@@ -55,7 +55,7 @@ class SendspinDefinition(
         // sensors are listed too. Each source is a card with its switch first.
         return listOf(SettingsSection(
             id, musicText("sendspin.title"), covers = setOf(SENDSPIN_SWITCH, AIRPLAY_SWITCH, CARD_SWITCH),
-            status = { PaneState(PaneState.Kind.RUNNING, sources(player.sendspinOn, player.airplayOn)) },
+            status = { PaneState(PaneState.Kind.RUNNING, line(player.sendspinOn, player.airplayOn, player.status, player.serverUrl), waiting = player.sendspinOn && !connected(player.status.phase)) },
             items = listOfNotNull(
                 if (!sendspinOn) null else SettingsItem.Status(text = { status(player.status, player.serverUrl) }, ok = { connected(player.status.phase) }),
                 SettingsItem.Group(MUSIC_ASSISTANT, listOf(
@@ -112,6 +112,10 @@ class SendspinDefinition(
                 SendspinPlayer.Phase.CLOSED -> musicText("sendspin.disconnected")
             }
         }
+
+        /** The pane's line on the Overview: which sources are on, or that Music Assistant isn't there. */
+        fun line(sendspin: Boolean, airplay: Boolean, s: SendspinPlayer.Status, url: String?): String =
+            if (sendspin && !connected(s.phase)) listOfNotNull(status(s, url), AIRPLAY.takeIf { airplay }).joinToString(" · ") else sources(sendspin, airplay)
 
         /** The line under the heading: which sources are on. */
         fun sources(sendspin: Boolean, airplay: Boolean): String = when {

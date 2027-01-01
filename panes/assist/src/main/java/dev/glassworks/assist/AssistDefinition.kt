@@ -187,9 +187,12 @@ class AssistDefinition(file: SharedPreferences) : PaneDefinition {
         )
     }
 
+    /** The hint is an example, and would look like an address somebody set. */
+    private fun orNotSet(address: String) = address.ifBlank { assistText("assist.notSet") }
+
     /** A sound file's address and what plays now (#3590). Saving waits for the download, so the page that comes back says how it went. */
     private fun ownSound(sound: CustomSound, title: String, key: String): List<SettingsItem> = listOf(
-        SettingsItem.Text(title, assistText("assist.sounds.hint"), SettingsItem.TextKind.ADDRESS, value = { sound.url }) { v, d -> sound.set(v, d) }.keyed("$key-address"),
+        SettingsItem.Text(title, assistText("assist.sounds.hint"), SettingsItem.TextKind.ADDRESS, value = { sound.url }, shown = ::orNotSet) { v, d -> sound.set(v, d) }.keyed("$key-address"),
         SettingsItem.Info(title = { assistText("assist.custom.state") }, detail = sound::line, fixable = { sound.problem != null }).keyed("$key-status"),
     )
 
@@ -206,7 +209,7 @@ class AssistDefinition(file: SharedPreferences) : PaneDefinition {
         return SettingsItem.Group(assistText("assist.custom.title"), listOfNotNull(
             SettingsItem.Text(
                 assistText("assist.custom.address"), assistText("assist.custom.hint"), SettingsItem.TextKind.ADDRESS,
-                value = { words.requestedUrl },
+                value = { words.requestedUrl }, shown = ::orNotSet,
             ) { v, d -> p.addCustomWord(v); done(d) }.keyed("custom-word-address"),
             SettingsItem.Info(
                 title = { assistText("assist.custom.state") },

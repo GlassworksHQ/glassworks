@@ -28,10 +28,11 @@ class SettingsChangeTest {
     @Test fun aNumberTakesDigitsOnlyAndADecimalANumber() {
         assertEquals("Use digits only.", change(text(SettingsItem.TextKind.NUMBER), "12a"))
         assertNull(change(text(SettingsItem.TextKind.NUMBER), " 120 "))
-        assertEquals("Use a number, like 1.5.", change(text(SettingsItem.TextKind.DECIMAL), "1,5"))
+        assertEquals("Use a number, like 1.5.", change(text(SettingsItem.TextKind.DECIMAL), "1.5.2"))
+        assertNull("a comma is a decimal point too", change(text(SettingsItem.TextKind.DECIMAL), "1,5"))
         assertNull(change(text(SettingsItem.TextKind.DECIMAL), "1.5"))
         assertNull("empty is Auto", change(text(SettingsItem.TextKind.DECIMAL), ""))
-        assertEquals(listOf("120", "1.5", ""), saved)
+        assertEquals(listOf("120", "1.5", "1.5", ""), saved)
     }
 
     @Test fun aTextThePanelGreysOutCantChange() {

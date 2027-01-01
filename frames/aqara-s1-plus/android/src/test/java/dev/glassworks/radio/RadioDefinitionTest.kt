@@ -206,7 +206,7 @@ class RadioDefinitionTest {
             RadioFollowUp.Facts(RadioMode.THREAD_ROUTER, "ok Thread router (repeater): not on a Thread network yet", HelperFacts(true, 4),
                 ZigbeeStack.AQARA, null, null, "http://homeassistant.local:8123", "192.0.2.10"),
         )).settings().single().status()?.detail
-        assertEquals("Thread router (repeater) · not on a Thread network yet", line)
+        assertEquals("Thread repeater · not on a Thread network yet", line)
     }
 
     @Test

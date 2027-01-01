@@ -80,6 +80,23 @@ class BluetoothProxyPageTest {
         assertEquals(listOf("location"), m.asked)
     }
 
+    /** Android asks for a refused permission no second time: its own page for this app is where it's given. */
+    @Test fun aMissingPermissionOpensThisAppsPageInAndroidsSettings() {
+        val app = org.robolectric.RuntimeEnvironment.getApplication()
+        val settings = android.content.ComponentName("com.android.settings", "com.android.settings.AppDetails")
+        org.robolectric.Shadows.shadowOf(app.packageManager).apply {
+            addActivityIfNotPresent(settings)
+            addIntentFilterForActivity(settings, android.content.IntentFilter(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+                addDataScheme("package"); addCategory(android.content.Intent.CATEGORY_DEFAULT)
+            })
+        }
+        val v = page(Model(ProxyPhase.NO_PERMISSION))
+        Mockup.label(v, "Open settings").performClick()
+        val asked = org.robolectric.Shadows.shadowOf(v.context as android.app.Activity).nextStartedActivity ?: org.robolectric.Shadows.shadowOf(app).nextStartedActivity
+        assertEquals(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, asked!!.action)
+        assertEquals("package:${app.packageName}", asked.dataString)
+    }
+
     @Test fun offShowsTheEntitiesUnavailable() {
         val v = page(Model(ProxyPhase.OFF))
         assertTrue(shown(v, "The Bluetooth proxy is off. The panel doesn't scan, and Home Assistant no longer hears devices through it."))
@@ -108,7 +125,9 @@ class BluetoothProxyPageTest {
                 }
             }.filter { it.isNotEmpty() }
             for (w in words) assertTrue("$phase: the panel shows \"$w\"", all(v).any { it.text.toString() == w && it.isShown })
-            val panel = all(v).filter { it.isShown && it.text.isNotEmpty() }.map { it.text.toString() } - setOf(ProxyPage.ADS_UNIT)
+            val panel = all(v).filter { it.isShown && it.text.isNotEmpty() }.map { it.text.toString() } - setOf(ProxyPage.ADS_UNIT) -
+                // Android's settings open on the panel only.
+                (if (phase == ProxyPhase.NO_PERMISSION) setOf(ProxyPage.card(phase)!!.action!!) else emptySet())
             for (w in panel) assertTrue("$phase: the twin has \"$w\"", w in words)
         }
     }
@@ -127,7 +146,8 @@ class BluetoothProxyPageTest {
         val loc = Model(ProxyPhase.LOCATION_OFF)
         ProxyPage.twin(loc).filterIsInstance<SettingsItem.Action>().single().run { answer = it }
         assertEquals(listOf("location"), loc.asked)
-        assertTrue("no button where the app can't fix it", ProxyPage.twin(Model(ProxyPhase.NO_PERMISSION)).none { it is SettingsItem.Action })
+        assertEquals("the panel's own card opens Android's page for it", "Open settings", ProxyPage.card(ProxyPhase.NO_PERMISSION)!!.action)
+        assertTrue("no button on Manage: a permission is given at the panel", ProxyPage.twin(Model(ProxyPhase.NO_PERMISSION)).none { it is SettingsItem.Action })
     }
 
     @Test fun listenOnlyIsTheDefaultAndItsTileSaysSo() {
