@@ -617,7 +617,7 @@
   "handoff.empty": "W tej przeglądarce nie ma aktywnych raportów.",
   "handoff.elsewhere": "Ta przeglądarka nie ma potwierdzenia dla tego linku. Otwórz go w przeglądarce użytej do wysłania raportu.",
   "handoff.until": "Wygasa: {when}",
-  "handoff.contactHint": "E-mail albo Twoja nazwa na GitHubie lub Discordzie",
+  "handoff.contactHint": "E-mail, GitHub lub Discord",
   "handoff.contactMail": "Napiszemy tutaj, gdy raport dotrze i gdy odpowiemy. Twój adres nigdy nie będzie publiczny i usuwamy go razem z raportem.",
   "handoff.contactMailReply": "Wyślemy tu naszą odpowiedź. Twój adres nigdy nie będzie publiczny i usuwamy go razem z raportem.",
   "handoff.contactPrivacy": "Więcej o prywatności",

@@ -617,7 +617,7 @@
   "handoff.empty": "Non ci sono rapporti attivi in questo browser.",
   "handoff.elsewhere": "Questo browser non ha alcuna ricevuta per questo link. Aprilo nel browser usato per inviare il rapporto.",
   "handoff.until": "Scade il {when}",
-  "handoff.contactHint": "Un’email, o il tuo nome su GitHub o Discord",
+  "handoff.contactHint": "Email, GitHub o Discord",
   "handoff.contactMail": "Ti scriveremo qui quando avremo il tuo rapporto e quando risponderemo. Il tuo indirizzo non diventa mai pubblico e lo eliminiamo insieme al rapporto.",
   "handoff.contactMailReply": "Invieremo qui la nostra risposta. Il tuo indirizzo non diventa mai pubblico e lo eliminiamo insieme al rapporto.",
   "handoff.contactPrivacy": "Maggiori informazioni sulla privacy",
