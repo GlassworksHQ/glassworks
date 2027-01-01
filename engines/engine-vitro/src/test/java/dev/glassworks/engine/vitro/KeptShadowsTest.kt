@@ -485,11 +485,11 @@ class KeptShadowsTest {
                 val bmpW = w + 2 * pad
                 val bmpH = h + 2 * pad
 
-                // Before: uncached in-place BoxShadows (radiusPx = POSITIVE_INFINITY).
+                // Worked out for all of the box at once, as the browser's blur: a software canvas blurs otherwise ([GaussShadow]).
                 val beforeBmp = Bitmap.createBitmap(bmpW, bmpH, Bitmap.Config.ARGB_8888)
                 val at = RectF(pad.toFloat(), pad.toFloat(), (pad + w).toFloat(), (pad + h).toFloat())
                 val radii = FloatArray(8) { min(corner, min(at.width(), at.height()) / 2f) }
-                BoxShadows(layers, dp).draw(Canvas(beforeBmp), at, radii)
+                BoxShadows(layers, dp).paint(Canvas(beforeBmp), at, radii, exact = true)
 
                 // After: BubbleFrame.shadowOf (see-through box).
                 val afterBmp = Bitmap.createBitmap(bmpW, bmpH, Bitmap.Config.ARGB_8888)
@@ -567,10 +567,11 @@ class KeptShadowsTest {
                 )
                 val beforeBmp = Bitmap.createBitmap(bmpW, bmpH, Bitmap.Config.ARGB_8888)
                 val r = 4f * dp
-                BoxShadows(elevation, dp).draw(
+                BoxShadows(elevation, dp).paint(
                     Canvas(beforeBmp),
                     RectF(pad.toFloat(), pad.toFloat(), (pad + w).toFloat(), (pad + h).toFloat()),
                     FloatArray(8) { r },
+                    exact = true,
                 )
 
                 val btn = MmpButton(ctx, unit = 40f, font = 14f, raised = true)

@@ -3456,6 +3456,13 @@
       }
     },
     "toggle-group": {"keys": {"title": "text", "entities": {"list": {"entity": ["*"]}}, "color": "@cssColor", "vertical": "@displayFlag"}},
+    "timer-list": {
+      "keys": {
+        "entity": "any",
+        "title": "text",
+        "hide_create": {"values": [true, false]}
+      }
+    },
     "updates": {
       "keys": {
         "hide_empty": "@displayFlag",

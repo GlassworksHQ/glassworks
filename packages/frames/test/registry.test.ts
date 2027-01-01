@@ -3,7 +3,7 @@
 import { readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { ENGINE, FRAMES, INSTALLERS, deriveClarity, detectFrameFromIdentity } from '../src/catalog';
+import { BACKUP_PREFIXES, ENGINE, FRAMES, INSTALLERS, deriveClarity, detectFrameFromIdentity } from '../src/catalog';
 import { KILN } from '../src/kiln';
 
 const repo = join(import.meta.dirname, '../../..');
@@ -25,6 +25,22 @@ describe('the frames registry', () => {
       expect(sim).toBeTruthy();
       expect(INSTALLERS[id]!.route).toMatch(/^\/[a-z0-9.-]+$/);
     }
+  });
+
+  it('maps every recipe backup and in-place restore prefix to its catalog frame name', async () => {
+    const expected: Record<string, string> = {};
+    for (const id of ENGINE) {
+      const name = FRAMES.find((f) => f.id === id)!.name;
+      const loaded = await KILN[id]!();
+      if (loaded.kind === 'wizard') {
+        expected[loaded.frame.recipe.backup.idPrefix] = name;
+      } else if (loaded.kind === 'device') {
+        for (const r of loaded.frame.imageFlow.recipes) {
+          if (r.mode === 'in-place') expected[r.id] = name;
+        }
+      }
+    }
+    expect(BACKUP_PREFIXES).toEqual(expected);
   });
 
   it('gives each route to one frame', () => {

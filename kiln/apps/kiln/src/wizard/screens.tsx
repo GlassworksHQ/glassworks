@@ -467,6 +467,25 @@ export function SamePanelScreen({ ask, session, base }: { ask: 'other' | 'unsure
   );
 }
 
+/** Set-up stopped: nothing shows that the frame's own install ran on this device. The install from its start is the way on, or another device. */
+export function NeedsInstallScreen({ s, session }: { s: WizardState; session: StandardSession }) {
+  const t = useKilnT();
+  // also what this tab did before a reload, and what may have begun
+  const untouched = !s.wrote && !s.touched && !s.changed;
+  return (
+    <section className="card" aria-labelledby="h" role="alert">
+      <p className={x.eyebrow}><i className={`${x.dot} ${x.dotWarn}`} aria-hidden="true" />{t('wizard.yourTurn')}</p>
+      <h2 id="h">{t('needsInstall.title')}</h2>
+      <p className="lede">{s.needsInstall?.app ? t('needsInstall.app') : t('needsInstall.body')} {t('needsInstall.backup')}</p>
+      {untouched && <p className="small">{t('usb.undo.nothing')}</p>}
+      <div className={x.connectActs}>
+        <button type="button" className="btn ember" onClick={() => { void session.click('install', () => session.route('install')); }}>{t('needsInstall.go')}</button>
+        <button type="button" className="btn ghost" onClick={() => { void session.click('route', () => session.anotherDevice()); }}>{t('wrongFrame.tryAnother')}</button>
+      </div>
+    </section>
+  );
+}
+
 /** How long the browser's list may take to have the panel before the sheet offers help by itself. */
 const UNSEEN_MS = 2 * 60_000;
 
@@ -1335,7 +1354,7 @@ export function Undo({ s, session, frame }: P) {
               <i className={`${x.dot} ${x.dotBad}`} aria-hidden="true" />
               <b>{t('undo.backup.badFile')}</b>
             </span>
-            <span className="small">{tx(u.file)}</span>
+            <span className="small">{frameRich(tx(u.file) ?? '')}</span>
           </div>
           <span className={x.undoBackupBtns}>
             {hasBrowser && (
@@ -1354,6 +1373,7 @@ export function Undo({ s, session, frame }: P) {
               <b>{t('undo.backup.none.title')}</b>
             </span>
             <span className="small">{t('undo.backup.none.body')}</span>
+            <span className={`small ${x.undoBackupHint}`}>{frameRich(t('undo.backup.fileHint', { prefix: frame.recipe.backup.idPrefix }))}</span>
           </div>
           {chooseFileBtn}
         </div>
@@ -1361,17 +1381,20 @@ export function Undo({ s, session, frame }: P) {
 
       {u.note && (
         <Note tone={uTruth.refused ? 'bad' : u.note.kind === 'ok' ? 'ok' : 'info'} title={tx(u.note.title)}>
-          {tx(u.note.sub)}
+          {frameRich(tx(u.note.sub))}
           {u.note.link && <>{' '}<a className="link" href={u.note.link.href} target="_blank" rel="noopener">{tx(u.note.link.text)}</a></>}
           {uTruth.fileButtonInNote && (
-            <div className={x.undoNoteAct}>
-              {chooseFileBtn}
-              {uTruth.unreadable && hasBrowser && (
-                <button type="button" className="btn ghost" disabled={busy} onClick={() => { void session.undoFromBrowser(); }}>
-                  {t('common.tryAgain')}
-                </button>
-              )}
-            </div>
+            <>
+              <div className={x.undoNoteHint}>{frameRich(t('undo.backup.fileHint', { prefix: frame.recipe.backup.idPrefix }))}</div>
+              <div className={x.undoNoteAct}>
+                {chooseFileBtn}
+                {uTruth.unreadable && hasBrowser && (
+                  <button type="button" className="btn ghost" disabled={busy} onClick={() => { void session.undoFromBrowser(); }}>
+                    {t('common.tryAgain')}
+                  </button>
+                )}
+              </div>
+            </>
           )}
         </Note>
       )}

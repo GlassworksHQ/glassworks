@@ -111,7 +111,7 @@ export function nspanelRecipe(o: NspanelRecipeOptions = {}): Recipe<AssetName, S
       // boot, then Copy A. Never keypart, STSN, stback, smatek, security or frp: those are unit-unique.
       parts: ['gpt', layout.loader.part, copyA, 'boot', 'recovery', 'misc'],
       restore: ['boot', copyA],
-      readUndoBackup: zip => readUndoBackup(zip, layout),
+      readUndoBackup: (zip, knownPrefixes) => readUndoBackup(zip, layout, knownPrefixes),
       idPrefix: 'nspanel-pro-120-backup',
       db: 'nspanel-pro-120-backups',
       isPatched,

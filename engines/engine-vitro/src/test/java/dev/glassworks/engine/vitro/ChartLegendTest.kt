@@ -456,4 +456,66 @@ class ChartLegendTest {
             assertEquals("TalkBack's click on the entry", listOf("toggle a"), did)
         }
     }
+
+    /**
+     * #4767: each entry's 2, 18, 4 and 2 px were cut to whole px by themselves, 1.4 px lost an entry at 4/3x, so the outer
+     * names of a centered row stood up to 4 px too far in. The widths are the ones HA's page gives these names, CSS px.
+     */
+    @Test
+    fun aRowsNamesStandWhereTheirUncutSizesPutThem() {
+        val names = listOf("Battery charge" to 77.55, "Grid export" to 59.1, "Solar" to 27.5, "Battery discharge" to 93.45, "Grid low tariff" to 72.45)
+        for (dp in listOf(1f, 213f / 160f, 4f / 3f, 1.5f, 2f, 2.625f)) for (touch in listOf(false, true)) for (rtl in listOf(false, true)) {
+            org.robolectric.RuntimeEnvironment.setQualifiers("w1200dp-h800dp-${Math.round(dp * 160)}dpi")
+            val ctx = ctx(touch)
+            val activity = ctx.context as Activity
+            activity.resources.displayMetrics.density = dp
+            if (rtl) activity.applicationInfo.flags = activity.applicationInfo.flags or android.content.pm.ApplicationInfo.FLAG_SUPPORTS_RTL
+            val legend = ChartLegendView(ctx)
+            val host = android.widget.FrameLayout(activity).apply { if (rtl) layoutDirection = View.LAYOUT_DIRECTION_RTL }
+            host.addView(legend)
+            activity.setContentView(host)
+            legend.setItems(names.map { (name, _) -> LegendItem(name, name, 0xFF4269D0.toInt(), null) })
+            val width = Math.round(1000 * dp)
+            legend.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
+            legend.layout(0, 0, width, legend.measuredHeight)
+            val (before, sides) = if (touch) 33.0 to 33.0 else 24.0 to 26.0
+            var x = (1000 - names.sumOf { it.second + sides } - 8 * (names.size - 1)) / 2
+            for ((i, entry) in names.withIndex()) {
+                val li = legend.getChildAt(i) as ViewGroup
+                val label = li.getChildAt(1) as TextView
+                assertEquals(entry.first, label.text.toString())
+                val left = li.left + label.left + label.translationX
+                val drawn = if (rtl) width - left - label.width else left
+                assertEquals("${entry.first} at ${dp}x, touch $touch, rtl $rtl", (x + before) * dp, drawn.toDouble(), 1.0)
+                x += entry.second + sides + 8
+            }
+        }
+    }
+
+    /** A list narrower than one entry (two cards side by side in 150 px): the entry starts where the list does, and its end is cut off. */
+    @Test
+    fun aListNarrowerThanAnEntryKeepsItsToggle() {
+        for (dp in listOf(1f, 4f / 3f, 1.5f, 2f, 2.625f)) for (touch in listOf(false, true)) for (rtl in listOf(false, true)) {
+            org.robolectric.RuntimeEnvironment.setQualifiers("w1200dp-h800dp-${Math.round(dp * 160)}dpi")
+            val ctx = ctx(touch)
+            val activity = ctx.context as Activity
+            activity.resources.displayMetrics.density = dp
+            if (rtl) activity.applicationInfo.flags = activity.applicationInfo.flags or android.content.pm.ApplicationInfo.FLAG_SUPPORTS_RTL
+            val legend = ChartLegendView(ctx)
+            val host = android.widget.FrameLayout(activity).apply { if (rtl) layoutDirection = View.LAYOUT_DIRECTION_RTL }
+            host.addView(legend)
+            activity.setContentView(host)
+            legend.setItems(listOf(LegendItem("a", "Pressure indoors", 0xFF4269D0.toInt(), "1,017.4 hPa"), LegendItem("b", "Pressure outdoors", 0xFFEFB118.toInt(), "1,013.2 hPa")))
+            val width = Math.round(37 * dp)
+            legend.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
+            legend.layout(0, 0, width, legend.measuredHeight)
+            for (i in 0..1) {
+                val li = legend.getChildAt(i) as ViewGroup
+                val toggle = li.getChildAt(0)
+                val left = li.left + toggle.left
+                val before = if (rtl) width - left - toggle.width else left
+                assertEquals("toggle $i at ${dp}x, touch $touch, rtl $rtl", (if (touch) 11.0 else 2.0) * dp, before.toDouble(), 1.0)
+            }
+        }
+    }
 }

@@ -949,6 +949,9 @@ class VitroEngine(
                 return
             }
             assist.close(); dev.glassworks.engine.vitro.ui.OpenWindows.leave(vitroView)
+            // Another Home Assistant, or another sign-in on this one, is no step within it: nothing is sent to either.
+            vitroView.popUps.leave(url, (displayedDashboard ?: rereading)?.second,
+                runs = client != null && OAuth.origin(url) == currentOrigin && sameSignIn(vitroView.session?.signIn))
             val prevUrl = linkState.urlForHistory(currentUrl?.let(vitroView.popUps::plain), fallbackInFront(), handBack.active, history.lastOrNull(), ::sameDisplayedView); readyOnBuild = null
             handBack.clear()
             recorder.cancelMount()

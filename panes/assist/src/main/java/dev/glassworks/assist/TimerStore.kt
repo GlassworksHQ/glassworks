@@ -9,6 +9,7 @@ import android.util.AtomicFile
 import dev.glassworks.esphome.EspHomeLog
 import dev.glassworks.pane.PanelTimer
 import dev.glassworks.platform.Platform
+import dev.glassworks.settings.ResetFiles
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
@@ -22,7 +23,20 @@ internal class Countdown(
     var pending: Boolean = false,
     var silenced: Boolean = false,
     var awaitingClock: WallDeadline? = null,
+    /** Wall clock of a paused timer's last change, or null when that isn't known ([restsSince]). */
+    var pausedAt: Long? = null,
 ) {
+    val paused get() = timer.endsAt == null
+
+    /**
+     * Since when this paused timer rests, or null while the clock isn't set. A time that isn't known (an older app's file)
+     * or can't be right (from before the clock was set, or from a clock that ran ahead) becomes [wall]: it starts over.
+     */
+    fun restsSince(wall: Long): Long? {
+        if (wall < CLOCK_SET) return null
+        return pausedAt?.takeIf { it in CLOCK_SET..wall } ?: wall
+    }
+
     /** Only a deadline restored with an unset clock can move, and then only once. */
     fun adjustClock(now: Long, wall: Long): Boolean {
         val deadline = awaitingClock ?: return false
@@ -38,10 +52,13 @@ internal class Countdown(
     }
 }
 
+/** 2020. A panel without a battery for its clock starts years before. */
+private const val CLOCK_SET = 1_577_836_800_000L
+
 /** A panel's own countdowns, outside settings and backups. Names leave the file after delivery. */
 internal class TimerStore(file: File, private val boot: () -> String?, private val wall: () -> Long) {
     constructor(context: Context) : this(
-        File(context.noBackupFilesDir, "assist-timers"),
+        ResetFiles.timers(context),
         {
             Platform.bootCount(context)?.toString()
                 ?: runCatching { File("/proc/sys/kernel/random/boot_id").readText().trim() }.getOrNull()
@@ -85,6 +102,7 @@ internal class TimerStore(file: File, private val boot: () -> String?, private v
                 Countdown(
                     PanelTimer(item.getString("id"), item.getString("name"), item.getInt("total"), left, end != null, end),
                     item.optBoolean("pending"), item.optBoolean("silenced"), awaiting,
+                    if (item.has("pausedAt")) item.getLong("pausedAt") else null,
                 )
             },
             List(ended.length()) { ended.getString(it) },
@@ -104,20 +122,23 @@ internal class TimerStore(file: File, private val boot: () -> String?, private v
                 items.put(JSONObject().put("id", t.id).put("name", t.name).put("total", t.totalSeconds)
                     .put("left", t.secondsLeft).put("end", t.endsAt)
                     .put("pending", entry.pending).put("silenced", entry.silenced)
-                    .put("savedAt", entry.awaitingClock?.savedAt).put("wallEnd", entry.awaitingClock?.end))
+                    .put("savedAt", entry.awaitingClock?.savedAt).put("wallEnd", entry.awaitingClock?.end)
+                    .put("pausedAt", entry.pausedAt))
             }
             val time = wall()
             val data = JSONObject().put("boot", thisBoot).put("savedAt", time).put("offset", time - now)
                 .put("timers", items).put("ended", JSONArray(ended))
-            val output = record.startWrite()
-            var written = false
-            try {
-                output.write(data.toString().toByteArray(Charsets.UTF_8))
-                record.finishWrite(output)
-                written = true
-            } finally {
-                // The file from before stays.
-                if (!written) record.failWrite(output)
+            ResetFiles.write {
+                val output = record.startWrite()
+                var written = false
+                try {
+                    output.write(data.toString().toByteArray(Charsets.UTF_8))
+                    record.finishWrite(output)
+                    written = true
+                } finally {
+                    // The file from before stays.
+                    if (!written) record.failWrite(output)
+                }
             }
         }.onFailure { EspHomeLog.w("Could not save timers") }
     }

@@ -232,9 +232,9 @@ export default function PrivacyPage() {
             and coding agents they authorize can read it, and it&rsquo;s deleted with the report. We keep up to
             1,200 characters of it and no attachments. We try to cut the email you answer, your signature and private
             details, but we can miss some, so leave out what we shouldn&rsquo;t see. If you write between our lines, a few
-            of them stay with your answer. Cloudflare
-            receives these emails for us. It doesn&rsquo;t store their text, but its activity log keeps your address, our
-            address, the subject and the message&rsquo;s ID for 31 days.
+            of them stay with your answer. Resend
+            receives these emails for us and keeps each one whole, with its attachments and your address, for up to 30 days,
+            also if you delete the report.
           </li>
           <li>
             <b>Live Gather rooms.</b> A room stores messages, files and results you share. Check the audience before
@@ -260,8 +260,8 @@ export default function PrivacyPage() {
       <section className={s.section}>
         <h2>Hosting</h2>
         <p>
-          Vercel hosts this site and Kiln. Cloudflare hosts Gather. Resend sends Gather&rsquo;s emails and keeps
-          each email, with our reply in it, and its address for up to 30 days in the United States. If an address turns mail away or reports it as
+          Vercel hosts this site and Kiln. Cloudflare hosts Gather. Resend sends and receives Gather&rsquo;s emails and keeps
+          each email, with what we or you wrote in it, and its address for up to 30 days in the United States. If an address turns mail away or reports it as
           spam, Resend keeps it on a block list. These providers handle network requests,
           including IP addresses, and may log them to operate and secure their services. We don&rsquo;t use tracking cookies.
         </p>

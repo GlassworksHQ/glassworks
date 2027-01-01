@@ -4,7 +4,7 @@ import { createTerminal } from '../../../tools/remote-bench/terminal.mjs';
 import { githubAction, integrationCheck, revisions } from './github.mjs';
 import { transfer as uploadTransfer } from './transfer.mjs';
 import { artifact, types, limit } from './artifacts.mjs';
-import { handoff, mailReceived, mailRoutes } from './handoff.mjs';
+import { handoff, mailRoutes } from './handoff.mjs';
 import { installStats } from './install-stats.mjs';
 export { InstallCounts } from './install-stats.mjs';
 import { audience, visible, page, append, fileName } from './history.mjs';
@@ -91,8 +91,6 @@ function roomFrame(listed) {
   return frame;
 }
 export default {
-  // Answers to mails about a Kiln report, once a domain's mail comes here. A room never gets any.
-  email: (message, env) => mailReceived(message, env),
   async fetch(req, env, ctx) {
     const url = new URL(req.url);
     let origin = req.headers.get('Origin');

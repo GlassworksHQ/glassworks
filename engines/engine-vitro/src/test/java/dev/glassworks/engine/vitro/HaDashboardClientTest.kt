@@ -4506,17 +4506,21 @@ class HaDashboardClientTest {
         val c = connected(dashboardPath = "wall-test")
         awaitCondition("the saved dashboard") { listener.configs.any { it.first == "wall-test" } }
         val gen = generatedOf(c)
+        val metadata = HaDashboardClient::class.java.getDeclaredField("metadata").apply { isAccessible = true }.get(c)!!
+        // Counted down once the start has returned.
+        val handoffs = metadata.javaClass.getDeclaredField("handoffs").apply { isAccessible = true }
         val entered = java.util.concurrent.CountDownLatch(1)
         val resume = java.util.concurrent.CountDownLatch(1)
         gen.beforeStart = { entered.countDown(); resume.await(10, TimeUnit.SECONDS) }
         try {
             c.fetchDashboard("home")
             assertTrue("the Home answer reached its start", entered.await(10, TimeUnit.SECONDS))
+            assertEquals("its start is running", 1, handoffs.getInt(metadata))
             c.claimDashboard("wall-test")
         } finally {
             resume.countDown()
         }
-        Thread.sleep(300)
+        awaitCondition("the start has returned") { handoffs.getInt(metadata) == 0 }
         val live = gen.javaClass.getDeclaredField("liveRun").apply { isAccessible = true }
         assertNull("no dashboard is generated", live.get(gen))
         gen.beforeStart = null

@@ -82,6 +82,21 @@ class TimersPaneTest {
     }
 
     @Test
+    fun takingAPausedTimerOffThePanelIsAssistsToDoAndHomeAssistantHearsNothing() {
+        val removed = ArrayList<String>()
+        pane.onEvent(object : dev.glassworks.assist.TimerSession {
+            override fun delivered(ids: List<String>) = Unit
+            override fun stopTimer(id: String, silenceOnly: Boolean) = Unit
+            override fun removePaused(id: String) { removed += id }
+        })
+        TimerBoard.onRemove!!("t")
+        assertEquals(listOf("t"), removed)
+        assertTrue(events.isEmpty())
+        pane.stop()
+        assertNull(TimerBoard.onRemove)
+    }
+
+    @Test
     fun aCorrectionFromHomeAssistantStopsOnlyTheSupersededAlarm() {
         pane.start()
         pane.onEvent(PanelEvent.TimerFinished("Tea", "t"))

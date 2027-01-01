@@ -57,7 +57,7 @@ Vitro draws the sidebar in your Home Assistant panel order and leaves hidden pan
 
 The sidebar opens supported dashboards, Home, History, Activity, To-do lists, Calendar, Lights, Climate, Security and Maintenance in Vitro. It also opens Energy for supported setups. Home Assistant opens other panels, including your profile and Settings, as well as the notification drawer. When you open a panel from a summary tile on Home, its header has a Back button. Settings and its repair and update count appear only for administrators.
 
-Vitro draws 80 of Home Assistant's built-in card types natively (plus the `iframe` card's page in a browser island of its own) and 34 popular HACS cards natively, including most of the Mushroom set, Bubble Card's buttons, separators, media players and pop-ups (pop-ups without Bubble's blur), button-card (see below for its JavaScript), auto-entities, swipe-card, stack-in-card, layout-card with its gap and break cards, mini-graph-card, mini-media-player, modern-circular-gauge, clock-weather-card and bar-card. It reads your themes, your fonts and the card-mod styles it can draw the way Home Assistant does. Tapping an entity opens a native More Info dialog for lights, climate, covers, fans, locks, timers, automations, weather, media players, vacuums, updates, sensors, scenes and light, switch or cover groups (with their members' tiles) and more.
+Vitro draws 81 of Home Assistant's built-in card types natively (plus the `iframe` card's page in a browser island of its own) and 34 popular HACS cards natively, including most of the Mushroom set, Bubble Card's buttons, separators, media players and pop-ups (pop-ups without Bubble's blur), button-card (see below for its JavaScript), auto-entities, swipe-card, stack-in-card, layout-card with its gap and break cards, mini-graph-card, mini-media-player, modern-circular-gauge, clock-weather-card and bar-card. It reads your themes, your fonts and the card-mod styles it can draw the way Home Assistant does. Tapping an entity opens a native More Info dialog for lights, climate, covers, fans, locks, timers, automations, weather, media players, vacuums, updates, sensors, scenes and light, switch or cover groups (with their members' tiles) and more.
 
 **JavaScript in button-card (Labs).** A button-card with JavaScript (`[[[ ... ]]]`) opens in a small browser view. With **JavaScript in button-card** on, in **Settings → Home Assistant & dashboard**, Vitro runs the scripts itself and draws the card natively when they're in its `name`, `label`, `state_display`, `icon`, a text in `custom_fields`, or a color in `styles`. They can read your states, your user's name and the card's `variables`. They run apart from everything else and can't reach your sign-in, the network or any file. A card whose scripts need a browser, such as one that returns HTML, still gets one. It's off by default, needs Android 8 or newer, and changing it restarts the app.
 
@@ -151,7 +151,7 @@ Some things are left out: the view's badges, sidebar, header and footer, and car
 | `cards`, `views` | The cards in a dashboard view, chosen under **Dashboard over the screensaver** |
 | Styles that place the box or clear the cards | **Position**, **Width** and **Transparent cards** |
 
-Videos, pictures from the web and websites as the background have no counterpart yet.
+The videos of an Immich album play too, with **Play videos** under **Shards → Photos**. Other videos, pictures from the web and websites as the background have no counterpart yet.
 
 ## See how Vitro draws your dashboard
 

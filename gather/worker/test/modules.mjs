@@ -13,8 +13,6 @@ export function modules(entry, patch = {}) {
       if (!contents.includes(from)) throw Error('Nothing to patch in ' + path + ': ' + from);
       contents = contents.replace(from, to);
     }
-    // The one package the Worker uses, by its path: only relative names are looked up here.
-    contents = contents.replace("from 'postal-mime'", "from '" + relative(dirname(path), resolve('node_modules/postal-mime/dist/esm/postal-mime.js')) + "'");
     seen.set(path, contents);
     for (const [, spec] of contents.matchAll(/(?:from|import)\s+'(\.[^']+)'/g)) visit(resolve(dirname(path), spec));
   })(resolve(entry));

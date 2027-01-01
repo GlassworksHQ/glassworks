@@ -131,7 +131,18 @@ class EnergyCollection(
         if (combineSources == null) setCombineSources(combine)
     }
 
+    /** What the cards write of Home Assistant's config, and as it was in the data last handed out. */
+    private fun written(): List<Any?> = haConfig().let { listOf(it?.opt("currency"), it?.opt("location_name")) }
+    private var published: List<Any?>? = null
+
+    /** Another currency or name for the home: HA's cards follow its config, so these draw again what they have. */
+    private fun followWritten() {
+        val data = state ?: return
+        if (published != written() && publishedSelectionRevision == selectionRevision) publish(data)
+    }
+
     private fun publish(data: EnergyData) {
+        published = written()
         data.combineSources = combineSources.takeIf { data.combinable }
         state = data
         for (s in subscribers.toList()) hand(s, data)
@@ -348,7 +359,9 @@ class EnergyCollection(
                     }
                 }
                 // Without anyone subscribed the next one to come checks for itself.
-                configWatch = watchConfig { scheduler.schedule(0) { if (isActive && (outdated() || unread())) refresh() } }
+                configWatch = watchConfig {
+                    scheduler.schedule(0) { if (isActive) { if (outdated() || unread()) refresh() else followWritten() } }
+                }
                 refresh()
             }
         }

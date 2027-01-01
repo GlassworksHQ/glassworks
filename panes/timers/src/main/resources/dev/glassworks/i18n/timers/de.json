@@ -20,6 +20,7 @@
   "timers.board.paused": "Pausiert",
   "timers.board.hide": "Ausblenden",
   "timers.chip.hide": "Timer ausblenden",
+  "timers.chip.remove": "Vom Panel entfernen",
   "timers.chip.drag": "Zum Verschieben ziehen",
   "timers.unnamed": "Timer",
   "timers.unit.hours": "{n} h",

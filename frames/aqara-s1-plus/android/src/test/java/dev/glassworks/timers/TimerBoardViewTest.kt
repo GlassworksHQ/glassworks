@@ -93,6 +93,30 @@ class TimerBoardViewTest {
         assertEquals("", TimerTexts.boardMore(4, 4))
     }
 
+    @Test fun aPausedRowOnTheBoardCanBeTakenOffThePanel() {
+        val removed = ArrayList<String>()
+        val t = overlay()
+        TimerBoard.onRemove = { removed += it }
+        TimerBoard.update(timers(3) + Entry("p", "Pasta", 900, 700, false))
+        t.refresh(); layout(t.rootView); idle()
+        val dp = t.resources.displayMetrics.density
+        fun tap(v: View, x: Float, y: Float) {
+            val now = SystemClock.uptimeMillis()
+            v.dispatchTouchEvent(MotionEvent.obtain(now, now, MotionEvent.ACTION_DOWN, x, y, 0))
+            v.dispatchTouchEvent(MotionEvent.obtain(now, now + 50, MotionEvent.ACTION_UP, x, y, 0))
+        }
+        val b = board(t)
+        // Soonest first: 500 s, Pasta, 1000 s, 1500 s.
+        fun row(n: Int) = b.top + (BoardView.PAD_DP + BoardView.HEAD_DP + (n + 0.5f) * BoardView.ROW_DP) * dp
+        val chip = t.getChildAt(2)
+        tap(b.parent as View, b.left + 40 * dp, row(1)); layout(t.rootView); idle()
+        assertTrue("two pills", chip.height > 2 * 38 * dp)
+        tap(chip, chip.width / 2f, (38 + 8 + 19) * dp)
+        assertEquals(listOf("p"), removed)
+        tap(b.parent as View, b.left + 40 * dp, row(0)); layout(t.rootView); idle()
+        assertTrue("a running one is only hidden", chip.height < 2 * 38 * dp)
+    }
+
     @Test fun hideOnTheBoardTucksTheTimersIntoTheEdge() {
         val t = overlay()
         TimerBoard.update(timers(4)); t.refresh(); layout(t.rootView); idle()

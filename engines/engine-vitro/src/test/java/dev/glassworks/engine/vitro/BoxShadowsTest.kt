@@ -325,9 +325,8 @@ class BoxShadowsTest {
         // A big card, one narrower than its corners need, and a tiny one.
         for ((w, h) in listOf(400 to 300, 60 to 300, 25 to 25)) {
             val radii = if (w < 32) FloatArray(8) { 8f } else radii
-            // Skia blurs a shape this small up to 10 levels apart in two px of a corner, by where on a canvas it's painted.
-            val apart = if (w < 32) 12 else 6
-            val inPlace = draw(w, h) { c, box -> BoxShadows(layers, 1f, 20f).paint(c, box, radii) }
+            val apart = 2
+            val inPlace = draw(w, h) { c, box -> BoxShadows(layers, 1f, 20f).paint(c, box, radii, exact = true) }
             val copied = draw(w, h) { c, box -> BoxShadows(layers, 1f, 20f).draw(c, box, radii) }
             for (y in 0 until h + 100) for (x in 0 until w + 100) {
                 val (a, b) = inPlace.getPixel(x, y) to copied.getPixel(x, y)
@@ -358,14 +357,15 @@ class BoxShadowsTest {
             val held = BoxShadows(layers, 2f, 36f)
             fun draw(how: (Canvas, RectF) -> Unit) = Bitmap.createBitmap(900, 800, Bitmap.Config.ARGB_8888)
                 .also { it.eraseColor(Color.WHITE); how(Canvas(it), RectF(250f, 250f, 651f, 551f)) }
-            val inPlace = draw { c, box -> BoxShadows(layers, 2f, 36f).paint(c, box, radii) }
+            val inPlace = draw { c, box -> BoxShadows(layers, 2f).paint(c, box, radii, exact = true) }
             val kept = draw { c, box -> held.draw(c, box, radii) }
             var most = 0
-            for (y in 0 until 800) for (x in 0 until 900) {
+            // The canvas cuts a small one at the card's edge.
+            for (y in 0 until 800) for (x in 0 until 900) if (!atRoundEdge(x, y, RectF(250f, 250f, 651f, 551f), 30f)) {
                 val (a, b) = inPlace.getPixel(x, y) to kept.getPixel(x, y)
-                for (sh in listOf(16, 8, 0)) most = maxOf(most, abs((a shr sh and 255) - (b shr sh and 255)))
+                most = maxOf(most, listOf(16, 8, 0).maxOf { sh -> abs((a shr sh and 255) - (b shr sh and 255)) })
             }
-            assertTrue("$css: off by $most of 255", most <= 6)
+            assertTrue("$css: off by $most of 255", most <= 3)
             // The card holds its tiles: it's asked last, so they're still there.
             assertTrue("$css: every tile under 512 KB", BoxShadows.tiles.values.mapNotNull { it.get() }.let { it.isNotEmpty() && it.all { t -> t.bitmap!!.byteCount <= 512 * 1024 } } && held.shows)
         }
@@ -530,10 +530,13 @@ class BoxShadowsTest {
         }
         assertEquals("no other made", made, BoxShadows.made - before)
         for ((i, card) in cards.entries.withIndex()) {
-            page.eraseColor(Color.WHITE)
-            BoxShadows(glass, 1f, 18f).paint(Canvas(page), RectF(150f, 150f, 650f, 150f + card.key), FloatArray(8) { 18f })
-            val inPlace = IntArray(800 * 700).also { page.getPixels(it, 0, 800, 0, 0, 800, 700) }
-            assertTrue("${card.key} px looks the same", inPlace.indices.all { abs(Color.red(inPlace[it]) - Color.red(first[i][it])) <= 6 })
+            // A software canvas's own blur, or the browser's in a bitmap ([GaussShadow]).
+            val looks = listOf(false, true).map { exact ->
+                page.eraseColor(Color.WHITE)
+                BoxShadows(glass, 1f, 18f).paint(Canvas(page), RectF(150f, 150f, 650f, 150f + card.key), FloatArray(8) { 18f }, exact)
+                IntArray(800 * 700).also { page.getPixels(it, 0, 800, 0, 0, 800, 700) }
+            }
+            assertTrue("${card.key} px looks the same", looks.any { look -> look.indices.all { abs(Color.red(look[it]) - Color.red(first[i][it])) <= 2 } })
         }
     }
 
@@ -888,7 +891,7 @@ class BoxShadowsTest {
 
                     val inPlace = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
                     val tiled = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
-                    held.paint(Canvas(inPlace), box, radii)
+                    held.paint(Canvas(inPlace), box, radii, exact = true)
                     held.draw(Canvas(tiled), box, radii)
 
                     var maxDiff = 0
@@ -907,7 +910,7 @@ class BoxShadowsTest {
                     assertTrue(
                         "$css dp=$dp r=$rCss: max alpha diff $maxDiff/255 at ($worstX,$worstY) " +
                             "(inPlace=${Color.alpha(inPlace.getPixel(worstX, worstY))}, tiled=${Color.alpha(tiled.getPixel(worstX, worstY))})",
-                        maxDiff <= 6,
+                        maxDiff <= 2,
                     )
                 }
             }

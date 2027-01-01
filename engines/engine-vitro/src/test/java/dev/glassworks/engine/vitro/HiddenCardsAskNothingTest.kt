@@ -466,7 +466,7 @@ class HiddenCardsAskNothingTest {
             listOf(
                 "AlarmPanelCard", "BubbleTemplates", "CardModSubscription", "ClockWeatherCard", "ForecastRequest", "GraphFooterView", "HistoryGraphCard", "HomeAdminCards", "HomeSummaryCard",
                 "LegacyWeatherCard", "LiveCameraFeed", "MarkdownCard", "MiniGraphCard", "ModernCircularGaugeCard", "MushroomTileLayout", "StatisticCard", "TemplateVariables", "TileButtonFeatures", "TileForecastCommon",
-                "TileLightColorFavoritesFeature", "TileNumericFavoriteFeature", "TileTrendGraphFeature", "TodoListCard", "WaitingRoom", "WeatherCard", "WeatherRow",
+                "TileLightColorFavoritesFeature", "TileNumericFavoriteFeature", "TileTrendGraphFeature", "TimerListCard", "TodoListCard", "WaitingRoom", "WeatherCard", "WeatherRow",
             ),
             uses.map { it.nameWithoutExtension }.sorted().toList(),
         )

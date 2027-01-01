@@ -10,17 +10,20 @@ import android.graphics.DashPathEffect
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.RectF
+import android.os.Bundle
 import android.os.SystemClock
 import android.text.TextPaint
 import android.text.TextUtils
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewConfiguration
+import android.view.accessibility.AccessibilityNodeInfo
 import android.view.animation.PathInterpolator
 import android.widget.FrameLayout
 import dev.glassworks.edge.EdgeLights
 import dev.glassworks.i18n.Catalog
 import dev.glassworks.i18n.Language
+import dev.glassworks.settings.ResetFiles
 import dev.glassworks.theme.Themes
 import dev.glassworks.timers.Anchor
 import dev.glassworks.timers.BoardView
@@ -220,6 +223,8 @@ class TimerOverlay(context: Context) : FrameLayout(context), dev.glassworks.Idle
         }
         val timers = TimerBoard.timers
         val fresh = state.onTimers(timers)
+        // It went on, or is gone: there's nothing to take off any more.
+        if (chip.paused != null && timers.none { it.id == chip.paused && !it.active }) showChip(false)
         if (voice) waiting += fresh
         waiting.retainAll(timers.map { it.id }.toSet())
         syncItems(timers, fresh)
@@ -429,8 +434,10 @@ class TimerOverlay(context: Context) : FrameLayout(context), dev.glassworks.Idle
         }
     }
 
-    private fun showChip(show: Boolean) {
+    /** [paused]: the tapped timer, if it is paused. Home Assistant may have forgotten it, so it can be taken off here. */
+    private fun showChip(show: Boolean, paused: TimerBoard.Shown? = null) {
         removeCallbacks(chipEnd)
+        chip.paused = paused?.id
         for (pv in pills.values) pv.highlighted = false
         if (!show || mode != DockState.Mode.EXPANDED) { chip.visibility = View.GONE; publishDockBounds(); return }
         chip.edge = activeEdge()
@@ -606,7 +613,8 @@ class TimerOverlay(context: Context) : FrameLayout(context), dev.glassworks.Idle
                         showChip(false); state.hide(); refresh()
                     } else if (e.actionMasked == MotionEvent.ACTION_UP) {
                         val show = chip.visibility != View.VISIBLE
-                        showChip(show)
+                        val timer = if (board.visibility == View.VISIBLE) board.timerAt(e.y - board.top) else tapped?.timer
+                        showChip(show, timer?.takeIf { !it.active })
                         if (show) tapped?.highlighted = true
                     }
                 }
@@ -689,10 +697,14 @@ class TimerOverlay(context: Context) : FrameLayout(context), dev.glassworks.Idle
         }
     }
 
-    /** "Hide timers" (with an arrow to the edge it tucks into) and a "Drag to move" tag. */
+    /** "Hide timers" (with an arrow to the edge it tucks into), "Remove from panel" for a [paused] one, and a "Drag to move" tag. */
     private inner class HideChip(context: Context) : View(context) {
         var edge = Edge.RIGHT
         var below = false
+
+        /** The paused timer that was tapped, by its id. */
+        var paused: String? = null
+            set(v) { if (v != field) { field = v; requestLayout(); invalidate() } }
         private val chipH = 38 * dp; private val tagH = 18 * dp; private val gap = 8 * dp
         private val text = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
             textSize = 14 * dp; typeface = Inter.typeface(context, Inter.MEDIUM, 14f)
@@ -708,6 +720,9 @@ class TimerOverlay(context: Context) : FrameLayout(context), dev.glassworks.Idle
         private val arrow = Path()
         private val r = RectF()
         private val label: String get() = T("timers.chip.hide")
+        private val removeLabel: String get() = T("timers.chip.remove")
+        private val removeTop get() = (if (below) 0f else tagH + gap) + chipH + gap
+        private var onRemove = false
         private val tagText: String get() = T("timers.chip.drag").uppercase(Language.locale)
 
         init {
@@ -716,19 +731,45 @@ class TimerOverlay(context: Context) : FrameLayout(context), dev.glassworks.Idle
             outlineProvider = null
         }
 
-        override fun onMeasure(w: Int, h: Int) {
-            val cw = 12 * dp + 16 * dp + 8 * dp + text.measureText(label) + 16 * dp
-            val tw = tag.measureText(tagText) + 16 * dp
-            setMeasuredDimension(maxOf(cw, tw).toInt() + 1, (chipH + gap + tagH).toInt() + 1)
+        private fun remove() {
+            val id = paused ?: return
+            showChip(false)
+            TimerBoard.onRemove?.invoke(id)
         }
 
-        override fun onDraw(c: Canvas) {
-            val cw = 12 * dp + 16 * dp + 8 * dp + text.measureText(label) + 16 * dp
-            text.color = look.glassInk; tag.color = look.mu
-            val chipTop = if (below) 0f else tagH + gap
-            val tagTop = if (below) chipH + gap else 0f
+        override fun onTouchEvent(e: MotionEvent): Boolean {
+            val inside = paused != null && e.y >= removeTop - gap / 2 && e.y < removeTop + chipH + gap / 2
+            if (e.actionMasked == MotionEvent.ACTION_DOWN) onRemove = inside
+            if (!onRemove) return super.onTouchEvent(e)
+            if (e.actionMasked == MotionEvent.ACTION_UP && inside) remove()
+            return true
+        }
+
+        override fun onInitializeAccessibilityNodeInfo(info: AccessibilityNodeInfo) {
+            super.onInitializeAccessibilityNodeInfo(info)
+            info.contentDescription = label
+            if (paused != null) info.addAction(AccessibilityNodeInfo.AccessibilityAction(AccessibilityNodeInfo.ACTION_DISMISS, removeLabel))
+        }
+
+        override fun performAccessibilityAction(action: Int, arguments: Bundle?): Boolean {
+            if (action != AccessibilityNodeInfo.ACTION_DISMISS || paused == null) return super.performAccessibilityAction(action, arguments)
+            remove()
+            return true
+        }
+
+        private fun chipW(label: String) = 12 * dp + 16 * dp + 8 * dp + text.measureText(label) + 16 * dp
+
+        override fun onMeasure(w: Int, h: Int) {
+            val tw = tag.measureText(tagText) + 16 * dp
+            val cw = maxOf(chipW(label), if (paused != null) chipW(removeLabel) else 0f)
+            val chipsH = if (paused != null) 2 * chipH + gap else chipH
+            setMeasuredDimension(maxOf(cw, tw).toInt() + 1, (chipsH + gap + tagH).toInt() + 1)
+        }
+
+        /** Quiet opaque glass chip with flat hairline border and [words]; its icon's top left is where [icon] draws from. */
+        private fun pill(c: Canvas, chipTop: Float, words: String, icon: (x: Float, y: Float) -> Unit) {
+            val cw = chipW(words)
             val cx = when (edge) { Edge.LEFT -> 0f; Edge.RIGHT -> width - cw; else -> (width - cw) / 2 }
-            // Quiet opaque glass chip with flat hairline border
             r.set(cx, chipTop, cx + cw, chipTop + chipH)
             bg.shader = null; bg.color = look.glass
             c.drawRoundRect(r, chipH / 2, chipH / 2, bg)
@@ -736,21 +777,36 @@ class TimerOverlay(context: Context) : FrameLayout(context), dev.glassworks.Idle
             line.shader = null
             line.color = look.edgeStrong
             r.inset(0.5f * dp, 0.5f * dp); c.drawRoundRect(r, chipH / 2, chipH / 2, line)
-            // Arrow to the edge: "→|" turned to face it
-            val ix = cx + 12 * dp; val iy = chipTop + (chipH - 16 * dp) / 2
-            c.save()
-            c.translate(ix + 8 * dp, iy + 8 * dp)
-            c.rotate(when (edge) { Edge.RIGHT -> 0f; Edge.BOTTOM -> 90f; Edge.LEFT -> 180f; Edge.TOP -> 270f })
-            val u = 16 * dp / 24f
-            arrow.reset()
-            arrow.moveTo(-7 * u, 0f); arrow.lineTo(5 * u, 0f)
-            arrow.moveTo(1 * u, -5 * u); arrow.lineTo(6 * u, 0f); arrow.lineTo(1 * u, 5 * u)
-            arrow.moveTo(8 * u, -8 * u); arrow.lineTo(8 * u, 8 * u)
             line.strokeWidth = 2 * dp; line.color = look.glassAccent
-            c.drawPath(arrow, line)
-            c.restore()
+            val ix = cx + 12 * dp
+            icon(ix, chipTop + (chipH - 16 * dp) / 2)
             val fm = text.fontMetrics
-            c.drawText(label, ix + 16 * dp + 8 * dp, chipTop + chipH / 2 - (fm.ascent + fm.descent) / 2, text)
+            c.drawText(words, ix + 16 * dp + 8 * dp, chipTop + chipH / 2 - (fm.ascent + fm.descent) / 2, text)
+        }
+
+        override fun onDraw(c: Canvas) {
+            text.color = look.glassInk; tag.color = look.mu
+            val chipTop = if (below) 0f else tagH + gap
+            val tagTop = if (!below) 0f else if (paused != null) removeTop + chipH + gap else chipH + gap
+            pill(c, chipTop, label) { ix, iy ->
+                // Arrow to the edge: "→|" turned to face it
+                c.save()
+                c.translate(ix + 8 * dp, iy + 8 * dp)
+                c.rotate(when (edge) { Edge.RIGHT -> 0f; Edge.BOTTOM -> 90f; Edge.LEFT -> 180f; Edge.TOP -> 270f })
+                val u = 16 * dp / 24f
+                arrow.reset()
+                arrow.moveTo(-7 * u, 0f); arrow.lineTo(5 * u, 0f)
+                arrow.moveTo(1 * u, -5 * u); arrow.lineTo(6 * u, 0f); arrow.lineTo(1 * u, 5 * u)
+                arrow.moveTo(8 * u, -8 * u); arrow.lineTo(8 * u, 8 * u)
+                c.drawPath(arrow, line)
+                c.restore()
+            }
+            if (paused != null) {
+                pill(c, removeTop, removeLabel) { ix, iy ->
+                    c.drawLine(ix + 3 * dp, iy + 3 * dp, ix + 13 * dp, iy + 13 * dp, line)
+                    c.drawLine(ix + 13 * dp, iy + 3 * dp, ix + 3 * dp, iy + 13 * dp, line)
+                }
+            }
             // Tag
             val tw = tag.measureText(tagText) + 16 * dp
             val tx = when (edge) { Edge.LEFT -> 0f; Edge.RIGHT -> width - tw; else -> (width - tw) / 2 }
@@ -834,7 +890,7 @@ class TimerOverlay(context: Context) : FrameLayout(context), dev.glassworks.Idle
     }
 
     private companion object {
-        const val PREFS = "timers"
+        const val PREFS = ResetFiles.TIMERS
         const val KEY_ANCHOR = "anchor"
         const val PILL_GAP_DP = GlassPill.BETWEEN_DP
         const val PILL_STACK_GAP_DP = 8f

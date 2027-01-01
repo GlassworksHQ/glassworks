@@ -181,7 +181,7 @@ object S1Settings {
     fun clearSettings(prefs: KioskPrefs, context: Context): Boolean {
         val app = context.applicationContext
         return prefs.resetSettings() && SetupPrefs(app).reset() && HaAuth.forgetPendingSignIns(app) &&
-            dev.glassworks.web.HaPageData.forget(app)
+            dev.glassworks.web.HaPageData.forget(app) && ResetFiles.clear(app)
     }
 
     /** The frame's name in words: "S1 Plus", or the device's ("Google Pixel Tablet"). */

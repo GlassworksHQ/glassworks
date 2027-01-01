@@ -171,16 +171,37 @@ class MoreInfoMembersTest {
         sheet.dismiss()
     }
 
-    @Test @Config(qualifiers = "w900dp-h900dp-213dpi")
-    fun memberTilesKeepTheSectionsGapAtFourThirds() {
-        put("light.group", "on", "entity_id" to listOf("light.a", "light.b"))
-        light("light.a", "brightness")
-        light("light.b", "brightness")
-        val sheet = open("light.group")
-        val cards = all(sheet).filterIsInstance<TileCardView>().filter { it.isShown }
-        assertEquals(2, cards.size)
-        assertEquals(11, (cards.last().layoutParams as ViewGroup.MarginLayoutParams).topMargin)
+    /** hui-section's grid: every member 56 px tall and 8 px from the next, each edge rounded where it falls and not one by one. */
+    private fun membersStandWhereHasGridPutsThem(dp: Float) {
+        val n = 12
+        activity.resources.displayMetrics.density = dp
+        put("scene.movie", "2026-11-12T10:00:00+00:00", "friendly_name" to "Movie", "entity_id" to (1..n).map { "light.m$it" })
+        for (i in 1..n) light("light.m$i", "brightness")
+        val cards = all(open("scene.movie")).filterIsInstance<TileCardView>().filter { it.isShown }
+        assertEquals(n, cards.size)
+        fun edge(css: Int) = Math.round(css * dp)
+        assertEquals((0 until n).map { edge(it * 64) to edge(it * 64 + 56) }, cards.map { it.top to it.bottom })
+        // The section ends where its last member does: what's under it doesn't move either.
+        assertEquals(edge(n * 64 - 8), (cards.last().parent as View).height)
     }
+
+    @Test @Config(qualifiers = "w900dp-h1600dp-mdpi")
+    fun theMembersStandWhereHasGridPutsThemAt1x() = membersStandWhereHasGridPutsThem(1f)
+
+    @Test @Config(qualifiers = "w900dp-h1600dp-213dpi")
+    fun theMembersStandWhereHasGridPutsThemAt213Dpi() = membersStandWhereHasGridPutsThem(213f / 160f)
+
+    @Test @Config(qualifiers = "w900dp-h1600dp-213dpi")
+    fun theMembersStandWhereHasGridPutsThemAtFourThirds() = membersStandWhereHasGridPutsThem(4f / 3f)
+
+    @Test @Config(qualifiers = "w900dp-h1600dp-hdpi")
+    fun theMembersStandWhereHasGridPutsThemAt1Point5x() = membersStandWhereHasGridPutsThem(1.5f)
+
+    @Test @Config(qualifiers = "w900dp-h1600dp-xhdpi")
+    fun theMembersStandWhereHasGridPutsThemAt2x() = membersStandWhereHasGridPutsThem(2f)
+
+    @Test @Config(qualifiers = "w900dp-h1600dp-420dpi")
+    fun theMembersStandWhereHasGridPutsThemAt2Point625x() = membersStandWhereHasGridPutsThem(2.625f)
 
     @Test
     fun aLightGroupsMembersFollowItsMainControl() {
