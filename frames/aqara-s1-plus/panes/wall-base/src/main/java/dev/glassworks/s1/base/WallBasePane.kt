@@ -50,7 +50,7 @@ class WallBasePane(
     @Volatile private var layout: BaseLayout = base.tracker.applied()
     /** Built once per layout, so the event entity [onButton] fires is the instance the server has. */
     @Volatile private var built: Pair<BaseLayout, List<ApiEntity>>? = null
-    @Volatile private var aqaraCloudStatus = "unknown"
+    @Volatile private var aqaraCloudStatus = CloudStatus.UNKNOWN
 
     /** Each button's last press, by channel: its event type and when (wall clock ms), for the settings page (#212). */
     private val presses = ConcurrentHashMap<Int, Pair<String, Long>>()
@@ -150,12 +150,12 @@ class WallBasePane(
         cloud.setNetworkBlock(prefs.blockAqaraCloud)
         val ok = cloud.setDaemon(run)
         aqaraCloudStatus = when {
-            !ok -> "error (${cloud.daemonState().ifBlank { "unknown" }})"
-            !prefs.enabled -> if (run) "running" else "blocked"
-            !run && !prefs.blockAqaraCloud -> "stopped (UART wall base backend owns ${UartBaseLink.SERIAL_PATH})"
-            !run -> "blocked"
-            prefs.blockAqaraCloud -> "running (needed by the wall base, LocalService backend)"
-            else -> "running"
+            !ok -> CloudStatus.error(cloud.daemonState())
+            !prefs.enabled -> if (run) CloudStatus.RUNNING else CloudStatus.BLOCKED
+            !run && !prefs.blockAqaraCloud -> CloudStatus.PORT_TAKEN
+            !run -> CloudStatus.BLOCKED
+            prefs.blockAqaraCloud -> CloudStatus.NEEDED
+            else -> CloudStatus.RUNNING
         }
         EspHomeLog.i("Aqara cloud ($why): $aqaraCloudStatus")
         ctx.publishStates()

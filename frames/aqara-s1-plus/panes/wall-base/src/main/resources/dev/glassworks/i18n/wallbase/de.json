@@ -38,5 +38,11 @@
   "wallbase.title": "Wandsockel",
   "wallbase.detail": "Was dahinter verkabelt ist",
   "wallbase.off_note": "Der Wandsockel ist aus. Das Panel schließt seine Schnittstelle, und die Relais und Tasten des Sockels sind in Home Assistant nicht verfügbar, bis du ihn einschaltest.",
-  "wallbase.none.native": "Was ein Wandsockel mitbringt"
+  "wallbase.none.native": "Was ein Wandsockel mitbringt",
+  "wallbase.cloud.running": "läuft",
+  "wallbase.cloud.stopped": "gestoppt",
+  "wallbase.cloud.blocked": "blockiert",
+  "wallbase.cloud.needed": "läuft (der Wandsockel braucht ihn, LocalService-Backend)",
+  "wallbase.cloud.port_taken": "gestoppt (das UART-Backend des Wandsockels nutzt {port})",
+  "wallbase.cloud.error": "Fehler ({state})"
 }

@@ -1,10 +1,12 @@
 package dev.glassworks.device
 
 import android.app.Application
+import dev.glassworks.i18n.Language
 import dev.glassworks.pane.SettingsItem
 import dev.glassworks.platform.AppBuild
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -15,6 +17,7 @@ import org.robolectric.shadows.ShadowLooper
 import dev.glassworks.s1.KioskApp
 import dev.glassworks.s1.PanePrefs
 import dev.glassworks.s1.base.BaseBackend
+import dev.glassworks.s1.base.CloudStatus
 import dev.glassworks.s1.frame.AqaraCloud
 import dev.glassworks.s1.frame.AqaraS1Plus
 import java.net.InetAddress
@@ -87,5 +90,37 @@ class DevicePageCloudTest {
         assertEquals("off", block)
         saveFromTheDevicePage(true)
         assertEquals("on", block)
+    }
+
+    /** The row speaks the panel's language; Home Assistant keeps the English that automations may compare (#4470). */
+    @Test fun theDaemonsRowIsInThePanelsLanguage() {
+        saveFromTheDevicePage(false)
+        saveFromTheDevicePage(true)
+        fun pane(id: String) = device.paneList().firstOrNull { it.id == id }
+        fun row() = runtime.frame.deviceSection(app, ::pane)!!.items.filterIsInstance<SettingsItem.Info>()
+            .single { it.title() == dev.glassworks.s1.frame.S1Device.DAEMON_TITLE }.detail()
+        try {
+            Language.setProfile("en")
+            assertEquals("blocked", row())
+            Language.setProfile("de")
+            assertEquals("blockiert", row())
+            assertEquals("blocked", pane("wall-base")!!.entities().single { it.objectId == "aqara_cloud" }.shownState())
+        } finally {
+            Language.reset()
+        }
+    }
+
+    @Test fun everyStatusHasWordsAndEnglishStaysAsItWas() {
+        val all = with(CloudStatus) { listOf(RUNNING, STOPPED, BLOCKED, NEEDED, PORT_TAKEN, error("stopped")) }
+        try {
+            Language.setProfile("en")
+            assertEquals(all, all.map(CloudStatus::inWords))
+            Language.setProfile("pl")
+            for (s in all) assertNotEquals(s, CloudStatus.inWords(s))
+            assertEquals("błąd (zatrzymany)", CloudStatus.inWords(CloudStatus.error("stopped")))
+            assertEquals("a word we don't know stays", "restarting", CloudStatus.inWords("restarting"))
+        } finally {
+            Language.reset()
+        }
     }
 }

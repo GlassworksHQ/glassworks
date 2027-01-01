@@ -38,5 +38,11 @@
   "wallbase.title": "Väggbas",
   "wallbase.detail": "Det som är draget bakom",
   "wallbase.off_note": "Väggbasen är av. Panelen stänger sin port, och basens reläer och knappar är otillgängliga i Home Assistant tills du slår på den.",
-  "wallbase.none.native": "Vad en väggbas tillför"
+  "wallbase.none.native": "Vad en väggbas tillför",
+  "wallbase.cloud.running": "körs",
+  "wallbase.cloud.stopped": "stoppad",
+  "wallbase.cloud.blocked": "blockerad",
+  "wallbase.cloud.needed": "körs (väggbasen behöver den, LocalService-backend)",
+  "wallbase.cloud.port_taken": "stoppad (väggbasens UART-backend använder {port})",
+  "wallbase.cloud.error": "fel ({state})"
 }

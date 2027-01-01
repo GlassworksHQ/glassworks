@@ -16,6 +16,7 @@ import dev.glassworks.pane.keyed
 import dev.glassworks.update.SilentUpdates
 import dev.glassworks.update.UpdateChannelRow
 import dev.glassworks.s1.PanePrefs
+import dev.glassworks.s1.base.CloudStatus
 import dev.glassworks.s1.frame.BootWriter.Loader
 import dev.glassworks.radio.RadioMode
 import dev.glassworks.radio.ShellProps
@@ -102,8 +103,9 @@ class S1Device(
 
     /** What the wall base pane says of the daemon (`aqara_cloud`), else init's word for it. */
     private fun daemon(running: (String) -> Pane?): String =
-        running("wall-base")?.entities()?.firstOrNull { it.objectId == "aqara_cloud" }?.shownState()?.takeIf { it.isNotBlank() && it != "unknown" }
-            ?: cached("daemon", cloud::daemonState)?.ifBlank { null } ?: T("s1.device.unknown")
+        running("wall-base")?.entities()?.firstOrNull { it.objectId == "aqara_cloud" }?.shownState()?.takeIf { it.isNotBlank() && it != CloudStatus.UNKNOWN }
+            ?.let(CloudStatus::inWords)
+            ?: cached("daemon", cloud::daemonState)?.ifBlank { null }?.let(CloudStatus::inWords) ?: T("s1.device.unknown")
 
     /** The frame agent's block of Aqara's internet access, in a few words ([AqaraCloud.BLOCK_STATUS]). */
     private fun network(): String = cached("network", cloud::networkBlock)?.let(::networkText) ?: T("s1.device.checking")
