@@ -2244,9 +2244,13 @@ test("the helper only revokes in the sending tab, including nested frames", asyn
   const parent = { ExtensionAPI: class {}, ChromeUtils: { registerWindowActor() {} } };
   vm.runInNewContext(script("capture.js"), parent);
   const browser = new parent.glassworksCapture().getAPI(context);
-  let receive;
-  browser.runtime = { onMessage: { addListener: fn => { receive = fn; } } };
+  let receive, installed;
+  browser.runtime = {
+    onInstalled: { addListener: fn => { installed = fn; } },
+    onMessage: { addListener: fn => { receive = fn; } },
+  };
   vm.runInNewContext(script("background.js"), { browser });
+  installed();
   const sender = { tab: { id: 7 }, frameId: 0 };
   await receive({ tabId: 8 }, sender);
   await receive("stopCapture", { ...sender, frameId: 1 });
