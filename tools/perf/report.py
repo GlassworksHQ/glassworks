@@ -2471,6 +2471,7 @@ def markdown(rep):
            *([compiled, ""] if compiled else []),
            *([f"**Warning: {warning}.**", ""] if warning else []),
            f"**{g['headline']}**", "", notes_md(rep.get("notes") or N.notes(rep)), "",
+           *([rep["conditions"], ""] if rep.get("conditions") else []),
            *(["First screen: " + dev["head"] + ". Compare timings only with the same first-screen layout.", ""]
              if dev.get("head") else []),
            # Rubric 2: a frame without touch isn't graded on scrolling, and says so plainly.

@@ -2959,6 +2959,21 @@ class Regrade(unittest.TestCase):
         with open(os.path.join(self.dir, "device.json")) as f:
             self.write("device.json", dict(json.load(f), measured_on="2026-11-19"))
 
+    def test_public_conditions_survive_regrading_without_changing_the_grade(self):
+        note = "The test computer was doing other work as well."
+        grade = R.build(self.dir)["grade"]
+        for args, count in [(("--conditions", note), 1), ((), 1), (("--conditions", ""), 0)]:
+            p = self.regrade(self.dir, *args)
+            self.assertEqual(p.returncode, 0, p.stderr + p.stdout)
+            with open(os.path.join(self.dir, "report.json")) as f:
+                rep = json.load(f)
+            self.assertEqual(rep["grade"], grade)
+            self.assertEqual(R.regrade_report(rep)["notes"]["text"].count(note), count)
+            with open(os.path.join(self.dir, "summary.json")) as f:
+                self.assertEqual(json.load(f)["notes"]["text"].count(note), count)
+            with open(os.path.join(self.dir, "report.md")) as f:
+                self.assertEqual(f.read().count(note), count)
+
     def test_a_v3_run_from_its_raw_files(self):
         self.v3_pages()
         p = self.regrade(self.dir)

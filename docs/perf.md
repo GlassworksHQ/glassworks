@@ -2464,7 +2464,7 @@ A frame's published results live in its folder, `frames/<id>/clarity/`, one fold
 |---|---|
 | `web/` | The web engine's result, HA's frontend in GeckoView: the frame's grade even when the app starts on Vitro |
 | `vitro/` | Vitro's ([Vitro](#vitro)), when the frame has one. Its summary says `engine: "vitro"` |
-| the folder itself | `clarity.json`, `report.json` and `report.md`: a byte-for-byte copy of `web/`'s, which glassworks.dev and the README's Clarity badge read until the site reads the engine folders. `test_summary.py` fails when the two differ. A frame with only a Vitro result so far has no copy, so the site shows it no grade |
+| the folder itself | `clarity.json`, `report.json` and `report.md`: a byte-for-byte copy of `web/`'s, which glassworks.dev and the README's Clarity badge read until the site reads the engine folders. `test_summary.py` fails when the two differ. A frame with only a Vitro result has no top-level copy. The site and badge can show its Vitro grade while the web grade is pending. |
 
 Each engine's folder holds:
 
@@ -2475,8 +2475,9 @@ Each engine's folder holds:
 | `clarity.json` | The summary (`glassworks.perf-summary/3`), which the site grades with `grade.ts`; its `report` is report.md's GitHub URL (web's points at the top-level copy, the link the site has always used) |
 
 The engines a frame's app carries are in its `frame.json` (`engines`, [frames/README.md](../frames/README.md#engines)): which
-one is the default, which is in beta, and whether glassworks.dev may show its grade yet. The S1 Plus, Shelly Wall Display XL, Pixel Tablet
-and original lululemon Studio Mirror publish [Vitro results](../frames/README.md#engines). The Mirror's
+one is the default, which is in beta, and whether glassworks.dev may show its grade yet. The S1 Plus, Shelly Wall Display XL and X2i,
+Pixel Tablet, Dahua VTH5341G and original lululemon Studio Mirror publish [Vitro results](../frames/README.md#engines).
+The Dahua has a Vitro result only. Its web grade is pending. The Mirror's
 [Vitro B is provisional](../frames/lululemon-mirror/clarity/vitro/report.md). A frame can keep a result
 off the site until it's ready by setting `published: false`.
 
@@ -2484,7 +2485,12 @@ off the site until it's ready by setting `published: false`.
 again): `tools/perf/regrade.py <run-dir>` rewrites its report.json, report.md and summary (clarity.json in a
 published folder, else summary.json). From the raw files when the folder has them, else from the
 report.json alone; touches no device. `--dry-run` only says what the grade would be. Give it each published folder:
-`frames/<id>/clarity/web`, `frames/<id>/clarity/vitro` and the top-level copy.
+`frames/<id>/clarity/web`, `frames/<id>/clarity/vitro` and the top-level copy, where present.
+
+For conditions the runner cannot observe, such as other work on the test computer, add
+`--conditions "…"` when regrading the engine folder before publication. This text appears in the report
+and site notes. Check it for private details first. Regrading keeps it unless you pass new text or
+`--conditions ""` to clear it. It has no effect on the grade.
 
 ```sh
 # <engine> is web or vitro, as the run's device.json says

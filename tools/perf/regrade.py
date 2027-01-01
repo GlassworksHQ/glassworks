@@ -26,7 +26,7 @@ From the raw files, it stops, writing nothing, unless they are refstart-1 to ref
 and still hold the other raw files that report.json was built from (netcheck.json, transport.json, plan.json,
 testdash.jsonl). A run that testdash.jsonl says was left out needs no file.
 
-  tools/perf/regrade.py <run-dir> [--allow-provisional] [--dry-run]
+  tools/perf/regrade.py <run-dir> [--allow-provisional] [--conditions TEXT] [--dry-run]
 
 Prints the new headline and what changed in the letter. --dry-run writes nothing.
 """
@@ -36,6 +36,7 @@ import os
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import notes as N  # noqa: E402
 import report as R  # noqa: E402
 import summary as S  # noqa: E402
 
@@ -114,8 +115,15 @@ def main():
     ap.add_argument("run_dir")
     ap.add_argument("--allow-provisional", action="store_true", help="write the summary even when it's incomplete, marked")
     ap.add_argument("--dry-run", action="store_true", help="say what the grade would be; write nothing")
+    ap.add_argument("--conditions", help="public test conditions for the report and site notes (omit to keep, empty to clear)")
     a = ap.parse_args()
     rep, old, how = regrade(a.run_dir)
+    conditions = (old or {}).get("conditions") if a.conditions is None else a.conditions.strip()
+    if conditions:
+        rep["conditions"] = conditions
+    else:
+        rep.pop("conditions", None)
+    rep["notes"] = N.notes(rep)
     published = os.path.join(a.run_dir, "clarity.json")
     summary_path = published if os.path.exists(published) else os.path.join(a.run_dir, "summary.json")
     earlier = R.read_json(summary_path) if os.path.exists(summary_path) else {}
