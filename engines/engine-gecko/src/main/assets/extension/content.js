@@ -948,20 +948,53 @@
   const THEME_CHECK_MS = 2000;
   let sentTheme = "";
 
-  /** A CSS color as `#rrggbb`: `#rgb`, `#rrggbb(aa)`, `rgb()`/`rgba()`; null for anything else. */
+  /** A CSS color as `#rrggbb`: `#rgb`, `#rrggbb(aa)`, `rgb()`/`rgba()`; null for anything else or fully transparent. */
   function hexColor(v) {
     const s = String(v || "").trim().toLowerCase();
     let m = /^#([0-9a-f]{3})$/.exec(s);
     if (m) return "#" + m[1].split("").map((c) => c + c).join("");
-    m = /^#([0-9a-f]{6})(?:[0-9a-f]{2})?$/.exec(s);
-    if (m) return "#" + m[1];
-    m = /^rgba?\(\s*(\d{1,3})[\s,]+(\d{1,3})[\s,]+(\d{1,3})(?:[\s,/]+[\d.]+%?)?\s*\)$/.exec(s);
+    m = /^#([0-9a-f]{6})([0-9a-f]{2})?$/.exec(s);
+    if (m) return m[2] === "00" ? null : "#" + m[1];
+    m = /^rgba?\(\s*(\d{1,3})[\s,]+(\d{1,3})[\s,]+(\d{1,3})(?:[\s,/]+([\d.]+)%?)?\s*\)$/.exec(s);
     if (m) {
       const c = m.slice(1, 4).map(Number);
       if (c.some((n) => n > 255)) return null;
+      if (m[4] !== undefined && Number(m[4]) === 0) return null;
       return "#" + c.map((n) => n.toString(16).padStart(2, "0")).join("");
     }
     return null;
+  }
+
+  let colorProbe = null;
+  /** Resolves any CSS color (named, hsl(), oklch(), etc.) to `#rrggbb` via one reused hidden probe element. */
+  function resolveColor(v) {
+    const direct = hexColor(v);
+    if (direct) return direct;
+    const s = String(v || "").trim();
+    if (!s || s.toLowerCase() === "transparent" || typeof document.createElement !== "function") return null;
+    try {
+      if (!colorProbe) {
+        colorProbe = document.createElement("span");
+        colorProbe.style.display = "none";
+      }
+      if (!colorProbe.isConnected && document.documentElement) document.documentElement.appendChild(colorProbe);
+      colorProbe.style.color = "";
+      colorProbe.style.color = s;
+      if (!colorProbe.style.color) return null;
+      const computed = getComputedStyle(colorProbe)?.color;
+      return computed ? hexColor(computed) : null;
+    } catch (e) { return null; }
+  }
+
+  /** True when the active Home Assistant theme, profile, or recovery/safe mode explicitly chose an accent color. */
+  function accentChosen(hass) {
+    if (hass.config?.recovery_mode || hass.config?.safe_mode) return true;
+    const name = hass.themes?.theme;
+    const def = name && name !== "default" ? hass.themes?.themes?.[name] : null;
+    const mode = def?.modes?.[hass.themes?.darkMode ? "dark" : "light"];
+    if (def && (def["accent-color"] || mode?.["accent-color"])) return true;
+    const picked = hass.selectedTheme?.accentColor;
+    return typeof picked === "string" && picked.trim().length > 0;
   }
 
   // Pocket can change addresses when HA loses its socket. Reuse the theme check and send
@@ -980,9 +1013,11 @@
       if (hass && hass.themes && typeof hass.themes.darkMode === "boolean") theme.dark = hass.themes.darkMode;
       if (hass) {
         const css = getComputedStyle(document.documentElement);
-        const read = (name) => hexColor(css.getPropertyValue(name));
+        const read = (name) => resolveColor(css.getPropertyValue(name));
         const primary = read("--primary-color"), accent = read("--accent-color"), background = read("--primary-background-color");
-        if (primary && background) Object.assign(theme, { primary, accent: accent || primary, background });
+        if (primary && background) {
+          Object.assign(theme, { primary, accent: accent || primary, background, accentChosen: Boolean(accent) && accentChosen(hass) });
+        }
       }
     } catch (e) { /* not ready */ }
     const text = JSON.stringify(theme);

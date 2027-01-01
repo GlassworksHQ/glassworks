@@ -2,7 +2,7 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
 
-package dev.glassworks.engine.vitro.theme
+package dev.glassworks.theme
 
 import kotlin.math.PI
 import kotlin.math.abs
@@ -19,7 +19,7 @@ import kotlin.math.roundToInt
  * Uses strict CSS ASCII whitespace (`[ \t\n\r\f]`) so non-breaking spaces (`\u00a0`) are rejected, and rejects
  * non-finite values (e.g. overflowing exponents or hues) and trailing dots (`1.`) as browsers do.
  */
-internal object CssColor4 {
+object CssColor4 {
     /** Parses a trimmed, lowercased CSS color function (`rgb()`, `rgba()`, `hsl()`, `hsla()`, `hwb()`, `color-mix()`), or null. */
     fun parseFunction(s: String): Int? {
         val open = s.indexOf('(')
@@ -214,7 +214,7 @@ internal object CssColor4 {
         return Triple(r1 + m, g1 + m, b1 + m)
     }
 
-    internal fun hslToArgb(a: Int, h: Double, s: Double, l: Double): Int {
+    fun hslToArgb(a: Int, h: Double, s: Double, l: Double): Int {
         val (r, g, b) = hslUnitRgb(h, s, l)
         return argb(a, (r * 255.0).roundToInt(), (g * 255.0).roundToInt(), (b * 255.0).roundToInt())
     }

@@ -64,13 +64,13 @@ class HomesTest {
         urlSetting = "$local/lovelace/hall"
         setHaUrl("http://192.0.2.10:8123", "mdns", "id-one", chosen = true)
         dashboardsJson = """[{"url_path":"garden","title":"Garden"}]"""
-        haColors = Themes.GLASSWORKS.dark
+        setHaColors(Themes.GLASSWORKS.dark, true)
         haDark = true
         auth = signIn("one")
     }
 
     /** All that [KioskPrefs] says of its Home Assistant. */
-    private fun all(p: KioskPrefs) = listOf(p.urlSetting, p.haUrl, p.haUrlSource, p.haUrlId, p.haUrlChosen, p.signedInAt, p.wouldUse("http://192.0.2.10:8123"), p.url, p.haBase, p.dashboardsJson, p.haColors, p.haDark, p.auth, p.hasAuth)
+    private fun all(p: KioskPrefs) = listOf(p.urlSetting, p.haUrl, p.haUrlSource, p.haUrlId, p.haUrlChosen, p.signedInAt, p.wouldUse("http://192.0.2.10:8123"), p.url, p.haBase, p.dashboardsJson, p.haColors, p.haAccentChosen, p.haDark, p.auth, p.hasAuth)
     private fun rawPocket() = app.getSharedPreferences("kiosk", 0).edit().putBoolean("pocket", true).commit()
 
     // ---- the one Home Assistant becomes the first home

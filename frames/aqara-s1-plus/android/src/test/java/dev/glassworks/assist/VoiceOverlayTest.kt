@@ -652,7 +652,7 @@ class VoiceOverlayTest {
     }
 
     @Test fun whileListeningOnlyLampViewInvalidatesAndStaysSmallerThanStage() {
-        val haLight = Themes.Pick(Themes.ha(LampLight.harmonizeOverlay(Themes.Palette(0xff03a9f4.toInt(), 0xffff9800.toInt(), 0xfffafafa.toInt()))), dark = false)
+        val haLight = Themes.Pick(Themes.ha(Themes.haPalette(Themes.Palette(0xff009ac7.toInt(), 0xffff9800.toInt(), 0xfffafafa.toInt()), accentChosen = false)), dark = false)
         for ((label, pick, lightMode) in listOf(
             Triple("dark", Themes.DEFAULT, false),
             Triple("light", haLight, true),

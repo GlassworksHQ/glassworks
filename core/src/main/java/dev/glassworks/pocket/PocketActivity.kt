@@ -1136,7 +1136,7 @@ class PocketActivity : Activity() {
             homeAssistantApp = from == null && homeAssistantApp,
             anotherOpens = prefs.homes?.run { current?.let { signedInBeside(it.id) } } != null,
         )
-        menu.open(PocketSettings(this, now, OverlayLook(prefs.haColors ?: NIGHT), settingsActions), from)
+        menu.open(PocketSettings(this, now, OverlayLook(prefs.haColors?.let { Themes.haPalette(it, prefs.haAccentChosen) } ?: NIGHT), settingsActions), from)
     }
 
     private val settingsActions = object : PocketSettings.Actions {
