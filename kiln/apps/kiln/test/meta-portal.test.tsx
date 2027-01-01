@@ -9,7 +9,7 @@ vi.mock('next/link', () => ({ default: ({ href, children, ...p }: { href: string
 
 import { kilnFrame as metaPortal } from '@glassworks/meta-portal-installer/kiln';
 import { frameWordsIn } from '@glassworks/frames/words';
-import { kilnSim as metaPortalSim, SimMetaPortal } from '@glassworks/meta-portal-installer/sim';
+import { kilnSim as metaPortalSim, PREV_HOME_KEY, SimMetaPortal, STOCK_PORTAL_HOME } from '@glassworks/meta-portal-installer/sim';
 import { kilnFrame as metaPortalGo } from '@glassworks/meta-portal-go-installer/kiln';
 import { kilnSim as metaPortalGoSim } from '@glassworks/meta-portal-go-installer/sim';
 import { kilnFrame as metaPortalPlus } from '@glassworks/meta-portal-plus-installer/kiln';
@@ -296,6 +296,28 @@ describe('/meta-portal prepared USB flow with Allow prompt', () => {
     expect(screen.getByText('Restore the original launcher')).toBeTruthy();
     expect(document.body.textContent).toContain('restores Meta\'s Home screen first');
     expect(document.body.textContent).toContain('Never use a factory reset to undo.');
+  });
+
+  it('marks Undo when an old install keeps device admin, then Connect if a retry picks an unsupported Portal TV', async () => {
+    const portal = new SimMetaPortal({ installed: 700, secure: [[PREV_HOME_KEY, STOCK_PORTAL_HOME]], refuseDropAdmin: true });
+    const tv = new SimMetaPortal({ productDevice: 'ripley', model: 'Portal TV' });
+    const s = new UsbSession({
+      frame: metaPortal, findUsb: async () => ({ vendorId: 0x2ec6, productName: 'Portal' }),
+      connect: vi.fn().mockResolvedValueOnce(portal).mockResolvedValueOnce(tv), sleep: async () => {},
+    }, true);
+    s.setFlow('undo');
+    await s.find();
+    s.toSteps();
+    await s.connect();
+    expect(s.state.error).toContain('still holds device admin');
+    expect(portal.home).toBe(STOCK_PORTAL_HOME);
+    expect(portal.installed).toBe(700);
+    render(<Screens session={s} />);
+    expect(screen.getByRole('listitem', { current: 'step' }).textContent).toBe('Undo');
+
+    await act(async () => { await s.connect(); });
+    expect(s.state.error).toContain('Portal TV');
+    expect(screen.getByRole('listitem', { current: 'step' }).textContent).toBe('Connect');
   });
 
   it('completes undo-done cleanly and detects a Portal on /android via detectWrongFrame', async () => {

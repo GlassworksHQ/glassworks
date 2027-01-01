@@ -69,6 +69,8 @@ export interface UsbState {
   plan?: UsbPlan;
   /** the recipe's phases so far, the last one now */
   phases: UsbPhase[];
+  /** Undo reports steps instead of install phases, starting after the device checks. */
+  undoStarted?: boolean;
   /** each grant, read back from the device, once the recipe has them */
   granted?: { grants: UsbGrant[]; silentUpdates: UsbSilentUpdates };
   result?: UsbResult;
@@ -437,6 +439,7 @@ export class UsbSession {
       this.undoStats.progress('remove', 'connected');
       const { removed, restored, left } = await this.d.frame.undo(this.limited(device), {
         onStep: (step, detail) => {
+          if (step && !this.state.undoStarted) this.set({ undoStarted: true });
           if (/^(Removing|Restoring) /.test(step)) this.undoStats.progress('remove', 'written');
           this.log(step, detail);
         }, sleep: this.d.sleep, onHand: (hand) => { this.set({ hand }); },
@@ -455,7 +458,7 @@ export class UsbSession {
       stats.begin(this.frame.id, false, 'connect', 'connected');
       this.activeStats = stats;
     }
-    this.set({ screen: 'working', older: undefined, slow: undefined, phases: [], granted: undefined, result: undefined, error: undefined, adminKept: undefined, own: undefined });
+    this.set({ screen: 'working', older: undefined, slow: undefined, phases: [], undoStarted: undefined, granted: undefined, result: undefined, error: undefined, adminKept: undefined, own: undefined });
     try {
       const result = await run(stats, (next) => {
         stage = next;

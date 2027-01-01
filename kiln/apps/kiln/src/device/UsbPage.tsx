@@ -103,9 +103,10 @@ function rail(s: UsbState, guided: boolean): RailStep[] {
     : [t('usb.rail.device'), t('wizard.rail.connect'), t('wizard.rail.install'), t('wizard.rail.setUp'), t('wizard.rail.done')];
   const last = s.phases.at(-1);
   const working = s.flow === 'install' && last?.step === 'handoff' ? 3 : 2;
+  const started = s.flow === 'undo' ? s.undoStarted : s.phases.length > 0 || !!s.plan;
   const at = s.screen === 'done' ? names.length
     : s.screen === 'working' ? working
-    : s.screen === 'error' ? (s.phases.length || s.plan ? working : 1)
+    : s.screen === 'error' ? (started ? working : 1)
     : guided || s.screen === 'debug' || s.screen === 'allow' ? 1 : 0;
   const turn = (s.screen === 'allow' && !s.connectError) || (s.screen === 'working' && (!!s.hand || (last?.step === 'home' && !!last.pick)));
   return names.map((name, i): RailStep => {

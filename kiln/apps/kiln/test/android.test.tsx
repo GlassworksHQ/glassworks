@@ -38,6 +38,8 @@ it.each([android, apolosign, amazonFireTablet, metaPortal, metaPortalPlus, metaP
   expect(tablet.installed).toBe(700);
   expect(s.state.own?.frame).toBe('lululemon-mirror-1.1');
   expect(tablet.cmds.some((c) => /uninstall|remove-active-admin|appops set/.test(c))).toBe(false);
+  render(<Screens session={s} />);
+  expect(rail()[1]).toBe('Connect:bad');
 });
 
 beforeAll(() => {
@@ -265,6 +267,7 @@ describe('the screens', () => {
     const s = await show('undo-admin-kept', 'Undo didn\'t finish');
     expect(document.body.textContent).toContain('Deactivate Glassworks under “Device admin apps” in Android’s Settings on the tablet, then click Try again. Android doesn’t remove it before that.');
     expect(s.state.hand).toBeUndefined();
+    expect(rail()[2]).toBe('Undo:bad');
     expect(embers()).toEqual(['Try again']);
   });
 
