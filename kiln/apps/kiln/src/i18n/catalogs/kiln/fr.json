@@ -2094,9 +2094,9 @@
   "undo.reason.and": "{first} et {last}",
   "undo.reason.later": "Cette sauvegarde a été faite après une installation précédente. Choisis celle qui date d’avant l’installation de Glassworks sur le micrologiciel actuel de ton panneau",
   "undo.reason.changed": "Dans cette sauvegarde, « {part} » est déjà modifié. Choisis celle qui date d’avant l’installation de Glassworks sur le micrologiciel actuel de ton panneau",
-  "undo.reason.wrongModel": "Choisis le fichier .zip dont le nom commence par **{prefix}**. Celui-ci est pour {device}",
-  "undo.reason.notKiln": "Ce fichier .zip n’est pas une sauvegarde Kiln. Choisis le fichier .zip dont le nom commence par **{prefix}**",
-  "undo.reason.wrongPrefix": "Choisis le fichier .zip dont le nom commence par **{prefix}**",
+  "undo.reason.wrongModel": "Cette sauvegarde est pour {device}. Choisis celle que Kiln a enregistrée pour cet appareil. Son nom commence par **{prefix}**, sauf si tu l’as renommée",
+  "undo.reason.notKiln": "Ce fichier .zip n’est pas une sauvegarde Kiln. Choisis celle que Kiln a enregistrée pour cet appareil. Son nom commence par **{prefix}**, sauf si tu l’as renommée",
+  "undo.reason.wrongPrefix": "Choisis le fichier .zip que Kiln a enregistré pour cet appareil. Son nom commence par **{prefix}**, sauf si tu l’as renommé",
   "undo.reason.sentence": "{reason}.",
-  "undo.backup.fileHint": "Cherche le fichier .zip qui commence par **{prefix}**."
+  "undo.backup.fileHint": "Cherche le fichier .zip enregistré par Kiln. Son nom commence par **{prefix}**, sauf si tu l’as renommé."
 }

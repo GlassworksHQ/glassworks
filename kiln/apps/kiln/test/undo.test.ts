@@ -6,7 +6,8 @@ import { SIM_LAYOUT, VTH_LAYOUT, vthRecipe } from '@glassworks/dahua-vth5341g-in
 import { patchBootImage } from '@glassworks/bootpatch';
 import { ARM64_MAGISK, arm64V0Boot, fakeVth } from '@glassworks/dahua-vth5341g-installer/fakes';
 import { LAYOUT, nspanel } from '@glassworks/sonoff-nspanel-pro-120-installer';
-import { backupFile, backupZip, readBackupZip, webRockUsbMaskrom, type BackupMeta } from '@glassworks/kiln-core';
+import { BACKUP_PREFIXES } from '@glassworks/frames/catalog';
+import { backupFile, backupZip, namedBackupZip, readBackupZip, readNamedBackupZip, webRockUsbMaskrom, type BackupMeta } from '@glassworks/kiln-core';
 import { WebUsbRockUsb } from '@glassworks/rockusb';
 import { frame as s1PlusUi } from './s1-frame';
 import { Session } from '../src/wizard/session';
@@ -69,7 +70,7 @@ it.each([nspanel.backup, dahua.recipe.backup])('Dahua Undo checks $idPrefix befo
     expect(Buffer.from(panel.part('boot')).equals(same ? boot : panel.boot)).toBe(true);
     expect(session.store.state.screen).toBe(same ? 'done' : 'undo');
     if (same) expect(pick).toHaveBeenCalledWith({ filters: [{ vendorId: 0x2207 }] });
-    else expect(session.store.state.undo).toMatchObject({ ready: false, file: 'Choose the ZIP whose name starts with **dahua-vth5341g-backup**. This one is for SONOFF NSPanel Pro 120.' });
+    else expect(session.store.state.undo).toMatchObject({ ready: false, file: 'This backup is for SONOFF NSPanel Pro 120. Choose the one Kiln saved for this device. Its name starts with **dahua-vth5341g-backup**, unless you renamed it.' });
   } finally {
     open.mockRestore();
     vi.unstubAllGlobals();
@@ -98,5 +99,46 @@ describe('Undo\'s "Download backup"', () => {
     expect(session.store.state.undo.source).toBe('file');
     session.downloadUndoBackup();
     expect(download).not.toHaveBeenCalled();
+  });
+
+  it('checks the folder inside the ZIP, not the outer file name, for both readBackupZip (session) and readNamedBackupZip (Mirror)', async () => {
+    const { session, meta, files } = await setup();
+    await session.openUndo();
+
+    // Right S1 backup renamed to "old panel.zip" is accepted by Session.undoFromFile
+    await session.undoFromFile(new File([backupZip(meta, files)], 'old panel.zip'));
+    expect(session.store.state.undo).toMatchObject({ source: 'file', ready: true, file: `${meta.id} · ${files.length} files · verified` });
+
+    // Wrong device backup (Shelly XL) renamed to "s1-backup-20261112-090000.zip" is still refused
+    const wrongS1 = new File(
+      [backupZip({ ...meta, id: 'shelly-xl-backup-20261112-090000' }, files)],
+      's1-backup-20261112-090000.zip',
+    );
+    await session.undoFromFile(wrongS1);
+    expect(session.store.state.undo).toMatchObject({
+      source: 'file',
+      ready: false,
+      file: 'This backup is for Shelly Wall Display XL. Choose the one Kiln saved for this device. Its name starts with **s1-backup**, unless you renamed it.',
+    });
+
+    // Mirror's readNamedBackupZip: right restore point renamed to "old panel.zip" is accepted
+    const mirrorParts = [{ filename: 'manifest.json', data: new TextEncoder().encode('{}') }];
+    const rightMirror = new File(
+      [await namedBackupZip(mirrorParts, { dir: 'glassworks-in-place-20261112-090000' })],
+      'old panel.zip',
+    );
+    const parsed = await readNamedBackupZip(rightMirror, 'glassworks-in-place', BACKUP_PREFIXES);
+    expect(parsed.dir).toBe('glassworks-in-place-20261112-090000');
+
+    // Mirror's readNamedBackupZip: wrong backup (Shelly XL) renamed to "s1-backup-20261112-090000.zip" or "glassworks-in-place-20261112-090000.zip" is still refused
+    for (const fakeName of ['s1-backup-20261112-090000.zip', 'glassworks-in-place-20261112-090000.zip']) {
+      const wrongMirror = new File(
+        [await namedBackupZip(mirrorParts, { dir: 'shelly-xl-backup-20261112-090000' })],
+        fakeName,
+      );
+      await expect(readNamedBackupZip(wrongMirror, 'glassworks-in-place', BACKUP_PREFIXES)).rejects.toThrow(
+        'This backup is for Shelly Wall Display XL. Choose the one Kiln saved for this device. Its name starts with glassworks-in-place, unless you renamed it.',
+      );
+    }
   });
 });

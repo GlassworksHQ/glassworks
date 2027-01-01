@@ -51,10 +51,11 @@ it('checks the model even without backup.json and accepts a matching older ZIP',
   const zip = makeZip('first-backup-20261112-090000');
 
   // Without knownPrefixes: says what prefix to look for and omits the other-device sentence
-  await expect(readBackupZip(zip, 'other-backup')).rejects.toThrow('Choose the ZIP whose name starts with other-backup.');
-  // With knownPrefixes and an exact match: names what to look for first, then the other device from the catalog
+  await expect(readBackupZip(zip, 'other-backup'))
+    .rejects.toThrow('Choose the ZIP Kiln saved for this device. Its name starts with other-backup, unless you renamed it.');
+  // With knownPrefixes and an exact match: names the other device from the catalog and what prefix to look for
   await expect(readBackupZip(zip, 'other-backup', known))
-    .rejects.toThrow('Choose the ZIP whose name starts with other-backup. This one is for First Panel.');
+    .rejects.toThrow('This backup is for First Panel. Choose the one Kiln saved for this device. Its name starts with other-backup, unless you renamed it.');
   // Never leaks the folder name, and never matches partial/extended/unmatched/prototype prefixes
   for (const dir of [
     'first-backup-extra-20261112-090000',
@@ -64,7 +65,7 @@ it('checks the model even without backup.json and accepts a matching older ZIP',
     'constructor-20261112-090000',
   ]) {
     const err = await readBackupZip(makeZip(dir), 'other-backup', known).catch((e: Error) => e.message);
-    expect(err).toBe("This ZIP isn't a Kiln backup. Choose the ZIP whose name starts with other-backup.");
+    expect(err).toBe("This ZIP isn't a Kiln backup. Choose the one Kiln saved for this device. Its name starts with other-backup, unless you renamed it.");
     expect(err).not.toContain(dir);
   }
   // Order of checks: diagnostic ZIP still fails as diagnostic before expectedPrefix
@@ -86,11 +87,11 @@ it('readNamedBackupZip checks expectedPrefix against knownPrefixes and keeps fla
 
   const otherModel = await namedBackupZip(parts, { dir: 'first-backup-20261112-090000' });
   await expect(readNamedBackupZip(otherModel, 'in-place', known))
-    .rejects.toThrow('Choose the ZIP whose name starts with in-place. This one is for First Panel.');
+    .rejects.toThrow('This backup is for First Panel. Choose the one Kiln saved for this device. Its name starts with in-place, unless you renamed it.');
 
   const unrelated = await namedBackupZip(parts, { dir: 'secret-personal-folder' });
   const err = await readNamedBackupZip(unrelated, 'in-place', known).catch((e: Error) => e.message);
-  expect(err).toBe("This ZIP isn't a Kiln backup. Choose the ZIP whose name starts with in-place.");
+  expect(err).toBe("This ZIP isn't a Kiln backup. Choose the one Kiln saved for this device. Its name starts with in-place, unless you renamed it.");
   expect(err).not.toContain('secret-personal-folder');
 
   const diag = await namedBackupZip(parts, { dir: 'first-backup-diagnostic-20261112-090000' });

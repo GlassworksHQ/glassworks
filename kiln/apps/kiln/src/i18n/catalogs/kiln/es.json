@@ -2094,9 +2094,9 @@
   "undo.reason.and": "{first} y {last}",
   "undo.reason.later": "Esta copia de seguridad se hizo después de una instalación anterior. Elige la que se hizo antes de instalar Glassworks en el firmware actual de tu panel",
   "undo.reason.changed": "En esta copia de seguridad, «{part}» ya está modificado. Elige la que se hizo antes de instalar Glassworks en el firmware actual de tu panel",
-  "undo.reason.wrongModel": "Elige el .zip que empieza por **{prefix}**. Este es de {device}",
-  "undo.reason.notKiln": "Este .zip no es una copia de seguridad de Kiln. Elige el .zip que empieza por **{prefix}**",
-  "undo.reason.wrongPrefix": "Elige el .zip que empieza por **{prefix}**",
+  "undo.reason.wrongModel": "Esta copia de seguridad es para {device}. Elige la que Kiln guardó para este dispositivo. Su nombre empieza por **{prefix}**, salvo que la hayas renombrado",
+  "undo.reason.notKiln": "Este .zip no es una copia de seguridad de Kiln. Elige la que Kiln guardó para este dispositivo. Su nombre empieza por **{prefix}**, salvo que la hayas renombrado",
+  "undo.reason.wrongPrefix": "Elige el .zip que Kiln guardó para este dispositivo. Su nombre empieza por **{prefix}**, salvo que lo hayas renombrado",
   "undo.reason.sentence": "{reason}.",
-  "undo.backup.fileHint": "Busca el .zip que empieza por **{prefix}**."
+  "undo.backup.fileHint": "Busca el .zip que guardó Kiln. Su nombre empieza por **{prefix}**, salvo que lo hayas renombrado."
 }

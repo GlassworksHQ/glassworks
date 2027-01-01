@@ -315,11 +315,12 @@ export async function namedBackupZip(parts: readonly NamedPart[], o: { dir?: str
  * `knownPrefixes`, using that map's catalog name; never includes the folder's own text.
  */
 function wrongBackupMessage(dir: string, expectedPrefix: string, knownPrefixes?: Readonly<Record<string, string>>): string {
-  const choose = `Choose the ZIP whose name starts with ${expectedPrefix}.`;
-  if (!knownPrefixes) return choose;
+  const nameHint = `Its name starts with ${expectedPrefix}, unless you renamed it.`;
+  if (!knownPrefixes) return `Choose the ZIP Kiln saved for this device. ${nameHint}`;
   const folderPrefix = /^(.+)-\d{8}-\d{6}$/.exec(dir)?.[1];
   const device = folderPrefix && Object.hasOwn(knownPrefixes, folderPrefix) ? knownPrefixes[folderPrefix] : undefined;
-  return device ? `${choose} This one is for ${device}.` : `This ZIP isn't a Kiln backup. ${choose}`;
+  const pick = `Choose the one Kiln saved for this device. ${nameHint}`;
+  return device ? `This backup is for ${device}. ${pick}` : `This ZIP isn't a Kiln backup. ${pick}`;
 }
 
 /**

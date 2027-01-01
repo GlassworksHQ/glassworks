@@ -156,11 +156,11 @@ describe('read-only Kiln preflight', () => {
     const part = await backupFile('uboot', new Uint8Array(4));
     const known = { 's1-backup': 'Aqara S1 Plus', 'nspanel-pro-120-backup': 'SONOFF NSPanel Pro 120' };
     await expect(readUndoBackup(backupZip({ ...meta, id: 'other' }, [part])))
-      .rejects.toThrow('Choose the ZIP whose name starts with nspanel-pro-120-backup.');
+      .rejects.toThrow('Choose the ZIP Kiln saved for this device. Its name starts with nspanel-pro-120-backup, unless you renamed it.');
     await expect(readUndoBackup(backupZip({ ...meta, id: 's1-backup-20261211-000000' }, [part]), undefined, known))
-      .rejects.toThrow('Choose the ZIP whose name starts with nspanel-pro-120-backup. This one is for Aqara S1 Plus.');
+      .rejects.toThrow('This backup is for Aqara S1 Plus. Choose the one Kiln saved for this device. Its name starts with nspanel-pro-120-backup, unless you renamed it.');
     await expect(readUndoBackup(backupZip({ ...meta, id: 'other-folder' }, [part]), undefined, known))
-      .rejects.toThrow("This ZIP isn't a Kiln backup. Choose the ZIP whose name starts with nspanel-pro-120-backup.");
+      .rejects.toThrow("This ZIP isn't a Kiln backup. Choose the one Kiln saved for this device. Its name starts with nspanel-pro-120-backup, unless you renamed it.");
     await expect(readUndoBackup(backupZip(meta, [part, part]))).rejects.toThrow(/Duplicate/);
     await expect(readUndoBackup(backupZip(meta, [part]))).rejects.toThrow(/Incomplete/);
   });

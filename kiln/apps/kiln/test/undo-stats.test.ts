@@ -249,19 +249,19 @@ it('wrong-model and non-Kiln backup ZIPs report the exact English error without 
   expect(sent).toEqual([
     expect.objectContaining({
       frame: s1.id, flow: 'undo', result: 'failure', step: 'backup', reason: 'backupVerify',
-      detail: 'Error: Choose the ZIP whose name starts with s1-backup. This one is for Shelly Wall Display XL.',
+      detail: 'Error: This backup is for Shelly Wall Display XL. Choose the one Kiln saved for this device. Its name starts with s1-backup, unless you renamed it.',
     }),
     expect.objectContaining({
       frame: s1.id, flow: 'undo', result: 'failure', step: 'backup', reason: 'backupVerify',
-      detail: "Error: This ZIP isn't a Kiln backup. Choose the ZIP whose name starts with s1-backup.",
+      detail: "Error: This ZIP isn't a Kiln backup. Choose the one Kiln saved for this device. Its name starts with s1-backup, unless you renamed it.",
     }),
     expect.objectContaining({
       frame: rock.id, flow: 'undo', result: 'failure', step: 'backup', reason: 'backupVerify',
-      detail: 'Error: Choose the ZIP whose name starts with nspanel-pro-120-backup. This one is for Aqara S1 Plus.',
+      detail: 'Error: This backup is for Aqara S1 Plus. Choose the one Kiln saved for this device. Its name starts with nspanel-pro-120-backup, unless you renamed it.',
     }),
     expect.objectContaining({
       frame: mirrorFrame.id, flow: 'undo', result: 'failure', step: 'backup', reason: 'backupVerify',
-      detail: 'Error: Choose the ZIP whose name starts with glassworks-in-place. This one is for Aqara S1 Plus.',
+      detail: 'Error: This backup is for Aqara S1 Plus. Choose the one Kiln saved for this device. Its name starts with glassworks-in-place, unless you renamed it.',
     }),
   ]);
   const payload = JSON.stringify(sent);
