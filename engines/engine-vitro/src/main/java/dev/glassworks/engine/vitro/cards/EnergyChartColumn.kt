@@ -55,8 +55,8 @@ internal class EnergyChartColumn(
             // At 1.5x a 73.2 px header followed by a 348.35 px plot needs 422 px, not 421.
             val start = ExactOrigin.ofY(this).toDouble() + plotTop
             val top = ExactOrigin.roundHalfUp(start)
-            val height = if (fixedHeight) -1 else ExactOrigin.roundHalfUp(start + plotHeight) - top
-            val shift = if (fixedHeight) 0 else top - (header?.measuredHeight ?: content.paddingTop)
+            val height = ExactOrigin.roundHalfUp(start + plotHeight) - top
+            val shift = top - (header?.measuredHeight ?: content.paddingTop)
             (content.layoutParams as LayoutParams).topMargin = shift
             if (host.chart.snappedHeightPx != height) {
                 host.chart.snappedHeightPx = height
