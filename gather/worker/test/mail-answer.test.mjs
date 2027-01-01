@@ -25,7 +25,9 @@ const ok = async (response) => {
 };
 
 const importObject = "import { DurableObject } from 'cloudflare:workers';";
-const clock = 'globalThis.realNow ??= Date.now; Date.now = () => globalThis.realNow() + (globalThis.ahead ?? 0);\n';
+// Every clock here starts at noon of the next UTC day: the limits count by those days, and a test shouldn't depend on when it runs.
+const noon = new Date().setUTCHours(36, 0, 0, 0) - Date.now();
+const clock = `globalThis.realNow ??= Date.now; Date.now = () => globalThis.realNow() + (globalThis.ahead ?? ${noon});\n`;
 const key = 'read-' + random();
 const passed = { spf: 'pass', dkim: 'pass', dmarc: 'pass' };
 /** `answer` is what Resend says to a mail of ours, and `read` what it says when one it received is asked for. */
@@ -39,7 +41,7 @@ async function setup({ patch = [], inbox = [], bindings = {}, hear, answer, read
     /** The names whose TXT records were asked for. */
     lookups = [],
     secret = randomBytes(24).toString('base64');
-  let ahead = 0;
+  let ahead = noon;
   const s = await start(
     {
       // The same person has many reports here.
