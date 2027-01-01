@@ -7,6 +7,7 @@ import dev.glassworks.pane.copyKey
 import dev.glassworks.voice.VoiceEvent
 import dev.glassworks.voice.WakeWords
 import android.app.Application
+import android.provider.Settings
 import dev.glassworks.TimerBoard
 import dev.glassworks.timers.TimerChimes
 import dev.glassworks.timers.TimerTexts
@@ -119,6 +120,8 @@ class AssistPaneTest {
     @Before fun setUp() {
         prefs.micMuted = false
         prefs.wakeSound = true
+        // A restart of the app within one boot. Without a count, TimerStore reads /proc, which only Linux has.
+        Settings.Global.putInt(app.contentResolver, Settings.Global.BOOT_COUNT, 7)
     }
 
     @After fun tearDown() = panes.forEach { it.stop(); it.close() }
