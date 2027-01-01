@@ -326,7 +326,7 @@
     gap: 6px 18px;
   }
   .key {
-    gap: 16px;
+    gap: 4px 16px;
   }
   .filters {
     gap: 12px 18px;
@@ -539,6 +539,101 @@
     height: calc((100% - 24px) * var(--part));
     min-height: 3px;
     border-radius: 4px 4px 0 0;
+  }
+  /* Each day's whole column is there for the pointer, up to the line at the top of the scale. */
+  .days,
+  .axis {
+    display: grid;
+    grid-template-columns: repeat(28, minmax(0, 1fr));
+    font-variant-numeric: tabular-nums;
+  }
+  .days {
+    position: relative;
+    height: 176px;
+    margin-top: 20px;
+    border: solid var(--edge2);
+    border-width: 1px 0;
+    touch-action: pan-y;
+  }
+  .ceiling {
+    position: absolute;
+    bottom: 100%;
+    left: 0;
+    color: var(--muted);
+    font-size: 12px;
+    line-height: 18px;
+  }
+  .days button {
+    display: flex;
+    align-items: flex-end;
+    justify-content: center;
+    width: auto;
+    min-width: 0;
+    min-height: 0;
+    height: 100%;
+    padding: 0;
+    border: 0;
+    border-radius: 3px 3px 0 0;
+    background: none;
+  }
+  .days button.on {
+    background: var(--edge);
+  }
+  .days button:focus-visible {
+    outline: 2px solid currentColor;
+    outline-offset: -1px;
+  }
+  .pile {
+    display: flex;
+    flex-direction: column-reverse;
+    gap: 2px;
+    width: min(18px, 72%);
+    height: calc(100% * var(--part));
+    min-height: calc(5px * var(--kinds) - 2px);
+  }
+  .pile i {
+    flex: 0 1 0;
+    min-height: 3px;
+  }
+  .pile i:last-child {
+    border-radius: 3px 3px 0 0;
+  }
+  .uncounted,
+  .key .unknown::before {
+    background: repeating-linear-gradient(135deg, var(--edge2) 0 1px, transparent 1px 6px);
+  }
+  .uncounted {
+    grid-column: span var(--span);
+    opacity: 0.6;
+  }
+  .key .unknown::before {
+    background-size: 9px 9px;
+    box-shadow: inset 0 0 0 1px var(--edge2);
+  }
+  .axis {
+    margin-top: 8px;
+    font-size: 13px;
+    line-height: 18px;
+  }
+  .axis span {
+    display: grid;
+    justify-self: center;
+    justify-items: center;
+    width: 0;
+    white-space: nowrap;
+    justify-content: center;
+  }
+  .axis span:last-child {
+    justify-self: end;
+    justify-items: end;
+    justify-content: end;
+  }
+  .axis small {
+    font-size: inherit;
+  }
+  .readout {
+    font-size: 14px;
+    font-variant-numeric: tabular-nums;
   }
   .times {
     display: grid;
@@ -843,8 +938,18 @@
     .panel {
       padding: 17px 15px;
     }
-    .plot {
+    .plot,
+    .days {
       height: 150px;
+    }
+    /* Two lines fit, so nothing below moves while a finger goes over the days. */
+    .readout {
+      display: grid;
+      align-content: end;
+      min-height: 3em;
+    }
+    .axis {
+      font-size: 12px;
     }
     .device,
     .device.extra-1,
