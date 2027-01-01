@@ -212,6 +212,82 @@ class SetupScreensTest {
         assertTrue("the line clears the button", lamp.y >= start.bottom + 8f)
     }
 
+    /** A small square panel: Android's bars made it wider than high, and it was laid out as a phone on its side. */
+    private fun square(top: Int, bottom: Int) {
+        welcome("square-$top-$bottom")
+        assertTrue(views(window).filterIsInstance<TextView>().single { it.isShown && it.text.toString() == "Get started" }.performClick())
+        stage.dispatchApplyWindowInsets(android.view.WindowInsets.Builder()
+            .setInsets(android.view.WindowInsets.Type.systemBars(), android.graphics.Insets.of(0, top, 0, bottom)).build())
+        pass(3_400)
+        save("1-choose")
+        assertTrue("the words are under the plates", !stage.beside)
+        val names = views(scene).filterIsInstance<TextView>().map { it.text.toString() }
+        assertTrue("a panel first: $names", names.indexOf("Wall panel") in 0 until names.indexOf("Glassworks Pocket"))
+        look("1-choose", "How will you use Glassworks?")
+        for (t in views(scene).filterIsInstance<TextView>().filter { it.isShown }) assertTrue("'${t.text}' takes ${t.lineCount} lines", t.lineCount <= 2)
+        FirstRun.pickPocket(app, true)
+        type()
+        look("5-address", "Where's your home?")
+        field("home").set(activity, SetupHome(home.url, HaDiscovery.SOURCE_MDNS, home.name, StoredAuth(home.url, "${home.url}/glassworks/", "made-up")))
+        field("account").set(activity, alex())
+        go("PICK")
+        look("9-pick", "Which one opens first?")
+    }
+    @Test @Config(qualifiers = "w480dp-h480dp-notlong-mdpi") fun aSquarePanelIsUpright() = square(24, 0)
+    @Test @Config(qualifiers = "w480dp-h480dp-notlong-mdpi") fun alsoWithBothOfAndroidsBars() = square(24, 48)
+
+    /** Sideways the picture was as wide as all of its place and more: cut in the middle, and nothing said there are others. */
+    private fun sideways(kind: String) {
+        welcome(kind)
+        go("CHOOSE"); pass(2_000)
+        FirstRun.pickPocket(app, true)
+        field("home").set(activity, SetupHome(home.url, HaDiscovery.SOURCE_MDNS, home.name, StoredAuth(home.url, "${home.url}/glassworks/", "made-up")))
+        field("account").set(activity, alex())
+        go("PICK")
+        look("9-pick", "Which one opens first?")
+        assertTrue(stage.beside)
+        val row = views(window).filterIsInstance<CardRow>().last()
+        val dp = activity.resources.displayMetrics.density
+        fun at(i: Int) = row.card(i).run { left + (parent as View).left - row.scrollX }
+        assertTrue("the whole card is there: ${at(0)} and ${row.card(0).width} in ${row.width}", at(0) >= 0 && at(0) + row.card(0).width <= row.width)
+        assertTrue("and the next one's edge: ${at(1)} in ${row.width}", at(1) <= row.width - 10 * dp)
+        row.card(1).performClick()
+        look("9-pick-second", "Which one opens first?")
+    }
+    @Test @Config(qualifiers = "w740dp-h360dp-land-xhdpi") fun thePickSideways() = sideways("pick-sideways")
+    @Test @Config(qualifiers = "w568dp-h320dp-land-xhdpi") fun thePickOnASmallPhoneSideways() = sideways("pick-small-sideways")
+
+    /** An address with a path, and a login page that isn't Home Assistant's: both say what to do, in both languages. */
+    private fun whatToDo(kind: String) {
+        welcome(kind)
+        go("CHOOSE"); pass(2_000)
+        FirstRun.pickPocket(app, true)
+        try {
+            for (language in listOf("en", "de")) {
+                Language.setProfile(language)
+                go("CHOOSE"); type(); pass(1_400)
+                views(scene).filterIsInstance<EditText>().single().setText("http://homeassistant.local:8123/lovelace/0")
+                finder.submit()
+                pass(1_400)
+                save("10-path-$language")
+                for (t in views(scene).filterIsInstance<TextView>().filter { it.isShown && it.layout != null })
+                    assertTrue("$kind $language: \"${t.text}\" is cut off", t.layout.height + t.paddingTop + t.paddingBottom <= t.height + 1)
+                field("home").set(activity, SetupHome(home.url, HaDiscovery.SOURCE_MDNS, home.name))
+                go("SIGN")
+                pass(640)
+                PocketSetupActivity::class.java.getDeclaredMethod("loginProblem", String::class.java).apply { isAccessible = true }.invoke(activity, NoHome.UNAVAILABLE.text)
+                pass(16) // the page itself would come next, and this app has no browser
+                save("11-not-there-$language")
+                for (t in views(window).filterIsInstance<SignInSheet>().single().let(::views).filterIsInstance<TextView>().filter { it.isShown && it.layout != null })
+                    assertTrue("$kind $language: \"${t.text}\" is cut off", t.layout.height + t.paddingTop + t.paddingBottom <= t.height + 1)
+                go("CHOOSE")
+            }
+        } finally { Language.setProfile(null) }
+    }
+    @Test @Config(qualifiers = "w360dp-h740dp-xhdpi") fun whatToDoOnAPhone() = whatToDo("do-phone")
+    @Test @Config(qualifiers = "w480dp-h480dp-notlong-mdpi") fun whatToDoOnASquare() = whatToDo("do-square")
+    @Test @Config(qualifiers = "w1280dp-h800dp-land-mdpi") fun whatToDoOnATablet() = whatToDo("do-tablet")
+
     private fun navigationBar(inset: Int) {
         stage.dispatchApplyWindowInsets(android.view.WindowInsets.Builder()
             .setInsets(android.view.WindowInsets.Type.systemBars(), android.graphics.Insets.of(0, 0, 0, inset)).build())

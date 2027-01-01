@@ -45,6 +45,16 @@ class SetupPrefs(context: Context) {
         get() = sp.getString("first_run", null)
         set(v) { sp.edit().putString("first_run", v).commit() }
 
+    /** Android's permission questions come after setup, with the reason first ([PermissionAsks]). */
+    var explainsPermissions: Boolean
+        get() = sp.getBoolean("explains_permissions", false)
+        set(v) { sp.edit().putBoolean("explains_permissions", v).commit() }
+
+    /** What somebody said no to ([PermissionAsks.refused]). */
+    var refusedPermissions: Set<String>
+        get() = sp.getStringSet("refused_permissions", null)?.toSet().orEmpty()
+        set(v) { sp.edit().putStringSet("refused_permissions", v).commit() }
+
     /**
      * The app restarts at setup's very end ([dev.glassworks.Glassworks.restartAfterSetup]): the next start goes on with
      * the dashboard opening, in this light and with this many [shards] on the stack, and not with a step. Taken once.

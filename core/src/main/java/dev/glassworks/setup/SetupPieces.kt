@@ -403,10 +403,11 @@ internal class SetupGrid(context: Context) : ViewGroup(context) {
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         val w = MeasureSpec.getSize(widthMeasureSpec)
         val free = MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED)
-        columns = if ((w - gap) / 2 >= (least * resources.configuration.fontScale.coerceAtLeast(1f)).toInt()) 2 else 1
-        val own = (w - gap * (columns - 1)) / columns
         val tiles = (0 until childCount).mapNotNull { getChildAt(it) as? ChoiceTile }
         tiles.forEach { it.room(tight) }
+        val half = (w - gap) / 2
+        columns = if (half >= (least * resources.configuration.fontScale.coerceAtLeast(1f)).toInt() && tiles.all { it.wordsFit(half) }) 2 else 1
+        val own = (w - gap * (columns - 1)) / columns
         // A touch smaller, all of them, where that keeps every line in one.
         SMALLER.firstOrNull { sp -> tiles.all { it.oneLine(own, sp) } }.let { sp -> tiles.forEach { it.lineSize(sp ?: SMALLER[0]) } }
         heights.clear()

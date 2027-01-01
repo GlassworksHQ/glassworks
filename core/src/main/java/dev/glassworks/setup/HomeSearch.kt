@@ -166,7 +166,7 @@ internal class HomeSearch(context: Context, private val address: EditText, priva
         scene.content(address)
         problem?.let { scene.line(it, bad = true) }
         if (problem != null) TypedAddress.serverPart(address.text.toString())?.let { part ->
-            scene.quiet(part) { again(part); ask() }
+            scene.remedy(part) { again(part); submit() }
         }
         scene.go(T("onboarding.find.connect")) { submit() }
     }

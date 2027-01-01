@@ -16,6 +16,7 @@ import dev.glassworks.auth.AuthRead
 import dev.glassworks.frame.GenericAndroid
 import dev.glassworks.platform.Platform
 import dev.glassworks.pocket.setup.PocketSetupActivity
+import dev.glassworks.setup.SetupPrefs
 
 /**
  * What an app that offers Glassworks Pocket declares for it in its manifest ([dev.glassworks.AppParts.pocket]).
@@ -66,6 +67,7 @@ object PocketMode {
         }
         if (!moved) return false.also { Log.w(TAG, "The mode stays: Home Assistant's address and sign-in couldn't be saved for the other one") }
         FirstRun.done(context)
+        if (!pocket) SetupPrefs(context).explainsPermissions = true // it has no setup that would say what they're for
         if (pocket) stopService(context, runtime)
         Log.i(TAG, "Mode: ${if (pocket) "Glassworks Pocket" else "wall panel"}, from the next start")
         return true
@@ -94,6 +96,13 @@ object PocketMode {
         stopService(context, runtime)
         Log.i(TAG, "Mode: Glassworks Pocket's setup, from the next start")
         return true
+    }
+
+    /** "Use as an app instead", in the wall panel's own setup ([FirstRun.mayStartOver]): Pocket's comes up from the next start. */
+    fun startOver(context: Context, runtime: GlassworksRuntime) {
+        FirstRun.startPocket(context)
+        stopService(context, runtime)
+        Log.i(TAG, "Mode: Glassworks Pocket's setup instead of the wall panel's, from the next start")
     }
 
     /** Only once it's up: one still on its way ends itself (KioskService.onCreate). */

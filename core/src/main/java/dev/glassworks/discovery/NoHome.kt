@@ -4,6 +4,7 @@
 
 package dev.glassworks.discovery
 
+import dev.glassworks.auth.HttpPoster
 import dev.glassworks.i18n.Catalog
 import dev.glassworks.platform.Platform
 import java.io.EOFException
@@ -76,6 +77,15 @@ enum class NoHome {
     }
 
     companion object {
+        /** Null when Home Assistant answers at [url], else why it doesn't. [status] hears the HTTP status there was. */
+        fun at(url: String, http: HttpPoster, status: (Int) -> Unit = {}): NoHome? = try {
+            val (code, body) = http.getOrThrow("$url/manifest.json", 32 * 1024)
+            status(code)
+            of(code, body)
+        } catch (e: IOException) {
+            of(e)
+        }
+
         /** Null for a Home Assistant manifest. A gateway failure alone can't tell us whether it's starting. */
         fun of(status: Int, body: String): NoHome? = when {
             status in 502..504 -> UNAVAILABLE

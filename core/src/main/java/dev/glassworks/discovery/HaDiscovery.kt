@@ -13,7 +13,6 @@ import android.content.SharedPreferences
 import dev.glassworks.KioskPrefs
 import dev.glassworks.auth.HttpPoster
 import dev.glassworks.pocket.setup.TypedAddress
-import java.io.IOException
 import java.net.InetAddress
 import java.net.URI
 import java.util.concurrent.RejectedExecutionException
@@ -180,13 +179,7 @@ class HaDiscovery(
     private fun ask(url: String, source: String): NoHome? {
         val start = System.nanoTime()
         var status = -1
-        val why = try {
-            val (code, body) = http.getOrThrow("$url/manifest.json", 32 * 1024)
-            status = code
-            NoHome.of(code, body)
-        } catch (e: IOException) {
-            NoHome.of(e)
-        }
+        val why = NoHome.at(url, http) { status = it }
         val ms = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - start)
         val protocol = if (url.startsWith("https://", ignoreCase = true)) "HTTPS" else "HTTP"
         Log.i(TAG, "probe $source $protocol -> $status ${why ?: "OK"} in $ms ms")

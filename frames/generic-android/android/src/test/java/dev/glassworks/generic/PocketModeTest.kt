@@ -3804,7 +3804,7 @@ class PocketModeTest {
             assertEquals("User is not active", HaAuth.accessDenied)
             val shown = texts(a)
             assertTrue("Not allowed visible: $shown", "Not allowed" in shown)
-            assertTrue("reason visible: $shown", "Home Assistant isn't allowing this account: User is not active" in shown)
+            assertTrue("reason visible: $shown", "This account is turned off in Home Assistant." in shown)
             assertTrue("Try again visible: $shown", "Try again" in shown)
             assertTrue("Use another account visible: $shown", "Use another account" in shown)
             assertTrue("showWayOut visible: $shown", "Open another home" in shown)

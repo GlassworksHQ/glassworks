@@ -662,6 +662,9 @@ one small interface (`SetupScene`); how those look is `SetupOverlay`'s. All wait
    - **Wi-Fi from a computer or the setup page** goes through the same join, and says where it came from.
    - Online, the step says "You're online" with the network's name (without the location permission, "Wi-Fi") or "With a
      cable". "Use another network" opens the list, and a join that fails says which network the panel is still on.
+   - **"Use as an app instead"** is for whoever tapped "Wall panel" and meant the phone or tablet in their hand: it goes to
+     Pocket's setup. It shows only in an app that can be Glassworks Pocket, on a device that isn't a wall panel and that Kiln
+     didn't prepare, and only until somebody has signed in (`FirstRun.mayStartOver`).
 2. **Sign in** (under Home Assistant). First the panel **looks for the home** (`setup/HomeSearch.kt`): "Looking for your
    home", after 6 seconds "Still looking", after 12 "Where's your home?" with **Look again**, **Type its address** and
    **Change Wi-Fi**. It goes on looking all the same (`HaDiscovery.findAgain`), and a home that answers late is taken, unless
@@ -764,6 +767,11 @@ one small interface (`SetupScene`); how those look is `SetupOverlay`'s. All wait
    was set up before this build gets it marked done at the first start, so a setup it shows again later (Wi-Fi lost
    for a while) never arms it. It waits while setup, the loading screen or the menu covers the dashboard, and 2.5 s more after setup, so that the dashboard is seen first. A screen
    without touch never shows it.
+
+   Android's own questions (the microphone for Voice, notifications on Android 13 and newer, what other panes need) never
+   come up during setup. After a first one a small card on the dashboard says what each is for (`setup/PermissionNote`):
+   **Continue** asks Android, **Not now** counts as a no. A no lasts (`PermissionAsks`): the panel asks again only once the
+   pane was turned off and on, from the next start. A panel that was set up before is asked as it always was, without the card.
 
 **When it shows** (`SetupState.decide`). Only strong evidence counts, so it never covers a panel
 that already works (the desk panel: Wi-Fi, ESPHome connection from HA, a saved URL, a cookie

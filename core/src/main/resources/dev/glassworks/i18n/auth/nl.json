@@ -103,6 +103,8 @@
   "auth.denied.title": "Niet toegestaan",
   "auth.denied.body": "Home Assistant staat dit account nu niet toe.",
   "auth.denied.reason": "Home Assistant staat dit account niet toe: {reason}",
+  "auth.denied.inactive": "Dit account is uitgeschakeld in Home Assistant.",
+  "auth.denied.local": "Dit account werkt alleen op je thuisnetwerk.",
   "auth.denied.retry": "Opnieuw proberen",
   "auth.denied.switch_account": "Ander account gebruiken"
 }

@@ -527,6 +527,65 @@ class FirstRunTest {
         assertFalse(PocketMode.on(app))
     }
 
+    /** "Wall panel" was a slip: its setup leads back, for as long as nobody has signed in. */
+    @Test fun aWallPanelPickedByMistakeLeadsBackToTheApp() {
+        for (found in listOf(false, true)) {
+            clearStorage()
+            assertTrue(tapIcon())
+            if (found) KioskPrefs(app).setHaUrl(base, HaDiscovery.SOURCE_MDNS)
+            tap(setup(), "Wall panel")
+            val a = panel()
+            val use = MainActivity::class.java.declaredMethods.single { it.name == "setup" && it.parameterCount == 1 }.apply { isAccessible = true }.invoke(a, null) as dev.glassworks.setup.SetupOverlay
+            requireNotNull(use.onUseAsApp) { "found: $found" }.invoke()
+            assertEquals(PocketSetupActivity::class.java, PocketMode.next(app, app.glassworks))
+            assertNull("nobody picked the home it found", KioskPrefs(app).haBase)
+            assertTrue("the icon goes on with Pocket", tapIcon())
+            assertFalse("and it isn't Pocket before its setup is done", PocketMode.on(app))
+        }
+    }
+
+    @Test fun aPanelThatIsOneHasNoWayBackInItsSetup() {
+        val auth = StoredAuth(base, "$base/glassworks/", "made-up-refresh")
+        val panels = mapOf<String, () -> Unit>(
+            "signed in" to { KioskPrefs(app).setHaUrl(base, HaDiscovery.SOURCE_MANUAL); KioskPrefs(app).auth = auth },
+            "added to Home Assistant" to { KioskPrefs(app).haSeen = true },
+            "a dashboard before, and signed out" to { app.getSharedPreferences("kiosk", 0).edit().putString("overlay_ha_dark", "dark").commit() },
+            "Kiln's" to { shadowOf(app).grantPermissions(Manifest.permission.WRITE_SECURE_SETTINGS) },
+        )
+        for ((why, make) in panels) {
+            clearStorage()
+            assertTrue(tapIcon())
+            tap(setup(), "Wall panel")
+            assertTrue("$why: until then", FirstRun.mayStartOver(app))
+            make()
+            assertFalse(why, FirstRun.mayStartOver(app))
+        }
+        shadowOf(app).denyPermissions(Manifest.permission.WRITE_SECURE_SETTINGS)
+        clearStorage()
+        assertTrue(FirstRun.mayStartOver(app))
+        org.robolectric.shadows.ShadowBuild.setBrand("Shelly")
+        assertFalse("a wall panel's own hardware", FirstRun.mayStartOver(app))
+    }
+
+    /** Android's questions come after its setup, with the reason, also where Pocket becomes a panel without one. */
+    @Test fun aNewPanelExplainsWhatItAsksAndroidFor() {
+        assertTrue(tapIcon())
+        assertFalse(SetupPrefs(app).explainsPermissions)
+        tap(setup(), "Wall panel")
+        assertTrue(SetupPrefs(app).explainsPermissions)
+        clearStorage()
+        KioskPrefs(app).setHaUrl(base, HaDiscovery.SOURCE_MANUAL)
+        assertTrue(PocketMode.choose(app, app.glassworks, pocket = true))
+        assertFalse(SetupPrefs(app).explainsPermissions)
+        assertTrue(PocketMode.choose(app, app.glassworks, pocket = false))
+        assertTrue(SetupPrefs(app).explainsPermissions)
+        clearStorage()
+        ranBefore("settled")
+        KioskPrefs(app).haSeen = true
+        assertFalse(tapIcon())
+        assertFalse("not one that was set up and updated", SetupPrefs(app).explainsPermissions)
+    }
+
     @Test fun halfwayThroughPocketsSetupItGoesOnThere() {
         assertTrue(tapIcon())
         tap(setup(), "Glassworks Pocket")
