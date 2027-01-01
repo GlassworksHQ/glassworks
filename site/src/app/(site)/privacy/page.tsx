@@ -184,7 +184,11 @@ export default function PrivacyPage() {
           belong together.
         </p>
         <p>
-          Gather keeps the current UTC calendar week and the previous three. Opting out stops future submissions.
+          Gather also counts results by UTC day, with only the device model and whether the install finished, stopped or
+          was abandoned, or the APK was downloaded. When a model has only one result in a week, this shows its day.
+        </p>
+        <p>
+          Gather keeps the current UTC calendar week and the previous three, and the daily counts for 28 days. Opting out stops future submissions.
           We can&rsquo;t identify or remove an individual contribution from a count.
         </p>
       </section>

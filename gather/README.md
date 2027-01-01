@@ -157,11 +157,11 @@ bytes. Never use real data on the unauthenticated loopback demo.
 
 ### Shared installs
 
-This view shows four calendar weeks of anonymous counts. Sharing is on by default in hosted Kiln.
+This view shows four calendar weeks of anonymous counts, and a chart of the last 28 days. Sharing is on by default in hosted Kiln.
 Uncheck **Share anonymous install and Undo stats, including errors** to opt out in this browser. Clearing Kiln
 site data restores the default. Each result includes a published frame and, when recognized, its firmware
 version or OS build. Generic Android uses the Android major version. A missing or unrecognized build
-stays unknown. The service validates these formats again. Select a frame to filter by version. The totals, weekly trend
+stays unknown. The service validates these formats again. Select a frame to filter by version. The totals
 and completion times follow the frame and version filters. The breakdown lists the frames with the most
 stopped installs first.
 Failures and abandoned runs (closing the tab, leaving the flow or canceling a picker) include a step, fixed
@@ -199,10 +199,18 @@ try again, so the number is about right, not exact. Closing the browser's device
   rate for fewer than five installs either. The number is `fewest` in
   [install-tries.mjs](worker/public/install-tries.mjs).
 
-One result is added to separate weekly counts. The firmware, the computer's system and Kiln's build are never kept
+**By day.** The chart has one bar for each UTC day, today and the 27 before. Days are counted by frame and result only, without
+the version, the system, Kiln's build or an error, because on a quiet day those could point at one person. So the chart follows
+the frame filter, and with a version chosen the page shows its weeks instead. Undo isn't in it. Counting by day began with
+the update that added it. Days from before are marked as not counted, never as zero, and that first day is only partly
+counted. The totals are whole weeks, so the chart can start up to six days before them. In `gather_inbox`, `days` has the
+counted days: `since` is when counting by day began, and a day from then on that isn't listed had no results. Don't go back to a version from before days were
+counted: what it counts would be missing from the days without a mark.
+
+One result is added to separate weekly counts, and to its day in the same step. The firmware, the computer's system and Kiln's build are never kept
 together. The range of tries stays with Kiln's build; with the system, only whether it was the first. The new counts
 keep no order of arrival. When a frame has a single result in a week, someone with the counts could still tell which
-entries belong together.
+entries belong together, and on which day it came.
 
 Older Kilns send none of this and still count. Their reason `loaderStart` also stood for errors without a name, so it's
 shown as "cause unknown". A Kiln version more than a day ahead is refused. One older than 60 days, or beyond 60 per
@@ -212,7 +220,7 @@ frame and week, counts as "other".
 
 The endpoint rejects credentials and referrers. Network infrastructure necessarily sees connections.
 The application uses a shared rate limit for submissions and stores only counters and the error messages described above in a separate database.
-The current week and preceding three are retained. Results can be sparse or biased by missing reports and
+The current week and preceding three are retained, and the days for 28 days. Results can be sparse or biased by missing reports and
 retries. Do not treat them as a population failure rate.
 
 ## Scripts without a room

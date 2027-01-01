@@ -163,7 +163,8 @@ version or Generic Android major version when available. A stop can include the 
 Undo shares the same error details and uses separate counts for its steps, backup source, reset choice,
 skipped removal and verification. Kiln reports whether it restored the radio, skipped the step or
 couldn’t confirm the result. No backup name, date, digest or contents are sent.
-Gather groups matching results for four calendar weeks. Private support and anonymous counting have separate controls, endpoints and storage.
+Gather groups matching results by week, for four calendar weeks. By day it keeps only the number of results per frame and
+result, for 28 days. Private support and anonymous counting have separate controls, endpoints and storage.
 
 ## Commands
 
