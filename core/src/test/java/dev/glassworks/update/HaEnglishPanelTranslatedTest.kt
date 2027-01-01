@@ -34,7 +34,7 @@ class HaEnglishPanelTranslatedTest {
         val old = SilentUpdates.OldAndroid("9")
         assertEquals("No: Android 9 asks for a tap on each update", old.state)
         assertEquals(
-            "Nein: Android 9 lässt dich jedes Mal auf „Installieren“ tippen. Damit das von selbst geht, schließe es einmal an einen Computer an und öffne Kiln",
+            "Nein: Android 9 lässt dich jedes Mal auf „Installieren“ tippen. Ohne Tippen geht es nur, wenn die App als Eigentümer des Geräts eingerichtet ist. Dafür muss das Gerät auf die Werkseinstellungen zurückgesetzt sein und darf keine Konten haben",
             old.detail,
         )
         assertEquals("Ja: neue Versionen werden von selbst installiert", SilentUpdates.DeviceOwner.detail)

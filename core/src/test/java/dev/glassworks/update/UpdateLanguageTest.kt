@@ -41,7 +41,7 @@ class UpdateLanguageTest {
         assertSame(english, UpdateChannelRow.TO_BETA)
         assertEquals("Stable", UpdateChannel.STABLE.label)
         assertEquals(
-            "On Android 9, only a device owner can install updates without a tap. Kiln can set that up on a factory-reset device with no accounts, and undo it anytime.",
+            "On Android 9, only the device's owner can install updates without a tap. That takes a factory-reset device without accounts.",
             SilentUpdatesStep.ownerBody("9"),
         )
     }

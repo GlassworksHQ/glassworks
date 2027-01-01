@@ -239,7 +239,7 @@ class DevicePageTest {
     @Config(sdk = [29])
     fun withoutDeviceOwnerAndroid10AsksForATapAndSaysHowToChangeIt() {
         val row = silent(GenericAndroid(app).deviceSection(app))
-        assertEquals("No: Android 10 asks you to tap Install each time. To make that automatic, connect it to a computer and open Kiln once", row.detail())
+        assertEquals("No: Android 10 asks you to tap Install each time. Only an app set up as the device's owner can skip that, and it takes a factory-reset device without accounts", row.detail())
         assertTrue(row.fixable())
     }
 

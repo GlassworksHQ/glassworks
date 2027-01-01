@@ -64,7 +64,7 @@ class SilentUpdatesTest {
         assertEquals("the row says what happens, in setup's words", "Yes: new versions install by themselves", SilentUpdates.DeviceOwner.detail)
         val old = SilentUpdates.OldAndroid("9")
         assertEquals("No: Android 9 asks for a tap on each update", old.state)
-        assertEquals("No: Android 9 asks you to tap Install each time. To make that automatic, connect it to a computer and open Kiln once", old.detail)
+        assertEquals("No: Android 9 asks you to tap Install each time. Only an app set up as the device's owner can skip that, and it takes a factory-reset device without accounts", old.detail)
         for (a in listOf(SilentUpdates.RootService, SilentUpdates.SystemApp, SilentUpdates.DeviceOwner, SilentUpdates.SelfUpdate, SilentUpdates.NoRootService, old,
             SilentUpdates.TargetTooLow("17", 35, 34), SilentUpdates.TargetTooLow("17", 35, 34, unknownApps = false), SilentUpdates.UnknownAppsOff)) {
             for (word in listOf("boot image", "root", "device owner", "API", "targets")) assertFalse("${a.detail}: $word", word in a.detail)
