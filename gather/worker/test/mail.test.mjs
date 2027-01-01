@@ -280,12 +280,22 @@ test('a new link goes to the saved address only, ends no older one, and there ar
 });
 
 test('a link ends after its time', async () => {
-  const { browser, reply, got } = await setup({ patch: [['7 * 24 * 60 * minute', '600']] });
-  const { id } = await browser().create({ contact: 'jo@example.com' });
-  await reply(id);
-  const token = tokenOf(await got(1));
-  await delay(500);
-  assert.equal((await browser().open(token)).status, 410);
+  const { asking, browser, mails, later } = await setup({ own: true, patch: [['7 * 24 * 60 * minute', '60 * minute']] });
+  const me = await asking('jo@example.com'),
+    phone = browser();
+  await me.ask('logo');
+  await later(5 * minute);
+  const token = tokenOf(mails[0]);
+  const seen = await ok(phone.open(token));
+  const report = await ok(me.owner());
+  // The page says when the link ends, not when the report does.
+  assert.ok(seen.expires < report.expires - 6 * day && seen.expires > Date.now());
+  await later(59 * minute);
+  await ok(phone.shared());
+  await later(2 * minute);
+  assert.equal((await phone.shared()).status, 410);
+  assert.equal((await phone.open(token)).status, 410);
+  assert.equal((await ok(me.owner())).expires, report.expires, 'the report is still there');
 });
 
 test('a link works until its week is over, then nobody reads with it, and the report is there until then', async () => {
@@ -324,6 +334,37 @@ test('a link’s browsers end with it, and only the last fifty are kept', async 
   for (const one of all) assert.equal((await one.shared()).status, 410);
   assert.equal((await all[0].open(tokenOf(mails[0]))).status, 410, 'a mistyped address reads nothing any more');
   assert.deepEqual((await peek('SELECT * FROM readers')).rows, []);
+});
+
+test('asking for a new link keeps no report, our own message does', async () => {
+  const { asking, again, browser, mails, later } = await setup({ own: true });
+  const r = await asking('again@example.com');
+  const asked = await r.ask('logo');
+  await later(5 * minute);
+  const { expires } = await ok(r.owner());
+  await later(5 * day);
+  await again(r.id);
+  await later(minute);
+  assert.equal(mails.length, 2);
+  assert.equal((await ok(r.owner())).expires, expires);
+  // That link ends with the report.
+  assert.equal((await ok(browser().open(tokenOf(mails[1])))).expires, expires);
+  await r.decline(asked);
+  await r.ask('blocks');
+  await later(5 * minute);
+  assert.ok((await ok(r.owner())).expires > expires + 4 * day);
+});
+
+test('a link that was ended by an older Gather stays ended', async () => {
+  const { asking, browser, mails, later, peek } = await setup({ own: true });
+  const r = await asking('back@example.com');
+  await r.ask('logo');
+  await later(5 * minute);
+  const phone = browser();
+  await ok(phone.open(tokenOf(mails[0])));
+  // It knows nothing of our table of readers.
+  await peek('UPDATE mails SET link = NULL');
+  assert.equal((await phone.shared()).status, 410);
 });
 
 test('a browser that used a link before links worked in many still reads, and others can now', async () => {
@@ -1063,9 +1104,11 @@ test('the parts that must keep their colors in Proton’s dark mode do', () => {
     const { html } = look(kind, 'en', links);
     const [plain, fixed] = [...html.matchAll(/<style>(.*?)<\/style>/gs)].map((m) => m[1]);
     const [, names, rules] = /^:root\{(.*?)\}(.*)$/.exec(fixed);
-    // Lit parts: only variables, and each is there.
-    assert.doesNotMatch(rules, /#[0-9a-f]{6}/i);
-    for (const [, name] of rules.matchAll(/var\((--[a-z-]+)\)/g)) assert.ok((';' + names).includes(';' + name + ':#'), name);
+    // Lit parts: only variables, each declared, and with the same color beside it for the apps that drop the declaration.
+    assert.doesNotMatch(rules.replace(/var\([^()]*\)/g, ''), /#[0-9a-f]{6}/i);
+    const used = [...rules.matchAll(/var\(([^()]*)\)/g)].map((m) => m[1].split(','));
+    assert.ok(used.length >= 10);
+    for (const [name, color] of used) assert.ok((';' + names + ';').includes(`;${name}:${color};`), name);
     for (const part of ['#go', '#lamp', '#card', '#go a']) assert.ok(rules.includes(part + '{') || rules.includes(part + ','), part);
     // Our own night, which it has no reason to change.
     const [, night] = /#all,#page\{background-color:(#\w+)!important\}/.exec(plain);

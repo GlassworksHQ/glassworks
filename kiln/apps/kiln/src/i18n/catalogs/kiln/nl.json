@@ -586,7 +586,7 @@
   "handoff.link.title": "Er is een antwoord op je Kiln-rapport",
   "handoff.link.once": "De knop opent het antwoord in deze browser.",
   "handoff.link.open": "Antwoord openen",
-  "handoff.link.ended": "Deze link is verlopen. Misschien kunnen we een nieuwe mailen naar het adres dat bij het rapport is opgeslagen.",
+  "handoff.link.ended": "Deze link is verlopen en misschien is het rapport er ook niet meer. Is het er nog, dan kunnen we een nieuwe link mailen naar het adres dat erbij is opgeslagen.",
   "handoff.link.again": "Mail me een nieuwe link",
   "handoff.link.sent": "Als we een nieuwe link kunnen sturen, komt die per e-mail. Dat kan even duren.",
   "handoff.link.failed": "Dat lukte niet. Controleer je verbinding en probeer het opnieuw.",

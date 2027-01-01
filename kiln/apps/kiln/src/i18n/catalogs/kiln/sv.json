@@ -586,7 +586,7 @@
   "handoff.link.title": "Det finns ett svar på din Kiln-rapport",
   "handoff.link.once": "Knappen öppnar svaret i den här webbläsaren.",
   "handoff.link.open": "Öppna svaret",
-  "handoff.link.ended": "Länken gäller inte längre. Vi kanske kan mejla en ny till adressen som sparats med rapporten.",
+  "handoff.link.ended": "Länken gäller inte längre, och rapporten kanske inte heller finns kvar. Om den finns kvar kan vi mejla en ny länk till adressen som sparats med den.",
   "handoff.link.again": "Mejla mig en ny länk",
   "handoff.link.sent": "Om vi kan skicka en ny länk kommer den med e-post. Det kan ta en stund.",
   "handoff.link.failed": "Det gick inte. Kontrollera anslutningen och försök igen.",

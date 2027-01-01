@@ -273,19 +273,24 @@ export class KilnInbox extends DurableObject {
     this.sql.exec('UPDATE mails SET link = NULL WHERE report = ?', report);
   }
 
-  /** Puts a mail in line, unless this report gets none, has had its five or already has one waiting. */
-  async #plan(r, at) {
+  /** Puts a mail in line, unless this report gets none, has had its five or already has one waiting. `asked`: for a new link. */
+  async #plan(r, at, asked = false) {
     const { who, no, language, count } = r.mail ?? {};
     const waiting = () => this.sql.exec("SELECT 1 FROM mails WHERE report = ? AND state = 'waiting'", r.id).toArray().length;
     if (!who || no || count >= limits.report || waiting()) return;
+    const id = crypto.randomUUID();
     this.sql.exec(
       'INSERT INTO mails (id, report, who, language, at) VALUES (?, ?, ?, ?, ?)',
-      crypto.randomUUID(),
+      id,
       r.id,
       who,
       language,
       at,
     );
+    if (asked) {
+      r.mail.asked = id;
+      this.#save(r, true);
+    }
     await this.#schedule(at);
   }
 
@@ -343,8 +348,9 @@ export class KilnInbox extends DurableObject {
       id,
     );
     if (!row.tries) Object.assign(r.mail, { count: r.mail.count + 1, last: id, away: true });
-    // A mail can go out long after our message, and the report is there as long as its link.
-    if (!row.first) this.#stay(r, linkLife);
+    // A mail can go out long after our message, and the report is there as long as its link. Not for one that was asked for
+    // with the report's id alone: that must not keep a report.
+    if (!row.first && r.mail.asked !== id) this.#stay(r, linkLife);
     this.#save(r, true);
     const local = env.LOCAL_DEMO === '1';
     const gather = local ? 'http://127.0.0.1:8792' : 'https://gather.glassworks.dev';
@@ -397,12 +403,14 @@ export class KilnInbox extends DurableObject {
   // What the link shows on another device. Never the note, contact, log lines, answers or a file: a mistyped address or
   // a forwarded mail must not give those away. It can't answer, change or delete anything either.
   shared(reader) {
-    const row = this.sql.exec('SELECT report, first FROM mails WHERE id = (SELECT mail FROM readers WHERE id = ?)', reader).toArray()[0];
-    const r = row && row.first + linkLife > Date.now() && this.#read(row.report);
+    const row = this.sql.exec('SELECT report, first FROM mails WHERE link IS NOT NULL AND id = (SELECT mail FROM readers WHERE id = ?)', reader).toArray()[0];
+    const ends = row?.first + linkLife;
+    const r = ends > Date.now() && this.#read(row.report);
     if (!r) return problem(410);
     this.#here(r);
     this.#save(r, false);
-    const { id, frame, title, body, created, expires, reply, request } = r;
+    const { id, frame, title, body, created, reply, request } = r;
+    const expires = Math.min(r.expires, ends);
     const asked = request && { kind: request.kind, at: request.at };
     return { status: 200, data: { id, frame, title, stopped: body.split('\n')[0], created, expires, reply, asked } };
   }
@@ -414,7 +422,7 @@ export class KilnInbox extends DurableObject {
     const { before, last } = this.sql
       .exec("SELECT MAX(state = 'sent' AND who = ?) AS before, MAX(tried) AS last FROM mails WHERE report = ?", r.mail.who, id)
       .one();
-    if (before) await this.#plan(r, Math.max(Date.now(), last + linkPause));
+    if (before) await this.#plan(r, Math.max(Date.now(), last + linkPause), true);
   }
 
   async #stopRow(token) {
@@ -506,6 +514,8 @@ export class KilnInbox extends DurableObject {
     } else return problem(400);
     r.opened ||= Date.now();
     this.#stay(r, readable);
+    // A mail that waits is about this message now, whoever asked for it.
+    if (r.mail) delete r.mail.asked;
     const result = this.#save(r, false);
     // One mail until they're back. One that failed doesn't count.
     const { away, last } = r.mail ?? {};

@@ -456,7 +456,7 @@ describe('the button in a mail', () => {
     answer = ({ path }) => path === 'link/again' ? again() : new Response('{}', { status: 410 });
     await visit();
     await press('Open the reply');
-    const ended = 'This link has ended. We may be able to email a new one to the address saved with the report.';
+    const ended = 'This link has ended, and the report may be gone too. If it’s still there, we can email a new link to the address saved with it.';
     for (const next of [() => { throw new TypeError('offline'); }, () => new Response(null, { status: 202 })]) {
       await press('Email me a new link');
       expect(screen.getByRole('alert').textContent).toMatch(/try again/);

@@ -220,7 +220,8 @@ export default function PrivacyPage() {
             <b>Emails about a reply.</b> Optional. If you leave an email address with a private Kiln report, Gather emails you
             when there&rsquo;s a reply. Maintainers and coding agents they authorize can see the address. The email says
             only that there&rsquo;s a reply, with a button to open it. The button works for up to a week, on any device, so
-            anyone who has the email can read the reply. It doesn&rsquo;t show your note, contact, log lines or files. We don&rsquo;t track whether you open or click it.
+            anyone who has the email can read the reply. It also shows the panel model, where the install stopped and what we
+            asked, but never your note, contact, log lines, answers or files. We don&rsquo;t track whether you open or click it.
             We delete the address with the report. A fingerprint of it, from which it can&rsquo;t be read, stays with the
             record of each email until the report is deleted and that day is over. You can stop the emails from the receipt or from any
             email. If you ask us never to email you again, we keep such a fingerprint for a year.

@@ -569,7 +569,8 @@ answer never reached us.
 A mail's link opens the reply for a week from the first attempt to send it, as often as needed and in any browser. It
 needs a press of the button, so a mail filter that opens links doesn't count as someone who read the reply. Every browser
 reads with a key of its own (the last 50 for each link), which ends with the link. A newer mail ends no older link.
-The report stays for that week too, within its two weeks.
+The report stays for that week too, within its two weeks. Only a link someone asked for again doesn't keep it: that takes
+no more than the report's id.
 Changing the address ends them all, and so does deleting the report. Whoever has the mail can read the title, where the
 install stopped, our last message and what we asked. Never the note, contact, log lines, answers or files, and it changes
 nothing.

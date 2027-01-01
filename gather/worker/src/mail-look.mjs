@@ -7,7 +7,8 @@
 //
 // Proton Mail recolors every mail in dark mode, whatever that mail says about dark mode: light backgrounds, gradients too,
 // get dark and dark text gets light, each in a rule that beats the style attribute and any class. So what must stay as it is
-// has an id, whose rules win, and its light or glowing colors come from CSS variables, which Proton doesn't change.
+// has an id, whose rules win, and its light or glowing colors come from CSS variables, which Proton doesn't change. Gmail and
+// Fastmail keep var() but drop the variables, so each one has its color as the fallback too. Proton changes only that.
 import { marks } from './mail-marks.mjs';
 import { mailWords } from './mail-words.mjs';
 
@@ -45,6 +46,9 @@ export function look(kind, language, { open, stop, privacy }) {
     w = kind === 'session' ? { ...all, ...all.session } : all;
   const font = (size, line, weight = 400) => `font-family:${fonts};font-size:${size}px;line-height:${line};font-weight:${weight};`;
 
+  const lit = { a: l.a, b: l.b, lit: c.lit, ink: c.ink, fill: l.button, glow: l.glow + '70', 'glow-b': l.b + '75' };
+  const kept = (name) => `var(--${name},${lit[name]})`;
+
   const lamp = table(
     markup`width="46%" align="center"`,
     markup`<tr><td id="lamp" height="4" bgcolor="${l.button}" style="height:4px;font-size:0;line-height:0;background-color:${l.button};background-image:${lamplight(l.a, c.lit, l.b)};border-radius:0 0 9px 9px">&nbsp;</td></tr>`,
@@ -58,7 +62,7 @@ export function look(kind, language, { open, stop, privacy }) {
     markup``,
     markup`<tr><td id="go" bgcolor="${l.button}" style="background-color:${l.button};background-image:${across(l.a, l.b)};border-radius:999px">${link(open, w.button, `display:inline-block;padding:16px 32px;${font(17, 1.2, 600)}color:${c.ink};-webkit-text-fill-color:${c.ink};text-decoration:none`)}</td></tr>`,
   );
-  const card = markup`<td id="card" bgcolor="${c.card}" style="background-color:${c.card};background-image:${glow(l.glow + '70', l.b + '75')};border:1px solid ${c.edge};border-radius:28px">${table(
+  const card = markup`<td id="card" bgcolor="${c.card}" style="background-color:${c.card};background-image:${glow(lit.glow, lit['glow-b'])};border:1px solid ${c.edge};border-radius:28px">${table(
     markup`width="100%"`,
     markup`<tr><td align="center" style="font-size:0;line-height:0">${lamp}</td></tr><tr><td class="in" style="padding:34px 32px 40px">${name}\
 <h1 class="big" style="margin:64px 0 16px;${font(36, 1.12, 300)}letter-spacing:-.03em;text-wrap:balance;color:${c.title}">${w.title}</h1>\
@@ -75,10 +79,10 @@ export function look(kind, language, { open, stop, privacy }) {
 <meta name="color-scheme" content="light dark"><meta name="supported-color-schemes" content="light dark">\
 <title>${w.title}</title><style>:root{color-scheme:light dark}@media(min-width:560px){.in{padding:34px 44px 44px!important}.big{font-size:46px!important;line-height:1.08!important;margin-top:78px!important}}\
 @media(prefers-color-scheme:dark){#all,#page{background-color:${c.night}!important}#foot{color:${c.nightFoot}!important}}</style>\
-<style>:root{--a:${l.a};--b:${l.b};--lit:${c.lit};--ink:${c.ink};--fill:${l.button};--glow:${l.glow}70;--glow-b:${l.b}75}\
-#card{background-image:${glow('var(--glow)', 'var(--glow-b)')}!important}#lamp,#go{background-color:var(--fill)!important}\
-#lamp{background-image:${lamplight('var(--a)', 'var(--lit)', 'var(--b)')}!important}#go{background-image:${across('var(--a)', 'var(--b)')}!important}\
-#go a{color:var(--ink)!important;-webkit-text-fill-color:var(--ink)!important}</style></head>\
+<style>:root{${Object.entries(lit).map(([name, color]) => `--${name}:${color}`).join(';')}}\
+#card{background-image:${glow(kept('glow'), kept('glow-b'))}!important}#lamp,#go{background-color:${kept('fill')}!important}\
+#lamp{background-image:${lamplight(kept('a'), kept('lit'), kept('b'))}!important}#go{background-image:${across(kept('a'), kept('b'))}!important}\
+#go a{color:${kept('ink')}!important;-webkit-text-fill-color:${kept('ink')}!important}</style></head>\
 <body id="all" style="margin:0;padding:0;background-color:${c.page}"><div style="display:none;max-height:0;overflow:hidden">${w.body}</div>\
 ${body}</body></html>`;
   const text = [w.title, w.body, `${w.button}: ${open}`, w.once, w.noReply, w.why, `${w.stop}: ${stop}`, `${w.privacy}: ${privacy}`].join('\n\n');
