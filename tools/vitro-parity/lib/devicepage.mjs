@@ -1935,6 +1935,11 @@ export async function pageProbe(opts, topLevelViewCards) {
     addReg('header', isShownRect(info.headerEl), true);
     addReg('header-toggle', isShownRect(info.toggleEl), false);
     addReg('header-actions', isShownRect(info.actionsEl), false);
+    if (opts.panelInfo?.el?.localName === 'ha-panel-home') {
+      const banner = opts.panelInfo.el.shadowRoot.querySelector('.banner');
+      addReg('welcome', isShownRect(banner), true);
+      addReg('welcome-button', isShownRect(banner?.querySelector('ha-button')));
+    }
     const menuRect = info.menuOpen ? isShownRect(info.menuEl) : null;
     addReg('overflow-menu', menuRect, true);
     const sbRect = info.sidebarVisible ? isShownRect(info.sidebarEl) : null;

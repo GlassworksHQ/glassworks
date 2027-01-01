@@ -325,6 +325,8 @@ def in_sidebar():
 
 def panels():
     out = _clarity.panels()
+    if fixture().get("legacy_overview") is False:
+        out["lovelace"].pop("config", None)
     del out[_clarity.DASHBOARD]
     out[DASHBOARD] = {"component_name": "lovelace", "icon": "mdi:view-dashboard", "title": "Vitro harness",
                       "config": {"mode": "storage"}, "url_path": DASHBOARD, "require_admin": False,

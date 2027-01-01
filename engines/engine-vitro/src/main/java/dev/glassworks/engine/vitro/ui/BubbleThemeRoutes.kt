@@ -35,8 +35,8 @@ internal class ThemedBubbles private constructor(private val cards: List<Themed>
     /** [around]: the cards it's in, outermost first, and itself last. */
     private class Themed(val around: List<CardConfig>, val where: String)
 
-    /** A [card] that is a web card now, and [where] it is. */
-    class Web(val card: CardConfig, private val where: String) {
+    /** A [card] that is a web card now, [where] it is, and the view's own card [root] it's in: a card auto-entities makes is another object each time. */
+    class Web(val card: CardConfig, val root: CardConfig, private val where: String) {
         val inBrowser: CardInBrowser get() = CardInBrowser(where, T("vitro.styles.theme"))
     }
 
@@ -49,7 +49,7 @@ internal class ThemedBubbles private constructor(private val cards: List<Themed>
         val theme = themes.view(view)
         val initial = popUp?.let { BubbleLook.of(it, theme).popUpContentVars(it, themes.profile, theme) }.orEmpty()
         return cards.filter { unreadable(it, themes, theme, initial) }
-            .map { Web(it.around.last(), it.where) }.also { known = themes.identity to it }
+            .map { Web(it.around.last(), it.around.first(), it.where) }.also { known = themes.identity to it }
     }
 
     private fun unreadable(c: Themed, themes: DashboardThemes, viewTheme: ResolvedTheme, initial: Map<String, String>): Boolean {

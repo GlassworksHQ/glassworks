@@ -13,6 +13,8 @@ internal class PageControls(
     val back: () -> Unit,
     /** HA's `hass-toggle-menu` event: what the header's menu button does. */
     val toggleMenu: () -> Unit,
+    /** Mushroom's hass-quick-bar-trigger. Home Assistant checks the signed-in user's access to each section. */
+    val quickBar: (mode: String) -> Unit = {},
     /** HA's own device dialog over its Other devices page, for this device's area. */
     val assignArea: (deviceId: String) -> Unit = {},
     private val directions: () -> ((Double, Double) -> Boolean)? = { null },

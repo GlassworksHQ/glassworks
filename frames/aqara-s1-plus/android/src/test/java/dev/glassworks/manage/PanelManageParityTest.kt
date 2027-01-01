@@ -69,7 +69,11 @@ class PanelManageParityTest {
     private fun walk(items: List<SettingsItem>, prefix: String = "", f: (SettingsItem, String) -> Unit) = walkTwins(items, prefix) { i, k, _ -> f(i, k) }
 
     /** The name the page posts for the row called [title]: one renamed since keeps its first name, so older panels still take it. */
-    private fun stableKey(title: String) = if (title == "Trusted HTTP addresses") "Secure hosts" else title
+    private fun stableKey(title: String) = when (title) {
+        "Trusted HTTP addresses" -> "Secure hosts"
+        "sounds/wake-sound" -> "On screen/Wake sound"
+        else -> title
+    }
 
     /** [walk], saying whether the item is in a native view's twin. */
     private fun walkTwins(items: List<SettingsItem>, prefix: String = "", inTwin: Boolean = false, f: (SettingsItem, String, Boolean) -> Unit) {
@@ -279,6 +283,25 @@ class PanelManageParityTest {
         val sections = model.sections.filter { it.id in model.panes }.map { it.id }
         assertTrue("each pane section has its pane's id: $sections", sections.all { it in ids })
         assertEquals("one section per pane", sections.distinct(), sections)
+    }
+
+    @Test fun eitherWakeSoundBackupRestoresTheSameSwitchAndOnlyTheStableKeyIsSaved() {
+        val model = panes.model(listOf(panes.voice()))
+        val f = ManageFixture()
+        fun status() = f.status.copy(sections = model().sections.filter { it.id == "assist" })
+        val stable = "On screen/Wake sound"
+        val beta = "sounds/wake-sound"
+        fun saved() = SettingsBackup.of(status(), 0L).entries.single { it.key == stable || it.key == beta }
+        assertEquals(stable, saved().key)
+        for ((key, value) in listOf(stable to "off", beta to "on")) {
+            val entry = SettingsBackup.Entry("assist", key, "switch", value, "Wake sound")
+            val version = if (key == beta) "1.3.0-beta.2" else "1.2.0"
+            val file = SettingsBackup("Panel", version, 0L, listOf(entry)).write()
+            val row = (SettingsBackup.read(file) as SettingsBackup.Read.Ok).backup.plan(status()).rows.single()
+            assertEquals(SettingsBackup.State.CHANGE, row.state)
+            SettingsChange.change(row.item!!, row.entry.value) { assertEquals(null, it) }
+            assertEquals(value, saved().value)
+        }
     }
 
     @Test fun theManagePageReadsThePanelMenusOwnModel() {

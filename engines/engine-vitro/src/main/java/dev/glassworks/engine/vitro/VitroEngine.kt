@@ -449,7 +449,7 @@ class VitroEngine(
                     trip.says(port, message.optString("type"), message.optLong("settleMs"))
                     toolbarVisit?.let { visit ->
                         visit.message(port, message.optString("type")) {
-                            main.post { if (!disposed && toolbarVisit === visit && fallbackInFront()) { load(visit.url); vitroView.sayUnsaved(message) } }
+                            main.post { if (!disposed && toolbarVisit === visit && fallbackInFront()) { loadPage(visit.returnUrl, PageVisit.REPLACE); vitroView.sayUnsaved(message) } }
                         }
                     }
                     if (message.optString("type") == "headerClosed") return
@@ -906,8 +906,8 @@ class VitroEngine(
                 if (!visit.actsOn(currentDashboardPath, v?.path)) return@bindFrontend
                 val path = v?.let { it.path ?: it.index.toString() }.orEmpty()
                 val url = (if (again) currentUrl?.let(FrontendLinks::withoutFragment) else buildViewUrl(currentOrigin, currentDashboardPath, path, currentUrl)) ?: return@bindFrontend
+                toolbarVisit = visit.headerHandoff(url, vitroView)
                 leaveNativeDashboard()
-                toolbarVisit = visit.action?.let { HeaderHandoff(url, it, visit.device) }
                 linkState.popUpView = if (visit.popUpOnly) visit.linkUrl?.let(FrontendLinks::withoutFragment) else null
                 val target = visit.target(url)
                 if (visit.dialog != null) {
@@ -938,8 +938,8 @@ class VitroEngine(
                 toolbarVisit = HeaderHandoff(url, action)
                 openInFallback(url, VitroDrawing.NOT_A_DASHBOARD_PAGE)
             }
-            vitroView.onThemeResolved = { theme ->
-                val message = vitroView.themeCatalog.hostThemeMessage(theme)
+            vitroView.onThemeResolved = {
+                val message = vitroView.themeCatalog.hostThemeMessage(vitroView.headerTheme())
                 main.post { host.onPortMessage(port, message) }
             }
             vitroView.currentUserId = { currentUserId() }
@@ -973,7 +973,7 @@ class VitroEngine(
                 if (resolved != url) return loadPage(resolved, visit, keepPending)
             }
             host.redirect(url)?.let { return if (it == "about:blank") Unit else loadPage(it, visit, keepPending) }
-            root.open(url)?.let { return loadPage(it, visit, keepPending) }
+            root.open(url)?.takeIf { addressPath(it).isNotEmpty() }?.let { return loadPage(it, visit, keepPending) }
             if (visit != PageVisit.LOAD && sameDocumentFragment(currentUrl, url) && nativeActive && ownsRoute() &&
                 !fallbackInFront() && vitroView.webViewIndex == null && currentUrl == lastNativeUrl && !isWebView(url)) {
                 moveOnPage(url)
@@ -1188,7 +1188,7 @@ class VitroEngine(
                     // HA can have an empty history entry while importing More Info. Leave it in one press.
                     if (!handBack.opening) return
                 }
-                toolbarVisit?.let { load(it.url); return }
+                toolbarVisit?.let { loadPage(it.returnUrl, PageVisit.REPLACE); return }
                 // Then the view Vitro drew before it: a page HA's frontend drew on the way (another page opened, a
                 // dashboard with no config, a route HA's router replaced with its default panel) is no step back, or
                 // Back would walk the panel through HA's pages, and land on one that strands it.
@@ -1760,6 +1760,7 @@ class VitroEngine(
                 if (anotherDashboard) {
                     dev.glassworks.engine.vitro.ui.OpenWindows.leave(vitroView) // what was opened on the old one meanwhile
                     labs.forgetNative()
+                    vitroView.popUps.reset()
                     vitroView.viewCache.forgetViewState()
                 }
                 if (!anotherDashboard) vitroView.keptViews.rememberAll()

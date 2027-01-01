@@ -7,7 +7,7 @@
 // checks it. As in panels-core.js, a request goes only to a panel that passed hello and answered with its settings
 // ([usable]), with this tab's Home Assistant token: each panel checks that with its own Home Assistant.
 
-import { accepts, fill, retrying, timed, usable, words } from './panels-core.js';
+import { accepts, copyKey, fill, retrying, timed, usable, words } from './panels-core.js';
 
 /** How long a panel may take to say how it is, and to draw its screen (it gives itself 8 s, ManageFleet.PICTURE_MS). */
 export const HEALTH_MS = 15_000;
@@ -166,9 +166,10 @@ export function matrix(panels) {
   for (const panel of panels.filter(usable)) {
     for (const s of panel.settings.sections) {
       for (const item of s.items) {
-        const id = s.id + '\n' + item.key;
+        const key = copyKey(s.id, item.key);
+        const id = s.id + '\n' + key;
         if (item.kind === 'sign-in' || item.copy === false) { own.add(id); continue; }
-        const row = rows.get(id) ?? { id, section: s.id, key: item.key, group: s.title, kind: item.kind, on: [],
+        const row = rows.get(id) ?? { id, section: s.id, key, group: s.title, kind: item.kind, on: [],
           label: item.key === 'on' ? words.onOff : (item.path ?? item.key).split('/').join(' › ') };
         // The same setting under another kind (a much older version): not one to change with the others.
         if (row.kind === item.kind) row.on.push({ panel, item });

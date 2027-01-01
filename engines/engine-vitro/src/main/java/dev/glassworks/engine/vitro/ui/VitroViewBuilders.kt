@@ -232,7 +232,7 @@ internal fun VitroView.buildSectionsLayout(
     val allSpan = view.sections.sumOf { it.columnSpan.toLong() }
     var cols = columnsFor(allSpan)
     val builtSpans = IntArray(view.sections.size) { i -> view.sections[i].columnSpan.coerceIn(1, cols) }
-    val grid = HaGridLayout(context, cols, colGap * dp, ctx.span(0f, rowGap), stretch = false).apply { dense = view.denseSections }
+    val grid = HaGridLayout(context, cols, colGap * dp, rowGap * dp, stretch = false).apply { dense = view.denseSections }
     val sectionViews = ArrayList<HaGridLayout>(view.sections.size)
     val sectionSpacePx = px(dim("ha-space-2", 8f))
     // Sections that showed no card at build leave the grid before its first layout, and so do their columns.
@@ -546,7 +546,7 @@ internal fun VitroView.buildMasonryLayout(cards: List<CardConfig>, ctx: VitroCar
     val placed = cards.withIndex().filter { (_, card) -> !pinIfFixed(card, ctx) }
     val docked = sidebar.docked
     val inputs = viewCache.preparedNative[scheduler.buildingIndex]
-    val ahead = if (scheduler.sliceAll && inputs != null) cardsAhead(cards) else null
+    val ahead = if (scheduler.sliceAll && inputs != null) cardsAhead(cards, inputs.web) else null
     val mixed = ahead != null && ahead.size < cards.size
     // Reading a deferred card's size must not register a missing-state watch for it.
     val states = CardStates(store, if (mixed) ::peekState else ::stateForBuild, ctx.haConfig())

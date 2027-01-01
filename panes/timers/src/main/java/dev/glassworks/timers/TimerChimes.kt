@@ -19,36 +19,42 @@ class TimerChimes(
     private val play: (heard: () -> Unit) -> Long,
     private val silence: () -> Unit,
 ) {
-    /** Hears of each chime that can be heard, on any thread. */
-    @Volatile var onHeard: () -> Unit = {}
-
     /** The chimes still to come, or null when none are. */
     private var series: Series? = null
 
-    private class Series(var left: Int) { var next: Future<*>? = null }
+    private class Series(val heard: () -> Unit, var left: Int = COUNT) { var next: Future<*>? = null }
 
     /** More chimes are to come. */
     val ringing: Boolean @Synchronized get() = series != null
 
-    /** A timer finished: chime now and twice more. A second timer finishing restarts the series. */
+    /** A late reminder plays just once, leaving any other timer's remaining chimes in place. */
     @Synchronized
-    fun ring() {
+    fun ring(once: Boolean = false, heard: () -> Unit = {}) {
+        if (once) {
+            play(heard)
+            return
+        }
         series?.next?.cancel(false)
-        chime(Series(COUNT).also { series = it })
+        chime(Series(heard).also { series = it })
     }
 
     /** One chime of [s], and the next one after it. Each measures its own sound: a new one can arrive between two. */
     @Synchronized
     private fun chime(s: Series) {
         if (series !== s) return // stopped or restarted as this one came due
-        val gap = maxOf(GAP_MS, play { onHeard() } + PAUSE_MS)
+        val gap = maxOf(GAP_MS, play(s.heard) + PAUSE_MS)
         if (--s.left > 0) s.next = schedule(gap) { chime(s) } else series = null
     }
 
     @Synchronized
-    fun stop() {
+    fun cancelRepeats() {
         series?.next?.cancel(false)
         series = null
+    }
+
+    @Synchronized
+    fun stop() {
+        cancelRepeats()
         silence()
     }
 

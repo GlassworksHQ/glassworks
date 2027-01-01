@@ -75,25 +75,33 @@ class OverlayStageTest {
         assertEquals(LampLight.NEUTRAL, graphite)
     }
 
-    @Test fun oppositeHuesHarmonizeForHaWhileCustomThemesKeepPickedColors() {
-        // Home Assistant dark: blue primary + orange accent (~165° apart), harmonized by KioskPrefs.overlayHaTheme.
-        val haDark = Themes.Palette(0xff03a9f4.toInt(), 0xffff9800.toInt(), 0xff111111.toInt())
-        val haHarmonized = LampLight.harmonizeOverlay(haDark)
-        val derived = LampLight.forOverlay(haHarmonized)
+    @Test fun untouchedHaDerivesNeighborWhileNamedAndCustomKeepBothPickedLights() {
+        // Untouched Home Assistant dark: blue primary + stock orange -> +35° OKLCH blue neighbor via Themes.haPalette.
+        val haDark = Themes.Palette(0xff009ac7.toInt(), 0xffff9800.toInt(), 0xff111111.toInt())
+        val haDerived = Themes.haPalette(haDark, accentChosen = false)
+        val derived = LampLight.forOverlay(haDerived)
         assertEquals(1f, derived.gain, 0.001f)
-        assertTrue("HA lamp stays in one hue family: gap=${hueGap(derived.a, derived.b)}", hueGap(derived.a, derived.b) < 45f)
+        assertTrue("untouched HA lamp stays in one hue family: gap=${hueGap(derived.a, derived.b)}", hueGap(derived.a, derived.b) < 45f)
 
-        val (haLineA, haLineB) = OverlayStage.lineColors(haHarmonized, haHarmonized.ground)
-        assertTrue("HA line avoids blue-orange mud: gap=${hueGap(haLineA, haLineB)}", hueGap(haLineA, haLineB) < 70f)
-        assertTrue(Themes.contrast(haLineA, haHarmonized.ground) >= 3.0)
-        assertTrue(Themes.contrast(haLineB, haHarmonized.ground) >= 3.0)
+        val (haLineA, haLineB) = OverlayStage.lineColors(haDerived, haDerived.ground)
+        assertTrue("untouched HA line avoids stock orange: gap=${hueGap(haLineA, haLineB)}", hueGap(haLineA, haLineB) < 45f)
+        assertTrue(Themes.contrast(haLineA, haDerived.ground) >= 3.0)
+        assertTrue(Themes.contrast(haLineB, haDerived.ground) >= 3.0)
 
-        // Custom theme with opposite hues: lineColors only adjusts contrast and keeps both hues the person picked.
+        // Custom theme with opposite hues keeps both hues in both the dark glow AND the light line.
+        val customDark = Themes.Palette(0xff03a9f4.toInt(), 0xffff9800.toInt(), 0xff111111.toInt())
+        val customLamp = LampLight.forOverlay(customDark)
+        assertTrue("custom dark glow keeps opposite hues: gap=${hueGap(customLamp.a, customLamp.b)}", hueGap(customLamp.a, customLamp.b) > 100f)
+
         val customLight = Themes.Palette(0xff03a9f4.toInt(), 0xffff9800.toInt(), 0xfffafafa.toInt())
         val (customA, customB) = OverlayStage.lineColors(customLight, customLight.ground)
         assertTrue("custom opposite hues stay opposite: gap=${hueGap(customA, customB)}", hueGap(customA, customB) > 100f)
         assertTrue(Themes.contrast(customA, customLight.ground) >= 3.0)
         assertTrue(Themes.contrast(customB, customLight.ground) >= 3.0)
+
+        // Aurora dark keeps its teal and violet (~82° apart) in both lamp and line.
+        val auroraLamp = LampLight.forOverlay(Themes.AURORA.dark)
+        assertTrue("Aurora lamp keeps teal + violet: gap=${hueGap(auroraLamp.a, auroraLamp.b)}", hueGap(auroraLamp.a, auroraLamp.b) > 75f)
     }
 
     @Test fun wordsReadOnEveryGrayGround() {

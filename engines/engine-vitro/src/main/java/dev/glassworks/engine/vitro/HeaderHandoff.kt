@@ -23,7 +23,12 @@ import org.json.JSONObject
  * An iframe, a redirect or the previous page's port cannot run it or end its visit.
  * No action is taken from a URL, and reloading the page never repeats the tap.
  */
-internal class HeaderHandoff(val url: String, private val action: HeaderAction, private val device: String? = null) {
+internal class HeaderHandoff(
+    val url: String,
+    private val action: HeaderAction,
+    private val device: String? = null,
+    val returnUrl: String = url,
+) {
     private var document: PagePort? = null
     private var sentTo: PagePort? = null
     val reloadResources get() = sentTo != null && action == HeaderAction.RELOAD
@@ -36,7 +41,8 @@ internal class HeaderHandoff(val url: String, private val action: HeaderAction, 
         if (port !== document) return
         if (type == "ready" && sentTo == null) {
             sentTo = port
-            port.post(JSONObject().put("type", "headerAction").put("key", action.key).putOpt("device", device))
+            port.post(JSONObject().put("type", "headerAction").put("key", action.key).putOpt("device", device)
+                .putOpt("quickBarKey", action.quickBarKey))
             return
         }
         // hui-root's confirmation calls location.reload(). The replacement page can arrive
@@ -69,6 +75,11 @@ internal data class FrontendVisit(
         else -> true
     }
 
+    /** HA opens its dialog over the bare view. Only Vitro should reopen the Bubble pop-up underneath it. */
+    fun headerHandoff(url: String, owner: VitroView) = action?.let {
+        HeaderHandoff(url, it, device, returnUrl = url + owner.popUps.hashOn(owner.currentViewIndex))
+    }
+
     fun target(url: String) = linkUrl ?: if (dialog == null) url else "$url${if ('?' in url) '&' else '?'}$dialog"
 }
 
@@ -97,6 +108,14 @@ internal fun VitroView.bindSidebar(
 /** Navigation available to this view and its More Info sheet. */
 internal fun VitroView.pageControls(host: PageHost) = PageControls(
     back = { pageBack?.invoke() }, toggleMenu = { sidebar.toggle(byCard = true) }, assignArea = { header.assignArea(it) },
+    quickBar = { mode ->
+        when (mode) {
+            "entity" -> header.invokeAction(HeaderAction.QUICKBAR_ENTITY)
+            "command" -> header.invokeAction(HeaderAction.QUICKBAR_COMMAND)
+            "device" -> header.invokeAction(HeaderAction.QUICKBAR_DEVICE)
+            // Any other mode sends an undefined key, which HA ignores.
+        }
+    },
     directions = { host.openDirections },
 )
 

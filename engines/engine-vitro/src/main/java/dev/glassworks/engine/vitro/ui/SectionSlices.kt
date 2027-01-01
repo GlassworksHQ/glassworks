@@ -84,8 +84,8 @@ internal fun VitroView.sectionSlices(
     val vars = ctx.theme.vars
     fun dim(name: String, def: Float) = ThemeResolver.parseDimensionDp(vars[name], def)
     val gapDp = dim("ha-section-grid-row-gap", 8f)
-    val gapPx = ctx.span(0f, gapDp)
-    val viewGapPx = ctx.span(0f, viewRowGapDp)
+    val gapPx = gapDp * dp
+    val viewGapPx = viewRowGapDp * dp
     val rowHeightDp = dim("ha-section-grid-row-height", 56f)
     val sectionPadPx = px(dim("ha-space-2", 8f))
     val sections = view.sections
@@ -106,16 +106,16 @@ internal fun VitroView.sectionSlices(
         ?: px((HaCardSize.of(sections[i].cards[k], { shownNow(it, ctx) }, states) * 50.0).toFloat()).also { autoHeights[i][k] = it }
 
     // Each shown section's grid as planned: its rows' tops, its height, and each card's first and last row.
-    class Planned(val rowTops: IntArray, val height: Int, val firstRow: IntArray, val lastRow: IntArray)
+    class Planned(val rowTops: DoubleArray, val height: Double, val firstRow: IntArray, val lastRow: IntArray)
     val planned = sections.mapIndexed { i, sec ->
         if (!sectionShown[i]) return@mapIndexed null
         val columns = 12 * sec.columnSpan.coerceIn(1, cols)
         val spans = ArrayList<Pair<Int, Int>>()
-        val heights = ArrayList<Int>()
+        val heights = ArrayList<Double>()
         val owners = ArrayList<Int>()
         if (sec.title != null) {
             spans += columns to 1
-            heights += px(SECTION_TITLE_DP)
+            heights += (SECTION_TITLE_DP * dp).toDouble()
             owners += -1
         }
         sec.cards.forEachIndexed { k, card ->
@@ -123,23 +123,28 @@ internal fun VitroView.sectionSlices(
             if (pinned[i][k]) {
                 // Its empty slot: a whole row, no height.
                 spans += columns to 1
-                heights += 0
+                heights += 0.0
             } else {
                 val size = HaGridSize.of(card, peekState(card), haConfig = ctx.haConfig(), missing = isMissing(card))
                 spans += (size.columns?.coerceAtMost(columns) ?: columns) to (size.rows ?: 1)
-                heights += size.rowSize?.let { r -> px((r * (rowHeightDp + gapDp) - gapDp).toFloat().coerceAtLeast(0f)) } ?: autoHeight(i, k)
+                heights += size.rowSize?.let { r -> (r * (rowHeightDp + gapDp) - gapDp).coerceAtLeast(0.0) * dp } ?: autoHeight(i, k).toDouble()
             }
             owners += k
         }
         val cells = HaCssGrid.place(columns, spans)
         val rowCount = cells.withIndex().maxOfOrNull { (n, c) -> c.first + spans[n].second } ?: 0
-        val rows = HaCssGrid.rows(rowCount, cells.indices.map { HaCssGrid.Item(cells[it].first, spans[it].second, heights[it]) }, gapPx)
-        val tops = IntArray(rowCount)
+        val rows = HaCssGrid.rowsExact(
+            rowCount,
+            cells.indices.map { HaCssGrid.Item(cells[it].first, spans[it].second, ExactOrigin.roundHalfUp(heights[it]), heights[it]) },
+            gapPx.toDouble(),
+            exact = true,
+        )
+        val tops = DoubleArray(rowCount)
         val padY = if (sec.background != null || i in alignedSections) sectionPadPx else 0
-        var y = padY
+        var y = padY.toDouble()
         for (r in 0 until rowCount) {
             tops[r] = y
-            y += rows[r] + if (r < rowCount - 1) gapPx else 0
+            y += rows[r] + if (r < rowCount - 1) gapPx else 0f
         }
         val first = IntArray(sec.cards.size) { -1 }
         val last = IntArray(sec.cards.size) { -1 }
@@ -155,18 +160,26 @@ internal fun VitroView.sectionSlices(
     val shown = sections.indices.filter { sectionShown[it] }
     val outerCells = HaCssGrid.place(cols, shown.map { sections[it].columnSpan.coerceIn(1, cols) to 1 }, view.denseSections)
     val outerCount = outerCells.maxOfOrNull { it.first + 1 } ?: 0
-    val outerRows = HaCssGrid.rows(outerCount, shown.indices.map { HaCssGrid.Item(outerCells[it].first, 1, planned[shown[it]]!!.height) }, viewGapPx)
-    val outerTops = IntArray(outerCount)
+    val outerRows = HaCssGrid.rowsExact(
+        outerCount,
+        shown.indices.map {
+            val h = planned[shown[it]]!!.height
+            HaCssGrid.Item(outerCells[it].first, 1, ExactOrigin.roundHalfUp(h), h)
+        },
+        viewGapPx.toDouble(),
+        exact = true,
+    )
+    val outerTops = DoubleArray(outerCount)
     // The badges above the grid (36 px and the row gap over them), then the grid's own top padding.
     // [startPx]: where the grid starts in the view (a stacked sidebar starts under the sections).
-    var y = startPx + (if (view.badges.isNotEmpty()) ctx.span(0f, viewRowGapDp + 36f) else 0) + viewGapPx
+    var y = startPx.toDouble() + (if (view.badges.isNotEmpty()) (viewRowGapDp + 36f) * dp else 0f) + viewGapPx
     for (r in 0 until outerCount) {
         outerTops[r] = y
         y += outerRows[r] + viewGapPx
     }
     // Where the planned grid ends: what a sidebar stacked under it starts at.
-    bottom?.set(0, y)
-    val sectionTop = IntArray(sections.size)
+    bottom?.set(0, ExactOrigin.roundHalfUp(y))
+    val sectionTop = DoubleArray(sections.size)
     shown.forEachIndexed { n, i -> sectionTop[i] = outerTops[outerCells[n].first] }
 
     val viewportPx = viewport.heightPx
@@ -196,14 +209,16 @@ internal fun VitroView.sectionSlices(
                 val first = plan.firstRow[k]
                 if (first >= 0 && (current < 0 || first > bandEnd)) {
                     current++
-                    bandTops += sectionTop[i] + plan.rowTops[first]
-                    bandBottoms += sectionTop[i] + plan.rowTops[first]
+                    val at = ExactOrigin.roundHalfUp(sectionTop[i] + plan.rowTops[first])
+                    bandTops += at
+                    bandBottoms += at
                 } else if (current < 0) {
                     current = 0
-                    bandTops += sectionTop[i]
-                    bandBottoms += sectionTop[i]
+                    val at = ExactOrigin.roundHalfUp(sectionTop[i])
+                    bandTops += at
+                    bandBottoms += at
                 }
-                if (plan.lastRow[k] >= 0) bandBottoms[current] = maxOf(bandBottoms[current], sectionTop[i] + plan.rowTops[plan.lastRow[k]])
+                if (plan.lastRow[k] >= 0) bandBottoms[current] = maxOf(bandBottoms[current], ExactOrigin.roundHalfUp(sectionTop[i] + plan.rowTops[plan.lastRow[k]]))
                 bandEnd = maxOf(bandEnd, plan.lastRow[k])
                 band[k] = current
             }
@@ -212,7 +227,7 @@ internal fun VitroView.sectionSlices(
             for (k in 0 until n) {
                 val b = band[k]
                 // A band running on past a screen below the cut: each card by its own row.
-                val ownTop = plan.firstRow[k].takeIf { it >= 0 }?.let { sectionTop[i] + plan.rowTops[it] }
+                val ownTop = plan.firstRow[k].takeIf { it >= 0 }?.let { ExactOrigin.roundHalfUp(sectionTop[i] + plan.rowTops[it]) }
                 val cutInside = bandBottoms[b] > cut + viewportPx && ownTop != null && ownTop >= cut
                 later[k] = (bandTops[b] >= cut || cutInside) && !live[b]
                 earlyCamera[k] = (ownTop ?: bandTops[b]) < viewportPx
@@ -301,7 +316,7 @@ internal fun VitroView.sectionGrid(ctx: VitroCardContext, span: Int): HaGridLayo
     val vars = ctx.theme.vars
     val rowGap = ThemeResolver.parseDimensionDp(vars["ha-section-grid-row-gap"], 8f)
     val colGap = ThemeResolver.parseDimensionDp(vars["ha-section-grid-column-gap"], 8f)
-    return HaGridLayout(context, 12 * span, colGap * dp, ctx.span(0f, rowGap), stretch = true).apply { cullsChildren = true }
+    return HaGridLayout(context, 12 * span, colGap * dp, rowGap * dp, stretch = true).apply { cullsChildren = true }
 }
 
 /**
@@ -327,7 +342,7 @@ internal fun VitroView.populateSections(
     var slices: List<SectionSlices>? = null
     // The sidebar's cards come with the frame, in slots already.
     val inputs = viewCache.preparedNative[scheduler.buildingIndex].takeIf { scheduler.sliceAll && prep != null }
-    val ahead = if (inputs != null) cardsAhead(view) else emptySet()
+    val ahead = if (inputs != null) cardsAhead(view, inputs.web) else emptySet()
     val mixed = inputs != null && ahead.size < view.sections.sumOf { it.cards.size }
     if (mixed) inputs?.partial = PreparedSections(ahead)
     if (scheduler.pendingSteps != null && scheduler.sliceSections) {

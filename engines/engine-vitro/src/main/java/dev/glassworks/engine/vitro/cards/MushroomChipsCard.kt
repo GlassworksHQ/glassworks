@@ -53,7 +53,7 @@ import dev.glassworks.engine.vitro.ui.styleVars
 
 /**
  * Native Tier 2 fast-path for `custom:mushroom-chips-card`: entity, template, weather, light, alarm-control-panel, action,
- * menu, back and spacer chips. Template chips render `content`, `icon`, `icon_color` and `picture` live through `render_template`;
+ * menu, back, quickbar and spacer chips. Template chips render `content`, `icon`, `icon_color` and `picture` live through `render_template`;
  * `conditional` chips (`conditions` + `chip`) show and hide with the entities they reference. Like Mushroom, a
  * chip's own `visibility` is ignored; its `card_mod` sets its own `--chip-*` variables ([chipStyle]). The card is Mushroom's bare `ha-card` around a wrapping flex
  * row (`gap: --chip-spacing`, `alignment` start / end / center / justify); each chip follows [ChipStyle]. Mushroom
@@ -323,6 +323,7 @@ class MushroomChipsCardView(private val ctx: VitroCardContext, config: CardConfi
                 val start = if (rtl) paddingLeft + inner - x - w else paddingLeft + x
                 // align-items: flex-start: chips sit at the top of the line.
                 v.layout(Math.round(start), top, Math.round(start + w), if (v in spacers) top + 1 else ExactOrigin.snap(fy, (y + heightOf(v)).toDouble()))
+                if (rtl && v is ChipView) v.placeRtlIcon(start + w)
                 x += w + spacingF + between
             }
             y += lineH + spacingF
@@ -333,13 +334,27 @@ class MushroomChipsCardView(private val ctx: VitroCardContext, config: CardConfi
     private fun chipEntityName(c: JSONObject, s: EntityState): String =
         HaEntityName.format(c.opt("name"), s.entityId, s.friendlyName) ?: s.displayName
 
-    /** An icon-only chip's name: its own or its entity's, else what HA calls its back and menu buttons, else its type. */
+    /** ha-quick-bar.ts names its sections with the same keys as HA's target picker and command list. */
+    private fun quickBarLabel(c: JSONObject): String {
+        val mode = c.truthyText("mode") ?: "entity"
+        val section = when (mode) {
+            "entity" -> HaText.ui("ui.components.target-picker.type.entities")
+            "device" -> HaText.ui("ui.components.target-picker.type.devices")
+            "command" -> HaText.ui("ui.dialogs.quick-bar.commands_title")
+            else -> ""
+        }
+        val search = HaText.ui("ui.panel.lovelace.menu.search_home_assistant")
+        return listOf(search, section).filter { it.isNotBlank() }.joinToString(", ").ifEmpty { mode }
+    }
+
+    /** An icon-only chip's name: its own or its entity's, else the name of its page action or type. */
     private fun chipName(c: JSONObject, type: String, eid: String?): String =
         eid?.let { ctx.store[it]?.let { s -> chipEntityName(c, s).ifBlank { s.displayName } } ?: it }
             ?: c.text("name")
             ?: when (type) {
                 "back" -> HaText.ui("ui.common.back").ifBlank { null }
                 "menu" -> HaText.ui("ui.sidebar.sidebar_toggle").ifBlank { null }
+                "quickbar" -> quickBarLabel(c)
                 else -> null
             }
             ?: type.replaceFirstChar { it.titlecase(Locale.ROOT) }
@@ -392,11 +407,11 @@ class MushroomChipsCardView(private val ctx: VitroCardContext, config: CardConfi
             val hasLabel = label.visibility != GONE
             val gap = if (hasIcon && hasLabel) st.height * 0.15f * dp else 0f
             // `avatarOnly`: a picture and no text has no content box, nor its padding.
-            if (picture != null && !hasLabel && !hasIcon) return maxOf(2 * border + avatarWidth, minimumWidth.toFloat())
+            if (picture != null && !hasLabel && !hasIcon) return maxOf(2 * border + avatarWidth, exactHeight)
             val text = if (hasLabel) android.text.Layout.getDesiredWidth(label.text, label.paint) else 0f
             return maxOf(
                 2 * border + avatarWidth + 2 * st.paddingX * dp + (if (hasIcon) st.iconSize * dp else 0f) + gap + text,
-                minimumWidth.toFloat(),
+                exactHeight,
             )
         }
 
@@ -441,6 +456,14 @@ class MushroomChipsCardView(private val ctx: VitroCardContext, config: CardConfi
             setPadding(chipPx(st.paddingX) + border, border, chipPx(st.paddingX) + border, border)
             // The label's advance can pass the rounded padding by a pixel: the chip's own width is the exact one.
             clipToPadding = false
+        }
+
+        // Mirroring whole-pixel padding loses the half pixel in 9 CSS px at 1.5x.
+        // Snap the icon's left edge once, including the centered row's fraction.
+        fun placeRtlIcon(end: Float) {
+            if (icon.visibility == GONE) return
+            val x = end - border - avatarWidth - (st.paddingX + st.iconSize) * ctx.dp
+            icon.offsetLeftAndRight(ExactOrigin.roundHalfUp(x.toDouble()) - left - icon.left)
         }
 
         override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
@@ -562,11 +585,18 @@ class MushroomChipsCardView(private val ctx: VitroCardContext, config: CardConfi
             syncGap()
         }
 
-        val actions = MushroomActions.ofChip(type, c)
+        if (type == "quickbar") {
+            // HA's live enableShortcuts decides. Its saved value can predate a profile change.
+            chip.setGuardedClickListener { ctx.session.page?.quickBar?.invoke(c.truthyText("mode") ?: "entity") }
+            icon.setIcon(c.truthyText("icon") ?: "mdi:magnify", st.textColor)
+            setLabel("")
+            return chip
+        }
         if (type == "back" || type == "menu") {
             // back-chip.ts and menu-chip.ts bind a tap of their own and read no action; a long press is a tap.
             chip.setGuardedClickListener { ctx.session.page?.let { if (type == "back") it.back() else it.toggleMenu() } }
         } else {
+            val actions = MushroomActions.ofChip(type, c)
             chip.setGuardedClickListener { ctx.performAction(actions.tap, eid) }
             chip.bindHoldAction(ctx, actions.hold, eid)
             chip.bindDoubleTapAction(ctx, actions.doubleTap, eid)

@@ -55,7 +55,7 @@ internal object SummaryPanelRead {
         )
         val hidden = settings.hidden?.get(panel).orEmpty()
         return when (panel) {
-            ClimatePanel.PANEL -> ClimatePanel.dashboard(ids, { attributes[it] }, registries, localize, homePanel, hidden)
+            ClimatePanel.PANEL -> ClimatePanel.dashboard(ids, { attributes[it] }, registries, localize, homePanel, settings.hidden?.let { hidden })
             MaintenancePanel.PANEL -> {
                 val exclusions = settings.hidden?.let { HomeSummaries.Exclusions(hidden, HomeSummaries.homeBatteries(result("energy")?.optJSONObject("result"))) }
                 MaintenancePanel.dashboard(attributes, registries, localize, homePanel, exclusions)

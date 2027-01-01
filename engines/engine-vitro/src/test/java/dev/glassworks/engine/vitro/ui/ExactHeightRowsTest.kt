@@ -521,7 +521,7 @@ class ExactHeightRowsTest {
         // 139.2 past it, at 140 (139 from 0). One measure and layout: the column measures the section again at its new
         // fraction, so its height is right in the same pass.
         Robolectric.buildActivity(Activity::class.java).setup().use { activity ->
-            val c = SidebarColumn(activity.get(), 36)
+            val c = SidebarColumn(activity.get(), 36f)
             c.addView(Block(activity.get(), 38, 38.4f), LinearLayout.LayoutParams(100, LinearLayout.LayoutParams.WRAP_CONTENT))
             val g = HaGridLayout(activity.get(), 1, 0, 12, stretch = false)
             repeat(3) { g.addView(Block(activity.get(), 38, 38.4f)) }
@@ -586,7 +586,7 @@ class ExactHeightRowsTest {
     @Test fun underASectionThatReportsNoExactHeightASidebarSectionIsWhole() {
         // A section that reports none ends the exact run, as in a grid (#3007): the one under it takes no fraction.
         Robolectric.buildActivity(Activity::class.java).setup().use { activity ->
-            val c = SidebarColumn(activity.get(), 36)
+            val c = SidebarColumn(activity.get(), 36f)
             c.addView(Block(activity.get(), 38, 38.4f), LinearLayout.LayoutParams(100, LinearLayout.LayoutParams.WRAP_CONTENT))
             c.addView(Plain(activity.get(), 38), LinearLayout.LayoutParams(100, LinearLayout.LayoutParams.WRAP_CONTENT))
             val g = HaGridLayout(activity.get(), 1, 0, 12, stretch = false)

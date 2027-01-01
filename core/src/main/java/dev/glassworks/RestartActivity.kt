@@ -79,7 +79,7 @@ open class RestartActivity : Activity() {
     private fun reopen(activity: String) {
         try {
             // CLEAR_TASK: this activity is its task's last one, and the app starts there clean, or in the mode's own task.
-            val next = Intent().setClassName(this, activity)
+            val next = PanelLaunch.intent(this, activity, intent.getBooleanExtra(EXTRA_PANEL, false))
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
             if (this is OpeningActivity) {
                 // Android 10 omits the cold starting window for a scene transition. Keep this window
@@ -113,6 +113,7 @@ open class RestartActivity : Activity() {
     companion object {
         private const val TAG = "Glassworks"
         internal const val EXTRA_ACTIVITY = "dev.glassworks.restart.ACTIVITY"
+        private const val EXTRA_PANEL = "dev.glassworks.restart.PANEL"
         internal const val EXTRA_PID = "dev.glassworks.restart.PID"
         internal const val EXTRA_ORIENTATION = "dev.glassworks.restart.ORIENTATION"
 
@@ -140,7 +141,7 @@ open class RestartActivity : Activity() {
          * It has no affinity in the manifest, so the app doesn't come up in that task: Android keeps it out of the recent apps.
          */
         fun start(from: Activity, activity: Class<out Activity>, opening: Boolean = false, plate: ByteArray? = null): Boolean = try {
-            val next = intent(from, activity.name, Process.myPid(), from.requestedOrientation)
+            val next = intent(from, activity, Process.myPid(), from.requestedOrientation)
             if (opening) next.setClass(from, OpeningActivity::class.java).putExtra(OpeningActivity.PLATE, plate)
             if (activity != from.javaClass) next.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_MULTIPLE_TASK)
             from.startActivity(next)
@@ -152,9 +153,10 @@ open class RestartActivity : Activity() {
             false
         }
 
-        internal fun intent(context: Context, activity: String, pid: Int, orientation: Int): Intent =
+        internal fun intent(context: Context, activity: Class<out Activity>, pid: Int, orientation: Int): Intent =
             Intent(context, RestartActivity::class.java)
-                .putExtra(EXTRA_ACTIVITY, activity)
+                .putExtra(EXTRA_ACTIVITY, activity.name)
+                .putExtra(EXTRA_PANEL, MainActivity::class.java.isAssignableFrom(activity))
                 .putExtra(EXTRA_PID, pid)
                 .putExtra(EXTRA_ORIENTATION, orientation)
                 .addFlags(Intent.FLAG_ACTIVITY_NO_ANIMATION)

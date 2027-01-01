@@ -155,7 +155,7 @@ const MODE_SELECT_FEATURES = new Set([
   "fan-direction", "fan-preset-modes", "humidifier-modes", "light-effect", "vacuum-fan-speed",
 ]);
 /** Mushroom chips extracted from piitaya/lovelace-mushroom. */
-const MUSHROOM_CHIPS = ["action", "alarm-control-panel", "back", "entity", "light", "menu", "spacer", "template", "weather"];
+const MUSHROOM_CHIPS = ["action", "alarm-control-panel", "back", "entity", "light", "menu", "quickbar", "spacer", "template", "weather"];
 /**
  * Native targets whose upstream source this extractor doesn't read yet, with why:
  * test/branches.test.mjs fails on any other native target in native-options.json missing from targets().

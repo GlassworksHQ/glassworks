@@ -334,8 +334,8 @@ class ChartLegendTest {
         val chip = legend.getChildAt(legend.childCount - 1) as ViewGroup
         val label = (chip.getChildAt(0) as ViewGroup).getChildAt(0) as TextView
         assertEquals(chip.measuredWidth.toFloat(), legend.chipWidth(label.text.toString()), 0f)
-        // Two rows: the chip didn't wrap to a third.
-        assertEquals(Math.round(12 * ctx.dp) + 2 * Math.round(24 * ctx.dp) + Math.round(8 * ctx.dp), legend.height)
+        // Two rows: the chip didn't wrap to a third (68 CSS px rounded once, not part by part).
+        assertEquals(Math.round((12 + 2 * 24 + 8) * ctx.dp), legend.height)
     }
 
     @Test

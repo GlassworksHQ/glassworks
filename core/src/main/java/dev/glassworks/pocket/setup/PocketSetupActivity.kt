@@ -25,6 +25,7 @@ import android.widget.Toast
 import dev.glassworks.KioskPrefs
 import dev.glassworks.MainActivity
 import dev.glassworks.OpenDecoders
+import dev.glassworks.PanelLaunch
 import dev.glassworks.RestartActivity
 import dev.glassworks.VitroSentinel
 import dev.glassworks.auth.FrontendUrls
@@ -163,7 +164,7 @@ class PocketSetupActivity : Activity() {
         adding = intent?.getBooleanExtra(ADD_HOME, false) == true && PocketMode.on(this)
         if (!adding && !FirstRun.open(this)) { // an old entry in Recents: the app has long been told what it is
             handedOver = true
-            startActivity(Intent(this, if (PocketMode.on(this)) PocketActivity::class.java else MainActivity::class.java))
+            startActivity(PanelLaunch.intent(this, if (PocketMode.on(this)) PocketActivity::class.java else MainActivity::class.java))
             finish()
             return
         }
@@ -264,7 +265,7 @@ class PocketSetupActivity : Activity() {
         if (handedOver) return
         if (covered) return openPocket() // it was on its way, and this came back instead
         if (if (adding) !PocketMode.on(this) else !FirstRun.open(this)) { // made a wall panel over adb while this was in the background
-            startActivity(Intent(this, if (PocketMode.on(this)) PocketActivity::class.java else MainActivity::class.java))
+            startActivity(PanelLaunch.intent(this, if (PocketMode.on(this)) PocketActivity::class.java else MainActivity::class.java))
             finish()
             return
         }
@@ -426,7 +427,7 @@ class PocketSetupActivity : Activity() {
         FirstRun.wallPanel(this)
         if (engineMade) return restart(MainActivity::class.java)
         // In the panel's own task, which Android would slide in: its first picture is the same dark ground.
-        startActivity(Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NO_ANIMATION))
+        startActivity(PanelLaunch.intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NO_ANIMATION))
         finish()
         @Suppress("DEPRECATION") overridePendingTransition(0, 0)
     }

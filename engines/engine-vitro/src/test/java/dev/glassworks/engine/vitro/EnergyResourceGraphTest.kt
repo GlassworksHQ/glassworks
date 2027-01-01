@@ -28,6 +28,7 @@ import dev.glassworks.engine.vitro.energy.EnergyMeter
 import dev.glassworks.engine.vitro.energy.EnergyMeterGraph
 import dev.glassworks.engine.vitro.energy.EnergyNames
 import dev.glassworks.engine.vitro.energy.EnergyPrefs
+import dev.glassworks.engine.vitro.energy.EnergyRange
 import dev.glassworks.engine.vitro.energy.EnergySourcesTable
 import dev.glassworks.engine.vitro.energy.StatisticValue
 import dev.glassworks.engine.vitro.model.CardConfig
@@ -91,6 +92,18 @@ class EnergyResourceGraphTest {
         val one = graph(EnergyMeter.HEAT, combine = true).series.single { !it.compare }
         assertEquals("energy_distribution.heat", one.name)
         assertEquals(7.5, one.points.sumOf { it.y }, 1e-9)
+    }
+
+    @Test fun theWaterComparisonStackFollowsTheFrontendsMeterFormat() {
+        fun stacks(home: EnergyPrefs): List<String> {
+            val data = EnergyData(0, 86_399_999, home, info, used, emptyMap(), waterUnit = "L",
+                compared = EnergyRange(-86_400_000, -1), statsCompare = emptyMap())
+            val input = EnergyGraphInput(data, ZoneOffset.UTC, 5_000_000, 86_399_999, { key, _ -> key }, names, false)
+            return EnergyMeterGraph.of(EnergyMeter.WATER, input).series.map { it.stack }
+        }
+        val old = EnergyPrefs.parse(JSONObject("""{"energy_sources":[{"type":"water","stat_energy_from":"sensor.water"}]}"""), december)
+        assertEquals(listOf("compare", "water"), stacks(old))
+        assertEquals(listOf("compare-water", "water"), stacks(prefs))
     }
 
     @Test fun eachResourceSaysOnlyItsOwnCostAndDecemberSaysNone() {

@@ -29,7 +29,7 @@ open class BootReceiver : BroadcastReceiver() {
             Log.w("Glassworks", "Could not start KioskService", e)
         }
         try {
-            val launch = Intent(context, context.glassworks.components.mainActivity)
+            val launch = PanelLaunch.intent(context, context.glassworks.components.mainActivity)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED)
             context.startActivity(launch)
         } catch (e: Exception) {

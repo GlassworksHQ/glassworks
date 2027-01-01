@@ -64,6 +64,9 @@ export async function provision(p: PanelShell, o: ProvisionOptions, onStep: Step
   o.onPhase?.({ step: 'prefs' });
   o.onPhase?.({ step: 'start' });
   await r.try('settings put global auto_time 1');
+  // Let Android create a HOME task before the protected settings command reaches MainActivity.
+  const opened = await r.try(`am start -W -a android.intent.action.MAIN -c android.intent.category.HOME -p ${VTH_APP.package}`).catch(() => '');
+  r.detail(`Open HOME: ${opened.trim() || 'no response'}`);
   await applySettings(r, { locale: o.locale, timezone: o.timezone, useTimeZoneAgent: true, clock24: o.clock24, now: o.now }, VTH_APP);
   const fastStart = await compileInBackground(r, VTH_APP, o.apk);
   return { ...(keptNewer ? { keptNewer } : {}), ...(fastStart ? { fastStart } : {}) };

@@ -133,9 +133,21 @@ internal fun CardStep.placeCard(view: View, hidden: Boolean) {
     work.placed()
 }
 
-/** Null yields the same step to the next frame. Never leave a build hook installed between frames. */
+/** Null yields the same step to the next frame, or ends the build when the card asked for a browser page. */
 internal fun VitroView.prepareCard(build: SlicedBuild, step: CardStep, from: Long): View? {
-    val tag = viewCache.preparedNative[build.index]?.tag ?: return step.make()
+    val inputs = viewCache.preparedNative[build.index] ?: return step.make()
+    val card = prepareCard(build, step, from, inputs.tag)
+    if (!inputs.pageRefused) return card
+    if (card != null) {
+        releaseBuildListeners(card)
+        releaseIslandsIn(card)
+    }
+    if (scheduler.building === build) idlePreparer.onPageRefused(build.index, step.card)
+    return null
+}
+
+/** Never leave a build hook installed between frames. */
+private fun VitroView.prepareCard(build: SlicedBuild, step: CardStep, from: Long, tag: ViewBuildTag): View? {
     val previous = step.parts
     if (previous == null && !step.card.needsParts()) return step.make()
     if (previous != null && previous.displayGeneration != store.displayGeneration) {

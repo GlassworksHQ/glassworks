@@ -49,6 +49,7 @@
   "manage.about.idle": "Android can optimize the app while the device is plugged in and idle.",
   "manage.about.optimize": "Optimize",
   "manage.about.optimizeHint": "Makes Glassworks open faster. Takes a few minutes.",
+  "manage.about.optimizeFailed": "Try again in a few minutes, or restart the panel first. The last try didn't finish.",
   "manage.about.stillSlow": "Glassworks still isn’t optimized. Try again later.",
   "manage.about.intro": "This panel and the software it runs.",
   "manage.about.license": "License",

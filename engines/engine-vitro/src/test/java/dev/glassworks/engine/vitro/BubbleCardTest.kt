@@ -255,11 +255,12 @@ class BubbleCardTest {
             """{"type": "custom:bubble-card", "card_type": "button", "entity": "light.desk", "double_tap_action": {"action": "toggle"},
                 "button_action": {"double_tap_action": {"action": "more-info"}}}""",
             """{"type": "custom:bubble-card", "card_type": "separator", "name": "Lights", "sub_button": [{"entity": "alarm_control_panel.home", "select_attribute": "alarm_modes"}]}""",
+            """{"type": "custom:bubble-card", "card_type": "button", "entity": "light.desk", "slider_live_update": true}""",
         )) assertEquals(json, CardRoute.NATIVE, route(json).route)
 
         for ((json, why) in listOf(
             """{"type": "custom:bubble-card", "card_type": "button", "button_type": "slider", "entity": "light.desk", "max_value": "{{ 80 }}"}""" to "max_value",
-            """{"type": "custom:bubble-card", "card_type": "button", "entity": "light.desk", "slider_live_update": true}""" to "slider_live_update",
+            """{"type": "custom:bubble-card", "card_type": "button", "entity": "light.desk", "tap_to_slide": true}""" to "tap_to_slide",
             """{"type": "custom:bubble-card", "card_type": "button", "entity": "light.desk", "sub_button": [{"entity": "switch.fan", "sub_button_type": "slider"}]}""" to "always_visible",
             """{"type": "custom:bubble-card", "card_type": "button", "entity": "light.desk", "styles": ".bubble-icon { margin: 0; }"}""" to "styles",
             """{"type": "custom:bubble-card", "card_type": "separator", "entity": "light.desk", "styles": ".bubble-name { display: none }"}""" to "styles",
@@ -1065,5 +1066,101 @@ class BubbleCardTest {
         assertFalse("but not inside another", shows("""{"condition": "and", "conditions": [{"condition": "state", "entity": "switch.fan"}]}"""))
         assertTrue(shows(state("switch.fan", "on")))
         assertFalse(shows(state("switch.fan", "off")))
+    }
+
+    /** `cards/sub-buttons/index.js` clears `main`, and `.sub-buttons-grid` targets only `.bubble-sub-button-container`, so `large-sub-buttons-grid` matches `large` at every panel density. */
+    @Test
+    fun standaloneSubButtonsLargeGridMatchesLargeAtEveryPanelDensity() {
+        val metrics = activity.resources.displayMetrics
+        val saved = metrics.density
+        try {
+            for (dp in listOf(1f, 1.33f, 1.5f, 2f, 2.625f)) {
+                metrics.density = dp
+                fun build(layout: String): BubbleCardView {
+                    val b = bubble(
+                        store(entity("light.desk", "on"), entity("switch.fan", "off")),
+                        """{"type":"custom:bubble-card","card_type":"sub-buttons","card_layout":"$layout","rows":2,"sub_button":{"bottom":[{"entity":"light.desk","show_name":true},{"entity":"switch.fan","show_name":true}]}}""",
+                    )
+                    b.measure(View.MeasureSpec.makeMeasureSpec(Math.round(324 * dp), View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
+                    b.layout(0, 0, b.measuredWidth, b.measuredHeight)
+                    return b
+                }
+                val large = build("large")
+                val grid = build("large-sub-buttons-grid")
+                assertEquals("dp=$dp exact height", large.exactHeightPx, grid.exactHeightPx, 0.01f)
+                assertEquals("dp=$dp measured height", large.measuredHeight, grid.measuredHeight)
+                val lViews = large.subLayer!!.views.values.toList()
+                val gViews = grid.subLayer!!.views.values.toList()
+                assertEquals(lViews.size, gViews.size)
+                for (i in lViews.indices) {
+                    assertEquals("dp=$dp btn $i left", lViews[i].left, gViews[i].left)
+                    assertEquals("dp=$dp btn $i top", lViews[i].top, gViews[i].top)
+                    assertEquals("dp=$dp btn $i width", lViews[i].width, gViews[i].width)
+                    assertEquals("dp=$dp btn $i height", lViews[i].height, gViews[i].height)
+                }
+            }
+        } finally {
+            metrics.density = saved
+        }
+    }
+
+    /** Plain Bubble buttons follow `rows`, `grid_options.rows`, and (in sections) `layout_options.grid_rows` across row heights and grid layouts. */
+    @Test
+    fun plainButtonGridLayoutsRespectRowsAndLayoutOptionsAtEveryPanelDensity() {
+        val metrics = activity.resources.displayMetrics
+        val saved = metrics.density
+        val st = store(entity("light.desk", "on"), entity("switch.fan", "on"), entity("switch.pump", "off"), entity("sensor.temp", "21"))
+        val four = """[{"entity":"light.desk","icon":"mdi:lamp"},{"entity":"switch.fan","icon":"mdi:fan"},{"entity":"switch.pump","icon":"mdi:water-pump"},{"entity":"sensor.temp","show_state":true}]"""
+        val three = """[{"entity":"light.desk","icon":"mdi:lamp"},{"entity":"switch.fan","icon":"mdi:fan"},{"entity":"switch.pump","icon":"mdi:water-pump"}]"""
+        try {
+            for (dp in listOf(1f, 1.33f, 1.5f, 2f, 2.625f)) {
+                metrics.density = dp
+                fun build(json: String, viewType: String, rowH: Int = 64, inGrid: Boolean = viewType == "sections", cardLayout: String? = if (inGrid) "grid" else null): BubbleCardView {
+                    val theme = ThemeResolver.resolve(ThemeCatalog(), true).let { t ->
+                        t.copy(vars = t.vars + mapOf("ha-section-grid-row-height" to "${rowH}px", "ha-section-grid-row-gap" to "8px"))
+                    }
+                    val base = context(st, theme = theme).apply { this.viewType = viewType; this.cardLayout = cardLayout }
+                    val themed = if (inGrid) VitroCardContext(base.session, base.scope.inGridSection()) else base
+                    val b = BubbleCardView(themed, card(json))
+                    ShadowLooper.idleMainLooper()
+                    b.measure(View.MeasureSpec.makeMeasureSpec(Math.round(450 * dp), View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
+                    b.layout(0, 0, b.measuredWidth, b.measuredHeight)
+                    return b
+                }
+
+                // 1. Sections 64 px rows: rows: 2 and layout_options.grid_rows: 2 both give 136 dp and 4x1 in large-2-rows.
+                for (opt in listOf(""""rows":2""", """"layout_options":{"grid_rows":2}""")) {
+                    val b = build("""{"type":"custom:bubble-card","card_type":"button","entity":"light.desk","card_layout":"large-2-rows",$opt,"sub_button":$four}""", "sections", 64)
+                    assertEquals("dp=$dp $opt height 136 dp", Math.round(136 * dp), b.measuredHeight)
+                    val subs = b.subLayer!!.views.values.toList()
+                    assertEquals("dp=$dp $opt 4 rows", 4, subs.map { it.top }.distinct().size)
+                    assertEquals("dp=$dp $opt 1 col", 1, subs.map { it.left }.distinct().size)
+                }
+
+                // 2. Separator without own rows keeps Bubble's 0.8 even with layout_options.grid_rows: 1 (tools/utils.js:1153).
+                val sep = build("""{"type":"custom:bubble-card","card_type":"separator","name":"Lights","layout_options":{"grid_rows":1}}""", "sections", 56)
+                assertEquals("dp=$dp separator keeps 0.8 rows (43.2 dp)", Math.round(43.2f * dp), sep.measuredHeight)
+
+                // 3. Nested button in a stack inside a section (inGridSection=true, cardLayout=null) ignores layout_options.grid_rows.
+                val nested = build("""{"type":"custom:bubble-card","card_type":"button","entity":"light.desk","card_layout":"large","layout_options":{"grid_rows":2}}""", "sections", 56, inGrid = true, cardLayout = null)
+                assertEquals("dp=$dp nested stack button ignores grid_rows (56 dp)", Math.round(56 * dp), nested.measuredHeight)
+
+                // 4. Sections 48 px rows: large-sub-buttons-grid + rows: 2 -> 104 dp and 2 rows x 2 columns.
+                val g = build("""{"type":"custom:bubble-card","card_type":"button","entity":"light.desk","card_layout":"large-sub-buttons-grid","rows":2,"sub_button":$three}""", "sections", 48)
+                assertEquals("dp=$dp 48px grid height 104 dp", Math.round(104 * dp), g.measuredHeight)
+                val gSubs = g.subLayer!!.views.values.toList()
+                assertEquals("dp=$dp 48px grid 2 rows", 2, gSubs.map { it.top }.distinct().size)
+                assertEquals("dp=$dp 48px grid 2 cols", 2, gSubs.map { it.left }.distinct().size)
+
+                // 5. Masonry: layout_options.grid_rows: 2 does nothing (not in a grid) -> 56 dp and 2x2.
+                val m = build("""{"type":"custom:bubble-card","card_type":"button","entity":"light.desk","card_layout":"large-2-rows","layout_options":{"grid_rows":2},"sub_button":$four}""", "masonry", 64, inGrid = false)
+                assertEquals("dp=$dp masonry layout_options ignored (56 dp)", Math.round(56 * dp), m.measuredHeight)
+                val mSubs = m.subLayer!!.views.values.toList()
+                assertEquals("dp=$dp masonry 2 rows", 2, mSubs.map { it.top }.distinct().size)
+                assertEquals("dp=$dp masonry 2 cols", 2, mSubs.map { it.left }.distinct().size)
+            }
+        } finally {
+            metrics.density = saved
+        }
     }
 }

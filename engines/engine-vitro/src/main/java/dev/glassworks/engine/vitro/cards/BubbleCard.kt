@@ -63,6 +63,7 @@ class BubbleCardView internal constructor(
     ctx: VitroCardContext,
     private val config: CardConfig,
     private val look: BubbleLook,
+    private val popUpRowSize: Float? = null,
     private val showWebCard: (() -> Unit)? = null,
 ) : CardSurface(ctx), ExactHeight {
     constructor(ctx: VitroCardContext, config: CardConfig) : this(ctx, config, BubbleLook.of(ctx, config))
@@ -123,7 +124,7 @@ class BubbleCardView internal constructor(
 
     /** `setLayout`: `card_layout`, else `large` in every view but a masonry one (and outside a view, `normal`). With sub-buttons along the bottom a `normal` one is `large` too. */
     private val subGrid: BubbleSubButtons.Grid? = raw.text("card_layout").let { l -> BubbleSubButtons.Grid.entries.firstOrNull { it.layout == l } }
-    private val large: Boolean = subGrid != null || bubbleIsLarge(ctx, raw, pinned)
+    private val large: Boolean = subGrid != null || bubbleIsLarge(ctx, raw, pinned || (inPopUp && BubbleSubButtons.hasTruthyBottom(raw)))
 
     /**
      * `--row-height` and `--row-gap` in a sections view: what's in force for the card ([VitroCardContext.cardVars]: the
@@ -136,12 +137,16 @@ class BubbleCardView internal constructor(
     private val rowGap: Float = bubbleRowGap(ctx)
 
     /**
-     * `applyRowSize`: `grid_options.rows`, which takes the place of the card's own `rows` (`setConfig`), as `--row-size` (a number; `auto` leaves it). The compat
-     * rule allows a shorter separator because its contents can extend above and below it.
+     * `--row-size`: `grid_options.rows` or `rows` (`applyRowSize`, `tools/utils.js:1141`), else `layout_options.grid_rows`
+     * inherited from `hui-grid-section` (`hui-grid-section.ts:122`). On a pop-up header, `applyRowSize` skips
+     * `context.popUp`, so the header inherits [popUpRowSize] from its sections wrapper (defaulting to 1 outside sections).
      */
     private fun rowSize(default: Float): Float {
-        val v = raw.optJSONObject("grid_options")?.takeIf { it.has("rows") }?.opt("rows") ?: raw.opt("rows")
-        val n = (v as? Number)?.toFloat() ?: (v as? String)?.toFloatOrNull() ?: return default
+        if (inPopUp) return popUpRowSize?.takeIf { it.isFinite() && it > 0f }?.let { minOf(it, BUBBLE_MAX_ROWS) } ?: default
+        val g = raw.optJSONObject("grid_options")
+        val v = g?.takeIf { it.has("rows") }?.opt("rows") ?: raw.opt("rows")
+        val legacy = if (ctx.cardLayout == "grid" && raw.opt("card_type") != "separator" && g == null && raw.isNull("rows")) raw.optJSONObject("layout_options")?.opt("grid_rows") else null
+        val n = (v as? Number)?.toFloat() ?: (v as? String)?.toFloatOrNull() ?: (legacy as? Number)?.toFloat() ?: return default
         val minimum = if (raw.opt("card_type") == "separator") 0.5f else BUBBLE_MIN_ROWS
         return if (n.isFinite() && n >= minimum) minOf(n, BUBBLE_MAX_ROWS) else default
     }

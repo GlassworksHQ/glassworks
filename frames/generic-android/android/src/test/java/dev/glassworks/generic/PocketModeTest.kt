@@ -341,11 +341,21 @@ class PocketModeTest {
 
     // ---- nothing in the background
 
+    // Glassworks is the only launcher in this manifest. Returning to the panel must start its HOME task.
+    private fun assertPanelHome() {
+        val home = shadowOf(app).nextStartedActivity
+        assertEquals(Intent.ACTION_MAIN, home.action)
+        assertTrue(home.hasCategory(Intent.CATEGORY_HOME))
+        assertEquals(app.packageName, home.`package`)
+        assertNull(home.component)
+        assertNull(shadowOf(app).nextStartedActivity)
+    }
+
     @Test fun nothingStartsWithTheDevice() {
         KioskPrefs(app).urlSetting = "$base/"
         BootReceiver().onReceive(app, Intent(Intent.ACTION_BOOT_COMPLETED))
         assertEquals("a panel's service", KioskService::class.java.name, shadowOf(app).nextStartedService?.component?.className)
-        assertEquals("and its activity", listOf(MainActivity::class.java.name), started())
+        assertPanelHome()
 
         choose(pocket = true)
         for (action in listOf(Intent.ACTION_BOOT_COMPLETED, Intent.ACTION_MY_PACKAGE_REPLACED)) BootReceiver().onReceive(app, Intent(action))
@@ -390,7 +400,7 @@ class PocketModeTest {
     @Test fun aStaleIconOpensThePanel() {
         val c = Robolectric.buildActivity(PocketActivity::class.java).create()
         assertTrue(c.get().isFinishing)
-        assertEquals(listOf(MainActivity::class.java.name), started())
+        assertPanelHome()
         assertEquals("the panel's icon never went", PackageManager.COMPONENT_ENABLED_STATE_DEFAULT, entry(GenericParts.LAUNCHER))
         c.destroy()
     }

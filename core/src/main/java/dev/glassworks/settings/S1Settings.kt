@@ -10,6 +10,7 @@ import android.content.Intent
 import android.os.Handler
 import android.os.Looper
 import android.util.Log
+import dev.glassworks.PanelLaunch
 import dev.glassworks.screen.ScreenReason
 import dev.glassworks.ui.panelMessage
 import dev.glassworks.dock.DockRow
@@ -167,10 +168,9 @@ object S1Settings {
     /** As the Overview's Restart app: the app restarts after the answer has gone out (AppManage.ACTION_DELAY_MS). */
     internal fun restartLater(runtime: Glassworks, context: Context) {
         val app = context.applicationContext
-        val i = Intent(app, runtime.components.mainActivity).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK).putExtra("restart", true)
+        val i = Intent().putExtra("restart", true)
         Handler(Looper.getMainLooper()).postDelayed({
-            val sink = runtime.commandSink
-            if (sink != null) sink(i) else runCatching { app.startActivity(i) }.onFailure { Log.w(TAG, "can't restart the app", it) }
+            runCatching { PanelLaunch.send(app, runtime, i) }.onFailure { Log.w(TAG, "can't restart the app", it) }
         }, AppManage.ACTION_DELAY_MS)
     }
 

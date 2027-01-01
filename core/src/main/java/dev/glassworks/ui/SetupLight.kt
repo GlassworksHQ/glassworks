@@ -5,6 +5,7 @@
 package dev.glassworks.ui
 
 import android.graphics.Color
+import dev.glassworks.theme.Themes
 import kotlin.math.max
 
 /**
@@ -23,6 +24,19 @@ data class SetupLight(val a: Int, val middle: Int, val b: Int) {
          * neither, or colors too dark or too gray to glow on night.
          */
         fun of(primary: String?, accent: String?): SetupLight? = fromColors(color(primary), color(accent))
+
+        /**
+         * Home Assistant's primary and accent as a setup light, sharing [Themes.haLights] with the overlays: an
+         * untouched stock accent becomes a +35° OKLCH neighbor of [primary], while an explicitly chosen accent is kept.
+         */
+        fun forHome(primary: Int?, accent: Int?, accentChosen: Boolean? = null): SetupLight? {
+            if (primary == null) return fromColors(null, accent)
+            val (a, b) = Themes.haLights(primary, accent ?: primary, accentChosen)
+            return fromColors(a, b)
+        }
+
+        fun forHome(primary: String?, accent: String?, accentChosen: Boolean? = null): SetupLight? =
+            forHome(color(primary), color(accent), accentChosen)
 
         /** Pocket has already resolved the colors of the signed-in person's theme. */
         internal fun fromColors(primary: Int?, accent: Int?): SetupLight? {

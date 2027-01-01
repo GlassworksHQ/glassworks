@@ -38,6 +38,9 @@ data class ViewBuildTag(
     /** The view's own resolved theme (`hui-view-container`), which `hui-grid-section`'s `haStyle` inherits. */
     val viewTheme: ResolvedTheme? = null,
 ) {
+    /** Set while the view is only being prepared: a card that asks for a browser page gets none, and this hears of it. */
+    internal var onPageRefused: (() -> Unit)? = null
+
     /** Set only during a single idle slice of a stack or list. */
     internal var parts: CardParts? = null
 

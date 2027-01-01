@@ -260,7 +260,8 @@ internal fun VitroView.dropBuiltViews(keepIslands: Boolean, rebuilding: Boolean 
 }
 
 /** The island an earlier build of [card] gave up, for its new build to take, or null. */
-internal fun VitroView.adoptIsland(key: String): WebIslandCardView.Island? = islands.adopt(key)
+internal fun VitroView.adoptIsland(key: String): WebIslandCardView.Island? =
+    if (scheduler.buildingIndex in viewCache.preparedNative) null else islands.adopt(key)
 
 internal fun VitroView.closePooledIslands() = islands.closePooled()
 

@@ -13,7 +13,9 @@ import android.widget.TextView
 import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.ContainedCard
 import dev.glassworks.engine.vitro.ui.GeckoCutTransforms
+import dev.glassworks.engine.vitro.ui.GeckoTextCut
 import dev.glassworks.engine.vitro.ui.HaGridLayout
+import dev.glassworks.engine.vitro.ui.NativeCut
 import dev.glassworks.engine.vitro.ui.pageRtl
 import kotlin.math.max
 import kotlin.math.min
@@ -552,7 +554,14 @@ internal class ButtonGridLayout(private val card: View) : ViewGroup(card.context
     private fun alignText(v: View, p: Params, width: Int) {
         if (v !is TextView || p.textGravity == 0) return
         val ellipsis = v.ellipsize != null || GeckoCutTransforms.isCut(v.transformationMethod)
-        val cut = ellipsis && android.text.Layout.getDesiredWidth(v.text, v.paint) > width - v.compoundPaddingLeft - v.compoundPaddingRight
+        val cut = if (!ellipsis) false else {
+            val box = (width - v.compoundPaddingLeft - v.compoundPaddingRight).toFloat()
+            val desired = android.text.Layout.getDesiredWidth(v.text, v.paint)
+            // Android 15 can fit the line by trimming its outer spacing. Align the same cut the label will draw.
+            if (v.paint.letterSpacing != 0f && NativeCut.nearFit(desired, box, v.paint)) {
+                NativeCut.keep(v.text, v.paint, box, desired) != GeckoTextCut.WHOLE
+            } else desired > box
+        }
         val gravity = if (cut) (if (pageRtl(this)) Gravity.RIGHT else Gravity.LEFT) or (p.textGravity and Gravity.VERTICAL_GRAVITY_MASK) else p.textGravity
         if (v.gravity != gravity) v.gravity = gravity
     }

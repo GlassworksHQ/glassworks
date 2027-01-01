@@ -8,11 +8,17 @@ import dev.glassworks.engine.vitro.data.EnergyPanelRead
 import dev.glassworks.engine.vitro.data.HaPanels
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.data.HassRegistries
+import dev.glassworks.engine.vitro.data.HomeWelcomeRead
+import dev.glassworks.engine.vitro.data.SidebarPanel
+import dev.glassworks.engine.vitro.device.VitroDump
 import dev.glassworks.engine.vitro.model.EnergyPanel
+import dev.glassworks.engine.vitro.model.HomeAreaStrategy
+import dev.glassworks.engine.vitro.model.HomeDashboardStrategy
 import dev.glassworks.engine.vitro.model.HomeEntityFilters
+import dev.glassworks.engine.vitro.model.HomeOverviewStrategy
 import dev.glassworks.engine.vitro.model.LightPanel
+import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.model.SecurityPanel
-import dev.glassworks.engine.vitro.model.StrategyPanels
 import dev.glassworks.engine.vitro.ui.VitroView
 import org.json.JSONArray
 import org.json.JSONObject
@@ -22,8 +28,9 @@ import java.time.Instant
 class DeviceFixture(internal val spec: JSONObject) {
     private val fixture = spec.optJSONObject("fixture") ?: JSONObject()
     private val chrome = spec.optJSONObject("chrome")
-    private val path = spec.optString("panel").removePrefix("/").substringBefore('?')
-    internal val generated = path in StrategyPanels.ALL
+    private val route = LovelaceParser.parseRoute(spec.optString("panel"))
+    private val path = route.first
+    internal val generated = path in VitroDump.generatedPanels
     internal val language = fixture.optJSONObject("user_data")?.optJSONObject("language")
     internal val storage = chrome?.let { JSONObject().put("dockedSidebar", it.getString("sidebar")) }
 
@@ -32,6 +39,8 @@ class DeviceFixture(internal val spec: JSONObject) {
         val (w, h) = when (spec.optJSONArray("device_viewports")?.optString(0)) {
             "narrow" -> 720 to 1280
             "phone" -> 480 to 1280
+            "phone-tall" -> 480 to 2400
+            "small" -> 320 to 640
             "wide" -> 1080 to 720
             else -> base.width to base.height
         }
@@ -51,7 +60,7 @@ class DeviceFixture(internal val spec: JSONObject) {
             view.drawnDashboard = { if (generated) path else "lovelace" }
             val panels = if (fixture.optBoolean("show_in_sidebar")) {
                 val dashboard = JSONObject().put("title", "Vitro harness").put("component_name", "lovelace")
-                sidebar + checkNotNull(dev.glassworks.engine.vitro.data.SidebarPanel.of("lovelace", dashboard))
+                sidebar + checkNotNull(SidebarPanel.of("lovelace", dashboard))
             } else sidebar
             view.sidebar.panels = { panels }
             view.applyKiosk(JSONObject().put("hideHeader", false).put("hideSidebar", chrome == null))
@@ -62,11 +71,12 @@ class DeviceFixture(internal val spec: JSONObject) {
         return when (path) {
             EnergyPanel.PANEL -> checkNotNull(EnergyPanelRead.generate(result(fixture.get("energy_prefs")),
                 result(JSONObject().put("value", fixture.optJSONObject("system_data")?.opt("energy"))), registry))
-            LightPanel.PANEL, SecurityPanel.PANEL -> {
+            LightPanel.PANEL, SecurityPanel.PANEL, HomeDashboardStrategy.PANEL -> {
                 val reg = HomeEntityFilters.Registries.of(
                     registry.optJSONObject(HassRegistries.Kind.ENTITIES.key), registry.optJSONObject(HassRegistries.Kind.DEVICES.key),
                     list("areas"), list("floors"),
                 )
+                if (path == HomeDashboardStrategy.PANEL) return homeDashboard(view, reg)
                 val panels = fixture.optJSONArray("panels") ?: JSONArray()
                 val home = (0 until panels.length()).any { panels.optString(it) == "home" }
                 val states = view.store.all()
@@ -77,6 +87,35 @@ class DeviceFixture(internal val spec: JSONObject) {
             }
             else -> error("No generator for $path")
         }
+    }
+
+    /** The accessibility walk needs the requested Home view and the same welcome eligibility as fakehome.py. */
+    private fun homeDashboard(view: VitroView, reg: HomeEntityFilters.Registries): JSONObject {
+        val settings = fixture.optJSONObject("system_data")
+        val home = settings?.optJSONObject("home") ?: JSONObject()
+        val overview = JSONObject().put("component_name", "lovelace")
+        if (fixture.optBoolean("legacy_overview", true)) overview.put("config", JSONObject().put("mode", "storage"))
+        val panel = checkNotNull(SidebarPanel.of("lovelace", overview))
+        view.panelTitle = { HomeDashboardStrategy.PANEL }
+        view.header.welcome.panels = { listOf(panel) }
+        view.header.welcome.homeSettings(home, HomeWelcomeRead.Answer.Settings(settings?.optJSONObject("core") ?: JSONObject()))
+
+        val states = view.store.all()
+        fun attrs(id: String) = states[id]?.let { JSONObject(it.attributes) }
+        val inputs = HomeOverviewStrategy.Inputs(
+            entityIds = states.keys.toList(), deviceClass = { attrs(it)?.opt("device_class") },
+            registries = reg, localize = { key, args -> HaText.ui(key, args) },
+            predictionsLoaded = false, prediction = null, isAdmin = fixture.optBoolean("admin", true),
+        )
+        val page = route.second ?: "overview"
+        val selected = if (page == "overview") {
+            val config = HomeDashboardStrategy.config(home, settings?.optJSONObject("security"))
+            HomeOverviewStrategy.generate(config.getJSONObject("strategy"), inputs)
+        } else {
+            val area = reg.areas.getValue(page.removePrefix("areas-"))
+            HomeAreaStrategy(inputs, ::attrs).generate(area).put("title", area.name).put("subview", true)
+        }
+        return JSONObject().put("views", JSONArray().put(selected.put("path", page)))
     }
 
     private fun list(key: String): List<JSONObject> = fixture.optJSONArray(key)?.let { a ->

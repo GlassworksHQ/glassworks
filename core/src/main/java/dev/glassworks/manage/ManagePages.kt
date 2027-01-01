@@ -300,7 +300,7 @@ ${foot(viewer)}"""
      * of language still names the item it showed.
      */
     private fun items(v: Viewer, path: String, section: String, items: List<SettingsItem>, prefix: String = "", over: OverLamp? = null): String = items.filterNot { over is LampDial && it === over.slider }.joinToString("") { item ->
-        val key = prefix + step(section, item, SettingsChange.titleOf(item))
+        val key = ManageApi.copyKey(section, prefix + step(section, item, SettingsChange.titleOf(item)))
         fun edit(title: String, value: String, dot: Int? = null) =
             """<a class="row" id="${anchor(key)}" href="${esc(path)}?edit=${esc(enc(key))}"><div><b>${esc(title)}</b><span>""" +
                 dot?.let { """<i class="ink" style="background:${css(it)}" aria-hidden="true"></i>""" }.orEmpty() +
@@ -625,8 +625,7 @@ ${foot(viewer)}"""
         val browser = value.substringBefore(" on ")
         val os = value.substringAfter(" on ", "")
         return when {
-            browser == "A browser" && os.isEmpty() -> manageText("manage.security.browser")
-            browser == "A browser" -> manageText("manage.security.os", "os" to os)
+            browser == "A browser" -> if (os.isEmpty()) manageText("manage.security.browser") else manageText("manage.security.os", "os" to os)
             os.isNotEmpty() -> manageText("manage.security.browserOs", "browser" to browser, "os" to os)
             else -> value
         }
@@ -824,17 +823,18 @@ ${foot(viewer)}"""
             Optimization.INCONCLUSIVE, Optimization.UNKNOWN -> manageText("manage.about.unchecked")
         }
         val label = manageText("manage.about.optimized")
-        val stillNo = state == Optimization.NO && report.attempted
-        if (report.canOptimize) {
-            val title = manageText("manage.about.optimizeResult", "label" to label, "value" to value)
-            val hint = if (stillNo) manageText("manage.about.stillSlow") else manageText("manage.about.optimizeHint")
-            return ABOUT.fill("optimize", "title" to title, "hint" to hint,
-                "csrf_html" to csrf(v), "label" to manageText("manage.about.optimize"))
-        }
         val hint = when {
-            stillNo -> manageText("manage.about.stillSlow")
+            state == Optimization.YES -> null
+            report.failed -> manageText("manage.about.optimizeFailed")
+            state == Optimization.NO && report.attempted -> manageText("manage.about.stillSlow")
+            report.canOptimize -> manageText("manage.about.optimizeHint")
             state == Optimization.NO -> manageText("manage.about.idle")
             else -> null
+        }
+        if (report.canOptimize) {
+            val title = manageText("manage.about.optimizeResult", "label" to label, "value" to value)
+            return ABOUT.fill("optimize", "title" to title, "hint" to hint.orEmpty(),
+                "csrf_html" to csrf(v), "label" to manageText("manage.about.optimize"))
         }
         return row(label, "", right = value, hint = hint)
     }

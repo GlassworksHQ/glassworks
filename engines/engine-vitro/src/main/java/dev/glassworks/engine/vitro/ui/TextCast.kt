@@ -41,7 +41,10 @@ open class CastingText(context: Context) : TextView(context) {
      */
     override fun onDraw(canvas: Canvas) {
         val reach = cast?.reach ?: 0f
-        if (!TextCast.sharpPass || !drawText(canvas, ceil(reach).toInt(), side = reach)) super.onDraw(canvas)
+        if (TextCast.sharpPass || paint.letterSpacing != 0f || layout?.text.hasInlineSpacing()) {
+            if (drawText(canvas, ceil(reach).toInt(), side = reach)) return
+        }
+        super.onDraw(canvas)
     }
 }
 

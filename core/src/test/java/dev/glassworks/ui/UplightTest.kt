@@ -7,6 +7,7 @@ package dev.glassworks.ui
 import dev.glassworks.theme.Themes
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.security.MessageDigest
@@ -269,6 +270,52 @@ class UplightTest {
             51.1f, 49.0f, 43.0f, 87.5f, 77.6f, 57.4f, 56.6f, 58.8f, 56.3f,
             35.0f, 33.6f, 30.9f, 53.6f, 46.5f, 35.0f, 38.5f, 39.6f, 38.7f,
             15.1f, 15.1f, 17.4f, 17.8f, 16.9f, 17.8f, 15.8f, 16.0f, 18.3f,
+        )
+    }
+
+    @Test fun overlayFarPairSwitchAppliesOnlyOverSeventyDegreesWithHueAndLeavesSetupUnchanged() {
+        // Hue 200.1° (#10a5f0) vs 268.9° (#7c10f0) = 68.8° (<= 70°): identical to non-overlay.
+        val under70 = LampLight(0xff10a5f0.toInt(), 0xff7c10f0.toInt())
+        assertFalse(UplightMath.isFarPair(under70))
+        assertArrayEquals(
+            "just under 70° draws identically",
+            UplightMath(under70, overlay = false).bake(120, 60, Dither(amount = 0f)),
+            UplightMath(under70, overlay = true).bake(120, 60, Dither(amount = 0f)),
+        )
+
+        // Hue 200.1° (#10a5f0) vs 271.6° (#8610f0) = 71.5° (> 70°): triggers edge-accent layout for overlays only.
+        val over70 = LampLight(0xff10a5f0.toInt(), 0xff8610f0.toInt())
+        assertTrue(UplightMath.isFarPair(over70))
+        assertFalse(
+            "just over 70° switches overlay drawing",
+            UplightMath(over70, overlay = false).bake(120, 60, Dither(amount = 0f))
+                .contentEquals(UplightMath(over70, overlay = true).bake(120, 60, Dither(amount = 0f))),
+        )
+
+        // Any gray in the pair stays on the standard path (byte-for-byte identical).
+        for (grayPair in listOf(
+            LampLight(0xff8e8e93.toInt(), 0xff03a9f4.toInt()),
+            LampLight(0xff03a9f4.toInt(), 0xff8e8e93.toInt()),
+            LampLight.NEUTRAL,
+        )) {
+            assertFalse("gray pair never triggers edge layout", UplightMath.isFarPair(grayPair))
+            assertArrayEquals(
+                UplightMath(grayPair, overlay = false).bake(120, 60, Dither(amount = 0f)),
+                UplightMath(grayPair, overlay = true).bake(120, 60, Dither(amount = 0f)),
+            )
+        }
+
+        // Far-apart blue + orange keeps dominant clean blue in the center and orange on the right edge, while setup sky stays unchanged.
+        val blueOrange = LampLight(0xff03a9f4.toInt(), 0xffff9800.toInt())
+        val overlay = UplightMath(blueOrange, overlay = true)
+        val center = FloatArray(4).also { overlay.colorAt(56, 39, 120, 60, it) }
+        val edge = FloatArray(4).also { overlay.colorAt(88, 48, 120, 60, it) }
+        assertTrue("center dome stays clean blue (b > 2*r)", center[2] > center[0] * 2f)
+        assertTrue("right edge carries orange (r > b)", edge[0] > edge[2])
+        assertEquals(
+            "setup sky wash uses its own 5-layer model, unchanged by overlay switch",
+            5,
+            UplightMath.setup(1440f, 720f, home = blueOrange, middle = 0xff02588c.toInt()).layers.size,
         )
     }
 }

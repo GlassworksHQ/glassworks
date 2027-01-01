@@ -458,26 +458,63 @@ class AppearanceTest {
     }
 
     @Test fun pickedTheOverlaysTakeHomeAssistantsColorsAndFollowThem() {
-        prefs.haColors = haDarkColors
-        val harmonizedDark = dev.glassworks.ui.LampLight.harmonizeOverlay(haDarkColors)
+        prefs.setHaColors(haDarkColors, accentChosen = false)
+        val derivedDark = Themes.haPalette(haDarkColors, accentChosen = false)
         var why: String? = "not called"
         SettingsChange.change(picker(section()), Themes.HA_PICK) { why = it }
         assertEquals(null, why)
         assertEquals(Themes.HA_PICK, prefs.overlayTheme)
-        assertEquals(harmonizedDark, prefs.overlayPick.palette)
+        assertEquals(derivedDark, prefs.overlayPick.palette)
         assertEquals("stored haColors stays raw", haDarkColors, prefs.haColors)
         assertTrue(prefs.overlayPick.dark)
         assertEquals("Home Assistant", SettingsChange.shown(picker(section())))
         // The dashboard turns light: so do the overlays, without the switch.
         val light = Themes.Palette(0xff03a9f4.toInt(), 0xffff9800.toInt(), 0xfffafafa.toInt())
-        val harmonizedLight = dev.glassworks.ui.LampLight.harmonizeOverlay(light)
-        prefs.haColors = light
-        assertEquals(harmonizedLight, prefs.overlayPick.palette)
+        val derivedLight = Themes.haPalette(light, accentChosen = false)
+        prefs.setHaColors(light, accentChosen = false)
+        assertEquals(derivedLight, prefs.overlayPick.palette)
         assertFalse(prefs.overlayPick.dark)
         // The switch changes nothing for HA's own theme.
         prefs.followHaDark = true; prefs.haDark = true
-        assertEquals(harmonizedLight, prefs.overlayPick.palette)
+        assertEquals(derivedLight, prefs.overlayPick.palette)
         assertEquals(Themes.HA_PICK, picker(section()).value())
+    }
+
+    @Test fun manageLivePickChangesUpdateOverlaysAndMatchLampColors() {
+        val stockDark = Themes.Palette(0xff009ac7.toInt(), 0xffff9800.toInt(), 0xff111111.toInt())
+        prefs.setHaColors(stockDark, accentChosen = false)
+        val customOpposite = Themes.custom(
+            Themes.Palette(0xff03a9f4.toInt(), 0xffff9800.toInt(), 0xff111111.toInt()),
+            Themes.Palette(0xff03a9f4.toInt(), 0xffff9800.toInt(), 0xfffafafa.toInt()),
+        )
+        prefs.customTheme = customOpposite
+        val f = ManageFixture()
+        f.statusFn = { f.status.copy(sections = listOf(section()), theme = prefs.ownTheme) }
+        val b = f.Browser().also { it.signInWithHa() }
+
+        // Default HA_PICK: Manage lamp shows derived +35° blue (--na:0,154,199;--nb:99,139,216), never stock orange (255,152,0).
+        val haPage = b.get("/${CoreSettings.APPEARANCE}").text()
+        assertTrue("Manage HA lamp shows primary blue", haPage.contains("--na:0,154,199"))
+        assertTrue("Manage HA lamp shows +35° blue", haPage.contains("--nb:99,139,216"))
+        assertEquals(Themes.haPalette(stockDark, accentChosen = false), prefs.overlayPick.palette)
+
+        // Switch live to Aurora dark via Manage POST: overlayPick switches immediately and keeps both teal & violet.
+        assertEquals(303, b.post("/settings", mapOf("csrf" to b.csrf(), "section" to CoreSettings.APPEARANCE, "key" to "Theme/Theme", "value" to "aurora/dark")).status)
+        assertEquals("aurora/dark", prefs.overlayTheme)
+        assertEquals(Themes.AURORA.dark, prefs.overlayPick.palette)
+
+        // Switch live to Custom dark with blue+orange: both opposite colors kept verbatim.
+        assertEquals(303, b.post("/settings", mapOf("csrf" to b.csrf(), "section" to CoreSettings.APPEARANCE, "key" to "Theme/Theme", "value" to "custom/dark")).status)
+        assertEquals(customOpposite.dark, prefs.overlayPick.palette)
+
+        // Switch back to Home Assistant live, and pick green + violet in HA profile: Manage lamp updates to green + violet.
+        assertEquals(303, b.post("/settings", mapOf("csrf" to b.csrf(), "section" to CoreSettings.APPEARANCE, "key" to "Theme/Theme", "value" to Themes.HA_PICK)).status)
+        val picked = Themes.Palette(0xff2e9e5b.toInt(), 0xff7c3aed.toInt(), 0xff111111.toInt())
+        prefs.setHaColors(picked, accentChosen = true)
+        assertEquals(picked, prefs.overlayPick.palette)
+        val pickedPage = b.get("/${CoreSettings.APPEARANCE}").text()
+        assertTrue("Manage HA lamp shows picked green", pickedPage.contains("--na:46,158,91"))
+        assertTrue("Manage HA lamp shows picked violet", pickedPage.contains("--nb:124,58,237"))
     }
 
     @Test fun onManageLightOrDarkAndFollowAreHiddenForHomeAssistantsOwnTheme() {

@@ -49,6 +49,7 @@
   "manage.about.idle": "Android kan optimera appen när enheten är ansluten till ström och inte används.",
   "manage.about.optimize": "Optimera",
   "manage.about.optimizeHint": "Gör att Glassworks startar snabbare. Det tar några minuter.",
+  "manage.about.optimizeFailed": "Försök igen om några minuter eller starta om panelen först. Det senaste försöket slutfördes inte.",
   "manage.about.stillSlow": "Glassworks är fortfarande inte optimerad. Försök igen senare.",
   "manage.about.intro": "Den här panelen och dess programvara.",
   "manage.about.license": "Licens",

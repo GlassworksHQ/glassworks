@@ -350,7 +350,7 @@ internal object ExactOrigin {
             secondary = lineSpec(state, secondaryPx),
             svgInsetPx = insetPx,
             dp = dp,
-            metrics = TileRowMetrics.ha(dp, vertical, fixedInfo).copy(padTopPx = padTop, padBottomPx = padBottom),
+            metrics = TileRowMetrics.ha(dp, vertical, fixedInfo, minRowHeightDp = ctx.tileRowHeightCss()).copy(padTopPx = padTop, padBottomPx = padBottom),
         ))
         if (frame != null) {
             val wrap = glyph.parent as? View

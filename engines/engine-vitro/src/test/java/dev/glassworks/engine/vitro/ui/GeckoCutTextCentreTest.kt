@@ -323,9 +323,9 @@ class GeckoCutTextCentreTest {
             }
             assertTrue("found letter-spaced BoringLayout word where getRunAdvance and TextLine cross an even boundary on SDK 35", chosen != null)
             val adv = GeckoTextCut.advances(chosen!!, line.paint, au).sum().toFloat() / au
-            val spacing = line.paint.letterSpacing * line.textSize
             val geckoLeft = (boxW - adv) / 2f
-            val firstGlyph = drawnPen(line) + spacing / 2f
+            // API 35 trims the leading half. The pen is already at the first glyph.
+            val firstGlyph = drawnPen(line)
             assertEquals("TextLine extent matches exact Gecko center ($chosen @ $chosenSize)", geckoLeft, firstGlyph, 0.01f)
         }
     }
@@ -524,9 +524,9 @@ class GeckoCutTextCentreTest {
                 }
             assertTrue("found an italic word where SDK 35 bounds and advance cross an even boundary", chosen != null)
             val adv = GeckoTextCut.advances(chosen!!, line.paint, au).sum().toFloat() / au
-            val spacing = line.paint.letterSpacing * line.textSize
             val geckoLeft = (boxW - adv) / 2f
-            val firstGlyph = drawnPen(line) + spacing / 2f
+            // API 35 trims the leading half. The pen is already at the first glyph.
+            val firstGlyph = drawnPen(line)
             assertEquals("SDK 35 useBoundsForWidth draws at exact Gecko center ($chosen)", geckoLeft, firstGlyph, 0.01f)
         }
     }

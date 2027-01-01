@@ -36,6 +36,13 @@ internal object NativeCut {
     /** How near its box a text's width is (either side) for Gecko to say whether it fits: device px. */
     const val FIT_EDGE_PX = 1f
 
+    /** Android 15 can trim a whole space from the measured line. Gecko includes it, even at the end. */
+    fun nearFit(width: Float, box: Float, paint: Paint): Boolean {
+        val delta = abs(width - box)
+        return delta < FIT_EDGE_PX || paint.letterSpacing != 0f && LetterSpacing.trimsEdges &&
+            delta < FIT_EDGE_PX + abs(paint.letterSpacing * paint.textSize * paint.textScaleX)
+    }
+
     /** Px a pair's kerning has to move the "…" to count (the paints are linear, so a pair without one measures to the float). */
     private const val KERN_EPSILON = 0.05f
 
@@ -104,7 +111,7 @@ internal object NativeCut {
         // A given width may be rounded up to a whole px (BoringLayout's): near the box, the float width decides.
         if (!width.isNaN() && abs(whole - box) <= FIT_EDGE_PX + 1f) whole = paint.measureText(text, 0, n)
         val density = (paint as? TextPaint)?.density ?: 0f
-        if (density > 0f && abs(whole - box) < FIT_EDGE_PX) return GeckoTextCut.keep(text, paint, box, density)
+        if (density > 0f && nearFit(whole, box, paint)) return GeckoTextCut.keep(text, paint, box, density)
         if (whole <= box) return GeckoTextCut.WHOLE
         if (density > 0f && ellipsisSpaced(paint)) return GeckoTextCut.keep(text, paint, box, density)
         val limit = box - ellipsisWidth(paint)

@@ -127,7 +127,11 @@ internal class RootPanel(
 
     /** The page opens [url]: [at]'s address if there is one. */
     fun open(url: String): String? {
-        cancelRemoval()
+        // A view change or pop-up on the same dashboard keeps the original deadline, even via the root.
+        removal?.let { pending ->
+            if (!pending.active() || OAuth.origin(url) != OAuth.origin(pending.root) ||
+                LovelaceParser.parseRoute(at(url) ?: url).first != pending.path) cancelRemoval()
+        }
         recovering = false
         waiting = null
         sent = false
@@ -213,7 +217,7 @@ internal class RootPanel(
         }
         // An integration can register the panel again without a lovelace_updated event.
         val pending = removal ?: return
-        if (!pending.current() || pending.client.connection != pending.connection) return cancelRemoval()
+        if (!pending.active()) return cancelRemoval()
         if (pending.client.panels()?.panel(pending.path) != null) {
             cancelRemoval()
             if (pending.stage != Stage.CHECKING) pending.client.fetchDashboard(pending.path)
@@ -229,6 +233,8 @@ internal class RootPanel(
     ) : Runnable {
         var stage = Stage.GRACE
 
+        fun active() = current() && client.connection == connection
+
         fun confirmed() {
             main.removeCallbacks(this)
             stage = Stage.WAITING_FOR_IDLE
@@ -236,7 +242,8 @@ internal class RootPanel(
         }
 
         override fun run() {
-            if (removal !== this || !current() || client.connection != connection) return
+            if (removal !== this) return
+            if (!active()) return cancelRemoval()
             if (stage == Stage.GRACE) {
                 stage = Stage.CHECKING
                 return client.fetchDashboard(path)
@@ -292,6 +299,7 @@ internal class RootPanel(
      * it's only in place of a default the user doesn't have. [warm]: its client's; [dashboard]: the one the page opens.
      */
     fun answered(origin: String, path: String, settled: Boolean, gone: Boolean, warm: WarmStart, dashboard: () -> String?) {
+        if (!DefaultPanel.validPath(path)) return
         val last = path(origin)
         if (last != null && !settled) return
         // Home Assistant's page may still be asked for the answer before this one, which counts no more.

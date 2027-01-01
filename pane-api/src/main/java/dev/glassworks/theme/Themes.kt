@@ -58,6 +58,20 @@ object Themes {
     /** Home Assistant's theme from the palette its dashboard shows now. */
     fun ha(p: Palette) = Theme(HA, "Home Assistant", p, p)
 
+    /**
+     * Resolves the two lights for Home Assistant's theme ([HA_PICK]) and Setup: keeps both verbatim when
+     * [accentChosen] is true, derives a +35° OKLCH neighbor of [primary] when [accentChosen] is false (or unknown
+     * while [accent] is HA's stock orange or near-identical to [primary]), and keeps grays achromatic.
+     */
+    fun haLights(primary: Int, accent: Int, accentChosen: Boolean? = null): Pair<Int, Int> =
+        HaLights.derive(primary, accent, accentChosen)
+
+    /** Applies [haLights] to a raw Home Assistant [Palette], leaving [Palette.ground] untouched. */
+    fun haPalette(p: Palette, accentChosen: Boolean? = null): Palette {
+        val (a, b) = haLights(p.a, p.b, accentChosen)
+        return if (a == p.a && b == p.b) p else Palette(a, b, p.ground)
+    }
+
     /** Neutral gray palettes for overlays before Home Assistant has sent its colors. */
     val HA_NEUTRAL_DARK = Palette(0xffe4e4e7.toInt(), 0xffa1a1aa.toInt(), 0xff101012.toInt())
     val HA_NEUTRAL_LIGHT = Palette(0xff52525b.toInt(), 0xffa1a1aa.toInt(), 0xfffafafa.toInt())

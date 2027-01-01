@@ -17,7 +17,7 @@ import kotlin.math.sqrt
  * climbs, with the first leaning left and the second right as in the brand's 135° light. Computed in float and dithered
  * ([Dither]): on this dark ground 8 bits have too few steps for a plain gradient, which draws rings. Pure JVM.
  */
-class UplightMath(private val light: LampLight = LampLight.GLASSWORKS) {
+class UplightMath(private val light: LampLight = LampLight.GLASSWORKS, private val overlay: Boolean = false) {
     /** An ellipse centred at [cx] of the width, just under the bottom edge; radii as shares of the width and the height. */
     private class Glow(val cx: Float, val rx: Float, val ry: Float, vararg val stops: Stop)
 
@@ -25,15 +25,30 @@ class UplightMath(private val light: LampLight = LampLight.GLASSWORKS) {
 
     private val g = light.gain.coerceIn(0f, 1f)
 
-    /** Bottom layer first. */
-    private val glows = listOf(
-        Glow(0.55f, 0.45f, 0.98f, Stop.rgb(0f, between(0.65f), 0.62f * g), Stop.rgb(0.28f, between(0.75f), 0.40f * g), Stop.rgb(0.54f, between(0.87f), 0.20f * g),
-            Stop.rgb(0.78f, light.b, 0.07f * g), Stop.rgb(1f, light.b, 0f)),
-        Glow(0.46f, 0.43f, 0.66f, Stop.rgb(0f, light.a, 0.74f * g), Stop.rgb(0.25f, light.a, 0.50f * g), Stop.rgb(0.52f, between(0.16f), 0.25f * g),
-            Stop.rgb(0.77f, between(0.30f), 0.08f * g), Stop.rgb(1f, between(0.40f), 0f)),
-        Glow(0.50f, 0.26f, 0.30f, Stop.rgb(0f, light.paleA(0.92f), 0.85f * g), Stop.rgb(0.30f, light.paleA(0.65f), 0.52f * g), Stop.rgb(0.62f, light.paleA(0.35f), 0.20f * g),
-            Stop.rgb(1f, light.paleA(0.35f), 0f)),
-    )
+    /**
+     * Bottom layer first. For overlay pairs whose hues are > 70° apart, keep the first color dominant and clean in
+     * its main dome, and tuck the second color smaller and narrower along the right edge with no mid-mix mud.
+     * Close pairs, grays, and non-overlay lights draw unchanged.
+     */
+    private val glows = if (overlay && isFarPair(light)) {
+        listOf(
+            Glow(0.45f, 0.41f, 0.90f, Stop.rgb(0f, light.a, 0.74f * g), Stop.rgb(0.26f, light.a, 0.50f * g), Stop.rgb(0.54f, light.a, 0.24f * g),
+                Stop.rgb(0.78f, light.a, 0.07f * g), Stop.rgb(1f, light.a, 0f)),
+            Glow(0.68f, 0.25f, 0.64f, Stop.rgb(0f, light.b, 0.56f * g), Stop.rgb(0.28f, light.b, 0.34f * g), Stop.rgb(0.56f, light.b, 0.14f * g),
+                Stop.rgb(0.80f, light.b, 0.04f * g), Stop.rgb(1f, light.b, 0f)),
+            Glow(0.50f, 0.26f, 0.30f, Stop.rgb(0f, light.paleA(0.92f), 0.85f * g), Stop.rgb(0.30f, light.paleA(0.65f), 0.52f * g), Stop.rgb(0.62f, light.paleA(0.35f), 0.20f * g),
+                Stop.rgb(1f, light.paleA(0.35f), 0f)),
+        )
+    } else {
+        listOf(
+            Glow(0.55f, 0.45f, 0.98f, Stop.rgb(0f, between(0.65f), 0.62f * g), Stop.rgb(0.28f, between(0.75f), 0.40f * g), Stop.rgb(0.54f, between(0.87f), 0.20f * g),
+                Stop.rgb(0.78f, light.b, 0.07f * g), Stop.rgb(1f, light.b, 0f)),
+            Glow(0.46f, 0.43f, 0.66f, Stop.rgb(0f, light.a, 0.74f * g), Stop.rgb(0.25f, light.a, 0.50f * g), Stop.rgb(0.52f, between(0.16f), 0.25f * g),
+                Stop.rgb(0.77f, between(0.30f), 0.08f * g), Stop.rgb(1f, between(0.40f), 0f)),
+            Glow(0.50f, 0.26f, 0.30f, Stop.rgb(0f, light.paleA(0.92f), 0.85f * g), Stop.rgb(0.30f, light.paleA(0.65f), 0.52f * g), Stop.rgb(0.62f, light.paleA(0.35f), 0.20f * g),
+                Stop.rgb(1f, light.paleA(0.35f), 0f)),
+        )
+    }
 
     /** Each glow's premultiplied color by distance, so a pixel costs a lookup. */
     private val tables: List<FloatArray> = FloatArray(4).let { c ->
@@ -307,6 +322,18 @@ class UplightMath(private val light: LampLight = LampLight.GLASSWORKS) {
                 g -> (b - r) / span + 2
                 else -> (r - g) / span + 4
             } % 360f
+        }
+
+        private fun hasHue(color: Int): Boolean {
+            val r = color shr 16 and 255; val g = color shr 8 and 255; val b = color and 255
+            val high = maxOf(r, g, b)
+            return high > 0 && (high - minOf(r, g, b)).toFloat() / high >= 0.12f
+        }
+
+        internal fun isFarPair(light: LampLight): Boolean {
+            if (!hasHue(light.a) || !hasHue(light.b)) return false
+            val gap = abs(hue(light.a) - hue(light.b))
+            return min(gap, 360f - gap) > 70f
         }
 
         /** The five layers in shares of the glass, before placing them around the lamp. */

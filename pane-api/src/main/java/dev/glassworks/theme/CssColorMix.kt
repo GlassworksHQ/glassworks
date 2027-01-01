@@ -2,7 +2,7 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
 
-package dev.glassworks.engine.vitro.theme
+package dev.glassworks.theme
 
 import java.util.concurrent.ConcurrentHashMap
 import kotlin.math.PI
@@ -23,7 +23,7 @@ import kotlin.math.sin
  * its own values (css-color-mix-cases.json): `srgb`, `srgb-linear`, `oklab`, `oklch`, `hsl` and `hwb`, one mix inside
  * another too. Null for anything else: another space, `currentcolor`, or a form only the newest browsers take.
  */
-internal object CssColorMix {
+object CssColorMix {
     /** A color on its way: sRGB from 0 to 1, or past that until it's drawn, and its opacity. */
     class Mixed(val r: Double, val g: Double, val b: Double, val a: Double) {
         /** Gecko clips what lies outside sRGB. */
@@ -74,24 +74,26 @@ internal object CssColorMix {
     /** [s], trimmed and in lower case, as ARGB, or null. */
     fun parse(s: String): Int? {
         known[s]?.let { return it }
-        val argb = read(s, 0, made = false)?.argb() ?: return null
+        val argb = read(s, 0, NO_FROM)?.argb() ?: return null
         if (known.size >= KEPT) known.clear()
         known[s] = argb
         return argb
     }
 
-    /** A theme's color [s], trimmed and in lower case, on its way: not clipped yet. It can be, or have in it, one made from another ([CssColorFrom]). */
-    fun unclipped(s: String): Mixed? = read(s, 0, made = true)?.takeIf { it.isColor }
+    /** A theme's color [s], trimmed and in lower case, on its way: not clipped yet. [from] resolves relative colors (`from ...`). */
+    fun unclipped(s: String, from: (String) -> Mixed? = NO_FROM): Mixed? = read(s, 0, from)?.takeIf { it.isColor }
 
-    private fun read(s: String, depth: Int, made: Boolean): Mixed? {
-        if (!s.startsWith(START)) return (if (made) CssColorFrom.unclipped(s) else null) ?: CssColors.parse(s)?.let(::of)
+    private val NO_FROM: (String) -> Mixed? = { null }
+
+    private fun read(s: String, depth: Int, from: (String) -> Mixed?): Mixed? {
+        if (!s.startsWith(START)) return from(s) ?: CssColors.parse(s)?.let(::of)
         if (depth > DEEPEST || !s.endsWith(')')) return null
         val parts = commas(s.substring(START.length, s.length - 1)) ?: return null
         if (parts.size != 3) return null
         val how = how(parts[0]) ?: return null
         val (one, first) = share(parts[1]) ?: return null
         val (two, second) = share(parts[2]) ?: return null
-        return mix(how, read(one, depth + 1, made) ?: return null, first, read(two, depth + 1, made) ?: return null, second)
+        return mix(how, read(one, depth + 1, from) ?: return null, first, read(two, depth + 1, from) ?: return null, second)
     }
 
     fun of(argb: Int) = Mixed((argb shr 16 and 255) / 255.0, (argb shr 8 and 255) / 255.0, (argb and 255) / 255.0, (argb ushr 24) / 255.0)

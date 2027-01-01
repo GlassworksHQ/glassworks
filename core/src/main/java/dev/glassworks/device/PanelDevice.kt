@@ -15,6 +15,7 @@ import android.os.Looper
 import android.os.PowerManager
 import android.os.SystemClock
 import android.provider.Settings
+import dev.glassworks.PanelLaunch
 import dev.glassworks.dock.DockWatcher
 import dev.glassworks.dock.Docked
 import dev.glassworks.frame.Dock
@@ -711,10 +712,9 @@ class PanelDevice(
 
     /** Sends extras to the app's activity (same as `adb shell am start ... --e* key value`). */
     private fun toActivity(build: Intent.() -> Unit) {
-        val i = Intent(ctx, runtime.components.mainActivity).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK).apply(build)
+        val i = Intent().apply(build)
         ui {
-            val sink = runtime.commandSink
-            if (sink != null) sink(i) else try { ctx.startActivity(i) } catch (e: Exception) {
+            try { PanelLaunch.send(ctx, runtime, i) } catch (e: Exception) {
                 EspHomeLog.w("Cannot start ${runtime.components.mainActivity.simpleName}", e)
             }
         }

@@ -7,6 +7,7 @@ package dev.glassworks.manage
 import dev.glassworks.pane.LocalRelay
 import dev.glassworks.pane.SettingsItem
 import dev.glassworks.pane.SettingsSection
+import dev.glassworks.pane.keyed
 import dev.glassworks.web.HttpRequest
 import dev.glassworks.web.HttpResponse
 import org.json.JSONArray
@@ -100,6 +101,29 @@ class ManageApiExtendedTest {
         assertEquals(r.text(), 201, r.status)
         val j = json(r)
         return j.getString("token") to j.getJSONObject("client").getString("id")
+    }
+
+    @Test fun clientsCanReadPreviewAndApplyEitherWakeSoundKey() {
+        var sound = true
+        val switch = SettingsItem.Switch("Wake sound", "", { sound }) { on, done -> sound = on; done(null) }.keyed("wake-sound")
+        val group = SettingsItem.Group("Sounds", listOf(switch)).keyed("sounds")
+        f.statusFn = { f.status.copy(sections = listOf(SettingsSection("assist", "Voice", listOf(group)))) }
+        val c = client(enrollDirect("Voice", "diagnostics", "settings").first)
+        val stable = "On screen/Wake sound"
+        for (key in listOf(stable, "sounds/wake-sound")) {
+            val settings = json(c.get("${ManageApi.SETTINGS}?section=assist&key=${dev.glassworks.web.HttpServer.enc(key)}"))
+            assertEquals(key, 1, settings.getJSONArray("sections").length())
+            val items = settings.getJSONArray("sections").getJSONObject(0).getJSONArray("items")
+            assertEquals(1, items.length())
+            assertEquals(stable, items.getJSONObject(0).getString("key"))
+            assertEquals("Sounds/Wake sound", items.getJSONObject(0).getString("path"))
+            val before = sound
+            val body = JSONObject().put("section", "assist").put("key", key).put("value", if (before) "off" else "on")
+            assertEquals("ready", json(c.postJson(ManageApi.SETTINGS_PREVIEW, body)).getString("status"))
+            assertEquals(before, sound)
+            assertEquals(200, c.postJson(ManageApi.SETTINGS, body).status)
+            assertEquals(!before, sound)
+        }
     }
 
     // ------------------------------------------------------------------ End-to-end client workflow + reconnect across restart
