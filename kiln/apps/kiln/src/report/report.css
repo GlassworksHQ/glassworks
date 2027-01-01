@@ -62,6 +62,16 @@
   .report-under.phone-only { display: flex; }
 }
 
+/* A finger's 44 px on a phone, as the choice about counts beside it has (handoff.module.css). A link inside a sentence stays text. */
+@media (max-width: 860px) {
+  .link.report-problem,
+  .sheet.report :is(.link, .btn.back):not(p *),
+  .report-worked label { min-height: 44px; }
+  .sheet.report .link:not(p *) { display: inline-flex; align-items: center; }
+  .report-form .report-worked { gap: 0; padding-block: 2px 6px; }
+  .report-more { gap: 0 18px; }
+}
+
 .manual-report { flex-basis: 100%; }
 .manual-report textarea { font: 13px/1.45 var(--f-mono); resize: vertical; }
 

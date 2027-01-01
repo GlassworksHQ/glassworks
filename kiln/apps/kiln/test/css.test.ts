@@ -58,6 +58,15 @@ it('small touch controls expand their hit area to at least 44px without growing 
   expect(readCss('../src/app/globals.css')).toMatch(/\.lang-pick\s*\{[^}]*min-height:\s*44px/);
 });
 
+it('the report form and "Report a problem" have a finger\'s 44px on a phone', () => {
+  const read = (rel: string) => readFileSync(new URL(rel, import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+  const report = read('../src/report/report.css');
+  const phone = /@media \(max-width: 860px\) \{([\s\S]*?)\n\}/.exec(report)![1]!;
+  expect(phone).toMatch(/\.link\.report-problem,\s*\.sheet\.report :is\(\.link, \.btn\.back\):not\(p \*\),\s*\.report-worked label \{ min-height: 44px; \}/);
+  expect(read('../src/report/handoff.module.css')).toMatch(/\.page :global\(\.link\):not\(p \*\) \{[^}]*min-height: 44px/);
+  expect(read('../src/components/AdbKeyDialog.module.css')).toMatch(/max-width: 860px\) \{\s*\.trigger \{ min-height: 44px; \}/);
+});
+
 it('Done card action buttons stretch consistently on phones', () => {
   const installedCss = readFileSync(new URL('../src/wizard/Installed.module.css', import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
   expect(installedCss).toMatch(/\.more\s*>\s*:global\(\.btn\)\s*\{\s*width:\s*100%;?\s*\}/);

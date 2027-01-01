@@ -354,6 +354,28 @@
   margin: 0;
 }
 @media (max-width: 860px) {
+  .page :global(.link):not(p *) {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+  }
+  .page .brand,
+  .details summary {
+    min-height: 44px;
+  }
+  .details summary {
+    padding-block: 12px;
+  }
+  .consent {
+    padding-block: 12px;
+  }
+  .preference .consent {
+    padding-block: 0;
+  }
+  .logBox li {
+    align-items: center;
+    padding-block: 0;
+  }
   .preference .consent,
   .preference :global(.link) {
     min-height: 44px;
