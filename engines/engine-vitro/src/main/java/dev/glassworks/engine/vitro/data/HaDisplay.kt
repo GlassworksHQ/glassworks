@@ -237,7 +237,19 @@ object HaDisplay {
         entries = Entries(out)
     }
 
-    private val DOORBELL_MODELS = listOf("doorbell", "intercom")
+    /**
+     * Whether the maker's model names a doorbell or an intercom: in words, as Dahua's VTO (its door stations), or as one
+     * of TP-Link's Tapo doorbells. Those are D100C, D130, D230 and so on, where its cameras are C and TC; python-kasa's
+     * list of tested devices has no other D model (0.13.0, the one HA 2026.12 uses).
+     */
+    private fun isDoorbell(device: JSONObject): Boolean {
+        val model = device.optString("model").replace(" ", "")
+        return DOORBELL_MODEL.containsMatchIn(model) ||
+            (device.optString("manufacturer").equals("TP-Link", ignoreCase = true) && TAPO_DOORBELL.containsMatchIn(model))
+    }
+
+    private val DOORBELL_MODEL = Regex("doorbell|intercom|(?<![a-z])vto(?![a-z])", RegexOption.IGNORE_CASE)
+    private val TAPO_DOORBELL = Regex("^(tapo)?d[0-9]", RegexOption.IGNORE_CASE)
 
     /** A device list's [device] by the name people see: `name_by_user`, else `name`. */
     internal fun deviceNameOf(device: JSONObject): String? =
@@ -258,7 +270,7 @@ object HaDisplay {
             val d = result.optJSONObject(i) ?: continue
             ids += d.optString("id")
             if (d.optString("entry_type") == "service") services += d.optString("id")
-            if (d.optString("model").replace(" ", "").let { m -> DOORBELL_MODELS.any { m.contains(it, ignoreCase = true) } }) doorbells += d.optString("id")
+            if (isDoorbell(d)) doorbells += d.optString("id")
             labels(d.optJSONArray("labels")).takeIf { it.isNotEmpty() }?.let { labeled[d.optString("id")] = it }
             if (!d.isNull("area_id")) d.optString("area_id").takeIf { it.isNotEmpty() }?.let { inArea[d.optString("id")] = it }
             if (d.optString("next_name_part") == "parent_device") namingParent += d.optString("id")

@@ -14,10 +14,14 @@ import dev.glassworks.engine.vitro.data.HaDisplay
  *
  * HA's mark for a doorbell is an `event` entity of device class `doorbell` on the camera's device (what HomeKit,
  * Alexa and Google Assistant go by). Vitro's entity list has no device class, and the state of an entity that no card
- * uses isn't followed. So an event entity counts as harmless only when its state gives another class, or when it's one
- * of [OTHER_EVENTS]. Some integrations mark a doorbell with other entities ([DOORBELL_ENTITIES]).
+ * uses isn't followed. So an event entity counts as harmless only when its state says it's motion, or when it's one of
+ * [OTHER_EVENTS]. Some integrations mark a doorbell with other entities ([DOORBELL_ENTITIES]).
  *
- * Read in HA core 2026.11.3, 2026.12.4 and 2027.1.0b0. Pairs are integration and `translation_key`, never a name.
+ * It can't see everything. A doorbell played through Generic Camera, Frigate or ONVIF may have nothing on its device that
+ * says so, and HA leaves disabled entities out of its list, so a doorbell event somebody disabled is missed unless the
+ * model tells.
+ *
+ * Read in HA core 2026.11.3, 2026.12.4 and 2027.1.0b0, and in rroller/dahua for Dahua. Pairs are integration and `translation_key`, never a name.
  */
 internal object CameraDoorbell {
     fun ruledOut(entityId: String, store: EntityStore): Boolean {
@@ -36,19 +40,23 @@ internal object CameraDoorbell {
         val key = entry?.translationKey
         if (key != null && key in DOORBELL_ENTITIES[entry.platform].orEmpty()) return false
         if (!id.startsWith("event.")) return true
-        store[id]?.deviceClass?.let { return it in OTHER_CLASSES }
+        store[id]?.deviceClass?.let { return it == MOTION }
         return key != null && key in OTHER_EVENTS[entry.platform].orEmpty()
     }
 
-    /** HA's event classes besides `doorbell` (event/const.py EventDeviceClass). */
-    private val OTHER_CLASSES = setOf("button", "motion")
+    /** The one event class that is no bell. `button` may be one: a Matter doorbell's, until core 2027.1 (matter/event.py). */
+    private const val MOTION = "motion"
 
-    /** EZVIZ has doorbells, and HA tells them from its cameras by nothing (ezviz/event.py drops their rings). */
-    private val UNMARKED = setOf("ezviz")
+    /**
+     * Integrations whose cameras never get the delay. DoorBird makes only door stations. EZVIZ and Hikvision have
+     * doorbells that HA tells from their cameras by nothing (ezviz/event.py drops their rings).
+     */
+    private val UNMARKED = setOf("doorbird", "ezviz", "hikvision")
 
     /** Entities that only a doorbell or an intercom has, or that carry what one sent. */
     private val DOORBELL_ENTITIES = mapOf(
         "august" to setOf("ding", "doorbell"),
+        "dahua" to setOf("button_pressed", "invite", "call_no_answered"),
         "reolink" to setOf("visitor", "hub_visitor_ringtone", "doorbell_button_sound", "doorbell_led", "volume_doorbell"),
         "ring" to setOf("ding", "doorbell_volume", "intercom_unlock"),
         "tuya" to setOf("doorbell_message", "doorbell_picture"),
@@ -58,7 +66,6 @@ internal object CameraDoorbell {
 
     /** Event entities that are no doorbell, of integrations whose doorbells have an entity of their own. */
     private val OTHER_EVENTS = mapOf(
-        "hikvision" to setOf("motion", "line_crossing", "field_detection"),
         "nest" to setOf("motion"),
         "ring" to setOf("motion"),
         "unifiprotect" to setOf("motion_detection", "smart_detection", "sound_detection", "vehicle", "package"),

@@ -61,7 +61,7 @@ class CameraDoorbellTest {
 
     @Test fun anEventEntityCountsByItsClassAndAnUnknownOneMayBeADoorbell() {
         assertFalse("no card follows it", beside("mqtt", "event.front", null))
-        for ((cls, out) in listOf("doorbell" to false, "motion" to true, "button" to true, "new_in_2028" to false, null to false)) {
+        for ((cls, out) in listOf("doorbell" to false, "motion" to true, "button" to false, "new_in_2028" to false, null to false)) {
             store.putLocal(EntityState("event.front", "unknown", if (cls == null) emptyMap() else mapOf("device_class" to cls)))
             assertEquals("$cls", out, ruledOut())
         }
@@ -72,7 +72,8 @@ class CameraDoorbellTest {
             Triple("reolink", "binary_sensor.front_visitor", "visitor"), Triple("nest", "event.front_chime", "chime"),
             Triple("ring", "event.front_ding", "ding"), Triple("unifiprotect", "event.front", "doorbell"),
             Triple("unifiprotect", "select.front", "doorbell_text"), Triple("august", "binary_sensor.front", "ding"),
-            Triple("tuya", "event.front", "doorbell_message"), Triple("doorbird", "event.front", "doorbell"),
+            Triple("dahua", "binary_sensor.front", "button_pressed"), Triple("dahua", "binary_sensor.front", "invite"),
+            Triple("matter", "event.front", "button"), Triple("tuya", "event.front", "doorbell_message"), Triple("doorbird", "event.front", "doorbell"),
             Triple("homekit_controller", "event.front", "doorbell"), Triple("axis", "event.front", null), Triple("matter", "event.front", null),
         )) assertFalse("$platform $key", beside(platform, id, key))
     }
@@ -80,25 +81,40 @@ class CameraDoorbellTest {
     @Test fun aPlainCamerasOtherEntitiesDontStandInTheWay() {
         for ((platform, id, key) in listOf(
             Triple("nest", "event.garden_motion", "motion"), Triple("unifiprotect", "event.garden", "smart_detection"),
-            Triple("hikvision", "event.garden", "line_crossing"), Triple("reolink", "binary_sensor.garden", "motion"),
+            Triple("tplink", "binary_sensor.garden", "motion"), Triple("dahua", "binary_sensor.garden", "motion_alarm"), Triple("reolink", "binary_sensor.garden", "motion"),
             // The key alone is no sign: another integration may mean something else by it.
             Triple("frigate", "sensor.garden", "visitor"),
         )) assertTrue("$platform $key", beside(platform, id, key))
     }
 
-    @Test fun ezvizSaysNothingEitherWay() {
-        assertFalse(beside("ezviz", "sensor.front", "battery"))
-        assertFalse(beside("ezviz", "event.front", "motion"))
+    @Test fun integrationsThatDontTellTheirDoorbellsApartNeverGetTheDelay() {
+        for (platform in listOf("doorbird", "ezviz", "hikvision")) {
+            assertFalse(platform, beside(platform, "sensor.front", "battery"))
+            assertFalse(platform, beside(platform, "event.front", "motion"))
+        }
+    }
+
+    @Test fun tapoDoorbellsAreToldByTheirModelAndTapoCamerasKeepTheDelay() {
+        entities(entity("camera.front", "tplink"))
+        fun model(model: String, maker: String = "TP-Link"): Boolean {
+            devices(device(model = model).put("manufacturer", maker))
+            return ruledOut()
+        }
+        for (doorbell in listOf("D100C", "D130", "D230", "D235", "Tapo D230")) assertFalse(doorbell, model(doorbell))
+        for (camera in listOf("C200", "C225", "C520WS", "TC70")) assertTrue(camera, model(camera))
+        assertTrue("another maker's D", model("D130", maker = "Clarity"))
     }
 
     @Test fun theMakersModelTellsWhenTheEventIsDisabledAndThePeoplesNameDoesnt() {
         entities(entity("camera.front", "nest"))
-        for (model in listOf("Doorbell", "Video Doorbell WiFi", "G4 Doorbell Pro", "Door Bell 2", "Intercom")) {
+        for (model in listOf("Doorbell", "Video Doorbell WiFi", "G4 Doorbell Pro", "Door Bell 2", "Intercom", "DHI-VTO2202F-P", "VTO")) {
             devices(device(model = model))
             assertFalse(model, ruledOut())
         }
-        devices(device(model = "Camera"))
-        assertTrue(ruledOut())
+        for (model in listOf("Camera", "Avtotek 2", "NVTOP")) {
+            devices(device(model = model))
+            assertTrue(model, ruledOut())
+        }
     }
 
     @Test fun aDoorbellOnAnotherPartOfTheSameThingCountsAndOneNextDoorDoesnt() {
