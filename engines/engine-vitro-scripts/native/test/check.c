@@ -144,6 +144,13 @@ static void answers(void) {
     expect(e, "try { for (;;); } catch (x) { return 1 } finally { for (;;); }", 3, NULL);
     expect(e, "return /(a+)+$/.test('a'.repeat(40) + 'b')", 3, NULL);
     expect(e, "let n = 0; Promise.resolve().then(() => { n = 1 }); return n", 0, "v:0");
+    // A home that names something as withheld and gives it all the same.
+    const char *both = "{\"entity_id\":\"light.b\",\"state\":\"s3cret\",\"attributes\":{\"code\":\"s3cret\",\"a\":1},\"withheld\":{\"state\":[\"state\"],\"attributes\":[\"code\"]}}";
+    engine_put(e, "light.b", both, strlen(both));
+    expect(e, "return states['light.b'].attributes.code", 2, "withheld");
+    expect(e, "return states['light.b'].state", 2, "withheld");
+    expect(e, "return states['light.b'].attributes.a + Object.keys(states['light.b'].attributes).join()", 0, "v:1a,code");
+    expect(e, "const d = Object.getOwnPropertyDescriptor(states['light.b'].attributes, 'code'); return 'value' in d", 0, "v:false");
     if (expect(e, "return states['light.a'].state", 0, "v:on")) { wrong++; puts("WRONG spent for nothing"); }
     if (!expect(e, "const f = () => Promise.resolve().then(f); f()", 3, NULL)) { wrong++; puts("WRONG its promises go on in the next script"); }
     engine_close(e);

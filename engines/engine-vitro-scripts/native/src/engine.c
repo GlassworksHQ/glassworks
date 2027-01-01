@@ -230,6 +230,28 @@ static void note_read(Engine *e, JSAtom p, const char *id) {
 // What the home withholds from a state ({"withheld":{"state":[…],"attributes":[…]}}) is there, and leaves when it's read:
 // a script that gets `undefined` for it would answer wrongly.
 static JSValue withheld_get(JSContext *c, JSValueConst this_val) { return leave(c, "withheld"); }
+
+// Whether `list` of `lists` has `p`: -1 with an exception.
+static int withholds(JSContext *c, JSValueConst lists, const char *list, JSAtom p) {
+    JSValue names = JS_IsObject(lists) ? JS_GetPropertyStr(c, lists, list) : JS_UNDEFINED;
+    int is = JS_IsException(names) ? -1 : 0;
+    uint32_t n = 0;
+    if (JS_IsArray(names)) {
+        JSValue len = JS_GetPropertyStr(c, names, "length");
+        JS_ToUint32(c, &n, len);
+        JS_FreeValue(c, len);
+    }
+    for (uint32_t i = 0; i < n && !is; i++) {
+        JSValue name = JS_GetPropertyUint32(c, names, i);
+        JSAtom a = JS_ValueToAtom(c, name);
+        JS_FreeValue(c, name);
+        is = a == JS_ATOM_NULL ? -1 : a == p;
+        if (a != JS_ATOM_NULL) JS_FreeAtom(c, a);
+    }
+    JS_FreeValue(c, names);
+    return is;
+}
+
 static int withhold(JSContext *c, JSValueConst object, JSValueConst lists, const char *list) {
     JSValue names = JS_IsObject(lists) ? JS_GetPropertyStr(c, lists, list) : JS_UNDEFINED;
     int bad = JS_IsException(names);
@@ -280,7 +302,10 @@ static JSValue lasting(JSContext *c, JSValue v, int depth, JSValueConst lists) {
         const char *name = depth ? NULL : JS_AtomToCString(c, names[i].atom);
         int kept = depth || (name && strcmp(name, "withheld")), attributes = name && !strcmp(name, "attributes");
         if (name) JS_FreeCString(c, name);
-        if (!kept) continue;
+        // One that's there all the same isn't taken over: its getter is what a script finds.
+        int secret = kept && !list && depth <= 1 ? withholds(c, lists, depth ? "attributes" : "state", names[i].atom) : 0;
+        if (secret < 0) bad = 1;
+        if (!kept || secret) continue;
         JSValue part = lasting(c, JS_GetProperty(c, v, names[i].atom), depth + 1, attributes ? lists : JS_UNDEFINED);
         bad = JS_IsException(part) || (list ? JS_SetPropertyUint32(c, o, i, part) : JS_DefinePropertyValue(c, o, names[i].atom, part, JS_PROP_ENUMERABLE)) < 0;
     }
