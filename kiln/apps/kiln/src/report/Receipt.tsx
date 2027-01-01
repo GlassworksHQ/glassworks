@@ -5,6 +5,7 @@ import { useKilnT } from '../i18n/kiln';
 import { inspectEvidence, reopenOriginal, type BootEvidence } from './bootEvidence';
 import {
   deleteReceipt,
+  drop,
   extendable,
   follow,
   forget,
@@ -12,11 +13,12 @@ import {
   lastDay,
   normalizeContact,
   readReceipt,
-  remember,
   renews,
   atTime,
   sendOriginal,
   tickets,
+  update,
+  wasForgotten,
   type FollowUp,
   type Receipt,
   type Ticket,
@@ -144,9 +146,9 @@ function Request({
 export function ReceiptPanel({ ticket, initial, local, close }: { ticket: Ticket; initial?: Receipt; local?: BootEvidence; close?: ReactNode }) {
   const t = useKilnT();
   const [receipt, setReceipt] = useState(initial);
-  const [gone, setGone] = useState(false);
+  const [gone, setGone] = useState(() => wasForgotten(ticket.id));
   const [confirm, setConfirm] = useState<'delete' | 'forget'>();
-  const [forgotten, setForgotten] = useState(false);
+  const [forgotten, setForgotten] = useState(gone);
   const [copied, setCopied] = useState(false);
   const [busy, setBusy] = useState(false);
   const [fraction, progress] = useState<number>();
@@ -199,7 +201,7 @@ export function ReceiptPanel({ ticket, initial, local, close }: { ticket: Ticket
           if (saved && updated.expires !== end.current) {
             end.current = updated.expires;
             latest.current = follow(ticket, updated);
-            remember(latest.current);
+            update(latest.current);
           }
         } else remove();
         error(undefined);
@@ -247,6 +249,17 @@ export function ReceiptPanel({ ticket, initial, local, close }: { ticket: Ticket
     };
   }, [ticket, initial, gone, refresh, remove]);
 
+  // Forgotten in another tab: it goes from this one too.
+  useEffect(() => {
+    const look = () => {
+      if (!wasForgotten(ticket.id)) return;
+      setForgotten(true);
+      remove();
+    };
+    window.addEventListener('storage', look);
+    return () => { window.removeEventListener('storage', look); };
+  }, [ticket.id, remove]);
+
   const ask = receipt?.request;
   // Gather mails about a reply nobody has seen. An open tab alone doesn't count: only someone who is using it.
   const news = receipt && (ask?.at ?? receipt.reply?.at);
@@ -279,7 +292,7 @@ export function ReceiptPanel({ ticket, initial, local, close }: { ticket: Ticket
     };
   }, [news, mails, ticket]);
 
-  async function saveContact(contact: string | undefined, mail?: string) {
+  async function saveContact(contact: string | undefined, mail?: string, confirm?: boolean) {
     let done = false;
     const wrong = (latest: Receipt, code: number) => {
       const mails = !!latest.mail && latest.mail !== 'stopped';
@@ -291,7 +304,7 @@ export function ReceiptPanel({ ticket, initial, local, close }: { ticket: Ticket
     setBadContact(false);
     await perform(async (signal) => {
       try {
-        const updated = await readReceipt(ticket, signal, { op: 'contact', ...(contact ? { contact } : {}), ...(mail ? { mail, confirm: true } : {}) });
+        const updated = await readReceipt(ticket, signal, { op: 'contact', ...(contact ? { contact } : {}), ...(mail ? { mail, ...(confirm ? { confirm } : {}) } : {}) });
         done = true;
         return updated;
       } catch (e) {
@@ -425,7 +438,7 @@ export function ReceiptPanel({ ticket, initial, local, close }: { ticket: Ticket
       <p>{confirm === 'forget' ? t('handoff.forget.ask') : t('handoff.confirm')}</p>
       <div className={x.actions}>
         {confirm === 'forget' ? (
-          <button type="button" className="btn strong" onClick={() => { setForgotten(true); remove(); }}>{t('handoff.forget')}</button>
+          <button type="button" className="btn strong" onClick={() => { drop(ticket.id); setForgotten(true); remove(); }}>{t('handoff.forget')}</button>
         ) : (
           <button type="button" className="btn strong" disabled={busy} onClick={() => { void perform((signal) => deleteReceipt(ticket, signal)); }}>
             {t('handoff.deleteNow')}

@@ -2,7 +2,7 @@
 import { useEffect, useState } from 'react';
 import { Mark } from '../../components/Mark';
 import { useKilnT } from '../../i18n/kiln';
-import { forget, frameName, takeLink, tickets, tidy, type MailLink, type Ticket } from '../../report/handoff';
+import { drop, frameName, takeLink, tickets, tidy, type MailLink, type Ticket } from '../../report/handoff';
 import { ReceiptPanel } from '../../report/Receipt';
 import { SharedReply } from '../../report/SharedReply';
 import x from '../../report/handoff.module.css';
@@ -75,7 +75,7 @@ export default function Reports() {
               <div className={x.request}>
                 <p>{t('handoff.forget.ask')}</p>
                 <div className={x.actions}>
-                  <button type="button" className="btn strong" onClick={() => { for (const item of history) forget(item.id); setHistory([]); setAsks(false); }}>{t('handoff.forget.all')}</button>
+                  <button type="button" className="btn strong" onClick={() => { for (const item of history) drop(item.id); setHistory([]); setAsks(false); }}>{t('handoff.forget.all')}</button>
                   <button type="button" className="link" onClick={() => { setAsks(false); }}>{t('handoff.keep')}</button>
                 </div>
               </div>

@@ -86,7 +86,8 @@ When public issues are on, the preview shows two parts: what only we see, and wh
 also open a short issue on GitHub, or add to the count of the one for the same problem. It has the device's name from our list, where Kiln
 stopped, Kiln's version and the report's reference. It never has your words, your contact, log lines or a device name you typed. For
 anything else, a maintainer may open one that says exactly what the preview showed. Your receipt links it. It stays when your
-report is gone, without the reference.
+report is gone, and we take the reference out of its text, also if somebody edited or closed it. Comments and GitHub's own history of
+edits keep it, and so does an issue that GitHub doesn't let us change. It opens nothing.
 
 **Post it publicly on GitHub instead** opens GitHub's own form with your report filled in, without your contact or the log
 excerpt. Nothing is posted until you submit it there. It needs a GitHub account.

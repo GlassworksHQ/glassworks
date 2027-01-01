@@ -8,7 +8,8 @@ import { useEffect, useRef, type ReactNode } from 'react';
 export function SheetScroll({ children }: { children: ReactNode }) {
   const box = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    const el = box.current!;
+    const el = box.current;
+    if (!el) return undefined;
     const look = () => {
       el.toggleAttribute('data-above', el.scrollTop > 2);
       el.toggleAttribute('data-below', el.scrollHeight - el.clientHeight - el.scrollTop > 2);

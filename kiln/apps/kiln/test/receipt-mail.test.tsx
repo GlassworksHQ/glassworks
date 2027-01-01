@@ -13,7 +13,7 @@ import { ReportProblem } from '../src/report/ReportButtons';
 import en from '../src/i18n/catalogs/kiln/en.json';
 import { describeReport } from '../../../../gather/worker/public/kiln-report.mjs';
 import privacy from '../../../../site/src/app/(site)/privacy/page.tsx?raw';
-import { readOffers, remember, submit, type Receipt, type ReportFacts, type Ticket } from '../src/report/handoff';
+import { dropped, kept, readOffers, remember, submit, type Receipt, type ReportFacts, type Ticket } from '../src/report/handoff';
 
 const created = Date.parse('2026-12-29T12:00:00Z'), day = 24 * 3600_000;
 const ticket: Ticket = { id: 'a'.repeat(32), key: 'b'.repeat(64), frame: 'aqara-s1-plus', expires: created + 7 * day, last: created + 14 * day };
@@ -52,7 +52,7 @@ beforeEach(() => {
   }));
   vi.spyOn(history, 'replaceState').mockImplementation((_state, _title, url) => { const to = String(url); location.hash = to.includes('#') ? to.slice(to.indexOf('#')) : ''; });
 });
-afterEach(() => { drafts.clear(); });
+afterEach(() => { drafts.clear(); kept.clear(); dropped.clear(); });
 afterEach(() => { cleanup(); localStorage.clear(); vi.unstubAllGlobals(); vi.restoreAllMocks(); vi.useRealTimers(); });
 
 describe('before sending', () => {
@@ -230,6 +230,26 @@ describe('the receipt', () => {
     if (says) expect(screen.getByText(says)).toBeTruthy();
     expect(screen.queryByRole('textbox')).toBeNull();
     for (const name of ['Change', 'Save', 'Stop emails']) expect(screen.queryByRole('button', { name })).toBeNull();
+  });
+
+  it('an older Gather takes a changed address too, and nobody is told of a confirmation it doesn’t send', async () => {
+    for (offers of [undefined, { week: true, mail: true }]) {
+      calls = [];
+      await show({ contact: 'robin@example.com', mail: 'on' });
+      await press('Change');
+      const says = () => document.querySelector('.field .small')?.textContent;
+      expect(says()).toBe('We’ll email our reply here. Your address is never public, and we delete it with the report.');
+      fireEvent.change(screen.getByRole('textbox'), { target: { value: '' } });
+      expect(says()).toMatch(/^With an email address, you’ll get an email when we reply\./);
+      fireEvent.change(screen.getByRole('textbox'), { target: { value: 'kim@example.com' } });
+      const before = answer;
+      // It refuses what it doesn't know.
+      answer = (call) => (call.body && 'confirm' in call.body ? new Response('{}', { status: 409 }) : before(call));
+      await press('Save');
+      expect(posted()).toEqual([{ op: 'contact', contact: 'kim@example.com', mail: 'en' }]);
+      expect(screen.getByText(/We’ll email you at kim@example.com/)).toBeTruthy();
+      cleanup();
+    }
   });
 
   it('can stop emails that go out, whatever became of the question about offers', async () => {

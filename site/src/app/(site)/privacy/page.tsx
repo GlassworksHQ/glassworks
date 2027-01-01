@@ -213,8 +213,8 @@ export default function PrivacyPage() {
             Android version, and your browser&rsquo;s name and version. You see all of it first.
             No file goes with the initial report. You can decline a follow-up or separately approve a check result,
             checksum or original boot image. Kiln stores access to your receipt in this browser, for
-            up to seven months after you last opened it, and
-            forgets a report that is gone when you open the list. On a shared computer, use <b>Forget on this computer</b>
+            up to seven months after you last opened it. It forgets a report that is gone when you open that report, or
+            when you open the list after the date it shows there. On a shared computer, use <b>Forget on this computer</b>
             on the receipt or the list. To limit spam, Gather counts how many reports one sender has in a day, with a
             scrambled form of the IP address and its network that can&rsquo;t be traced back once that UTC day is over. Delete the report
             from the receipt, or it&rsquo;s deleted after a month (30 days) without activity. Opening your receipt,
@@ -256,7 +256,8 @@ export default function PrivacyPage() {
             issue with exactly that, or count your report in the one for the same problem. It has the device&rsquo;s name from our
             list, where Kiln stopped, Kiln&rsquo;s version and the report&rsquo;s reference, and nothing you wrote or typed. Only
             maintainers and coding agents they authorize can open the report behind a reference. The issue stays when the report is
-            deleted, without its reference. Kiln can also open GitHub&rsquo;s own form with your report filled in, without your
+            deleted, and we take the reference out of its text. GitHub&rsquo;s own history of edits and any comments can still
+            show it, but it opens nothing then. Kiln can also open GitHub&rsquo;s own form with your report filled in, without your
             contact. What you submit there is public. A Kiln page that was opened before this change can still send its
             public form through Kiln. To limit spam, that service holds a hash of your IP address in memory for up to an hour.
           </li>
