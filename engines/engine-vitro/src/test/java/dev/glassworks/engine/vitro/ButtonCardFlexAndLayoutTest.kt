@@ -1060,7 +1060,10 @@ class ButtonCardFlexAndLayoutTest {
                 val strFlow = text(c56, "StrHFlow")
                 assertTrue("${dpi}dpi flow height: fit-content < 60", fitFlow.height < px(40f))
                 assertEquals("${dpi}dpi flow height: fit-content y=0", 0, posIn(fitFlow, c56).second)
-                assertEquals("${dpi}dpi flow stretch height=60", px(60f), strFlow.height)
+                // At 420 dpi the two 60 px rows share 315 device px. The second runs from 158 to 315.
+                val stretchTop = posIn(strFlow, c56).second
+                assertEquals("${dpi}dpi flow stretch top", px(60f), stretchTop)
+                assertEquals("${dpi}dpi flow stretch bottom", px(120f), stretchTop + strFlow.height)
                 val fitW = text(c56, "FitW")
                 assertTrue("${dpi}dpi abs width: fit-content < 120", fitW.width < px(120f))
                 assertEquals("${dpi}dpi abs width: fit-content x=10", px(10f), posIn(fitW, c56).first)
