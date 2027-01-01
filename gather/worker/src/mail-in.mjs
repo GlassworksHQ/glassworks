@@ -19,7 +19,11 @@ const isId = (id) => typeof id === 'string' && /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9
  */
 async function received(env, id) {
   // `cid`: without the pictures in the HTML.
-  const r = await fetch('https://api.resend.com/emails/receiving/' + id + '?html_format=cid', {
+  const url = new URL('https://api.resend.com');
+  url.pathname = '/emails/receiving/' + id;
+  url.searchParams.set('html_format', 'cid');
+  if (url.protocol !== 'https:' || url.host !== 'api.resend.com' || url.pathname !== '/emails/receiving/' + id) throw Error('Invalid Resend URL');
+  const r = await fetch(url, {
     headers: { Authorization: 'Bearer ' + env.RESEND_READ_KEY },
     redirect: 'manual',
     signal: AbortSignal.timeout(10_000),
