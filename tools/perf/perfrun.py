@@ -1353,6 +1353,8 @@ def cmd_coldstart(dev, a):
             cur = st["current"]
             if not cur or cur[1] != nonce:
                 return
+            if cmd.startswith("input tap ") and "input" in entry_of(cur[0]):
+                return
             t0 = time.time()
             dev.sh(cmd)
             # When each gesture went over adb and how long `input` took on the panel, on this
@@ -1417,10 +1419,13 @@ def cmd_coldstart(dev, a):
             st["sf_reads"].stop()
         st["sf_reads"] = SfReads(dev)
 
+    def waiting_for_stop():
+        return res["stop_mono"] is None and not st.get("missing_stop")
+
     def handle(rec):
         """One logcat line. Returns True when the run is over (done or failed)."""
         msg = rec["msg"]
-        if res["stop_mono"] is None:
+        if waiting_for_stop():
             if st.get("app_restart_at") is not None:
                 # Android ignored the force-stop and the app was asked to restart itself (app_restart): the stop mark
                 # is that intent's line. Without it (a logcat that dropped it), the new process is still timed from
@@ -1435,8 +1440,19 @@ def cmd_coldstart(dev, a):
                 st.setdefault("stop_ignored", "logcat")
                 return False
             else:
-                if proc_re.search(msg):
-                    st["proc_since_stop"] = True    # a new process: the force-stop's line was lost, not ignored
+                # A new process or a displayed kiosk can precede a slow dashboard. Do not
+                # mistake the running app for an ignored stop while waiting for that page.
+                if proc_re.search(msg) or (ref and P.parse_displayed(msg, dev.package) is not None):
+                    st["launch_since_stop"] = True
+                # A lost stop line leaves no trustworthy process time. The start view can still
+                # identify itself and hand off to the measured views with its own done line.
+                if ref and not st.get("stop_ignored"):
+                    pl = page_lines.feed(msg)
+                    if pl and pl.get("nonce") == "" and pl.get("t") == "refdash" and pl.get("tier") == "start":
+                        st["missing_stop"] = True
+                        res["start_excluded"] = "no force-stop marker in logcat" + (f" ({start_excluded})" if start_excluded else "")
+                        res["launch"] = res["launch"] or "relaunched-by-system"
+                        return handle_restart(pl, rec)
                 return False
         if st.get("app_restart_at") is not None and res["proc_mono"] is None:
             m = proc_re.search(msg)
@@ -1445,7 +1461,7 @@ def cmd_coldstart(dev, a):
             # lost, whose own line came late (CodeRabbit). The restart ends that process too; its successor is timed.
             if not m or int(m.group(1)) == st.get("running_pid"):
                 return False
-        if res["proc_mono"] is None and proc_re.search(msg):
+        if res["proc_mono"] is None and not st.get("missing_stop") and proc_re.search(msg):
             res["proc_mono"] = rec["mono"]
             st["proc_seen_at"] = C.now()
         if res["engine_mono"] is None and res["proc_mono"] is not None and VITRO_START_RE.search(msg):
@@ -1461,7 +1477,7 @@ def cmd_coldstart(dev, a):
         cur = st["current"]
         if ref:
             note_media(rec, cur)
-        if ref and SLEEP_RE.search(msg) and res["proc_mono"] is not None:
+        if ref and SLEEP_RE.search(msg) and (res["proc_mono"] is not None or st.get("missing_stop")):
             res.setdefault("screen_off", []).append({"mono": rec["mono"], "during": cur[0] if cur else
                                                      "recovery" if st.get("recovering") else "the restart"})
         if ref and "Start proc" in msg:
@@ -1536,7 +1552,7 @@ def cmd_coldstart(dev, a):
                     res["frame_lines_unmatched"] = res.get("frame_lines_unmatched", 0) + 1
             return False
         m = PAGE_RE.search(msg)
-        if not m or res["proc_mono"] is None:
+        if not m or (res["proc_mono"] is None and not st.get("missing_stop")):
             return False
         kind, uri = m.group(1), m.group(2)
         if kind == "PageStart" and res["engine_mono"] is None:
@@ -1793,14 +1809,14 @@ def cmd_coldstart(dev, a):
             break                         # e.g. a view couldn't be opened
         if st["break_after"] and C.now() > st["break_after"]:
             break
-        if res["stop_mono"] is None and st.get("app_restart_at") is None:
-            if not st.get("stop_ignored") and not st.get("pid_checked") and not st.get("proc_since_stop") \
+        if waiting_for_stop() and st.get("app_restart_at") is None:
+            if not st.get("stop_ignored") and not st.get("pid_checked") and not st.get("launch_since_stop") \
                     and C.now() - t0 > FORCE_STOP_GRACE_S:
                 # Neither line yet: if the app still runs on the process from before the stop, the stop was ignored.
                 st["pid_checked"] = True
                 if drain():
                     break
-                if res["stop_mono"] is None and not st.get("stop_ignored") and not st.get("proc_since_stop"):
+                if waiting_for_stop() and not st.get("stop_ignored") and not st.get("launch_since_stop"):
                     pid = dev.pids(()).get(dev.package)
                     if pid is not None:
                         st["stop_ignored"], st["running_pid"] = "pid", int(pid)
@@ -1966,7 +1982,7 @@ def cmd_coldstart(dev, a):
     lc.terminate()
     if res["error"]:
         pass
-    elif res["engine_mono"] is None:
+    elif res["engine_mono"] is None and not st.get("missing_stop"):
         res["error"] = (f"Vitro never started within {a.timeout:.0f} s" if dev.engine == "vitro"
                         else f"GeckoView never started a page within {a.timeout:.0f} s")
     elif ref and (st["opened"] < len(slots) or st.get("recovering")):

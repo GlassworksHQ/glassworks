@@ -819,11 +819,15 @@ def refdash(nonce, url):
         before = state("taps.json", 0)
         save("asked.json", {"tap": taps})
         gw({"t": "input-ready", "x": 720, "y": 360, "taps": taps})
+        if os.environ.get("FAKE_EARLY_INPUT"):
+            taps = 1  # The input window closes before the runner finishes its batch.
         end = now() + 10
         while state("taps.json", 0) - before < taps and now() < end:
             C.sleep(0.1)
         gw({"t": "input", "stage": tier, "method": "vitro-frame" if vitro() else "event-timing", "taps": state("taps.json", 0) - before,
             "values": [16, 48], "inp_ms": 48})
+        if os.environ.get("FAKE_EARLY_INPUT"):
+            C.sleep(1.5)  # The view is still open, but another tap would hit a control.
         if os.environ.get("FAKE_TAP_DETAILS"):
             detail = json.dumps({"t": "by_tap", "nonce": nonce, "by_tap": [{"n": 1, "ms": 48}, {"n": 2, "ms": 16}]})
             line(PAGE_TAG, f"GWTAPS+ {nonce}:9 0/2 {detail[:20]}")
@@ -1061,7 +1065,8 @@ def restart_refdash(origin):
 def dashboard():
     """A cold start as on the S1: Displayed, then 0.6 s later GeckoView's own about:blank (the session
     is up from here), then the kiosk's own dashboard."""
-    if os.environ.get("FAKE_HOME_RELAUNCH") not in ("service", "service-then-home", "finished"):
+    if (os.environ.get("FAKE_LOST_STOP") != "and-proc"
+            and os.environ.get("FAKE_HOME_RELAUNCH") not in ("service", "service-then-home", "finished")):
         line("ActivityManager", f"Start proc 5555:{PKG}/u0a83 for activity {{{PKG}/{PKG}.MainActivity}}", pid=1918)
     if not os.environ.get("FAKE_NO_CHILD_START"):
         # The browser page's process, which the low-memory killer names (FAKE_LMK); FAKE_NO_CHILD_START: started
@@ -1217,7 +1222,8 @@ def logcat(fmt):
             refdash(nonce, url)
         if state("stopped.json"):
             save("stopped.json", None)
-            line("ActivityManager", f"Force stopping {PKG} appid=10083 user=0: from pid 777", pid=1918)
+            if not os.environ.get("FAKE_LOST_STOP"):
+                line("ActivityManager", f"Force stopping {PKG} appid=10083 user=0: from pid 777", pid=1918)
             relaunch = os.environ.get("FAKE_HOME_RELAUNCH")
             if relaunch == "finished":
                 line("ActivityManager", f"Start proc 5555:{PKG}/u0a83 for activity {{{PKG}/{PKG}.MainActivity}}", pid=1918)
