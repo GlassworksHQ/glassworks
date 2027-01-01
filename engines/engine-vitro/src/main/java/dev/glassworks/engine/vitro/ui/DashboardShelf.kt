@@ -10,12 +10,14 @@ import android.view.ViewGroup
 import android.widget.FrameLayout
 import dev.glassworks.engine.Page
 import dev.glassworks.engine.vitro.MAX_DASHBOARD_ENTITIES
+import dev.glassworks.engine.vitro.MAX_RUNTIME_ENTITIES
 import dev.glassworks.engine.vitro.compat.IslandFrontend
 import dev.glassworks.engine.vitro.compat.IslandScripts
 import dev.glassworks.engine.vitro.data.FrontendLocale
 import dev.glassworks.engine.vitro.data.HaLocale
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.model.CardRouter
+import dev.glassworks.engine.vitro.model.CoreRules
 import dev.glassworks.engine.vitro.model.DashboardConfig
 import dev.glassworks.engine.vitro.model.EnergyPanel
 import dev.glassworks.engine.vitro.model.LovelaceResource
@@ -45,10 +47,22 @@ internal class DashboardShelf(private val owner: VitroView) {
 
     internal class Entry(
         val key: ShelfKey, val config: DashboardConfig, val viewIndex: Int, val walkGen: Int,
-        val followsAll: Boolean, val walkedView: Boolean, val entities: Set<String>, val runtimeEntities: Set<String>,
+        val followsAll: Boolean, val walkedView: Boolean, entities: Set<String>, runtimeEntities: Set<String>,
         val tree: View, val overlay: FrameLayout?, val meta: Meta, val stamp: Stamp,
     ) {
         val roots: List<View> get() = listOfNotNull(tree, overlay)
+        var entities: Set<String> = entities
+            private set
+        var runtimeEntities: Set<String> = runtimeEntities
+            private set
+
+        /** One of its cards asks for [id], beyond the config. It asks once, so it's followed now and when it's back. True when that's new. */
+        fun follow(id: String): Boolean {
+            if (followsAll || id in entities || runtimeEntities.size >= MAX_RUNTIME_ENTITIES || !CoreRules.isCoreEntityId(id)) return false
+            entities = entities + id
+            runtimeEntities = runtimeEntities + id
+            return true
+        }
     }
 
     internal var held: Entry? = null

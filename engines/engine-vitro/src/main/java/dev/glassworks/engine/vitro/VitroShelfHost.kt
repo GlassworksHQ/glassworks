@@ -10,6 +10,7 @@ import dev.glassworks.engine.vitro.model.CardRouter
 import dev.glassworks.engine.vitro.model.DashboardConfig
 import dev.glassworks.engine.vitro.ui.OpenWindows
 import dev.glassworks.engine.vitro.ui.ShelfKey
+import dev.glassworks.engine.vitro.ui.ViewBuildTag
 import dev.glassworks.engine.vitro.ui.VitroView
 import dev.glassworks.engine.vitro.ui.dropBuiltViews
 import dev.glassworks.engine.vitro.ui.isAdminForBuild
@@ -50,6 +51,13 @@ internal class VitroShelfHost(
         if (disposed() || viewIndex < 0 || generation != getWalkGen() || !walkedViews.add(viewIndex)) return
         if (client()?.everyEntityTooLarge == true) return vitroView.leaveForFrontend()
         if (viewIndex == vitroView.currentViewIndex) entities.followAllOnActiveView()
+    }
+
+    /** A card of [view] asks for [id], which its config doesn't name: on the view on screen, or on the shelf. */
+    fun watchEntity(view: ViewBuildTag, id: String) {
+        if (view.walkGen == getWalkGen()) return entities.watchRuntime(id, view.viewIndex)
+        val kept = shelf.held?.takeIf { it.walkGen == view.walkGen && it.viewIndex == view.viewIndex } ?: return
+        if (kept.follow(id)) entities.onShelvedEntityAdded()
     }
 
     fun beforeConfigSwap(

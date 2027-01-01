@@ -367,7 +367,17 @@ internal class DashboardEntities(
         val covered = !restDeferred && dashboardEntities?.contains(id) == true
         if (!covered && id !in runtimeEntities && runtimeEntities.size >= MAX_RUNTIME_ENTITIES) return
         runtimeByView.getOrPut(viewIndex) { mutableSetOf() }.add(id)
-        if (covered || !runtimeEntities.add(id) || runtimeResubscribe) return
+        if (!covered && runtimeEntities.add(id)) resubscribeSoon()
+    }
+
+    /** A card on the shelf asked for one more of [shelvedEntities]. */
+    fun onShelvedEntityAdded() {
+        if (!disposed()) resubscribeSoon()
+    }
+
+    /** Once for all that are asked for meanwhile. */
+    private fun resubscribeSoon() {
+        if (runtimeResubscribe) return
         runtimeResubscribe = true
         main.postDelayed(runtimeResubscribeTask, RUNTIME_RESUBSCRIBE_MS)
     }
