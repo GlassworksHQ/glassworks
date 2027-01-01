@@ -1,0 +1,39 @@
+# Collects HotSpot JVM crash files (hs_err_pid*.log, replay_pid*.log) after a failed Gradle test run (#5708).
+# Strips the Environment Variables section before printing the first ~40 lines of each crash file to the job log
+# and uploading the sanitized copies with a short retention. Also prints the last test class started recorded by
+# TestHangWatch (build.gradle.kts, #4577).
+name: Collect JVM crash files
+description: Prints and uploads sanitized hs_err_pid*.log and replay_pid*.log files on failure
+inputs:
+  name:
+    description: Artifact name (unique per job and matrix entry)
+    required: true
+  retention-days:
+    description: Artifact retention in days
+    required: false
+    default: '7'
+runs:
+  using: composite
+  steps:
+    # Inner steps of a composite action called under `if: failure()` need `failure()` explicitly;
+    # GitHub Actions otherwise wraps them in `success()`, which is false once a prior job step failed.
+    - name: Collect and sanitize JVM crash files
+      id: collect
+      if: failure()
+      shell: bash
+      run: |
+        [ -f "$GITHUB_WORKSPACE/tools/ci/jvm_crash_files.py" ] || exit 0
+        python3 "$GITHUB_WORKSPACE/tools/ci/jvm_crash_files.py" \
+          --workspace "$GITHUB_WORKSPACE" \
+          --out "$RUNNER_TEMP/jvm-crash" \
+          --github-output "$GITHUB_OUTPUT"
+
+    - name: Upload JVM crash files
+      if: failure() && steps.collect.outcome == 'success' && steps.collect.outputs.has_files == 'true'
+      uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+      with:
+        name: ${{ inputs.name }}
+        path: ${{ runner.temp }}/jvm-crash
+        retention-days: ${{ inputs.retention-days }}
+        if-no-files-found: ignore
+        overwrite: true
