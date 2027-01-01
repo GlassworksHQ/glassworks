@@ -356,14 +356,15 @@ internal class PocketUpdates(
         state = State.Installing(offer)
         val page = front?.page()
         background {
-            try {
+            runCatching {
                 work.recheck(from.apk, from.sha256, offer)?.let { return@background failed(mine, offer, Why.RELEASE, it) }
                 work.tidy(keep = true, store.committed) // first: an earlier try's session holds a copy as large as this one
                 if (!work.fits(from.apk)) return@background failed(mine, offer, Why.STORAGE, "storage-full")
                 store.keepPlace(page?.let { (home, url) -> PocketUpdateStore.Place(home, url, offer.version.toString(), work.now()) })
                 work.install(from.apk) { store.committed = it; session = it }
                 later(0) { if (turn === mine) awaitAnswer() }
-            } catch (e: Exception) {
+            }.onFailure { e ->
+                if (e !is Exception) throw e
                 failed(mine, offer, if (full(e)) Why.STORAGE else Why.INSTALL, "${e.javaClass.simpleName}: ${e.message?.take(120)}")
             }
         }
