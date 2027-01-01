@@ -7,16 +7,19 @@ package dev.glassworks.scripts
 import android.content.Context
 import android.os.IBinder
 import android.os.Parcel
+import android.os.ParcelFileDescriptor
 import android.os.Process
 import android.os.SystemClock
 import android.util.Log
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Assume.assumeTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.io.File
@@ -24,6 +27,8 @@ import java.io.FileInputStream
 import java.net.InetAddress
 import java.net.ServerSocket
 import java.net.Socket
+import java.util.Calendar
+import java.util.TimeZone
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
@@ -76,12 +81,37 @@ class IsolatedProcessTest {
         val s = start()
         s.add("a", "return states['light.a'].state + states['light.a'].attributes.name")
         s.add("zone", "return new Date(1790000000000).getTimezoneOffset() + 0")
-        val zone = -java.util.TimeZone.getDefault().getOffset(1_790_000_000_000L) / 60_000
+        val zone = -TimeZone.getDefault().getOffset(1_790_000_000_000L) / 60_000
         assertEquals(mapOf("a" to "onLämp 💡", "zone" to "$zone"), next(2))
         home.states["light.a"] = "off"
         s.changed(listOf("light.a", "light.b"))
         assertEquals(mapOf("a" to "offLämp 💡"), next())
         assertNull(answers.poll(300, TimeUnit.MILLISECONDS))
+    }
+
+    private fun shell(command: String): String =
+        ParcelFileDescriptor.AutoCloseInputStream(InstrumentationRegistry.getInstrumentation().uiAutomation.executeShellCommand(command)).use { it.readBytes().decodeToString().trim() }
+
+    /** As a page's `Date`: the hour on the card is the device's, also once somebody sets another time zone while the process runs. */
+    @Test fun anotherTimeZoneOfTheDeviceIsTheScriptsAtOnce() {
+        val was = shell("getprop persist.sys.timezone")
+        val script = "const d = new Date(1790000000000); states['light.a'].state; return [d.getTimezoneOffset(), d.getHours(), d.getMinutes()].join()"
+        fun said(zone: String) = Calendar.getInstance(TimeZone.getTimeZone(zone)).run {
+            timeInMillis = 1_790_000_000_000L
+            "${-(get(Calendar.ZONE_OFFSET) + get(Calendar.DST_OFFSET)) / 60_000},${get(Calendar.HOUR_OF_DAY)},${get(Calendar.MINUTE)}"
+        }
+        val s = start()
+        s.add("time", script)
+        assertEquals(mapOf("time" to said(was)), next())
+        try {
+            for (zone in listOf("Asia/Kolkata", "America/New_York")) {
+                shell("su 0 setprop persist.sys.timezone $zone")
+                assumeTrue("only an emulator lets a test set the time zone", shell("getprop persist.sys.timezone") == zone)
+                home.states["light.a"] = zone; s.changed(listOf("light.a"))
+                assertEquals(mapOf("time" to said(zone)), next())
+            }
+            assertEquals("the same process", 1, s.starts)
+        } finally { shell("su 0 setprop persist.sys.timezone $was") }
     }
 
     /** A loop of the engine's own, which never asks whether the time is up. */
