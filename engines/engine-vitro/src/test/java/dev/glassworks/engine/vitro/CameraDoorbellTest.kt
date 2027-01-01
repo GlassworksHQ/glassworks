@@ -94,6 +94,34 @@ class CameraDoorbellTest {
         }
     }
 
+    @Test fun aCameraIsSuspectedUntilTheListsAreInAndThenOnlyIfSomethingSaysSo() {
+        fun suspected() = CameraDoorbell.suspected("camera.front", store)
+        assertTrue("no list", suspected())
+        entities(entity("camera.other", "generic"))
+        assertFalse("a YAML camera, which HA's list doesn't have", suspected())
+        entities(entity("camera.front", "generic", device = null))
+        assertFalse("a camera without a device", suspected())
+        entities(entity("camera.front", "generic"))
+        assertTrue("its device isn't known yet", suspected())
+        devices(device())
+        assertFalse("a camera", suspected())
+        devices(device(model = "Video Doorbell"))
+        assertTrue("its model", suspected())
+        devices(device())
+        entities(entity("camera.front", "ring"), entity("event.front", "ring", "ding"))
+        assertTrue("its event", suspected())
+        entities(entity("camera.front", "nest"), entity("event.front", "nest", "chime"))
+        assertTrue("an event that may be a bell", suspected())
+        entities(entity("camera.front", "nest"), entity("event.front", "nest", "motion"))
+        assertFalse("motion is no bell", suspected())
+        for (platform in listOf("doorbird", "eufy_security", "ezviz", "hikvision")) {
+            entities(entity("camera.front", platform))
+            assertTrue(platform, suspected())
+            entities(entity("camera.front", platform, device = null))
+            assertTrue("$platform, no device", suspected())
+        }
+    }
+
     @Test fun tapoDoorbellsAreToldByTheirModelAndTapoCamerasKeepTheDelay() {
         entities(entity("camera.front", "tplink"))
         fun model(model: String, maker: String = "TP-Link"): Boolean {
