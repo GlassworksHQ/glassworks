@@ -59,7 +59,7 @@ class SidebarLiveRowMockups(private val name: String) {
         return when (state) {
             "before" -> null
             "available" -> News(words("pocket.update.title"), words("pocket.update.about", "version" to "1.3.1", "size" to words("pocket.update.size", "size" to 85)), null)
-            "downloading" -> News(words("pocket.update.downloading"), version, 45)
+            "downloading" -> News(words("pocket.update.downloading"), words("pocket.update.closes"), 45)
             "permission" -> News(words("pocket.update.allow.short"), version, null)
             "ready" -> News(words("pocket.update.install.short"), version, null)
             "installing" -> News(words("pocket.update.installing"), version, null)
@@ -97,6 +97,7 @@ class SidebarLiveRowMockups(private val name: String) {
             }
             layout()
             if (widthDp <= 870) { owner.sidebar.toggle(); layout(); owner.sidebar.motion.animator?.end(); layout() }
+            owner.viewTreeObserver.dispatchOnPreDraw() // as before each real frame: a centered line of text finds its place there
             val image = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
             owner.draw(Canvas(image))
             File(dir!!, "sidebar").apply { mkdirs() }.resolve("$name.png").outputStream().use { image.compress(Bitmap.CompressFormat.PNG, 100, it) }

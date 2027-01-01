@@ -156,8 +156,9 @@ class SidebarLiveRowTest {
             Language.setProfile(language)
             HaLocale.set(FrontendLocale(language = page), notify = false)
             sidebar(320, 568) { owner, show ->
+                val about = words("pocket.update.about", "version" to "1.10.0-beta.12", "size" to words("pocket.update.size", "size" to 184))
                 for (key in listOf("title", "downloading", "allow.short", "install.short", "installing", "again")) {
-                    val news = News(words("pocket.update.$key"), words("pocket.update.about", "version" to "1.10.0-beta.12", "size" to words("pocket.update.size", "size" to 184)), 40)
+                    val news = News(words("pocket.update.$key"), if (key == "downloading") words("pocket.update.closes") else about, 40)
                     show(listOf(row(news)) + own)
                     val live = all(owner.sidebar).filterIsInstance<SidebarLiveRow>().single()
                     for (t in all(live).filterIsInstance<TextView>()) {
