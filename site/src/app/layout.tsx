@@ -5,12 +5,15 @@ import { Inter, JetBrains_Mono } from "next/font/google";
 import { MarkDefs } from "@/components/Mark";
 import { SearchDialog } from "@/components/search/SearchDialog";
 import { THEME_SCRIPT } from "@/components/shell/themeScript";
-import { LANG_SCRIPT } from "@/i18n/langs";
-import chrome from "@/components/chrome.module.css";
+import { SkipLink } from "@/components/SkipLink";
+import { LANGS, LANG_SCRIPT } from "@/i18n/langs";
+import { textFor } from "@/i18n/text";
 import "./globals.css";
 
 const inter = Inter({ variable: "--font-inter", subsets: ["latin", "greek"] });
 const mono = JetBrains_Mono({ variable: "--font-mono", subsets: ["latin"] });
+
+const SKIP = Object.fromEntries(LANGS.map((lang) => [lang, textFor(lang)("nav.skip")]));
 
 /* Every page is built ahead of time. An address under a dynamic route that wasn't built (an unknown doc,
    post, frame or pane) then renders in full before the response starts, so notFound() answers 404.
@@ -44,9 +47,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       </head>
       <body>
         <MarkDefs />
-        <a href="#content" className={chrome.skip}>
-          Skip to content
-        </a>
+        <SkipLink texts={SKIP} />
         {children}
         <SearchDialog />
       </body>
