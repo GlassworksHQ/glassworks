@@ -38,6 +38,24 @@ internal object CameraDoorbell {
         return parts.none { it in devices.doorbells } && parts.all { part -> entities.ofDevice(part).all { harmless(it, entities.all[it], store) } }
     }
 
+    /** Something on the camera's device says it's a doorbell or an intercom. Not known says no, unlike [ruledOut]. */
+    fun marked(entityId: String, store: EntityStore): Boolean {
+        val entities = HaDisplay.entries
+        val devices = HaDisplay.deviceRegistry
+        val camera = entities.all[entityId] ?: return false
+        if (camera.platform == "doorbird") return true
+        val device = camera.deviceId?.takeIf { it in devices.ids } ?: return false
+        val main = devices.parents[device] ?: device
+        val parts = devices.parents.filterValues { it == main }.keys + main
+        return parts.any { part ->
+            part in devices.doorbells || entities.ofDevice(part).any { id ->
+                val entry = entities.all[id]
+                (id.startsWith("event.") && store[id]?.deviceClass == "doorbell") ||
+                    entry?.translationKey?.let { it in DOORBELL_ENTITIES[entry.platform].orEmpty() } == true
+            }
+        }
+    }
+
     private fun harmless(id: String, entry: HaDisplay.Entry?, store: EntityStore): Boolean {
         val key = entry?.translationKey
         if (key != null && key in DOORBELL_ENTITIES[entry.platform].orEmpty()) return false

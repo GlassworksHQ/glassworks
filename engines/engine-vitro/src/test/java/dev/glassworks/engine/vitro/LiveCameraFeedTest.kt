@@ -21,6 +21,7 @@ import dev.glassworks.engine.vitro.camera.CameraVideoBudget
 import dev.glassworks.engine.vitro.cards.CameraStatus
 import dev.glassworks.engine.vitro.cards.CameraStreamError
 import dev.glassworks.engine.vitro.cards.CameraRest
+import dev.glassworks.engine.vitro.cards.CameraVideoRetry
 import dev.glassworks.engine.vitro.cards.LiveCameraFeed
 import dev.glassworks.engine.vitro.cards.PictureCardView
 import dev.glassworks.engine.vitro.data.EntityState
@@ -1503,10 +1504,10 @@ class LiveCameraFeedTest {
         val f = feed(context(store()))
         droppedToMjpeg(f, mjpegPlays = true)
         f.setActive(false)
-        ms(LiveCameraFeed.LONG_HIDE_MS - 1_000)
+        ms(CameraVideoRetry.FIRST_MS - 1_000)
         f.setActive(true)
         idle()
-        assertEquals(listOf(MJPEG), f.runningKinds)
+        assertEquals("the pause isn't over yet", listOf(MJPEG), f.runningKinds)
         f.setActive(false)
         ms(LiveCameraFeed.LONG_HIDE_MS)
         f.setActive(true)
@@ -1514,25 +1515,175 @@ class LiveCameraFeedTest {
         assertEquals(listOf(MJPEG, WEB_RTC), f.runningKinds)
     }
 
-    @Test
-    fun aCameraWhoseVideoFailedTriesItAgainNowAndThen() {
-        val f = feed(context(store()))
-        droppedToMjpeg(f, mjpegPlays = true)
-        ms(LiveCameraFeed.VIDEO_RETRY_MS - 1_000)
-        assertEquals(listOf(MJPEG), f.runningKinds)
-        ms(1_000)
-        assertEquals(listOf(MJPEG, WEB_RTC), f.runningKinds)
-        // It fails again: back on MJPEG, and the next try is a whole wait away.
+    /** WebRTC and then HLS fail, as they do while the camera's stream is down. */
+    private fun videoFails() {
         live(WEB_RTC).fail()
         idle()
-        assertEquals(listOf(MJPEG, HLS), f.runningKinds)
         live(HLS).fail()
         idle()
-        assertEquals(listOf(MJPEG), f.runningKinds)
-        ms(LiveCameraFeed.VIDEO_RETRY_MS - 1_000)
-        assertEquals(listOf(MJPEG), f.runningKinds)
+    }
+
+    /** Runs to just before [f]'s next try, then to it: nothing but MJPEG until [pause] is over. */
+    private fun triesAfter(f: LiveCameraFeed, pause: Long) {
+        ms(pause - 1_000)
+        assertEquals("before $pause ms", listOf(MJPEG), f.runningKinds)
         ms(1_000)
-        assertEquals(listOf(MJPEG, WEB_RTC), f.runningKinds)
+        assertEquals("after $pause ms", listOf(MJPEG, WEB_RTC), f.runningKinds)
+    }
+
+    @Test
+    fun aCameraWhoseVideoFailedTriesItAgainAfterAGrowingPause() {
+        val f = feed(context(store()))
+        droppedToMjpeg(f, mjpegPlays = true)
+        val mjpeg = live(MJPEG)
+        for (pause in listOf(15_000L, 30_000L, 60_000L, 120_000L, 240_000L, 300_000L, 300_000L)) {
+            triesAfter(f, pause)
+            videoFails()
+            assertEquals(listOf(MJPEG), f.runningKinds)
+        }
+        assertEquals("the same MJPEG all along", listOf("start"), mjpeg.calls)
+    }
+
+    @Test
+    fun theTileKeepsItsMjpegUntilTheVideoOfATryDraws() {
+        val f = feed(context(store()))
+        droppedToMjpeg(f, mjpegPlays = true)
+        val mjpeg = live(MJPEG)
+        triesAfter(f, CameraVideoRetry.FIRST_MS)
+        assertEquals(MJPEG, f.shownKind)
+        assertFalse(mjpeg.closed)
+        live(WEB_RTC).frame()
+        assertFalse("still there as the video draws its first picture", mjpeg.closed)
+        idle()
+        assertTrue(mjpeg.closed)
+        assertEquals(WEB_RTC, f.shownKind)
+        assertEquals(listOf(WEB_RTC), f.runningKinds)
+        val opened = made.size
+        ms(CameraVideoRetry.MAX_MS)
+        assertEquals("nothing to try any more", opened, made.size)
+    }
+
+    @Test
+    fun onlyVideoThatPlayedForAWhileStartsFromTheFirstPauseAgain() {
+        val f = feed(context(store()))
+        droppedToMjpeg(f, mjpegPlays = true)
+        triesAfter(f, CameraVideoRetry.FIRST_MS)
+        live(WEB_RTC).frame()
+        idle()
+        ms(CameraVideoRetry.STEADY_MS - 1_000)
+        videoFails()
+        live(MJPEG).frame()
+        idle()
+        triesAfter(f, 2 * CameraVideoRetry.FIRST_MS)
+        live(WEB_RTC).frame()
+        idle()
+        ms(CameraVideoRetry.STEADY_MS)
+        videoFails()
+        live(MJPEG).frame()
+        idle()
+        triesAfter(f, CameraVideoRetry.FIRST_MS)
+    }
+
+    @Test
+    fun aCameraNobodyCanSeeTriesNothingUntilItShows() {
+        for ((name, seen) in listOf<Pair<String, (LiveCameraFeed, Boolean) -> Unit>>(
+            "hidden" to { f, on -> f.setActive(on) },
+            "off screen" to { f, on -> f.setOnScreen(on) },
+            "covered" to { f, on -> f.setCovered(!on) },
+        )) {
+            val f = feed(context(store()))
+            droppedToMjpeg(f, mjpegPlays = true)
+            seen(f, false)
+            idle()
+            val opened = made.size
+            ms(CameraVideoRetry.FIRST_MS + 5_000)
+            assertEquals(name, opened, made.size)
+            seen(f, true)
+            idle()
+            assertEquals(name, listOf(MJPEG, WEB_RTC), f.runningKinds)
+            f.stop()
+        }
+    }
+
+    @Test
+    fun camerasThatFailedTogetherTakeTurns() {
+        val ctx = context(store(), kinds = setOf(HLS, MJPEG))
+        capabilities = JSONObject().put("frontend_stream_types", JSONArray().put("hls"))
+        val cams = (0 until 3).map { feed(ctx) }
+        cams.forEach { it.start() }
+        idle()
+        made.filter { it.kind == HLS }.toList().forEach { it.fail() }
+        idle()
+        made.filter { it.kind == MJPEG }.toList().forEach { it.frame() }
+        idle()
+        fun trying() = cams.indices.filter { HLS in cams[it].runningKinds }
+        ms(CameraVideoRetry.FIRST_MS)
+        assertEquals(listOf(0), trying())
+        // It plays: the next one's turn.
+        live(HLS).frame()
+        idle()
+        assertEquals("the first plays, the second tries", listOf(0, 1), trying())
+        // The second takes its time: the third waits for the turn to end, and no longer.
+        ms(CameraVideoRetry.TURN_MS - 1_000)
+        assertEquals(listOf(0, 1), trying())
+        ms(1_000)
+        assertEquals(listOf(0, 1, 2), trying())
+        // One that hides gives its turn up.
+        cams[2].stop()
+        live(HLS).fail()
+        idle()
+        assertEquals(listOf(0), trying())
+        ms(2 * CameraVideoRetry.FIRST_MS)
+        assertEquals(listOf(0, 1), trying())
+    }
+
+    @Test
+    fun aCameraThatCanTalkAndADoorbellKeepTheLongestPause() {
+        fun check(name: String, careful: Boolean) {
+            val f = feed(context(store()))
+            f.start()
+            idle()
+            live(WEB_RTC).fail()
+            idle()
+            live(MJPEG).frame()
+            idle()
+            val opened = made.size
+            ms(CameraVideoRetry.MAX_MS - 1_000)
+            assertEquals(name, careful, made.size == opened)
+            ms(1_000)
+            assertTrue(name, made.size > opened)
+            f.stop()
+        }
+        registry()
+        capabilities = webRtcOnly(talk = true)
+        check("it can talk", careful = true)
+        capabilities = webRtcOnly()
+        check("neither", careful = false)
+        registry("motion")
+        check("motion only", careful = false)
+        HaDisplay.applyRegistry(JSONObject().put("entities", JSONArray()
+            .put(JSONObject().put("ei", "camera.porch").put("pl", "ring").put("di", "porch"))
+            .put(JSONObject().put("ei", "event.porch_ding").put("pl", "ring").put("di", "porch").put("tk", "ding"))))
+        check("a doorbell", careful = true)
+    }
+
+    @Test
+    fun moreInfoKeepsMjpegDuringATimedTry() {
+        val still = View(activity)
+        val sheet = LiveCameraFeed(context(store()), "camera.porch", { null }, host = FrameLayout(activity), foreground = true, still = still) {}
+        droppedToMjpeg(sheet, mjpegPlays = true)
+        val mjpeg = live(MJPEG)
+        triesAfter(sheet, CameraVideoRetry.FIRST_MS)
+        assertFalse(mjpeg.closed)
+        assertEquals(View.INVISIBLE, still.visibility)
+        videoFails()
+        assertFalse(mjpeg.closed)
+        assertEquals(MJPEG, sheet.shownKind)
+        triesAfter(sheet, 2 * CameraVideoRetry.FIRST_MS)
+        live(WEB_RTC).frame()
+        idle()
+        assertEquals(listOf(WEB_RTC), sheet.runningKinds)
+        sheet.stop()
     }
 
     @Test
@@ -1549,7 +1700,7 @@ class LiveCameraFeedTest {
         idle()
         assertEquals(listOf(MJPEG), second.runningKinds)
         val opened = made.size
-        ms(LiveCameraFeed.VIDEO_RETRY_MS)
+        ms(CameraVideoRetry.MAX_MS)
         assertEquals(listOf(MJPEG), second.runningKinds)
         assertEquals(opened, made.size)
         // A reconnect doesn't take it off the waiting list either: still MJPEG until a slot frees.

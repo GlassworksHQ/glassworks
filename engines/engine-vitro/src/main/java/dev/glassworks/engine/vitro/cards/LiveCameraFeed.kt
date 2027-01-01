@@ -11,6 +11,7 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
 import dev.glassworks.engine.vitro.VitroFailures
+import dev.glassworks.engine.vitro.camera.CameraDoorbell
 import dev.glassworks.engine.vitro.camera.CameraFitFrame
 import dev.glassworks.engine.vitro.camera.CameraKnowledge
 import dev.glassworks.engine.vitro.camera.CameraMicrophone
@@ -45,8 +46,9 @@ import dev.glassworks.engine.vitro.ui.whileShown
  * What failed is tried again later, as HA's `ha-camera-stream` forgets what its players reported when Home Assistant
  * comes back: when HA's connection is back after a drop ([connectionRestored]; a camera fails all the way down to
  * stills while HA restarts), when the camera shows after a hide of [LONG_HIDE_MS] or more (the screen woke up), and
- * every [VIDEO_RETRY_MS] while a camera that offers video plays MJPEG because its video failed. Cards keep MJPEG on screen
- * until the replacement video draws. More Info returns to the poster while the video connects.
+ * after a growing pause while a camera that offers video plays MJPEG because its video failed ([CameraVideoRetry]). Cards
+ * keep MJPEG on screen until the replacement video draws, and so does More Info for such a timed try. Otherwise More
+ * Info returns to the poster while the video connects.
  *
  * Where a wall panel departs from HA's frontend, it changes only how soon a camera plays, never what it shows:
  * - HA's `camera/capabilities` answer is shared by every picture of the camera on the connection ([CameraKnowledge]),
@@ -233,13 +235,9 @@ internal class LiveCameraFeed(
      */
     private var hiddenAt = 0L
 
-    /** [videoRetry] is posted. */
-    private var videoRetryPosted = false
-
-    private val videoRetry = Runnable {
-        videoRetryPosted = false
-        if (running && active) retryFailed()
-    }
+    /** On MJPEG because its video failed: when to try the video again. */
+    private val videoRetry = CameraVideoRetry(ctx.main, mayTry = { running && active && renders },
+        careful = { knowledge.twoWayAudio(entityId) == true || CameraDoorbell.marked(entityId, ctx.store) }) { retryFailed() }
 
     /** No video slot was free: MJPEG plays until [CameraVideoBudget] calls back. */
     private var capped = false
@@ -333,6 +331,7 @@ internal class LiveCameraFeed(
         mjpegDown = false
         capped = false
         starved = false
+        videoRetry.reset()
         if (stream) capabilities = knowledge.capabilities(entityId).also { if (it == null) capabilitiesAsked = false }
         if (defer) {
             rest.startResting(offScreenAway, offScreenScreen)
@@ -378,6 +377,7 @@ internal class LiveCameraFeed(
             if (guard(kind) { slot.stream.setRendering(draw) } == null) { closeSlot(kind); failed(kind) }
         }
         updateStill()
+        videoRetry.seenChanged()
     }
 
     /** The card is [away] px out of sight, 0 for on screen, in a window of [screen] px: [setOnScreen], and it may rest or wake ([CameraRest]). */
@@ -439,7 +439,7 @@ internal class LiveCameraFeed(
             for (slot in slots.values) slot.drawing = false
             updateStill()
             stopPolling()
-            cancelVideoRetry()
+            videoRetry.paused()
             cancelTimers()
             // Its slots go back: nothing to park until it shows again.
             ctx.main.removeCallbacks(parkTask)
@@ -469,7 +469,7 @@ internal class LiveCameraFeed(
             return
         }
         // Hidden long enough for the screen to have slept: what failed before may play now (HA restarted meanwhile).
-        if (hiddenAt > 0L && SystemClock.elapsedRealtime() - hiddenAt >= LONG_HIDE_MS) forgetFailures()
+        if (hiddenAt > 0L && SystemClock.elapsedRealtime() - hiddenAt >= LONG_HIDE_MS && forgetFailures()) videoRetry.reset()
         // WebRTC connects afresh: HLS beside it waits its turn again.
         extraDue = false
         // A closed or paused player shows nothing of before: a fresh still while the stream connects, as the one there can be hours old.
@@ -519,7 +519,7 @@ internal class LiveCameraFeed(
         unwatchConnection = null
         unwatchDevice?.invoke()
         stopPolling()
-        cancelVideoRetry()
+        videoRetry.reset()
         cancelTimers()
         ctx.main.removeCallbacks(parkTask)
         parked = false
@@ -562,6 +562,7 @@ internal class LiveCameraFeed(
             capabilitiesRetryMs = CAPABILITIES_RETRY_MS
             askCapabilities()
         }
+        videoRetry.reset()
         retryFailed()
     }
 
@@ -610,12 +611,6 @@ internal class LiveCameraFeed(
             any = true
         }
         return any
-    }
-
-    private fun cancelVideoRetry() {
-        if (!videoRetryPosted) return
-        videoRetryPosted = false
-        ctx.main.removeCallbacks(videoRetry)
     }
 
     private fun cancelTimers() {
@@ -720,8 +715,9 @@ internal class LiveCameraFeed(
         stillKind.choose(plan)
         val wanted = plan.associateBy { it.kind }
         // Cards keep their last MJPEG picture while a video slot warms up. More Info follows
-        // ha-camera-stream's keyed repeat: only the selected streams remain, with the poster behind them.
-        val bridge = !foreground && slots[CameraStreamKind.MJPEG]?.hasFrame == true && CameraStreamKind.MJPEG !in wanted &&
+        // ha-camera-stream's keyed repeat: only the selected streams remain, with the poster behind them. Not for a
+        // timed try, which HA doesn't make: one that fails again shouldn't be seen.
+        val bridge = (!foreground || videoRetry.trying) && slots[CameraStreamKind.MJPEG]?.hasFrame == true && CameraStreamKind.MJPEG !in wanted &&
             plan.none { p -> p.visible && slots[p.kind]?.hasFrame == true }
         for (kind in slots.keys.toList()) {
             if (kind !in wanted && !(bridge && kind == CameraStreamKind.MJPEG)) closeSlot(kind)
@@ -759,11 +755,10 @@ internal class LiveCameraFeed(
         }
         // On MJPEG because the camera's video failed (not for want of a slot): video is tried again after a while.
         val videoFailed = !capped && video.isEmpty() && supported.any { it != CameraStreamKind.MJPEG }
-        if (!videoFailed) {
-            cancelVideoRetry()
-        } else if (!videoRetryPosted) {
-            videoRetryPosted = true
-            ctx.main.postDelayed(videoRetry, VIDEO_RETRY_MS)
+        when {
+            videoFailed -> videoRetry.failed()
+            capped -> videoRetry.cancel()
+            slots.any { (kind, slot) -> kind != CameraStreamKind.MJPEG && slot.hasFrame && slot.frame.alpha > 0f } -> videoRetry.played()
         }
     }
 
@@ -1051,9 +1046,6 @@ internal class LiveCameraFeed(
 
         /** A hide this long (HA's frontend closes a hidden page's WebRTC after 60 s) tries what failed again on show. */
         const val LONG_HIDE_MS = 60_000L
-
-        /** How often a camera whose video failed tries it again while it plays MJPEG. */
-        const val VIDEO_RETRY_MS = 300_000L
 
         /** The feeds started and not stopped, for [connectionRestored]. Main thread. */
         private val live = LinkedHashSet<LiveCameraFeed>()
