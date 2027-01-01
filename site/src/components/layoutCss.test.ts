@@ -10,4 +10,10 @@ describe("site layout CSS guards", () => {
     expect(css).toMatch(/\.fact\s+\.rt\s*\{[^}]*flex:\s*0\s+0\s+auto/);
     expect(css).toMatch(/\.fact\s+em\s*\{[^}]*min-width:\s*0/);
   });
+
+  it("keeps inline code in docs tables readable so tables scroll horizontally instead of breaking letter by letter", () => {
+    const css = read("./docs/prose.css");
+    expect(css).toMatch(/\.md\s+td\s*>\s*code[\s\S]*?white-space:\s*nowrap/);
+    expect(css).toMatch(/\.md\s+td\s*>\s*code[\s\S]*?overflow-wrap:\s*normal/);
+  });
 });

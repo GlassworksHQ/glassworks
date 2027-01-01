@@ -121,6 +121,12 @@
   overflow-wrap: anywhere;
 }
 
+.md td > code,
+.md th > code {
+  overflow-wrap: normal;
+  white-space: nowrap;
+}
+
 .md pre {
   position: relative;
   background: color-mix(in srgb, var(--bg-2) 80%, transparent) !important;
