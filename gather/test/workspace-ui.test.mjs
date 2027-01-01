@@ -852,6 +852,33 @@ test('a report that stays for a month is still on screen, and a long list can be
   assert.deepEqual(rows(), ['K-234567'], 'a refresh keeps the search');
 });
 
+test('the inbox says what becomes of a report’s public issue, and a maintainer opens one with a press', async (t) => {
+  const state = server();
+  const issues = [{ state: 'can' }, { state: 'waits', down: true }, { state: 'completed', number: 81 }, { state: 'open', number: 82 }];
+  state.rows = state.rows.map((r, n) => ({ ...r, status: 'opened', reference: 'K-23456' + n, issue: issues[n], ...(n === 0 && { issueText: { title: 'Panel: a problem', body: 'Exactly this.' } }) }));
+  const { el } = visit(t, 'inbox', state);
+  await delay(20);
+  const rows = () => [...el('kilnList').querySelectorAll('.row')];
+  assert.deepEqual(rows().map((r) => r.querySelector('small:last-child').textContent), ['K-234560', 'K-234561 · Issue not opened yet', 'K-234562 · #81 fixed, not told yet', 'K-234563 · #82']);
+  const read = async (n) => {
+    rows()[n].click();
+    await delay(20);
+    return [...el('kilnView').querySelectorAll('.block')].find((b) => b.querySelector('h2')?.textContent === 'Public issue');
+  };
+  const can = await read(0);
+  assert.match(can.textContent, /It would say exactly this:Panel: a problem\s+Exactly this\./);
+  can.querySelector('button').click();
+  await delay(20);
+  assert.deepEqual(state.calls.filter(([, body]) => body), [['/kiln-reports/' + '1'.repeat(32), { op: 'issue' }]]);
+  const waits = await read(1);
+  assert.match(waits.textContent, /GitHub didn’t answer/);
+  assert.equal(waits.querySelector('button').textContent, 'Try again now');
+  const fixed = await read(2);
+  assert.match(fixed.textContent, /wasn’t told yet/);
+  assert.equal(fixed.querySelector('a').href, 'https://github.com/GlassworksHQ/glassworks/issues/81');
+  assert.equal(fixed.querySelector('button'), null);
+});
+
 test('a maintainer deletes a report with a second press, and it leaves the page and the list', async (t) => {
   const state = server();
   const works = state.answer;

@@ -1,5 +1,6 @@
 // The Inbox tab: private Kiln reports, with the list beside the open one, and the shared install counts.
 import { part } from './uplight.mjs';
+import { repository } from './public-issue.mjs';
 import { atTime, digest, maxBoot, maxReports, open as canWrite, optionsFor, renews, reportId } from './kiln-report.mjs';
 import { installs } from './install-trends.mjs';
 
@@ -8,6 +9,13 @@ const view = document.getElementById('kilnView');
 const status = document.getElementById('kilnState');
 const box = document.getElementById('kilnList');
 const date = (at) => new Date(at).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
+const issueLink = (number) => {
+  const a = part('a', '#' + number + ' on GitHub ↗', 'link');
+  a.href = 'https://github.com/' + repository + '/issues/' + number;
+  a.target = '_blank';
+  a.rel = 'noreferrer';
+  return a;
+};
 const flags = { new: 'New', opened: 'Opened', waiting: 'Waiting', updated: 'Updated', replied: 'Replied' };
 const questions = {
   blocks: [
@@ -359,6 +367,7 @@ function display(r) {
     facts.append(box);
   }
   if (canWrite(r)) facts.append(requestChoices(r));
+  if (r.issue) facts.append(publicIssue(r));
   const visibility = block('Access and expiry');
   visibility.append(
     part(
@@ -385,6 +394,27 @@ function display(r) {
   const received = ['Received ' + date(r.created), r.reference, r.unlisted && 'New device: it isn’t in our list yet'];
   view.replaceChildren(back, part('h1', r.title), part('p', received.filter(Boolean).join(' · ')), columns);
   mark();
+}
+
+/** The public issue about a report whose owner saw what it says. Nothing of the report goes in it. */
+function publicIssue(r) {
+  const { state, number, down } = r.issue;
+  const box = block('Public issue');
+  const open = (label) => button(label, () => change(r, { op: 'issue' }));
+  if (number) {
+    const what = {
+      open: 'Open. It counts every report of this problem.',
+      completed: canWrite(r) ? 'Closed as fixed. Its owner wasn’t told yet: reply to them here.' : 'Closed as fixed.',
+      ended: 'Closed without a fix. There is no new one for this problem.',
+    };
+    box.append(part('p', what[state]), issueLink(number));
+  } else if (state === 'waits')
+    box.append(
+      part('p', down ? 'Not opened yet: GitHub didn’t answer. Gather tries again by itself.' : 'Not opened yet. It opens in a minute, or later if there were 3 new ones this hour or 10 today.'),
+      open(down ? 'Try again now' : 'Open it now'),
+    );
+  else box.append(part('p', 'This report has no known cause or is mostly about its owner’s own setup, so none opens by itself. It would say exactly this:'), part('pre', r.issueText.title + '\n\n' + r.issueText.body), open('Open a public issue'));
+  return box;
 }
 
 /** Deletes a report after one more press, for its owner too. */
@@ -427,6 +457,9 @@ find.oninput = () => {
   const words = find.value.trim().toLowerCase();
   for (const row of box.querySelectorAll('.row')) row.parentElement.hidden = !(row.textContent + ' ' + row.dataset.frame).toLowerCase().includes(words);
 };
+/** Its public issue in a few words. */
+const issueOf = ({ issue, status }) =>
+  issue?.state === 'waits' ? 'Issue not opened yet' : issue?.state === 'completed' && status !== 'replied' ? `#${issue.number} fixed, not told yet` : issue?.number && '#' + issue.number;
 function drawList() {
   const finding = document.activeElement === find;
   const focused = box.contains(document.activeElement) && document.activeElement.dataset.id;
@@ -437,7 +470,7 @@ function drawList() {
       b.dataset.id = row.id;
       b.onclick = () => void read(row.id);
       const summary = part('span', '', 'summary');
-      const about = [row.reference, row.works && 'It works', row.unlisted && 'New device'].filter(Boolean).join(' · ');
+      const about = [row.reference, row.works && 'It works', row.unlisted && 'New device', issueOf(row)].filter(Boolean).join(' · ');
       // Its id isn't shown, but somebody may look for it.
       b.dataset.frame = row.frame;
       summary.append(part('b', row.title ?? row.frame), part('small', row.subject), ...(about ? [part('small', about)] : []));

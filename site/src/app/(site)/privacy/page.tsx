@@ -251,7 +251,11 @@ export default function PrivacyPage() {
             or room can&rsquo;t recall copies someone already downloaded.
           </li>
           <li>
-            <b>Public GitHub issues.</b> Kiln can also open GitHub&rsquo;s own form with your report filled in, without your
+            <b>Public GitHub issues.</b> If the preview of a report has a part that everyone can see, we open a short public
+            issue with exactly that, or count your report in the one for the same problem. It has the device&rsquo;s name from our
+            list, where Kiln stopped, Kiln&rsquo;s version and the report&rsquo;s reference, and nothing you wrote or typed. Only
+            maintainers and coding agents they authorize can open the report behind a reference. The issue stays when the report is
+            deleted, without its reference. Kiln can also open GitHub&rsquo;s own form with your report filled in, without your
             contact. What you submit there is public. A Kiln page that was opened before this change can still send its
             public form through Kiln. To limit spam, that service holds a hash of your IP address in memory for up to an hour.
           </li>

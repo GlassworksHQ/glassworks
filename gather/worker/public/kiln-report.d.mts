@@ -119,6 +119,8 @@ export interface Receipt {
   excerpt?: string;
   /** Its short name. Missing on reports from before they had one. */
   reference?: string;
+  /** Its public issue: `waits` until GitHub opened it, or `can` be opened by a maintainer. */
+  issue?: { state: 'can' | 'waits' | 'open' | 'completed' | 'ended'; number?: number; down?: true };
   /** It works on a device that isn't in our list. */
   unlisted?: true;
   created: number;
@@ -148,6 +150,8 @@ export interface Offers {
   every?: boolean;
   /** Emails about a reply go out. */
   mail: boolean;
+  /** Public issues are on: Kiln shows what would be in one, and says so with the report. */
+  issues?: boolean;
   /** One goes out when a report comes, too, if Kiln asks for it. */
   confirms?: boolean;
   /** They can be answered by email. */

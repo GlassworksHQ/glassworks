@@ -23,6 +23,7 @@ import {
 } from './handoff';
 import { CopyReport, ReportPreview } from './CopyReport';
 import { ReceiptContact } from './ReceiptContact';
+import { REPO } from './report';
 import { SheetScroll } from './SheetScroll';
 import x from './handoff.module.css';
 
@@ -330,6 +331,7 @@ export function ReceiptPanel({ ticket, initial, local, close }: { ticket: Ticket
           <div className={x.status}>
             <strong>{receipt.title}</strong>
             <span>{t('handoff.arrived', { when: clock(receipt.created) })}{receipt.reference && ` · ${t('handoff.reference', { reference: receipt.reference })}`}</span>
+            {receipt.issue && (receipt.issue.number ? <a className="link" href={`https://github.com/${REPO}/issues/${receipt.issue.number}`} rel="noreferrer" target="_blank">{t('handoff.public.link', { number: String(receipt.issue.number) })}</a> : <span>{t('handoff.public.waits')}</span>)}
             <span>{receipt.opened ? t('handoff.opened', { when: clock(receipt.opened) }) : t('handoff.waiting')}</span>
           </div>
           {talk.map(({ id, from, text, cut, files }) => (

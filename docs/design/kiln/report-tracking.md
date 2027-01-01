@@ -1,10 +1,11 @@
 # One report: private in Gather, tracked on GitHub
 
-Status: parts 1 and 2 are built, 3 and 4 aren't. A report goes to Gather. For a known failure, Gather also opens a short
+Status: parts 1 to 3 are built, and part 3 is turned off. Part 4 isn't. A report goes to Gather. For a known failure, Gather also opens a short
 public issue with fixed facts and a reference, so we can work in public without showing anything private.
 
 **Decided since.** A report, like a live session, stays until nothing happened to it for a month (30 days). Reports without a
-specific code, good results and new devices get no issue by themselves. Gather may hold a second key of the reports bot. At
+specific code, good results and new devices get no issue by themselves. A new device gets none by hand either, because its name is
+something somebody typed. An issue is only ever opened for a report whose sender saw what it says. Gather may hold a second key of the reports bot. At
 most 10 new issues a day and 3 an hour. The opening starts turned off.
 
 ## What changes the first idea

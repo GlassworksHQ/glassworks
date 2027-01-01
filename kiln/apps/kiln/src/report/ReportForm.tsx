@@ -4,7 +4,7 @@
 // Without Gather, and for anyone who'd rather, GitHub's own form opens with the same.
 import * as Dialog from '@radix-ui/react-dialog';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { grades, systemKinds } from '../../../../../gather/worker/public/kiln-report.mjs';
+import { grades, referenceOf, systemKinds } from '../../../../../gather/worker/public/kiln-report.mjs';
 import { BackButton } from '../components/Nav';
 import { useLanguage } from '../i18n/I18n';
 import { useKilnT } from '../i18n/kiln';
@@ -22,6 +22,7 @@ import {
   hasAllowedReportMark,
   newTicket,
   previewFacts,
+  publicPreview,
   remember,
   reportFieldProblems,
   submit,
@@ -162,6 +163,21 @@ export function ReportSheet({ subject, start = 'form' }: { subject: Subject; sta
         device: subject.device && { ...subject.device, ...device, os: device.os, rom: device.rom, ...(device.model !== subject.device.model && { id: undefined }) },
       })
     : undefined;
+  // Its key is made before it's sent, so the public part can show the report's real reference.
+  const [next, setNext] = useState<{ ticket: Ticket; reference: string }>();
+  const ticket = (!earlier && delivery?.ticket) || undefined;
+  const facts = preview?.facts;
+  const wants = stage === 'preview' && !!facts && !!offers.issues;
+  useEffect(() => {
+    if (!wants || !facts || (next && (!ticket || next.ticket === ticket) && next.ticket !== earlier?.ticket && next.ticket.frame === facts.frame)) return undefined;
+    let live = true;
+    void (ticket ? Promise.resolve(ticket) : newTicket(facts, subject.source)).then(async (made) => {
+      const reference = await referenceOf(made.key);
+      if (live) setNext({ ticket: made, reference });
+    });
+    return () => { live = false; };
+  }, [wants, facts, ticket, earlier, next, subject]);
+  const isPublic = wants && facts && next ? publicPreview(facts, next.reference) : undefined;
   const github = githubFor(subject, { note, works, device });
 
   useEffect(() => {
@@ -192,7 +208,7 @@ export function ReportSheet({ subject, start = 'form' }: { subject: Subject; sta
     setStatus(undefined);
     setEarlier(undefined);
     let ticketSent: Ticket | undefined;
-    const deliver = async (ticket: Ticket) => {
+    const deliver = async (ticket: Ticket, agreed: boolean) => {
       if (controller.signal.aborted) return;
       ticketSent = ticket;
       // Kept before it's sent: if no answer comes, the next try is the same report.
@@ -200,7 +216,7 @@ export function ReportSheet({ subject, start = 'form' }: { subject: Subject; sta
       if (subject.failure) deliveries.set(subject.failure, { ticket });
       // And its key in this browser: if the form or the page is closed now, the report may still arrive.
       remember({ ...ticket, unsure: true });
-      const receipt = await submit(ticket, controller.signal, preview.facts, offers, lang).catch((e: unknown) => {
+      const receipt = await submit(ticket, controller.signal, preview.facts, offers, lang, agreed).catch((e: unknown) => {
         if (e instanceof HandoffError && e.status >= 400 && e.status < 500) forget(ticket.id);
         throw e;
       });
@@ -211,10 +227,11 @@ export function ReportSheet({ subject, start = 'form' }: { subject: Subject; sta
     };
     const fresh = () => newTicket(preview.facts, subject.source);
     try {
-      await deliver((!earlier && delivery?.ticket) || (await fresh())).catch(async (e: unknown) => {
-        // Another report has the same short name. That comes from the key, so a new key gives a new one.
+      await deliver(ticket ?? next?.ticket ?? (await fresh()), !!isPublic).catch(async (e: unknown) => {
+        // Another report has the same short name. That comes from the key, so a new key gives a new one. The person didn't see
+        // that one in the public part, so there is none.
         if (!(e instanceof HandoffError && e.field === 'reference')) throw e;
-        await deliver(await fresh());
+        await deliver(await fresh(), false);
       });
     } catch (e) {
       if (controller.signal.aborted) return;
@@ -250,14 +267,24 @@ export function ReportSheet({ subject, start = 'form' }: { subject: Subject; sta
   if (stage === 'preview' && preview)
     return (
       <>
-        {heading(t('handoff.review'))}
+        {heading(isPublic ? t('handoff.review.both') : t('handoff.review'))}
         <SheetScroll>
           <Dialog.Description>{enabled ? t('handoff.english') : t('report.preview.off')}</Dialog.Description>
-          <div className="report-parts">
+          <div className={isPublic ? 'report-both' : undefined}>
+          <section className="report-parts">
+            {isPublic && <h4>{t('handoff.private.title')}</h4>}
             <ReportPreview title={preview.title} body={preview.body} />
             {preview.facts.excerpt && <div className={x.logBox}><h4>{t('handoff.log.title')}</h4><pre className={x.logText}>{preview.facts.excerpt.text}</pre></div>}
             {preview.facts.note && <p className="said"><b>{t('handoff.note')}</b>{preview.facts.note}</p>}
             {preview.facts.contact && <p className="said"><b>{t('handoff.contact')}</b>{preview.facts.contact}</p>}
+          </section>
+          {isPublic && (
+            <section className="report-parts">
+              <h4>{t('handoff.public.title')}</h4>
+              <ReportPreview title={isPublic.title} body={isPublic.body} />
+              <p className="small">{isPublic.automatic ? t('handoff.public.auto') : t('handoff.public.hand')}</p>
+            </section>
+          )}
           </div>
           {enabled && (
             <p className="small">
@@ -276,7 +303,7 @@ export function ReportSheet({ subject, start = 'form' }: { subject: Subject; sta
         <div className="report-foot">
           {enabled
             // what is promised above is what is asked for, so it waits for the answer to that
-            ? <button type="button" className="btn ember" disabled={busy || !offers.asked} onClick={() => { void send(); }}>{busy ? t('handoff.sending') : earlier ? t('handoff.earlier.send') : t('handoff.send')}</button>
+            ? <button type="button" className="btn ember" disabled={busy || !offers.asked || (!!offers.issues && !next)} onClick={() => { void send(); }}>{busy ? t('handoff.sending') : earlier ? t('handoff.earlier.send') : isPublic ? t('handoff.send.both') : t('handoff.send')}</button>
             : onGitHub('btn ember', t('report.github'))}
           {earlier && <button type="button" className="link" onClick={() => { setDelivery(earlier); }}>{t('handoff.earlier.open')}</button>}
           <BackButton go={{ run: () => { if (!busy) setStage('form'); } }} label={t('report.edit')} />

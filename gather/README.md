@@ -173,6 +173,29 @@ or [the saved copy example](http://127.0.0.1:5174/sonoff-nspanel-pro-gen2?demo=e
 Use [the local inbox](http://127.0.0.1:8792/inbox) in a second browser. The demo supplies synthetic
 bytes. Never use real data on the unauthenticated loopback demo.
 
+### Public issues
+
+Off unless it is turned on. Then a report of a known failure also opens a short issue on GitHub, and every further report of
+the same device, check, step and code raises its count. [`public-issue.mjs`](worker/public/public-issue.mjs) writes the text from ids
+and fixed lists. Kiln shows the same text before anything is sent, and only a report that comes with `public` has one.
+Codes that say little about Kiln, such as a canceled picker, have none by themselves. In the inbox, **Open a public issue** shows the
+text and opens it with one press. Only a person can, never an agent. A good result has none.
+
+Only the inbox's alarm talks to GitHub. It opens at most 3 new ones an hour and 10 a day, a minute after the report, and writes a text at most
+once an hour, without comments. It tries again after 1, 5 and 30 minutes, then every 6 hours. If somebody edits the text, Gather leaves
+it alone from then on. An issue that is closed as completed opens again as a new one only for a report from a Kiln built after
+that. One closed in any other way never does. After a report is gone, only its reference, the issue's number and the day stay, until the issue
+is closed.
+
+To turn it on, from `gather/worker`, with Kiln and the site deployed first:
+
+1. Make a second private key of the reports bot (**Glassworks Reports**, see [Kiln's README](../kiln/apps/kiln/README.md)), so each can be
+   revoked alone, and the label `kiln report` in the repository.
+2. `npx wrangler secret put REPORTS_APP_ID`, then `REPORTS_APP_INSTALLATION_ID` and `REPORTS_APP_PRIVATE_KEY` (the whole PEM).
+3. `npx wrangler secret put PUBLIC_ISSUES` with the value `on`, last.
+
+`npx wrangler secret delete PUBLIC_ISSUES` turns it off at once. Reports still arrive, and issues that are there stay as they are.
+
 ### Shared installs
 
 This view shows four calendar weeks of anonymous counts, and a chart of the last 28 days. Sharing is on by default in hosted Kiln.

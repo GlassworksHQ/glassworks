@@ -33,6 +33,8 @@ import {
   type ReportFacts,
   type SharedReply,
 } from '../../../../../gather/worker/public/kiln-report.mjs';
+import { issueText, publicFacts } from '../../../../../gather/worker/public/public-issue.mjs';
+import { IS_BETA_BUILD } from '../basePath';
 import en from '../i18n/catalogs/kiln/en.json';
 import { kilnText as t } from '../i18n/kiln';
 import type { StartupScreen } from '../wizard/diagnosis';
@@ -70,6 +72,12 @@ function deviceFacts({ id, app, clarity, flow, stage, os, ...typed }: DeviceFact
 
 /** What the device is called: the one we have tested, if it is one, or else what Kiln installs it as. */
 export const frameName = (frame: string, id?: string) => FRAMES.find((f) => f.id === (id ?? frame))?.name ?? t('diagnosis.product');
+
+/** What a public issue about this report would say, word for word, or undefined when there can't be one. */
+export function publicPreview(facts: ReportFacts, reference: string) {
+  const open = publicFacts(facts);
+  return open && { automatic: open.automatic, ...issueText(open, { names: Object.fromEntries(FRAMES.map((f) => [f.id, f.name])), words: en, last: Date.now(), references: [reference] }) };
+}
 
 /** What a report can say besides the failure. */
 export interface More { where?: string; browser?: string; summary?: ReportFacts['summary']; device?: DeviceFacts }
@@ -289,7 +297,7 @@ export async function readReceipt(ticket: Ticket, signal: AbortSignal, action?: 
   return result;
 }
 
-export type Promised = Pick<Offers, 'month' | 'every' | 'mail' | 'answers'>;
+export type Promised = Pick<Offers, 'month' | 'every' | 'issues' | 'mail' | 'answers'>;
 export const nothing: Promised = { month: false, mail: false };
 /**
  * What this Gather does, asked before anything is promised. No answer, or a Gather from before the question: a report
@@ -297,10 +305,10 @@ export const nothing: Promised = { month: false, mail: false };
  */
 export async function readOffers(signal: AbortSignal): Promise<Promised> {
   try {
-    const { month, every, mail, answers, confirms } = (await (await ask('offers', undefined, signal)).json()) as Partial<Offers>;
+    const { month, every, mail, answers, confirms, issues } = (await (await ask('offers', undefined, signal)).json()) as Partial<Offers>;
     // The words about emails say that there is one when the report came, too.
     const mails = month === true && mail === true && confirms === true;
-    return { month: month === true, ...(every === true ? { every } : {}), mail: mails, ...(mails && answers === true ? { answers } : {}) };
+    return { month: month === true, ...(every === true ? { every } : {}), ...(issues === true && every === true && !IS_BETA_BUILD ? { issues } : {}), mail: mails, ...(mails && answers === true ? { answers } : {}) };
   } catch {
     return nothing;
   }
@@ -330,11 +338,14 @@ function forOlder({ where, browser, summary, device, ...facts }: ReportFacts): R
   return { ...facts, ...(told ? { check: 'installStopped' as const } : {}), ...(note ? { note } : {}) };
 }
 
-/** `offers`: what the person was told. With an address and email, they read that mail in `language`. */
-export async function submit(ticket: Ticket, signal: AbortSignal, facts: ReportFacts, offers = nothing, language?: string): Promise<Receipt> {
+/**
+ * `offers`: what the person was told. With an address and email, they read that mail in `language`. `isPublic`: they saw what
+ * a public issue about it would say. Without that there never is one.
+ */
+export async function submit(ticket: Ticket, signal: AbortSignal, facts: ReportFacts, offers = nothing, language?: string, isPublic = false): Promise<Receipt> {
   const mail = offers.mail && mailAddress(facts.contact) && language;
   try {
-    return await readReceipt(ticket, signal, { op: 'create', facts, ...(offers.month ? { keep: 'month' } : {}), ...(mail ? { mail, confirm: true } : {}) });
+    return await readReceipt(ticket, signal, { op: 'create', facts, ...(offers.month ? { keep: 'month' } : {}), ...(mail ? { mail, confirm: true } : {}), ...(isPublic ? { public: true } : {}) });
   } catch (error) {
     if (signal.aborted) throw error;
     const status = error instanceof HandoffError ? error.status : 0;

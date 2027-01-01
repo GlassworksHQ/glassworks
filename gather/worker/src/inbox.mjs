@@ -27,6 +27,9 @@ import {
   week,
 } from '../public/kiln-report.mjs';
 import { idleMs } from './idle.mjs';
+import { issueText, problemOf, publicFacts } from '../public/public-issue.mjs';
+import { kilnBuildTime } from '../public/install-stats.mjs';
+import { findIssue, grace, issuesReady, look, nextTry as nextIssueTry, openIssue, openLimits, pace, readIssue, writeIssue } from './public-issue.mjs';
 import { frames, reportFiles, reportQuestions, reportWords } from './local-catalog.mjs';
 import { kilnOrigin } from './kiln.mjs';
 import {
@@ -70,7 +73,7 @@ const clean = (s, length, multiline = true) => cleanReportText(s, length, multil
 
 function snapshot(r, owner) {
   // Object keys, incomplete bytes and credentials never reach the inbox, receipt or any other participant.
-  const { file, upload, keep, mail, turn, ...view } = r;
+  const { file, upload, keep, mail, turn, open: facts, ...view } = r;
   if (owner && upload) view.upload = { id: upload.id, offset: upload.offset, size: upload.size };
   return { status: 200, data: view };
 }
@@ -140,6 +143,18 @@ export class KilnInbox extends DurableObject {
     this.sql.exec('CREATE TABLE IF NOT EXISTS above (id TEXT PRIMARY KEY, at INTEGER NOT NULL)');
     // The short names of the reports that are here.
     this.sql.exec('CREATE TABLE IF NOT EXISTS named (reference TEXT PRIMARY KEY, report TEXT NOT NULL)');
+    // Public issues, one for a problem. `facts`: what it says, ids only. `number`: none until GitHub opened it. `state`: open,
+    // completed or ended, as we last saw it, or 'down' while GitHub can't be reached to open it. `text`: what we last wrote; when it's another one by now, a person edited it and
+    // it is theirs (`edited`). `at`: when to look at it next. `first`, `tries`: of opening it. `newest`: the newest Kiln with a
+    // report. `before`: the issue that was closed as fixed.
+    this.sql.exec(
+      'CREATE TABLE IF NOT EXISTS issues (problem TEXT PRIMARY KEY, facts TEXT NOT NULL, number INTEGER, state TEXT, text TEXT, edited INTEGER NOT NULL DEFAULT 0, ' +
+        'count INTEGER NOT NULL DEFAULT 0, last INTEGER NOT NULL, newest INTEGER, at INTEGER, first INTEGER, tries INTEGER NOT NULL DEFAULT 0, written INTEGER, before INTEGER, hand INTEGER NOT NULL DEFAULT 0)',
+    );
+    // The reports an issue names, and since when one is gone. All that is kept of a report then, until its issue is closed.
+    this.sql.exec('CREATE TABLE IF NOT EXISTS listed (reference TEXT PRIMARY KEY, report TEXT NOT NULL, problem TEXT NOT NULL, gone INTEGER)');
+    // When we opened one, for the limits of an hour and a day.
+    this.sql.exec('CREATE TABLE IF NOT EXISTS opened (at INTEGER NOT NULL)');
     // Who never wants another mail, as the same keyed hash.
     this.sql.exec('CREATE TABLE IF NOT EXISTS never (who TEXT PRIMARY KEY, until INTEGER NOT NULL)');
   }
@@ -163,6 +178,11 @@ export class KilnInbox extends DurableObject {
     if (r.mail?.unmailed && !r.mail.no) result.data.unmailed = true;
     // For maintainers: whether an owner can answer our emails by email. Kiln asks for that before there is a report.
     if (!owner && replyReady(this.env)) result.data.answers = true;
+    // Its public issue, for its owner and for us: only ever for a report whose owner saw what would be public.
+    const issue = r.open && this.#issueOf(r);
+    if (issue && !(owner && issue.state === 'can')) result.data.issue = issue;
+    // What would be public, for the maintainer who decides about it.
+    if (!owner && issue?.state === 'can') result.data.issueText = this.#issueText({ ...r.open, automatic: false }, { last: Date.now(), references: [r.reference] });
     return result;
   }
 
@@ -202,10 +222,163 @@ export class KilnInbox extends DurableObject {
     this.#cancelMail(r.id);
     this.#forgetMail();
     this.#forgetNames();
+    // Its issue says so at its next turn, or is never opened.
+    const now = Date.now();
+    this.sql.exec('UPDATE listed SET gone = ? WHERE report = ? AND gone IS NULL', now, r.id);
+    this.sql.exec('UPDATE issues SET at = MIN(COALESCE(at, ?1), ?1) WHERE problem IN (SELECT problem FROM listed WHERE report = ?2)', now, r.id);
   }
 
   #forgetNames() {
     this.sql.exec('DELETE FROM named WHERE report NOT IN (SELECT id FROM reports WHERE data IS NOT NULL)');
+  }
+
+  #issue(problem) {
+    return this.sql.exec('SELECT * FROM issues WHERE problem = ?', problem).toArray()[0];
+  }
+
+  /** What people see of it. `waits`: we'll open it. `can`: a maintainer may. `limit`, `down`: why it isn't there yet. */
+  #issueOf(r) {
+    const listed = this.sql.exec('SELECT problem FROM listed WHERE reference = ?', r.reference).toArray()[0];
+    const row = listed && this.#issue(listed.problem);
+    if (!row) return issuesReady(this.env) ? { state: 'can' } : undefined;
+    if (!row.number) return { state: 'waits', down: row.state === 'down' || undefined };
+    return { state: row.state, number: row.number };
+  }
+
+  #issueText(facts, about) {
+    return issueText(facts, { names: Object.fromEntries(names), words: reportWords, ...about });
+  }
+
+  /**
+   * Adds a report to the issue of its problem, in the same step that stores it. Two at once can't both open one: only the
+   * alarm talks to GitHub. `hand`: a maintainer asked for it, also for what has no known cause.
+   */
+  #count(r, hand = false) {
+    const facts = (hand || r.open.automatic) && r.open;
+    if (!facts || this.sql.exec('SELECT 1 FROM listed WHERE reference = ?', r.reference).toArray().length) return;
+    const now = Date.now();
+    // Without a known cause two reports have nothing in common, so each has an issue of its own.
+    const problem = facts.automatic ? problemOf(facts) : 'report:' + r.id;
+    const build = kilnBuildTime(facts.kiln) ?? null;
+    this.sql.exec('INSERT INTO listed (reference, report, problem) VALUES (?, ?, ?)', r.reference, r.id, problem);
+    this.sql.exec('INSERT OR IGNORE INTO issues (problem, facts, last, at, hand) VALUES (?, ?, ?, ?, ?)', problem, JSON.stringify(facts), now, now + (hand ? 0 : grace), hand ? 1 : 0);
+    const row = this.#issue(problem);
+    // Its text is written once an hour at most. One that isn't open yet keeps its turn.
+    const at = row.number ? Math.max(now, (row.written ?? 0) + pace) : row.at;
+    // It names the newest Kiln with this problem.
+    const newer = build !== null && build > (row.newest ?? 0);
+    this.sql.exec('UPDATE issues SET count = count + 1, last = ?, newest = ?, facts = ?, at = MIN(COALESCE(at, ?), ?) WHERE problem = ?', now, newer ? build : row.newest, newer ? JSON.stringify(facts) : row.facts, at, at, problem);
+    return at;
+  }
+
+  /** A maintainer opens the issue of a report, or has it tried again right now. */
+  async openIssue(id) {
+    const r = this.#read(id);
+    if (!r) return problem(410);
+    if (!r.open || !issuesReady(this.env)) return problem(409);
+    const state = this.#issueOf(r).state;
+    if (state === 'can') this.#count(r, true);
+    else if (state !== 'waits') return problem(409);
+    this.sql.exec('UPDATE issues SET at = ?, hand = 1 WHERE number IS NULL AND problem = (SELECT problem FROM listed WHERE reference = ?)', Date.now(), r.reference);
+    await this.#schedule(Date.now());
+    return this.#shown(this.#read(id), false);
+  }
+
+  async #issueAlarm() {
+    const { env } = this,
+      now = Date.now();
+    this.sql.exec('DELETE FROM opened WHERE at < ?', now - 2 * day);
+    if (issuesReady(env)) {
+      const due = this.sql.exec('SELECT problem FROM issues WHERE at <= ? ORDER BY hand DESC, at LIMIT 5', now).toArray();
+      // If this is interrupted, by a deployment for one, it goes on in a minute.
+      if (due.length) await this.#schedule(now + retryCleanup);
+      for (const { problem: one } of due)
+        await this.#tell(one).catch((error) => {
+          console.warn('Public issue', /^GitHub \w+ [\w ]+$/.test(error?.message) ? error.message : error?.name);
+          const row = this.#issue(one);
+          if (row) this.sql.exec('UPDATE issues SET at = ?, state = ? WHERE problem = ?', nextIssueTry(Date.now(), row.number ? Infinity : row.tries), row.number ? row.state : 'down', one);
+        });
+    }
+    const { at } = this.sql.exec('SELECT MIN(at) AS at FROM issues').one();
+    // Turned off, nothing is due: what waits goes on when it is on again.
+    if (at !== null && issuesReady(env)) await this.#schedule(Math.max(at, Date.now() + 1));
+  }
+
+  /** Opens the issue of a problem or brings it up to date. Whatever is read before a request may have changed after it. */
+  async #tell(problem) {
+    const { env } = this,
+      row = this.#issue(problem);
+    const live = () => this.sql.exec('SELECT reference FROM listed WHERE problem = ? AND gone IS NULL ORDER BY rowid', problem).toArray().map((r) => r.reference);
+    const text = () => {
+      const { facts, count, last, before } = this.#issue(problem);
+      return this.#issueText(JSON.parse(facts), { count, last, before: before ?? undefined, references: live() });
+    };
+    const forget = () => {
+      this.sql.exec('DELETE FROM listed WHERE problem = ?', problem);
+      this.sql.exec('DELETE FROM issues WHERE problem = ?', problem);
+    };
+    const set = (values) => this.sql.exec('UPDATE issues SET ' + Object.keys(values).map((name) => name + ' = ?').join(', ') + ' WHERE problem = ?', ...Object.values(values), problem);
+    let { number } = row;
+    if (!number) {
+      const now = Date.now();
+      const references = live();
+      // Deleted before it was opened: then there is none. One that was asked for may be there all the same.
+      if (!references.length && !row.first) return forget();
+      if (row.first) {
+        set({ tries: row.tries + 1, at: nextIssueTry(now, row.tries + 1) });
+        for (const { reference } of this.sql.exec('SELECT reference FROM listed WHERE problem = ? ORDER BY rowid LIMIT 3', problem).toArray()) number ??= await findIssue(env, row.first, reference);
+        if (!number && !live().length) return forget();
+      }
+      if (!number) {
+        const since = (time) => this.sql.exec('SELECT COUNT(*) AS n, MIN(at) AS first FROM opened WHERE at > ?', now - time).one();
+        const hour = since(60 * 60_000),
+          all = since(day);
+        // A maintainer who asks for one gets it. It counts all the same.
+        if (!row.hand && all.n >= openLimits.day) return set({ at: all.first + day + 1000 });
+        if (!row.hand && hour.n >= openLimits.hour) return set({ at: hour.first + 60 * 60_000 + 1000 });
+        const first = text();
+        if (!row.first) set({ first: now, tries: 1, at: nextIssueTry(now, 1) });
+        number = await openIssue(env, first);
+        this.sql.exec('INSERT INTO opened VALUES (?)', now);
+        set({ number, state: 'open', text: first.body, written: Date.now(), tries: 0 });
+      } else {
+        // It was opened after all, and only the answer got lost.
+        this.sql.exec('INSERT INTO opened VALUES (?)', row.first);
+        set({ number, state: 'open', text: null });
+      }
+      // Maybe one came or went meanwhile.
+      const { text: wrote } = this.#issue(problem);
+      return set({ at: Date.now() + (wrote === null || text().body === wrote ? look : pace) });
+    }
+    const found = await readIssue(env, number);
+    const now = Date.now(),
+      latest = this.#issue(problem);
+    if (found.state !== 'open') {
+      if (found.state === 'completed' && latest.newest > found.closed) {
+        // Reported again with a Kiln from after that: the fix didn't help, or it is another problem. Only what is new counts.
+        const count = live().length;
+        return set({ number: null, state: null, text: null, edited: 0, before: number, count: Math.max(1, count), first: null, tries: 0, written: null, at: count ? now : null });
+      }
+      this.sql.exec('DELETE FROM listed WHERE problem = ? AND gone IS NOT NULL', problem);
+      if (!live().length) return forget();
+      return set({ state: found.state, at: now + look });
+    }
+    const mine = latest.text === null || found.body.replace(/\r\n/g, '\n').trim() === latest.text;
+    const { body } = text();
+    if (!mine || latest.edited) set({ state: 'open', edited: 1 });
+    else if (body !== latest.text) {
+      if (latest.written && now < latest.written + pace) return set({ state: 'open', at: latest.written + pace });
+      set({ text: body, written: now });
+      await writeIssue(env, number, body);
+    }
+    // Once it says that the last one is gone, only closing it matters, and that we look at once in a while.
+    set({ state: 'open', at: Date.now() + (live().length ? look : 7 * day) });
+  }
+
+  /** What is left of a report that an issue names, after it is gone. */
+  gone(reference) {
+    const row = this.sql.exec('SELECT gone, (SELECT number FROM issues WHERE problem = listed.problem) AS number FROM listed WHERE reference = ? AND gone IS NOT NULL', reference).toArray()[0];
+    return row && { gone: row.gone, issue: row.number ?? undefined };
   }
 
   /** The id of the report with this short name. */
@@ -270,6 +443,7 @@ export class KilnInbox extends DurableObject {
     }
     if (Number.isFinite(next)) await this.#schedule(next);
     await this.#mailAlarm();
+    await this.#issueAlarm();
     await this.#cleanup();
   }
 
@@ -696,14 +870,14 @@ export class KilnInbox extends DurableObject {
     const summaries = [];
     // One after the other: all the texts together could be too much.
     for (const row of this.sql.exec('SELECT data FROM reports WHERE expires > ? AND data IS NOT NULL', Date.now())) {
-      const { id, title, frame, reference, unlisted, check, note, body, opened, request, created, expires, reply, items, messages = [] } = JSON.parse(row.data);
+      const { id, title, frame, reference, open: isPublic, unlisted, check, note, body, opened, request, created, expires, reply, items, messages = [] } = JSON.parse(row.data);
       // Whatever the owner sent after our last message, in Kiln or by email.
       const ours = (request ?? reply)?.at ?? 0;
       const news = [...items, ...messages.filter((m) => m.from === 'owner')].some((m) => m.at > ours);
       const status = news ? 'updated' : request ? 'waiting' : reply ? 'replied' : opened ? 'opened' : 'new';
       // What somebody tells us in their own words says more than where they were.
       const subject = told.includes(check) && note ? note.trim().split('\n')[0].slice(0, 120) : body.split('\n')[0];
-      summaries.push({ id, reference, title, frame, subject, works: check === 'works' || undefined, unlisted, created, expires, status });
+      summaries.push({ id, reference, title, frame, subject, works: check === 'works' || undefined, unlisted, issue: isPublic && this.#issueOf({ reference }), created, expires, status });
     }
     // The newest first. Their ends say nothing about that now.
     summaries.sort((a, b) => b.created - a.created);
@@ -717,9 +891,11 @@ export class KilnInbox extends DurableObject {
     return answerHash(this.sql.exec('SELECT salt FROM salts WHERE day = ?', now).one().salt + address);
   }
 
-  async submit(id, reference, data, keep, language, confirm, address) {
+  async submit(id, reference, data, keep, language, confirm, address, agreed) {
     const { report, error } = prepare(data);
     if (error) return error;
+    // Ids for a public issue, only if the person saw what would be in it.
+    const open = (agreed && issuesReady(this.env) && publicFacts(data)) || undefined;
     const sender = address && (await this.#sender(address));
     const mail = await this.#wanted(report.contact, language);
     const prior = this.sql.exec('SELECT id FROM reports WHERE id = ?', id).toArray();
@@ -736,11 +912,12 @@ export class KilnInbox extends DurableObject {
     if (this.find(reference)) return problem(409, { field: 'reference' });
     const now = Date.now();
     const expires = now + ({ week, month: idleMs }[keep] ?? lifetime);
-    const r = { id, reference, ...report, mail: mail && { ...mail, count: 0 }, keep, created: now, expires, items: [] };
+    const r = { id, reference, ...report, open, mail: mail && { ...mail, count: 0 }, keep, created: now, expires, items: [] };
     this.#save(r, true);
     this.sql.exec('INSERT INTO named VALUES (?, ?)', reference, id);
     if (sender) this.sql.exec('INSERT OR REPLACE INTO senders VALUES (?, ?, ?)', sender, today(now), had + 1);
-    await this.#schedule(expires);
+    const due = open && this.#count(r);
+    await this.#schedule(due ? Math.min(due, expires) : expires);
     // It is stored. Looking up the domain takes two seconds at most, and only the answer waits for that.
     if (mail?.who && !mail.no && (await noMail(mailAddress(report.contact)))) this.#refuse({ report: id, who: mail.who }, 'refused');
     const latest = this.#read(id);
@@ -793,7 +970,7 @@ export class KilnInbox extends DurableObject {
 
   async #remove(r) {
     this.#retire(r);
-    await this.#schedule(Date.now() + day);
+    await this.#schedule(Date.now() + (r.open ? 1 : day));
     await this.#cleanup();
     return problem(204);
   }

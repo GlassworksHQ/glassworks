@@ -12,6 +12,7 @@ vi.mock('../src/basePath', async (original) => ({ ...await original<object>(), K
 import { identifyBrowser } from '@glassworks/generic-android-installer';
 import { BROWSERS } from '@glassworks/generic-android-installer/browsers';
 import { describeReport, referenceOf, type ReportFacts } from '../../../../gather/worker/public/kiln-report.mjs';
+import { issueText, publicFacts } from '../../../../gather/worker/public/public-issue.mjs';
 import en from '../src/i18n/catalogs/kiln/en.json';
 import { Screens } from '../src/device/UsbPage';
 import { reportDemo } from '../src/report/demo';
@@ -24,7 +25,7 @@ import { StoppedInstall } from '../src/report/CheckDetails';
 import { registry } from '../src/wizard/registry';
 import { androidDemo } from './android-frame';
 
-interface Call { url: string; method: string; key: string; body?: { op: string; keep?: string; mail?: string; facts: Record<string, unknown> } }
+interface Call { url: string; method: string; key: string; body?: { op: string; keep?: string; mail?: string; public?: boolean; facts: Record<string, unknown> } }
 let calls: Call[] = [];
 let answer: (call: Call) => Response;
 let offers: object;
@@ -190,7 +191,7 @@ describe('"Report a problem"', () => {
     act(() => { window.dispatchEvent(new Event('resize')); });
     expect(field(/^What happened/).value).toBe('It stopped at Connect.');
     await click('Preview');
-    expect(body()[0]).toBe(`A problem, reported from ${document.title.replace(/ · Kiln$/, '')} · Device`);
+    expect(body()[0]).toBe('A problem, reported from Generic Android · Device');
     expect(body().join()).not.toMatch(/Mozilla|jsdom/); // never the raw user agent
   });
 });
@@ -428,6 +429,79 @@ it('waits with Send until it knows what it may promise, so an address is never s
   expect(button().disabled).toBe(false);
   await send();
   expect(sent()[0]).toMatchObject({ keep: 'month', mail: 'en' });
+});
+
+describe('what becomes public', () => {
+  const stop = () => <><StoppedInstall frame="shelly-wall-display-xl" log={['adb: STRANGER']} stopped={{ reason: 'usbSilent', step: 'read', try: 4 }} /><ReportProblem where={() => 'STRANGER where'} browser={() => 'STRANGER browser'} /></>;
+  const sendBoth = async () => { await click(screen.queryByRole('button', { name: 'Send report' }) ? 'Send report' : 'Send private report'); await settle(() => screen.queryByText('We got your report')); };
+  const both = () => [...document.querySelectorAll('.report-parts')].map((p) => p.textContent);
+  const open = async (ui: ReactNode, note: RegExp) => {
+    offers = { ...offers, issues: true };
+    here('/shelly-wall-display-xl');
+    render(ui);
+    await click('Report a problem');
+    type(note, 'STRANGER note');
+    type('How can we reach you? (optional)', 'stranger@example.com');
+    await click('Preview');
+    await settle(() => document.querySelector('.report-both'));
+  };
+
+  it('is shown beside the private part, word for word, before it’s sent with a yes to it', async () => {
+    await open(stop(), /^Anything to add/);
+    const [mine, theirs] = both();
+    expect(mine).toMatch(/^Only we see this.*STRANGER note.*stranger@example\.com/s);
+    expect(theirs).toMatch(/^Everyone can see this/);
+    expect(sheet().textContent).not.toMatch(/private report/); // not all of it is
+    expect(theirs).toContain('We also open this short issue on GitHub.');
+    expect(theirs).not.toMatch(/stranger|4 tries|more tries|Computer/i);
+    const [title, text] = ['.report-title', 'pre'].map((s) => document.querySelectorAll(`.report-both ${s}`)[1]!.textContent);
+    await sendBoth();
+    expect(sent()[0]).toMatchObject({ public: true });
+    const reference = await referenceOf(calls[0]!.key);
+    const facts = publicFacts(sent()[0]!.facts as unknown as ReportFacts)!;
+    expect({ title, body: text }).toEqual(issueText(facts, { names: { 'shelly-wall-display-xl': 'Shelly Wall Display XL' }, words: en, last: Date.now(), references: [reference] }));
+  });
+
+  it('only a maintainer may open one without a known cause, and it says so', async () => {
+    await open(problem, /^What happened/);
+    expect(both()[1]).toContain('A maintainer may open this short issue on GitHub.');
+    expect(both()[1]).toContain('Opened by a maintainer');
+  });
+
+  it('there is none for a good result, or when it’s off', async () => {
+    render(problem);
+    here('/android');
+    await click('Report a problem');
+    type(/^What happened/, 'x');
+    await click('Preview');
+    expect(document.querySelector('.report-both')).toBeNull();
+    await sendBoth();
+    expect(sent()[0]).not.toHaveProperty('public');
+    cleanup();
+    offers = { ...offers, issues: true };
+    render(<ReportResult frame="generic-android" device={{ model: 'STRANGER' }} />);
+    await click('Tell us how it goes');
+    fireEvent.click(field('Yes'));
+    await click('Preview');
+    await settle(() => !screen.getByRole<HTMLButtonElement>('button', { name: 'Send private report' }).disabled);
+    expect(document.querySelector('.report-both')).toBeNull();
+    await sendBoth();
+    expect(sent()[1]).not.toHaveProperty('public');
+  });
+
+  it('a report that needs another short name than it showed has none', async () => {
+    answer = (call) => (new Set(calls.map((c) => c.key)).size === 1 ? Response.json({ field: 'reference' }, { status: 409 }) : receipt(call));
+    await open(stop(), /^Anything to add/);
+    await sendBoth();
+    expect(sent().map((b) => 'public' in b)).toEqual([true, false]);
+  });
+
+  it('the receipt links it, or says that it comes', async () => {
+    answer = (call) => Response.json({ ...JSON.parse('{}') as object, id: createHash('sha256').update(call.key).digest('hex').slice(0, 32), frame: call.body?.facts.frame, title: 'x', body: 'x', items: [], created: at, expires: at + month, issue: { state: 'open', number: 812 } });
+    await open(stop(), /^Anything to add/);
+    await sendBoth();
+    expect(screen.getByText('Public issue #812').getAttribute('href')).toBe('https://github.com/GlassworksHQ/glassworks/issues/812');
+  });
 });
 
 it('title and buttons stay outside what scrolls, on every page of it', async () => {

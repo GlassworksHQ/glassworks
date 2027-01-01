@@ -82,6 +82,12 @@ log is selected by default. Remove anything personal, then check **Include these
 report** if you want to send the remaining lines. Removing another line clears that choice. The excerpt
 stays out of GitHub's form, the clipboard summary and installation counts.
 
+When public issues are on, the preview shows two parts: what only we see, and what everyone can see. For a known failure we
+also open a short issue on GitHub, or add to the count of the one for the same problem. It has the device's name from our list, where Kiln
+stopped, Kiln's version and the report's reference. It never has your words, your contact, log lines or a device name you typed. For
+anything else, a maintainer may open one that says exactly what the preview showed. Your receipt links it. It stays when your
+report is gone, without the reference.
+
 **Post it publicly on GitHub instead** opens GitHub's own form with your report filled in, without your contact or the log
 excerpt. Nothing is posted until you submit it there. It needs a GitHub account.
 

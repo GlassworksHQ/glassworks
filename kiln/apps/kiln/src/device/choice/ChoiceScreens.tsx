@@ -185,7 +185,7 @@ export function FileRow({ f, file }: { f: ImageSession; file: FileCheck }) {
         {failed && (
           <ReportProblem
             label={t('file.reportProblem')} demos={false}
-            where={() => whereLine(document.title, 'Download', true)} browser={() => browserLine()}
+            where={() => whereLine(f.frame.name, 'Download', true)} browser={() => browserLine()}
             what={downloadProblem(file, f.recipe.name)}
             diagnostic={file.state === 'bad' ? 'mismatch' : 'download'}
           />
