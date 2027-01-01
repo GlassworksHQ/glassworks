@@ -20,6 +20,7 @@ import dev.glassworks.engine.vitro.ui.ExactTextClip
 import dev.glassworks.engine.vitro.ui.GeckoTextCut
 import dev.glassworks.engine.vitro.ui.GeckoWrapText
 import dev.glassworks.engine.vitro.ui.HoldsStill
+import dev.glassworks.engine.vitro.ui.LetterSpacing
 import dev.glassworks.engine.vitro.ui.OnScreenWatch
 import dev.glassworks.engine.vitro.ui.PageParagraph
 import dev.glassworks.engine.vitro.ui.VitroCardContext
@@ -83,8 +84,9 @@ internal class BubbleTextLine(
     private var held = false
     private var heldMs = 0L
 
-    /** Whether Android's animations are enabled, refreshed on attach and resume rather than each frame. */
+    /** Keep following "Remove animations" while the line overflows, even when its frame loop is stopped. */
     private var animating = true
+    private var stopWatchingScale: (() -> Unit)? = null
 
     /** Whether the hosting card explicitly paused this line (also covers media and sub-button lines). */
     private var hostPaused = false
@@ -194,13 +196,28 @@ internal class BubbleTextLine(
     }
 
     private fun syncOnScreen() {
-        if (scrolling && animated && !held && !hostPaused && animating && isAttachedToWindow && windowVisibility == VISIBLE && isShown) {
+        if (!scrolling || !animated || held || hostPaused || !isAttachedToWindow || windowVisibility != VISIBLE || !isShown) {
+            stopWatching()
+            return
+        }
+        if (stopWatchingScale == null) {
+            stopWatchingScale = AnimatorScale.follow(context, ::resume)
+            animating = AnimatorScale.animating(context)
+        }
+        if (animating) {
             val wasAttached = onScreen.isAttached
             onScreen.attach()
             if (!wasAttached) onScreen.follow()
         } else {
+            stand()
             onScreen.detach()
         }
+    }
+
+    private fun stopWatching() {
+        stopWatchingScale?.invoke()
+        stopWatchingScale = null
+        onScreen.detach()
     }
 
     /** Pauses or resumes ticking and scroll watching when the hosting card's pause state changes. */
@@ -234,7 +251,7 @@ internal class BubbleTextLine(
     /** Refreshes animation state and invalidates so an overflowing marquee can resume ticking. */
     internal fun resume() {
         if (!scrolling) return
-        animating = AnimatorScale.animating(context)
+        if (stopWatchingScale != null) animating = AnimatorScale.animating(context)
         syncOnScreen()
         if (!hostPaused) invalidate()
     }
@@ -276,14 +293,17 @@ internal class BubbleTextLine(
     private fun measureTexts() {
         val t = text
         val p = paint
-        if (t !== widthOf || p.textSize != widthSize || p.typeface !== widthFace) {
+        if (t !== widthOf || p.textSize != widthSize || p.typeface !== widthFace || p.letterSpacing != widthSpacing) {
             val s = t?.toString().orEmpty()
             cachedText = s
-            widthPx = p.measureText(s)
-            sepPx = geckoWidth(SEP)
             contentPx = naturalWidth()
+            widthPx = if (p.letterSpacing == 0f) p.measureText(s) else contentPx
+            sepPx = geckoWidth(SEP)
+            textOffset = LetterSpacing.leftOffset(p, s)
+            sepOffset = LetterSpacing.leftOffset(p, SEP)
             hasColorGlyph = s.any(::isColorGlyph)
             widthOf = t; widthSize = p.textSize; widthFace = p.typeface
+            widthSpacing = p.letterSpacing
             dirty = true
         }
     }
@@ -291,7 +311,10 @@ internal class BubbleTextLine(
     private var widthOf: CharSequence? = null
     private var cachedText: String = ""
     private var widthSize = 0f
+    private var widthSpacing = 0f
     private var widthFace: android.graphics.Typeface? = null
+    private var textOffset = 0f
+    private var sepOffset = 0f
     private var widthPx = 0f
     private var sepPx = 0f
     private var contentPx = 0f
@@ -457,9 +480,9 @@ internal class BubbleTextLine(
     ) {
         var x = startX
         repeat(2) {
-            canvas.drawText(t, x, baseline, p)
+            canvas.drawText(t, x + textOffset, baseline, p)
             x += textWidth + 8f * ctx.dp
-            canvas.drawText(SEP, x, baseline, sepPaint)
+            canvas.drawText(SEP, x + sepOffset, baseline, sepPaint)
             x += sepAdvance + 6f * ctx.dp
         }
     }
@@ -499,15 +522,12 @@ internal class BubbleTextLine(
 
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
-        if (scrolling) {
-            animating = AnimatorScale.animating(context)
-            syncOnScreen()
-        }
+        if (scrolling) syncOnScreen()
     }
 
     override fun onDetachedFromWindow() {
         if (scrolling) {
-            onScreen.detach()
+            stopWatching()
             stand()
         }
         super.onDetachedFromWindow()
@@ -531,7 +551,7 @@ internal class BubbleTextLine(
         if (!scrolling) return
         if (visibility == VISIBLE) resume() else {
             stand()
-            onScreen.detach()
+            stopWatching()
         }
     }
 

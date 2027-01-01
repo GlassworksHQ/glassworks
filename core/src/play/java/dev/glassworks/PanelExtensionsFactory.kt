@@ -61,9 +61,9 @@ private class BuiltIns(runtime: Glassworks) : ShardExtensions(runtime) {
     @Suppress("TooGenericExceptionCaught") // the boundary around making a shard: whatever its constructor does, the panel carries on
     override fun run(context: Context, services: ShardServices): List<ShardPane> {
         val app = app(context)
-        val enabled = BuiltInShards.ALL.map { it.id }.filterTo(sortedSetOf()) { state(app).on(it) }
-        if (enabled.isEmpty()) return emptyList()
         val sentinel = sentinel(app)
+        val enabled = state(app).enabledIds(sentinel)
+        if (enabled.isEmpty()) return emptyList()
         // The last start's crash, if a shard caused it, turns that shard off before anything of this one starts.
         val on = sentinel.start(enabled)
         if (on.isEmpty()) return emptyList()

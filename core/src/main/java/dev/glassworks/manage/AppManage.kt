@@ -15,6 +15,7 @@ import android.os.Looper
 import android.os.PowerManager
 import android.os.SystemClock
 import android.util.Log
+import dev.glassworks.PanelLaunch
 import dev.glassworks.manage.AdbComputers
 import dev.glassworks.manage.AdbKey
 import dev.glassworks.manage.HaSignIn
@@ -486,10 +487,9 @@ open class AppManage(
         private val dpm get() = app.getSystemService(DevicePolicyManager::class.java)
 
         private fun toActivity(extra: String, delayMs: Long = 0): String? {
-            val i = Intent(app, runtime.components.mainActivity).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK).putExtra(extra, true)
+            val i = Intent().putExtra(extra, true)
             main.postDelayed({
-                val sink = runtime.commandSink
-                if (sink != null) sink(i) else runCatching { app.startActivity(i) }.onFailure { Log.w(TAG, "can't start the activity", it) }
+                runCatching { PanelLaunch.send(app, runtime, i) }.onFailure { Log.w(TAG, "can't start the activity", it) }
             }, delayMs)
             return null
         }

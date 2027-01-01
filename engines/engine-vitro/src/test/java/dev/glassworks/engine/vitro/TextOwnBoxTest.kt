@@ -123,7 +123,8 @@ class TextOwnBoxTest {
                 assertEquals("אורח", shown(t))
                 if (alignment == Gravity.CENTER_HORIZONTAL) {
                     assertEquals(width, t.width)
-                    assertEquals(-1f, t.textOriginPx, 0.001f)
+                    // Up to API 34 Android puts half the letter spacing right of the first letter, where Home Assistant has none.
+                    assertEquals(-1f + t.letterSpacing * t.textSize / 2, t.textOriginPx, 0.001f)
                 }
                 return Bitmap.createBitmap(width, t.height, Bitmap.Config.ARGB_8888).also {
                     val canvas = Canvas(it)

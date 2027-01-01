@@ -75,7 +75,7 @@ internal class SetupStage(context: Context) : FrameLayout(context) {
 
     /** When the home answers, its colors light the plates as well as the space behind them. */
     fun theme(look: HomeLook?) {
-        val colors = SetupLight.fromColors(look?.primary, look?.accent) ?: SetupLight.BRAND
+        val colors = SetupLight.forHome(look?.primary, look?.accent, look?.accentChosen) ?: SetupLight.BRAND
         if (colors == sky.lamp.colors) return
         val along = SetupMove.LIGHT in plates.can // else the plates have them at once
         plates.turnTo(colors, if (along) PanelStage.TURN_MS else 0f)

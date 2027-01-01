@@ -11,8 +11,8 @@ import org.junit.Test
 
 /** The design's rules, one by one. The reply is 8 s long and was asked for at 0. */
 class SpeakerReplyTest {
-    private fun reply(quietBefore: Boolean = true, answersFirst: Boolean = false) =
-        SpeakerReply(8_000, calledAt = 0, quietBefore, answersFirst) { "token" in it }
+    private fun reply(stateBefore: String? = "idle", answersFirst: Boolean = false) =
+        SpeakerReply(8_000, calledAt = 0, stateBefore, answersFirst) { "token" in it }
 
     @Test fun `quiet needs playing for the whole length and a second of silence`() {
         val r = reply()
@@ -83,8 +83,17 @@ class SpeakerReplyTest {
         assertEquals(9_000L to End.OVER, r.outlook())
     }
 
+    @Test fun `a full play from an unknown state rules out fallback but cannot prove quiet`() {
+        for (initial in listOf("unknown", null)) {
+            val r = reply(initial)
+            r.state("playing", 5_500)
+            r.state("idle", 13_500)
+            assertEquals(14_500L to End.OVER, r.outlook())
+        }
+    }
+
     @Test fun `with music before, only the clock counts`() {
-        val r = reply(quietBefore = false)
+        val r = reply("playing")
         r.state("playing", 50)
         assertEquals("music is no sign that the reply started", 13_000L to End.SPEAK_HERE, r.outlook())
         r.answered(true, 300)

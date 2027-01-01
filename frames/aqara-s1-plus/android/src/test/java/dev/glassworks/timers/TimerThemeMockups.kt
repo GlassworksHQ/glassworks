@@ -82,9 +82,9 @@ class TimerThemeMockups {
     }
 
     private fun haPick(dark: Boolean): Themes.Pick {
-        val raw = if (dark) Themes.Palette(0xff03a9f4.toInt(), 0xffff9800.toInt(), 0xff111111.toInt())
-        else Themes.Palette(0xff03a9f4.toInt(), 0xffff9800.toInt(), 0xfffafafa.toInt())
-        return Themes.Pick(Themes.ha(LampLight.harmonizeOverlay(raw)), dark)
+        val raw = if (dark) Themes.Palette(0xff009ac7.toInt(), 0xffff9800.toInt(), 0xff111111.toInt())
+        else Themes.Palette(0xff009ac7.toInt(), 0xffff9800.toInt(), 0xfffafafa.toInt())
+        return Themes.Pick(Themes.ha(Themes.haPalette(raw, accentChosen = false)), dark)
     }
 
     private fun scene(pick: Themes.Pick, w: Int, h: Int, touch: Boolean = true): Pair<FrameLayout, TimerOverlay> {
@@ -148,6 +148,32 @@ class TimerThemeMockups {
             timers.refresh(); idle(600)
             save("timers-$tag-$name-done", root, w, h)
             TimerBoard.dismissFinished(); TimerBoard.reset()
+        }
+    }
+
+    @Test fun missedTimers() = missed("s1", 1440, 720)
+
+    @Test @Config(qualifiers = "w320dp-h480dp-port-mdpi")
+    fun missedTimersNarrow() = missed("narrow", 320, 480)
+
+    private fun missed(tag: String, w: Int, h: Int) {
+        assumeTrue("set -Ps1MockupDir=<dir> to write the mock-ups", dir != null)
+        for (language in listOf("en", "de", "es", "fr", "it", "nl", "pl", "pt-BR", "sv")) {
+            Language.setProfile(language)
+            for (dark in listOf(true, false)) {
+                val theme = if (dark) "dark" else "light"
+                val prefix = "missed-$tag-$language-$theme"
+                TimerBoard.reset()
+                val (root, timers) = scene(haPick(dark), w, h)
+                TimerBoard.finished(if (language == "de") "Nudeln" else "Pasta", id = "p", totalSeconds = 600, missedByMs = 720_000)
+                timers.refresh()
+                idle()
+                save("$prefix-one", root, w, h)
+                TimerBoard.finished(if (language == "de") "Eier" else "Eggs", id = "e", totalSeconds = 420, missedByMs = 180_000)
+                timers.refresh()
+                idle()
+                save("$prefix-two", root, w, h)
+            }
         }
     }
 

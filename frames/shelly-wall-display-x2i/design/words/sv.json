@@ -25,7 +25,7 @@
       "body": "USB-C-till-USB-C-kablar kan inte ansluta till den här panelen, och i det nedre hålet sitter bara en återställningsknapp. När du ångrar startar Kiln om i återställningsläget automatiskt."
     },
     "recoveryHelp": {
-      "title": "Visade skärmen Shelly-logotypen eller en Android-robot (\"No command\")?",
+      "title": "Visade skärmen Shelly-logotypen eller en Android-robot (”No command”)?",
       "body": "Panelen kände inte av någon USB-dataanslutning från den här datorn. Koppla ur den, ta loss den från strömbasen och prova en annan USB-C-till-USB-A-datakabel eller datorport."
     },
     "recoveryMethods": [
@@ -36,7 +36,7 @@
           "**Ta loss skärmen från strömbasen** och anslut en **USB-C-till-USB-A-datakabel** från den här datorn till porten på högerkanten (USB-C-till-USB-C-kablar fungerar inte).",
           "**Lås upp ”Developer options”** (hoppa över det här i originalversion 2.7.4 om USB-felsökning redan är på): öppna **General → About device** i Shellys inställningar och tryck sedan på **Firmware version (F)** och **Hardware revision (H)** med mindre än 2 s mellanrum — **före 2.8.4:** `F H F F H F H H` · **2.8.4–2.8.5:** `H F H H F F F F`.",
           "**Slå på USB-felsökning:** öppna Android-menyn **Developer options** som du just låste upp och slå på **USB debugging** (godkänn eventuella frågor på panelen). Menynamnen står på engelska här, men panelen kanske visar dem på ditt språk.",
-          "**Klicka på ”Starta om i Loader”** och välj `Jenna (2207:0006)`. Vänta cirka 2 sekunder tills skärmen slocknar i Rockchip Loader (`2207:330d`) och klicka sedan på **”Anslut”**."
+          "**Klicka på ”Starta om i Loader”** och välj `Jenna (2207:0006)`. Vänta cirka 2 sekunder tills skärmen slocknar i Rockchip Loader (`2207:330d`)."
         ]
       },
       {

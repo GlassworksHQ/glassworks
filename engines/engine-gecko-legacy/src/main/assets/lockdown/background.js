@@ -5,6 +5,7 @@
 // The lockdown's background script (#198). It blocks every request a page makes outside the panel's Home
 // Assistant (policy.js) or, for the app's own loopback pages, outside that server, hears the allowed origin and the app's own refusals from the app (Lockdown.kt), and
 // passes each refusal to the page's note (note.js). A blocked frame shows blocked.html in its place.
+/* global browser */
 "use strict";
 
 let haOrigin = null;
@@ -14,12 +15,21 @@ const notes = new Set();
 let app = null;
 /** The current page's refusals, for a note that connects after them (note.js runs at document_idle). */
 let recent = [];
+/** What the note and a blocked frame say, from the app in the panel's language; English until it has. */
+const words = {
+  download: "Downloads are off on this panel.",
+  page: "{host} isn't your Home Assistant's address, so it didn't open.",
+  pageUnknown: "That isn't your Home Assistant's address, so it didn't open.",
+  blocked: "Blocked content from {host}.",
+  blockedUnknown: "Blocked content.",
+  why: "This panel's browser engine is frozen, so it only loads your Home Assistant.",
+};
 
 function note(kind, host) {
   recent.push({ kind, host });
   if (recent.length > 20) recent.shift();
   for (const p of notes) {
-    try { p.postMessage({ type: "blocked", kind, host }); } catch (e) { notes.delete(p); }
+    try { p.postMessage({ type: "blocked", kind, host, words }); } catch (e) { notes.delete(p); }
   }
 }
 
@@ -36,6 +46,9 @@ function connectApp() {
       haOrigin = m.origin;
       localOrigin = typeof m.local === "string" ? m.local : null;
     }
+    else if (m.type === "words" && m.words) {
+      for (const k of Object.keys(words)) if (typeof m.words[k] === "string" && m.words[k]) words[k] = m.words[k];
+    }
     else if (m.type === "blocked") note(String(m.kind || ""), String(m.host || ""));
   });
   app.onDisconnect.addListener(() => {
@@ -46,9 +59,12 @@ function connectApp() {
 
 browser.runtime.onConnect.addListener((p) => {
   notes.add(p);
-  for (const r of recent) p.postMessage({ type: "blocked", kind: r.kind, host: r.host });
+  for (const r of recent) p.postMessage({ type: "blocked", kind: r.kind, host: r.host, words });
   p.onDisconnect.addListener(() => notes.delete(p));
 });
+
+// blocked.html asks for its words.
+browser.runtime.onMessage.addListener((m) => (m && m.type === "words" ? Promise.resolve(words) : undefined));
 
 browser.webRequest.onBeforeRequest.addListener(
   (details) => {

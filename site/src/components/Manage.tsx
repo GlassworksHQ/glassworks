@@ -10,12 +10,13 @@ import m from "./Manage.module.css";
  * chip, and summary tiles. Every page builds from these, so the site reads as one product.
  */
 
-export function PageHead({ crumbs, title, lede, children }: { crumbs?: ReactNode; title: ReactNode; lede?: ReactNode; children?: ReactNode }) {
+/** [crumbsLabel]: what a screen reader calls the crumbs, on a page in another language. */
+export function PageHead({ crumbs, crumbsLabel = "Breadcrumb", title, lede, children }: { crumbs?: ReactNode; crumbsLabel?: string; title: ReactNode; lede?: ReactNode; children?: ReactNode }) {
   return (
     <header className={m.pagehead}>
       <div className={m.pageheadText}>
         {crumbs && (
-          <nav className={m.crumbs} aria-label="Breadcrumb">
+          <nav className={m.crumbs} aria-label={crumbsLabel}>
             {crumbs}
           </nav>
         )}

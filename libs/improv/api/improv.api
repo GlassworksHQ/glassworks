@@ -53,9 +53,14 @@ public final class dev/glassworks/improv/ImprovBleServer$Companion {
 
 public abstract interface class dev/glassworks/improv/ImprovBleServer$Listener {
 	public abstract fun onAdvertising (ZLjava/lang/String;)V
+	public abstract fun onBluetoothOff ()V
 	public abstract fun onClientConnected (Ljava/lang/String;)V
 	public abstract fun onClientDisconnected (Ljava/lang/String;)V
 	public abstract fun onRpcWrite ([B)V
+}
+
+public final class dev/glassworks/improv/ImprovBleServer$Listener$DefaultImpls {
+	public static fun onBluetoothOff (Ldev/glassworks/improv/ImprovBleServer$Listener;)V
 }
 
 public final class dev/glassworks/improv/ImprovError : java/lang/Enum {

@@ -501,6 +501,10 @@ class KioskPrefs(
         get() = dev.glassworks.update.UpdateChannel.of(sp.getString(KEY_UPDATE_CHANNEL, null))
         set(v) { sp.edit().putString(KEY_UPDATE_CHANNEL, v.id).apply() }
 
+    /** The [updateChannel] someone picked on a wall panel's Device page, null when nobody did. */
+    val updateChannelPicked: dev.glassworks.update.UpdateChannel?
+        get() = if (sp.contains(KEY_UPDATE_CHANNEL)) updateChannel else null
+
     /** The device's own setup steps had their once-per-install check (GlassworksRuntime.deviceSetupSteps). */
     var deviceStepsMigrated: Boolean
         get() = sp.getBoolean("setup_device_steps_migrated", false)
@@ -706,15 +710,40 @@ class KioskPrefs(
 
     /**
      * Home Assistant's theme (#691): the colors its dashboard shows now (primary, accent, background), as the kiosk
-     * extension last read them, or null while it hasn't. Kept so the overlays have them from the start.
+     * extension last read them, or null while it hasn't. Stored raw; [overlayHaTheme] derives the display palette.
      */
     var haColors: dev.glassworks.theme.Themes.Palette?
         get() = dev.glassworks.theme.Themes.decodePalette(homes.let { h -> if (h != null) h.current?.colors else sp.getString(KEY_HA_COLORS, null) })
         set(v) = homes?.run { changeCurrent { it.copy(colors = v?.let(dev.glassworks.theme.Themes::encode)) }; Unit } ?: sp.edit().apply { if (v == null) remove(KEY_HA_COLORS) else putString(KEY_HA_COLORS, dev.glassworks.theme.Themes.encode(v)) }.apply()
 
-    /** Home Assistant's theme for overlays: its harmonized dashboard colors once known, or neutral gray in HA's dark mode until then. */
+    /**
+     * Whether the accent in [haColors] was explicitly chosen in Home Assistant (profile or active custom theme), or
+     * null when saved by an older build that did not record it.
+     */
+    var haAccentChosen: Boolean?
+        get() = homes.let { h -> if (h != null) h.current?.accentChosen else flagOf(sp.getString(KEY_HA_ACCENT_CHOSEN, null)) }
+        set(v) = homes?.run { changeCurrent { it.copy(accentChosen = v) }; Unit }
+            ?: sp.edit().apply { if (v == null) remove(KEY_HA_ACCENT_CHOSEN) else putString(KEY_HA_ACCENT_CHOSEN, flagText(v)) }.apply()
+
+    /**
+     * Saves [colors] and [accentChosen] atomically so theme listeners never observe new colors paired with a stale
+     * accent-chosen flag.
+     */
+    fun setHaColors(colors: dev.glassworks.theme.Themes.Palette?, accentChosen: Boolean?) {
+        val h = homes
+        if (h != null) {
+            h.changeCurrent { it.copy(colors = colors?.let(dev.glassworks.theme.Themes::encode), accentChosen = accentChosen) }
+            return
+        }
+        sp.edit().apply {
+            if (colors == null) remove(KEY_HA_COLORS) else putString(KEY_HA_COLORS, dev.glassworks.theme.Themes.encode(colors))
+            if (accentChosen == null) remove(KEY_HA_ACCENT_CHOSEN) else putString(KEY_HA_ACCENT_CHOSEN, flagText(accentChosen))
+        }.apply()
+    }
+
+    /** Home Assistant's theme for overlays: derived once from [haColors] and [haAccentChosen], or neutral gray until known. */
     val overlayHaTheme: dev.glassworks.theme.Themes.Theme
-        get() = haColors?.let { dev.glassworks.theme.Themes.ha(dev.glassworks.ui.LampLight.harmonizeOverlay(it)) }
+        get() = haColors?.let { dev.glassworks.theme.Themes.ha(dev.glassworks.theme.Themes.haPalette(it, haAccentChosen)) }
             ?: dev.glassworks.theme.Themes.haNeutral(haDark != false)
 
     /**
@@ -1009,9 +1038,10 @@ class KioskPrefs(
         private const val KEY_NAME_HOME = "name_in_home_base"
         const val KEY_HA_DARK = "overlay_ha_dark"
         const val KEY_HA_COLORS = "overlay_ha_colors"
+        const val KEY_HA_ACCENT_CHOSEN = "overlay_ha_accent_chosen"
 
         /** The settings the overlays' theme reads ([overlayPick]): a change to one of them, and they take the theme again. */
-        val THEME_KEYS = setOf("overlay_theme", "overlay_custom", KEY_FOLLOW_HA_DARK, KEY_HA_DARK, KEY_HA_COLORS)
+        val THEME_KEYS = setOf("overlay_theme", "overlay_custom", KEY_FOLLOW_HA_DARK, KEY_HA_DARK, KEY_HA_COLORS, KEY_HA_ACCENT_CHOSEN)
 
         val RESET_KEEPS = setOf("api_key", "api_encryption", "device_mac", "setup_device_steps_migrated", MANUAL_BRIGHTNESS_MIGRATED)
         private val RESET_KEEPS_PREFIXES = listOf("radio_", "setup_radio_")
@@ -1032,6 +1062,8 @@ class KioskPrefs(
 
         internal fun darkText(dark: Boolean) = if (dark) "dark" else "light"
         internal fun darkOf(text: String?): Boolean? = when (text) { "dark" -> true; "light" -> false; else -> null }
+        internal fun flagText(value: Boolean) = if (value) "true" else "false"
+        internal fun flagOf(text: String?): Boolean? = when (text) { "true" -> true; "false" -> false; else -> null }
 
         const val KEY_URL = "url"
         private const val KEY_POCKET = "pocket"

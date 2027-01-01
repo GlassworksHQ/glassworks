@@ -4,9 +4,11 @@
 
 package dev.glassworks.manage
 
+import dev.glassworks.i18n.Language
 import dev.glassworks.pane.PaneState
 import dev.glassworks.pane.SettingsItem
 import dev.glassworks.pane.SettingsSection
+import dev.glassworks.ui.Mockup
 import dev.glassworks.web.HttpRequest
 import dev.glassworks.web.HttpResponse
 import java.io.File
@@ -33,6 +35,9 @@ class ManageFixture(
     /** Where the panel keeps its files: another fixture's, for the panel after an app restart. */
     val dir: File = Files.createTempDirectory("manage").toFile(),
 ) {
+    /** The pictures' language (-Ps1MockupLang): the pages a test saves are in it, like the panel's own screens. */
+    init { Mockup.lang?.let { Language.setProfile(it) } }
+
     var now = 1_763_000_000_000L
     /** The panel's own addresses and names. */
     var hosts = setOf("192.0.2.40", "glassworks-panel.local", "fd00::40", "127.0.0.1")
@@ -148,6 +153,7 @@ class ManageFixture(
     var optimization: dev.glassworks.update.Optimization? = null
     var canOptimize = false
     var attempted = false
+    var optimizationFailed = false
     var optimizeRequests = 0
 
     /** What the update service knows about a self-installing frame update; null when none applies. */
@@ -243,7 +249,7 @@ class ManageFixture(
         override val screen get() = this@ManageFixture.screen
         override fun update() = this@ManageFixture.update
         override fun optimization() = this@ManageFixture.optimization?.let {
-            dev.glassworks.update.OptimizationReport(it, canOptimize, attempted)
+            dev.glassworks.update.OptimizationReport(it, canOptimize, attempted, optimizationFailed)
         }
         override fun optimize(): Boolean {
             if (optimization()?.canOptimize != true) return false

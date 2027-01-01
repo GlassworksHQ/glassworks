@@ -13,7 +13,6 @@ import android.view.Choreographer
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewTreeObserver
-import android.widget.ScrollView
 import dev.glassworks.engine.vitro.cards.AnimatorScale
 import dev.glassworks.engine.vitro.cards.MoreInfoSheet
 import dev.glassworks.engine.vitro.data.EntityStore
@@ -22,13 +21,10 @@ import dev.glassworks.engine.vitro.model.CardRouter
 import dev.glassworks.engine.vitro.ui.VitroView
 import org.json.JSONArray
 import org.json.JSONObject
-import java.net.HttpURLConnection
-import java.net.URL
 import java.net.URLEncoder
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.FutureTask
 import java.util.concurrent.TimeUnit
-import kotlin.math.abs
 import kotlin.math.ceil
 import kotlin.math.max
 import kotlin.math.roundToInt
@@ -379,15 +375,6 @@ class VitroClarity internal constructor(
         view.getLocationOnScreen(loc)
         return Rect(loc[0], loc[1], loc[0] + view.width, loc[1] + view.height)
     }
-
-    private fun rectOf(v: View): Rect {
-        val loc = IntArray(2)
-        v.getLocationOnScreen(loc)
-        return Rect(loc[0], loc[1], loc[0] + v.width, loc[1] + v.height)
-    }
-
-    /** Drawn: laid out with a size and shown (harness.js `rendered`: its ha-card laid out). */
-    private fun rendered(v: View?): Boolean = v != null && v.height > 0 && v.width > 0 && v.isShown
 
     private fun inView(v: View?, vp: Rect): Boolean {
         if (v == null) return false
@@ -865,16 +852,7 @@ class VitroClarity internal constructor(
         val ph = c.getJSONObject("PHASES")
         onMain { view.currentScroll()?.scrollTo(0, 0) }
         sleep(ph.getDouble("repositionStillMs"))
-        val g = onMain {
-            val vp = viewport()
-            val s = view.currentScroll()
-            Geo(vp.centerX(), (vp.top + vp.height() * 0.85).roundToInt(), (vp.top + vp.height() * 0.15).roundToInt(),
-                s?.let { (it.getChildAt(0)?.height ?: 0) - it.height } ?: 0, s?.scrollY ?: 0)
-        }
-        var first: Double? = null
-        var last: Double? = null
-        var appliedAt = 0
-        var down: Double? = null
+        val gesture = onMain { ClaritySwipe.start(i, view, viewport(), density(), currentCards().values) }
         // This swipe's listener, set and read on the main thread only: the cleanup below is posted there, after the
         // registration task (the looper runs them in order), so it finds a listener registered while the worker gave up.
         val mine = arrayOfNulls<ViewTreeObserver.OnScrollChangedListener>(1)
@@ -888,19 +866,19 @@ class VitroClarity internal constructor(
                     if (y == lastY) return@OnScrollChangedListener
                     lastY = y
                     val t = now()
-                    if (first == null) {
-                        first = t
-                        down = downAt
-                        appliedAt = live.applied
+                    if (gesture.first == null) {
+                        gesture.first = t
+                        gesture.down = downAt
+                        gesture.appliedAt = live.applied
                         line(JSONObject().put("t", "measure").put("stage", "scroll").put("n", i))
                     }
-                    last = t
+                    gesture.last = t
                 }
                 scrollWatch = w
                 mine[0] = w
                 view.viewTreeObserver.addOnScrollChangedListener(w)
             }
-            swipeWindow(i, g, ph, { first }, { last }, { appliedAt }, { down })
+            swipeWindow(gesture, ph)
         } finally {
             // On every way out (the registration or the window timing out, a command that failed): this swipe's own
             // listener, never the next one's.
@@ -914,41 +892,23 @@ class VitroClarity internal constructor(
         }
     }
 
-    private class Geo(val x: Int, val lo: Int, val hi: Int, val max: Int, val y0: Int)
-
-    private fun swipeWindow(
-        i: Int, g: Geo, ph: JSONObject, first: () -> Double?, last: () -> Double?, appliedAt: () -> Int, down: () -> Double?,
-    ) {
-        line(JSONObject().put("t", "swipe-ready").put("n", i).put("x", g.x).put("y1", g.lo).put("y2", g.hi)
-            .put("ms", ph.getInt("swipeMs")))
+    private fun swipeWindow(gesture: ClaritySwipe, ph: JSONObject) {
+        line(gesture.ready(ph))
         val cap = ClarityStats.measureMs(v.vsync)
         val end = now() + ph.getDouble("swipeWaitMs")
         while (now() < end) {
             sleep(50.0)
-            val (f0, l0) = onMain { first() to last() }
+            val (f0, l0) = onMain { gesture.first to gesture.last }
             if (f0 != null && (now() - l0!! > ph.getDouble("scrollQuietMs") || now() - f0 > cap)) break
         }
         // The window ends here: the listener goes in the same look, so no late first scroll logs a measure line after it.
-        val (f0, l0, y, applied) = onMain {
+        val (y, applied) = onMain {
             scrollWatch?.let { view.viewTreeObserver.removeOnScrollChangedListener(it) }
             scrollWatch = null
-            listOf(first(), last(), view.currentScroll()?.scrollY?.toDouble(), live.applied.toDouble())
+            view.currentScroll()?.scrollY?.toDouble() to live.applied
         }
-        if (f0 == null) {
-            line(JSONObject().put("t", "step").put("stage", "scroll").put("n", i).put("window_ms", 0).put("scrolled_px", 0)
-                .put("raf", JSONObject().put("n", 0)))
-            return
-        }
-        val windowMs = minOf(cap, l0!! - f0 + v.vsync)
-        val stamps = framesIn(f0, f0 + windowMs)
-        val iv = ClarityStats.intervals(stamps)
-        val yNow = y ?: g.y0.toDouble()
-        line(JSONObject().put("t", "step").put("stage", "scroll").put("n", i).put("window_ms", windowMs.roundToInt())
-            .put("scrolled_px", (abs(yNow - g.y0) / density()).roundToInt()).put("hit_edge", yNow >= g.max - 1)
-            .put("changes_during", applied!!.toInt() - appliedAt())
-            .put("first_scroll_ms", down()?.let { (f0 - it).roundToInt() } ?: JSONObject.NULL)
-            .put("raf", ClarityStats.frameStats(iv, v.vsync)).put("raf_intervals", JSONArray(iv.map { ClarityStats.round1(it) })))
-        sleep(300.0)
+        line(gesture.step(y, applied, cap, v.vsync, ::framesIn, ::density))
+        if (gesture.first != null) sleep(300.0)
     }
 
     // ---- the more-info dialog: Vitro's own sheet, opened as a tile's tap opens it
@@ -1098,7 +1058,10 @@ class VitroClarity internal constructor(
             if (v.taps > 0) input(head)
         }
         if (cam == null) interact() else cameraWindow(cam, liveScrollAt, ::interact)
-        for (i in 0 until v.swipes) swipe(i)
+        for (i in 0 until v.swipes) {
+            swipe(i)
+            if (onMain { view.moreInfoOpen }) error("invalid swipe: unexpected dialog")
+        }
         stopTicks() // Dialogs request their own frames through awaitFrames.
         val fired = dialogs(v.dialogs, v.tier)
         try {
@@ -1324,30 +1287,5 @@ class VitroClarity internal constructor(
 
         /** For the followed entities' states to land (the page batches its resubscription for 150 ms). */
         private const val FOLLOW_MS = 1_000.0
-    }
-}
-
-/** How Clarity's harness reaches the fake Home Assistant: a GET, its status and (on 200) its body. */
-fun interface ClarityHttp {
-    fun get(url: String, timeoutMs: Int): Pair<Int, String?>
-
-    companion object {
-        /**
-         * HTTP to the fake on the loopback. No redirect is followed (CWE-918): whatever else answered on the port can't
-         * send the harness, its nonce or its reads to another host; a 3xx is any other non-200, with no body read.
-         */
-        val Loopback = ClarityHttp { url, timeoutMs ->
-            val conn = URL(url).openConnection() as HttpURLConnection
-            try {
-                conn.connectTimeout = timeoutMs
-                conn.readTimeout = timeoutMs
-                conn.useCaches = false
-                conn.instanceFollowRedirects = false
-                val code = conn.responseCode
-                code to (if (code == 200) conn.inputStream.bufferedReader().readText() else null)
-            } finally {
-                conn.disconnect()
-            }
-        }
     }
 }

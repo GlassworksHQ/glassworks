@@ -80,6 +80,7 @@ internal class DashboardCover(private val owner: VitroView) {
         sleepMedia(dark)
         OpenWindows.follow(owner)
         owner.keptViews.covered(covered || dark)
+        owner.popUps.onVisibilityChanged()
         owner.idlePreparer.onScreenStateChanged()
     }
 
@@ -100,6 +101,7 @@ internal class DashboardCover(private val owner: VitroView) {
         // Apply the latest entity pictures before restarting their feeds.
         if (!covered) sleepMedia(false)
         owner.keptViews.covered(covered || dark)
+        owner.popUps.onVisibilityChanged()
         owner.idlePreparer.onScreenStateChanged()
     }
 }

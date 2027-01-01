@@ -31,6 +31,9 @@
         "name": "Stäng av skärmen",
         "without": "Glassworks kan inte stänga av skärmen automatiskt"
       }
+    },
+    "screenLock": {
+      "line": "Den här kalendern har en PIN-kod, ett mönster eller ett lösenord, så någon skulle behöva låsa upp den varje gång skärmen släcks. Glassworks håller skärmen tänd tills du väljer en tidsgräns för inaktivitet under Skärm. Ställ in Inställningar → Säkerhet → Skärmlås på ”Inget” eller ”Svep” innan du slår på den."
     }
   },
   "picker": {

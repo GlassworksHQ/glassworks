@@ -29,6 +29,24 @@ export interface RecoveryMethod {
   kilnFromStep?: number;
 }
 
+/**
+ * Windows has no driver of its own for the device's recovery mode, and its own docs say so: a browser there doesn't
+ * even list the device before WinUSB is put on it once with Zadig. Kiln then makes that a numbered step before Connect,
+ * and the first thing to try after an empty list. `id`: the USB ID as Zadig shows it. `after`: what brings the device
+ * back once Zadig is done, its steps into recovery mode again (none given) or only the USB cable (`replug`). `stops`: the
+ * maker's program that needs the driver Zadig replaces, and no longer sees the device without it.
+ */
+export interface WinUsb { id: string; after?: 'replug'; stops?: string }
+
+/** installer.json's `winUsb`, checked where it comes in. */
+export function winUsb(w: unknown, path: string): WinUsb {
+  const { id, after, stops } = (w ?? {}) as Record<string, unknown>;
+  if (typeof id !== 'string' || !/^[0-9A-F]{4} [0-9A-F]{4}$/.test(id)) throw new Error(`installer.json ${path}.id: the USB ID as Zadig shows it, like 1234 ABCD`);
+  if (after !== undefined && after !== 'replug') throw new Error(`installer.json ${path}.after: replug, or none`);
+  if (stops !== undefined && (typeof stops !== 'string' || !stops)) throw new Error(`installer.json ${path}.stops: the program's name, or none`);
+  return { id, ...(after ? { after } : {}), ...(stops ? { stops } : {}) };
+}
+
 /** What Kiln's screens say for a frame: its installer.json `words`. */
 export interface FrameWords {
   name: string;
@@ -42,7 +60,7 @@ export interface FrameWords {
   asks: Record<AskKind, AskCopy>;
   /** The device in recovery mode, as the browser lists it. */
   felPick: string;
-  drivers: { win: string; winHelp?: string; linux: string };
+  drivers: { win: string; winHelp?: string; linux: string; winUsb?: WinUsb };
   help: { recovery: string; undo: string; undoCli?: string; drivers: string; learn: string; pendingReset?: string };
   /**
    * Undo's two depths (UndoDepth), and `giveBack`, the step before recovery mode that puts the device back on its own
@@ -167,7 +185,7 @@ export interface FrameCode {
 }
 
 /** Report controller recovery separately because app removal can still fail afterward. */
-export type GiveBackProgress = (step: string, detail?: string, completed?: 'controller-restored') => void;
+export type GiveBackProgress = (step: string, detail?: string, completed?: 'controller-restored' | 'controller-unconfirmed') => void;
 
 /** A frame's own USB for the wizard (FrameCode `usb`). */
 export interface FrameUsb {
@@ -286,6 +304,7 @@ export function frameWords(w: unknown, silent: readonly string[]): FrameWords {
   for (const k of ['fastboot', 'adb', 'connect'] satisfies AskKind[]) need(o.asks?.[k], `asks.${k}.`, ['title', 'body', 'pick']);
   need(o.drivers, 'drivers.', ['win', 'linux']);
   if (o.drivers.winHelp !== undefined) need(o.drivers, 'drivers.', ['winHelp']);
+  if (o.drivers.winUsb !== undefined) winUsb(o.drivers.winUsb, 'words.drivers.winUsb');
   need(o.help, 'help.', ['recovery', 'undo', 'drivers', 'learn']);
   if (o.help.undoCli !== undefined) need(o.help, 'help.', ['undoCli']); // none on a frame without tested steps by hand
   if (o.help.pendingReset !== undefined) need(o.help, 'help.', ['pendingReset']);

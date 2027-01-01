@@ -17,7 +17,6 @@ import android.view.View
 import android.widget.TextView
 import dev.glassworks.engine.vitro.cards.CssLineBoxSpan
 import dev.glassworks.engine.vitro.cards.isBidiControl
-import kotlin.math.abs
 import kotlin.math.ceil
 import kotlin.math.max
 import kotlin.math.min
@@ -98,7 +97,7 @@ open class GeckoCutText(context: Context) : CastingText(context), PicksLigatures
      * line is cut again in place ([recut]), and its parents are asked for a pass only if its size changes, so placing
      * it costs its card no second measure (HeavyViewGuardrailsTest).
      */
-    fun placeExactBox(box: Float) {
+    open fun placeExactBox(box: Float) {
         placing = true
         try {
             exactBox = box
@@ -183,6 +182,7 @@ open class GeckoCutText(context: Context) : CastingText(context), PicksLigatures
 
     /** A new style wraps or clips the text. Restore the whole line before applying it. */
     internal fun clearCut() {
+        change()
         transformationMethod = GeckoCutTransforms.unwrapCut(transformationMethod)
         gecko = false
     }
@@ -205,15 +205,16 @@ open class GeckoCutText(context: Context) : CastingText(context), PicksLigatures
      */
     override fun onTextChanged(text: CharSequence?, start: Int, lengthBefore: Int, lengthAfter: Int) {
         super.onTextChanged(text, start, lengthBefore, lengthAfter)
-        // Its ligatures first: a change of features lays the text out again, and the cut below waits for that pass.
-        // (TextView's constructor sets its text before [ligatureRule] exists.)
+        // Pick ligatures before cutting. TextView's constructor sets the text before ligatureRule exists.
         ligatureRule?.pick(text)
-        // The same text again (TextView says so for every setText) keeps its cut, and its layout pass. Many cards set
-        // their text on every render, so the same text is told apart char by char, with no copy of it.
-        if (TextUtils.equals(text, lastText)) return
+        // Many cards set the same name on every render. Only its characters and metric spans affect its cut.
+        val spans = cutSpans(text)
+        if (TextUtils.equals(text, lastText) && spans == lastSpans) return
         lastText = text?.toString()
+        lastSpans = spans
+        memoValid = false
+        change()
         ownPx = -1
-        // A new text may need the mark the old one didn't, or none. Showing it sets the text again, which is the same.
         direct()
         if (!measuring && !clip && oneLine()) recut()
     }
@@ -282,6 +283,7 @@ open class GeckoCutText(context: Context) : CastingText(context), PicksLigatures
     override fun onLayout(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
         // View.layout measures again, at the specs the parent last gave, before it lays out a view whose last measure
         // came from its cache: the last onMeasure is always the one this layout uses.
+        rounds?.layOut()
         lastWidthSpec = measuredWidthSpec
         lastHeightSpec = measuredHeightSpec
         super.onLayout(changed, left, top, right, bottom)
@@ -311,21 +313,53 @@ open class GeckoCutText(context: Context) : CastingText(context), PicksLigatures
     /** Its optional ligatures, picked by its text ([cssLigatures]). */
     override var ligatureRule: CssLigatureRule? = null
 
-    /** The text [onTextChanged] last saw, to tell a new one from the same again. */
     private var lastText: String? = null
+    private var lastSpans: List<CutSpan>? = null
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         measuredWidthSpec = widthMeasureSpec
         measuredHeightSpec = heightMeasureSpec
+        rounds?.let {
+            if (it.answers(widthMeasureSpec, heightMeasureSpec)) return setMeasuredDimension(it.width, it.height)
+            it.comeBack()
+        }
+        measureNow(widthMeasureSpec, heightMeasureSpec)
+    }
+
+    /** What its measures led to, once it was cut: asked for the same ones again, it keeps what it shows (#4784). */
+    private var rounds: CutRounds? = null
+    internal val showsCut: Boolean get() = gecko
+
+    internal fun measureNow(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        val wasCut = gecko; val asked = ownPx
         measuring = true
         try {
-            if (measureInOwnBox(widthMeasureSpec, heightMeasureSpec)) return
-            measureText(widthMeasureSpec, heightMeasureSpec)
-            rememberOwnBox(widthMeasureSpec)
+            if (!measureInOwnBox(widthMeasureSpec, heightMeasureSpec)) {
+                measureText(widthMeasureSpec, heightMeasureSpec)
+                rememberOwnBox(widthMeasureSpec)
+            }
         } finally {
             measuring = false
         }
+        if (gecko && rounds == null) rounds = CutRounds(this)
+        rounds?.ran(widthMeasureSpec, heightMeasureSpec, wasCut, asked == ownPx)
     }
+
+    /** As a measure at [cutSpec] left it, or one that showed it whole (null). */
+    internal fun showAs(cutSpec: Int?) {
+        val limit = cutSpec?.let(::limit)
+        measuring = true
+        if (limit == null) uncut(GeckoCutTransforms.unwrapCut(transformationMethod))
+        else { gecko = true; apply(exactBox ?: (limit - compoundPaddingLeft - compoundPaddingRight).toFloat(), limit) }
+        measuring = false
+    }
+
+    /** Something about it changed: what it measured doesn't count anymore. */
+    internal fun forget() { if (!measuring) rounds?.clear() }
+    private fun change() { if (!measuring) rounds?.run { clear(); comeBack() } }
+    override fun requestLayout() { forget(); super.requestLayout() }
+    override fun forceLayout() { forget(); super.forceLayout() }
+    override fun getBaseline(): Int = super.getBaseline().let { rounds?.baseline(it) ?: it }
 
     /**
      * The box this text asked for itself, when a measure left it the choice: its content's whole px (-1: none that needs care), and GeckoView's
@@ -336,13 +370,7 @@ open class GeckoCutText(context: Context) : CastingText(context), PicksLigatures
     private var ownWidth = 0f
 
     /** The font it asked in: in another (a web font that comes late, a new size), it hasn't asked yet. */
-    private var ownSize = 0f
-    private var ownFace: android.graphics.Typeface? = null
-    private var ownSpacing = 0f
-    private var ownFeatures: String? = null
-
-    private fun askedInThisFont() = ownSize == paint.textSize && ownFace === paint.typeface && ownSpacing == paint.letterSpacing &&
-        ownFeatures == paint.fontFeatureSettings
+    private val ownLook = CutLook()
 
     /** [layOutWhole] laid the line out a px wider than its box; and [originPx] is its. */
     private var laidOutWider = false
@@ -358,10 +386,7 @@ open class GeckoCutText(context: Context) : CastingText(context), PicksLigatures
         val width = geckosWidthPast(px, laidOutWider, cutPaint())
         ownPx = if (width != null) px else -1
         ownWidth = width ?: 0f
-        ownSize = paint.textSize
-        ownFace = paint.typeface
-        ownSpacing = paint.letterSpacing
-        ownFeatures = paint.fontFeatureSettings
+        ownLook.take(this)
     }
 
     private fun measureInOwnBox(widthMeasureSpec: Int, heightMeasureSpec: Int): Boolean {
@@ -369,7 +394,7 @@ open class GeckoCutText(context: Context) : CastingText(context), PicksLigatures
         if (ownPx < 0 || limit - compoundPaddingLeft - compoundPaddingRight != ownPx || clip || exactBox != null || !oneLine()) return false
         direct()
         // [direct] can set the text anew.
-        if (ownPx < 0 || !askedInThisFont() || gecko && !fitsAgain(ownWidth)) return false
+        if (ownPx < 0 || !ownLook.isFontOf(this) || gecko && !fitsAgain(ownWidth)) return false
         memoValid = false
         dropOwnOrigin()
         super.onMeasure(widthMeasureSpec, heightMeasureSpec)
@@ -405,51 +430,25 @@ open class GeckoCutText(context: Context) : CastingText(context), PicksLigatures
     }
 
     /**
-     * The last measure's decision, to skip making it again: a masonry column, a card and its stack measure a text
-     * several times per pass at the same spec, and each decision measures the whole text two to four times (once per
-     * glyph cluster near the box's edge). Valid while the spec, [exactBox], the text, the paint and the view's own
-     * one-line state are what they were when it was made; [wants] is the whole text's width [measureCut] keeps.
+     * The last measure's decision, to skip making it again (each measures the whole text two to four times), valid while the spec, [CutLook]
+     * and the view's own one-line state are what they were; [wants] is the whole text's width [measureCut] keeps.
      */
     private var memoSpec = 0
-    private var memoBox: Float? = null
-    private var memoText: String? = null
-    private var memoSize = 0f
-    private var memoFace: android.graphics.Typeface? = null
-    private var memoSpacing = 0f
-    private var memoScaleX = 0f
-    private var memoFlags = 0
-    private var memoFeatures: String? = null
+    private val memoLook = CutLook()
     private var memoMethod: TransformationMethod? = null
     private var memoEllipsize: TextUtils.TruncateAt? = null
-    private var memoMaxLines = 0
-    private var memoMaxWidth = 0
-    private var memoPads = 0
     private var memoGecko = false
     private var memoWants = -1
     private var memoValid = false
 
-    private fun memoHit(widthMeasureSpec: Int): Boolean = memoValid && memoSpec == widthMeasureSpec && memoBox == exactBox &&
-        memoGecko == gecko && memoMethod === transformationMethod && memoEllipsize == ellipsize && memoMaxLines == maxLines &&
-        memoMaxWidth == maxWidth && memoPads == compoundPaddingLeft + compoundPaddingRight &&
-        memoSize == paint.textSize && memoFace === paint.typeface && memoSpacing == paint.letterSpacing &&
-        memoScaleX == paint.textScaleX && memoFlags == paint.flags && memoFeatures == paint.fontFeatureSettings &&
-        TextUtils.equals(memoText, text)
+    private fun memoHit(widthMeasureSpec: Int): Boolean = memoValid && memoSpec == widthMeasureSpec && memoGecko == gecko &&
+        memoMethod === transformationMethod && memoEllipsize == ellipsize && memoLook.isOf(this)
 
     private fun remember(widthMeasureSpec: Int, wants: Int) {
         memoSpec = widthMeasureSpec
-        memoBox = exactBox
-        memoText = text?.toString()
-        memoSize = paint.textSize
-        memoFace = paint.typeface
-        memoSpacing = paint.letterSpacing
-        memoScaleX = paint.textScaleX
-        memoFlags = paint.flags
-        memoFeatures = paint.fontFeatureSettings
+        memoLook.take(this)
         memoMethod = transformationMethod
         memoEllipsize = ellipsize
-        memoMaxLines = maxLines
-        memoMaxWidth = maxWidth
-        memoPads = compoundPaddingLeft + compoundPaddingRight
         memoGecko = gecko
         memoWants = wants
         memoValid = true
@@ -528,7 +527,7 @@ open class GeckoCutText(context: Context) : CastingText(context), PicksLigatures
             return NativeCut.keep(shown, cutPaint(), box)
         }
         if (android == GeckoTextCut.WHOLE) {
-            return if (abs(lineWidth - box) < NativeCut.FIT_EDGE_PX) NativeCut.keep(shown, cutPaint(), box) else android
+            return if (NativeCut.nearFit(lineWidth, box, paint)) NativeCut.keep(shown, cutPaint(), box) else android
         }
         if (android <= 0 || android > shown.length || visibleChars(shown, android) <= 1 ||
             NativeCut.atSpaceEdge(shown, android) || NativeCut.ellipsisSpaced(paint)) {
@@ -648,7 +647,7 @@ open class GeckoCutText(context: Context) : CastingText(context), PicksLigatures
      * The widest the view can be, as TextView.onMeasure resolves it: the parent's width when it's exact, else
      * [getMaxWidth] (a legend's name, `li { max-width }`) and, at most, the parent's; null when nothing bounds it.
      */
-    private fun limit(widthMeasureSpec: Int): Int? {
+    internal fun limit(widthMeasureSpec: Int): Int? {
         val size = MeasureSpec.getSize(widthMeasureSpec)
         val most = maxWidth.takeIf { it in 0 until Int.MAX_VALUE }
         return when (MeasureSpec.getMode(widthMeasureSpec)) {
@@ -669,8 +668,8 @@ open class GeckoCutText(context: Context) : CastingText(context), PicksLigatures
         val whole = (if (cutFromRight) own(inner) else inner)?.getTransformation(text, this) ?: text
         if (box != null) {
             val w = Layout.getDesiredWidth(whole, paint)
-            // Within a px of the box, whether it fits is NativeCut's (Gecko's) call, as [keepFor] makes it.
-            if (abs(w - box) < NativeCut.FIT_EDGE_PX) {
+            // Include the outer space Android can trim, as [keepFor] does on the first measure.
+            if (NativeCut.nearFit(w, box, paint)) {
                 if (NativeCut.keep(whole, cutPaint(), box, w) != GeckoTextCut.WHOLE) return false
             } else if (ceil(w.toDouble()) > box) return false
         }
@@ -765,7 +764,10 @@ open class GeckoCutText(context: Context) : CastingText(context), PicksLigatures
         // Keep a fitting RTL cut at its real right edge. Android otherwise lays it out at 2^20 px,
         // losing precision in the glyph positions. Android wraps at the view's integer width, even
         // when the marker fits the wider fractional CSS box. Keep such cuts on an unbounded line.
-        val fits = !rtl.isNullOrEmpty() && !rtlEllipsis && limit != null &&
+        // A spaced, right-aligned LTR cut would also sit at the far end of that unbounded line.
+        val alignedCut = paint.letterSpacing != 0f && keep in 0 until shown.length &&
+            Gravity.getAbsoluteGravity(gravity, layoutDirection) and Gravity.HORIZONTAL_GRAVITY_MASK != Gravity.LEFT
+        val fits = (!rtl.isNullOrEmpty() || alignedCut) && !rtlEllipsis && limit != null &&
             Layout.getDesiredWidth(transformationMethod?.getTransformation(text, this) ?: text, paint) <=
                 limit - compoundPaddingLeft - compoundPaddingRight
         val pads = compoundPaddingLeft + compoundPaddingRight

@@ -609,13 +609,13 @@ details > summary, .disclose { cursor: pointer; }
 
 /* ---- instructions: a physical procedure, numbered, ticked off ---- */
 .isteps { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; counter-reset: none; }
-.isteps li { display: grid; grid-template-columns: 30px minmax(0, 1fr); gap: 12px; align-items: start; padding: 9px 10px 9px 6px; border-radius: 12px; font-size: 15px; line-height: 1.5; }
-.isteps li.up { background: var(--well); }
-.isteps li.ticked .itext { color: var(--muted); text-decoration: line-through; text-decoration-color: color-mix(in srgb, var(--muted) 50%, transparent); }
+.isteps > li { display: grid; grid-template-columns: 30px minmax(0, 1fr); gap: 12px; align-items: start; padding: 9px 10px 9px 6px; border-radius: 12px; font-size: 15px; line-height: 1.5; }
+.isteps > li.up { background: var(--well); }
+.isteps > li.ticked .itext { color: var(--muted); text-decoration: line-through; text-decoration-color: color-mix(in srgb, var(--muted) 50%, transparent); }
 .inum { width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; border: 1.5px solid var(--edge); background: var(--glass); font: 600 13px/1 var(--f-sans); color: var(--fg); cursor: pointer; padding: 0; }
 .inum:hover { border-color: color-mix(in srgb, var(--fg) 35%, transparent); }
-.isteps li.up .inum { border-color: var(--ink); }
-.isteps li.ticked .inum { border: 0; background: var(--ok-wash); color: var(--ok-ink); }
+.isteps > li.up .inum { border-color: var(--ink); }
+.isteps > li.ticked .inum { border: 0; background: var(--ok-wash); color: var(--ok-ink); }
 .itext { padding-top: 3px; min-width: 0; }
 
 /* ---- the browser's device list, before it opens ---- */
@@ -687,7 +687,7 @@ details > summary, .disclose { cursor: pointer; }
 /* ---- a physical procedure: the drawing beside its numbered steps ---- */
 .howto { display: grid; grid-template-columns: minmax(0, 1.12fr) minmax(0, 1fr); gap: 20px; align-items: start; }
 .howto-art { display: grid; gap: 10px; position: sticky; top: 16px; }
-.howto .isteps li { font-size: 14px; }
+.howto .isteps > li { font-size: 14px; }
 @media (max-width: 900px) { .howto { grid-template-columns: minmax(0, 1fr); } .howto-art { position: static; } }
 @media (max-width: 760px) {
   /* the sticky foot is the card's last block, whatever the screen renders after it (the log), so nothing hangs below it */
@@ -737,8 +737,8 @@ details > summary, .disclose { cursor: pointer; }
 .pinout-pin.is-danger text { fill: var(--problem-ink); font-weight: 700; }
 .pinout-warn { fill: var(--problem-ink); font-family: var(--f-sans); font-size: 13px; font-weight: 600; }
 .card:has(> .howto) { gap: 14px; }
-.howto .isteps li { padding-block: 6px; line-height: 1.45; }
-.howto .isteps li.up { background: var(--track); }
+.howto .isteps > li { padding-block: 6px; line-height: 1.45; }
+.howto .isteps > li.up { background: var(--track); }
 .howto .up .inum { color: var(--bg); background: var(--ink); }
 .howto .itext b { font-weight: 500; }
 .card:has(> .howto) .lede { max-width: none; }
@@ -812,9 +812,9 @@ details > summary, .disclose { cursor: pointer; }
   .outcome svg { width: 58px; height: auto; }
   .outcome h2 { font-size: 23px; }
   .howto { gap: 10px; }
-  .howto .isteps li { padding-inline: 0 6px; gap: 9px; }
+  .howto .isteps > li { padding-inline: 0 6px; gap: 9px; }
   .howto .inum { width: 34px; height: 34px; }
-  .howto .isteps li { grid-template-columns: 34px minmax(0,1fr); }
+  .howto .isteps > li { grid-template-columns: 34px minmax(0,1fr); }
   .howto + .ask .ask-mock { display: none; }
   .howto + .ask { padding: 12px; }
   .progress-head { gap: 3px 10px; }

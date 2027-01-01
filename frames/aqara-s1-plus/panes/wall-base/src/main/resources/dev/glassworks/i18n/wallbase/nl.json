@@ -38,5 +38,11 @@
   "wallbase.title": "Wandbasis",
   "wallbase.detail": "Wat erachter bedraad is",
   "wallbase.off_note": "De wandbasis staat uit. Het paneel sluit de poort, en de relais en knoppen van de basis zijn niet beschikbaar in Home Assistant tot je hem aanzet.",
-  "wallbase.none.native": "Wat een wandbasis toevoegt"
+  "wallbase.none.native": "Wat een wandbasis toevoegt",
+  "wallbase.cloud.running": "actief",
+  "wallbase.cloud.stopped": "gestopt",
+  "wallbase.cloud.blocked": "geblokkeerd",
+  "wallbase.cloud.needed": "actief (de wandbasis heeft hem nodig, LocalService-backend)",
+  "wallbase.cloud.port_taken": "gestopt (de UART-backend van de wandbasis gebruikt {port})",
+  "wallbase.cloud.error": "fout ({state})"
 }

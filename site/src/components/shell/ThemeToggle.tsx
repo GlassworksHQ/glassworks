@@ -2,6 +2,7 @@
 
 import { useSyncExternalStore } from "react";
 import s from "./Shell.module.css";
+import type { ThemeLabels } from "./themeLabels";
 import { THEME_KEY as KEY } from "./themeScript";
 
 /*
@@ -10,7 +11,6 @@ import { THEME_KEY as KEY } from "./themeScript";
  */
 type Theme = "system" | "light" | "dark";
 const NEXT: Record<Theme, Theme> = { system: "light", light: "dark", dark: "system" };
-const NAME: Record<Theme, string> = { system: "Theme: system", light: "Theme: light", dark: "Theme: dark" };
 
 const listeners = new Set<() => void>();
 const read = (): Theme => (document.documentElement.dataset.theme as Theme | undefined) ?? "system";
@@ -31,10 +31,10 @@ const subscribe = (l: () => void) => {
   return () => listeners.delete(l);
 };
 
-export function ThemeToggle() {
+export function ThemeToggle({ labels }: { labels: ThemeLabels }) {
   const theme = useSyncExternalStore(subscribe, read, () => "system" as Theme);
   return (
-    <button type="button" className={s.theme} onClick={() => pick(NEXT[theme])} aria-label={`${NAME[theme]}. Switch to ${NEXT[theme]}.`} title={NAME[theme]}>
+    <button type="button" className={s.theme} onClick={() => pick(NEXT[theme])} aria-label={labels[theme].name} title={labels[theme].title}>
       <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round">
         {theme === "light" ? (
           <>

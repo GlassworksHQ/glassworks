@@ -4,7 +4,7 @@ export { MAX_RETRY_AFTER_MS, REFRACT, downloadWhole, releaseFileUrl, resumableBo
 export {
   BackupIntegrityError, BackupStore, STORAGE_COPY, backupContentKey, backupFile, backupId, backupZip, compareBackupsNewestFirst,
   isBackupIdTaken, namedBackupZip, parseBackupDate, readAllFirmwareVersions, readBackupZip, readFirmwareVersion,
-  readNamedBackupZip, sha256sums, toHex, verifyStoredFile, type BackupFile, type BackupMeta, type NamedPart,
+  readKernelLine, readNamedBackupZip, sameKernelLine, sha256sums, toHex, verifyStoredFile, type BackupFile, type BackupMeta, type KernelLine, type NamedPart,
 } from './backup';
 export {
   APP_STORAGE, BackupRefused, BootMismatchError, BootUnreadableError, InstallFlow, LOADER_KEPT, LOADER_PUT_BACK, LOADER_STORAGE_ERROR, SessionClosedError, StaleInterruptedRecordError, StartupUnconfirmed, checkRestorable, fmtSize, restoreFromBackup,
@@ -35,8 +35,8 @@ export {
   type BundleCache, type BundleChannel, type BundleChannelKind, type ParsedGwsbBundle, type VerifyGwsbOptions,
 } from './bundle';
 export {
-  LauncherError, type GiveBackProgress, type GiveBackResult, frameApk, frameFromInstaller, frameWayBack, frameWords,
-  type AppPhase, type AppResult, type AppSettings, type AskCopy, type DemoFrame, type FrameCode, type FrameInstallerData, type FrameUsb, type FrameSim, type FrameTimes, type FrameWords, type KilnFrame, type RecoveryMethod, type SilentWords, type UndoDepth, type UndoWayBack,
+  LauncherError, type GiveBackProgress, type GiveBackResult, frameApk, frameFromInstaller, frameWayBack, frameWords, winUsb,
+  type AppPhase, type AppResult, type AppSettings, type AskCopy, type DemoFrame, type FrameCode, type FrameInstallerData, type FrameUsb, type FrameSim, type FrameTimes, type FrameWords, type KilnFrame, type RecoveryMethod, type SilentWords, type UndoDepth, type UndoWayBack, type WinUsb,
 } from './frame';
 export type { BridgeHeader, Mm, RecoveryData, Rect, Screw, Shown } from './recovery';
 export {

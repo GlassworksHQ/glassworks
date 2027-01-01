@@ -478,7 +478,7 @@ class AuditVitroDashboardTest(unittest.TestCase):
 
     def test_mushroom_card_mod_cases_match_engine_shared_cases(self):
         cases_path = REPO / "engines/engine-vitro/src/test/resources/dev/glassworks/engine/vitro/compat/native-options-cases.json"
-        cases = [c for c in json.loads(cases_path.read_text(encoding="utf-8"))["cards"] if any(f"(#{n})" in c["what"] for n in (4011, 4012, 4013))]
+        cases = [c for c in json.loads(cases_path.read_text(encoding="utf-8"))["cards"] if any(f"(#{n})" in c["what"] for n in (3473, 4011, 4012, 4013))]
         self.assertGreater(len(cases), 15)
         for case in cases:
             with self.subTest(what=case["what"]):
@@ -618,8 +618,12 @@ class AuditVitroDashboardTest(unittest.TestCase):
         for change, why in (
             ({}, None),
             ({"popup_mode": "centered"}, "`popup_mode: centered`"),
+            ({"shadow_opacity": 20}, "`shadow_opacity: 20`"),
             ({"close_on_click": True}, "`close_on_click: true`"),
             ({"cards": [{"type": "map"}]}, "the built-in `map` card"),
+            ({"card_layout": "large-2-rows", "sub_button": {"main": [{"entity": "light.a"}], "bottom": [{"entity": "light.a", "sub_button_type": "slider"}]}}, None),
+            ({"card_layout": "large-2-rows", "sub_button": {"main": [{"entity": "light.a", "content_layout": "icon-top"}]}}, "too short for both"),
+            ({"card_layout": "large-2-rows", "sub_button": {"bottom": [{"entity": "light.a", "content_layout": "icon-top"}]}}, None),
         ):
             with self.subTest(change=change):
                 rc, out, err = run_audit({"views": [{"cards": [{**pop_up, **change}]}]})
@@ -1025,6 +1029,37 @@ class AuditVitroDashboardTest(unittest.TestCase):
         self.assertEqual(err, "")
         self.assertEqual(rc, 1, out)
         self.assertIn("BROWSER VIEW", out)
+
+    def test_bubble_pop_up_bottom_sub_buttons_match_set_config_validation(self):
+        def dash(sub_button):
+            return {"views": [{"path": "home", "cards": [
+                {"type": "tile", "entity": "light.a", "tap_action": {"action": "navigate", "navigation_path": "#kitchen"}},
+                {"type": "custom:bubble-card", "card_type": "pop-up", "hash": "#kitchen", "name": "Kitchen",
+                 "sub_button": sub_button, "cards": []},
+            ]}]}
+        for label, sub in [
+            ("empty-bottom", {"main": [], "bottom": []}),
+            ("valid-bottom-and-group", {"main_layout": "rows", "main": [{"icon": "mdi:fan"}],
+                                        "bottom": [{"name": "Lamp", "icon": "mdi:lamp"}, {"group": [{"name": "A", "icon": "mdi:fan"}]}]}),
+        ]:
+            with self.subTest(native=label):
+                rc, out, err = run_audit(dash(sub))
+                self.assertEqual(err, "")
+                self.assertEqual(rc, 0, out)
+                self.assertNotIn("WARN", out)
+        for label, sub in [
+            ("non-list-string", {"main": [], "bottom": "not-a-list"}),
+            ("non-list-object", {"main": [], "bottom": {"icon": "mdi:fan"}}),
+            ("object-name", {"main": [], "bottom": [{"name": {"states('light.a')": None}}]}),
+            ("object-icon", {"main": [], "bottom": [{"icon": {"mdi:fan": None}}]}),
+            ("group-object-name", {"main": [], "bottom": [{"group": [{"name": {"bad": 1}}]}]}),
+            ("group-object-icon", {"main": [], "bottom": [{"group": [{"icon": {"bad": 1}}]}]}),
+        ]:
+            with self.subTest(fallback=label):
+                rc, out, err = run_audit(dash(sub))
+                self.assertEqual(err, "")
+                self.assertEqual(rc, 0, out)
+                self.assertIn("the pop-up opens in Home Assistant's frontend", out)
 
 
 if __name__ == "__main__":

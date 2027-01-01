@@ -19,6 +19,7 @@ Guides for setting up and using Glassworks every day on any supported panel.
 | [Blueprints](blueprints.md) | Ready-made Home Assistant automations for night mode, doorbells, interactive questions, and motion-triggered lights |
 | [Updates and restoring stock software](updates.md) | Updating Glassworks from Home Assistant, silent updates, beta channels, and returning to stock firmware |
 | [Restore a Rockchip panel by hand](restore-rockusb.md) | Command-line `rkdeveloptool` restore steps, partition addresses, and verification checks when Kiln cannot run |
+| [Restore a Mirror 1.1 by hand](restore-mirror-1.1.md) | Untested Linux steps to bring back a lululemon Studio Mirror 1.1 over serial and USB when Kiln cannot run |
 | [Clarity performance grades](clarity.md) | What Clarity A+ to E grades mean, what gets tested, and how to read a device's grade |
 | [Try Vitro](vitro.md) | Choose Vitro (Beta) during setup, check compatibility and report a card that looks wrong |
 

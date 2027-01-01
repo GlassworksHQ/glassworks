@@ -92,6 +92,8 @@ data class Home(
     val vitro: Boolean? = null,
     /** Its dashboard's colors ([KioskPrefs.haColors]), as `Themes.encode` writes them. */
     val colors: String? = null,
+    /** Whether the accent color in [colors] was explicitly chosen in Home Assistant ([KioskPrefs.haAccentChosen]). */
+    val accentChosen: Boolean? = null,
     /** Its frontend is in dark mode ([KioskPrefs.haDark]). */
     val dark: Boolean? = null,
     /** Its dashboards, as last listed ([KioskPrefs.dashboardsJson]). */
@@ -546,7 +548,7 @@ class Homes internal constructor(
                     .putOpt("base_index", h.baseIndex.takeIf { h.customOrder })
                     .putOpt("grouped_index", h.baseIndex.takeIf { !h.customOrder && it > 0 })
                     .putOpt("hidden_suggestions", h.hiddenSuggestions.takeIf { it.isNotEmpty() }?.map { it.name.lowercase() }?.let(::JSONArray))
-                    .putOpt("name", h.name).putOpt("vitro", h.vitro).putOpt("colors", h.colors).putOpt("dark", h.dark)
+                    .putOpt("name", h.name).putOpt("vitro", h.vitro).putOpt("colors", h.colors).putOpt("accent_chosen", h.accentChosen).putOpt("dark", h.dark)
                     .putOpt("local_only", h.localOnly.takeIf { it }).putOpt("by_link", h.byLink.takeIf { it })
                     .putOpt("dashboards", h.dashboards.ifEmpty { null }).putOpt("base_at", h.baseAt?.name?.lowercase()).putOpt("adding", h.adding.takeIf { it })
                     .putOpt("networks", h.networks.ifEmpty { null }?.let(::JSONArray)).putOpt("vpn_home", h.vpnHome.takeIf { it }).putOpt("sure", h.sure).putOpt("asked_on", h.askedOn.ifEmpty { null }?.let(::JSONArray)).putOpt("ha_id", h.haId).putOpt("stranger", h.stranger)
@@ -572,7 +574,7 @@ class Homes internal constructor(
                         hiddenSuggestions = h.optJSONArray("hidden_suggestions").list(JSONArray::getString).mapNotNull(::place).toSet(),
                         localOnly = h.optBoolean("local_only"), byLink = h.optBoolean("by_link"),
                         networks = h.optJSONArray("networks").list(JSONArray::getString), vpnHome = h.optBoolean("vpn_home"), sure = if (h.has("sure")) h.getLong("sure") else null, askedOn = h.optJSONArray("asked_on").list(JSONArray::getString), haId = h.opt("ha_id") as? String, stranger = if (h.has("stranger")) h.getLong("stranger") else null,
-                        vitro = h.opt("vitro") as? Boolean, colors = h.opt("colors") as? String, dark = h.opt("dark") as? Boolean,
+                        vitro = h.opt("vitro") as? Boolean, colors = h.opt("colors") as? String, accentChosen = h.opt("accent_chosen") as? Boolean, dark = h.opt("dark") as? Boolean,
                         dashboards = h.optString("dashboards"), space = h.optString("space", id), used = h.optBoolean("used"), adding = h.optBoolean("adding"),
                     ).let { home ->
                         // Older Pocket kept a single alternate implicitly on the opposite side of the network.

@@ -85,11 +85,14 @@ import dev.glassworks.engine.vitro.ui.svgNeedsFrontend
 import dev.glassworks.engine.vitro.ui.onSubview
 import dev.glassworks.engine.vitro.ui.subviewBack
 import dev.glassworks.engine.vitro.ui.touchScreen
+import dev.glassworks.i18n.Catalog
 import dev.glassworks.web.HaPageData
 import dev.glassworks.web.HaPageStorage
 import dev.glassworks.web.WebContexts
 import org.json.JSONArray
 import org.json.JSONObject
+
+private val T = Catalog("vitro")
 
 private enum class PageVisit { LOAD, PUSH, REPLACE, WEB }
 
@@ -250,6 +253,8 @@ class VitroEngine(
         }
         private val container = TouchedFrame(activity).apply { setBackgroundColor(backgroundColor) }
         private val assist = AssistDialog(activity, host, fallback, container, backgroundColor) { vitroView.cover.assistCovering = it }
+        /** Which Home Assistant is the panel's own. */
+        private val panelHome = PanelHome({ settings(activity.applicationContext).dashboard }, { testDashboard(activity.applicationContext) }, signedInBase)
         private val touchScreen = activity.touchScreen()
         private val store = EntityStore()
         private val vitroView = VitroView(dev.glassworks.engine.vitro.ui.dashboardContext(activity, startedSettings), store, backgroundColor).also(dev.glassworks.engine.vitro.ui.OpenWindows::page)
@@ -450,7 +455,7 @@ class VitroEngine(
                     trip.says(port, message.optString("type"), message.optLong("settleMs"))
                     toolbarVisit?.let { visit ->
                         visit.message(port, message.optString("type")) {
-                            main.post { if (!disposed && toolbarVisit === visit && fallbackInFront()) { load(visit.url); vitroView.sayUnsaved(message) } }
+                            main.post { if (!disposed && toolbarVisit === visit && fallbackInFront()) { loadPage(visit.returnUrl, PageVisit.REPLACE); vitroView.sayUnsaved(message) } }
                         }
                     }
                     if (message.optString("type") == "headerClosed") return
@@ -513,9 +518,9 @@ class VitroEngine(
 
         private val frontendDashboards = FrontendDashboards()
         /** What Settings → Labs shows ([Engine.drawing]). */
-        val labs = PageDrawing(vitroView, frontendDashboards, ::currentUserId, ::onPanelsHa) { displayedDashboard }
+        val labs = PageDrawing(vitroView, frontendDashboards, ::currentUserId, panelHome::onPanelsHa) { displayedDashboard }
         /** Where Home Assistant's `/` leads: the panel's page, set to Default. */
-        private val root: RootPanel = RootPanel(main, { if (warmStart) WarmDashboardCache.of(activity) else null }, ::onPanelsHa, container, object : RootPanel.Page {
+        private val root: RootPanel = RootPanel(main, { if (warmStart) WarmDashboardCache.of(activity) else null }, panelHome::onPanelsHa, container, object : RootPanel.Page {
             override val start get() = settings(activity.applicationContext).dashboard
             override val drawn get() = displayedDashboard != null || fallbackInFront() || NativePanels.isOpen(vitroView)
             private val location get() = if (fallbackInFront()) fallbackLocation else currentUrl
@@ -546,7 +551,7 @@ class VitroEngine(
 
         /** What HA's frontend draws for a dashboard Vitro couldn't, taken back once an edit makes it one Vitro can. */
         private val edited: EditedDashboards = EditedDashboards(at = { fallbackLocation.takeIf { fallbackInFront() && !disposed } },
-            mine = { toolbarVisit == null && linkState.editView == null && LovelaceParser.isDashboardUrl(it) && onPanelsHa(it) && !frontendPanel(it) && !webStrategy(it) },
+            mine = { toolbarVisit == null && linkState.editView == null && LovelaceParser.isDashboardUrl(it) && panelHome.onPanelsHa(it) && !frontendPanel(it) && !webStrategy(it) },
             listed = ::panelListed,
             fetch = { path, done -> client?.readConfig(path) { config, none -> main.post { if (!disposed) done(config, none) } } },
             load = { client?.fetchDashboard(it) }, release = { client?.releaseDashboard() },
@@ -637,28 +642,6 @@ class VitroEngine(
         private fun followAllForIsland(viewIndex: Int, generation: Int = walkGeneration) = shelf.followAllForIsland(viewIndex, generation)
 
         private fun watchRuntimeEntity(id: String) = entities.watchRuntime(id)
-
-        /** [origin] is the test hold's dashboard's (Clarity's fake). Any thread. */
-        private fun isTest(origin: String) = PanelOrigin.same(runCatching { testDashboard(activity.applicationContext) }.getOrNull(), origin)
-
-        /**
-         * Whether the panel's token may go to [origin]: only the Home Assistant it is set to ([PanelOrigin.tokenAllowed]).
-         * A test's dashboard gets it only on the Home Assistant the panel is signed in to, whatever address is saved, none
-         * too (#4895).
-         */
-        private fun tokenAllowed(origin: String) = (!isTest(origin) || PanelOrigin.same(signedInBase(), origin)) && PanelOrigin.tokenAllowed(settings(activity.applicationContext).dashboard, origin, signedInBase())
-
-        /**
-         * True when [url] is on the panel's own Home Assistant: the one it is set to, or the test hold's fake while a
-         * test holds the screen (Clarity's reference dashboards). A panel set to no Home Assistant yet has no outside
-         * to tell apart: any origin may be its dashboard, as before it had one. One set to a host java.net.URI reads
-         * none from (`home_assistant`) is set to that one, not to none ([PanelOrigin]).
-         */
-        private fun onPanelsHa(url: String): Boolean {
-            val own = listOfNotNull(settings(activity.applicationContext).dashboard?.takeIf { it.isNotBlank() },
-                runCatching { testDashboard(activity.applicationContext) }.getOrNull())
-            return own.isEmpty() || own.any { PanelOrigin.same(url, it) }
-        }
 
         /** Where the island server proxies to: the loaded origin, or before any load the configured one (sign-in first). */
         val proxyOrigin: String? get() = currentOrigin ?: settings(activity.applicationContext).dashboard?.let(OAuth::origin)
@@ -783,7 +766,7 @@ class VitroEngine(
                 islandServer = islandServer,
                 openIslandPage = { _ ->
                     val islandHost = islandPages.Host()
-                    runCatching { fallback.open(activity, islandHost, android.graphics.Color.TRANSPARENT) }.getOrNull()
+                    runCatching { cameraTalk.watch(fallback.open(activity, islandHost, android.graphics.Color.TRANSPARENT)) }.getOrNull()
                         ?.also { islandHost.page = it }
                         ?.also { islandSurfaces.prepare(it.view, hide = fallbackInFront() || curtain.returning) }
                 },
@@ -890,8 +873,8 @@ class VitroEngine(
                 if (!visit.actsOn(currentDashboardPath, v?.path)) return@bindFrontend
                 val path = v?.let { it.path ?: it.index.toString() }.orEmpty()
                 val url = (if (again) currentUrl?.let(FrontendLinks::withoutFragment) else buildViewUrl(currentOrigin, currentDashboardPath, path, currentUrl)) ?: return@bindFrontend
+                toolbarVisit = visit.headerHandoff(url, vitroView)
                 leaveNativeDashboard()
-                toolbarVisit = visit.action?.let { HeaderHandoff(url, it, visit.device) }
                 linkState.popUpView = if (visit.popUpOnly) visit.linkUrl?.let(FrontendLinks::withoutFragment) else null
                 val target = visit.target(url)
                 if (visit.dialog != null) {
@@ -922,8 +905,8 @@ class VitroEngine(
                 toolbarVisit = HeaderHandoff(url, action)
                 openInFallback(url, VitroDrawing.NOT_A_DASHBOARD_PAGE)
             }
-            vitroView.onThemeResolved = { theme ->
-                val message = vitroView.themeCatalog.hostThemeMessage(theme)
+            vitroView.onThemeResolved = {
+                val message = vitroView.themeCatalog.hostThemeMessage(vitroView.headerTheme())
                 main.post { host.onPortMessage(port, message) }
             }
             vitroView.currentUserId = { currentUserId() }
@@ -957,7 +940,7 @@ class VitroEngine(
                 if (resolved != url) return loadPage(resolved, visit, keepPending)
             }
             host.redirect(url)?.let { return if (it == "about:blank") Unit else loadPage(it, visit, keepPending) }
-            root.open(url)?.let { return loadPage(it, visit, keepPending) }
+            root.open(url)?.takeIf { addressPath(it).isNotEmpty() }?.let { return loadPage(it, visit, keepPending) }
             if (visit != PageVisit.LOAD && sameDocumentFragment(currentUrl, url) && nativeActive && ownsRoute() &&
                 !fallbackInFront() && vitroView.webViewIndex == null && currentUrl == lastNativeUrl && !isWebView(url)) {
                 moveOnPage(url)
@@ -970,7 +953,7 @@ class VitroEngine(
             recorder.cancelMount()
             vitroView.sidebar.close()
             finishToolbarVisit()
-            val dash = LovelaceParser.isDashboardUrl(url) && onPanelsHa(url) && !frontendPanel(url) && !webStrategy(url) &&
+            val dash = LovelaceParser.isDashboardUrl(url) && panelHome.onPanelsHa(url) && !frontendPanel(url) && !webStrategy(url) &&
                 !HomeDashboardStrategy.webOnly(url, client?.haConfig?.takeIf { OAuth.origin(url) == currentOrigin })
             val pageUrl = linkState.begin(url, dash, FrontendLinks.canEdit(url, currentOrigin, client), keepPending)
             if (visit != PageVisit.REPLACE) prevUrl?.let { if (it != pageUrl) history.rememberPage(it) }
@@ -981,7 +964,7 @@ class VitroEngine(
             // Only the panel's own Home Assistant has dashboards; `?edit=1` opens HA's editor directly.
             if (!dash || linkState.editView != null) {
                 leaveNativeDashboard()
-                if (visit != PageVisit.WEB && linkState.editView == null && onPanelsHa(url) && openNativePanel(url)) return
+                if (visit != PageVisit.WEB && linkState.editView == null && panelHome.onPanelsHa(url) && openNativePanel(url)) return
                 openInFallback(if (dash) url else root.frontend(url, client != null), VitroDrawing.NOT_A_DASHBOARD_PAGE)
                 return
             }
@@ -1051,7 +1034,7 @@ class VitroEngine(
             displayedDashboard = null
             firstPaintReported = false
             reportedConnection = null
-            vitroView.showStatus("Connecting to Home Assistant…")
+            vitroView.showStatus(T("vitro.connecting"))
             entities.reset()
             client?.close()
             val generation = retireClient()
@@ -1065,7 +1048,7 @@ class VitroEngine(
             val wsClient = HaDashboardClient(
                 haBase = origin,
                 tokenProvider = VitroSignIn.clientTokens(
-                    origin = origin, provider = refusals.wrap(tokenProvider), tokenAllowed = { tokenAllowed(origin) },
+                    origin = origin, provider = refusals.wrap(tokenProvider), tokenAllowed = { panelHome.tokenAllowed(origin) },
                     onWithheld = { if (withheldLogged.compareAndSet(false, true)) Log.w(logTag, "Not sending the Home Assistant token to a dashboard on another origin than the panel's") },
                     onMovedAway = { Log.w(logTag, "Dropping a token that arrived after the panel moved to another Home Assistant") },
                     isCurrent = { generation == clientGeneration }, signInNumber = signInNumber, watch = signInWatch, clientSignIn = nextSignIn, warm = listener.warm,
@@ -1174,7 +1157,7 @@ class VitroEngine(
                     // HA can have an empty history entry while importing More Info. Leave it in one press.
                     if (!handBack.opening) return
                 }
-                toolbarVisit?.let { load(it.url); return }
+                toolbarVisit?.let { loadPage(it.returnUrl, PageVisit.REPLACE); return }
                 // Then the view Vitro drew before it: a page HA's frontend drew on the way (another page opened, a
                 // dashboard with no config, a route HA's router replaced with its default panel) is no step back, or
                 // Back would walk the panel through HA's pages, and land on one that strands it.
@@ -1198,7 +1181,7 @@ class VitroEngine(
          * java.net.URI reads ([load] sends the others to HA's frontend).
          */
         private fun drawsNatively(url: String): Boolean =
-            LovelaceParser.isDashboardUrl(url) && OAuth.origin(url) != null && onPanelsHa(url) && !isWebDashboard(url)
+            LovelaceParser.isDashboardUrl(url) && OAuth.origin(url) != null && panelHome.onPanelsHa(url) && !isWebDashboard(url)
 
         /**
          * Back from a fallback page: the latest entry of the page's history Vitro draws itself, the pages HA's frontend
@@ -1207,7 +1190,7 @@ class VitroEngine(
         private fun backToNative(): Boolean {
             while (history.isNotEmpty()) {
                 val prev = history.removeLast()
-                if (!drawsNatively(prev) && !(onPanelsHa(prev) && NativePanels.browsed(vitroView, prev))) continue
+                if (!drawsNatively(prev) && !(panelHome.onPanelsHa(prev) && NativePanels.browsed(vitroView, prev))) continue
                 currentUrl = null // don't push onto history again
                 load(prev)
                 return true
@@ -1428,7 +1411,7 @@ class VitroEngine(
             Log.i(logTag, fallbackLog(url, decision, logParityScreens))
             fallbackLocation = url
             labs.frontend(why, viewIndex)
-            val fp = fallbackPage ?: fallback.open(activity, fallbackHost, backgroundColor).also { created ->
+            val fp = fallbackPage ?: cameraTalk.watch(fallback.open(activity, fallbackHost, backgroundColor)).also { created ->
                 fallbackPage = created
                 // Under the native view, which covers it while it loads ([HandoffCurtain] raises it).
                 container.addView(created.view, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
@@ -1438,7 +1421,7 @@ class VitroEngine(
             fallbackFront = true
             // The native view stays over the page until it's ready; then it goes. Its islands, cameras and cards stop as soon
             // as the veil hides them ([HandoffCurtain]), and Android 6 stops showing its islands' surfaces.
-            trip.begin(url, title ?: client?.panels()?.takeIf { onPanelsHa(url) }?.nameOf(url), curtain.covering || vitroView.visibility == View.VISIBLE && vitroView.dashboardShown,
+            trip.begin(url, title ?: client?.panels()?.takeIf { panelHome.onPanelsHa(url) }?.nameOf(url), curtain.covering || vitroView.visibility == View.VISIBLE && vitroView.dashboardShown,
                 cancel = if (leadsBack()) ::goBack else null, beforeFade = { islandSurfaces.hide(vitroView) }, fadeCancelled = { if (vitroView.dashboardShown) islandSurfaces.show() },
                 rest = { vitroView.dashboardShown = false; islandSurfaces.hide(vitroView) }) {
                 vitroView.visibility = View.GONE
@@ -1607,7 +1590,7 @@ class VitroEngine(
             override fun onAuthRequired() {
                 refusals.handedOff()
                 val base = currentOrigin ?: return
-                val test = isTest(base) && !tokenAllowed(base) // asked with no token, and that's the end of it: never the login page
+                val test = panelHome.isTest(base) && !panelHome.tokenAllowed(base) // asked with no token, and that's the end of it: never the login page
                 Log.i(logTag, if (test) "The test dashboard's server lets nobody in without a sign-in, and gets none" else "Home Assistant requires authentication; handing off to sign-in flow")
                 post {
                     // Its reader has stopped: a load starts a new client. Still signed in, the page tries again itself.
@@ -1616,7 +1599,7 @@ class VitroEngine(
                     displayedDashboard = null
                     if (test) return@post
                     host.onLocationChange("$base/auth/authorize")
-                    if (tokenAllowed(base)) signIn.afterHandoff(tokenProvider) {
+                    if (panelHome.tokenAllowed(base)) signIn.afterHandoff(tokenProvider) {
                         if (!disposed && nativeActive && client == null && currentOrigin == base) currentUrl?.let { signInRetry = true; try { loadPage(it, PageVisit.LOAD, keepPending = true) } finally { signInRetry = false } }
                     }
                 }
@@ -1756,6 +1739,7 @@ class VitroEngine(
                 if (anotherDashboard) {
                     dev.glassworks.engine.vitro.ui.OpenWindows.leave(vitroView) // what was opened on the old one meanwhile
                     labs.forgetNative()
+                    vitroView.popUps.reset()
                     vitroView.viewCache.forgetViewState()
                 }
                 if (!anotherDashboard) vitroView.keptViews.rememberAll()

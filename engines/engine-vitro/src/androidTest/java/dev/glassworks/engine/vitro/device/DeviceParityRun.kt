@@ -449,12 +449,20 @@ class DeviceParityRun {
             var dialogOpen = false
             var panelOpen = engine == "web" && panel != null
             var pressEnded: String? = null
+            var overflowRetaps = 0
             var capturing = false
             val overflow = if (chromeAction == "overflow") {
-                HeaderOverflowTap(::sendQuick, onRecover = { reason ->
-                    pressEnded = "$reason while ${if (capturing) "capturing" else "waiting"}"
-                    Log.i(TAG, "$id $engine: overflow press stuck ($pressEnded), sending touch cancel")
-                })
+                HeaderOverflowTap(
+                    ::sendQuick,
+                    onRecover = { reason ->
+                        pressEnded = "$reason while ${if (capturing) "capturing" else "waiting"}"
+                        Log.i(TAG, "$id $engine: overflow press stuck ($pressEnded), sending touch cancel")
+                    },
+                    onRetap = { attempt ->
+                        overflowRetaps = attempt
+                        Log.i(TAG, "$id $engine: overflow menu still closed, tapping again ($attempt/${HeaderOverflowTap.MAX_RETAPS})")
+                    },
+                )
             } else null
             var chromeOpen = engine == "web" && chrome != null
             var chromeActionReady = chromeAction == null || !batch.optBoolean("transition")
@@ -613,10 +621,8 @@ class DeviceParityRun {
                     if (webSurface() && zoomDue() && d.optInt("cardZoomPending", 1) > 0) continue
                     // Requested chrome surfaces (header, overflow menu, docked/overlay sidebar, underlying cards) are
                     // required for a valid comparison: never accept a capture while chromePending > 0 (#2211).
-                    if (chromeOpen && d.optInt("chromePending") > 0) {
-                        if (engine == "web") overflow?.web(d)
-                        continue
-                    }
+                    if (chromeOpen && engine == "web") overflow?.web(d)
+                    if (chromeOpen && d.optInt("chromePending") > 0) continue
                     val at = SystemClock.elapsedRealtime()
                     if (known <= 0 || n != known) knownSince = 0L else if (knownSince == 0L) knownSince = at
                     val atCount = d.optBoolean("native", true) && !d.optBoolean("covered") &&
@@ -670,7 +676,7 @@ class DeviceParityRun {
                 }
                 val panelNow = if (frozenAt > 0) frozenAt else System.currentTimeMillis()
                 val panelRoot = panel.substringBefore('?').trimStart('/').substringBefore('/')
-                val isStrategyPanel = panelRoot in dev.glassworks.engine.vitro.model.StrategyPanels.ALL
+                val isStrategyPanel = panelRoot in VitroDump.generatedPanels
                 // The page opens for a player the dashboard's own card already follows. Here no card does.
                 val media = dev.glassworks.engine.vitro.panels.MediaRoute.parse(panel)
                 val follows = media?.let { route -> onMain { VitroDump.vitroView(page.view)?.session?.followWhile(setOf(route.player)) } }
@@ -685,7 +691,7 @@ class DeviceParityRun {
                     }
                     val vv = VitroDump.vitroView(page.view) ?: return@onMain false
                     if (isStrategyPanel) {
-                        // Strategy panels (Energy, Lights, Climate, Maintenance, Security) are generated dashboards.
+                        // Load the actual generated dashboard, including Home's room path.
                         vv.applyKiosk(JSONObject().put("hideHeader", false).put("hideSidebar", chrome == null))
                         page.load(batch.getString("url"))
                         return@onMain true
@@ -1296,6 +1302,7 @@ class DeviceParityRun {
                     dialogError?.let { put("dialogError", it) }
                     tapped?.let { put("cardTaps", it.taps); if (it.bars.isNotEmpty()) put("cardTapBars", org.json.JSONArray(it.bars)) }
                     pressEnded?.let { put("pressEnded", it) }
+                    if (overflowRetaps > 0) put("overflowRetaps", overflowRetaps)
                     stringsError?.let { put("stringsError", it) }
                 }
                 .put("framed", !ready || framed || engine != "vitro")

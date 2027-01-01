@@ -27,7 +27,9 @@ val coreSources = extensions.getByType(com.android.build.api.dsl.CommonExtension
 for (variant in listOf("debug", "release", "play")) coreSources.getByName(variant).kotlin.srcDir("src/shardHost/java")
 for (variant in listOf("debug", "release")) {
     coreSources.getByName(variant).kotlin.srcDir("src/withShards/java")
-    coreSources.maybeCreate("test" + variant.replaceFirstChar { it.uppercase() }).kotlin.srcDir("src/testWithShards/java")
+    // Glassworks Pocket's own updates: Google Play bans an app that installs its updates, so that build has no such code.
+    coreSources.getByName(variant).kotlin.srcDir("src/selfUpdate/java")
+    coreSources.maybeCreate("test" + variant.replaceFirstChar { it.uppercase() }).kotlin.srcDirs("src/testWithShards/java", "src/testSelfUpdate/java")
 }
 
 // ShardOnDeviceTest installs and runs the hello shard as released with SDK 0.1.0, from the format's fixtures (#940): its

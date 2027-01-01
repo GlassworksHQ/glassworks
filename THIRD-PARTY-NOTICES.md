@@ -208,9 +208,10 @@ carry it.
   Content-Length) and `c58342b20009b4d0900cad082c35efb2eae26dff` (WS-BaseNotification push subscriptions), synced
   2026-11-20.
 - **button-card** (the card's config merging, its `state:` matching, its color rules and its stylesheet's grid
-  layouts, for Vitro's native `custom:button-card`). MIT, Copyright (c) 2018, Alexandre Garcia. Ported from
+  layouts, for Vitro's native `custom:button-card`, plus its CSS named color table shared across the app). MIT, Copyright (c) 2018, Alexandre Garcia. Ported from
   https://github.com/custom-cards/button-card at tag `v7.1.1` (`src/button-card.ts`, `src/helpers.ts`,
   `src/styles.ts`, `src/common/state_color.ts`, `src/common/compute_state_display.ts` and what it formats with) to Kotlin in
+  `pane-api/src/main/java/dev/glassworks/theme/CssColors.kt` and
   `engines/engine-vitro/src/main/java/dev/glassworks/engine/vitro/cards/ButtonCardModel.kt`, `CustomButtonCard.kt`,
   `ButtonCardCss.kt`, `ButtonCardGrid.kt`, `ButtonCardLock.kt` and `ButtonCardText.kt`, and to TypeScript in `site/src/lib/vitroButtonCard.ts`. Those files stay under MIT.
 - **clock-weather-card** (its config resolution, forecast rows, temperature bars, number and temperature formatting

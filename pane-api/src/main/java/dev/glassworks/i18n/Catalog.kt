@@ -41,6 +41,11 @@ class Catalog(val module: String) {
                 }
             }
         }
+        return english(key, args)
+    }
+
+    /** Stable English for Home Assistant, even when the panel changes language. */
+    fun english(key: String, args: Map<String, Any?> = emptyMap()): String {
         val english = table("en")?.get(key)
         if (english == null) {
             onMissing(module, key)

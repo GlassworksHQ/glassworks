@@ -9,9 +9,10 @@ import android.graphics.Canvas
 import android.graphics.Paint
 import android.text.SpannableStringBuilder
 import android.text.Spanned
-import android.text.style.ReplacementSpan
 import android.widget.TextView
 import dev.glassworks.engine.vitro.ui.CardSpill
+import dev.glassworks.engine.vitro.ui.SpacedWord
+import dev.glassworks.engine.vitro.ui.drawCssLayout
 import dev.glassworks.engine.vitro.ui.pageRtl
 import java.text.BreakIterator
 import java.util.Locale
@@ -74,17 +75,17 @@ internal class WholeWordText(context: Context) : TextView(context) {
 
     override fun onDraw(canvas: Canvas) {
         val lines = layout
-        if (wide.isEmpty() && !tightLines || lines == null) return super.onDraw(canvas)
+        if (wide.isEmpty() && !tightLines && paint.letterSpacing == 0f || lines == null) return super.onDraw(canvas)
         // TextView clips its text to its own box.
         paint.color = currentTextColor
         canvas.save()
         canvas.translate(totalPaddingLeft.toFloat(), totalPaddingTop.toFloat())
-        lines.draw(canvas)
+        drawCssLayout(canvas, lines)
         canvas.restore()
     }
 
     /** One word that Android mustn't break, drawn from the box's start. */
-    private inner class WholeWord : ReplacementSpan() {
+    private inner class WholeWord : SpacedWord() {
         override fun getSize(paint: Paint, text: CharSequence, start: Int, end: Int, fm: Paint.FontMetricsInt?): Int {
             fm?.let(paint::getFontMetricsInt)
             return ceil(paint.measureText(text, start, end)).toInt()

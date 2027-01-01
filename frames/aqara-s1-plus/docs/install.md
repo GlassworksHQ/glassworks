@@ -31,7 +31,7 @@ You can install Glassworks on the Aqara Panel Hub S1 Plus in two ways: using **K
 | Operating system | One-time preparation |
 |---|---|
 | **macOS** | None. If you have `adb` installed, run `adb kill-server` first so nothing else holds the USB connection. |
-| **Windows** | With the panel in FEL recovery mode, open [Zadig](https://zadig.akeo.ie/), enable *Options → List all devices*, select `USB Device (1f3a:efe8)`, pick **WinUSB**, and click **Replace driver**. Kiln's subsequent USB modes install their drivers automatically. |
+| **Windows** | Needed the first time. Going by Chromium's source code, Chrome and Edge don't list the panel until it's done. Follow the [Zadig steps below](#windows-usb-setup-with-zadig) once the panel is in recovery mode. |
 | **Linux** | Save the udev rules below to `/etc/udev/rules.d/50-s1.rules`, run `sudo udevadm control --reload`, and stop `adb` if running (`adb kill-server`). |
 
 ```
@@ -39,7 +39,25 @@ SUBSYSTEM=="usb", ATTR{idVendor}=="1f3a", ATTR{idProduct}=="efe8", MODE="0660", 
 SUBSYSTEM=="usb", ATTR{idVendor}=="1f3a", ATTR{idProduct}=="1010", MODE="0660", TAG+="uaccess"
 ```
 
-Kiln's Connect screen also reminds you of these OS steps and links directly back here.
+On Windows, Kiln's Connect screen has these steps too, as the last one before **Connect**, and links back here.
+
+#### Windows: USB setup with Zadig
+
+You do this once per computer, before you click **Connect** in Kiln.
+
+1. Put the panel in recovery mode as described [below](#finding-the-fel-button), and keep it plugged in.
+2. Download **[Zadig](https://zadig.akeo.ie/)** from its own site, open it, and click **Yes** when Windows asks.
+3. Click **Options**, then **List All Devices**.
+4. Pick the panel in the dropdown. Its name can vary, for example `Unknown Device`. Then check that the **USB ID** boxes below it read **`1F3A`** and **`EFE8`**.
+5. Check that **WinUSB** is selected to the right of the green arrow. Click **Install Driver** (or **Replace Driver**) and wait until it's done.
+6. Close Zadig, unplug the panel, and put it back in recovery mode. Just plugging it back in starts Android instead.
+
+> [!WARNING]
+> Change only the device with USB ID `1F3A` `EFE8`. If you change another one, like your keyboard or mouse, it can stop working.
+
+If `1F3A` `EFE8` isn't in Zadig's list, Windows can't see the panel yet. Try another USB data cable, plug it straight into the computer, and put the panel in recovery mode again.
+
+Kiln connects twice more after this: to its temporary installer, and once the panel has restarted. We don't expect either to need Zadig, but we haven't tried them on a Windows computer yet. If the panel isn't listed there, please [open an issue](https://github.com/GlassworksHQ/glassworks/issues).
 
 ### Finding the FEL button
 
@@ -82,7 +100,8 @@ Legacy hash URLs from the original S1 installer (`#/resume`, `#/wifi`, `#/home-a
 *Follow the animation (or click **Show me a photo** for the board view above).*
 
 1. Put the panel into FEL recovery mode as described [above](#finding-the-fel-button).
-2. Click **Connect** and select `USB Device (1f3a:efe8)` from your browser's device picker.
+2. The first time on a Windows computer, do the [USB setup with Zadig](#windows-usb-setup-with-zadig).
+3. Click **Connect** and select `USB Device (1f3a:efe8)` from your browser's device picker.
 
 Kiln verifies that the chip is an Allwinner A133 with secure boot disabled before proceeding. If no device appears or the connection fails, jump to [Troubleshooting](#troubleshooting).
 
@@ -359,8 +378,8 @@ With the S1 Plus root helper (v4 or newer), Glassworks restores your configured 
 | Symptom | What to try |
 |---|---|
 | *Use Chrome or Edge* or *Open this page over https* | Switch to Google Chrome or Microsoft Edge on a desktop or laptop; Firefox and Safari do not support WebUSB. |
-| Browser lists no `1f3a:efe8` device, or Kiln says *Kiln can't see your panel* | Unplug the panel, hold the **circuit board** FEL button (not the case button), plug in USB-C, and keep holding for up to 10 seconds. Try a different data cable or plug directly into the computer rather than a hub. |
-| Windows shows the device but refuses to open it | Run the [Zadig WinUSB driver step](#one-time-setup-for-your-computer) for `1f3a:efe8`. |
+| Browser lists no `1f3a:efe8` device, or Kiln says *Kiln can't see your panel* | On Windows, do the [USB setup with Zadig](#windows-usb-setup-with-zadig) first, if you haven't on this computer. Otherwise, unplug the panel, hold the **circuit board** FEL button (not the case button), plug in USB-C, and keep holding for up to 10 seconds. Try a different data cable or plug directly into the computer rather than a hub. |
+| Windows shows the device but refuses to open it | Another driver has it. Do the [USB setup with Zadig](#windows-usb-setup-with-zadig) for USB ID `1F3A` `EFE8`. |
 | Linux reports "access denied" | Install the [udev rules](#one-time-setup-for-your-computer), reload udev, and unplug/replug the panel. |
 | *Another program has the panel* or `adb` conflict | Run `adb kill-server` and close any other USB flashing tools. |
 | *It disconnected* or *The USB connection isn't reliable* | Plug the USB-C cable directly into your computer (bypassing hubs/docks) and click **Try again**. |

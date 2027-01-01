@@ -36,7 +36,7 @@
           "**Haal het scherm van de voedingsbasis** en sluit een **USB-C-naar-USB-A-datakabel** van deze computer aan op de poort aan de rechterrand (USB-C-naar-USB-C-kabels werken niet).",
           "**Ontgrendel “Developer options”** (sla dit over bij de originele versie 2.7.4 als USB-foutopsporing al aan staat): open in de Shelly-instellingen **General → About device** en tik met minder dan 2 s ertussen op **Firmware version (F)** en **Hardware revision (H)** — **vóór 2.8.4:** `F H F F H F H H` · **2.8.4–2.8.5:** `H F H H F F F F`.",
           "**Zet USB-foutopsporing aan:** open het zojuist ontgrendelde Android-menu **Developer options** en zet **USB debugging** aan (accepteer eventuele vragen op het paneel). De menunamen staan hier in het Engels; je paneel toont ze misschien in je eigen taal.",
-          "**Klik op Herstarten naar Loader** en kies `Jenna (2207:0006)`. Wacht ongeveer 2 seconden tot het scherm zwart wordt in Rockchip Loader (`2207:330d`) en klik dan op **Verbinden**."
+          "**Klik op Herstarten naar Loader** en kies `Jenna (2207:0006)`. Wacht ongeveer 2 seconden tot het scherm zwart wordt in Rockchip Loader (`2207:330d`)."
         ]
       },
       {

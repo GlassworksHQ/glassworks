@@ -29,7 +29,7 @@ import {
   type Clarity,
   type Graded,
 } from "@/lib/clarity";
-import { said, type T } from "@/i18n/text";
+import { said, textFor, type T } from "@/i18n/text";
 import { CopySnippet } from "@/components/CopySnippet";
 import { manage as m } from "@/components/Manage";
 import { SITE, readmeImage } from "@/lib/site";
@@ -44,7 +44,8 @@ import s from "./Clarity.module.css";
 
 /** The Clarity seal. With `live`, the ring draws in, the glint lands and the letter comes into focus, once. */
 /** `quiet`: the ring and letter in the page's muted ink, for the grade beside a lit one (the web engine's beside Vitro's). */
-export function Seal({ letter, size, live = false, quiet = false, id }: { letter: string | null; size: number; live?: boolean; quiet?: boolean; id: string }) {
+export function Seal({ letter, size, live = false, quiet = false, lang = "en", id }: { letter: string | null; size: number; live?: boolean; quiet?: boolean; lang?: string; id: string }) {
+  const t = textFor(lang);
   const r = 44;
   const c = 2 * Math.PI * r;
   return (
@@ -54,7 +55,7 @@ export function Seal({ letter, size, live = false, quiet = false, id }: { letter
       height={size}
       className={`${s.seal} ${live ? s.live : ""} ${letter ? "" : s.sealOff} ${quiet ? s.quiet : ""}`}
       role="img"
-      aria-label={letter ? `${CLARITY} ${letter}` : `${CLARITY}, no grade`}
+      aria-label={letter ? `${CLARITY} ${letter}` : t("clarity.none", { clarity: CLARITY })}
     >
       <defs>
         <linearGradient id={`${id}-lit`} x1="0" y1="0" x2="1" y2="1">
@@ -149,7 +150,7 @@ function Levels({ c, lang }: { c: Graded; lang: string }) {
         const lv = pageLevel(c.grade, p);
         return (
           <span key={p} className={`${s.level} ${s[tone(lv)]}`}>
-            <span className={s.levelName}>{said(lang, pageName(p))}</span>
+            <span className={s.levelName}>{said(lang, pageName(p))}</span>{" "}
             <span className={s.levelValue}>{said(lang, levelName(lv))}</span>
           </span>
         );
@@ -294,6 +295,7 @@ function Meta({ c }: { c: Graded }) {
     sum.runs?.attempted != null && `${sum.runs.graded ?? 0} of ${sum.runs.attempted} runs`,
     transport,
     `${CLARITY} v${sum.clarity}, protocol ${sum.protocol_version}, rules v${rubric.version}`,
+    sum.test_home && `test home ${sum.test_home}`,
   ].filter(Boolean);
   return (
     <div className={s.meta}>
@@ -402,7 +404,7 @@ export function ClarityPanel({ frame, lang = "en", vitroHref, checkHref }: { fra
         <details id="clarity-panel" className={`glass ${s.panel}`}>
           <summary className={s.summary}>
             <span className={s.head}>
-              <Seal letter={null} size={72} id="panel" />
+              <Seal letter={null} size={72} lang={lang} id="panel" />
               <span className={s.headText}>
                 <span id="clarity" className={s.word}>
                   {CLARITY}
@@ -431,7 +433,7 @@ export function ClarityPanel({ frame, lang = "en", vitroHref, checkHref }: { fra
       <details id="clarity-panel" className={`glass ${s.panel}`}>
         <summary className={s.summary}>
           <span className={s.head}>
-            <Seal letter={g.grade} size={120} live id="panel" />
+            <Seal letter={g.grade} size={120} live lang={lang} id="panel" />
             <span className={s.headText}>
               <span id="clarity" className={s.word}>
                 {CLARITY}
@@ -488,7 +490,7 @@ function EngineHead({ c, lang, id, name, tag, lit, cta }: { c: Clarity; lang: st
   const graded = c.state === "graded";
   return (
     <span className={`${s.engine} ${lit ? s.engineLit : ""}`}>
-      <Seal letter={graded ? c.grade.grade : null} size={104} live={graded && lit} quiet={!lit} id={id} />
+      <Seal letter={graded ? c.grade.grade : null} size={104} live={graded && lit} quiet={!lit} lang={lang} id={id} />
       <span className={s.headText}>
         <span className={s.engineName}>
           {name}

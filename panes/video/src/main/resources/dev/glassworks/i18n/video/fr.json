@@ -13,7 +13,7 @@
   "video.fit": "Image entière",
   "video.format": "Ce lien ne pointe pas vers un fichier vidéo ou audio que le panneau peut lire.",
   "video.ha": "Dans Home Assistant",
-  "video.how": "Depuis un script ou une automatisation, envoie un lien vers un fichier vidéo ou audio ou un flux HLS. Utilise les champs url, title et data, avec subtitle, artwork et start dans data. Appuie sur Fermer sur le panneau pour arrêter la lecture. Le capteur Vidéo redevient alors inactif.",
+  "video.how": "Depuis un script ou une automatisation, envoie un lien vers un fichier vidéo ou audio ou un flux HLS. Utilise les champs url, title et data, avec subtitle, artwork, start et controls dans data. Appuie sur Fermer sur le panneau pour arrêter la lecture. Le capteur Vidéo redevient alors inactif.",
   "video.https": "Le panneau ne lit ce contenu qu’en HTTPS.",
   "video.idle": "Prêt · aucune lecture en cours",
   "video.live": "En direct",

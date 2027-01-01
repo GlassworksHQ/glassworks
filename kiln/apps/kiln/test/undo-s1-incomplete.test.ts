@@ -65,6 +65,7 @@ async function saveS1Backup(
     id,
     created,
     bootWasPatched: false,
+    firmware: '4.5.80',
     ...(opts?.firmware ? { firmware: opts.firmware } : {}),
     files: files.map((f) => ({
       part: f.part,

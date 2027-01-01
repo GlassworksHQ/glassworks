@@ -64,6 +64,20 @@ class BuiltInShardsTest {
         }
     }
 
+    @Test fun onlyAnUnexplainedPauseIsRetriedOnceBeforeThePlayBuildLoadsShards() {
+        val state = BuiltInShardsPage.State(app.getSharedPreferences("test-builtin", Context.MODE_PRIVATE))
+        val prefs = app.getSharedPreferences("test-sentinel", Context.MODE_PRIVATE)
+        fun sentinel() = ShardSentinel(prefs, { state.set(it, false) },
+            { 0L }, { 0L }, { null }, { 1 }, { null }, { null }, { 0L })
+        prefs.edit().putString("off.photos", "start").putString("off.intercom", "native_crash").commit()
+        assertEquals(setOf("photos"), state.enabledIds(sentinel()))
+        assertNull(sentinel().offBecause("photos"))
+        assertEquals("native_crash", sentinel().offBecause("intercom"))
+        state.set("photos", false)
+        prefs.edit().putString("off.photos", "start").commit()
+        assertTrue(state.enabledIds(sentinel()).isEmpty())
+    }
+
     @Test fun `with the page open, a status line's row comes with its first line and goes when the shard stops`() {
         val state = BuiltInShardsPage.State(app.getSharedPreferences("test-builtin-status", Context.MODE_PRIVATE)).apply { set("intercom", true) }
         val sentinel = ShardSentinel(app.getSharedPreferences("test-sentinel-status", Context.MODE_PRIVATE), { state.set(it, false) },

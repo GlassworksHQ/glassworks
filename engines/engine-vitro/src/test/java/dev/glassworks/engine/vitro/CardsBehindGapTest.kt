@@ -57,7 +57,7 @@ class CardsBehindGapTest {
 
     private fun idle(ms: Long) = ShadowLooper.idleMainLooper(ms, TimeUnit.MILLISECONDS)
 
-    private inner class Page(private val type: String, card: String, prepare: Boolean = true) {
+    private inner class Page(private val type: String, card: String, prepare: Boolean = true, last: String? = null) {
         private val store = EntityStore()
         private val frames = ArrayDeque<Runnable>()
         private var clock = 0L
@@ -76,7 +76,7 @@ class CardsBehindGapTest {
             activity.setContentView(owner, FrameLayout.LayoutParams(290, 600))
             layout()
             val graphs = (1..8).joinToString { """{"type":"history-graph","entities":["sensor.a$it"]}""" }
-            owner.setDashboard(LovelaceParser.parseDashboard(JSONObject("""{"views":[{"path":"home","cards":[]},{"path":"room","cards":[$graphs,$card]}]}""")), "home")
+            owner.setDashboard(LovelaceParser.parseDashboard(JSONObject("""{"views":[{"path":"home","cards":[]},{"path":"room","cards":[$graphs,$card${last?.let { ",$it" }.orEmpty()}]}]}""")), "home")
             drain()
             repeat(4) { idle(3_000); drain() }
             assertEquals("$type prepared", prepare, owner.viewCache.preparedNative[1]?.partial != null)
@@ -103,7 +103,14 @@ class CardsBehindGapTest {
             owner.layout(0, 0, 290, 600)
         }
 
-        fun drain() { while (frames.isNotEmpty()) { frames.removeFirst().run(); layout() } }
+        /** One frame's work. False when there's none left. */
+        fun step(): Boolean {
+            (frames.removeFirstOrNull() ?: return false).run()
+            layout()
+            return true
+        }
+
+        fun drain() { while (step()) Unit }
 
         /** All cards are in, and this one, the last, is on screen. */
         fun finish() {
@@ -168,7 +175,36 @@ class CardsBehindGapTest {
     @Test fun analogClockWithSeconds() = goesOn("clock", """{"type":"clock","clock_style":"analog","show_seconds":true,"seconds_motion":"tick"}""")
     @Test fun clockWeather() = goesOn("custom:clock-weather-card", """{"type":"custom:clock-weather-card","entity":"weather.home","sections":{"header":{"animated_icons":false}}}""")
     @Test fun timerBadge() = goesOn("picture-elements", floorplan)
-    @Test fun horizon() = goesOn("custom:horizon-card", """{"type":"custom:horizon-card"}""")
+
+    /** It can turn out to be a web card, so it's made as its page opens, never ahead (#5429), and moves nothing that's in already. */
+    @Test fun horizonIsMadeAsItsPageOpens() {
+        val json = """{"type":"custom:horizon-card"}"""
+        val plain = Page("custom:horizon-card", json, prepare = false).apply { finish() }
+        val before = look(plain.card)
+        later()
+        plain.layout()
+        val expected = look(plain.card)
+        assertFalse("it changes as time goes by", before == expected)
+        val page = Page("clock", """{"type":"clock"}""", last = json)
+        fun cards() = ParityViews.all(page.owner).filterIsInstance<CardSurface>()
+        fun horizon() = cards().singleOrNull { it.cardType == "custom:horizon-card" }
+        assertEquals("not made while its page waited", null, horizon())
+        val places = HashMap<CardSurface, Int>()
+        var steps = 0
+        while (page.step()) {
+            steps++
+            for (c in cards()) if (c.isShown) {
+                val top = IntArray(2).also(c::getLocationInWindow)[1]
+                assertEquals("${c.cardType} stays where it is", places.getOrPut(c) { top }, top)
+            }
+        }
+        assertTrue("cards came in over $steps steps", steps > 0 && places.size > 1)
+        val made = requireNotNull(horizon()) { "made once its page is open" }
+        assertTrue("it's on the page", made.isShown)
+        later()
+        page.layout()
+        assertTrue("it goes on", expected == look(made))
+    }
 
     /** Its position goes on in the gap too, but a change of its player in there asks whether it's shown. */
     @Test fun miniMediaPlayer() = goesOn("custom:mini-media-player", """{"type":"custom:mini-media-player","entity":"media_player.den"}""") { putStates(volume = 0.6) }
@@ -197,7 +233,7 @@ class CardsBehindGapTest {
     /** A page left before its cards are in, and one that's gone: nothing in there goes on. */
     @Test fun aCardNobodySeesDoesNotGoOn() {
         val cards = mapOf(
-            "clock" to """{"type":"clock"}""", "custom:horizon-card" to """{"type":"custom:horizon-card"}""",
+            "clock" to """{"type":"clock"}""",
             "custom:clock-weather-card" to """{"type":"custom:clock-weather-card","entity":"weather.home","sections":{"header":{"animated_icons":false}}}""",
             "picture-elements" to floorplan, "custom:mini-media-player" to """{"type":"custom:mini-media-player","entity":"media_player.den"}""",
         )

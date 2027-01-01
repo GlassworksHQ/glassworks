@@ -47,6 +47,14 @@ class WifiStepTest {
     }
 
     @Test
+    fun bluetoothThatIsOffSaysWhatToDoFirst() {
+        val l = WifiStep.improv(ImprovFacts(startError = "Bluetooth is off and could not be turned on", bluetoothOff = true))
+        assertEquals(Phase.UNAVAILABLE, l.phase)
+        assertEquals("Bluetooth is off. Turn it on, then try again. You can also choose another way to connect.", l.detail)
+        assertEquals(listOf(Action.RETRY), l.actions)
+    }
+
+    @Test
     fun startingWhileBluetoothComesUp() {
         // The pending start (Bluetooth turning on): a session, no advertisement yet.
         val l = WifiStep.improv(on.copy(advertising = false))

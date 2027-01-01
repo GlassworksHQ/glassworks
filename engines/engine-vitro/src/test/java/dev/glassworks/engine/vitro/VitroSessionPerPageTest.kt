@@ -363,7 +363,7 @@ class VitroSessionPerPageTest {
         }
         assertTrue("the same players take WebRTC once it registers", players.supports(CameraStreamKind.WEB_RTC))
         assertNotNull(players.create("camera.front_door", CameraStreamKind.WEB_RTC))
-        players.prewarm(CameraStreamKind.WEB_RTC)
+        players.factory(CameraStreamKind.WEB_RTC, passive = false)!!.prewarm()
         assertNotNull(players.create("camera.back_door", CameraStreamKind.WEB_RTC))
         assertEquals("one factory for the provider", 1, made)
         assertEquals(1, prewarmed)
@@ -417,7 +417,7 @@ class VitroSessionPerPageTest {
             assertTrue("Vitro's own HLS player serves", players.supports(CameraStreamKind.HLS))
             assertFalse("no WebRTC player at all", players.supports(CameraStreamKind.WEB_RTC))
             assertNull(players.create("camera.porch", CameraStreamKind.WEB_RTC))
-            players.prewarm(CameraStreamKind.WEB_RTC)
+            assertNull(players.factory(CameraStreamKind.WEB_RTC, passive = true))
             val logged = ShadowLog.getLogsForTag("Vitro").filter { "camera player failed" in it.msg }
             assertEquals("one line per provider", 2, logged.size)
             assertTrue(logged.any { it.throwable is UnsatisfiedLinkError })

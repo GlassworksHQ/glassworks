@@ -8,7 +8,9 @@ import android.app.Application
 import android.graphics.Path
 import android.graphics.PathMeasure
 import android.graphics.Rect
+import dev.glassworks.theme.Themes
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -36,57 +38,74 @@ class SetupLightTest {
         assertEquals("one that glows is enough", 0xFF2DD4BF.toInt(), SetupLight.of("#222", "#2dd4bf")!!.a)
     }
 
-    /** For overlays, white/gray homes become a soft neutral white lamp, opposite hues harmonize without mud, and close/equal hues stay unchanged. */
-    @Test fun overlayLampFallsBackToNeutralWhiteOnGrayHomesAndGuardsOppositeHues() {
-        val gray = dev.glassworks.theme.Themes.Palette(0xffe4e4e7.toInt(), 0xffa1a1aa.toInt(), 0xff101012.toInt())
-        assertNull("setup itself stays null", SetupLight.of("#e4e4e7", "#a1a1aa"))
-        assertEquals("gray palette unchanged by harmonizeOverlay", gray, LampLight.harmonizeOverlay(gray))
-        assertEquals(LampLight.NEUTRAL, LampLight.forOverlay(gray))
-        assertEquals(LampLight.NEUTRAL, LampLight.forOverlay(dev.glassworks.theme.Themes.HA_NEUTRAL_DARK))
-        assertEquals(LampLight.NEUTRAL, LampLight.forOverlay(dev.glassworks.theme.Themes.HA_NEUTRAL_LIGHT))
+    private fun hueDelta(a: Int, b: Int): Float =
+        Math.abs(UplightMath.hue(a) - UplightMath.hue(b)).let { minOf(it, 360f - it) }
 
-        // Plain HA blue + orange (dark and light): stays in blue family, 50% mix keeps high saturation (no gray mud),
-        // second light reaches 3:1 on light ground, and forOverlay produces the same two colors as harmonizeOverlay.
-        for (ground in listOf(0xff111111.toInt(), 0xfffafafa.toInt())) {
-            val raw = dev.glassworks.theme.Themes.Palette(0xff03a9f4.toInt(), 0xffff9800.toInt(), ground)
-            val harmonized = LampLight.harmonizeOverlay(raw)
-            assertEquals(raw.a, harmonized.a)
-            assertTrue("blue stays blue", Math.abs(UplightMath.hue(harmonized.a) - UplightMath.hue(harmonized.b)) < 35f)
-            val mid = dev.glassworks.theme.Themes.mix(harmonized.a, harmonized.b, 0.5f)
-            assertTrue("50% mix stays saturated (no mud): ${hsv(mid)[1]}", hsv(mid)[1] >= 0.7f)
-            if (!harmonized.darkGround) {
-                assertTrue("second light reaches 3:1 on light ground", dev.glassworks.theme.Themes.contrast(harmonized.b, harmonized.ground) >= 3.0)
+    /** Every named theme (including Aurora, 82° apart) and Custom opposite hues keep both lights verbatim in forOverlay. */
+    @Test fun forOverlayPreservesNamedAndCustomPairsWithoutHarmonizing() {
+        for (theme in Themes.ALL) {
+            for (palette in listOf(theme.dark, theme.light)) {
+                val lamp = LampLight.forOverlay(palette)
+                if (theme == Themes.GRAPHITE) {
+                    assertEquals("${theme.id} gray becomes NEUTRAL", LampLight.NEUTRAL, lamp)
+                } else {
+                    assertEquals("${theme.id} full gain", 1f, lamp.gain, 0.001f)
+                    assertTrue("${theme.id} keeps light a hue: ${Themes.hex(palette.a)} -> ${Themes.hex(lamp.a)}", hueDelta(palette.a, lamp.a) < 5f)
+                    assertTrue("${theme.id} keeps light b hue: ${Themes.hex(palette.b)} -> ${Themes.hex(lamp.b)}", hueDelta(palette.b, lamp.b) < 5f)
+                    assertTrue("${theme.id} light a meets 3:1", Themes.contrast(lamp.a, palette.ground) >= 3.0)
+                    assertTrue("${theme.id} light b meets 3:1", Themes.contrast(lamp.b, palette.ground) >= 3.0)
+                }
             }
-            val lamp = LampLight.forOverlay(dev.glassworks.theme.Themes.Palette(harmonized.a, harmonized.b, dev.glassworks.theme.Themes.GLASSWORKS.dark.ground))
-            assertEquals(1f, lamp.gain, 0.001f)
-            assertEquals("Appearance lamp matches overlay light a", harmonized.a, lamp.a)
-            assertEquals("Appearance lamp matches overlay light b", harmonized.b, lamp.b)
         }
 
-        // Pale cyan + orange on a light ground: harmonized second light still reaches 3:1 against the light ground.
-        val paleLight = dev.glassworks.theme.Themes.Palette(0xff7dd3fc.toInt(), 0xffff9800.toInt(), 0xfffafafa.toInt())
-        val paleHarmonized = LampLight.harmonizeOverlay(paleLight)
-        assertTrue("pale light second reaches 3:1", dev.glassworks.theme.Themes.contrast(paleHarmonized.b, paleHarmonized.ground) >= 3.0)
+        // Aurora dark specifically keeps both its teal (~171°) and violet (~252°), over the old 70° cutoff.
+        val aurora = LampLight.forOverlay(Themes.AURORA.dark)
+        assertTrue("Aurora keeps teal + violet apart (${hueDelta(aurora.a, aurora.b)}°)", hueDelta(aurora.a, aurora.b) > 75f)
 
-        // A primary too dark to glow has nothing to mix into mud: the accent stays, and the lamp is lit with it.
-        val navy = dev.glassworks.theme.Themes.Palette(0xff000060.toInt(), 0xffff9800.toInt(), 0xff111111.toInt())
-        assertEquals(navy, LampLight.harmonizeOverlay(navy))
-        val navyLamp = LampLight.forOverlay(LampLight.harmonizeOverlay(navy))
+        // Custom opposite hues (blue + orange) keep both hues verbatim on dark and light grounds.
+        for (ground in listOf(0xff111111.toInt(), 0xfffafafa.toInt())) {
+            val customOpposite = Themes.Palette(0xff03a9f4.toInt(), 0xffff9800.toInt(), ground)
+            val lamp = LampLight.forOverlay(customOpposite)
+            assertTrue("Custom keeps blue hue", hueDelta(customOpposite.a, lamp.a) < 5f)
+            assertTrue("Custom keeps orange hue", hueDelta(customOpposite.b, lamp.b) < 5f)
+            assertTrue("Custom meets 3:1 a", Themes.contrast(lamp.a, ground) >= 3.0)
+            assertTrue("Custom meets 3:1 b", Themes.contrast(lamp.b, ground) >= 3.0)
+        }
+    }
+
+    /** Gray homes become NEUTRAL white, too-dark primaries still let a chosen accent glow, and SetupLight.forHome shares Themes.haLights. */
+    @Test fun overlayLampNeutralForGrayAndSetupLightForHomeSharesHaRule() {
+        val gray = Themes.Palette(0xffe4e4e7.toInt(), 0xffa1a1aa.toInt(), 0xff101012.toInt())
+        assertNull("setup itself stays null", SetupLight.of("#e4e4e7", "#a1a1aa"))
+        assertEquals(LampLight.NEUTRAL, LampLight.forOverlay(gray))
+        assertEquals(LampLight.NEUTRAL, LampLight.forOverlay(Themes.HA_NEUTRAL_DARK))
+        assertEquals(LampLight.NEUTRAL, LampLight.forOverlay(Themes.HA_NEUTRAL_LIGHT))
+
+        // Untouched HA blue + orange derives a +35° blue neighbor for both overlays and SetupLight.forHome.
+        val stockBlue = 0xff009ac7.toInt()
+        val stockOrange = 0xffff9800.toInt()
+        val expectedB = Themes.haLights(stockBlue, stockOrange, accentChosen = false).second
+        val setupUntouched = SetupLight.forHome(stockBlue, stockOrange, accentChosen = false)!!
+        assertEquals(stockBlue, setupUntouched.a)
+        assertEquals(expectedB, setupUntouched.b)
+        assertNotEquals(stockOrange, setupUntouched.b)
+
+        // Picked green + violet, picked equal-to-primary, and picked stock orange all stay verbatim in SetupLight.forHome.
+        val green = 0xff2e9e5b.toInt()
+        val violet = 0xff7c3aed.toInt()
+        assertEquals(green, SetupLight.forHome(green, violet, accentChosen = true)!!.a)
+        assertEquals(violet, SetupLight.forHome(green, violet, accentChosen = true)!!.b)
+        assertEquals(green, SetupLight.forHome(green, green, accentChosen = true)!!.b)
+        assertEquals(stockOrange, SetupLight.forHome(stockBlue, stockOrange, accentChosen = true)!!.b)
+
+        // Gray primary with untouched stock orange stays null in SetupLight.forHome (never flashes stock orange).
+        assertNull(SetupLight.forHome(0xff8e8e93.toInt(), stockOrange, accentChosen = false))
+
+        // A primary too dark to glow with an explicitly chosen accent lights the lamp with the chosen accent.
+        val navy = Themes.Palette(0xff000060.toInt(), stockOrange, 0xff111111.toInt())
+        val navyLamp = LampLight.forOverlay(Themes.haPalette(navy, accentChosen = true))
         assertEquals("the lamp is the accent's orange", navy.b, navyLamp.a)
         assertEquals(navy.b, navyLamp.b)
-
-        // Equal hues (Lake House amber) and close hues (teal/green): left completely unchanged.
-        val lake = dev.glassworks.theme.Themes.Palette(0xfff5ae5c.toInt(), 0xfff5ae5c.toInt(), 0xff08161e.toInt())
-        assertEquals(lake, LampLight.harmonizeOverlay(lake))
-        val lakeLamp = LampLight.forOverlay(lake)
-        assertEquals(lake.a, lakeLamp.a)
-        assertEquals(lake.b, lakeLamp.b)
-
-        val tealGreen = dev.glassworks.theme.Themes.Palette(0xff14b8a6.toInt(), 0xff22c55e.toInt(), 0xff0a1412.toInt())
-        assertEquals(tealGreen, LampLight.harmonizeOverlay(tealGreen))
-        val tealLamp = LampLight.forOverlay(tealGreen)
-        assertEquals(tealGreen.a, tealLamp.a)
-        assertEquals(tealGreen.b, tealLamp.b)
     }
 
     private fun hsv(c: Int) = FloatArray(3).also { android.graphics.Color.colorToHSV(c, it) }

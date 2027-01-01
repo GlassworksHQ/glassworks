@@ -198,8 +198,8 @@ interface Page {
     /**
      * Something opaque of the panel's own, its screensaver or the black it sleeps under ([setDark]), covers the whole page
      * ([covered] true), or is about to go (false, before it does). An engine may stop drawing what nobody can see meanwhile, and has it up to date by the
-     * time the call with false returns. Unlike [setActive], the page stays in use: what makes a sound and a call go on,
-     * but no window of its own (a dialog, a menu) may lie over what covers it. Does nothing by default, and after [close].
+     * time the call with false returns. The page stays in use. Playback continues and microphone and camera capture end.
+     * No window of its own (a dialog, a menu) may lie over what covers it. Does nothing by default, and after [close].
      */
     fun setCovered(covered: Boolean) {}
 
@@ -264,9 +264,28 @@ class SidebarRow(
     val icon: String,
     /** It opens another app: the sidebar closes behind it. Otherwise the sidebar stays, for [open] to draw over. */
     val leaves: Boolean = false,
+    /**
+     * It tells how something goes on, in words that change while the sidebar is open, instead of [label]. It stands by
+     * itself, where it comes and goes without moving the other rows.
+     */
+    val live: SidebarLive? = null,
     /** Someone tapped it. */
     val open: (SidebarPlace) -> Unit,
 )
+
+/** What a [SidebarRow.live] row says. The same one as long as the row is there. Main thread. */
+interface SidebarLive {
+    val label: String
+
+    /** Smaller words under it, or "". */
+    val under: String
+
+    /** How far it is, 0 to 100, or null without a bar. */
+    val percent: Int?
+
+    fun listen(changed: () -> Unit)
+    fun unlisten(changed: () -> Unit)
+}
 
 /** The sidebar a [SidebarRow] was tapped in: where it is, for the app to draw something of its own in the same place. */
 class SidebarPlace(

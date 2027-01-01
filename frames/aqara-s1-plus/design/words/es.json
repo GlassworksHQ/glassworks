@@ -46,13 +46,13 @@
       "**Suelta el botón tras unos 2 segundos.** Una pantalla oscura es normal."
     ],
     "drivers": {
-      "win": "Si USB Device (1f3a:efe8) no aparece o no se deja abrir, usa Zadig para darle el controlador WinUSB una sola vez, luego desconecta tu panel y ponlo otra vez en modo de recuperación.",
+      "win": "Windows lo necesita una sola vez, antes de pulsar Conectar: con tu panel en modo de recuperación, abre Zadig (zadig.akeo.ie), activa Options → List All Devices, elige solo el dispositivo cuyas casillas USB ID muestran 1F3A EFE8, elige WinUSB y pulsa Install Driver (o Replace Driver). Luego desconecta tu panel y ponlo otra vez en modo de recuperación.",
       "linux": "Si USB Device (1f3a:efe8) no aparece o no se deja abrir, añade una regla udev una sola vez para 1f3a:efe8 / 1f3a:1010, luego desconecta tu panel y ponlo otra vez en modo de recuperación."
     },
     "undo": {
       "controllerSkipped": {
         "verified": "Kiln ha comparado el software de arranque con tu copia de seguridad. Puedes desconectar el cable cuando el panel termine de arrancar.",
-        "next": "Si cambiaste el firmware de la radio en Glassworks, puede que la radio lo siga usando. Para restaurar el firmware de radio original de Aqara, espera a que Android arranque, vuelve a instalar Glassworks y ejecuta Deshacer otra vez. Esta vez, completa el paso «Quitar Glassworks»."
+        "next": "Si cambiaste el firmware de la radio en Glassworks, puede que la radio lo siga usando. Para restaurar el firmware de radio original de Aqara, espera a que Android arranque, vuelve a instalar Glassworks y ejecuta Deshacer otra vez. Esta vez, completa el paso «Eliminar Glassworks»."
       },
       "factory": {
         "title": "Restablecer los ajustes de fábrica de Aqara",

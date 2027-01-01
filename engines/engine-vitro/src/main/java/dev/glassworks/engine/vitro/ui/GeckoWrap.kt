@@ -530,10 +530,12 @@ open class GeckoWrapText(context: Context) : TextView(context), PicksLigatures {
         if (callerDescription == null && !TextUtils.equals(contentDescription, whole)) super.setContentDescription(whole)
     }
 
+    internal val hasExactCentre: Boolean get() = centerLines && shownLines?.singleOrNull()?.startAligned == false
+
     override fun onLayout(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
         super.onLayout(changed, left, top, right, bottom)
         val l = layout
-        textOriginPx = if (centerLines && l != null && l.lineCount == 1 && shownLines?.firstOrNull()?.startAligned == false) {
+        textOriginPx = if (hasExactCentre && l != null && l.lineCount == 1) {
             exactCentre.offset(l, l.text, width - compoundPaddingLeft - compoundPaddingRight, paint, resources.displayMetrics.density)
         } else 0f
     }
@@ -544,7 +546,7 @@ open class GeckoWrapText(context: Context) : TextView(context), PicksLigatures {
             canvas.translate(textOriginPx, 0f)
             super.onDraw(canvas)
             canvas.restoreToCount(save)
-        } else {
+        } else if (paint.letterSpacing == 0f || !drawText(canvas, 0)) {
             super.onDraw(canvas)
         }
     }

@@ -133,11 +133,15 @@ class FrameInstaller(
         part.delete()
         // The manifest is visible to the updater before we check init. A compile that already
         // passed its last check finishes first. A later one sees the manifest and yields.
-        while (updaterRunning()) {
-            if (expired(a)) return
-            sleep(POLL_MS)
-        }
         if (expired(a)) return
+        if (updaterRunning()) {
+            model.onPhase(a, FrameUpdateModel.Phase.WAITING, now(), T.english("update.frame.waiting"))
+            onChange()
+            do {
+                sleep(POLL_MS)
+                if (expired(a)) return
+            } while (updaterRunning())
+        }
         if (bundle.running()) return fail(a, SERVICE_BUSY)
 
         model.onPhase(a, FrameUpdateModel.Phase.STAGING, now(), "Staging frame $v")

@@ -90,6 +90,25 @@ internal open class TileLabelColumn(context: Context) : LinearLayout(context), C
     private var hasVerticalClip = false
     private var verticalClipTop = 0
     private var verticalClipBottom = 0
+    private val round = LinesRound(this)
+
+    /** Nothing happened to it or its lines since they were measured ([LinesRound]). */
+    var untouched = false
+
+    override fun requestLayout() { untouched = false; super.requestLayout() }
+
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) = round.measure(widthMeasureSpec, heightMeasureSpec)
+
+    /** [onMeasure] itself, for [LinesRound]. */
+    fun measureLines(widthSpec: Int, heightSpec: Int) = super.onMeasure(widthSpec, heightSpec)
+
+    /** As if it had measured to [width] and [height], for [LinesRound]. */
+    fun answer(width: Int, height: Int) = setMeasuredDimension(width, height)
+
+    override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
+        round.settle()
+        super.onLayout(changed, l, t, r, b)
+    }
 
     /** Clip vertically to GeckoView's snapped `.info` box in this column's coordinates. */
     fun setVerticalClip(top: Int, bottom: Int) {

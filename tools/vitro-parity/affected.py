@@ -100,10 +100,7 @@ NEVER_DRAWN = (VITRO_SRC + "dev/glassworks/engine/vitro/cards/MoreInfo*.kt",) + 
                # controls (`TileCardView::class.java`) and draws none: each reaches its screens through whoever builds it.
                VITRO_SRC + "dev/glassworks/engine/vitro/ui/IdleWarmup.kt",
                # Native panels (History, Activity, Add target picker): reach their `panel` cases via PANEL_FILES.
-               VITRO_SRC + "dev/glassworks/engine/vitro/panels",
-               # Home's one-time welcome bar: on Home Assistant's Home page only, which no case opens yet (#5447), so what it
-               # draws with (HaButton) is on screen through its other users only. test_affected.py fails once a case opens it.
-               VITRO_SRC + "dev/glassworks/engine/vitro/ui/HomeWelcome.kt",)
+               VITRO_SRC + "dev/glassworks/engine/vitro/panels",)
 
 
 def never_drawn(path):
@@ -118,6 +115,8 @@ MORE_INFO = "(more info)"
 # Native panel code (History, Activity, Add target picker): the device run opens it on a panel case's screen (#2122).
 PANEL_FILES = (VITRO_SRC + "dev/glassworks/engine/vitro/panels",)
 PANEL = "(panel)"
+HOME_WELCOME = VITRO_SRC + "dev/glassworks/engine/vitro/ui/HomeWelcome.kt"
+HOME = "(home)"
 
 
 def more_info_code(path):
@@ -664,6 +663,9 @@ def card_types(module_pairs, changed, *, kotlin_routes=None, wide=None, shared=N
             if toast_code(path):
                 types.add(TOAST)  # HaToast / HaToastHost: the toast notification cases' screens (#2213)
                 continue
+            if path == HOME_WELCOME:
+                types.add(HOME)  # The header hosts the bar only on /home and its subviews (#5447).
+                continue
             if not who:
                 if key in private:
                     continue  # private, and its file no longer names it: nothing runs it
@@ -855,6 +857,8 @@ def cases_for_types(cases, types, *, routing=False, kotlin_routes=()):
             hit = hit + ["its dialog"]
         if PANEL in types and c.get("panel"):
             hit = hit + ["its native panel"]
+        if HOME in types and re.match(r"^/home(?:[/?#]|$)", c.get("panel") or ""):
+            hit = hit + ["its Home panel"]
         if TOAST in types and c.get("toast"):
             hit = hit + ["its toast notification"]
         if hit:
@@ -1049,7 +1053,8 @@ def choose(changes, cases, kotlin=None, device_known=None, native_options=None, 
             sel.everything(why)
         else:
             names = ", ".join(sorted(f"`{n}`" for _, n in changed)) or "nothing"
-            shown = ", ".join(sorted({ISLAND: "every island", MORE_INFO: "every More Info case", PANEL: "every native panel case", TOAST: "every toast case"}.get(t, t) for t in types)) or "no card type"
+            shown = ", ".join(sorted({ISLAND: "every island", MORE_INFO: "every More Info case", PANEL: "every native panel case",
+                                      HOME: "every Home panel case", TOAST: "every toast case"}.get(t, t) for t in types)) or "no card type"
             hit = cases_for_types(cases, types, kotlin_routes=kotlin_routes)
             sel.reasons.append(f"Vitro's code: {names} reach {shown}: {len(hit)} case(s)")
             for cid, ts in hit.items():

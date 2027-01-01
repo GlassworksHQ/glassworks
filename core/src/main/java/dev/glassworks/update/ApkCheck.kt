@@ -30,7 +30,7 @@ object ApkCheck {
         }
         if (installed.signers.isEmpty()) return "cannot read this app's signing certificate"
         if (archive.signers.isEmpty()) return "the APK is not signed"
-        if (fingerprints(archive.signers) != fingerprints(installed.signers)) {
+        if (differentKey(archive, installed)) {
             return "the APK is signed with a different key than this app " +
                 "(debug or self-built install? reinstall once from the installer, see docs/releasing.md)"
         }
@@ -46,6 +46,10 @@ object ApkCheck {
         }
         return null
     }
+
+    /** Both are signed, and not by the same: the release, whose SHA-256 is right, or this copy of the app is someone else's build. */
+    fun differentKey(archive: ApkFacts, installed: ApkFacts): Boolean =
+        archive.signers.isNotEmpty() && installed.signers.isNotEmpty() && fingerprints(archive.signers) != fingerprints(installed.signers)
 
     /**
      * The signer certificates PackageManager reported: `signingInfo` when it has any, else the legacy

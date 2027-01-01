@@ -101,7 +101,11 @@ internal class BubbleMediaPlayer(
     private var row: Row? = null
     private var state: EntityState? = null
 
+    /** Called before the volume slider opens so any open tap-to-open sub-button slider can close. */
+    var onOpenVolume: (() -> Unit)? = null
+
     private fun openSlider() {
+        onOpenVolume?.invoke()
         val s = slider ?: VolumeSlider().also { slider = it; row?.addView(it); it.render(state) }
         s.open()
     }

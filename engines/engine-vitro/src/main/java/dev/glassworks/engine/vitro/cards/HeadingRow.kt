@@ -205,7 +205,7 @@ internal class HeadingRow(ctx: VitroCardContext) : ViewGroup(ctx.context) {
         val unspecified = MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED)
         content.measure(unspecified, unspecified)
         val maxContent = content.measuredWidth
-        val slack = slack(content)
+        val slack = if (hasBadges) slack(content) else 0f
         if (hasBadges) badges.measure(unspecified, unspecified)
         // The sidebar asks how wide the heading wants to be (AT_MOST) before sharing the free space.
         // Resolve that width before placing the badges at the far edge of the row (#3263).

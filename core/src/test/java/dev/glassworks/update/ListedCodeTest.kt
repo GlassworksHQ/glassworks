@@ -53,7 +53,18 @@ class ListedCodeTest {
         assertEquals(0L, cache.length())
         ready = true
         assertEquals(Optimization.UNKNOWN, about()) // this sample is too small
-        assertEquals(120L, cachedListedCode(apk, 123, cache) { false })
+        assertEquals(120L, ListedCodeCache().read(apk, 123, cache) { false })
+    }
+
+    @Test fun aCompletedScanSurvivesAnUnwritableCacheButNotAnotherApk() {
+        var ready = true
+        val check = OptimizationCheck(123, "arm", { ready }) { "" }
+        val apk = apk()
+        val cache = folder.newFolder() // opening a directory for output fails, even as root
+        assertEquals(Optimization.UNKNOWN, check.checkApp(apk, cache, 29)) // the sample is too small
+        ready = false
+        assertEquals(Optimization.UNKNOWN, check.checkApp(apk, cache, 29))
+        assertEquals(Optimization.CHECKING, check.checkApp(this.apk(), cache, 29))
     }
 
     @Test fun anUpdateDuringTheScanOrANewPageLoadNeedsAnotherCheck() {
@@ -84,7 +95,7 @@ class ListedCodeTest {
         assertEquals(0L, cache.length())
         now = 15 * 60_000L
         assertEquals(Optimization.UNKNOWN, check.checkApp(apk, cache, 29)) // no ODEX in this fixture
-        assertEquals(120L, cachedListedCode(apk, 123, cache) { false })
+        assertEquals(120L, ListedCodeCache().read(apk, 123, cache) { false })
     }
 
     @Test fun rejectsAProfileForAnotherReleaseOrFormat() {
@@ -95,13 +106,13 @@ class ListedCodeTest {
     @Test fun theSameReleaseCanUseItsCountWhileLoadingButNeverAnotherBuildsOrAPartialRecord() {
         val apk = apk()
         val cache = folder.newFile()
-        assertEquals(null, cachedListedCode(apk, 1, cache) { false })
-        assertEquals(120L, cachedListedCode(apk, 1, cache) { true })
-        assertEquals(120L, cachedListedCode(apk, 1, cache) { false })
-        assertEquals(null, cachedListedCode(apk, 2, cache) { false })
-        assertEquals(null, cachedListedCode(apk(), 1, cache) { false })
+        assertEquals(null, ListedCodeCache().read(apk, 1, cache) { false })
+        assertEquals(120L, ListedCodeCache().read(apk, 1, cache) { true })
+        assertEquals(120L, ListedCodeCache().read(apk, 1, cache) { false })
+        assertEquals(null, ListedCodeCache().read(apk, 2, cache) { false })
+        assertEquals(null, ListedCodeCache().read(apk(), 1, cache) { false })
         cache.writeBytes(cache.readBytes().dropLast(1).toByteArray())
-        assertEquals(null, cachedListedCode(apk, 1, cache) { false })
+        assertEquals(null, ListedCodeCache().read(apk, 1, cache) { false })
     }
 
     // One class with a field, a direct method and two virtual methods. Methods 0 and 2 share

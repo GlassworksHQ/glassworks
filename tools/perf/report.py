@@ -202,7 +202,7 @@ def usable_on_screen(page, presents_ms, period=None, free=True):
     if not u or u.get("rendered_tick_ms") is None:
         return None, "the page didn't report when it was usable"
     if u.get("head_cards") is not None and (u.get("first_screen_cards") or 0) < u["head_cards"]:
-        # F1: every view's head (10 cards) is on its first screen; fewer means it wasn't all drawn.
+        # F1: every configured head card must be on the first screen, for either layout.
         return None, f"usable with {u.get('first_screen_cards')} cards on the first screen, fewer than the {u['head_cards']} head cards"
     period = period or P.BUDGET_MS
     earliest = P.page_to_mono_ms(page, u["rendered_tick_ms"]) + period - PRESENT_SLACK_MS
@@ -485,21 +485,27 @@ def live_check_failed(check, step=None):
     return None, False
 
 
+def eligible_swipes(swipes):
+    """Exclude the bottom edge before counting stalls or deciding whether a round is valid."""
+    # Older harnesses omitted hit_edge on zero-distance steps. They cannot establish
+    # a stall and were left out of the frame pool before checked swipes.
+    return [s for s in swipes if not s.get("hit_edge") and (s.get("scrolled_px") or s.get("hit_edge") is False)]
+
+
 def scroll_frames(swipes):
     """One run's scrolling: every swipe's frames pooled, the worse of SurfaceFlinger and rAF.
     SurfaceFlinger is used swipe by swipe: a swipe whose history didn't reach back before its window
     (evicted) gives rAF only, the others still give both. If no swipe has SurfaceFlinger's data, the
     run rests on rAF only (`raf_only`), which misses frames the compositor drops; the grade is then
     provisional."""
-    moved_all = [sw for sw in swipes if sw.get("scrolled_px")]
-    if not moved_all:
-        return {"error": "the page didn't scroll" if swipes else "no swipes"}
-    # A swipe that reached the end of the page stops early, so its window is mostly the gesture's
-    # slow start (smoke6 and s1v4, protocol 1: light's 380 px of scrolling ended every swipe at about
-    # 380 ms). It isn't the same flick as the others: left out, and counted.
-    moved = [sw for sw in moved_all if not sw.get("hit_edge")]
+    eligible = eligible_swipes(swipes)
+    edges = sum(bool(sw.get("hit_edge")) for sw in swipes)
+    if not eligible and edges:
+        return {"error": "every swipe reached the end of the page", "swipes_at_edge": edges}
+    stationary = sum(sw.get("scrolled_px") == 0 for sw in eligible)
+    moved = [sw for sw in eligible if sw.get("scrolled_px")]
     if not moved:
-        return {"error": "every swipe reached the end of the page"}
+        return {"error": "the page didn't scroll" if swipes else "no swipes", "swipes_at_edge": edges}
     raf, sf, sf_swipes, period = [], [], 0, None
     for sw in moved:
         f = step_frames(sw, True)
@@ -526,9 +532,12 @@ def scroll_frames(swipes):
         chosen, source, limited = raf_st, "raf", "main-thread"
     else:
         chosen, source, limited = sf_st, "surfaceflinger", "equal"
+    # Keep real frame timings for the gestures that moved, separately from the failed gestures.
+    if stationary:
+        chosen = dict(chosen, stationary_swipes=stationary)
     firsts = [sw["first_scroll_ms"] for sw in moved if sw.get("first_scroll_ms") is not None]
     return {"frames": chosen, "source": source, "limited_by": limited, "sf_valid": sf_swipes == len(moved),
-            "sf_swipes": sf_swipes, "raf_only": not sf_swipes, "swipes_at_edge": len(moved_all) - len(moved),
+            "sf_swipes": sf_swipes, "raf_only": not sf_swipes, "swipes_at_edge": edges,
             # The live updates run while it scrolls, so the scroll level is scroll during updates.
             # None for pages from before the swipes counted them.
             "swipes_during_updates": (sum(1 for sw in moved if sw["changes_during"] > 0)
@@ -593,6 +602,8 @@ def tier_run(tier, entry, presents_ms):
            "protocol": proto, "clarity": clarity}
     if entry.get("content_gone"):
         return lost(tier, out, entry["content_gone"])
+    if entry.get("timed_out_s") and "invalid swipe:" in (entry.get("error") or ""):
+        entry = dict(entry, error=None)  # Keep the actual timeout even if the gesture also opened a dialog.
     if entry.get("timed_out_s") and not entry.get("error"):
         return dict(timed_out(tier, tier_run(tier, dict(entry, timed_out_s=None), presents_ms) if page else out,
                               entry["timed_out_s"]), timed_out_after=entry.get("timed_out_after"))
@@ -684,6 +695,8 @@ def tier_run(tier, entry, presents_ms):
     sc = scroll_frames(entry.get("swipes") or [])
     if "error" in sc:
         out.update(scroll=None, scroll_error=sc["error"])
+        if sc["swipes_at_edge"]:
+            out["swipes_at_edge"] = sc["swipes_at_edge"]
     else:
         out.update(scroll=sc["frames"], scroll_source=sc["source"], scroll_limited_by=sc["limited_by"],
                    sf_valid=sc["sf_valid"], sf_swipes=sc["sf_swipes"], raf_only=sc["raf_only"],
@@ -804,7 +817,76 @@ APP_RESTART_NOTE = ("app-restart: Android ignored the force-stop (the app is pro
                     "is timed from that new process's start, as with a force-stop.")
 
 
-def reference_run(c):
+def toggle_call(msg):
+    """Only the fixed toggle tile can account for a late call. Keep no entity IDs in the report."""
+    target = (msg.get("service_data") or {}).get("entity_id") or (msg.get("target") or {}).get("entity_id")
+    return (msg.get("domain") == "light" and msg.get("service") in ("toggle", "turn_on", "turn_off")
+            and target in ("light.living_room", ["light.living_room"]))
+
+
+def unexpected_call(gestures, entry, service_calls):
+    """Match one fixture light call per tap already sent on this view, including delayed
+    calls. Use the runner and fake's shared host clock, without waiting on the measured page."""
+    swipes = [(at, at + duration) for _, at, kind, duration in gestures if kind == "swipe"]
+    if not swipes or not service_calls:
+        return False
+    start = min(at for at, _ in swipes)
+    end = entry.get("swipe_audit_end") or entry.get("done_at") or max(t for _, t in swipes)
+    taps = sorted(at for _, at, kind, _ in gestures if kind == "tap")
+    matched = 0
+    for at, toggle in sorted(service_calls):
+        if at > end:
+            break
+        if toggle and matched < len(taps) and taps[matched] <= at:
+            matched += 1
+        elif at >= start:
+            return True
+    return False
+
+
+def failed_view(entry):
+    return bool(entry.get("timed_out_s") or entry.get("content_gone"))
+
+
+def invalid_swipe(c, service_calls):
+    """A timeout or lost page already measures a failure. Never discard it for a gesture on that view."""
+    for tier, entry in (c.get("tiers") or {}).items():
+        if failed_view(entry):
+            continue
+        error = entry.get("error") or ""
+        if "invalid swipe:" in error:
+            why = "unexpected dialog" if "unexpected dialog" in error else "unsafe start"
+            return f"{tier}: invalid swipe ({why})"
+        gestures = [g for g in c.get("gestures_sent", []) if g[0] == tier]
+        if unexpected_call(gestures, entry, service_calls):
+            return f"{tier}: invalid swipe (unexpected service call)"
+        steps = eligible_swipes(entry.get("swipes") or [])
+        if steps and all(s.get("scrolled_px") == 0 for s in steps):
+            return f"{tier}: invalid swipe (no movement on all {len(steps)} swipes)"
+    return None
+
+
+def swipe_replacement(run_dir, requested):
+    """After the planned rounds, repeat only a single swipe-invalid round, in its original order.
+    Never retry a slow score, a lost page, an interrupted test or a replacement."""
+    paths = glob.glob(os.path.join(run_dir, "refstart-*.json"))
+    if len(paths) != requested:
+        return None
+    service_calls = []
+    fake_ha_log(os.path.join(run_dir, "fakeha.jsonl"), service_calls)
+    invalid = []
+    for path in paths:
+        raw = read_json(path)
+        if raw.get("error") or not 1 <= raw["run"] <= requested:
+            return None
+        if invalid_swipe(raw, service_calls):
+            if any(failed_view(entry) for entry in raw["tiers"].values()):
+                return None  # Another view was invalid, but the round also contains a real failure.
+            invalid.append(raw["run"])
+    return invalid[0] if len(invalid) == 1 else None
+
+
+def reference_run(c, service_calls=()):
     """One graded run: restart (protocol 4: process start to the reference dashboard the kiosk comes
     back to being usable; before it, to engine ready), then each reference dashboard."""
     base = {"run": c.get("run"), "ttid_ms": c.get("ttid_ms"), "launch": c.get("launch"), "own_page_state": c.get("own_page_state"),
@@ -838,6 +920,9 @@ def reference_run(c):
         start_error = f"the engine's first page was {c['engine_uri']}, not about:blank"
     else:
         start = round((engine - proc) * 1000)
+    if c.get("start_excluded"):
+        base["ungraded_start_ms"] = start
+        start, start_error = None, c["start_excluded"]
     tiers = {t: tier_run(t, e, c.get("presents_mono_ms") or []) for t, e in (c.get("tiers") or {}).items()}
     for t, r in tiers.items():
         if r.get("camera_run") is not None:
@@ -862,7 +947,7 @@ def reference_run(c):
     warm = c.get("warmup")
     return dict(base, start_ms=start, start_error=start_error, tiers=tiers, order=order,
                 warmup=None if warm is None else {"tier": warm.get("tier"), "finished": "done" in warm},
-                between=c.get("between") or [], error=c.get("error"))
+                between=c.get("between") or [], error=c.get("error") or invalid_swipe(c, service_calls))
 
 
 median_band = G.median_band
@@ -871,6 +956,7 @@ median_band = G.median_band
 def frame_facts(st):
     """The frame stats a band reads (and their count); a timed-out view's run says so (#202)."""
     return dict({k: st.get(k) for k in ("p95_ms", "jank_pct", "frozen_pct", "fps", "n")},
+                **({"stationary_swipes": st["stationary_swipes"]} if st.get("stationary_swipes") else {}),
                 **({"timed_out": True} if st.get("timed_out") else {}), **({"lost": True} if st.get("lost") else {}))
 
 
@@ -938,7 +1024,7 @@ def reference_summary(all_runs):
             "scroll_raf_only": [bool(x.get("raf_only")) for x in rs if x.get("scroll")],
             "sf_swipes": sum(x.get("sf_swipes") or 0 for x in rs if x.get("scroll")),
             "swipes_moved": sum(x.get("swipes_moved") or 0 for x in rs if x.get("scroll")),
-            "swipes_at_edge": sum(x.get("swipes_at_edge") or 0 for x in rs if x.get("scroll")),
+            "swipes_at_edge": sum(x.get("swipes_at_edge") or 0 for x in rs),
             "updates": {k: P.spread([f.get(k) for f in up]) for k in ("p95_ms", "jank_pct", "frozen_pct", "fps", "n")},
             "updates_bands": [G.frame_band(f) for f in up],
             "updates_band": median_band(G.frame_band(f) for f in up),
@@ -1082,6 +1168,8 @@ def task_phrase(task, s_):
     if task == "tap":
         return f"taps take {med('inp_ms'):.0f} ms to show" if med("inp_ms") is not None else "taps weren't measured"
     if task == "scroll":
+        if any(f.get("stationary_swipes") for f in (s_ or {}).get("scroll_runs", [])):
+            return "some swipes didn't move the page"
         sc = (s_ or {}).get("scroll") or {}
         if not sc.get("fps") or sc["fps"]["median"] is None:
             return "scrolling wasn't measured"
@@ -1286,12 +1374,16 @@ def app_memory(idle, package_roles=None):
 
 
 def app_cpu(idle, package):
-    cpu = idle.get("cpu") or {}
+    cpu = idle["cpu"]
     procs = cpu.get("procs_pct_of_core") or {}
     roles = {n: p["role"] for n, p in idle["processes"].items()}
     app = sum(v for n, v in procs.items() if n.startswith(package))
     radio = sum(v for n, v in procs.items() if roles.get(n) == "radio")
     return {"app_pct_of_core": round(app, 2), "radio_pct_of_core": round(radio, 2), "device_busy_pct": cpu.get("device_busy_pct")}
+
+
+def app_cpu_samples(runs, package):
+    return [app_cpu(i, package)["app_pct_of_core"] for i in runs if i.get("cpu")]
 
 
 def idle_frames(idle):
@@ -1307,7 +1399,7 @@ def real_use_summary(cold, idles, package):
     idles = {k: [i for i in v if not i.get("screen_off")] for k, v in idles.items()}
     on = idles.get("all-on", [])
     mems = [app_memory(i) for i in on]
-    cpus = [app_cpu(i, package) for i in on]
+    cpus = [app_cpu(i, package) for i in on if i.get("cpu")]
     allmem = [app_memory(i) for runs in idles.values() for i in runs]
     roles = sorted({r for m in mems for r in m["by_role"]})
     return {
@@ -1349,22 +1441,24 @@ def pane_diffs(idles, package):
     if not on:
         return []
     on_pss = [app_memory(i)["app_pss_kb"] for i in on]
-    on_cpu = [app_cpu(i, package)["app_pct_of_core"] for i in on]
+    on_cpu = app_cpu_samples(on, package)
     out = []
     for label, runs in sorted(idles.items()):
         runs = [i for i in runs if app_memory(i)["app_pss_kb"] is not None]
         if not label.endswith("-off") or not runs:
             continue
         off_pss = [app_memory(i)["app_pss_kb"] for i in runs]
-        off_cpu = [app_cpu(i, package)["app_pct_of_core"] for i in runs]
+        off_cpu = app_cpu_samples(runs, package)
         d_pss = statistics.median(on_pss) - statistics.median(off_pss)
-        d_cpu = statistics.median(on_cpu) - statistics.median(off_cpu)
+        d_cpu = statistics.median(on_cpu) - statistics.median(off_cpu) if on_cpu and off_cpu else None
+        noise = max(on_cpu) - min(on_cpu) if on_cpu else None
         out.append({
             "id": label[:-4], "method": "off-diff", "samples_on": len(on), "samples_off": len(runs),
             "pss_kb": round(d_pss), "pss_noise_kb": max(on_pss) - min(on_pss),
             "pss_measurable": abs(d_pss) > max(on_pss) - min(on_pss),
-            "cpu_pct_of_core": round(d_cpu, 2), "cpu_noise_pct": round(max(on_cpu) - min(on_cpu), 2),
-            "cpu_measurable": abs(d_cpu) > max(on_cpu) - min(on_cpu),
+            "cpu_pct_of_core": round(d_cpu, 2) if d_cpu is not None else None,
+            "cpu_noise_pct": round(noise, 2) if noise is not None else None,
+            "cpu_measurable": d_cpu is not None and abs(d_cpu) > noise,
         })
     return out
 
@@ -1424,7 +1518,7 @@ def pane_on_alone(ref_idles, package, panes=None):
     muted_only = any((i.get("panes_state") or {}).get("voice") for i in off)
     off_m = [app_memory(i) for i in off]
     off_pss = [_without_boot(m) for m in off_m]
-    off_cpu = [app_cpu(i, package)["app_pct_of_core"] for i in off]
+    off_cpu = app_cpu_samples(off, package)
     out = []
     for label, pairs in sorted(checked.items()):
         if not (label.startswith(REF_LABEL) and label.endswith("-on")) or not pairs:
@@ -1437,14 +1531,14 @@ def pane_on_alone(ref_idles, package, panes=None):
             continue
         on_m = [app_memory(i) for i in runs]
         on_pss = [_without_boot(m) for m in on_m]
-        on_cpu = [app_cpu(i, package)["app_pct_of_core"] for i in runs]
+        on_cpu = app_cpu_samples(runs, package)
         d = statistics.median(on_pss) - statistics.median(off_pss)
         # Under two samples on either side there is no spread to read: no tolerance, not measurable.
         bands = [P.noise_band(off_pss), P.noise_band(on_pss)]
         tol = None if None in bands else round(max(bands))
         roles = sorted({r for m in on_m + off_m for r in m["by_role"]} - {"boot"})
         boot = [m["by_role"]["boot"]["pss_kb"] for m in on_m + off_m if "boot" in m["by_role"]]
-        d_cpu = statistics.median(on_cpu) - statistics.median(off_cpu)
+        d_cpu = statistics.median(on_cpu) - statistics.median(off_cpu) if on_cpu and off_cpu else None
         cpu_bands = [P.noise_band(off_cpu), P.noise_band(on_cpu)]
         cpu_tol = None if None in cpu_bands else max(cpu_bands)
         out.append({
@@ -1455,7 +1549,8 @@ def pane_on_alone(ref_idles, package, panes=None):
             "boot_pss_kb": round(statistics.median(boot)) if boot else None,
             "by_role_pss_kb": {r: round(statistics.median([m["by_role"].get(r, {}).get("pss_kb", 0) for m in on_m])
                                         - statistics.median([m["by_role"].get(r, {}).get("pss_kb", 0) for m in off_m])) for r in roles},
-            "cpu_pct_of_core": round(d_cpu, 2), "cpu_tolerance_pct": None if cpu_tol is None else round(cpu_tol, 2),
+            "cpu_pct_of_core": round(d_cpu, 2) if d_cpu is not None else None,
+            "cpu_tolerance_pct": None if cpu_tol is None else round(cpu_tol, 2),
             "cpu_measurable": cpu_tol is not None and abs(d_cpu) > cpu_tol,
             "verified": off_verified and all(ok for _, ok in pairs if ok is not False),
             "excluded": bad + off_bad,
@@ -1486,7 +1581,7 @@ def reference_ram(ref_idles, refstarts, package, budgets, mem_total_kb):
             "main_kb": {k: P.spread([m["main"].get(k) for m in im]) for k in sorted({k for m in im for k in m["main"]})},
             "device_used_pct": P.spread([100 - 100 * m["mem_available_kb"] / m["mem_total_kb"] for m in im
                                          if m["mem_total_kb"] and m["mem_available_kb"] is not None]),
-            "cpu_app_pct_of_core": P.spread([app_cpu(i, package)["app_pct_of_core"] for i in idle if i.get("cpu")]),
+            "cpu_app_pct_of_core": P.spread(app_cpu_samples(idle, package)),
         } if im else None,
         "graded_peak": {
             "samples": len(bm),
@@ -1559,7 +1654,7 @@ CLOCK_RTT_MS = 40
 STREAM_LATE_MS = 200
 
 
-def fake_ha_log(path):
+def fake_ha_log(path, service_calls=None):
     """What fakeha.jsonl (run.sh --log) says about the fake Home Assistant: the commands the frontend
     sent, any it didn't know or that failed (the frontend then got an error HA wouldn't send), and how
     late the fake itself sent the stream's changes. None without the file (runs before 2026-11-13).
@@ -1594,6 +1689,8 @@ def fake_ha_log(path):
                 if e["seq"] == 1 or not runs:
                     runs.append(set())
                 runs[-1].add(e["seq"])
+            if service_calls is not None and e.get("type") == "call_service" and isinstance(e.get("t"), (float, int)):
+                service_calls.append((e["t"], toggle_call(e.get("msg") or {})))
             if "type" in e and "msg" in e:
                 commands += 1
             if "unknown" in e:
@@ -1756,7 +1853,7 @@ def coverage_reasons(ref, attempted, touch=True, settled=(), unmeasured=None):
     return out
 
 
-def grade_part(device, refs, attempted, fake_log, transport_of, net_of):
+def grade_part(device, refs, requested, fake_log, transport_of, net_of, *, checked_swipes=False):
     """The graded part of a report from its graded runs (reference_run's records) and the run's device: the reference
     summary, the grade with its provisional reasons and headline, and the camera video's path and the test network
     (transport_of(ref), net_of(ref, transport): from the run's files, or from a stored report). build() and
@@ -1779,7 +1876,7 @@ def grade_part(device, refs, attempted, fake_log, transport_of, net_of):
         reasons.append("the kiosk's own page never finished loading in a graded run (Home Assistant down?)")
     unmeasured = []
     settled = grade["missing"] if "missing_settled_by" in grade else ()
-    reasons += coverage_reasons(ref, attempted, touch, settled, unmeasured)
+    reasons += coverage_reasons(ref, requested, touch, settled, unmeasured)
     if device.get("engine") == "vitro" and ref:
         # A Vitro build whose cameras don't report to Clarity (before ClarityCameras) logs no camera line: it played a
         # camera over MJPEG only, and the reference views' cameras are WebRTC, so the task is missing, under the rules for
@@ -1842,6 +1939,9 @@ def grade_part(device, refs, attempted, fake_log, transport_of, net_of):
         # No reference dashboard was measured (--skip-reference, or no graded run left a file): there is
         # nothing to grade, so no letter, not an E.
         grade.update(grade=None, meaning=None, refused="the reference dashboards weren't measured")
+    if checked_swipes and ref and ref["graded_runs"] != requested:
+        grade.update(grade=None, meaning=None,
+                     refused=f"not graded, {ref['graded_runs']} of {requested} required rounds were valid")
     if reasons:
         grade["provisional"] = True
         grade["provisional_reasons"] = reasons
@@ -1860,9 +1960,14 @@ def build(run_dir, apks=(), budgets=None):
     files = lambda pat: sorted(glob.glob(os.path.join(run_dir, pat)))  # noqa: E731
     syn = [synthetic_run(read_jsonl(p)) for p in files("synthetic-*.jsonl")]
     raw_refs = [read_json(p) for p in files("refstart-*.json")]
-    refs = [reference_run(c) for c in raw_refs]
+    service_calls = []
+    fake_log = fake_ha_log(os.path.join(run_dir, "fakeha.jsonl"), service_calls)
+    refs = [reference_run(c, service_calls) for c in raw_refs]
     plan = read_json(os.path.join(run_dir, "plan.json")) if os.path.exists(os.path.join(run_dir, "plan.json")) else {}
-    attempted = max(len(refs), plan.get("runs") or 0) if refs or plan.get("runs") else 0
+    # The protocol number didn't change. Keep pre-check runs on their original coverage rule.
+    checked_swipes = plan.get("checked_swipes", False)
+    requested = plan.get("runs") or len(refs)
+    attempted = max(len(refs), requested, plan.get("attempted", 0))
     cold = [coldstart_run(read_json(p)) for p in files("coldstart-*.json")]
     idles, ref_idles = {}, {}
     for p in files("idle-*.json"):
@@ -1872,10 +1977,9 @@ def build(run_dir, apks=(), budgets=None):
         # A path (--budgets) or nothing: the frame's own file over the default.
         budgets = load_budgets(device["frame"], budgets)
 
-    fake_log = fake_ha_log(os.path.join(run_dir, "fakeha.jsonl"))
-    graded, grade, transport, net = grade_part(device, refs, attempted, fake_log,
+    graded, grade, transport, net = grade_part(device, refs, requested, fake_log,
                                                lambda ref: webrtc_transport(run_dir, ref),
-                                               lambda ref, t: test_network(run_dir, ref, t))
+                                               lambda ref, t: test_network(run_dir, ref, t), checked_swipes=checked_swipes)
     ref = graded["reference"]
     name = device.get("frame_name") or device["frame"]
 
@@ -1907,8 +2011,10 @@ def build(run_dir, apks=(), budgets=None):
         "clarity": recorded_clarity(ref),
         "measured_on": device.get("measured_on"),
         "runs_attempted": attempted,
+        **({"checked_swipes": True} if checked_swipes else {}),
+        **({"runs_requested": requested} if requested != attempted else {}),
         "frame": {"id": device["frame"], "name": name,
-                  "device": {k: v for k, v in device.items() if k not in ("frame", "frame_name", "app", "measured_on")},
+                  "device": {k: v for k, v in device.items() if k not in ("frame", "frame_name", "app", "measured_on", "test_home")},
                   "app": dict(device["app"], geckoview=gv)},
         "apk": apk_sizes(apks),
         "ram": reference_ram(ref_idles, raw_refs, package, budgets, device.get("mem_total_kb")),
@@ -1916,6 +2022,8 @@ def build(run_dir, apks=(), budgets=None):
         "webrtc_transport": transport,
         **({"ha_transport": ha} if (ha := ha_transport(run_dir)) else {}),
         **({"test_dashboard": td} if (td := test_dashboard(run_dir)) else {}),
+        # The test home's number (dashboards.py TEST_HOME). Absent for a run from before it had one: home 1.
+        **({"test_home": device["test_home"]} if device.get("test_home") else {}),
         "test_network": net,
         "grade": grade,
         "graded": graded,
@@ -1954,8 +2062,10 @@ def regrade_report(rep):
     frame = out["frame"]
     device = dict(frame.get("device") or {}, frame=frame["id"], frame_name=frame.get("name"), app=frame.get("app") or {},
                   measured_on=out.get("measured_on"))
-    graded, grade, _, _ = grade_part(device, refs, out.get("runs_attempted") or len(refs), out.get("fake_ha"),
-                                     lambda ref: out.get("webrtc_transport"), lambda ref, t: out.get("test_network"))
+    requested = out.get("runs_requested") or out.get("runs_attempted") or len(refs)
+    graded, grade, _, _ = grade_part(device, refs, requested, out.get("fake_ha"),
+                                     lambda ref: out.get("webrtc_transport"), lambda ref, t: out.get("test_network"),
+                                     checked_swipes=out.get("checked_swipes", False))
     ref = graded["reference"]
     band = censoring_band(refs)
     if band:
@@ -2062,6 +2172,13 @@ def test_dashboard_line(rep):
         out.append(f"**The app didn't take the test dashboard again** before {runs(t['refused'])}: not measured, and "
                    "counted as failed.")
     return out
+
+
+def test_home_line(rep):
+    """report.md: which test home the run had. Nothing for one that doesn't say (home 1), so its report stays as it was."""
+    n = rep.get("test_home")
+    return [f"**Test home {n}:** each test camera is on a device of its own. Don't compare Vitro's camera numbers with "
+            "a result from another test home; one that doesn't name its home is from home 1."] if n else []
 
 
 def ha_transport_line(rep):
@@ -2461,6 +2578,9 @@ def markdown(rep):
            *([compiled, ""] if compiled else []),
            *([f"**Warning: {warning}.**", ""] if warning else []),
            f"**{g['headline']}**", "", notes_md(rep.get("notes") or N.notes(rep)), "",
+           *([rep["conditions"], ""] if rep.get("conditions") else []),
+           *(["First screen: " + dev["head"] + ". Compare timings only with the same first-screen layout.", ""]
+             if dev.get("head") else []),
            # Rubric 2: a frame without touch isn't graded on scrolling, and says so plainly.
            *[x for task, why in na.items() for x in (f"{NA_WORDS.get(task, task)}: not applicable, {why}.", "")],
            # A measurement missing that can't change the letter: why it is missing (the headline says it can't).
@@ -2543,6 +2663,7 @@ def markdown(rep):
             out.append(f"The fake Home Assistant sent a live change {detail_late:.0f} ms late during a view that isn't "
                        "graded (an HLS copy or a warm-up; detail: this computer was busy then).")
         out += test_dashboard_line(rep)
+        out += test_home_line(rep)
         out += ha_transport_line(rep)
         out += transport_line(rep)
         out += camera_transports(ref)
@@ -2558,13 +2679,23 @@ def markdown(rep):
                 errs = s_[f"{what}_errors"]
                 if errs:
                     out.append(f"{t}: {what} not measured in {len(errs)} run(s) ({'; '.join(sorted(set(errs)))}).")
+        required = rep.get("runs_requested", rep.get("runs_attempted", ref["graded_runs"]))
+        if rep.get("checked_swipes") and ref["graded_runs"] < required:
+            out.append(f"{required - ref['graded_runs']} of {required} graded runs failed or are missing.")
         if ref["errors"]:
             out.append(f"Failed runs, not graded: {len(ref['errors'])} ({'; '.join(sorted(set(ref['errors'])))}).")
+        if "runs_requested" in rep:
+            out.append(f"One replacement round attempted. {ref['graded_runs']} valid rounds out of "
+                       f"{rep['runs_attempted']} attempts for {rep['runs_requested']} required.")
         if "never-finished" in ref["own_page_states"]:
             out.append("Some runs opened the reference dashboards before the kiosk's own page finished loading.")
         for t, s_ in ref["tiers"].items():
             if "scroll" in na:
                 break                        # rubric 2: no scroll graded, so no word on its swipes (CodeRabbit on #776)
+            stationary = sum(r.get("stationary_swipes", 0) for r in s_.get("scroll_runs", []))
+            if stationary:
+                out.append(f"{t}: {stationary} stationary swipe(s). Each affected round scores slow for scrolling "
+                           "on this view. Frame timings cover the swipes that moved.")
             k = sum(s_["scroll_raf_only"])
             if k:
                 out.append(f"{t}: scrolling from rAF only in {k} run(s): SurfaceFlinger's history didn't cover any of "
@@ -2716,9 +2847,10 @@ def ram_markdown(ram):
             pb = (ram.get("pane_budget") or {}).get(p["id"]) or {}
             word = "not measurable" if pb.get("measurable") is False else budget_word(pb.get("ok"))
             cap = "none" if pb.get("budget_kb") is None else f"{pb['budget_kb'] / 1024:.0f} MB, {word}"
+            cpu = p["cpu_pct_of_core"]
+            cpu_cell = "n/a" if cpu is None else f"{cpu:+.1f} % of a core{noise_word(p['cpu_measurable'], p['cpu_tolerance_pct'])}"
             out.append(f"| {p['id']} | {p['pss_kb'] / 1024:+.1f} MB{noise_word(p['pss_measurable'], p['pss_tolerance_kb'])} "
-                       f"| {tol_cell(p)} | {cap} "
-                       f"| {p['cpu_pct_of_core']:+.1f} % of a core{noise_word(p['cpu_measurable'], p['cpu_tolerance_pct'])} |")
+                       f"| {tol_cell(p)} | {cap} | {cpu_cell} |")
         out += [""] + [f"- {n}" for n in notes] if notes else []
     if ram.get("screen_off_samples"):
         out += ["", "The screen went off in " + ", ".join(ram["screen_off_samples"]) + "; those samples are left out."]
@@ -2730,12 +2862,16 @@ def ram_markdown(ram):
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("run_dir")
+    ap.add_argument("--replacement", type=int, help="print the one round to replace after this many rounds, if any")
     ap.add_argument("--apk", action="append", default=[])
     ap.add_argument("--budgets", default=None, help="a frame's budgets file; default frames/<id>/budgets.json, else tools/perf/budgets.json")
     ap.add_argument("--keep-apk", action="store_true", help="keep the apk sizes of the existing report.json (run.sh --idle-only)")
     ap.add_argument("--out", default=None, help="write report.json and report.md here (default: the run directory)")
     ap.add_argument("--app-version", default=None, help="show this label as the app's version (never graded)")
     a = ap.parse_args()
+    if a.replacement is not None:
+        print(swipe_replacement(a.run_dir, a.replacement) or "")
+        return
     rep = build(a.run_dir, a.apk, a.budgets)
     old = os.path.join(a.run_dir, "report.json")
     if a.keep_apk and not a.apk and os.path.exists(old):

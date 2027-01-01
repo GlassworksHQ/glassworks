@@ -49,6 +49,7 @@
   "manage.about.idle": "Android może zoptymalizować aplikację, gdy urządzenie jest podłączone do zasilania i nie jest używane.",
   "manage.about.optimize": "Zoptymalizuj",
   "manage.about.optimizeHint": "Glassworks będzie się szybciej uruchamiać. Optymalizacja potrwa kilka minut.",
+  "manage.about.optimizeFailed": "Spróbuj ponownie za kilka minut lub najpierw uruchom panel ponownie. Nie udało się dokończyć ostatniej próby.",
   "manage.about.stillSlow": "Nadal nie udało się zoptymalizować Glassworks. Spróbuj ponownie później.",
   "manage.about.intro": "Ten panel i jego oprogramowanie.",
   "manage.about.license": "Licencja",

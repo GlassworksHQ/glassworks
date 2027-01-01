@@ -1,0 +1,14 @@
+{
+  "legacy.why": "O mecanismo de navegador deste painel não recebe mais atualizações. Por isso, só carrega o seu Home Assistant, e só com o bloqueio ativo.",
+  "legacy.failed": "O Home Assistant não pode carregar: o bloqueio não iniciou.\n\n{why}\n\nReinicie o app. Se continuar assim, avise a gente.",
+  "legacy.no_dashboard": "O Home Assistant não pode carregar: o painel iniciou sem o endereço de um dashboard.\n\n{why}\n\nDefina o endereço e reinicie o app.",
+  "legacy.elsewhere": "{host} não é o endereço do Home Assistant com que o painel iniciou, por isso não abriu.\n\n{why}\n\nSe o endereço do dashboard mudou, reinicie o app.",
+  "legacy.this_address": "Este endereço",
+  "legacy.slow": "O Home Assistant ainda não pode carregar: o bloqueio ainda não iniciou.\n\n{why}\n\nAguardando…",
+  "legacy.note.download": "Os downloads estão desativados neste painel.",
+  "legacy.note.page": "{host} não é o endereço do seu Home Assistant, por isso não abriu.",
+  "legacy.note.page_unknown": "Esse não é o endereço do seu Home Assistant, por isso não abriu.",
+  "legacy.note.blocked": "Conteúdo de {host} bloqueado.",
+  "legacy.note.blocked_unknown": "Conteúdo bloqueado.",
+  "legacy.note.why": "O mecanismo de navegador deste painel não recebe mais atualizações. Por isso, só carrega o seu Home Assistant."
+}

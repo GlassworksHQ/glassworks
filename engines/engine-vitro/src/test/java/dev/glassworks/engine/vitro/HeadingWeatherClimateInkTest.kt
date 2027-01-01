@@ -106,6 +106,22 @@ class HeadingWeatherClimateInkTest {
         assertEquals(before, colors())
     }
 
+    @Test fun entityBadgeKeepsTheFirstLetterAtTheStartOfTheBox() = probe("""
+        {"type":"heading","heading":"Home","badges":[{"type":"entity","entity":"sensor.level"}]}
+    """) { root, _ ->
+        val state = root.label("42")
+        fun firstInk(spacing: Float): Int {
+            state.letterSpacing = spacing
+            state.measure(View.MeasureSpec.makeMeasureSpec(100, View.MeasureSpec.EXACTLY), View.MeasureSpec.UNSPECIFIED)
+            state.layout(0, 0, 100, state.measuredHeight)
+            val pixels = Bitmap.createBitmap(100, state.height, Bitmap.Config.ARGB_8888)
+            state.draw(Canvas(pixels))
+            return (0 until 100).first { x -> (0 until state.height).any { y -> Color.alpha(pixels.getPixel(x, y)) > 96 } }
+        }
+        // Magnify the badge's fractional spacing so an incorrect half-space is visible.
+        assertEquals(firstInk(0f), firstInk(12f / state.textSize))
+    }
+
     @Test fun missingHeadingEntityFollowsTheErrorPalette() {
         store.markSnapshot(emptySet())
         probe("""{"type":"heading","heading":"Home","badges":[{"type":"entity","entity":"sensor.missing"}]}""") { root, toggle ->

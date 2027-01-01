@@ -204,7 +204,7 @@
   "settings.sleep.offLine": "Lo schermo si spegne quando non c’è nessuno",
   "settings.sleep.offBacklight": "La retroilluminazione si spegne quando non c’è nessuno",
   "settings.sleep.dim": "Attenua",
-  "settings.sleep.dimLine": "La dashboard resta visibile, ma attenuata, quando non c’è nessuno",
+  "settings.sleep.dimLine": "La plancia resta visibile, ma attenuata, quando non c’è nessuno",
   "settings.sleep.blackLine": "Lo schermo diventa nero quando non c’è nessuno",
   "settings.sleep.none": "Nessuna",
   "settings.sleep.noneLine": "Lo schermo resta acceso",

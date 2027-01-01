@@ -74,6 +74,8 @@ public class ImprovBleServer(
         public fun onClientDisconnected(address: String)
         /** Advertising started (or failed with a message). */
         public fun onAdvertising(ok: Boolean, detail: String)
+        /** Bluetooth is off and this app can't turn it on: the person has to. [onAdvertising] with the failure follows. */
+        public fun onBluetoothOff() {}
     }
 
     private val manager = ctx.getSystemService(BluetoothManager::class.java)
@@ -176,6 +178,7 @@ public class ImprovBleServer(
                 Log.i(logTag, "Bluetooth is off: turning it on; Improv starts when it is up")
                 return true
             }
+            listener.onBluetoothOff()
             listener.onAdvertising(false, "Bluetooth is off and could not be turned on")
             return false
         }

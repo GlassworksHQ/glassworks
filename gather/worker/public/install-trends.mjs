@@ -16,7 +16,8 @@ import {
 } from './install-stats.mjs';
 import { fewest } from './install-tries.mjs';
 
-const week = 7 * 86400_000;
+const oneDay = 86400_000;
+const week = 7 * oneDay;
 const step = new Map(Object.entries(phases));
 const places = new Map(Object.entries(steps));
 const systemNames = new Map(Object.entries(systems));
@@ -31,6 +32,8 @@ const number = (n) => n.toLocaleString();
 // Five digits don't fit over a column on a phone. The exact count is in the week's label.
 const short = (n) => (n < 10_000 ? number(n) : n.toLocaleString(undefined, { notation: 'compact' }));
 const day = (at) => new Date(at).toLocaleDateString(undefined, { month: 'short', day: 'numeric', timeZone: 'UTC' });
+const weekday = (at) =>
+  new Date(at).toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric', timeZone: 'UTC' });
 const total = (rows) => rows.reduce((sum, row) => sum + row.count, 0);
 const only = (rows, result) => rows.filter((row) => row.result === result);
 const byText = (a, b) => a.localeCompare(b, undefined, { numeric: true });
@@ -159,7 +162,140 @@ function summary(rows, { frame, version }, nameOf, starts) {
   return box(cls, ...cards);
 }
 
-function trend(weeks, from) {
+const key = (abandoned, downloads, unknown) =>
+  box(
+    'key',
+    part('span', 'Completed', 'success'),
+    part('span', 'Stopped', 'failure'),
+    ...(abandoned ? [part('span', 'Abandoned', 'abandoned')] : []),
+    ...(downloads ? [part('span', 'APK downloads', 'download')] : []),
+    ...(unknown ? [part('span', 'Not counted by day', 'unknown')] : []),
+  );
+
+/**
+ * One bar for each of the last 28 days. A day from before counting by day began is unknown, which is not a zero.
+ * `totalsFrom` is where the rest of the page starts.
+ */
+function daily({ from, since, rows }, totalsFrom) {
+  const slots = Array.from({ length: 28 }, (_, i) => {
+    const at = from + i * oneDay;
+    const own = rows.filter((row) => row.day === at);
+    const counts = ['success', 'failure', 'abandoned', 'download'].map((result) => [result, total(only(own, result))]);
+    const [done, stopped, abandoned, downloaded] = counts.map(([, count]) => count);
+    const all = total(own);
+    const said = [
+      number(done) + ' completed',
+      number(stopped) + ' stopped',
+      ...(abandoned ? [number(abandoned) + ' abandoned'] : []),
+      ...(downloaded ? [number(downloaded) + (downloaded === 1 ? ' APK download' : ' APK downloads')] : []),
+    ];
+    const notes = [...(at === since ? ['partly counted'] : []), ...(i === 27 ? ['so far'] : [])];
+    return {
+      at,
+      all,
+      counts: counts.filter(([, count]) => count),
+      label:
+        at < since
+          ? weekday(at) + ': not counted by day'
+          : [weekday(at), ...notes].join(', ') + ': ' + (all ? said.join(', ') : 'no results'),
+    };
+  });
+  const first = Math.max(0, slots.findIndex((slot) => slot.at >= since));
+  // A floor on the scale keeps one or two results from filling the chart.
+  const ceiling = Math.max(5, ...slots.map((slot) => slot.all));
+
+  // The bars are too thin for numbers and, on a phone, for a finger. So one line above them names a day's counts, and
+  // it follows the pointer, a finger moving over the chart, and the keyboard.
+  const line = part('p', '', 'readout');
+  line.setAttribute('aria-hidden', 'true');
+  const chart = box('days');
+  chart.role = 'group';
+  chart.setAttribute('aria-label', 'Results by day. Arrow keys move between the days.');
+  if (first) {
+    const gap = part('i', '', 'uncounted');
+    gap.style.setProperty('--span', String(first));
+    gap.role = 'img';
+    gap.setAttribute('aria-label', day(from) + ' to ' + day(slots.at(first - 1).at) + ': not counted by day');
+    chart.append(gap);
+  }
+  const bars = slots.slice(first).map((slot) => {
+    const bar = part('button');
+    bar.type = 'button';
+    bar.setAttribute('aria-label', slot.label);
+    if (slot.all) {
+      const pile = part('span', '', 'pile');
+      pile.style.setProperty('--part', String(slot.all / ceiling));
+      pile.style.setProperty('--kinds', String(slot.counts.length));
+      for (const [result, count] of slot.counts) {
+        const piece = part('i', '', result);
+        piece.style.flexGrow = String(count);
+        pile.append(piece);
+      }
+      bar.append(pile);
+    }
+    return bar;
+  });
+  chart.append(...bars, part('span', number(ceiling), 'ceiling'));
+  chart.lastChild.setAttribute('aria-hidden', 'true');
+
+  let kept = 27;
+  const show = (i) => {
+    line.textContent = slots.at(i).label;
+    bars.forEach((bar, n) => bar.classList.toggle('on', n === i - first));
+  };
+  const keep = (i) => {
+    kept = i;
+    bars.forEach((bar, n) => (bar.tabIndex = n === i - first ? 0 : -1));
+    show(i);
+  };
+  bars.forEach((bar, n) => {
+    bar.onfocus = bar.onclick = () => keep(n + first);
+  });
+  const point = (event) => {
+    const { left, width } = chart.getBoundingClientRect();
+    const i = Math.min(27, Math.max(0, Math.floor(((event.clientX - left) / width) * 28)));
+    // A finger leaves nothing behind that could still point at a day.
+    if (event.pointerType === 'touch' && i >= first) keep(i);
+    else show(i);
+  };
+  chart.addEventListener('pointerdown', point);
+  chart.addEventListener('pointermove', point);
+  chart.addEventListener('pointerleave', () => show(kept));
+  chart.onkeydown = (event) => {
+    const to = { ArrowLeft: kept - 1, ArrowRight: kept + 1, Home: first, End: 27 }[event.key];
+    if (to === undefined) return;
+    event.preventDefault();
+    const i = Math.min(27, Math.max(first, to));
+    // The day that has the focus already gets no focus event, and the pointer may be showing another day.
+    keep(i);
+    bars.at(i - first).focus();
+  };
+  keep(27);
+
+  const axis = box('axis');
+  axis.setAttribute('aria-hidden', 'true');
+  for (const i of [6, 13, 20, 27]) {
+    const label = part('span', day(slots.at(i).at));
+    label.style.gridColumn = String(i + 1);
+    if (i === 27) label.append(part('small', 'So far'));
+    axis.append(label);
+  }
+  const notes = ['The last 28 days, in UTC.'];
+  if (since > from)
+    notes.push('Counting by day began during ' + day(since) + '. Earlier results weren’t counted by day.');
+  // The totals are whole weeks, so the first days can be from before them.
+  if (Math.max(from, since) < totalsFrom) notes.push('The totals start on ' + day(totalsFrom) + '.');
+  const has = (result) => rows.some((row) => row.result === result);
+  return box(
+    'panel',
+    box('head', part('h2', 'By day'), key(has('abandoned'), has('download'), first > 0)),
+    line,
+    box('', chart, axis),
+    part('small', notes.join(' ')),
+  );
+}
+
+function trend(weeks, from, version) {
   const slots = [0, 1, 2, 3].map((i) => {
     const start = from + i * week;
     const rows = weeks.filter((row) => row.week === start);
@@ -221,14 +357,12 @@ function trend(weeks, from) {
     slot.setAttribute('aria-label', slot.title);
     chart.append(slot);
   }
-  const key = box(
-    'key',
-    part('span', 'Completed', 'success'),
-    part('span', 'Stopped', 'failure'),
-    ...(hasAbandoned ? [part('span', 'Abandoned', 'abandoned')] : []),
-    ...(hasDownloads ? [part('span', 'APK downloads', 'download')] : []),
+  return box(
+    'panel',
+    box('head', part('h2', 'By week'), key(hasAbandoned, hasDownloads)),
+    chart,
+    ...(version ? [part('small', 'Days are counted without versions, so one version is shown by week, in UTC.')] : []),
   );
-  return box('panel', box('head', part('h2', 'By week'), key), chart);
 }
 
 function durations(done) {
@@ -606,7 +740,7 @@ function undoBlock(entry, name) {
 
 // `chosen` belongs to the caller, so a refresh keeps the current filters.
 export function installs(view, data, chosen = { frame: '', version: '' }) {
-  const { rows, weeks, from, undo = [] } = data;
+  const { rows, weeks, days, from, undo = [] } = data;
   const names = new Map(Object.entries(data.names ?? {}));
   const nameOf = (frame) => names.get(frame) ?? frame;
   const title = part('h1', 'Shared installs');
@@ -614,11 +748,11 @@ export function installs(view, data, chosen = { frame: '', version: '' }) {
   const note = part(
     'p',
     'You can turn sharing off in Kiln. A first try is counted again after a reload or in another browser, ' +
-      'so installs are about right, not exact. Results count every try. Counts are weekly aggregates only. ' +
+      'so installs are about right, not exact. Results count every try. Counts are kept by week. By day there are only the frame and the result. ' +
       'No raw device logs, report links or individual installation records.',
     'fine',
   );
-  if (!rows.length && !undo.length) {
+  if (!rows.length && !undo.length && !days?.rows.length) {
     const empty = box(
       'panel vacant',
       part('h2', 'No results in the last four weeks'),
@@ -637,7 +771,7 @@ export function installs(view, data, chosen = { frame: '', version: '' }) {
   const line = box('filters', frames.field, versions.field, clear, status);
   const results = box('results');
   frames.select.append(new Option('All frames', ''));
-  const ids = [...new Set([...rows, ...undo].map((row) => row.frame))].sort((a, b) => byText(nameOf(a), nameOf(b)));
+  const ids = [...new Set([...rows, ...undo, ...(days?.rows ?? [])].map((row) => row.frame))].sort((a, b) => byText(nameOf(a), nameOf(b)));
   for (const id of ids) frames.select.append(new Option(nameOf(id), id));
 
   function draw() {
@@ -656,14 +790,19 @@ export function installs(view, data, chosen = { frame: '', version: '' }) {
     const undos = undo.filter((entry) => !chosen.frame || chosen.frame === entry.frame);
     const labels = shown.length ? [summaryText] : [];
     if (undos.length) labels.push(number(undos.reduce((n, entry) => n + entry.started, 0)) + ' Undo attempts');
-    status.textContent = labels.join(' · ') + ' since ' + day(from) + ', UTC';
+    status.textContent = (labels.join(' · ') || 'No results') + ' since ' + day(from) + ', UTC';
     results.replaceChildren(...undos.map((entry) => undoBlock(entry, nameOf(entry.frame))));
+    // Days don't know versions. For one version the weeks do, so it keeps those.
+    const own = days && { ...days, rows: days.rows.filter((row) => !chosen.frame || row.frame === chosen.frame) };
+    const chart = () => (own && !chosen.version ? daily(own, from) : trend(weeks.filter(matches), from, chosen.version));
     if (shown.length) results.append(
       ...starts(data.installs, chosen, nameOf),
       summary(shown, chosen, nameOf, data.installs ?? []),
-      box('panels', trend(weeks.filter(matches), from), durations(only(shown, 'success'))),
+      box('panels', chart(), durations(only(shown, 'success'))),
       breakdown(shown, nameOf, data.installs ?? [], chosen.version),
     );
+    // The last 28 days can start before these four weeks.
+    else if (own?.rows.length) results.append(chart());
   }
   function choose(frame, version) {
     chosen.frame = ids.includes(frame) ? frame : '';

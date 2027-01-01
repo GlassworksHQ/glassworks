@@ -143,6 +143,11 @@ describe('frame designs', () => {
     }
   });
 
+  it('shows the Dahua’s Vitro result while its web grade is pending', () => {
+    expect(CLARITY['dahua-vth5341g']).toBeUndefined();
+    expect(VITRO_CLARITY['dahua-vth5341g']).toMatchObject({ state: 'graded', grade: 'A', provisional: false });
+  });
+
   it('knows which frames have a Vitro Clarity result, and shows it only where frame.json publishes it', () => {
     const measured = folders.filter((d) => existsSync(join(frames, d, 'clarity', 'vitro', 'clarity.json')));
     expect([...VITRO_MEASURED].sort(), 'change VITRO_SUMMARIES in packages/frames/src/catalog.ts').toEqual(measured.sort());

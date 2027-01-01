@@ -778,6 +778,7 @@ class VitroView(
     override fun dispatchKeyEvent(event: android.view.KeyEvent): Boolean {
         session?.stateDraws?.acted()
         idlePreparer.onUserActivity()
+        popUps.onUserKey()
         return super.dispatchKeyEvent(event)
     }
 
@@ -1084,6 +1085,7 @@ class VitroView(
             updateIslandsShown()
             updateCardsHidden()
             followPeriodicChecks()
+            popUps.onVisibilityChanged()
             idlePreparer.onScreenStateChanged()
         }
 
@@ -1099,6 +1101,7 @@ class VitroView(
             updateIslandsShown()
             updateCardsHidden()
             followPeriodicChecks()
+            popUps.onVisibilityChanged()
             idlePreparer.onScreenStateChanged()
         }
 
@@ -1241,6 +1244,7 @@ class VitroView(
         viewTreeObserver.removeOnPreDrawListener(drawTogether)
         cardShadows.detach()
         cancelPeriodicTick()
+        popUps.onDetached()
         super.onDetachedFromWindow()
         // A detach can cut a sheet's exit short (its animation is cancelled, so it never calls back): finish it here.
         tidyMoreInfo()

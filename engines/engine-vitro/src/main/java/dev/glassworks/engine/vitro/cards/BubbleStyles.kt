@@ -595,7 +595,7 @@ internal class BubbleUses(private val raw: org.json.JSONObject, private val enti
     private val hasBackdrop = popUp && !raw.optBoolean("hide_backdrop", false)
 
     private val icon = separatorTitle?.hasIcon ?: (!standalone && hasHeader && raw.optBoolean("show_icon", true))
-    private val isColorSlider = !separator && !media && !popUp && button == "slider" && entity?.startsWith("light.") == true &&
+    private val isColorSlider = !separator && !media && button == "slider" && entity?.startsWith("light.") == true &&
         raw.text("light_slider_type") in COLOR_SLIDERS
 
     /** Container selectors that hit this card's main block. */
@@ -610,7 +610,7 @@ internal class BubbleUses(private val raw: org.json.JSONObject, private val enti
         BubbleStyles.BACKGROUND -> !standalone && !separator && !media && hasHeader
         BubbleStyles.CIRCLE -> !separator && icon
         BubbleStyles.STATE -> !standalone && !separator && hasHeader && !BubbleStateLine.content(raw, button, entity).isNullOrEmpty()
-        BubbleStyles.RANGE_FILL -> hasSubSlider && hasHeader || media || (!standalone && !separator && !popUp && button == "slider" && entity != null && !isColorSlider)
+        BubbleStyles.RANGE_FILL -> hasSubSlider && hasHeader || media || (!standalone && !separator && hasHeader && button == "slider" && entity != null && !isColorSlider)
         BubbleStyles.SUB_BUTTON -> hasHeader && subIndices.isNotEmpty()
         // types/slider/index.js moves the same icon into the inline slider's info wrapper.
         BubbleStyles.SUB_ICON -> hasHeader && (subIndices.isNotEmpty() || subsObj?.all.orEmpty().any {

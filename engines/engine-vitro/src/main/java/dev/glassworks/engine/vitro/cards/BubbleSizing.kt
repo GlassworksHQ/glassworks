@@ -10,21 +10,28 @@ import dev.glassworks.engine.vitro.ui.HaGridSize
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import org.json.JSONObject
 
-/** `setLayout`, but for the two grids of sub-buttons: `card_layout`, else `large` outside a masonry view. [pinned]: sub-buttons along the bottom, which leave no `normal` one. */
+/** `setLayout` (`tools/utils.js:1125`) and standalone pop-up `_getRenderedCardConfig` (`pop-up/cards/create.js:1022`): `card_layout`, else `large` outside masonry or on a direct grid card with explicit rows. [pinned]: sub-buttons along the bottom. */
 internal fun bubbleIsLarge(ctx: VitroCardContext, raw: JSONObject, pinned: Boolean): Boolean = when (raw.text("card_layout")) {
-    "large" -> true
+    "large", "large-2-rows", "large-sub-buttons-grid" -> true
     "normal" -> pinned
-    else -> pinned || ctx.viewType != null && ctx.viewType != "masonry"
+    else -> pinned ||
+        (ctx.viewType != null && ctx.viewType != "masonry") ||
+        (ctx.cardLayout == "grid" && !raw.has("card_layout") && hasExplicitBubbleRows(raw))
 }
+
+private fun hasExplicitBubbleRows(raw: JSONObject): Boolean =
+    raw.has("rows") || raw.optJSONObject("grid_options")?.has("rows") == true || raw.optJSONObject("layout_options")?.has("grid_rows") == true
 
 private fun rowVar(ctx: VitroCardContext, name: String, grid: String, default: Float): Float =
     ThemeResolver.parseDimensionDp(ctx.cardVars[name] ?: ctx.theme.vars[grid], default)
 
-/** `--row-height`, which only a sections view sets. */
-internal fun bubbleRowHeight(ctx: VitroCardContext): Float? = if (ctx.viewType == "sections") rowVar(ctx, "row-height", "ha-section-grid-row-height", 56f) else null
+/** `--row-height`, set by a sections view or a standalone pop-up's cards grid (`pop-up/cards/styles.css:11`). */
+internal fun bubbleRowHeight(ctx: VitroCardContext): Float? =
+    if (ctx.viewType == "sections" || ctx.cardVars["row-height"] != null) rowVar(ctx, "row-height", "ha-section-grid-row-height", 56f) else null
 
-/** `--row-gap`, which only a sections view sets. */
-internal fun bubbleRowGap(ctx: VitroCardContext): Float = if (ctx.viewType == "sections") rowVar(ctx, "row-gap", "ha-section-grid-row-gap", 8f) else 8f
+/** `--row-gap`, set by a sections view or a standalone pop-up's cards grid (`pop-up/cards/styles.css:9`). */
+internal fun bubbleRowGap(ctx: VitroCardContext): Float =
+    if (ctx.viewType == "sections" || ctx.cardVars["row-gap"] != null) rowVar(ctx, "row-gap", "ha-section-grid-row-gap", 8f) else 8f
 
 /** The smallest `rows` a large Bubble card keeps its content in: 43 px of a button, for its 42 px icon and its two lines. */
 internal const val BUBBLE_MIN_ROWS = 0.8f

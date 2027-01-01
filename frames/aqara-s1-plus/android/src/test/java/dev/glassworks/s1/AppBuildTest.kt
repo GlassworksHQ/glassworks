@@ -70,8 +70,8 @@ class AppBuildTest {
     @Test fun updatesCompareAndAskWithTheGivenVersion() {
         val updates = UpdateManager(app, runtime) {}.also { stops += it::stop }
         assertEquals("9.8.7", updates.model.currentVersion)
-        val open = UpdateManager::class.java.getDeclaredMethod("open", String::class.java).apply { isAccessible = true }
-        val c = open.invoke(updates, "https://192.0.2.10/") as HttpURLConnection
+        val http = UpdateManager::class.java.getDeclaredField("http").apply { isAccessible = true }.get(updates)
+        val c = http.javaClass.getMethod("open", String::class.java).invoke(http, "https://192.0.2.10/") as HttpURLConnection
         assertEquals("glassworks-aqara-s1-plus/9.8.7 (+https://github.com/GlassworksHQ/glassworks)", c.getRequestProperty("User-Agent"))
     }
 

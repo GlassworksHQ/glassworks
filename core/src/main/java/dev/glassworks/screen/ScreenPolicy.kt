@@ -19,6 +19,7 @@ import android.util.Log
 import dev.glassworks.frame.SleepMode
 import dev.glassworks.platform.Platform
 import dev.glassworks.platform.WindowBrightness
+import dev.glassworks.shards.ShardSentinel
 import java.io.File
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CopyOnWriteArraySet
@@ -643,6 +644,7 @@ class ScreenPolicy(
         val s = minOf(seconds, TEST_HOLD_MAX_S)
         Log.i(logTag, "test hold ${if (testHeld) "renewed" else "on"} for $s s")
         testHeld = true
+        ShardSentinel.events.testHold()
         testHoldUntil = SystemClock.elapsedRealtime() + s * 1000L
         saveTestHold(context, testDashboard ?: keptHold?.dashboard)
         if (started) wake(ScreenReason.TEST_HOLD, dropsWaitingSleep = false)
@@ -707,6 +709,7 @@ class ScreenPolicy(
         keptHold = null
         val fresh = !testHeld
         testHeld = true
+        ShardSentinel.events.testHold()
         testHoldUntil = saved.end
         if (fresh) Log.i(logTag, "test hold resumed for ${(saved.end - now + 999) / 1000} s")
         if (saved.dashboard != testDashboard) {

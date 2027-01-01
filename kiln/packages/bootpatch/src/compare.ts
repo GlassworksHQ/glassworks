@@ -239,3 +239,35 @@ export async function compareBootImages(installed: Uint8Array, backup: Uint8Arra
   const corrupt = await hasBrokenBootId(a, installed, b, backup);
   return { status: 'mismatch', diffs, summary: describeDiffs(diffs, a.osVersion, b.osVersion), ...(corrupt ? { corrupt: true } : {}) };
 }
+
+/** What `uname -r` and `uname -v` say of a kernel: its release, and its build number and date. Nothing in it is unique to one device. */
+export interface KernelLine { release: string; build: string }
+
+const KERNEL_LINE = new TextEncoder().encode('Linux version ');
+/** Longer than any kernel's line; text without an end within it isn't one. */
+const KERNEL_LINE_MAX = 1024;
+
+/**
+ * Reads the line every kernel carries about itself ("Linux version <release> (<builder>) (<compiler>) #<n> … <date>")
+ * out of a boot image's kernel block. Our patch never changes the kernel, so a stock image and the patched one made from
+ * it have the same line. Undefined when the image can't be parsed, its kernel is compressed, or it holds two that differ.
+ */
+export function bootKernelLine(img: Uint8Array): KernelLine | undefined {
+  const parsed = parseBootForCompare(img);
+  if (typeof parsed === 'string') return undefined;
+  const k = parsed.kernel;
+  const first = KERNEL_LINE[0]!;
+  let found: KernelLine | undefined;
+  for (let at = k.indexOf(first); at >= 0; at = k.indexOf(first, at + 1)) {
+    if (!KERNEL_LINE.every((b, i) => k[at + i] === b)) continue;
+    const text = k.subarray(at, at + KERNEL_LINE_MAX);
+    const end = text.findIndex((b) => b === 0 || b === 0x0a);
+    if (end < 0) continue;
+    const m = /^Linux version (\S+) \(.*\) (#\d+ .+)$/.exec(dec.decode(text.subarray(0, end)).trimEnd());
+    if (!m?.[1] || !m[2]) continue;
+    const line = { release: m[1], build: m[2] };
+    if (found && (found.release !== line.release || found.build !== line.build)) return undefined;
+    found = line;
+  }
+  return found;
+}

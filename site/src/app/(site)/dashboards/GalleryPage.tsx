@@ -29,6 +29,7 @@ export function GalleryPage({ lang }: { lang: string }) {
     <>
       <JsonLd nodes={[breadcrumbLd([{ name: t("gallery.title"), path: "/dashboards" }], lang, t("nav.home.short"))]} />
       <PageHead
+        crumbsLabel={t("nav.breadcrumb")}
         crumbs={<Link href="/blueprints#recipes">{t("gallery.crumbs")}</Link>}
         title={t("gallery.heading")}
         lede={t("gallery.lede")}

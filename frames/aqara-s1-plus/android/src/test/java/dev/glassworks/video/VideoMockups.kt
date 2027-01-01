@@ -99,12 +99,25 @@ class VideoMockups {
         Mockup.show(root)
         o.update(state)
         // The picture: a drawn stand-in on the surface, which the overlay makes when something first plays.
-        (0 until o.childCount).map(o::getChildAt).filterIsInstance<SurfaceView>().firstOrNull()
-            ?.background = BitmapDrawable(a.resources, footage())
+        if (!dashboard || state.phase != Phase.LOADING) {
+            (o.getChildAt(0) as? SurfaceView)?.background = BitmapDrawable(a.resources, footage())
+        }
         now = clock
         Mockup.layout(root, w, h)
         Mockup.idle()
+        // The activity's traversal uses its own screen size. Restore the requested frame before measuring the picture.
+        Mockup.layout(root, w, h)
         val controls = o.getChildAt(1)
+        val texture = o.getChildAt(0) as? VideoTexture
+        if (texture != null && state.phase == Phase.PLAYING) {
+            texture.rendered()
+            // A TextureView can't take a drawable. Put the same stand-in at its laid-out bounds.
+            val frame = View(a).apply { background = BitmapDrawable(a.resources, footage()) }
+            o.addView(frame, 1, FrameLayout.LayoutParams(texture.width, texture.height).apply {
+                leftMargin = texture.left
+                topMargin = texture.top
+            })
+        }
         then(o, controls)
         Mockup.layout(root, w, h)
         Mockup.save(name, root, w, h)
@@ -119,6 +132,32 @@ class VideoMockups {
         val t = SystemClock.uptimeMillis()
         v.dispatchTouchEvent(MotionEvent.obtain(t, t, MotionEvent.ACTION_DOWN, x, y, 0))
         v.dispatchTouchEvent(MotionEvent.obtain(t, t + 50, MotionEvent.ACTION_UP, x, y, 0))
+    }
+
+    @Test
+    fun welcomeClip() {
+        assumeTrue("set -Ps1MockupDir=<dir> to write the mock-ups", Mockup.dir != null)
+        for (input in listOf(Input.TOUCH, Input.NONE)) {
+            val mirror = input == Input.NONE
+            val panel = if (mirror) "mirror" else "s1"
+            for (controls in listOf(true, false)) {
+                val version = if (controls) "before" else "after"
+                val data = if (controls) "{}" else """{"controls":false}"""
+                val item = VideoRequest.parse("https://example.com/welcome.mp4", "Welcome home", data, null)
+                val clip = playing.copy(item = item, durationMs = 10_000)
+                fun capture(name: String, state: VideoState) {
+                    shot("$panel-$name-$version", state, input = input, pos = 1_000,
+                        w = if (mirror) 1080 else Mockup.W, h = if (mirror) 1920 else Mockup.H,
+                        clock = 1_000, dashboard = true) { overlay, _ ->
+                        if (name == "tap") tap(overlay, 320f, 200f)
+                    }
+                }
+                capture("loading", clip.copy(phase = Phase.LOADING))
+                capture("playing", clip)
+                capture("tap", clip)
+                capture("error", clip.copy(phase = Phase.ERROR, problem = VideoProblem.UNREACHABLE))
+            }
+        }
     }
 
     @Test
@@ -189,15 +228,25 @@ class VideoMockups {
     /** A stand-in for a light Home Assistant dashboard behind the card. */
     private class Dashboard(context: Context) : View(context) {
         private val p = Paint(Paint.ANTI_ALIAS_FLAG)
+        private val readings = listOf("Living room" to "72°F", "Porch lights" to "On", "Front door" to "Locked",
+            "Kitchen" to "70°F", "Garage" to "Closed", "Patio" to "64°F")
         override fun onDraw(c: Canvas) {
             c.drawColor(0xfff3f4f6.toInt())
             val d = resources.displayMetrics.density
             p.color = 0xff03a9f4.toInt(); c.drawRect(0f, 0f, width.toFloat(), 56 * d, p)
             p.color = Color.WHITE
-            val cols = 3; val gap = 16 * d; val cw = (width - gap * (cols + 1)) / cols
-            for (i in 0 until 6) {
+            p.textSize = 20 * d
+            c.drawText("Home", 24 * d, 35 * d, p)
+            val cols = if (width < height) 2 else 3
+            val gap = 16 * d; val cw = (width - gap * (cols + 1)) / cols
+            for ((i, reading) in readings.withIndex()) {
                 val x = gap + (i % cols) * (cw + gap); val y = 72 * d + (i / cols) * (150 * d + gap)
+                p.color = Color.WHITE
                 c.drawRoundRect(RectF(x, y, x + cw, y + 150 * d), 12 * d, 12 * d, p)
+                p.color = 0xff485768.toInt(); p.textSize = 17 * d
+                c.drawText(reading.first, x + 20 * d, y + 38 * d, p)
+                p.color = 0xff15233a.toInt(); p.textSize = 32 * d
+                c.drawText(reading.second, x + 20 * d, y + 100 * d, p)
             }
         }
     }

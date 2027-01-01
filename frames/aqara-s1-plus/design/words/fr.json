@@ -46,13 +46,13 @@
       "**Relâche après 2 secondes.** Un écran sombre est normal."
     ],
     "drivers": {
-      "win": "Si USB Device (1f3a:efe8) n’apparaît pas ou refuse de s’ouvrir, utilise Zadig pour lui attribuer le pilote WinUSB une seule fois, puis débranche ton panneau et remets-le en mode de récupération.",
+      "win": "Windows en a besoin une seule fois, avant de cliquer sur Se connecter : avec ton panneau en mode de récupération, ouvre Zadig (zadig.akeo.ie), active Options → List All Devices, choisis uniquement l’appareil dont les cases USB ID affichent 1F3A EFE8, sélectionne WinUSB et clique sur Install Driver (ou Replace Driver). Débranche ensuite ton panneau et remets-le en mode de récupération.",
       "linux": "Si USB Device (1f3a:efe8) n’apparaît pas ou refuse de s’ouvrir, ajoute une règle udev une seule fois pour 1f3a:efe8 / 1f3a:1010, puis débranche ton panneau et remets-le en mode de récupération."
     },
     "undo": {
       "controllerSkipped": {
         "verified": "Kiln a comparé le logiciel de démarrage avec ta sauvegarde. Tu peux débrancher le câble dès que ton panneau a fini de démarrer.",
-        "next": "Si tu as changé le micrologiciel de la radio dans Glassworks, la radio l’utilise peut-être encore. Pour restaurer le micrologiciel radio d’origine d’Aqara, attends qu’Android démarre, réinstalle Glassworks, puis relance Annuler. Cette fois, va au bout de l’étape « Retirer Glassworks »."
+        "next": "Si tu as changé le micrologiciel de la radio dans Glassworks, la radio l’utilise peut-être encore. Pour restaurer le micrologiciel radio d’origine d’Aqara, attends qu’Android démarre, réinstalle Glassworks, puis relance Annuler. Cette fois, va au bout de l’étape « Supprimer Glassworks »."
       },
       "factory": {
         "title": "Rétablir les paramètres d’usine d’Aqara",

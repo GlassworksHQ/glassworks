@@ -25,6 +25,7 @@ import dev.glassworks.engine.vitro.ui.MirrorLinearLayout
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.cssRow
 import dev.glassworks.engine.vitro.ui.pageRtl
+import dev.glassworks.engine.vitro.ui.tileRowHeightCss
 
 /**
  * `hui-card-features`' `gap: var(--ha-card-feature-gap, 12px) …` between its grid rows. Its host supplies separate bottom
@@ -191,8 +192,9 @@ internal fun addFeatureRows(
         leftMargin = ctx.px(FEATURE_SIDE_PAD_CSS)
         rightMargin = ctx.px(FEATURE_SIDE_PAD_CSS)
     }
-    // `.content { min-height: 56px }`; a vertical tile's own is made of its lines.
-    if (row.minimumHeight == ctx.px(56f)) row.layoutParams = ctx.cssRow(MATCH_PARENT, 56f, least = true).apply { weight = 1f }
+    // `.content { min-height: var(--row-height, 56px) }`; a vertical tile's own is made of its lines.
+    val rowMinCss = if (rootCol.keepsInfoHeight) ctx.tileRowHeightCss() else 56f
+    if (row.minimumHeight == ctx.px(rowMinCss)) row.layoutParams = ctx.cssRow(MATCH_PARENT, rowMinCss, least = true).apply { weight = 1f }
 
     // `features_position: inline`: HA shows the first feature beside the info (36 px tall, or 42 px with features
     // below in a fixed-height grid), and the rest below it in up to two columns separated by a 1 px divider

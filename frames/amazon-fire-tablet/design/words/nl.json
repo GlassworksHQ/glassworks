@@ -36,7 +36,10 @@
         "without": "Glassworks kan het scherm niet automatisch uitzetten"
       }
     },
-    "noHome": "Fire OS heeft de launcher van Amazon als startscherm behouden (beveiligd vanaf Fire OS 7.3.2.2 en in 8.3.x). Glassworks is geïnstalleerd en actief. Druk je op Home, open het dan vanuit het app-overzicht."
+    "noHome": "Fire OS heeft de launcher van Amazon als startscherm behouden (beveiligd vanaf Fire OS 7.3.2.2 en in 8.3.x). Glassworks is geïnstalleerd en actief. Druk je op Home, open het dan vanuit het app-overzicht.",
+    "screenLock": {
+      "line": "Deze Fire-tablet heeft een pincode of wachtwoord voor het vergrendelscherm, dus iemand moet hem telkens ontgrendelen als het scherm uitgaat. Open Settings → Security & Privacy → Lock Screen Passcode en zet die uit voordat je een inactiviteitstime-out kiest."
+    }
   },
   "picker": {
     "needs": [

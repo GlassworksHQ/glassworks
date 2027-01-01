@@ -13,7 +13,10 @@ import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.MdiIcons
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.pageRtl
+import dev.glassworks.i18n.Catalog
 import kotlin.math.roundToInt
+
+private val T = Catalog("vitro")
 
 /**
  * Native `custom:mushroom-media-player-card` (Mushroom 5.3.0, `src/cards/media-player-card/`). Every layout, info and
@@ -67,8 +70,8 @@ class MushroomMediaPlayerCardView(ctx: VitroCardContext, config: CardConfig) : M
 
     /** renderOtherControls (media-player-card.ts:240-254): a `mushroom-button` with the other control's icon. */
     private val switchButtons = linkedMapOf(
-        MEDIA to mushroomButton("mdi:play-pause", "Media controls") { switchTo(MEDIA) },
-        VOLUME to mushroomButton("mdi:volume-high", "Volume controls") { switchTo(VOLUME) },
+        MEDIA to mushroomButton("mdi:play-pause", T("vitro.media.controls")) { switchTo(MEDIA) },
+        VOLUME to mushroomButton("mdi:volume-high", T("vitro.media.volume_controls")) { switchTo(VOLUME) },
     )
 
     init {
@@ -226,11 +229,11 @@ class MushroomMediaPlayerCardView(ctx: VitroCardContext, config: CardConfig) : M
                     volumeGroup.addView(sl, LinearLayout.LayoutParams(0, buttonPx, 1f))
                     volumeGroup.gapBefore[sl] = ctx.px(sizes.spacingDp)
                 }
-                "volume_mute" -> volumeButtons[item] = mushroomButton("mdi:volume-high", "Mute") { mediaClick("volume_mute") }
+                "volume_mute" -> volumeButtons[item] = mushroomButton("mdi:volume-high", haUi("ui.card.media_player.volume_mute", "Mute")) { mediaClick("volume_mute") }
                     .also { addGroupCell(volumeGroup, it, grow) }
-                "volume_down" -> volumeButtons[item] = mushroomButton("mdi:volume-minus", "Volume down") { mediaClick("volume_down") }
+                "volume_down" -> volumeButtons[item] = mushroomButton("mdi:volume-minus", haUi("ui.card.media_player.volume_down", "Volume down")) { mediaClick("volume_down") }
                     .also { addGroupCell(volumeGroup, it, grow) }
-                "volume_up" -> volumeButtons[item] = mushroomButton("mdi:volume-plus", "Volume up") { mediaClick("volume_up") }
+                "volume_up" -> volumeButtons[item] = mushroomButton("mdi:volume-plus", haUi("ui.card.media_player.volume_up", "Volume up")) { mediaClick("volume_up") }
                     .also { addGroupCell(volumeGroup, it, grow) }
             }
         }
@@ -239,7 +242,7 @@ class MushroomMediaPlayerCardView(ctx: VitroCardContext, config: CardConfig) : M
         volumeButtons["volume_mute"]?.let { mute ->
             val muted = s.attributes["is_volume_muted"] == true
             (mute.getChildAt(0) as? MdiIconView)?.let { it.setIcon(if (muted) "mdi:volume-off" else "mdi:volume-high", it.tintColor) }
-            mute.contentDescription = if (muted) "Unmute" else "Mute"
+            mute.contentDescription = if (muted) T("vitro.media.unmute") else haUi("ui.card.media_player.volume_mute", "Mute")
         }
         for (b in volumeButtons.values) setMushroomButtonEnabled(b, enabled)
         slider?.let { sl ->
@@ -322,17 +325,17 @@ class MushroomMediaPlayerCardView(ctx: VitroCardContext, config: CardConfig) : M
         internal fun mediaButtons(s: EntityState, controls: List<String>): List<MediaButton> {
             val state = s.state
             if (state == "off") {
-                return if (supports(s, TURN_ON) && "on_off" in controls) listOf(MediaButton("mdi:power", "turn_on", "Power")) else emptyList()
+                return if (supports(s, TURN_ON) && "on_off" in controls) listOf(MediaButton("mdi:power", "turn_on", T("vitro.power"))) else emptyList()
             }
             val out = ArrayList<MediaButton>()
-            if (supports(s, TURN_OFF) && "on_off" in controls) out += MediaButton("mdi:power", "turn_off", "Power")
+            if (supports(s, TURN_OFF) && "on_off" in controls) out += MediaButton("mdi:power", "turn_off", T("vitro.power"))
             val assumed = s.attributes["assumed_state"] == true
             val playingOrPaused = state == "playing" || state == "paused" || assumed
             if (playingOrPaused && supports(s, SHUFFLE_SET) && "shuffle" in controls) {
-                out += MediaButton(if (s.attributes["shuffle"] == true) "mdi:shuffle" else "mdi:shuffle-disabled", "shuffle_set", "Shuffle")
+                out += MediaButton(if (s.attributes["shuffle"] == true) "mdi:shuffle" else "mdi:shuffle-disabled", "shuffle_set", haUi("ui.card.media_player.shuffle", "Shuffle"))
             }
             if (playingOrPaused && supports(s, PREVIOUS_TRACK) && "previous" in controls) {
-                out += MediaButton("mdi:skip-previous", "media_previous_track", "Previous track")
+                out += MediaButton("mdi:skip-previous", "media_previous_track", haUi("ui.card.media_player.media_previous_track", "Previous track"))
             }
             val playPause = "play_pause_stop" in controls
             if (!assumed && playPause && (
@@ -353,24 +356,27 @@ class MushroomMediaPlayerCardView(ctx: VitroCardContext, config: CardConfig) : M
                     supports(s, PAUSE) -> "mdi:pause" to "media_pause"
                     else -> "mdi:stop" to "media_stop"
                 }
-                out += MediaButton(icon, action, DESCRIPTIONS.getValue(action))
+                out += MediaButton(icon, action, mainLabel(action))
             }
-            if (assumed && supports(s, PLAY) && playPause) out += MediaButton("mdi:play", "media_play", "Play")
-            if (assumed && supports(s, PAUSE) && playPause) out += MediaButton("mdi:pause", "media_pause", "Pause")
-            if (assumed && supports(s, STOP) && playPause) out += MediaButton("mdi:stop", "media_stop", "Stop")
+            if (assumed && supports(s, PLAY) && playPause) out += MediaButton("mdi:play", "media_play", haUi("ui.card.media_player.media_play", "Play"))
+            if (assumed && supports(s, PAUSE) && playPause) out += MediaButton("mdi:pause", "media_pause", haUi("ui.card.media_player.media_pause", "Pause"))
+            if (assumed && supports(s, STOP) && playPause) out += MediaButton("mdi:stop", "media_stop", haUi("ui.card.media_player.media_stop", "Stop"))
             if (playingOrPaused && supports(s, NEXT_TRACK) && "next" in controls) {
-                out += MediaButton("mdi:skip-next", "media_next_track", "Next track")
+                out += MediaButton("mdi:skip-next", "media_next_track", haUi("ui.card.media_player.media_next_track", "Next track"))
             }
             if (playingOrPaused && supports(s, REPEAT_SET) && "repeat" in controls) {
                 val icon = when (s.attributes["repeat"]) { "all" -> "mdi:repeat"; "one" -> "mdi:repeat-once"; else -> "mdi:repeat-off" }
-                out += MediaButton(icon, "repeat_set", "Repeat")
+                out += MediaButton(icon, "repeat_set", haUi("ui.card.media_player.repeat", "Repeat"))
             }
             return out
         }
 
-        private val DESCRIPTIONS = mapOf(
-            "media_play" to "Play", "media_play_pause" to "Play/pause", "media_pause" to "Pause", "media_stop" to "Stop",
-        )
+        private fun mainLabel(action: String) = when (action) {
+            "media_play" -> haUi("ui.card.media_player.media_play", "Play")
+            "media_play_pause" -> haUi("ui.card.media_player.media_play_pause", "Play/pause")
+            "media_pause" -> haUi("ui.card.media_player.media_pause", "Pause")
+            else -> haUi("ui.card.media_player.media_stop", "Stop")
+        }
 
         /**
          * controls/media-player-volume-control.ts:58-114 (with `isVolumeControlVisible`, :12-21): what the volume

@@ -285,7 +285,7 @@
   "radio.setup.failure": "{mode} en panne",
   "radio.fix.answer": "Redémarre le panneau. La radio ne répond pas.",
   "radio.fix.runtime": "Mets Glassworks à jour. Il manque une partie du logiciel Zigbee.",
-  "radio.fix.stack": "Essaie {stack} dans Réglages → Radio. Silicon Labs s’arrête sans cesse.",
+  "radio.fix.stack": "Essaie {stack} dans Paramètres → Radio. Silicon Labs s’arrête sans cesse.",
   "radio.fix.threadTools": "Mets Glassworks à jour. Le logiciel Thread manque.",
   "radio.fix.dataset": "Récupère un nouveau jeu de données dans Home Assistant. Le panneau n’a pas pu rejoindre Thread.",
   "radio.fix.stock": "Restaure « {image} » dans Home Assistant. La mise à jour a été interrompue.",

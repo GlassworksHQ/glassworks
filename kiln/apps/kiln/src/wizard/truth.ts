@@ -2,7 +2,7 @@
 // shared by the wizard screens, stage illustrations, failure log exports, and live announcements so they never disagree.
 import { INSTALLERS } from '@glassworks/frames/catalog';
 import { translator } from '@glassworks/i18n';
-import type { ImageRecipe, KilnFrame } from '@glassworks/kiln-core';
+import type { ImageRecipe, KilnFrame, WinUsb } from '@glassworks/kiln-core';
 import type { AppState } from '../device/appSession';
 import type { ImageState } from '../device/imageSession';
 import type { TabletScreen } from '../device/onDevice/model';
@@ -23,6 +23,7 @@ type KilnT = ReturnType<typeof useKilnT>;
 type TextFn = ReturnType<typeof useText>;
 export type TruthFrame = Pick<KilnFrame, 'drivers' | 'help' | 'recovery' | 'recoveryHelp' | 'recoveryMethods' | 'recoveryNote' | 'recoverySteps' | 'usbAccessSteps' | 'recipe' | 'short'> & {
   app?: KilnFrame['app'];
+  the?: KilnFrame['the'];
   wayBack?: KilnFrame['wayBack'];
   undo?: KilnFrame['undo'];
 };
@@ -548,11 +549,14 @@ function startOverSteps(s: Pick<WizardState, 'recoveryMethod' | 'failure'>, fram
   return steps?.length ? { title: method.title, steps } : undefined;
 }
 
+/** `winUsb`: this computer needs the frame's one-time USB setup before its browser can list the device, so that comes first. */
+export interface NotFoundSteps { winUsb?: WinUsb; step1: string; step2: string; step3: string; showGuide: boolean }
+
 export function notFoundStepTexts(
   t: KilnT,
   os: ClientOs,
   frame?: Partial<Pick<KilnFrame, 'drivers' | 'recovery' | 'recoveryMethods' | 'recoveryNote'>>,
-): { step1: string; step2: string; step3: string; showGuide: boolean } {
+): NotFoundSteps {
   const isUart = Boolean(frame?.recovery?.uart);
   const step1 = isUart ? t('failure.notPicked.step1.uart')
     : ownCableAdvice(frame) ? t('failure.notPicked.step1.cable') : t('failure.notPicked.step1');
@@ -567,6 +571,9 @@ export function notFoundStepTexts(
     if (os === 'win' && frame?.drivers?.win) return { step1, step2, step3: frame.drivers.win, showGuide: true };
     if (os === 'linux' && frame?.drivers?.linux) return { step1, step2, step3: frame.drivers.linux, showGuide: true };
     return { step1, step2, step3: t('failure.notPicked.step3.uartOther'), showGuide: false };
+  }
+  if (os === 'win' && frame?.drivers?.winUsb) {
+    return { winUsb: frame.drivers.winUsb, step1, step2, step3: t('failure.notPicked.step3.other'), showGuide: true };
   }
   if (os === 'win') {
     return {
@@ -606,7 +613,7 @@ export interface FailureAdvice {
   startOver?: { title?: string; steps: readonly string[] };
   driver?: string;
   driverOs: 'win' | 'linux' | 'other';
-  notFoundSteps: { step1: string; step2: string; step3: string; showGuide: boolean };
+  notFoundSteps: NotFoundSteps;
   tips: [string, string][];
 }
 
@@ -856,7 +863,7 @@ export function failureAdvice(
   const startOver = f.startOver ? startOverSteps(s, frame) : undefined;
   const spoken = startOver?.steps.map((step) => step.replace(/\*\*|`/g, '')).join(' ');
   const announceBody = connectNotFound
-    ? `${happened} ${notFoundSteps.step1} ${notFoundSteps.step2} ${notFoundSteps.step3}`.trim()
+    ? `${happened} ${notFoundSteps.winUsb ? `${t('winUsb.titleEmpty')} ` : ''}${notFoundSteps.step1} ${notFoundSteps.step2} ${notFoundSteps.step3}`.trim()
     : f.happened && fix
       ? [happened, fix, startOver?.title && tx(startOver.title), spoken].filter(Boolean).join(' ')
       : tx(f.body);

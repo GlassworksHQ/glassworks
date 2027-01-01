@@ -31,6 +31,7 @@
     <!-- Non-null while an IslandSurfaces curtain currently holds a SurfaceView hidden. -->
     <item name="vitro_surface_curtain" type="id" />
     <item name="vitro_page_font" type="id" />
+    <item name="vitro_spaced_layout" type="id" />
     <!-- Who hides a view from TalkBack (AccessHold). -->
     <item name="vitro_access_hold" type="id" />
 </resources>

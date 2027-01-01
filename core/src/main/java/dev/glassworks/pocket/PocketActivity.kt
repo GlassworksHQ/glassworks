@@ -32,6 +32,7 @@ import dev.glassworks.GlassworksRuntime
 import dev.glassworks.KioskPrefs
 import dev.glassworks.MainActivity
 import dev.glassworks.OpenDecoders
+import dev.glassworks.PanelLaunch
 import dev.glassworks.RestartActivity
 import dev.glassworks.VitroSentinel
 import dev.glassworks.auth.FrontendUrls
@@ -105,6 +106,9 @@ class PocketActivity : Activity() {
     private val picker by lazy { HomePicker(this) }
     private val auth: PageAuth by lazy { PageAuth(prefs, around) }
     private val messages by lazy { PageMessages(this, prefs, auth, around) }
+
+    /** The app's own updates; null in the Google Play build, which Play updates. */
+    private val updates by lazy { PocketUpdatingFactory.of(this, runtime) }
 
     /** The sign-in changed: a new page, so that Back from the dashboard leaves the app and never reaches the login page. */
     private val authListener: (Boolean) -> Unit = { signedIn ->
@@ -191,7 +195,7 @@ class PocketActivity : Activity() {
             val asks = FirstRun.open(this)
             Log.i(TAG, "Pocket: not the app's mode, ${if (asks) "asking" else "opening the panel"}")
             handedOver = true
-            startActivity(Intent(this, if (asks) PocketSetupActivity::class.java else runtime.components.mainActivity))
+            startActivity(PanelLaunch.intent(this, if (asks) PocketSetupActivity::class.java else runtime.components.mainActivity))
             finish()
             return
         }
@@ -232,6 +236,7 @@ class PocketActivity : Activity() {
         Homes.addListener(homesChanged)
         HaAuth.addAskedListener(homesChanged)
         HaAuth.mayBeHere = ::mayBeHere
+        left = updates?.takePage(prefs.homeId) // it was updated from there
         network.start() // as long as there's a page, also behind other apps
         if (there != null && otherEngine(runtime, prefs)) { handler.post(::restart); return } // the home that's near is drawn by the other engine
         // Android keeps the first start's intent: restored later, it has been applied and may be out of date.
@@ -984,7 +989,7 @@ class PocketActivity : Activity() {
         if (!handedOver) { listen(came = true); lastOn = HomeNetwork.now(this) }
         if (!handedOver && homeAssistantApp != (HomeAssistantApp.installed(this) != null)) {
             homeAssistantApp = !homeAssistantApp
-            page?.post(JSONObject().put("type", "config").put("config", around.config())) // a sidebar beside the page draws its rows again
+            drawSidebar()
         }
         if (!handedOver && prefs.url.isEmpty()) return addHome()
         if (!handedOver && HaAuth.homeRefused) {
@@ -1022,12 +1027,14 @@ class PocketActivity : Activity() {
     override fun onResume() {
         super.onResume()
         resumed = true
+        if (!handedOver) updates?.resumed(updateFront)
         resumeLostCheck() // a pause can cancel a capture without stopping the activity
         VitroSentinel.checkStable()
     }
 
     override fun onPause() {
         resumed = false
+        if (!handedOver) updates?.paused(updateFront)
         dropHold()
         super.onPause()
     }
@@ -1048,7 +1055,7 @@ class PocketActivity : Activity() {
     }
 
     override fun onDestroy() {
-        if (!handedOver) end()
+        if (!handedOver) { updates?.paused(updateFront); end() }
         super.onDestroy()
     }
 
@@ -1110,6 +1117,7 @@ class PocketActivity : Activity() {
 
     /** Vitro draws them in its sidebar. In the browser, Home Assistant has a row of its own for the settings (`settingsScreen`). */
     private fun sidebarRows() = listOfNotNull(
+        updates?.news?.let { SidebarRow("update", "", UPDATE, live = it) { place -> updates?.tapped { openSettings(place) } } },
         SidebarRow("settings", T("pocket.glassworks"), STACK) { openSettings(it) },
         if (homeAssistantApp) SidebarRow("app", T("pocket.haApp"), PHONE, leaves = true) { openHomeAssistantApp() } else null,
     )
@@ -1117,8 +1125,18 @@ class PocketActivity : Activity() {
     /** The Home Assistant app is on the phone, as this app last came to the front. */
     private var homeAssistantApp = false
 
+    /** A sidebar that's on screen draws the app's rows again. */
+    private fun drawSidebar() { page?.post(JSONObject().put("type", "config").put("config", around.config())) }
+
     private fun openHomeAssistantApp() {
         if (!HomeAssistantApp.open(this, currentUrl)) Toast.makeText(this, T("pocket.haApp.failed"), Toast.LENGTH_LONG).show()
+    }
+
+    private val updateFront: PocketUpdating.Front = object : PocketUpdating.Front {
+        override fun start(intent: Intent) = resumed && runCatching { startActivity(intent) }.isSuccess
+        override fun page() = prefs.homeId?.let { id -> shownPage()?.let { id to it } }
+        override fun settings() { if (!menu.isOpen && finderFrame == null && pageShown) openSettings(null) }
+        override fun rows() = drawSidebar()
     }
 
     private fun openSettings(from: SidebarPlace?) {
@@ -1134,8 +1152,9 @@ class PocketActivity : Activity() {
             version = BuildCommit.aboutVersion(runtime.build, BuildCommit.read(this)),
             homeAssistantApp = from == null && homeAssistantApp,
             anotherOpens = prefs.homes?.run { current?.let { signedInBeside(it.id) } } != null,
+            updates = updates,
         )
-        menu.open(PocketSettings(this, now, OverlayLook(prefs.haColors ?: NIGHT), settingsActions), from)
+        menu.open(PocketSettings(this, now, OverlayLook(prefs.haColors?.let { Themes.haPalette(it, prefs.haAccentChosen) } ?: NIGHT), settingsActions), from)
     }
 
     private val settingsActions = object : PocketSettings.Actions {
@@ -1792,7 +1811,7 @@ class PocketActivity : Activity() {
                 VitroSentinel.pageDrawn()
                 if (!signInPage) loading.afterwards { if (!isDestroyed) showTip() } // a tap meant for this screen would dismiss it
                 if (!signInPage) arrived?.let { arrived = null; loading.afterwards { if (!isDestroyed) say(it) } }
-                if (!signInPage) { HaAuth.ensureHomeName(); HaAuth.lookAround() } // where else it answers, for the day someone is out, and whether this is home
+                if (!signInPage) { HaAuth.ensureHomeName(); HaAuth.lookAround(); updates?.shown() } // where else it answers, for the day someone is out, and whether this is home
             }
             drawn = show
             handler.postDelayed(show, settleMs.coerceIn(0L, SETTLE_MAX_MS))
@@ -1864,8 +1883,9 @@ class PocketActivity : Activity() {
             a.finish()
         }
 
-        // The sidebar rows' icons, on a 24-unit grid: the stack of plates, and a phone.
+        // The sidebar rows' icons, on a 24-unit grid: the stack of plates, an arrow down to a line, and a phone.
         private const val STACK = "M12,2.5L21.5,7.8L12,13.1L2.5,7.8ZM2.5,11.2L12,16.5L21.5,11.2V13.4L12,18.7L2.5,13.4ZM2.5,15.6L12,20.9L21.5,15.6V17.8L12,23.1L2.5,17.8Z"
+        private const val UPDATE = "M12,3L12,3A1,1,0,0,1,13,4V12.6L16.3,9.3L17.7,10.7L12,16.4L6.3,10.7L7.7,9.3L11,12.6V4A1,1,0,0,1,12,3ZM5,18H19V20H5Z"
         private const val PHONE = "M8,2H16A2,2,0,0,1,18,4V20A2,2,0,0,1,16,22H8A2,2,0,0,1,6,20V4A2,2,0,0,1,8,2ZM8,5V18H16V5ZM10.5,19.5V20.5H13.5V19.5Z"
 
         /** Ends this process ([restart]); tests see it instead. */

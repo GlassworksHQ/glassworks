@@ -13,7 +13,7 @@
   "video.fit": "Ganzes Bild",
   "video.format": "Der Link führt zu keiner Video- oder Audiodatei, die das Panel abspielen kann.",
   "video.ha": "In Home Assistant",
-  "video.how": "Sende aus einem Skript oder einer Automation einen Link zu einer Video- oder Audiodatei oder einem HLS-Stream. Verwende url, title und data mit subtitle, artwork und start. „Schließen“ auf dem Panel beendet die Wiedergabe und der Sensor „Video“ wechselt zu „idle“.",
+  "video.how": "Sende aus einem Skript oder einer Automation einen Link zu einer Video- oder Audiodatei oder einem HLS-Stream. Verwende url, title und data mit subtitle, artwork, start und controls. „Schließen“ auf dem Panel beendet die Wiedergabe und der Sensor „Video“ wechselt zu „idle“.",
   "video.https": "Das Panel spielt diesen Inhalt nur über HTTPS ab.",
   "video.idle": "Bereit · keine Wiedergabe",
   "video.live": "Live",

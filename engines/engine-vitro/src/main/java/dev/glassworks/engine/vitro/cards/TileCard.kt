@@ -57,6 +57,7 @@ import dev.glassworks.engine.vitro.ui.setCssLetterSpacing
 import dev.glassworks.engine.vitro.ui.HaGridSize
 import dev.glassworks.engine.vitro.ui.runGuarded
 import dev.glassworks.engine.vitro.ui.StateDraws
+import dev.glassworks.engine.vitro.ui.tileRowHeightCss
 
 /**
  * Native HA `tile` card + Tier 2 HACS fast-path for `custom:mushroom-entity-card`, `custom:mushroom-light-card`,
@@ -563,7 +564,7 @@ class TileCardView(ctx: VitroCardContext, internal val config: CardConfig) : Car
                     (if (app.secondaryInfo == "none") 0f else ctx.scaledSp(mush.secondary.line))
                 ctx.px(maxOf(iconH, infoH) + 2f * mush.spacingDp)
             } else if (mush == null) {
-                ctx.px(56f)
+                ctx.px(ctx.tileRowHeightCss())
             } else {
                 0
             }
@@ -996,7 +997,7 @@ class TileCardView(ctx: VitroCardContext, internal val config: CardConfig) : Car
         titleView.setTextIfChanged(entityId)
         titleView.visibility = VISIBLE
         stateView.visibility = VISIBLE
-        ctx.showRelativeOr(stateView, null, "Entity not found") { _, _ -> null }
+        ctx.showRelativeOr(stateView, null, haUi("ui.card.common.entity_not_found", "Entity not found")) { _, _ -> null }
         if (mushroomSizes == null) {
             val inset = ctx.px(6f)
             iconWrap.setPadding(inset, inset, inset, inset)

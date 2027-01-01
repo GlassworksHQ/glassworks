@@ -591,7 +591,7 @@ class OffscreenMeasureTest {
                 showDividers = LinearLayout.SHOW_DIVIDER_MIDDLE
                 repeat(3) { addView(View(page), LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1f)) }
             }
-            val grid = HaGridLayout(page, 12, 8 * dp, gap, false).apply {
+            val grid = HaGridLayout(page, 12, 8 * dp, 8 * dp, false).apply {
                 cullsChildren = true
                 addView(View(page), HaGridLayout.LayoutParams(12, 3_000))
                 addView(FrameLayout(page).apply { addView(stack) }, HaGridLayout.LayoutParams(7, 100))

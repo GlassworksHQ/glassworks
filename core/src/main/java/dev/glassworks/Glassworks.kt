@@ -167,6 +167,9 @@ interface Glassworks {
      */
     var commandSink: ((Intent) -> Unit)?
 
+    /** Main thread, after a HOME start. The panel takes these as launch extras in onCreate. */
+    fun queuePanelCommand(command: Intent)
+
     /** The running update manager, for UpdateInstallReceiver. */
     var updates: UpdateManager?
 

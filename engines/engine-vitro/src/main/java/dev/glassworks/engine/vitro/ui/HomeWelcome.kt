@@ -10,7 +10,8 @@ import android.view.ViewGroup
 import android.view.ViewTreeObserver
 import dev.glassworks.engine.vitro.cards.HaButton
 import dev.glassworks.engine.vitro.cards.cssBlockText
-import dev.glassworks.engine.vitro.cards.lineBox
+import dev.glassworks.engine.vitro.cards.normalLineBoxMetrics
+import dev.glassworks.engine.vitro.cards.normalLines
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.data.HomeWelcomeRead
 import dev.glassworks.engine.vitro.data.HomeWelcomeRead.Answer
@@ -218,7 +219,9 @@ internal class HomeWelcomeBanner(context: Context, private val owner: VitroView,
         icon = MdiIconView(context).apply { setIcon("mdi:home-assistant", ink) }
         text = cssBlockText(ctx, 14f, ink, Inter.MEDIUM).apply {
             text = HaText.ui("ui.panel.home.banner.welcome_message")
-            lineBox(ctx, this, 14f, 1.6f)
+            // The banner is a sibling of hui-root. Its text inherits normal, outside the dashboard's 1.6 line height.
+            val (line, above) = normalLineBoxMetrics(this)
+            normalLines(this, line, above)
         }
         button = HaButton(ctx, accent = false, small = true, filled = true).apply {
             setLabel(HaText.ui("ui.panel.home.banner.learn_more"))
@@ -254,7 +257,12 @@ internal class HomeWelcomeBanner(context: Context, private val owner: VitroView,
         text.measure(MeasureSpec.makeMeasureSpec((content - at(32f)).coerceAtLeast(0), MeasureSpec.AT_MOST), MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
         val line = maxOf(icon.measuredHeight, text.measuredHeight)
         val rows = if (wraps) line + at(8f) + button.measuredHeight else maxOf(line, button.measuredHeight)
-        setMeasuredDimension(width, insetTop + at(16f) + rows)
+        val height = at(16f) + rows
+        // ha-panel-home gives hui-root offsetHeight in whole CSS pixels. Keep the painted bar intact and
+        // start the page at the device pixel containing that edge (80 px at 1.5x becomes 53 CSS px, or 79.5 px).
+        val pageOffset = ((height / owner.dp).roundToInt() * owner.dp).toInt()
+        (layoutParams as? MarginLayoutParams)?.bottomMargin = pageOffset - height
+        setMeasuredDimension(width, insetTop + height)
     }
 
     override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {

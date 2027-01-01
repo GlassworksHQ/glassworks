@@ -1403,7 +1403,7 @@ describe("auditDashboard routes cards as the engine's CompatCheckerTest does", (
     native(card);
     native({ ...card, sub_button: main });
     native({ ...card, sub_button: { bottom: main } });
-    island({ ...card, sub_button: { bottom: [{ sub_button_type: "slider", entity: "light.desk" }] } }, "sliders");
+    native({ ...card, sub_button: { bottom: [{ sub_button_type: "slider", entity: "light.desk" }] } });
     const footer = { ...card, footer_mode: true };
     frontend(footer, "footer");
     frontend({ type: "vertical-stack", cards: [footer] }, "footer");
@@ -1459,7 +1459,7 @@ describe("auditDashboard routes cards as the engine's CompatCheckerTest does", (
   });
 
   it("routes the options of the custom cards Vitro draws", () => {
-    island({ type: "custom:mushroom-chips-card", chips: [{ type: "quickbar" }] }, "`chips[0].type: quickbar`");
+    island({ type: "custom:mushroom-chips-card", chips: [{ type: "unknown" }] }, "`chips[0].type: unknown`");
     island({ type: "custom:mushroom-chips-card", chips: [{ type: "conditional", chip: { type: "conditional" } }] }, "`chips[0]");
     island({ type: "custom:bubble-card", card_type: "climate" }, "`card_type: climate`");
     island({ type: "custom:mushroom-entity-card", entity: "light.a", icon_color: "rgb(1, 2, 3)" }, "`icon_color");

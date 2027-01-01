@@ -27,10 +27,10 @@ We opened the same dashboard with 120 cards and four live cameras on each device
 | Device | Browser | Vitro |
 |---|---:|---:|
 | Aqara S1 Plus | 41.9 s | **2.4 s** |
-| Shelly Wall Display XL | 32.4 s | **2.6 s** |
+| Shelly Wall Display XL | 33.8 s | **1.4 s** |
 | Google Pixel Tablet | 2.24 s | **0.22 s** |
 
-The [December 2026 Clarity tests](https://www.glassworks.dev/blog/vitro) used built-in cards. Your results depend on your device and which cards need a browser.
+These [Clarity](clarity.md) tests from December 2026 used built-in cards. Your results depend on your device and which cards need a browser.
 
 ## Can I try it on my phone?
 

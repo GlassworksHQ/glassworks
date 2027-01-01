@@ -18,6 +18,8 @@ import dev.glassworks.engine.PagePort
 import dev.glassworks.engine.vitro.data.HaDashboardClient
 import dev.glassworks.engine.vitro.data.HaToken
 import dev.glassworks.engine.vitro.data.WarmDashboardCache
+import dev.glassworks.engine.vitro.model.ActionConfig
+import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.VitroView
 import dev.glassworks.web.HaPageData
 import org.json.JSONObject
@@ -340,6 +342,65 @@ class DefaultDashboardTest {
         server.pushPanelsUpdated()
         awaitMain("panel list without Wall") { server.commands("get_panels").size > before }
         settle()
+    }
+
+    private fun Page.navigate(path: String) {
+        val view = vitroView(this)
+        val context = view.cardContext(ThemeResolver.resolve(view.themeCatalog, true), view.currentViewIndex)!!
+        context.performAction(ActionConfig("navigate", navigationPath = path), null)
+        idle()
+    }
+
+    @Test fun aPopUpHoldsTheAdminOnlyDashboardOnlyUntilClosed() {
+        start = "$base/wall-test/living"
+        server.currentUser!!.put("is_admin", false)
+        server.dashboardConfigs.getValue("wall-test").getJSONArray("views").getJSONObject(0).getJSONArray("cards").put(
+            JSONObject("""{"type":"custom:bubble-card","card_type":"pop-up","hash":"#lights","name":"Lights",
+                "cards":[{"type":"tile","entity":"light.lounge_lamp"}]}"""),
+        )
+        val page = standing("other-dash")
+        server.panelRequireAdmin["wall-test"] = true
+        server.pushPanelsUpdated()
+        awaitMain("Wall is admin only") { server.commands("get_panels").size >= 2 }
+        settle()
+        after(6_000)
+        page.navigate("#lights")
+        val popUps = vitroView(page).popUps
+        assertTrue(popUps.showing)
+        after(5_000)
+        settle()
+        assertEquals("$base/wall-test/living#lights", host.locations.last())
+        assertTrue(popUps.close())
+        after(1_000)
+        page.at("other-dash/first")
+    }
+
+    @Test fun anAdminChangingViewsDoesNotRestartTheDeletionGracePeriod() {
+        start = "$base/wall-test/living"
+        val page = standing("other-dash")
+        wallDisappears()
+        after(7_000)
+        page.navigate("/wall-test/kitchen?external_auth=1")
+        assertEquals(1, vitroView(page).currentViewIndex)
+        after(2_000)
+        settle()
+        assertEquals("Wall", vitroView(page).dashboard?.title)
+        after(2_000)
+        page.at("other-dash/first")
+    }
+
+    @Test fun theRootThatStillLeadsToWallKeepsItsRemovalCheck() {
+        server.userData["core"] = JSONObject().put("default_panel", "wall-test")
+        startedBefore("wall-test/living")
+        server.holdTypes += "frontend/subscribe_user_data"
+        val page = standing()
+        wallDisappears()
+        after(7_000)
+        page.load(start)
+        page.at("wall-test/living")
+        val reads = server.commands("get_panels").size
+        after(4_000)
+        awaitMain("the original recheck") { server.commands("get_panels").size > reads }
     }
 
     private fun reloadIntegration(admin: Boolean) {

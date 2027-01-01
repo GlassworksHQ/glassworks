@@ -1,0 +1,14 @@
+{
+  "legacy.why": "Silnik przeglądarki tego panelu nie dostaje już aktualizacji, więc wczytuje tylko twój Home Assistant i tylko przy włączonej blokadzie.",
+  "legacy.failed": "Nie można wczytać Home Assistant: blokada się nie uruchomiła.\n\n{why}\n\nUruchom aplikację ponownie. Jeśli to nie pomoże, zgłoś problem.",
+  "legacy.no_dashboard": "Nie można wczytać Home Assistant: panel uruchomił się bez adresu dashboardu.\n\n{why}\n\nUstaw adres, a potem uruchom aplikację ponownie.",
+  "legacy.elsewhere": "{host} to nie adres Home Assistant, z którym uruchomił się panel, więc strona się nie otworzyła.\n\n{why}\n\nJeśli adres dashboardu się zmienił, uruchom aplikację ponownie.",
+  "legacy.this_address": "Ten adres",
+  "legacy.slow": "Nie można jeszcze wczytać Home Assistant: blokada jeszcze się nie uruchomiła.\n\n{why}\n\nOczekiwanie…",
+  "legacy.note.download": "Pobieranie jest wyłączone na tym panelu.",
+  "legacy.note.page": "{host} to nie adres twojego Home Assistant, więc strona się nie otworzyła.",
+  "legacy.note.page_unknown": "To nie jest adres twojego Home Assistant, więc strona się nie otworzyła.",
+  "legacy.note.blocked": "Zablokowano treści z {host}.",
+  "legacy.note.blocked_unknown": "Zablokowano treści.",
+  "legacy.note.why": "Silnik przeglądarki tego panelu nie dostaje już aktualizacji, więc wczytuje tylko twój Home Assistant."
+}

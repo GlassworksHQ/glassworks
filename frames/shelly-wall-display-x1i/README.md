@@ -78,9 +78,15 @@ What works today on real hardware (verified through stock Shelly `2.8.7`, with S
 If Home Assistant stops answering, the relays fill the screen, one lamp each: tap a lamp to switch it. Name
 them on the relay page, or from Home Assistant with *Relay N name* (off until you enable them).
 
-The relays and the wired wall switch are verified on a powered wall base. The app always lists two relays, so with the
-1-output base, ignore the second one. Still to verify: the readings the 2-output and dimmer bases send over
-`/dev/ttyS5`.
+On the panel or in Manage, open **Relay → Wall base** and choose **1 output** for the included base.
+The default is **2 outputs** so existing installations keep both controls. Choosing one hides relay 2
+and its name on the panel, in Manage and in Home Assistant. When you choose **1 output**, the app
+checks relay 2. If it's on or the app can't read its state, the app keeps both controls.
+Changing the setting never switches a load. Choose **2 outputs** to bring back the second control
+and its saved name.
+
+The relays and the wired wall switch are verified on a powered wall base.
+[Automatic base detection](research/wall-base.md) is still unverified.
 
 ## Install
 

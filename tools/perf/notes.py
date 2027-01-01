@@ -131,6 +131,8 @@ def _camera_limit(t):
 def _limit(task, t):
     """(how far past its fluid bar, the phrase with one number), or None without a value."""
     t = t or {}
+    if task == "scroll" and any(r.get("stationary_swipes") for r in t.get("scroll_runs", [])):
+        return 1, "doesn't move on every swipe"
     if task == "scroll" and _med((t.get("scroll") or {}).get("fps")):
         fps, p95 = _med(t["scroll"]["fps"]), _med(t["scroll"].get("p95_ms"))
         by_fps, by_p95 = SCROLL_FPS / fps, (p95 or 0) / SCROLL_P95_MS
@@ -427,5 +429,5 @@ def notes(rep):
                 "text": f"Not graded: {g['refused']}."}
     good, limits = good_sentence(rep), limits_sentence(rep)
     causes = [s for s in (lost_sentence(rep), cause_sentence(rep), memory_sentence(rep)) if s]
-    parts = [s for s in [good, limits] + causes + [provisional_sentence(rep)] if s]
+    parts = [s for s in [good, limits] + causes + [provisional_sentence(rep), rep.get("conditions")] if s]
     return {"good": good, "limits": limits, "causes": causes, "text": " ".join(parts), "rubric": g.get("rubric_version")}

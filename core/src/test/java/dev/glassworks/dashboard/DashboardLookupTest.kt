@@ -156,7 +156,8 @@ class DashboardLookupTest {
 
     /** Somebody's theme, or the dashboard that opens, may have anything in it. */
     @Test fun whatCannotBeReadTakesNothingElseAlong() {
-        primary = "rgb(99999999999,0,0)"
+        assertEquals("CSS takes a number that's too big for the biggest", 0xFFFF0000.toInt(), HomeLook.parse("rgb(99999999999,0,0)"))
+        primary = "rgb(red,0,0)"
         data["frontend/get_user_data core"] = JSONObject().put("default_panel", "dash-deep")
         panels.put("dash-deep", JSONObject().put("component_name", "lovelace").put("title", "Deep"))
         check(listOf(CompatibilityChecks.DEFAULT, "dash-room"))
