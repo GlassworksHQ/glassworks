@@ -61,6 +61,13 @@ object VitroFonts {
     /** The view theme's body font list. Set from the view's theme before its cards are built. */
     var family: String = HA_DEFAULT
 
+    /**
+     * Whether Vitro draws the bundled Inter (`Platform.hasFontBuilder`, Android 10 / API 29 and up). Below Android 10,
+     * native cards fall back to system Roboto, so web islands follow the same rule and omit the bundled `@font-face`:
+     * an island and the native card beside it draw the same letters, with real weights (#1474).
+     */
+    internal val usesBundledInter: Boolean get() = Platform.hasFontBuilder
+
     /** The built-in face for one family name, or null when Vitro has none by that name. */
     fun builtIn(name: String): Face? {
         val n = name.trim().trim('"', '\'').trim().lowercase(Locale.ROOT)
@@ -203,7 +210,7 @@ object VitroFonts {
 
     private fun builtInFace(context: Context, face: Face, weight: Int, sizeSp: Float, italic: Boolean): Typeface {
         val w = weight.coerceIn(100, 900)
-        val inter = face == Face.INTER && Platform.hasFontBuilder
+        val inter = face == Face.INTER && usesBundledInter
         if (!italic) {
             return when (face) {
                 Face.INTER -> if (inter) Inter.typeface(context, w, sizeSp) else system(w)
