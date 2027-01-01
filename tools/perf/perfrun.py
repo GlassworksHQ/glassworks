@@ -469,7 +469,8 @@ def cmd_device(dev, a):
     apk_path = dev.sh(f"pm path {dev.package}").strip().replace("package:", "").splitlines()
     apk_bytes = dev.sh(f"stat -c %s {apk_path[0]}").strip() if apk_path else ""
     period, _ = dev.sf()
-    size = re.search(r"(\d+)x(\d+)", dev.sh("wm size"))
+    size = P.wm_size(dev.sh("wm size"))
+    density = (re.findall(r"\d+", dev.sh("wm density")) or [None])[-1]
     zones = dev.sh("for z in /sys/class/thermal/thermal_zone*; do echo $(cat $z/type) $(cat $z/temp); done 2>/dev/null")
     graphics = {}
     if dev.engine == "vitro":
@@ -493,8 +494,8 @@ def cmd_device(dev, a):
         "cpu": {"cores": dev.ncpu(), "parts": parts,
                 "max_mhz": sorted({int(f) // 1000 for f in freqs if f.isdigit()})},
         "mem_total_kb": P.parse_proc_meminfo(dev.sh("cat /proc/meminfo"))["mem_total_kb"],
-        "display": {"px": [int(size.group(1)), int(size.group(2))] if size else None,
-                    "density": (re.findall(r"\d+", dev.sh("wm density")) or [None])[-1],
+        "head": P.reference_head(size, density),
+        "display": {"px": size, "density": density,
                     "vsync_ms": round(period, 3) if period else None},
         "app": {"package": dev.package,
                 "version_name": (re.findall(r"versionName=(\S+)", pkg) or [None])[0],

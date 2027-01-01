@@ -165,6 +165,17 @@ def wm_size(text):
     return (int(m[-1][0]), int(m[-1][1])) if m else None
 
 
+def reference_head(size, density):
+    """Use the compact head only below the two-column breakpoint in both orientations.
+
+    At default zoom a CSS pixel is density / 160 display pixels. A tall single-column
+    panel (NSPanel 120) and a short wide one (S1) both keep the standard workload.
+    """
+    if size and min(size) > 0 and density and max(size) * 160 < 600 * int(density):
+        return "compact"
+    return "standard"
+
+
 def layer_number(name):
     """'SurfaceView - pkg/pkg.MainActivity#3' -> 3 (a newer layer of the same name gets a higher #n)."""
     m = re.search(r"#(\d+)$", name)

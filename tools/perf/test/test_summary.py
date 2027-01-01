@@ -108,6 +108,20 @@ class Export(unittest.TestCase):
     def setUpClass(cls):
         cls.reps = {v: fixture(v) for v in VARIANTS}
 
+    def test_the_site_identifies_a_different_head_without_changing_the_letter(self):
+        rep = self.reps["B"]
+        summaries = [S.summarise(rep)]  # before the runner recorded the layout
+        for head in ("standard", "compact"):
+            frame = dict(rep["frame"], device=dict(rep["frame"]["device"], head=head))
+            result = dict(rep, frame=frame)
+            self.assertIn("First screen: " + head, R.markdown(result))
+            summaries.append(S.summarise(result))
+            self.assertEqual(summaries[-1]["head"], head)
+        for grades in (list(map(G.grade_summary, summaries)), ts_grades(summaries)):
+            old, normal, small = grades
+            self.assertEqual(old, normal)
+            self.assertEqual(small, dict(normal, meaning=normal["meaning"] + " (compact first screen, compare timings only with compact)"))
+
     def test_round_trips_from_a_fixture_report(self):
         d = tempfile.mkdtemp()
         rp, sp = os.path.join(d, "report.json"), os.path.join(d, "summary.json")

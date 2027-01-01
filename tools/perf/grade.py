@@ -391,6 +391,8 @@ def grade_summary(summary):
                        f"these rules are for protocol {PROTOCOL_VERSION}"}
     # A summary says touch: false only for a frame without a touchscreen (summary.py); without it, touch.
     g = grade(*summary_inputs(summary), touch=summary.get("touch") is not False)
+    if summary.get("head") == "compact":
+        g["meaning"] += " (compact first screen, compare timings only with compact)"
     # Missing measurements only when they could change the letter (grade); a gap always.
     g["provisional"] = bool(g["provisional"] or summary.get("gaps"))
     g["status"] = "graded"
