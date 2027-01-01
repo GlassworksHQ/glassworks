@@ -86,7 +86,7 @@ describe('frame text at the flow boundary', () => {
     const view = displayFrame(frame, patch);
     expect(view.recoverySteps[1]).toContain('9 Schrauben');
     expect(view.time).toEqual({ total: 'etwa 10 Minuten', steps: { install: 'a minute' } });
-    expect(view.drivers.win).toContain('WinUSB-Treiber');
+    expect(view.drivers.win).toContain('im Wiederherstellungsmodus');
     expect(view.undo.keep.detail).toContain('Einstellungen');
     expect(view.the).toBe('the panel');
     expect(frame.recoverySteps[1]).toBe('Unscrew');

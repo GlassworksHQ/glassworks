@@ -26,6 +26,7 @@ import { Foot, NavContext, StartOverDialog } from '../components/Nav';
 import { BrowserAsk, ClockGlyph, Details, DriverNote, Hands, Instructions, Note, Problem, Progress, Wait, rowsAt, useForward, type ProgressRow } from '../components/Kit';
 import type { FlowActionSpec } from '../components/Shell';
 import { ManagePageRow } from '../wizard/screens';
+import { WindowsUsb } from '../components/WindowsUsb';
 import { hostOs } from '../wizard/explain';
 import { cap, useText } from '../i18n/I18n';
 import { kilnText as t, useKilnT } from '../i18n/kiln';
@@ -286,12 +287,23 @@ export function ImageImage({ f, s, m, ms, d = f.frame }: P) {
   );
 }
 
+/** The frame's `winUsb`, on Windows only. */
+function useWinUsb(d: DeviceFrame) {
+  return useMemo(() => (hostOs() === 'win' ? d.drivers?.winUsb : undefined), [d]);
+}
+
 /** Fastboot by hand: the drawing, the numbered steps to tick off, what to watch for, then the browser's list. */
 function ByHandFastboot({ d, cover }: { d: DeviceFrame; cover?: string }) {
   const t = useKilnT();
   const { uplight } = useContext(NavContext);
   const note = word(d, 'fastboot.byHandNote');
-  const steps = <Instructions steps={lines(d.words['fastboot.byHandSteps']).map((x) => frameRich(x))} label={t('image.fastboot.byHand')} />;
+  const winUsb = useWinUsb(d);
+  // last, as Zadig lists the device only once it is in fastboot
+  const list = [
+    ...lines(d.words['fastboot.byHandSteps']).map((x) => frameRich(x)),
+    ...(winUsb ? [<WindowsUsb key="win-usb" setup={winUsb} the={d.the} guide={d.drivers?.guide} />] : []),
+  ];
+  const steps = <Instructions steps={list} label={t('image.fastboot.byHand')} />;
   return (
     <>
       {/* On Uplight, RecoveryStage renders the drawing on the fixed lit line in the stage column. */}
@@ -325,10 +337,10 @@ export function ImageFastboot({ f, s, d = f.frame }: P) {
         <Instructions steps={lines(d.imageFlow.inPlace?.words['inPlace.fastboot.again'] ?? '').map((x) => frameRich(x))} label={t('image.fastboot.againSteps')} />
       </> : s.restarted ? <>
         <p className="lede">{frameRich(d.words['fastboot.restarted'])}</p>
-        <UsbSetup d={d} />
+        <UsbSetup d={d} how="restarted" />
       </> : <>
         {intro && <p className="lede">{intro}</p>}
-        <UsbSetup d={d} />
+        <UsbSetup d={d} how="byHand" />
         <ByHandFastboot d={d} cover={f.inPlace ? d.imageFlow.inPlace?.words['inPlace.coverNote'] : undefined} />
       </>}
       {r && !r.ok && (
@@ -352,9 +364,15 @@ export function ImageFastboot({ f, s, d = f.frame }: P) {
 /**
  * The frame's one-time USB setup for this computer's system, near the top of a fastboot screen (installer.json
  * `device.drivers`, as the wizard's Connect shows a wizard frame's `drivers`): nothing on macOS, or for a frame that gives none.
+ * On Windows, a frame that always needs it (`winUsb`) has the exact clicks instead: as the last of the steps into fastboot
+ * `byHand`, or here when Kiln `restarted` the device into it. Neither: the second fastboot of one install, which the
+ * first already set up.
  */
-function UsbSetup({ d }: { d: DeviceFrame }) {
+function UsbSetup({ d, how }: { d: DeviceFrame; how?: 'byHand' | 'restarted' }) {
   const os = useMemo(() => hostOs(), []);
+  const winUsb = useWinUsb(d);
+  if (winUsb && how === 'byHand') return null;
+  if (winUsb && how === 'restarted') return <Note tone="info"><WindowsUsb afterEmpty restarted setup={winUsb} the={d.the} guide={d.drivers?.guide} /></Note>;
   return <DriverNote os={os} line={os === 'other' ? undefined : d.drivers?.[os]} guide={d.drivers?.guide} />;
 }
 
@@ -763,9 +781,9 @@ export function InPlaceUndo({ f, s, d = f.frame }: P) {
         {changed && <label className="check"><input type="checkbox" checked={!!u.understood} disabled={s.connecting} onChange={(e) => { f.understandRestore(e.target.checked); }} />{' '}{t('image.undo.changed.understand')}</label>}
         {u.restarted ? <>
           <p className="lede">{frameRich(d.words['fastboot.restarted'])}</p>
-          <UsbSetup d={d} />
+          <UsbSetup d={d} how="restarted" />
         </> : <>
-          <UsbSetup d={d} />
+          <UsbSetup d={d} how="byHand" />
           <ByHandFastboot d={d} />
         </>}
         {u.error && <Note tone="bad">{tx(u.error)}</Note>}
