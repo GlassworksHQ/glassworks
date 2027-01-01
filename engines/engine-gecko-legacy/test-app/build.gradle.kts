@@ -95,6 +95,7 @@ dependencies {
     implementation(project(":engine-gecko-legacy"))
     implementation(project(":engine-vitro")) // as the S1 app does (minSdk 23, no override needed)
     implementation(project(":engine-vitro-webrtc")) // as the S1 app does (minSdk 23; libwebrtc's is 21, no override)
+    implementation(project(":engine-vitro-scripts")) // as the S1 app does; it does nothing before Android 8
     implementation(project(":pane-diagnostics"))
     implementation(project(":pane-bluetooth-proxy"))
     implementation(project(":pane-camera"))

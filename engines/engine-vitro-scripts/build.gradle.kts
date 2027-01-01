@@ -65,6 +65,8 @@ val hostLibrary = tasks.register<NativeBuild>("hostLibrary") {
     what.add(provider { System.getProperty("os.name") + "-" + System.getProperty("os.arch") })
 }
 tasks.withType<Test>().configureEach {
+    // A process takes the library into one class loader only, and Robolectric's classes have one of their own. So each test class gets a process.
+    forkEvery = 1
     inputs.files(hostLibrary).withPropertyName("hostLibrary").withPathSensitivity(PathSensitivity.RELATIVE)
     val library = hostLibrary.flatMap { it.output.file("libscripts.so") }
     doFirst { systemProperty("glassworks.scripts.library", library.get().asFile.path) }

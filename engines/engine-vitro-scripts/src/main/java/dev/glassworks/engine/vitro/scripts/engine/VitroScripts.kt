@@ -5,6 +5,7 @@
 package dev.glassworks.engine.vitro.scripts.engine
 
 import android.content.Context
+import android.os.Build
 import dev.glassworks.engine.vitro.scripts.CardScriptAnswer
 import dev.glassworks.engine.vitro.scripts.CardScriptRunner
 import dev.glassworks.engine.vitro.scripts.CardScriptUnit
@@ -20,11 +21,14 @@ import dev.glassworks.scripts.ScriptProcess
 /**
  * JavaScript from Vitro's cards on [ScriptProcess]. An app that ships this module calls [register] once, before Vitro's dashboards
  * load. That only says it's here: no process, library or class of it is loaded until a card has a script to run, which takes the
- * setting too ([ScriptCards.on]).
+ * setting too ([ScriptCards.on]). On Android 6 and 7 it does nothing.
  */
 object VitroScripts {
     @JvmStatic
-    fun register() { ScriptCards.provider = ::runner }
+    fun register() { if (Build.VERSION.SDK_INT >= OLDEST) ScriptCards.provider = ::runner }
+
+    /** Android 8: what the library is built for. Before it these cards stay web cards, and nobody is offered the setting. */
+    private const val OLDEST = 26
 
     private fun runner(context: Context, states: CardStates): CardScriptRunner = Runner(ScriptConnection(context), states)
 

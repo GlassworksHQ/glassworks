@@ -86,4 +86,4 @@ Gradle runs `native/build.sh`, which downloads the engine's source by hash. It n
 **Updating quickjs-ng:** read every [advisory](https://github.com/quickjs-ng/quickjs/security/advisories) since our version,
 change `VERSION` and `SHA256` in `native/build.sh` and the version in `THIRD-PARTY-NOTICES.md`, and run all three.
 
-Android 6 and 7 keep the web view: the library is built for Android 8, and the legacy app doesn't carry it.
+Android 6 and 7 keep the web view: the library is built for Android 8. The legacy release doesn't carry it, and where an app that does runs on an older Android (the S1's legacy test app), `VitroScripts.register` does nothing.
