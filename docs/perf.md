@@ -2486,8 +2486,12 @@ The typical dashboard with one camera showed 422, 423 and 423 of 450 frames. The
 and the video used a local Wi-Fi relay. We repeated the entire second round after a missed swipe on the heavy dashboard.
 One other swipe missed in the third round. Excluding that whole heavy view gave the same grade and task ratings
 as counting only the swipes that moved the page. Android opened the app outside the Home task, so restart times
-didn't count. In the browser check, none of the six swipes moved the light dashboard. We stopped before grading it.
-The report records CPU sample times in seconds from each round's first sample.
+didn't count. The report records CPU sample times in seconds from each round's first sample.
+
+The NSPanel Pro 120's browser has no grade yet. In the first check none of six swipes moved the light dashboard. That was
+the test's swipe, not the browser: until Android 9, `input swipe` gives every event of a swipe a new down time, and
+GeckoView ignores those moves. With one down time, as a finger has, all six moved. A later session then stopped after one
+of three graded rounds, when a memory reading took too long, and a grade needs three.
 
 **Grading a run again** under the rules now in `rubric.json` (a new rubric, or the version starting
 again): `tools/perf/regrade.py <run-dir>` rewrites its report.json, report.md and summary (clarity.json in a
