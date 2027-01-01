@@ -76,6 +76,7 @@ export class Login extends DurableObject {
       return answer;
     };
   }
+  async throws(method, thrown) { Login.prototype[method] = async () => { throw thrown; }; }
   // From before sign-ins took turns. Everything an object did differently then.
   async older(missing) {
     const { begin, consume, addAgent } = Login.prototype;
@@ -196,7 +197,7 @@ async function world(t, { expiring = true, refreshes = true } = {}) {
     const body = await res.text();
     const all = body + JSON.stringify([...res.headers]);
     assert.ok(!hub.secrets.some((s) => all.includes(s)), 'a GitHub token left the Worker');
-    return { status: res.status, headers: res.headers, json: () => JSON.parse(body) };
+    return { status: res.status, headers: res.headers, json: () => JSON.parse(body), text: body };
   }
   const test = async (body) =>
     (await mf.dispatchFetch(origin + '/test', { method: 'POST', body: JSON.stringify(body) })).json();
@@ -1465,6 +1466,16 @@ test('an approval that crosses a sign-out or a revocation isn’t reported as gi
       assert.equal((await w.login(agent.grant, 'peek')).delegation, undefined);
       if (act === 'sign out') assert.deepEqual(await w.login(key, 'peek'), {});
     }
+});
+
+test('a failure without a message is passed on as it is', async (t) => {
+  const w = await world(t);
+  for (const thrown of [{ code: 7 }, 'Storage failed', null]) {
+    await w.login('any', 'throws', 'turn', thrown);
+    const { status, text } = await w.send('/auth/login');
+    assert.equal(status, 500);
+    assert.ok(!text.includes('TypeError'), JSON.stringify(thrown));
+  }
 });
 
 // While a new version goes out, a Worker and an object can be from different ones for a moment.

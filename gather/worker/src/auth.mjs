@@ -76,7 +76,7 @@ async function turns(env, key, ask) {
   try {
     return await ask(authObject(env, 'browser:' + key));
   } catch (error) {
-    if (!error.message.includes('does not implement')) throw error;
+    if (!error?.message?.includes('does not implement')) throw error;
   }
 }
 export const hosted = (url, env) =>
