@@ -6,10 +6,11 @@
 // Nothing is sent or kept unless the person presses Send.
 import * as Dialog from '@radix-ui/react-dialog';
 import { useEffect, useId, useState, type ReactNode } from 'react';
-import { clean, cleanContact, CONTACT_MAX, FLOWS, githubForm, GRADES, issueOf, LIMITS, OS_KINDS, prefilled, problems, STEPS, type Problems, type ReportFields, type ReportPrefill } from './report';
+import { CHARACTERS, clean, cleanContact, CONTACT_EMAIL, CONTACT_MAX, FLOWS, githubForm, GRADES, hasEmail, issueOf, LIMITS, MAIL, OS_KINDS, prefilled, problems, STEPS, type Problems, type ReportFields, type ReportPrefill } from './report';
 import type { ProblemFields, ReportKind } from './problem';
 import { reportDemo } from './demo';
 import { CopyReport, ReportPreview } from './CopyReport';
+import { usePrivateInstead, type Draft } from './privateInstead';
 import { BackButton } from '../components/Nav';
 import d from '../components/DialogSheet.module.css';
 import { useText } from '../i18n/I18n';
@@ -49,8 +50,9 @@ const why = (error: string): string | undefined => ({
  */
 export function problemText(t: ReturnType<typeof useKilnT>, field: keyof ReportFields, english: string): string {
   if (english === `Keep this under ${LIMITS[field]} characters.`) return t('report.problem.tooLong', { n: LIMITS[field] });
+  if (english === CONTACT_EMAIL) return `${t('report.contact.email', { email: MAIL })} ${t('report.contact.nameOnly')}`;
   if (english === 'Use a version number like 0.2.0.') return t('report.problem.version');
-  if (english === 'Use only letters, numbers, and simple punctuation.') return t('report.problem.characters');
+  if (english === CHARACTERS) return t('report.problem.characters');
   return english === ENGLISH.kiln?.[`report.problem.${field}`] ? t(`report.problem.${field}`) : english;
 }
 
@@ -95,6 +97,9 @@ type Stage = 'form' | 'preview' | 'sending' | 'sent' | 'error';
 /** The issue as GitHub will show it: its title, then its markdown, exactly as sent. */
 export const previewOf = (f: ReportFields) => issueOf(clean(f));
 
+/** To an open form's contact field, which can be out of sight: Preview waits for it. */
+export const toContact = () => { document.querySelector<HTMLElement>('.report-form [aria-invalid="true"]')?.focus(); };
+
 export function Field({ label, error, children }: { label: string; error?: string; children: (id: string) => ReactNode }) {
   const id = useId();
   return (
@@ -106,7 +111,11 @@ export function Field({ label, error, children }: { label: string; error?: strin
   );
 }
 
-export function ReportSheet({ prefill, transport = routeTransport, start = 'form', fill }: { prefill: ReportPrefill; transport?: ReportTransport; start?: Stage; fill?: Partial<ReportFields> }) {
+export function ReportSheet({ prefill, transport = routeTransport, start = 'form', fill, onPrivate }: {
+  prefill: ReportPrefill; transport?: ReportTransport; start?: Stage; fill?: Partial<ReportFields>;
+  /** Opens this screen's private report with the draft; `f`: everything written here, to keep. */
+  onPrivate?: (draft: Draft, f: ReportFields) => void;
+}) {
   const t = useKilnT();
   const tx = useText();
   const [f, setF] = useState<ReportFields>(() => ({ ...prefilled(prefill), ...fill }));
@@ -120,6 +129,11 @@ export function ReportSheet({ prefill, transport = routeTransport, start = 'form
   useEffect(() => { let live = true; void transport.open().then((a) => { if (live) setAccess(a); }); return () => { live = false; }; }, [transport]);
   useEffect(() => { if (start === 'sent' || start === 'error') void go(start); }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const set = (k: keyof ReportFields) => (e: { target: { value: string } }) => setF((x) => ({ ...x, [k]: e.target.value }));
+  const setContact = (e: { target: { value: string } }) => { set('contact')(e); setShown((x) => ({ ...x, contact: undefined })); };
+  const toPrivate = onPrivate && (() => {
+    const note = ([['worked', f.worked], ['didnt', f.didnt]] as const).filter(([, v]) => v.trim()).map(([k, v]) => `${t(`report.field.${k}`)}: ${v.trim()}`).join('\n\n');
+    onPrivate({ contact: f.contact, note }, f);
+  });
   const off = access === 'off';
   const form = githubForm(f);
   const github = form.url;
@@ -130,6 +144,7 @@ export function ReportSheet({ prefill, transport = routeTransport, start = 'form
     const wrong = problems(clean(f));
     setShown(wrong);
     if (!Object.keys(wrong).length) setStage('preview');
+    else if (Object.keys(wrong).join() === 'contact') toContact();
   }
 
   async function go(demo?: 'sent' | 'error') {
@@ -233,7 +248,7 @@ export function ReportSheet({ prefill, transport = routeTransport, start = 'form
             {GRADES.map((g) => <option key={g} value={g}>{g}</option>)}
           </select>
         )}</Field>
-        <ContactField value={f.contact} onChange={set('contact')} error={problem('contact')} />
+        <ContactField value={f.contact} onChange={setContact} error={problem('contact')} onPrivate={toPrivate} />
         {/* for bots only: hidden from people and screen readers, and never autofilled */}
         <div className="report-trap" aria-hidden="true">
           <label>{t('report.trap')}<input name="kiln_leave_empty" tabIndex={-1} autoComplete="off" value={honeypot} onChange={(e) => setHoneypot(e.target.value)} /></label>
@@ -254,7 +269,7 @@ export function SentSheet({ sent, contact }: { sent: Sent; contact: string }) {
   const t = useKilnT();
   const at = sent.url.replace(/^https:\/\//, '');
   const number = String(sent.number);
-  const email = (subject?: string) => <a className="link" href={`mailto:hi@glassworks.dev${subject ? `?subject=${encodeURIComponent(subject)}` : ''}`}>hi@glassworks.dev</a>;
+  const email = (subject?: string) => <a className="link" href={`mailto:${MAIL}${subject ? `?subject=${encodeURIComponent(subject)}` : ''}`}>{MAIL}</a>;
   return (
     <>
       <Dialog.Title asChild><h3>{t('report.sent.title')}</h3></Dialog.Title>
@@ -279,8 +294,12 @@ export function SentSheet({ sent, contact }: { sent: Sent; contact: string }) {
   );
 }
 
-/** Both report paths accept free-form contact details. Explain the audience for the selected destination. */
-export function ContactField({ value, onChange, error, audience = 'public', mail = false, answers = false, disabled }: {
+/**
+ * How to reach the person. A private report takes an email address, for the reply. A public one takes a name only: an
+ * address in it stays as typed, the line under it (where a reply by email is possible) stands out, and the report can't
+ * be previewed or sent until it's gone (report.ts problems).
+ */
+export function ContactField({ value, onChange, error, audience = 'public', mail = false, answers = false, disabled, onPrivate }: {
   value: string;
   onChange: (e: { target: { value: string } }) => void;
   error?: string;
@@ -290,20 +309,29 @@ export function ContactField({ value, onChange, error, audience = 'public', mail
   /** And they can be answered by email. */
   answers?: boolean;
   disabled?: boolean;
+  /** Public: opens this screen's private report, where there is one. */
+  onPrivate?: () => void;
 }) {
   const id = useId();
   const t = useKilnT();
+  const open = audience === 'public';
+  const email = open && hasEmail(value);
   return (
     <div className="field">
       {/* in a span, as Field's label words are (.field > span); the line under it stays outside the label */}
-      <span><label htmlFor={id}>{t('report.contact.label')}</label></span>
-      <input id={id} className="input" value={value} onChange={onChange} disabled={disabled} maxLength={CONTACT_MAX} placeholder={audience === 'private' ? t('handoff.contactHint') : t('report.contact.placeholder')} autoComplete="off" autoCapitalize="none" spellCheck={false} aria-describedby={`${id}-why`} />
-      <span id={`${id}-why`} className="small">
-        {audience === 'private'
-          ? !mail ? t('handoff.contactSeen') : mailAddress(value) ? t('handoff.contactMail') + (answers ? ' ' + t('handoff.contactAnswer') : '') : t('handoff.contactWhy')
-          : rich(t, 'report.contact.why', { email: <a className="link" href="mailto:hi@glassworks.dev">hi@glassworks.dev</a> })}
-      </span>
-      {error && <span className="status err" role="alert">{error}</span>}
+      <span><label htmlFor={id}>{open ? t('report.contact.name') : t('report.contact.label')}</label></span>
+      <input id={id} className="input" value={value} onChange={onChange} disabled={disabled} maxLength={CONTACT_MAX} placeholder={open ? undefined : t('handoff.contactHint')} autoComplete="off" autoCapitalize="none" spellCheck={false} aria-describedby={`${id}-why`} aria-invalid={email || undefined} />
+      {open ? (
+        <span id={`${id}-why`} className={email ? 'small contact-note' : 'small'} role="status">
+          {onPrivate
+            ? rich(t, 'report.contact.private', { link: <button type="button" className="link" onClick={onPrivate}>{t('report.contact.private.link')}</button> })
+            : rich(t, 'report.contact.email', { email: <a className="link" href={`mailto:${MAIL}`}>{MAIL}</a> })}
+          {email && ` ${t('report.contact.nameOnly')}`}
+        </span>
+      ) : <span id={`${id}-why`} className="small">
+        {!mail ? t('handoff.contactSeen') : mailAddress(value) ? t('handoff.contactMail') + (answers ? ' ' + t('handoff.contactAnswer') : '') : t('handoff.contactWhy')}
+      </span>}
+      {error && !email && <span className="status err" role="alert">{error}</span>}
     </div>
   );
 }
@@ -316,8 +344,11 @@ export function ReportButton({ prefill, children, transport }: { prefill: Report
   const t = useKilnT();
   const [demo] = useState(() => reportDemo());
   const [open, setOpen] = useState(!!demo);
+  // what was written here while the private report is open instead; an ordinary close forgets it
+  const [kept, setKept] = useState<ReportFields>();
+  const { go, onCloseAutoFocus } = usePrivateInstead(() => { setOpen(false); });
   return (
-    <Dialog.Root open={open} onOpenChange={setOpen}>
+    <Dialog.Root open={open} onOpenChange={(o) => { if (!o) setKept(undefined); setOpen(o); }}>
       <Dialog.Trigger className="link">{children ?? t('report.button')}</Dialog.Trigger>
       <Dialog.Portal>
         <Dialog.Overlay className="overlay" />
@@ -325,8 +356,8 @@ export function ReportButton({ prefill, children, transport }: { prefill: Report
         <Dialog.Content className={`sheet report ${d.sheet}`} onOpenAutoFocus={(e) => {
           const first = (e.currentTarget as HTMLElement | null)?.querySelector<HTMLElement>('[data-first]');
           if (first) { e.preventDefault(); first.focus(); }
-        }}>
-          {open && <ReportSheet prefill={prefill} transport={transport ?? demo?.transport ?? routeTransport} start={demo?.stage} fill={demo?.fill} />}
+        }} onCloseAutoFocus={onCloseAutoFocus}>
+          {open && <ReportSheet prefill={prefill} transport={transport ?? demo?.transport ?? routeTransport} start={demo?.stage} fill={kept ?? demo?.fill} onPrivate={go && ((draft, f) => { setKept(f); go(draft); })} />}
         </Dialog.Content>
       </Dialog.Portal>
     </Dialog.Root>
