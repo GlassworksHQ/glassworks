@@ -120,6 +120,9 @@ internal class DashboardShelf(private val owner: VitroView) {
         val followsAll = walkedView || CardRouter.followsAllEntities(viewCfg)
         if (followsAll && !clientFollowsAll) return false
         val tree = vc[idx]?.takeIf { it.parent === owner.contentHost } ?: return false
+        // Each web card is a browser page of its own, 24 MB and more, which no estimate here counts. The next dashboard
+        // takes over the page of a card they share ([VitroView.adoptIsland]); the others close, as they always have.
+        if (listOfNotNull(tree, vc.overlayFrames[idx]).any { owner.islandsIn(it).isNotEmpty() }) return false
         val allEntities = if (followsAll) emptySet() else CardRouter.referencedEntities(viewCfg) + runtimeEntities
         if (!followsAll && allEntities.size + incomingBudgetCount > MAX_DASHBOARD_ENTITIES) return false
 
