@@ -23,7 +23,6 @@
         "body": "Tu panel está listo para el siguiente paso en el instalador temporal de Kiln."
       },
       "adb": {
-        "title": "Un último clic y ya estamos dentro",
         "body": "Tu panel está iniciando el software nuevo. Deja la pantalla tranquila mientras termina de arrancar."
       },
       "connect": {

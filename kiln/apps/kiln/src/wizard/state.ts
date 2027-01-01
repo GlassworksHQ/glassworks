@@ -31,8 +31,11 @@ export type Setup =
   /** `typical`: how long it usually takes, in the frame's words ("1–2 minutes"), where they say */
   /** `appNext`: the app may not be on the device yet, and going on installs it */
   | { phase: 'waiting'; note: string; typical?: string; appNext?: true }
-  /** the install wrote everything, and the person leaves the app and the rest of set-up for later */
-  | { phase: 'later' }
+  /**
+   * The person leaves the rest of set-up for later. `written`: this install wrote the system just now, and the app is still to
+   * come; without it, nobody knows what is on the device. `ending`: Kiln still lets go of a device it was looking at.
+   */
+  | { phase: 'later'; written?: true; ending?: true }
   /** `installing`: the app is going in; provision's AppPhases so far, the last one now */
   /** `apply`: the app is on already (a frame whose install put it on): the step applies the settings, no install */
   | { phase: 'settings'; installing?: AppPhase[]; error?: string; update: boolean; apply?: true; chosen?: AppSettings }
@@ -622,7 +625,7 @@ export function milestones(s: WizardState, panelName: string, writesLoader = fal
 export function firstStart(f: Pick<KilnFrame, 'time' | 'the' | 'short'>): Extract<Setup, { phase: 'waiting' }> {
   const the = f.the ?? `the ${f.short}`;
   const typical = f.time?.steps?.['first-boot'];
-  return { phase: 'waiting', note: cap(t('wizard.firstStart', { the })), ...(typical ? { typical } : {}) };
+  return { phase: 'waiting', appNext: true, note: cap(t('wizard.firstStart', { the })), ...(typical ? { typical } : {}) };
 }
 
 /** `step`: the install flow's step a row belongs to, where it maps to one (installer.json), so its time can be said. */
@@ -668,7 +671,7 @@ export const busyWriting = (s: WizardState) =>
 export const installingApp = (s: WizardState) => s.screen === 'setup' && s.setup.phase === 'settings' && !!s.setup.installing;
 
 /** An install wrote the system, and the panel is still to be picked for the app: nothing runs, but it isn't finished. */
-export const waitingForPick = (s: WizardState) => s.ask?.kind === 'adb' || (s.screen === 'setup' && s.setup.phase === 'waiting' && s.wrote);
+export const waitingForPick = (s: WizardState) => s.ask?.kind === 'adb' || (s.screen === 'setup' && s.setup.phase === 'waiting' && !!s.setup.appNext && s.wrote);
 
 /** Undo's depths for a frame, in the order Undo offers them (installer.json `wayBack.depths`). */
 export const undoDepths = (frame: Pick<KilnFrame, 'wayBack'>): readonly UndoDepth[] => frame.wayBack?.depths ?? ['factory', 'keep'];

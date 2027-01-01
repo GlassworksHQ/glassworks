@@ -33,7 +33,6 @@
         "body": "Twój panel jest gotowy na kolejny krok w tymczasowym instalatorze Kiln."
       },
       "adb": {
-        "title": "Ostatnie kliknięcie i gotowe",
         "body": "Twój panel uruchamia nowe oprogramowanie. Zostaw ekran w spokoju, aż zakończy uruchamianie."
       },
       "connect": {
@@ -44,9 +43,14 @@
     "time": {
       "total": "około 10 minut"
     },
+    "power": {
+      "title": "Za mało prądu?",
+      "body": "Załóż panel na jego zasilany uchwyt ścienny i zostaw podłączony kabel USB-C. Może też być hub USB z własnym zasilaniem 5 V / 3 A.",
+      "before": "Jeśli panel uruchamia się ponownie albo ekran gaśnie, załóż go na jego zasilany uchwyt ścienny i zostaw podłączony kabel USB-C."
+    },
     "recoveryNote": {
       "title": "Użyj kabla USB-C do USB-A z przesyłem danych",
-      "body": "Unikaj kabli USB-C do USB-C. Jeśli panel uruchamia się ponownie po włączeniu ekranu, użyj huba USB z własnym zasilaniem 5 V / 3 A albo zasilanego uchwytu ściennego z podłączonym kablem USB-C."
+      "body": "Unikaj kabli USB-C do USB-C. Jeśli panel uruchamia się ponownie po włączeniu ekranu, załóż go na jego zasilany uchwyt ścienny i zostaw podłączony kabel USB-C. Może też być hub USB z własnym zasilaniem 5 V / 3 A."
     },
     "recoveryHelp": {
       "title": "Ekran pokazał logo Shelly lub robota Android („No command”)?",
@@ -98,7 +102,7 @@
   },
   "picker": {
     "needs": [
-      "Kabel danych USB-C na USB-A (kable USB-C na USB-C mogą odcinać zasilanie panelu), najlepiej przez aktywny hub USB 5 V / 3 A",
+      "Kabel danych USB-C na USB-A (kable USB-C na USB-C mogą odcinać zasilanie panelu), a na pierwsze uruchomienie zasilany uchwyt ścienny albo hub USB z własnym zasilaniem 5 V / 3 A",
       "Nic do otwierania: instalator uruchamia się górnym przyciskiem na ramce"
     ],
     "wayBack": "Kiln zapisuje kopię zapasową Twojego panelu zanim cokolwiek zapisze, a Cofnij przywraca oryginalne oprogramowanie."

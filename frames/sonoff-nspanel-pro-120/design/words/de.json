@@ -29,7 +29,6 @@
         "body": "Das Panel ist mit dem temporären Installationsprogramm von Kiln neu gestartet, der Bildschirm bleibt schwarz. Steht Rockchip Loader nicht in der Liste, zieh das Micro-USB-Kabel ab, überbrücke UBOOT und GND, steck das Kabel wieder ein und entferne die Brücke nach 3–5 Sekunden."
       },
       "adb": {
-        "title": "Ein letzter Klick, dann sind wir drin",
         "body": "Dein Panel startet seine neue Software. Lass den Bildschirm kurz in Ruhe, bis es fertig gestartet ist."
       },
       "connect": {

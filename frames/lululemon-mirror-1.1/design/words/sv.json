@@ -20,7 +20,6 @@
         "body": "Välj först USB download gadget för att starta Kilns tillfälliga hjälpare i minnet, och välj sedan Mirror v1.1 när den har startat färdigt (~50 sekunder)."
       },
       "adb": {
-        "title": "Ett sista klick så är vi inne",
         "body": "Din spegel startar sin nya programvara. Vänta tills Glassworks startskärm är klar och klicka sedan för att ansluta."
       },
       "connect": {

@@ -211,9 +211,9 @@ describe('with a Wi-Fi network', () => {
     await f.connectAdb();
     expect(f.state).toMatchObject({ screen: 'error', wifiOnFailed: true });
     await f.connectAdb(); // Connect again: the browser's list is closed with nothing picked
-    expect(f.state).toMatchObject({ screen: 'error', wifiOnFailed: true, connectError: 'No device selected.' });
+    expect(f.state).toMatchObject({ screen: 'error', wifiOnFailed: true, connectError: 'Nothing was picked. Click the button again to open the list.' });
     render(<ImageFlow image={f} app={new AppSession({ frame: mirrorFrame, connect: async () => { throw new Error('x'); } }, true)} />);
-    expect(screen.getByText('No device selected.').closest('[role=alert]')).not.toBeNull();
+    expect(screen.getByText('Nothing was picked. Click the button again to open the list.').closest('[role=alert]')).not.toBeNull();
     expect(screen.getByRole('button', { name: 'Connect again' })).toBeTruthy();
     cleanup();
     await f.connectAdb(); // and a third try works

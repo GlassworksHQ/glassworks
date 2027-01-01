@@ -2,7 +2,7 @@
 // the one most likely fix. Prefer the failed check to a guess based on an error's wording.
 import { BackupRefused, BootMismatchError, BootUnreadableError, LoaderStopped, PendingReset, StorageNotErased, WipeFailed, WipeRefused, WritesRefused, type InstallStop } from '@glassworks/kiln-core';
 import { kilnText as t } from '../i18n/kiln';
-import { nothingPicked } from '../device/adbAsk';
+import { nothingPicked, wentAway } from '../device/adbAsk';
 import { KeyBlocked } from '../device/usbKey';
 import { diagnose, diagnosisAdvice } from './diagnosis';
 import type { Changed, Failure } from './state';
@@ -15,6 +15,7 @@ interface Rule {
 }
 
 const named = (name: string) => (e: unknown) => e instanceof DOMException && e.name === name;
+const lostTransfer = named('NetworkError');
 
 /**
  * WebUSB refusing a device the browser listed: `denied`, this computer didn't let the browser open it (Chrome's
@@ -77,6 +78,8 @@ const rules = (): Rule[] => [
   // a NetworkError would otherwise match
   { test: (e) => usbRefusal(e) === 'denied', title: t('explain.denied.title'), fix: t('explain.denied.fix') },
   { test: (e) => usbRefusal(e) === 'claimed', title: t('explain.claimed.title'), fix: t('explain.claimed.fix') },
+  // a device that left USB has the closed list's error name: it was there, so recovery mode isn't the answer
+  { test: (e) => wentAway(e), title: t('explain.disconnected.title'), fix: t('explain.disconnected.fix') },
   { test: named('NotFoundError'), title: t('explain.notFound.title'), fix: t('explain.notFound.fix') },
   { test: (_, m) => /secure boot is enabled/.test(m), title: t('explain.secureBoot.title'), fix: t('explain.secureBoot.fix') },
   { test: (_, m) => /does not look like/.test(m), title: t('explain.unknownPanel.title'), fix: t('explain.unknownPanel.fix') },
@@ -86,7 +89,7 @@ const rules = (): Rule[] => [
   { test: (_, m) => /release to install yet/.test(m), title: t('explain.noRelease.title'), fix: t('explain.noRelease.fix') },
   { test: (_, m) => /^Couldn't (check for releases|download|verify the release)|^The release checksum|didn't match the published release/.test(m),
     title: t('explain.download.title'), fix: t('explain.download.fix') },
-  { test: (e, m) => named('NetworkError')(e) || /disconnect|transfer|LIBUSB|stall|No device selected|device was lost/i.test(m),
+  { test: (e, m) => lostTransfer(e) || /disconnect|transfer|LIBUSB|stall|No device selected|device was lost/i.test(m),
     title: t('explain.disconnected.title'), fix: t('explain.disconnected.fix') },
   { test: (_, m) => /SHA-256|installer files are missing|could not download|not in the manifest|HTTP \d/.test(m),
     title: t('explain.download.title'), fix: t('explain.download.fix') },
@@ -184,6 +187,9 @@ export function explain(
     ? { title: t('diagnosis.loader.title'), fix: t('explain.fix.undo') }
     : installed && nothingPicked(e)
       ? { title: t('explain.nothingPicked.title'), fix: t('explain.nothingPicked.fix') }
+    // after an install it may only be restarting, or writing its radio: nothing to pull out or plug in elsewhere
+    : installed && (wentAway(e) || lostTransfer(e))
+      ? { title: t('explain.disconnected.title'), fix: t('ask.dropped') }
       : precise ?? rules().find((r) => r.test(e, raw));
   const fallbackTitle = diagnosis?.check === 'layout' ? t('diagnosis.layout.title')
     : diagnosis?.check === 'backupRead' ? t('diagnosis.backupRead.title')
@@ -215,14 +221,14 @@ export function explain(
       ? t('explain.fix.loaderKeptReconnect')
       : (before && e instanceof BackupRefused) || bootCheckStop || e instanceof WipeRefused || e instanceof WipeFailed || e instanceof StorageNotErased || e instanceof WritesRefused
         ? ruleFix
-        : before && named('NotFoundError')(e) && at === pickAt
+        : before && named('NotFoundError')(e) && !wentAway(e) && at === pickAt
           ? t('explain.fix.thenUndo', { fix: ruleFix }, ['fix'])
           : changed
             ? t('explain.fix.undo')
             : rule?.fix ?? (installed ? t('explain.fix.installed') : t('explain.fix.startAgain'));
   // "before writing anything" is about this try: not a title once an earlier one wrote, or may have
   const earlierToo = e instanceof WritesRefused && (before || unsure);
-  const connectHelp = !precise && !unconfirmedLoader && !installed && (named('NotFoundError')(e) || usbRefusal(e) !== undefined);
+  const connectHelp = !precise && !unconfirmedLoader && !installed && ((named('NotFoundError')(e) && !wentAway(e)) || usbRefusal(e) !== undefined);
   return {
     ...(diagnosis && { diagnosis }),
     title: bootCheckStop?.interrupted ? t('explain.bootInterrupted.title') : earlierToo ? t('explain.writesStopped.title') : rule?.title ?? fallbackTitle,

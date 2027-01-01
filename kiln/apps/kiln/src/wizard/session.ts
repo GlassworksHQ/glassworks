@@ -495,6 +495,7 @@ export class Session extends StandardSession {
         await this.runRestoreOnLink(fb, hadTemporaryLoader || Boolean(this.s.undo.bootWriteStarted));
         return;
       }
+      this.systemIn = false;
       this.result = await flow.install(fb, {
         checkPendingReset: this.d.frame.wayBack?.wipe?.part,
         hadTemporaryLoader,
@@ -530,10 +531,31 @@ export class Session extends StandardSession {
   /** The USB serial of the panel Kiln restarted into its loader over adb (`held`'s rules: never shown, saved or sent). */
   private restarted?: string;
 
+  /** This install wrote the system and read it back: what is left is the app. */
+  private systemIn = false;
+  /** The backup of this install whose firmware version Kiln hadn't read when the person left the rest for later. */
+  private unread?: BackupMeta;
+
+  /** The count ends here without a result: it didn't fail. Going on with the app begins another (InstallMeasurement goesOn). */
+  protected override leaveForLater(): void {
+    this.measurement.later();
+    const later = { phase: 'later' as const, ...(this.systemIn && !this.hasApp ? { written: true as const } : {}) };
+    const looking = this.looking;
+    this.setupPhase({ ...later, ...(looking ? { ending: true as const } : {}) });
+    void looking?.catch(() => {}).finally(() => {
+      if (this.looking === looking) this.looking = undefined;
+      if (!this.closed && this.s.screen === 'setup' && this.s.setup.phase === 'later') this.setupPhase(later);
+    });
+  }
+
   override async connectPanel(refused?: PanelShell, ask = false): Promise<boolean> {
     await this.looking?.catch(() => {});
-    this.looking = undefined;
-    return super.connectPanel(refused, ask);
+    if (!(await super.connectPanel(refused, ask))) return false;
+    // the same panel, by its serial or the person's word (`ours`), and the only one there (recordFirmware looks)
+    const { unread } = this;
+    this.unread = undefined;
+    if (unread && this.panel && this.result?.meta.id === unread.id) await this.recordFirmware(this.panel, unread);
+    return !this.sessionClosed();
   }
 
   private async waitForPanel(flow: InstallFlow<string, unknown, AppResult, LoaderDevice>) {
@@ -541,6 +563,7 @@ export class Session extends StandardSession {
     // before anything shows: Try again after a first start that took too long, or a reload during it, asks. A device that
     // answers then may be any
     this.held = { from: 'install' };
+    this.systemIn = true;
     const { restarted } = this;
     this.restarted = undefined;
     this.bootStage = 'waitAdb';
@@ -567,8 +590,10 @@ export class Session extends StandardSession {
     } catch (e) {
       if (e instanceof FinishLater && !this.sessionClosed()) {
         this.bootStage = undefined;
+        // the firmware is still to be read from this panel, if it is surely the one that comes back
+        if (this.result && !this.result.meta.checkpoint && w?.others === 0) this.unread = this.result.meta;
         this.looking = w?.search;
-        this.setupPhase({ phase: 'later' });
+        this.leaveForLater();
       } else if (!this.sessionClosed()) this.fail(3, e, true);
     } finally {
       this.waiting = undefined;
@@ -990,7 +1015,8 @@ export class Session extends StandardSession {
       if (e instanceof StorageNotErased && !e.started) this.dispatch({ type: 'nothing-written' });
       throw e;
     });
-    this.result = undefined;
+    this.result = this.unread = undefined;
+    this.systemIn = false;
     this.confirmedUndo = undefined;
     this.undoBackup = undefined;
     this.undoFile = undefined;

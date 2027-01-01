@@ -13,7 +13,6 @@
         "body": "Tu panel se ha reiniciado en su Rockchip Loader original."
       },
       "adb": {
-        "title": "Un último clic y ya estamos dentro",
         "body": "Tu panel está iniciando el software nuevo. Deja la pantalla tranquila mientras termina de arrancar."
       },
       "connect": {

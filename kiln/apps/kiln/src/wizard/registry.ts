@@ -178,7 +178,8 @@ function watch(e: Entry) {
     const s = e.session.store.state;
     if (s.changed !== prev.changed) remember(e.base, s.changed);
     // from the first start after an install, or the first step a panel is on, until Done
-    if (s.screen === 'setup' && s.setup !== prev.setup && (s.setup.phase !== 'waiting' || e.session.goesOn) && !settingUp.has(e.base)) rememberSetUp(e.base, true);
+    const none = s.setup.phase === 'waiting' || (s.setup.phase === 'later' && !s.setup.written); // no panel yet, as far as anybody knows
+    if (s.screen === 'setup' && s.setup !== prev.setup && (!none || e.session.goesOn) && !settingUp.has(e.base)) rememberSetUp(e.base, true);
     if (s.screen === 'setup' && e.session.keptNewer !== recallKeptNewer(e.base)) rememberKeptNewer(e.base, e.session.keptNewer);
     if (s.screen === 'done' && prev.screen !== 'done') { rememberSetUp(e.base, false); rememberKeptNewer(e.base, undefined); }
     if (s.backup && (s.backup !== prev.backup || s.downloaded !== prev.downloaded)) rememberBackup(e.base, { ...s.backup, ...(s.downloaded === s.backup.id ? { downloaded: true } : {}) });

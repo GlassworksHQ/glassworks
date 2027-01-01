@@ -4,15 +4,18 @@
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { KilnFrame } from '@glassworks/kiln-core';
-import { LoaderStopped } from '@glassworks/kiln-core';
+import type { FrameWords, KilnFrame } from '@glassworks/kiln-core';
+import { LoaderStopped, StartupUnconfirmed } from '@glassworks/kiln-core';
+import { INSTALLERS } from '@glassworks/frames/catalog';
+import { KILN } from '@glassworks/frames/kiln';
+import { FRAME_WORDS, frameWordsIn } from '@glassworks/frames/words';
 import { kilnFrame as nspanel } from '@glassworks/sonoff-nspanel-pro-gen2-installer/kiln';
 import { kilnFrame as xl } from '@glassworks/shelly-wall-display-xl-installer/kiln';
 import { LeaveGuard } from '../src/components/LeaveGuard';
 import { explain } from '../src/wizard/explain';
 import { registry } from '../src/wizard/registry';
 import { Wizard } from '../src/wizard/Wizard';
-import { device, installed, page as freshPage } from './faults/firstStart';
+import { device, installed, page as freshPage, type Device } from './faults/firstStart';
 
 vi.mock('next/link', () => ({ default: ({ href, children, ...p }: { href: string; children: ReactNode }) => <a href={href} {...p}>{children}</a> }));
 
@@ -88,16 +91,10 @@ describe('the pick after a good write', () => {
       await click(answer);
       expect(sheet().textContent).toMatch(says);
     }
-    expect(sheet().textContent).toContain('Use a USB-C to USB-A data cable');
-    expect(sheet().textContent).toContain('powered 5 V / 3 A USB hub');
+    const step = within(screen.getByRole('list', { name: 'What to do' })).getAllByRole('listitem')[2]!.textContent!;
+    expect(step).toContain('Not enough power? Put the panel on its powered wall base and leave USB-C connected. A powered 5 V / 3 A USB hub works too. Use a USB-C to USB-A data cable.');
+    expect(step).not.toContain('another USB port'); // the base first, where the frame has one
     expect(sheet().textContent).not.toContain('not a hub'); // Kiln's own line would contradict the frame's
-  });
-
-  it.each([['a panel whose radio may still be written', nspanel, true], ['any other', xl, false]])('%s: what it says about the cable', async (_, frame, radio) => {
-    await atThePick(frame);
-    await click('I don’t see my panel');
-    expect(sheet().textContent!.includes('Leave your panel plugged in for the first five minutes')).toBe(radio);
-    expect(sheet().textContent).not.toMatch(/unplug/i);
   });
 
   it('Finish later ends on a calm page with the next step, and set-up goes on from there', async () => {
@@ -160,7 +157,204 @@ describe('the pick after a good write', () => {
   });
 });
 
+const wordsOf = (id: string) => INSTALLERS[id]!.words as unknown as FrameWords | undefined;
+const frameOf = async (id: string) => {
+  vi.useRealTimers();
+  const { frame } = await KILN[id]!();
+  vi.useFakeTimers();
+  return frame as KilnFrame;
+};
+/** The frames whose install asks for the panel once more after the write: all but the ones with a flow of their own. */
+const ASKING = Object.keys(INSTALLERS).filter((id) => wordsOf(id)?.asks);
+const BASE = ['shelly-wall-display-xl', 'shelly-wall-display-x1i', 'shelly-wall-display-x2i'];
+
+describe('on every frame with this pick', () => {
+  it('there are eight of them', () => {
+    expect(ASKING.sort()).toEqual(['aqara-s1-plus', 'dahua-vth5341g', 'lululemon-mirror-1.1', 'shelly-wall-display-x1i', 'shelly-wall-display-x2i', 'shelly-wall-display-xl', 'sonoff-nspanel-pro-120', 'sonoff-nspanel-pro-gen2']);
+  });
+
+  it.each(ASKING)('%s: it isn\'t finished, and Glassworks still has to be installed', async (id) => {
+    const frame = await frameOf(id);
+    // the Mirror 1.1 is installed over a serial port too
+    Object.defineProperty(navigator, 'serial', { configurable: true, value: { getPorts: async () => [] } });
+    await atThePick(frame);
+    expect(sheet().textContent).toContain(`Not finished yet: pick ${frame.the}`);
+    expect(sheet().textContent).toContain('Glassworks itself still has to be installed.');
+    expect(sheet().textContent).toContain(frame.asks.adb.pick);
+    // a person who restarts it for lack of power hears of the base before, and nobody else does
+    expect(sheet().textContent!.includes('powered wall base')).toBe(BASE.includes(id));
+  });
+
+  it('no frame, in no language, has a title of its own for it', async () => {
+    for (const id of ASKING) {
+      expect(wordsOf(id)!.asks.adb).not.toHaveProperty('title');
+      for (const lang of Object.keys(FRAME_WORDS[id]!)) {
+        const asks = (await frameWordsIn(id, lang))!.words!.asks as { adb?: object };
+        expect(asks.adb, `${id} ${lang}`).not.toHaveProperty('title');
+      }
+    }
+  });
+
+  it('only a frame whose base is known to work with USB-C says to use it, and the hub only where it was advised', () => {
+    const power = Object.keys(INSTALLERS).flatMap((id) => { const power = wordsOf(id)?.power; return power ? [[id, JSON.stringify(power)] as const] : []; });
+    expect(power.map(([id]) => id).sort()).toEqual([...BASE].sort());
+    for (const [id, words] of power) {
+      expect(words).not.toMatch(/unplug|mains|wire/i);
+      expect(words.includes('USB hub'), id).toBe(id === 'shelly-wall-display-xl');
+    }
+  });
+
+  it('the wait for the first start has the same line, and the stop after it the same advice', async () => {
+    const t = await installed();
+    await pass(5000);
+    render(<Wizard session={t.s} frame={xl} base="/first-start" />);
+    expect(document.querySelector('section.card')!.textContent).toContain('If the panel restarts or its screen goes dark, put it on its powered wall base with USB-C still connected.');
+    act(() => { t.s.store.dispatch({ type: 'fail', failure: explain(new StartupUnconfirmed(), 3, 'verified', true) }); });
+    fireEvent.click(screen.getByRole('button', { name: 'Startup logo' }));
+    expect(document.querySelector('section.card')!.textContent).toContain('Not enough power?Put the panel on its powered wall base and leave USB-C connected.');
+  });
+
+  it('the end of the write doesn\'t say that Glassworks is on the panel', () => {
+    const s = freshPage({ on: [] });
+    s.store.dispatch({ type: 'start', flow: 'install', now: 0 });
+    s.store.dispatch({ type: 'progress', p: { overall: 1, phase: 'verify', phasePct: 1, title: '', sub: '' } });
+    render(<Wizard session={s} frame={xl} base="/first-start" />);
+    const card = document.querySelector('section.card')!;
+    expect(card.querySelector('h2')!.textContent).toBe('The new software is on the panel');
+    expect(card.textContent).toContain('Glassworks itself still has to be installed.');
+    s.close();
+  });
+});
+
+describe('a panel whose radio may still be written', () => {
+  const RADIO = ['aqara-s1-plus', 'sonoff-nspanel-pro-120', 'sonoff-nspanel-pro-gen2'];
+  const card = () => document.querySelector('section.card')!.textContent!;
+  /** nothing to pull out, and no other port or cable before the five minutes are named */
+  const safe = (text: string) => {
+    expect(text).not.toMatch(/unplug/i);
+    const move = text.search(/another (cable|USB port)/i);
+    if (move >= 0) expect(text.slice(0, move)).toMatch(/Once those five minutes are over:/);
+  };
+
+  it('is one of these three', async () => {
+    const radio = [];
+    for (const id of ASKING) if ((await frameOf(id)).restoresControllerFirmwareOnRemoval) radio.push(id);
+    expect(radio.sort()).toEqual(RADIO);
+  });
+
+  it.each(RADIO)('%s: stays plugged in for five minutes, whatever the sheet, its answers and both pages say', async (id) => {
+    const t = await atThePick(await frameOf(id));
+    await click('I don’t see my panel');
+    expect(sheet().textContent).toContain('Leave it plugged in for five minutes.');
+    safe(sheet().textContent!);
+    for (const answer of ['Home screen', 'A message that it’s starting', 'Startup logo', 'Blank screen']) {
+      await click(answer);
+      safe(sheet().textContent!);
+      expect(sheet().textContent).not.toMatch(/few minutes/);
+    }
+    await click('Finish later');
+    expect(t.s.store.state.setup).toMatchObject({ phase: 'later', written: true });
+    expect(card()).toContain('Leave your panel plugged in and switched on for at least five minutes.');
+    safe(card());
+    await pass(1000);
+    await click('Finish setting up');
+    await pass(3000);
+    await click('Not now');
+    expect(t.s.store.state).toMatchObject({ screen: 'setup', setup: { phase: 'later', written: true } });
+    expect(t.s.store.state.failure).toBeUndefined();
+    safe(card());
+  });
+
+  it.each(RADIO.flatMap((id) => ([
+    ['an unknown stop', new Error('something else')], ['a lost connection', new DOMException('The device was disconnected.', 'NotFoundError')],
+    ['a lost transfer', new DOMException('A transfer error has occurred.', 'NetworkError')], ['a first start that took too long', new StartupUnconfirmed()],
+  ] as const).map(([what, e]) => [id, what, e] as const)))('%s: nor does %s after the install, or its More help', async (id, _, e) => {
+    const s = freshPage({ on: [] });
+    s.store.dispatch({ type: 'fail', failure: explain(e, 3, 'none', true) });
+    render(<Wizard session={s} frame={await frameOf(id)} base="/first-start" />);
+    safe(card());
+    await click('More help');
+    safe(card());
+    s.close();
+  });
+
+  it('any other panel has its few minutes, and no such rule', async () => {
+    await atThePick(xl);
+    await click('I don’t see my panel');
+    expect(sheet().textContent).not.toMatch(/five minutes/);
+  });
+});
+
+describe('leaving the rest for later', () => {
+  it('Not now is no failure, and says only what Kiln knows', async () => {
+    const s = freshPage({ on: [] });
+    void s.route('resume');
+    await pass(3000);
+    render(<Wizard session={s} frame={xl} base="/first-start" />);
+    await click('Not now');
+    expect(s.store.state).toMatchObject({ screen: 'setup', setup: { phase: 'later' } });
+    const page = document.querySelector('section.card')!.textContent!;
+    expect(page).toContain('Kiln goes on from here whenever you like.');
+    expect(page).not.toContain('already on your panel'); // a new page doesn't know
+    expect(page).not.toContain('still has to be installed');
+    expect(page).not.toMatch(/unplug/i);
+    // no panel was ever connected: the next one isn't asked about as if it might be another
+    expect(sessionStorage.getItem('kiln:set-up:/first-start')).toBeNull();
+    await click('Finish setting up');
+    await pass(3000);
+    expect(s.store.state.ask?.kind).toBe('connect');
+    s.close();
+  });
+
+  it('Finish setting up waits until Kiln has let go of the panel, and says so', async () => {
+    const t = await atThePick();
+    t.usb.on = [device({ serial: 'a', slow: 5000 })];
+    await pass(1500);
+    act(() => { t.s.asks.finishLater(); });
+    await pass(10);
+    const go = () => screen.getByRole('button', { name: 'Finish setting up' }) as HTMLButtonElement;
+    expect(go().disabled).toBe(true);
+    expect(screen.getByText('One moment: Kiln is closing its connection to your panel.')).toBeTruthy();
+    await pass(10_000);
+    expect(go().disabled).toBe(false);
+    expect(screen.queryByText(/One moment/)).toBeNull();
+  });
+
+  it('the firmware is read on the way back, for this install\'s backup and only if nobody has to guess', async () => {
+    const run = async (o: { result: boolean; others: Device[]; word?: 'same' | 'again' }) => {
+      const t = await installed({ on: o.others });
+      await pass(30_000);
+      const inside = t.s as unknown as { result?: unknown; recordFirmware: (p: unknown, meta: unknown) => Promise<void> };
+      const meta = { id: 'backup-1', files: [] };
+      if (o.result) inside.result = { meta, files: [] };
+      const record = vi.spyOn(inside, 'recordFirmware').mockResolvedValue(undefined);
+      t.s.asks.finishLater();
+      await pass(20_000);
+      t.usb.on = [];
+      void t.s.route('resume');
+      await pass(3000);
+      const a = device({ serial: 'a' });
+      await t.pick(a, 1000);
+      if (o.word) { expect(t.s.store.state.samePanel).toBe('unsure'); t.s.answerSamePanel(o.word); await pass(3000); }
+      const calls = record.mock.calls.map(([, m]) => m);
+      cleanup(); t.s.close(); registry.clear();
+      return calls;
+    };
+    expect(await run({ result: true, others: [], word: 'same' })).toEqual([{ id: 'backup-1', files: [] }]);
+    expect(await run({ result: true, others: [], word: 'again' })).toEqual([]);
+    expect(await run({ result: false, others: [], word: 'same' })).toEqual([]);
+    expect(await run({ result: true, others: [device({ serial: 'another' })], word: 'same' })).toEqual([]);
+  });
+});
+
 describe('leaving the page', () => {
+  it('doesn\'t ask for a session that was closed while it waited: another frame has the page', async () => {
+    const t = await atThePick();
+    expect(leave()).toBe(true);
+    act(() => { t.s.close(); });
+    expect(leave()).toBe(false);
+  });
+
   it('asks while the panel is still to be picked, without keeping the screen on', async () => {
     const request = vi.fn(async () => ({ release: async () => {} }));
     Object.defineProperty(navigator, 'wakeLock', { configurable: true, value: { request } });

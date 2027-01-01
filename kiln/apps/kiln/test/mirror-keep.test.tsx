@@ -19,6 +19,7 @@ import { DEMO_KEY, KEEP_DEMOS, keepDemo, type KeepDemo } from '../src/device/kee
 import { ImageFlow, leaveWarning } from '../src/device/DevicePage';
 import { AppSession } from '../src/device/appSession';
 import { AUTH_MS, READ_MS, mirrorEntry, mirrorFrame } from './mirror-frame';
+import { noPanel } from './closed-list';
 import { showImage } from './device-page';
 
 beforeAll(() => {
@@ -133,6 +134,16 @@ function running(o: { key?: string; socket?: boolean; board?: string } = {}) {
 const through = async (f: ImageSession) => { await f.connectFastboot(); f.understand(true); await f.flash(); await f.connectAdb(); };
 
 describe('the keep step, on the real session (#580)', () => {
+  it('the browser\'s list closed with nothing picked is said in Kiln\'s words, here and wherever this page asks over USB', async () => {
+    const { f } = await ready({ before: async () => { throw noPanel(); } });
+    f.toKeep();
+    await f.readKey();
+    expect(f.state.connectError).toBe('Nothing was picked. Click the button again to open the list.');
+    const app = new AppSession({ frame: mirrorFrame, connect: async () => { throw noPanel(); }, picked: () => false, sleep: async () => {} }, true);
+    await app.connect();
+    expect(app.state.connectError).toMatch(/^Nothing was picked\. Click Connect and pick the Mirror/);
+  });
+
   it('reads the key, restarts into fastboot, flags the image, and gives the key back: the same device', async () => {
     const r = running({ key: KEY });
     const { f, built, after, asked, holding } = await ready({ before: async () => r.m });
@@ -192,12 +203,12 @@ describe('the keep step, on the real session (#580)', () => {
     expect(f.state.key).toMatchObject({ state: 'unreachable' });
   });
 
-  it('a closed device list is not "unreachable": the step stays, with the browser\'s reason', async () => {
+  it('a closed device list is not "unreachable": the step stays, and says so', async () => {
     const { f } = await ready({ before: async () => { throw new Error('no panel selected'); } });
     f.toKeep();
     await f.readKey();
     expect(f.state.key).toBeUndefined();
-    expect(f.state.connectError).toBe('no panel selected');
+    expect(f.state.connectError).toBe('Nothing was picked. Click the button again to open the list.');
   });
 
   it('an app from before the hand-over: no key to read, and Kiln restarts it into fastboot on the click', async () => {

@@ -43,8 +43,8 @@ export class AskBridge {
   }
 
   /**
-   * Not now, on the set-up's connect ask (kind `connect`) only: the ask ends with `Declined`, so the step that asked
-   * stops on its error screen, with Try again. An install's own asks (fastboot, adb, mid-write) can't be declined.
+   * Not now, on the set-up's connect ask (kind `connect`) only: the ask ends with `Declined`, and set-up waits on its page
+   * for later. That's no failure. An install's own asks (fastboot, adb, mid-write) can't be declined.
    */
   decline(): boolean {
     const p = this.pending;
@@ -94,7 +94,7 @@ export class AskBridge {
 
 /** The person said Not now to a connect ask (AskBridge.decline). */
 export class Declined extends Error {
-  constructor() { super(t('ask.declined')); this.name = 'Declined'; }
+  constructor() { super('not connected: left for later'); this.name = 'Declined'; }
 }
 
 /** The person leaves the rest of an install for later (AskBridge.finishLater): not a failure. */

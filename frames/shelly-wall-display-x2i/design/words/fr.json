@@ -13,7 +13,6 @@
         "body": "Ton panneau est prêt pour l’étape suivante dans l’installeur temporaire de Kiln."
       },
       "adb": {
-        "title": "Un dernier clic et on y est",
         "body": "Ton panneau démarre son nouveau logiciel. Ne touche pas à l’écran pendant qu’il finit de démarrer."
       },
       "connect": {
@@ -24,9 +23,14 @@
     "time": {
       "total": "environ 10 minutes"
     },
+    "power": {
+      "title": "Pas assez de courant ?",
+      "body": "Mets le panneau sur sa base murale sous tension et laisse l’USB-C branché.",
+      "before": "Si le panneau redémarre ou si son écran devient noir, mets-le sur sa base murale sous tension et laisse l’USB-C branché."
+    },
     "recoveryNote": {
       "title": "Utilise un câble de données USB-C vers USB-A (et pas le trou d’épingle G)",
-      "body": "Les câbles USB-C vers USB-C n’établissent aucune connexion avec ce panneau, et le trou d’épingle du bas ne sert qu’à réinitialiser. Avec Annuler, Kiln redémarre automatiquement en mode de récupération."
+      "body": "Les câbles USB-C vers USB-C n’établissent aucune connexion avec ce panneau, et le trou d’épingle du bas ne sert qu’à réinitialiser. Avec Annuler, Kiln redémarre automatiquement en mode de récupération. Si le panneau redémarre dès que l’écran s’allume, mets-le sur sa base murale sous tension et laisse l’USB-C branché."
     },
     "recoveryHelp": {
       "title": "L’écran a affiché le logo Shelly ou un robot Android (« No command ») ?",

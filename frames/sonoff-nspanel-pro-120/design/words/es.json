@@ -28,7 +28,6 @@
         "body": "El panel se ha reiniciado en el instalador temporal de Kiln, con la pantalla en negro. Si Rockchip Loader no aparece, desconecta el cable micro-USB, puentea UBOOT y GND, vuelve a conectar el cable y quita el puente al cabo de 3–5 segundos."
       },
       "adb": {
-        "title": "Un último clic y ya estamos dentro",
         "body": "Tu panel está iniciando el software nuevo. Deja la pantalla tranquila mientras termina de arrancar."
       },
       "connect": {

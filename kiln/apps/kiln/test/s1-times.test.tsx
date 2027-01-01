@@ -106,6 +106,6 @@ describe('the S1: times and recovery steps from its data', () => {
     expect(screen.queryByText(/^Usually /)).toBeNull();
     expect(screen.queryByRole('list', { name: 'Recovery mode steps' })).toBeNull();
     expect(document.querySelector('.recview')).toBeTruthy();
-    expect(firstStart(bare as KilnFrame)).toEqual({ phase: 'waiting', note: 'The panel is starting its new software' });
+    expect(firstStart(bare as KilnFrame)).toEqual({ phase: 'waiting', appNext: true, note: 'The panel is starting its new software' });
   });
 });

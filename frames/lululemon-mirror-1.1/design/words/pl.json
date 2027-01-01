@@ -27,7 +27,6 @@
         "body": "Najpierw wybierz USB download gadget, żeby uruchomić tymczasowego pomocnika Kiln w pamięci, a potem wybierz Mirror v1.1, gdy zakończy uruchamianie (~50 sekund)."
       },
       "adb": {
-        "title": "Ostatnie kliknięcie i gotowe",
         "body": "Twoje lustro uruchamia nowe oprogramowanie. Poczekaj, aż zniknie ekran startowy Glassworks, a potem kliknij, żeby się połączyć."
       },
       "connect": {

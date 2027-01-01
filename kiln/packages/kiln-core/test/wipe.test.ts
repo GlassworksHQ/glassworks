@@ -305,7 +305,7 @@ describe('installer.json wayBack', () => {
       name: 'Panel', short: 'Panel', app: 'Glassworks', photoAlt: 'alt', felPick: 'pick',
       asks: {
         fastboot: { title: 't', body: 'b', pick: 'p' },
-        adb: { title: 't', body: 'b', pick: 'p' },
+        adb: { body: 'b', pick: 'p' },
         connect: { title: 't', body: 'b', pick: 'p' },
       },
       drivers: { win: 'w', linux: 'l' },

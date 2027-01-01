@@ -26,7 +26,6 @@
         "body": "Seu painel está pronto para a próxima etapa no instalador temporário do Kiln."
       },
       "adb": {
-        "title": "Um último clique e entramos",
         "body": "Seu painel está iniciando o software novo. Deixe a tela quieta enquanto ele termina de ligar."
       },
       "connect": {
@@ -37,9 +36,14 @@
     "time": {
       "total": "cerca de 10 minutos"
     },
+    "power": {
+      "title": "Falta energia?",
+      "body": "Coloque o painel na base de parede energizada e deixe o USB-C conectado. Um hub USB com alimentação própria de 5 V / 3 A também serve.",
+      "before": "Se o painel reiniciar ou a tela ficar escura, coloque-o na base de parede energizada e deixe o USB-C conectado."
+    },
     "recoveryNote": {
       "title": "Use um cabo de dados USB-C para USB-A",
-      "body": "Evite cabos USB-C para USB-C. Se o painel reiniciar quando a tela ligar, use um hub USB com alimentação própria de 5 V / 3 A ou a base de parede energizada com o USB-C conectado."
+      "body": "Evite cabos USB-C para USB-C. Se o painel reiniciar quando a tela ligar, coloque-o na base de parede energizada e deixe o USB-C conectado. Um hub USB com alimentação própria de 5 V / 3 A também serve."
     },
     "recoveryHelp": {
       "title": "A tela mostrou o logotipo da Shelly ou um robô do Android (\"No command\")?",
@@ -97,7 +101,7 @@
   },
   "picker": {
     "needs": [
-      "Um cabo de dados USB-C para USB-A (cabos USB-C para USB-C podem cortar a energia do painel), de preferência em um hub USB alimentado de 5 V / 3 A",
+      "Um cabo de dados USB-C para USB-A (cabos USB-C para USB-C podem cortar a energia do painel), e para a primeira inicialização a base de parede energizada ou um hub USB com alimentação própria de 5 V / 3 A",
       "Não é preciso abrir nada. O botão superior da moldura inicia a instalação."
     ],
     "wayBack": "O Kiln salva um backup do seu painel antes de gravar qualquer coisa, e Desfazer restaura o software original."

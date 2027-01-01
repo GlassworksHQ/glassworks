@@ -289,7 +289,7 @@ export function Wizard({ session, frame: source, base }: { session: Session; fra
         : s.samePanel ? <SamePanelScreen ask={s.samePanel} session={session} base={base} />
         : s.screen === 'connect' ? <Connect {...p} base={base} onShowRecovery={setConnectShowsRecovery} />
         : s.screen === 'firing' ? <Firing {...p} />
-        : s.screen === 'setup' ? <SetUp {...sp} base={base} />
+        : s.screen === 'setup' ? <SetUp {...sp} base={base} power={frame.power?.before} radio={!!frame.restoresControllerFirmwareOnRemoval} />
         : s.screen === 'done' ? <Done {...sp} proveOriginal={canProveOriginal(frame)} radioSkipped={frame.undo.controllerSkipped}>
           {s.flow === 'undo' && frame.recipe.backup.erasesStorage && <StorageCopy session={session} />}
         </Done>
@@ -297,7 +297,7 @@ export function Wizard({ session, frame: source, base }: { session: Session; fra
         : s.screen === 'undo-remove' ? <UndoRemove {...p} />
         : <Failure s={s} session={session} help={frame.help} frame={frame} base={base} />}
       <YourTurn s={s} session={session} asks={frame.asks} the={frame.the} frame={frame} />
-      <p className="visually-hidden" aria-live="polite">{announce(t, tx, s, s.ask && { title: askTitle(t, s.ask.kind, frame.asks[s.ask.kind], the), pick: frame.asks[s.ask.kind].pick }, milestones(s, frame.short, !!frame.recipe.fel.writes, canProveOriginal(frame)).at(-1), sp.frame.silent, frame, session.canUndo, s.failure?.startOver === 'maskrom' && reportAvailability(session, s.flow).enabled)}</p>
+      <p className="visually-hidden" aria-live="polite">{announce(t, tx, s, s.ask && { title: askTitle(t, s.ask.kind, frame.asks, the), pick: frame.asks[s.ask.kind].pick }, milestones(s, frame.short, !!frame.recipe.fel.writes, canProveOriginal(frame)).at(-1), sp.frame.silent, frame, session.canUndo, s.failure?.startOver === 'maskrom' && reportAvailability(session, s.flow).enabled)}</p>
     </Shell>
   );
 }

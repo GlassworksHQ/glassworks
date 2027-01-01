@@ -46,6 +46,17 @@ describe('a closed list', () => {
     expect(await asked(unplugged())).toMatchObject({ error: 'The connection dropped. Your panel may still be restarting: give it a minute, then pick it again.', notPicked: false });
   });
 
+  it.each([['a closed list\'s name', unplugged()], ['a lost transfer\'s', new DOMException('A transfer error has occurred.', 'NetworkError')]])('a panel that went away after the install, with %s: pick it again, no recovery mode and nothing to unplug', (_, e) => {
+    const f = explain(e, 3, 'none', true);
+    expect(f).toMatchObject({ title: 'Your panel disconnected', fix: 'The connection dropped. Your panel may still be restarting: give it a minute, then pick it again.' });
+    expect(`${f.body} ${f.tips.join(' ')}`).not.toMatch(/recovery|unplug/i);
+    expect(f.connectHelp).toBeUndefined();
+  });
+
+  it('a panel that went away before anything was written is no closed list either', () => {
+    expect(explain(unplugged(), 1, 'none')).toMatchObject({ title: 'Your panel disconnected' });
+  });
+
   it('on the error screen, after the install', () => {
     expect(explain(noPanel(), 3, 'none', true)).toMatchObject({ title: 'Nothing was picked', raw: '' });
   });

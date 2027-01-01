@@ -25,7 +25,6 @@
         "body": "Wähle zuerst USB download gadget, um den temporären Helfer von Kiln im Arbeitsspeicher zu starten, und dann Mirror v1.1, sobald er fertig gestartet ist (ca. 50 Sekunden)."
       },
       "adb": {
-        "title": "Ein letzter Klick, dann sind wir drin",
         "body": "Dein Mirror startet seine neue Software. Warte, bis der Startbildschirm von Glassworks durch ist, und klicke dann zum Verbinden."
       },
       "connect": {

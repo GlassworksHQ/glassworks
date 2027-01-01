@@ -31,7 +31,6 @@
         "body": "Il pannello si è riavviato nel programma di installazione temporaneo di Kiln, con lo schermo nero. Se Rockchip Loader non compare, scollega il cavo micro-USB, collega UBOOT e GND, ricollega il cavo e togli il ponticello dopo 3–5 secondi."
       },
       "adb": {
-        "title": "Un ultimo clic e ci siamo",
         "body": "Il tuo pannello sta avviando il nuovo software. Non toccare lo schermo mentre finisce di avviarsi."
       },
       "connect": {

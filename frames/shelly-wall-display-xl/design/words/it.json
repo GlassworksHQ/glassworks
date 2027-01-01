@@ -26,7 +26,6 @@
         "body": "Il tuo pannello è pronto per il passaggio successivo nell’installer temporaneo di Kiln."
       },
       "adb": {
-        "title": "Un ultimo clic e ci siamo",
         "body": "Il tuo pannello sta avviando il nuovo software. Non toccare lo schermo mentre finisce di avviarsi."
       },
       "connect": {
@@ -37,9 +36,14 @@
     "time": {
       "total": "circa 10 minuti"
     },
+    "power": {
+      "title": "Poca corrente?",
+      "body": "Metti il pannello sulla sua base a parete alimentata e lascia collegato l’USB-C. Va bene anche un hub USB alimentato da 5 V / 3 A.",
+      "before": "Se il pannello si riavvia o lo schermo si spegne, mettilo sulla sua base a parete alimentata e lascia collegato l’USB-C."
+    },
     "recoveryNote": {
       "title": "Usa un cavo dati da USB-C a USB-A",
-      "body": "Evita i cavi da USB-C a USB-C. Se il pannello si riavvia quando si accende lo schermo, usa un hub USB alimentato da 5 V / 3 A oppure la base a parete alimentata lasciando collegato l’USB-C."
+      "body": "Evita i cavi da USB-C a USB-C. Se il pannello si riavvia quando si accende lo schermo, mettilo sulla sua base a parete alimentata e lascia collegato l’USB-C. Va bene anche un hub USB alimentato da 5 V / 3 A."
     },
     "recoveryHelp": {
       "title": "Lo schermo ha mostrato il logo Shelly o un robot Android («No command»)?",
@@ -98,7 +102,7 @@
   },
   "picker": {
     "needs": [
-      "Un cavo dati da USB-C a USB-A (i cavi da USB-C a USB-C possono togliere alimentazione al pannello), idealmente tramite un hub USB alimentato da 5 V / 3 A",
+      "Un cavo dati da USB-C a USB-A (i cavi da USB-C a USB-C possono togliere alimentazione al pannello), e per il primo avvio la sua base a parete alimentata o un hub USB alimentato da 5 V / 3 A",
       "Non devi aprire nulla. Il pulsante superiore sulla cornice avvia il programma di installazione"
     ],
     "wayBack": "Kiln salva un backup del tuo pannello prima di scrivere qualsiasi cosa, e Annulla ripristina il software originale."

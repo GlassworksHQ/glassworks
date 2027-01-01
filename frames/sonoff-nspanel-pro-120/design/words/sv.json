@@ -24,7 +24,6 @@
         "body": "Panelen startade om i Kilns tillfälliga installationsprogram med svart skärm. Om Rockchip Loader inte visas kopplar du ur micro-USB-kabeln, byglar UBOOT och GND, ansluter kabeln igen och tar bort bygeln efter 3–5 sekunder."
       },
       "adb": {
-        "title": "Ett sista klick så är vi inne",
         "body": "Din panel startar sin nya programvara. Låt skärmen vara tills den har startat färdigt."
       },
       "connect": {

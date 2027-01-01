@@ -674,6 +674,7 @@ export class ImageSession {
   private connectWords(e: unknown, fastboot = false): string {
     const r = usbRefusal(e);
     const raw = e instanceof Error ? e.message : String(e);
+    if (nothingPicked(e)) return t('ask.notPicked');
     if (!r) return raw;
     this.log('', `USB: ${raw}`);
     // the setup line is on screen only on a system that needs one (UsbSetup): otherwise the words don't point to it

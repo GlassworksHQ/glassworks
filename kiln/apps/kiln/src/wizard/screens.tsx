@@ -470,19 +470,30 @@ export function SamePanelScreen({ ask, session, base }: { ask: 'other' | 'unsure
 /** How long the browser's list may take to have the panel before the sheet offers help by itself. */
 const UNSEEN_MS = 2 * 60_000;
 
+const sentence = (s: string) => s.replace(/[^.!?)]$/, '$&.');
+
+/** What helps a panel that keeps restarting: the frame's own way to more power first, then the cable it needs. */
+const powerAdvice = (frame?: Partial<Pick<KilnFrame, 'power' | 'recoveryNote'>>) => frame?.power
+  && { title: frame.power.title, body: [frame.power.body, ...(frame.recoveryNote?.scope === 'cable' ? [sentence(frame.recoveryNote.title)] : [])].join(' ') };
+
 /**
  * What to do when the browser's list doesn't have the panel after an install. In this order: what the panel shows, time,
  * the cable and the power, another program. It never says to unplug the panel, and while a radio the frame agent writes by
  * itself may still be written (KilnFrame restoresControllerFirmwareOnRemoval), it says to leave it plugged in first.
  */
-function Unseen({ app, frame }: { app: string; frame?: Partial<Pick<KilnFrame, 'recoveryNote' | 'restoresControllerFirmwareOnRemoval'>> }) {
+function Unseen({ app, frame }: { app: string; frame?: Partial<Pick<KilnFrame, 'power' | 'recoveryNote' | 'restoresControllerFirmwareOnRemoval'>> }) {
   const t = useKilnT();
   const [answer, setAnswer] = useState<StartupScreen>();
   const cable = frame?.recoveryNote?.scope === 'cable' ? frame.recoveryNote : undefined;
+  const power = powerAdvice(frame);
+  const radio = !!frame?.restoresControllerFirmwareOnRemoval;
   const steps = [
-    <StartupQuestion key="see" answer={answer} choose={setAnswer} says={(a) => (a === 'starting' ? t('ask.unseen.starting', { app }) : t(`ask.unseen.${a}`))} />,
-    <p key="wait"><b>{t('ask.unseen.wait.title')}</b> {t(frame?.restoresControllerFirmwareOnRemoval ? 'ask.unseen.wait.radio' : 'ask.unseen.wait')}</p>,
-    <p key="cable"><b>{cable ? cable.title.replace(/[^.!?)]$/, '$&.') : t('explain.tips.clean.cable.title')}</b> {cable ? cable.body : t('explain.tips.clean.cable.body')} {t('ask.unseen.power')}</p>,
+    <StartupQuestion key="see" answer={answer} choose={setAnswer} says={(a) => (a === 'starting' ? t('ask.unseen.starting', { app })
+      : radio && a !== 'home' ? t(`ask.unseen.${a}.radio`) : t(`ask.unseen.${a}`))} />,
+    <p key="wait"><b>{t(radio ? 'ask.unseen.wait.radio.title' : 'ask.unseen.wait.title')}</b> {t(radio ? 'ask.unseen.wait.radio' : 'ask.unseen.wait')}</p>,
+    power
+      ? <p key="cable"><b>{power.title}</b> {power.body} {t('ask.unseen.restarts')}</p>
+      : <p key="cable">{radio && `${t('ask.unseen.after')} `}<b>{cable ? sentence(cable.title) : t('explain.tips.clean.cable.title')}</b> {cable ? cable.body : t('explain.tips.clean.cable.body')} {t('ask.unseen.power')}</p>,
     <p key="other"><b>{t('explain.tips.clean.otherProgram.title')}</b> {t('explain.tips.clean.otherProgram.body')}</p>,
   ];
   return (
@@ -492,11 +503,14 @@ function Unseen({ app, frame }: { app: string; frame?: Partial<Pick<KilnFrame, '
   );
 }
 
+/** The frame's words for its asks (KilnFrame `asks`): the pick after an install has no title of its own. */
+type Asks = Partial<Record<AskKind, Omit<AskCopy, 'title'> & { title?: string }>>;
+
 /** What the "your turn" sheet calls itself. The pick after an install isn't the end of it, whatever the frame's words say. */
-export const askTitle = (t: T, kind: AskKind, copy: AskCopy, the: string) => (kind === 'adb' ? t('ask.unfinished.title', { the }) : copy.title);
+export const askTitle = (t: T, kind: AskKind, asks: Asks, the: string) => (kind === 'adb' ? t('ask.unfinished.title', { the }) : asks[kind]?.title ?? '');
 
 /** 3 · Your turn: a sheet over the step when the browser needs a click. */
-export function YourTurn({ s, session, asks, the = 'the panel', frame }: { s: WizardState; session: StandardSession; asks: Partial<Record<AskKind, AskCopy>>; the?: string; frame?: KilnFrame }) {
+export function YourTurn({ s, session, asks, the = 'the panel', frame }: { s: WizardState; session: StandardSession; asks: Asks; the?: string; frame?: KilnFrame }) {
   const t = useKilnT();
   const tx = useText();
   const ask = s.ask;
@@ -525,13 +539,13 @@ export function YourTurn({ s, session, asks, the = 'the panel', frame }: { s: Wi
         <Dialog.Content className={`sheet confirmation ${x.turnSheet}`} onEscapeKeyDown={(e) => { e.preventDefault(); }} onPointerDownOutside={(e) => { e.preventDefault(); }}>
           {copy && <>
             <span className={x.turnEyebrow}><i className={`${x.dot} ${x.dotWarn} ${x.dotPulse}`} aria-hidden="true" />{t('wizard.yourTurn')}</span>
-            <Dialog.Title asChild><h3>{askTitle(t, ask.kind, copy, the)}</h3></Dialog.Title>
+            <Dialog.Title asChild><h3>{askTitle(t, ask.kind, asks, the)}</h3></Dialog.Title>
             <Dialog.Description asChild>
               <div className={x.turnText}>
                 {/* with the help open, only what it doesn't say itself: the sheet stays short enough for a laptop */}
                 {!help && <p>{copy.body}{ask.kind === 'connect' ? '' : ` ${t('ask.modeChanged')}`}</p>}
                 {ask.kind === 'adb' && <p>{t('explain.said.installed')} <b>{t('ask.unfinished.body', { app })}</b> {t('ask.waits', { the })}</p>}
-                {appNext && !help && <p>{t('ask.stillStarting', { the })}</p>}
+                {appNext && !help && <p>{t('ask.stillStarting', { the })}{frame?.power && ` ${frame.power.before}`}</p>}
               </div>
             </Dialog.Description>
             <div className="confirm-pick"><span>{t('ask.pickDevice')}</span><code>{copy.pick}</code></div>
@@ -666,10 +680,10 @@ export function Firing({ s, session, frame }: P) {
 
   return (
     <section className="card" aria-labelledby="h">
-      <h2 id="h">{undo ? undoHeading : (end ? t('firing.done') : t('firing.keepPluggedIn'))}</h2>
+      <h2 id="h">{undo ? undoHeading : (end ? upperFirst(t('wizard.lock', { the })) : t('firing.keepPluggedIn'))}</h2>
       <p className="lede">
         {end
-          ? (undo ? t('undo.restoring.restarting') : t('firing.startingUp'))
+          ? (undo ? t('undo.restoring.restarting') : t('ask.unfinished.body', { app: frame.app }))
           : waitingForUartPower
             ? t('connect.checking.uartLede', { the })
             : (undo ? t('undo.restoring.lede') : t('firing.lede'))}
@@ -839,7 +853,7 @@ function Settings({ s, session, frame, setup }: SP & { setup: Extract<Setup, { p
 }
 
 /** `ask`: what the person picks next in the browser's list. Nothing runs out meanwhile, so no clock runs either. */
-export function Waiting({ setup, ask, the = 'the panel' }: { setup: Extract<Setup, { phase: 'waiting' }>; ask?: AskKind; the?: string }) {
+export function Waiting({ setup, ask, the = 'the panel', power }: { setup: Extract<Setup, { phase: 'waiting' }>; ask?: AskKind; the?: string; /** the frame's line on power, for its first start */ power?: string }) {
   const t = useKilnT();
   const tx = useText();
   if (ask) {
@@ -855,30 +869,36 @@ export function Waiting({ setup, ask, the = 'the panel' }: { setup: Extract<Setu
     <section className="card" aria-labelledby="h">
       <h2 id="h">{connecting ? t('waiting.connecting') : t('waiting.starting')}</h2>
       <Wait what={tx(setup.note)} typical={setup.typical} note={t('waiting.note')} />
+      {!connecting && power && <p className="small">{power}</p>}
     </section>
   );
 }
 
 /** The rest left for later (the sheet's Finish later): what is still to do, and the way back to it. Nothing runs. */
-function Later({ session, frame, base }: SP & { base?: string }) {
+function Later({ s, session, frame, setup, base, radio }: SP & { setup: Extract<Setup, { phase: 'later' }>; base?: string; radio?: boolean }) {
   const t = useKilnT();
   const path = `${base ?? ''}${ROUTES['set-up']}`;
   const [at, setAt] = useState(path);
   useEffect(() => { setAt(`${window.location.host}${withBase(path)}`); }, [path]);
+  const go = () => { void session.click('resume', () => session.route('resume')); };
+  const wait = !!setup.ending || !!s.busy;
   const steps = [
-    frame.connect.body,
-    rich(t, 'later.open', { link: <Link className="link" href={path}>{at}</Link> }),
-    rich(t, 'later.pick', { pick: <code>{frame.connect.pick}</code> }, { app: frame.app }),
+    ...(radio ? [t('later.radio')] : []),
+    // it is this very page: the link is there to copy or to keep, and a click on it goes on like the button
+    rich(t, 'later.open', { link: <a className="link" href={path} onClick={(e) => { if (e.metaKey || e.ctrlKey || e.shiftKey) return; e.preventDefault(); if (!wait) go(); }}>{at}</a> }),
+    ...(radio ? [] : [frame.connect.body]), // it stays plugged in there
+    setup.written ? rich(t, 'later.pick', { pick: <code>{frame.connect.pick}</code> }, { app: frame.app }) : rich(t, 'later.pickOnly', { pick: <code>{frame.connect.pick}</code> }),
   ];
   return (
     <section className="card" aria-labelledby="h">
       <h2 id="h">{t('later.title')}</h2>
-      <p className="lede">{t('explain.said.installed')} {t('ask.unfinished.body', { app: frame.app })}</p>
+      <p className="lede">{setup.written ? `${t('explain.said.installed')} ${t('ask.unfinished.body', { app: frame.app })}` : t('later.lede')}</p>
       <ol className={x.stepList} aria-label={t('failure.whatToDo')}>
         {steps.map((step, i) => <li key={i}><span className={x.stepNum} aria-hidden="true">{i + 1}</span><span>{step}</span></li>)}
       </ol>
       <Foot back={null}>
-        <button type="button" className="btn ember" onClick={() => { void session.click('resume', () => session.route('resume')); }}>{t('picker.finishSetUp')}</button>
+        <button type="button" className="btn ember" disabled={wait} onClick={go}>{t('picker.finishSetUp')}</button>
+        {setup.ending && <p className="small" role="status">{t('later.ending')}</p>}
       </Foot>
     </section>
   );
@@ -895,11 +915,11 @@ function InstalledAlready({ session, base }: { session: StandardSession; base: s
 const paneIcon = (id: string) => paneById(id)?.icon;
 
 /** The set-up step, one phase at a time. */
-export function SetUp(p: SP & { base?: string }) {
+export function SetUp(p: SP & { base?: string; power?: string; radio?: boolean }) {
   const setup = p.s.setup;
   switch (setup.phase) {
-    case 'later': return <Later {...p} />;
-    case 'waiting': return <Waiting setup={setup} ask={p.s.ask?.kind} the={p.frame.the} />;
+    case 'later': return <Later {...p} setup={setup} />;
+    case 'waiting': return <Waiting setup={setup} ask={p.s.ask?.kind} the={p.frame.the} power={p.power} />;
     case 'settings': return <Settings {...p} setup={setup} />;
     case 'wifi': return <Wifi busy={!!p.s.busy} steps={p.session} setup={setup} />;
     case 'ha': return <HomeAssistant key={`ha ${p.session.fresh}`} busy={!!p.s.busy} steps={p.session} setup={setup} />;
@@ -1563,6 +1583,7 @@ export function Failure({ s, session, help, frame, base }: { s: WizardState; ses
   // a weak cable or port stops a panel's Loader, and its first start too: the screen takes the most power
   const cableNote = (f.startOver || (startup && (answer === 'logo' || answer === 'blank'))) && frame?.recoveryNote?.scope === 'cable'
     ? frame.recoveryNote : undefined;
+  const helpNote = startup && cableNote ? powerAdvice(frame) ?? cableNote : cableNote;
   const retry = () => {
     if (s.flow === 'install' && f.at >= 3) void session.click('resume', () => session.route('resume'));
     else session.retryConnection();
@@ -1653,7 +1674,7 @@ export function Failure({ s, session, help, frame, base }: { s: WizardState; ses
               ))}
             </ol>
           )}
-          {cableNote && <Note tone="info" title={cableNote.title}>{cableNote.body}</Note>}
+          {helpNote && <Note tone="info" title={helpNote.title}>{helpNote.body}</Note>}
         </>
       ) : (
         <p className="lede">{tx(f.body)}</p>

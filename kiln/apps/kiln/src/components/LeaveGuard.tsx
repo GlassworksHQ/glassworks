@@ -17,7 +17,8 @@ export function useUnfinished(): 'working' | 'waiting' | undefined {
   const [unfinished, setUnfinished] = useState<'working' | 'waiting'>();
   useEffect(() => {
     const check = () => {
-      const s = entry?.session.store.state;
+      // a closed session holds no device any more, whatever its last state says
+      const s = entry?.session.isClosed ? undefined : entry?.session.store.state;
       setUnfinished((s && working(s)) || others.some((a) => a.writing()) ? 'working' : s && waitingForPick(s) ? 'waiting' : undefined);
     };
     check();
@@ -32,7 +33,8 @@ export function LeaveGuard() {
   const ask = !!unfinished, awake = unfinished === 'working';
   useEffect(() => {
     if (!ask) return;
-    const warn = (e: BeforeUnloadEvent) => { e.preventDefault(); };
+    // closing says nothing to the store: a session switched away from is seen here
+    const warn = (e: BeforeUnloadEvent) => { if (!registry.get()?.session.isClosed || registry.activities().some((a) => a.writing())) e.preventDefault(); };
     addEventListener('beforeunload', warn);
     return () => { removeEventListener('beforeunload', warn); };
   }, [ask]);
