@@ -630,7 +630,7 @@
   "handoff.deleteNow": "Delete now",
   "handoff.forget": "Forget on this computer",
   "handoff.forget.all": "Forget all on this computer",
-  "handoff.forget.ask": "Nobody can open this from here again, and you can’t delete it yourself anymore. We keep it until a month passes without activity.",
+  "handoff.forget.ask": "Nobody can open this from here again, and you can’t delete it yourself anymore. We keep it until it expires.",
   "handoff.forgotten": "Forgotten on this computer.",
   "handoff.gone": "This report has expired or was deleted. Your local backup is unchanged.",
   "handoff.error": "We couldn’t confirm that your report arrived. Check your connection and try again. Nothing is posted publicly.",

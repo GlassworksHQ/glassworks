@@ -137,8 +137,9 @@ Two matching reads can precede a parser failure, so they do not prove that Kiln 
 
 On the hosted installer, **Report a problem** offers a private handoff in addition to the local copy.
 The owner reviews the fields before sending anything. The report and follow-ups go after a month without activity.
-This browser remembers the receipt for half a year longer than that, because a report can have been used elsewhere, and
-forgets one that is gone as soon as the list is opened. Deploy Gather first: before promising a month or an email, Kiln asks Gather for `/kiln-reports/offers`. Without an answer, the report lives 24
+This browser remembers the receipt for half a year longer than that, because a report can have been used elsewhere. It
+forgets one that is gone when that one is opened, or the list after the end this browser knows. One that never got an answer
+is asked about each time. Deploy Gather first: before promising a month or an email, Kiln asks Gather for `/kiln-reports/offers`. Without an answer, the report lives 24
 hours and Kiln says nothing about email. Gather sets every end itself. Reopen a report from **Your private reports** in the
 same browser. Only the public receipt id appears in a bookmark. A contact that is an email address gets an email with
 our reply or question in it. Its button opens `/reports#open=…`, which shows the reply on any device after a press, for up to a week. Clearing site storage removes local access. A temporary copy can be

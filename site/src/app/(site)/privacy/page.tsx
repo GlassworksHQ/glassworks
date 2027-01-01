@@ -213,8 +213,8 @@ export default function PrivacyPage() {
             Android version, and your browser&rsquo;s name and version. You see all of it first.
             No file goes with the initial report. You can decline a follow-up or separately approve a check result,
             checksum or original boot image. Kiln stores access to your receipt in this browser, for
-            up to seven months after you last opened it, and
-            forgets a report that is gone when you open the list. On a shared computer, use <b>Forget on this computer</b>
+            up to seven months after you last opened it. It forgets a report that is gone when you open that report, or
+            when you open the list after the date it shows there. On a shared computer, use <b>Forget on this computer</b>
             on the receipt or the list. To limit spam, Gather counts how many reports one sender has in a day, with a
             scrambled form of the IP address and its network that can&rsquo;t be traced back once that UTC day is over. Delete the report
             from the receipt, or it&rsquo;s deleted after a month (30 days) without activity. Opening your receipt,
