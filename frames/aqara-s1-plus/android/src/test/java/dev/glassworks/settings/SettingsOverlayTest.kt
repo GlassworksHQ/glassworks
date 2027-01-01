@@ -743,7 +743,7 @@ class SettingsOverlayTest {
         Mockup.label(o, "Check for updates").performClick()
         Mockup.idle()
         assertEquals(listOf("update"), f.ran.toList())
-        assertTrue(shown(o, dev.glassworks.manage.OverviewAction.UPDATE.started))
+        assertTrue(shown(o, "Checking for updates…"))
         Mockup.label(o, "Reload dashboard").performClick()
         Mockup.idle()
         assertEquals(listOf("update", "reload"), f.ran.toList())

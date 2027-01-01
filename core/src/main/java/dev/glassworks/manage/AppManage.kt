@@ -469,7 +469,8 @@ open class AppManage(
             // The query failed, which says nothing about the link: not "Not connected".
             Log.w(TAG, "can't read the Wi-Fi link", e)
             return Tile(manageText("manage.wifi.label"), manageText("manage.unknown"), "", null)
-        } ?: return Tile(manageText("manage.wifi.label"), manageText("manage.disconnected"), "", Tile.Tone.PROBLEM)
+        } ?: return Tile(manageText("manage.wifi.label"), manageText("manage.disconnected"), "", Tile.Tone.PROBLEM,
+            href = if (runtime.wifiChange == null) null else "/${CoreSettings.NETWORK}")
         return wifiTile(link)
     }
 
@@ -520,6 +521,21 @@ open class AppManage(
         override fun checkForUpdates(): String? {
             val u = runtime.updates ?: return manageText("manage.overview.noUpdates")
             u.onCommand(UpdateManager.CMD_CHECK)
+            return null
+        }
+
+        override fun checkForUpdates(done: (String) -> Unit): String? {
+            val u = runtime.updates ?: return manageText("manage.overview.noUpdates")
+            u.checkNow {
+                val frame = u.frame?.updateAvailable == true
+                done(when {
+                    u.model.checkFailed -> settingsText("settings.overview.checkFailed")
+                    u.model.updateAvailable && runtime.releases.playId != null -> settingsText("settings.overview.foundPlay", "version" to u.model.latestOffer?.version.toString())
+                    u.model.updateAvailable -> settingsText("settings.overview.found", "version" to u.model.latestOffer?.version.toString())
+                    frame -> settingsText("settings.overview.foundFrame", "device" to S1Settings.frameName(runtime))
+                    else -> settingsText("settings.overview.newest")
+                })
+            }
             return null
         }
 
@@ -664,7 +680,7 @@ open class AppManage(
          */
         fun engineTile(name: String, vitroTurnedOff: Boolean = false, drawing: Drawing? = null): Tile {
             val m = Regex("""^(.*?) ((\d+)(?:\.\d+)*)""").find(name)
-            val value = m?.destructured?.let { (product, _, major) -> "$product $major" } ?: name.ifEmpty { manageText("manage.unknown") }
+            val value = m?.destructured?.let { (product, _, major) -> if (major == "0") product else "$product $major" } ?: name.ifEmpty { manageText("manage.unknown") }
             if (vitroTurnedOff) return Tile(manageText("manage.engine.label"), value, VITRO_OFF_TILE, Tile.Tone.PROBLEM, href = "/dashboard")
             val version = m?.destructured?.component2()?.let { manageText("manage.engine.version", "it" to it) }.orEmpty()
             val detail = drawing?.shown?.let(VitroDrawingRows::tile) ?: version

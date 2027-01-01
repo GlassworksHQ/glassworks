@@ -183,4 +183,26 @@ class SettingsHuntTest {
             emptyList(), emptyList(), emptyList())
     }, actions)
 
+    @Test fun checkForUpdatesAnswersInTheSameLine() {
+        val actions = Actions()
+        val o = open(overview(actions)) { KioskSettingsOverlay.Model(listOf(SettingsSection("test", "Test", emptyList())), "1.3") }
+        Mockup.label(o, "More").performClick(); Mockup.idle()
+        Mockup.label(o, "Check for updates").performClick(); Mockup.idle()
+        assertTrue("Checking for updates…" in says(o))
+        actions.answer!!("You have the newest version."); settle()
+        assertTrue("You have the newest version." in says(o)); assertFalse("Checking for updates…" in says(o))
+    }
+
+    /** With Android's text at 1.3 times, the S1's four facts are taller than the lamp beside them. */
+    @Test fun theFactsFitAtALargeTextSize() {
+        RuntimeEnvironment.setFontScale(1.3f)
+        val o = open(overview(Actions())) { KioskSettingsOverlay.Model(listOf(SettingsSection("test", "Test", emptyList())), "1.3") }
+        Mockup.layout(o)
+        val values = views(o).filterIsInstance<TextView>().filter { it.text.toString() == "1.1 of 2 GB" }.toList()
+        assertEquals(4, values.size)
+        for (v in values) assertTrue("its letters whole: ${v.layout.height} in ${v.height}", v.layout.height <= v.height)
+        for (v in values) generateSequence(v.parent as? View) { it.parent as? View }.takeWhile { it !is ScrollView }.fold(v as View) { child, parent ->
+            assertTrue("${child.javaClass.simpleName} ${child.bottom} in ${parent.javaClass.simpleName} ${parent.height}", child.bottom <= parent.height); parent
+        }
+    }
 }

@@ -70,6 +70,11 @@ class MusicPageTest {
         assertEquals("Connected to Music Assistant", SendspinDefinition.status(Status(Phase.READY), null))
         assertEquals("Waiting for Living room MA to let the panel in", SendspinDefinition.status(Status(Phase.HELD, serverName = "Living room MA"), null))
         assertEquals("Not connected to Music Assistant", SendspinDefinition.status(Status(Phase.CLOSED), "ws://192.0.2.30:8927/sendspin"))
+        // The Overview's card says so too; connected, it names the sources.
+        assertEquals("Not connected to Music Assistant", SendspinDefinition.line(true, false, Status(Phase.CLOSED), null))
+        assertEquals("Not connected to Music Assistant · AirPlay", SendspinDefinition.line(true, true, Status(Phase.CLOSED), null))
+        assertEquals("Sendspin · Music Assistant", SendspinDefinition.line(true, false, Status(Phase.READY), null))
+        assertEquals("AirPlay", SendspinDefinition.line(false, true, Status(Phase.CLOSED), null))
     }
 
     @Test fun theAudioLine() {

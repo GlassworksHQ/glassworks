@@ -39,7 +39,7 @@ internal class ManageOverview(private val s: PanelStatus, private val update: Pa
      */
     fun html(chip: String, buttons: String, more: String, switch: (PaneRow, SettingsItem.Switch) -> String): String {
         val head = OVERVIEW.fill(
-            "head", "title" to health.headline, "dot_html" to if (health.fine) dot("ok") else "", "legacy" to if (chip.isEmpty()) "" else " lgm",
+            "head", "title" to health.headline, "dot_html" to if (health.allFine) dot("ok") else "", "legacy" to if (chip.isEmpty()) "" else " lgm",
             "line" to manageText("manage.overview.uptime", "version" to s.version, "duration" to ManagePages.duration(s.uptimeMs)), "chip_html" to chip,
             "buttons_html" to buttons + OVERVIEW.fill("more", "label" to manageText("manage.overview.more"), "items_html" to more),
         )
