@@ -1,0 +1,84 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
+package dev.glassworks.pocket
+
+import android.app.PendingIntent
+import android.content.Context
+import android.content.Intent
+import android.net.ConnectivityManager
+import android.net.Uri
+import android.provider.Settings
+import dev.glassworks.GlassworksRuntime
+import dev.glassworks.KioskPrefs
+import dev.glassworks.platform.Platform
+import dev.glassworks.update.ApkDownload
+import dev.glassworks.update.SilentUpdates
+import dev.glassworks.update.UpdateChannel
+import dev.glassworks.update.UpdateHelper
+import dev.glassworks.update.UpdateHttp
+import dev.glassworks.update.UpdateInstallReceiver
+import dev.glassworks.update.UpdateOffer
+import java.io.File
+
+/** What [PocketUpdates] has GitHub and Android do. The first group runs on the update thread. */
+internal interface UpdateWork {
+    fun releases(etag: String?): UpdateHttp.Answer
+    fun download(offer: UpdateOffer, progress: ApkDownload.Progress): ApkDownload.Result
+    /** Why [apk] mustn't be installed any more, or null. */
+    fun recheck(apk: File, sha256: ByteArray, offer: UpdateOffer): String?
+    /** Hands [apk] to Android's installer. [session] hears the session's number before Android answers about it. */
+    fun install(apk: File, session: (Int) -> Unit)
+    /** What an earlier try left: its sessions, and its files unless [keep]. */
+    fun tidy(keep: Boolean)
+    /** The APK for [offer] is here already, as far as its size says. */
+    fun here(offer: UpdateOffer): Boolean
+
+    /** Android lets this app install an update, with or without asking. */
+    fun mayInstall(): Boolean
+    /** The connection may cost money. */
+    fun metered(): Boolean
+    /** Android's screens where installs from this app are allowed, the best one first. */
+    fun allowScreens(): List<Intent>
+    fun picked(): UpdateChannel?
+    val abis: List<String>
+    fun now(): Long
+}
+
+internal class AndroidUpdateWork(private val app: Context, private val runtime: GlassworksRuntime) : UpdateWork {
+    private val http = UpdateHttp.of(runtime.releases, runtime.build.versionName)
+    private val dir = File(app.filesDir, UpdateHelper.PENDING_DIR)
+    private val downloads = ApkDownload(app, http, dir)
+    private val pending = File(dir, UpdateHelper.PENDING_NAME)
+
+    override fun releases(etag: String?) = http.releases(etag)
+    override fun download(offer: UpdateOffer, progress: ApkDownload.Progress) = downloads.get(offer, progress, reuse = true)
+    override fun recheck(apk: File, sha256: ByteArray, offer: UpdateOffer) =
+        if (apk.isFile) downloads.recheck(apk, sha256, offer.version) else "the download is gone"
+
+    override fun install(apk: File, session: (Int) -> Unit) = ApkDownload.commit(app, apk) { id ->
+        session(id)
+        val answer = Intent(app, runtime.components.updateReceiver).putExtra(UpdateInstallReceiver.FOR_POCKET, true)
+        PendingIntent.getBroadcast(app, id, answer, PendingIntent.FLAG_UPDATE_CURRENT or Platform.mutablePendingIntentFlag).intentSender
+    }
+
+    override fun tidy(keep: Boolean) {
+        val installer = app.packageManager.packageInstaller
+        for (s in installer.mySessions) runCatching { installer.abandonSession(s.sessionId) }
+        if (!keep) downloads.cleanup()
+    }
+
+    override fun here(offer: UpdateOffer) = offer.apk != null && pending.length() == offer.apk?.size
+
+    override fun mayInstall() = SilentUpdates.canInstallPackages(app)
+    override fun metered() = app.getSystemService(ConnectivityManager::class.java)?.isActiveNetworkMetered == true
+    override fun allowScreens(): List<Intent> {
+        val self = Uri.fromParts("package", app.packageName, null)
+        return listOf(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, self), Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, self))
+    }
+
+    override fun picked() = KioskPrefs(app).updateChannelPicked
+    override val abis get() = Platform.supportedAbis
+    override fun now() = System.currentTimeMillis()
+}
