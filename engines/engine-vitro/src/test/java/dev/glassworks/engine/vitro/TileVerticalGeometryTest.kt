@@ -25,6 +25,7 @@ import dev.glassworks.engine.vitro.cards.drawnBaseline
 import dev.glassworks.engine.vitro.cards.tileLinePx
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
+import dev.glassworks.engine.vitro.data.HaDisplay
 import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
 import dev.glassworks.engine.vitro.theme.ThemeResolver
@@ -43,6 +44,7 @@ import kotlin.math.abs
 import kotlin.math.floor
 import org.json.JSONArray
 import org.json.JSONObject
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -59,6 +61,8 @@ import org.robolectric.shadows.ShadowLooper
 class TileVerticalGeometryTest {
     private val activity: Activity by lazy { Robolectric.buildActivity(Activity::class.java).setup().get() }
     private val dp get() = activity.resources.displayMetrics.density
+
+    @After fun forgetRegistries() = HaDisplay.reset()
 
     private fun rhu(x: Double) = floor(x + 0.5).toInt()
 
@@ -657,6 +661,7 @@ class TileVerticalGeometryTest {
             view.measure(MeasureSpec.makeMeasureSpec(ctx48.px(300f), MeasureSpec.EXACTLY), MeasureSpec.UNSPECIFIED)
             return view.measuredHeight
         }
+        HaDisplay.applyAreas(JSONArray().put(JSONObject().put("area_id", "living").put("name", "Living room")))
         val areaJson = JSONObject().put("type", "area").put("area", "living").put("display_type", "compact")
         val area48 = measureNatural(AreaCardView(ctx48, LovelaceParser.parseCard(areaJson)))
         val areaMasonry = measureNatural(AreaCardView(ctxMasonry, LovelaceParser.parseCard(areaJson)))
