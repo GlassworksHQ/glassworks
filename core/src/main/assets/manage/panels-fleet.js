@@ -7,7 +7,7 @@
 // checks it. As in panels-core.js, a request goes only to a panel that passed hello and answered with its settings
 // ([usable]), with this tab's Home Assistant token: each panel checks that with its own Home Assistant.
 
-import { accepts, copyKey, fill, retrying, timed, usable, words } from './panels-core.js';
+import { THEME, accepts, copyKey, fill, retrying, timed, usable, words } from './panels-core.js';
 
 /** How long a panel may take to say how it is, and to draw its screen (it gives itself 8 s, ManageFleet.PICTURE_MS). */
 export const HEALTH_MS = 15_000;
@@ -165,7 +165,9 @@ export function matrix(panels) {
   const own = new Set();
   for (const panel of panels.filter(usable)) {
     for (const s of panel.settings.sections) {
-      for (const item of s.items) {
+      // The theme over the colors, as on the panel's own page: panels list it last, for copies.
+      const items = s.id === THEME.section ? [...s.items.filter((i) => i.key === THEME.key), ...s.items.filter((i) => i.key !== THEME.key)] : s.items;
+      for (const item of items) {
         const key = copyKey(s.id, item.key);
         const id = s.id + '\n' + key;
         if (item.kind === 'sign-in' || item.copy === false) { own.add(id); continue; }

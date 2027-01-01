@@ -56,6 +56,7 @@ import dev.glassworks.dashboard.Dashboard
 import dev.glassworks.dashboard.DashboardOptions
 import dev.glassworks.dashboard.Dashboards
 import dev.glassworks.dashboard.StableChange
+import dev.glassworks.settings.CoreSettings
 import dev.glassworks.settings.S1Settings
 import dev.glassworks.setup.SetupSignals
 import dev.glassworks.update.UpdateManager
@@ -796,7 +797,7 @@ class PanelDevice(
             )
         },
         NumberEntity(
-            "max_brightness", "Max auto brightness", "mdi:brightness-percent", min = 5f, max = 100f, step = 5f,
+            "max_brightness", "Max auto brightness", "mdi:brightness-percent", min = CoreSettings.MAX_AUTO_MIN, max = 100f, step = CoreSettings.MAX_AUTO_STEP,
             unit = "%", mode = 1,
             get = { Math.round(prefs.maxBrightness * 100f).toFloat() },
             set = { prefs.maxBrightness = (it / 100f).coerceIn(0.05f, 1f); ui { screen.refreshBrightness(immediate = true) } },

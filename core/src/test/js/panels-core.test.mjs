@@ -8,7 +8,7 @@ import assert from 'node:assert/strict';
 import { createHash, randomBytes } from 'node:crypto';
 import { test } from 'node:test';
 import { readFileSync } from 'node:fs';
-import { words, fill, panelKeep, ACCESS_MS, FORGET_MS, TOKEN_MS, MAX_WAIT_S, SETTINGS_MS, TRIES, WRITE_MS, accepts, copyRows, authorizeUrl, hello, localHost, manageOrigin, panelAccess, panelForget, revokeAt, storedFor, tokenRequest, usable, writeSetting, outcome, panelsFrom, pkceChallenge, plan, reachability, readPanel, retrying, sha256 } from '../../main/assets/manage/panels-core.js';
+import { words, fill, panelKeep, ACCESS_MS, FORGET_MS, TOKEN_MS, MAX_WAIT_S, SETTINGS_MS, TRIES, WRITE_MS, accepts, backToTheme, copyOver, copyRows, authorizeUrl, hello, localHost, manageOrigin, panelAccess, panelForget, revokeAt, storedFor, tokenRequest, usable, writeSetting, outcome, panelsFrom, pkceChallenge, plan, reachability, readPanel, retrying, sha256 } from '../../main/assets/manage/panels-core.js';
 
 const english = JSON.parse(readFileSync(new URL('../../main/resources/dev/glassworks/i18n/manage/en.json', import.meta.url)));
 for (const [k, v] of Object.entries(english)) if (k.startsWith('manage.panels.')) words[k.slice('manage.panels.'.length)] = v;
@@ -634,4 +634,115 @@ test('copy matches English wire keys and displays the localized path', () => {
   assert.equal(row.key, 'Auto brightness');
   assert.equal(row.state, 'send');
   assert.equal(plan(en, de).rows[0].state, 'send');
+});
+
+/** A panel that keeps what it's told, as `/manage/api/settings` lists it: [list] gives its sections for its values. */
+class Kept {
+  constructor(list, values, change = (v, key, value) => { v[key] = value; }) { Object.assign(this, { list, values: { ...values }, change, log: [] }); }
+  at() { return { name: 'Bedroom panel', local: true, trusted: true, settings: panel('1.3', this.list(this.values)) }; }
+  write = async (p, access, rows) => new Map(rows.map((r) => {
+    this.log.push(r.key + '=' + r.value);
+    const why = this.change(this.values, r.key, r.value);
+    return [r.section + '\n' + r.key, why ? { state: 'failed', why } : { state: 'done', restart: false }];
+  }));
+  read = async () => this.at();
+}
+const noPause = async () => {};
+/** Copies all of [from] that the page checks by itself to [to], in one press. */
+const copyAll = async (from, to, pick = () => true) => {
+  const { rows, kept } = plan(from, to.at().settings);
+  const picked = rows.filter((r) => (r.state === 'send' || r.state === 'with') && pick(r));
+  const over = await copyOver(from, to.at(), 'TOKEN', picked, { kept, read: to.read, write: to.write, pause: noPause });
+  return { ...over, listed: rows.map((r) => [r.key, r.state]) };
+};
+
+test('one copy brings what shows only once another setting is set, and the list says so first', async () => {
+  const list = (v) => [
+    sec('assist', 'Voice', [sw('on', v.on), ...(v.on === 'on' ? [choice('Wake word', v['Wake word'], ['nabu', 'jarvis'])] : [])]),
+    sec('shard_photos', 'Photos', [choice('source', v.source, ['ha', 'immich']), ...(v.source === 'immich' ? [sw('videos', v.videos)] : [])]),
+  ];
+  const from = new Kept(list, { on: 'on', 'Wake word': 'jarvis', source: 'immich', videos: 'on' }).at().settings;
+  const to = new Kept(list, { on: 'off', 'Wake word': 'nabu', source: 'ha', videos: 'off' });
+  const { listed, result } = await copyAll(from, to);
+  assert.deepEqual(listed, [['on', 'send'], ['Wake word', 'with'], ['source', 'send'], ['videos', 'with']]);
+  assert.deepEqual(to.values, { on: 'on', 'Wake word': 'jarvis', source: 'immich', videos: 'on' });
+  assert.equal(result.size, 4);
+  const left = new Kept(list, { on: 'off', 'Wake word': 'nabu', source: 'ha', videos: 'off' });
+  await copyAll(from, left, (r) => r.key !== 'videos');
+  assert.equal(left.values.videos, 'off', 'what a person unchecked stays');
+});
+
+test('a copy ends when a panel turns a value down, and tries it again once after others went through', async () => {
+  const list = (v) => [sec('camera', 'Camera', [choice('use', v.use, ['presence', 'camera']), sw('privacy', v.privacy), sw('stuck', v.stuck)])];
+  const to = new Kept(list, { use: 'presence', privacy: 'on', stuck: 'off' }, (v, key, value) => {
+    if (key === 'stuck' || key === 'use' && v.privacy === 'on') return 'No.';
+    v[key] = value;
+  });
+  const { result } = await copyAll(new Kept(list, { use: 'camera', privacy: 'off', stuck: 'on' }).at().settings, to);
+  assert.deepEqual(to.log, ['use=camera', 'privacy=off', 'stuck=on', 'use=camera', 'stuck=on']);
+  assert.equal(to.values.use, 'camera');
+  assert.equal(result.get('camera\nuse').state, 'done');
+  assert.equal(result.get('camera\nstuck').why, 'No.');
+});
+
+const text = (key, value) => ({ key, title: key, kind: 'text', value, shown: value });
+/** The Appearance page, in the order [order] lists it: a color picks the Custom theme as it's saved (CoreSettings.customColours). */
+const THEMES = ['ha/auto', 'glassworks/dark', 'custom/dark', 'custom/light'];
+const looks = (order) => (v) => [sec('appearance', 'Appearance', [choice('Theme/Theme', v['Theme/Theme'], THEMES), text('Custom theme, dark/Accent', v['Custom theme, dark/Accent']), text('Custom theme, light/Accent', v['Custom theme, light/Accent'])].sort((a, b) => order * ((a.key === 'Theme/Theme') - (b.key === 'Theme/Theme'))))];
+const colors = (v, key, value) => { v[key] = value; if (key !== 'Theme/Theme') v['Theme/Theme'] = key.includes('dark') ? 'custom/dark' : 'custom/light'; };
+const look = (theme, dark, light) => ({ 'Theme/Theme': theme, 'Custom theme, dark/Accent': dark, 'Custom theme, light/Accent': light });
+
+test('the theme is what it was there, whichever version lists it first', async () => {
+  for (const source of [-1, 1]) for (const target of [-1, 1]) for (const theme of THEMES) for (const had of THEMES) {
+    const to = new Kept(looks(target), look(had, '#000001', '#000002'), colors);
+    const from = new Kept(looks(source), look(theme, '#111111', '#222222')).at().settings;
+    await copyAll(from, to);
+    assert.deepEqual(to.values, look(theme, '#111111', '#222222'), `${theme} onto ${had}`);
+    const without = new Kept(looks(target), look(had, '#000001', '#000002'), colors);
+    let asked = '';
+    const write = async (p, access, r) => { asked = r.value; without.values['Theme/Theme'] = r.value; return { state: 'done' }; };
+    if (theme === had) continue;
+    const { rows, kept } = plan(from, without.at().settings);
+    await copyOver(from, without.at(), 'TOKEN', rows.filter((r) => r.kind === 'text'), { kept, read: without.read, write: without.write, pause: noPause });
+    if (await backToTheme(without.at(), 'TOKEN', had, undefined, undefined, write)) assert.equal(asked, had);
+    assert.equal(without.values['Theme/Theme'], had, 'unchecked, the theme stays');
+  }
+});
+
+test('an older page copies in the order a panel lists, so a panel lists its theme last', async () => {
+  const to = new Kept(looks(-1), look('ha/auto', '#000001', '#000002'), colors);
+  // 1.2.0 and the 1.3 betas: one write per setting, in the order of the source's list.
+  for (const i of new Kept(looks(1), look('glassworks/dark', '#111111', '#222222')).at().settings.sections[0].items) to.change(to.values, i.key, i.value);
+  assert.equal(to.values['Theme/Theme'], 'glassworks/dark');
+});
+
+test("Undo of a custom color puts the theme back, but not over one someone picked since", async () => {
+  const wrote = [];
+  const write = async (p, access, r) => { wrote.push(r.value); return { state: 'done' }; };
+  const now = (theme) => new Kept(looks(1), look(theme, '#111111', '#222222')).at();
+  assert.equal(await backToTheme(now('custom/dark'), 'TOKEN', 'glassworks/dark', 'custom/dark', undefined, write), true);
+  assert.equal(await backToTheme(now('ha/auto'), 'TOKEN', 'glassworks/dark', 'custom/dark', undefined, write), false, 'picked since');
+  assert.equal(await backToTheme(now('custom/dark'), 'TOKEN', 'custom/dark', 'custom/dark', undefined, write), false, 'it was Custom');
+  assert.deepEqual(wrote, ['glassworks/dark']);
+});
+
+test('an idle time set in Home Assistant copies to a panel that says it takes any', () => {
+  const at = (v, more) => panel('1.3', [sec('screen', 'Screen', [{ ...dur(IDLE, v, [30, 60, 120, 300, 600, 1800, 0]), ...more }])]);
+  const any = { min: '0', max: '3600' };
+  assert.deepEqual(sent(at(20), at(120, any)), [[IDLE, '20']], "the Panel night mode blueprint's");
+  assert.deepEqual(sent(at(3601), at(120, any)), []);
+  assert.equal(plan(at(20), at(120)).rows[0].state, 'cant', 'an older one only takes its choices');
+});
+
+test('brightness set by hand comes along with Auto brightness going off', async () => {
+  const list = (v) => [sec('screen', 'Screen', [sw('Auto brightness', v['Auto brightness']), ...(v['Auto brightness'] === 'off' ? [{ key: 'Brightness', title: 'Brightness', kind: 'slider', value: v.Brightness, min: '1', max: '100', step: '1', shown: v.Brightness + ' %' }] : [])])];
+  const to = new Kept(list, { 'Auto brightness': 'on', Brightness: '100' });
+  const { listed } = await copyAll(new Kept(list, { 'Auto brightness': 'off', Brightness: '40' }).at().settings, to);
+  assert.deepEqual(listed, [['Auto brightness', 'send'], ['Brightness', 'with']]);
+  assert.deepEqual(to.values, { 'Auto brightness': 'off', Brightness: '40' });
+});
+
+test("the theme comes last in its own section, where the list has it", () => {
+  const at = (theme, accent, on) => panel('1.3', [...looks(1)(look(theme, accent, accent)).map((s) => ({ ...s, items: s.items.toReversed() })), sec('assist', 'Voice', [sw('on', on)])]);
+  assert.deepEqual(plan(at('glassworks/dark', '#111111', 'on'), at('ha/auto', '#000001', 'off')).rows.map((r) => r.key), ['Custom theme, light/Accent', 'Custom theme, dark/Accent', 'Theme/Theme', 'on']);
 });

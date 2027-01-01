@@ -156,7 +156,7 @@ object SettingsChange {
             }
             is SettingsItem.Duration -> {
                 val s = v.toIntOrNull()
-                if (s == null || (s !in item.choices && s != runCatching { item.value() }.getOrNull())) {
+                if (s == null || (!takes(item, s) && s != runCatching { item.value() }.getOrNull())) {
                     return Validation.Invalid("invalid_option", PICK)
                 }
                 Validation.Ok(s.toString(), runCatching { item.shown(s) }.getOrDefault(s.toString()))
@@ -180,6 +180,9 @@ object SettingsChange {
             else -> Validation.Invalid("unsupported_item", CANT_HERE)
         }
     }
+
+    /** Whether [item] can be [seconds] long: one of its choices, or what it takes from elsewhere ([SettingsItem.Duration.takes]). */
+    fun takes(item: SettingsItem.Duration, seconds: Int): Boolean = seconds in item.choices || item.takes?.contains(seconds) == true
 
     /**
      * Applies [raw], the value as text, to [item]: checked, then the item's `save`. [done] gets null when

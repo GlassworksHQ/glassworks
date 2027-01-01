@@ -783,6 +783,9 @@ class KioskPrefs(
         get() = sp.getBoolean("screensaver_stays_on_approach", false) && screensaver.isNotEmpty()
         set(v) = sp.edit().putBoolean("screensaver_stays_on_approach", v).apply()
 
+    /** What was picked for [approachKeepsSaver], also while no screensaver is. */
+    val approachPicked: Boolean get() = sp.getBoolean("screensaver_stays_on_approach", false)
+
     /** The dashboard whose view shows over the screensaver ([dev.glassworks.screen.SaverView]): its `url_path`, or empty for none. */
     var saverDashboard: String
         get() = sp.getString("screensaver_dashboard", "").orEmpty()
