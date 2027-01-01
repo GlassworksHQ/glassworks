@@ -14,7 +14,8 @@ It needs: debug builds of both versions for the emulator's ABI, signed with one 
 
 --fresh does the other half: an installed app that was never set up, updated, and then a fresh install of --new.
 Exits 1 when something stored went missing or changed, an entity changed, or the app crashed. Only starts are left out
-([STARTS], and [STRIKES] after this script's own force-stops). New keys and entities are printed, and are no failure.
+([STARTS], and [STRIKES] after this script's own force-stops). New keys and entities are printed, and are no failure;
+so is an option added to a select that kept all its others and the chosen one.
 """
 import argparse
 import asyncio
@@ -340,6 +341,13 @@ def add_shard(emu, gwp, shard):
 
 # ---- the comparison
 
+def added_options(x, y):
+    """The options select [y] has beside all of [x]'s, which is no loss: none when one of them is gone, or another is
+    chosen now."""
+    p, q = x["options"] or [], y["options"] or []
+    return [o for o in q if o not in p] if p and set(p) <= set(q) and x["state"] == y["state"] else []
+
+
 def compare(what, a, b, own_stops=False):
     """Prints how [b] (stored, seen) differs from [a]; returns what counts against the update. [own_stops]: this script
     force-stopped the app before one of them, on an Android where the app can't tell that from a crash ([STRIKES])."""
@@ -372,7 +380,10 @@ def compare(what, a, b, own_stops=False):
                 def only(p, q):
                     """What of [p] isn't in [q], for two states: the rest of a long one would hide it."""
                     return {f: v for f, v in p.items() if v != q.get(f)} if isinstance(p, dict) and isinstance(q, dict) else p
-                bad += [f"  CHANGED  entity {k}, {w}: {str(only(x[w], y[w]))[:300]} -> {str(only(y[w], x[w]))[:300]}" for w in x if x[w] != y[w] and not (w == "state" and MOVES.match(k))]
+                more = added_options(x, y)
+                if more:
+                    say(f"  new      option {', '.join(map(str, more))} of entity {k}")
+                bad += [f"  CHANGED  entity {k}, {w}: {str(only(x[w], y[w]))[:300]} -> {str(only(y[w], x[w]))[:300]}" for w in x if x[w] != y[w] and not (w == "state" and MOVES.match(k)) and not (w == "options" and more)]
     kept = len([k for k in sa if k in sb and same(k)])
     say(f"  kept     {kept} of {len(sa)} stored values" + (f", {len(ea['entities'])} entities before, {len(eb['entities'])} after" if ea and eb else ""))
     for line in bad:

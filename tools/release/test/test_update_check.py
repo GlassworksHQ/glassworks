@@ -65,6 +65,33 @@ class Comparison(unittest.TestCase):
                 self.assertEqual(len(bad), 1, bad)
                 self.assertIn(says, bad[0])
 
+    def select(self, options, state="Off", was=("Off", "Clock")):
+        """What counts, and what's printed, when a select that had [was] with Off chosen has [options] and [state] now."""
+        def side(o, v): return STORED, {"device": SEEN["device"], "entities": {"sleep": dict(ENTITY, type="SelectInfo", options=list(o), state={"state": v})}}
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            bad = U.compare("After", side(was, "Off"), side(options, state))
+        return bad, out.getvalue()
+
+    def test_an_option_added_to_a_select_is_said_and_no_failure(self):
+        for options in (("Off", "Clock", "Dim"), ("Off", "Dim", "Clock")):
+            with self.subTest(options):
+                bad, said = self.select(options)
+                self.assertEqual(bad, [])
+                self.assertIn("new      option Dim of entity sleep", said)
+
+    def test_any_other_change_of_a_select_counts(self):
+        for what, options, state, says in (("removed", ("Off",), "Off", ["options"]), ("renamed", ("Off", "Dim"), "Off", ["options"]),
+                                           ("reordered", ("Clock", "Off"), "Off", ["options"]), ("none left", (), "Off", ["options"]),
+                                           ("another chosen", ("Off", "Clock"), "Clock", ["state"]),
+                                           ("added and chosen", ("Off", "Clock", "Dim"), "Dim", ["options", "state"])):
+            with self.subTest(what):
+                bad, said = self.select(options, state)
+                self.assertEqual(len(bad), len(says), bad)
+                for w, line in zip(says, bad):
+                    self.assertIn(f"CHANGED  entity sleep, {w}", line)
+                self.assertNotIn("new      option", said)
+
     def test_no_secret_is_printed(self):
         bad, said = self.compare(lambda stored, seen: stored.update({"auth|refresh_token": ("string", "another-secret")}))
         self.assertEqual(len(bad), 1)
