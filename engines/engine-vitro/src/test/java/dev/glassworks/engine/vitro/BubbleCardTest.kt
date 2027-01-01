@@ -1103,4 +1103,56 @@ class BubbleCardTest {
             metrics.density = saved
         }
     }
+
+    /** Plain Bubble buttons follow `rows`, `grid_options.rows`, and (in sections) `layout_options.grid_rows` across row heights and grid layouts. */
+    @Test
+    fun plainButtonGridLayoutsRespectRowsAndLayoutOptionsAtEveryPanelDensity() {
+        val metrics = activity.resources.displayMetrics
+        val saved = metrics.density
+        val st = store(entity("light.desk", "on"), entity("switch.fan", "on"), entity("switch.pump", "off"), entity("sensor.temp", "21"))
+        val four = """[{"entity":"light.desk","icon":"mdi:lamp"},{"entity":"switch.fan","icon":"mdi:fan"},{"entity":"switch.pump","icon":"mdi:water-pump"},{"entity":"sensor.temp","show_state":true}]"""
+        val three = """[{"entity":"light.desk","icon":"mdi:lamp"},{"entity":"switch.fan","icon":"mdi:fan"},{"entity":"switch.pump","icon":"mdi:water-pump"}]"""
+        try {
+            for (dp in listOf(1f, 1.33f, 1.5f, 2f, 2.625f)) {
+                metrics.density = dp
+                fun build(json: String, viewType: String, rowH: Int = 64, inGrid: Boolean = viewType == "sections"): BubbleCardView {
+                    val theme = ThemeResolver.resolve(ThemeCatalog(), true).let { t ->
+                        t.copy(vars = t.vars + mapOf("ha-section-grid-row-height" to "${rowH}px", "ha-section-grid-row-gap" to "8px"))
+                    }
+                    val base = context(st, theme = theme).apply { this.viewType = viewType }
+                    val themed = if (inGrid) VitroCardContext(base.session, base.scope.inGridSection()) else base
+                    val b = BubbleCardView(themed, card(json))
+                    ShadowLooper.idleMainLooper()
+                    b.measure(View.MeasureSpec.makeMeasureSpec(Math.round(450 * dp), View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
+                    b.layout(0, 0, b.measuredWidth, b.measuredHeight)
+                    return b
+                }
+
+                // 1. Sections 64 px rows: rows: 2 and layout_options.grid_rows: 2 both give 136 dp and 4x1 in large-2-rows.
+                for (opt in listOf(""""rows":2""", """"layout_options":{"grid_rows":2}""")) {
+                    val b = build("""{"type":"custom:bubble-card","card_type":"button","entity":"light.desk","card_layout":"large-2-rows",$opt,"sub_button":$four}""", "sections", 64)
+                    assertEquals("dp=$dp $opt height 136 dp", Math.round(136 * dp), b.measuredHeight)
+                    val subs = b.subLayer!!.views.values.toList()
+                    assertEquals("dp=$dp $opt 4 rows", 4, subs.map { it.top }.distinct().size)
+                    assertEquals("dp=$dp $opt 1 col", 1, subs.map { it.left }.distinct().size)
+                }
+
+                // 2. Sections 48 px rows: large-sub-buttons-grid + rows: 2 -> 104 dp and 2 rows x 2 columns.
+                val g = build("""{"type":"custom:bubble-card","card_type":"button","entity":"light.desk","card_layout":"large-sub-buttons-grid","rows":2,"sub_button":$three}""", "sections", 48)
+                assertEquals("dp=$dp 48px grid height 104 dp", Math.round(104 * dp), g.measuredHeight)
+                val gSubs = g.subLayer!!.views.values.toList()
+                assertEquals("dp=$dp 48px grid 2 rows", 2, gSubs.map { it.top }.distinct().size)
+                assertEquals("dp=$dp 48px grid 2 cols", 2, gSubs.map { it.left }.distinct().size)
+
+                // 3. Masonry: layout_options.grid_rows: 2 does nothing (not in hui-grid-section) -> 56 dp and 2x2.
+                val m = build("""{"type":"custom:bubble-card","card_type":"button","entity":"light.desk","card_layout":"large-2-rows","layout_options":{"grid_rows":2},"sub_button":$four}""", "masonry", 64, inGrid = false)
+                assertEquals("dp=$dp masonry layout_options ignored (56 dp)", Math.round(56 * dp), m.measuredHeight)
+                val mSubs = m.subLayer!!.views.values.toList()
+                assertEquals("dp=$dp masonry 2 rows", 2, mSubs.map { it.top }.distinct().size)
+                assertEquals("dp=$dp masonry 2 cols", 2, mSubs.map { it.left }.distinct().size)
+            }
+        } finally {
+            metrics.density = saved
+        }
+    }
 }

@@ -1584,10 +1584,12 @@ class PopUpHostTest {
         }
     }
 
-    @Test fun popUpHeaderIgnoresRowsAndDropsMainLayoutLikeUpstream() {
+    @Test fun popUpHeaderFollowsSectionRowSizeIgnoresMasonryRowsAndDropsMainLayout() {
         val metrics = activity.resources.displayMetrics
         val saved = metrics.density
         try {
+            val fourMain = """{"entity":"light.kitchen","icon":"mdi:lamp"},{"entity":"light.desk","icon":"mdi:desk"},{"entity":"switch.fan","icon":"mdi:fan"},{"entity":"switch.pump","icon":"mdi:water-pump"}"""
+            val threeMain = """{"entity":"light.kitchen","icon":"mdi:lamp"},{"entity":"light.desk","icon":"mdi:desk"},{"entity":"switch.fan","icon":"mdi:fan"}"""
             for (dp in listOf(1f, 1.33f, 1.5f, 2f, 2.625f)) {
                 metrics.density = dp
                 val w = Math.round(960 * dp)
@@ -1599,57 +1601,120 @@ class PopUpHostTest {
                         vv.layout(0, 0, w, h)
                     }
                 }
+                fun openPop(pop: String, viewType: String): BubblePopUpSheet {
+                    url = url.substringBefore('#')
+                    vv.setDashboard(LovelaceParser.parseDashboard(JSONObject(dashboard(pop, viewType))), "a")
+                    layoutPopUp()
+                    url = url.substringBefore('#') + "#kitchen"
+                    vv.popUps.follow(vv.dashboard!!.views[vv.currentViewIndex], url)
+                    layoutPopUp()
+                    return sheet()
+                }
+                fun closePop() { vv.popUps.close(); layoutPopUp() }
 
-                // 1. Sections 64 px rows, 8 px gap, large-2-rows, rows: 2 (and grid_options.rows: 2), four main buttons:
-                // upstream applyRowSize skips pop-up headers (context.popUp !== context.content), so header is 64 dp, not 136 dp.
+                // 1. Sections 64 px rows, 8 px gap: standalone pop-up inherits --row-size from hui-grid-section
+                // via getGridOptions() / grid_options.rows / layout_options.grid_rows (index.js:506,563).
                 vv.setThemes(
                     ThemeCatalog(
                         "tall",
                         themes = mapOf("tall" to ThemeCatalog.ThemeDefinition(mapOf("ha-section-grid-row-height" to "64px", "ha-section-grid-row-gap" to "8px"))),
                     ),
                 )
-                for (rowOpt in listOf(""""rows":2""", """"grid_options":{"rows":2}""")) {
-                    url = url.substringBefore('#')
-                    val pop = new(
-                        tile("Inside"),
-                        options = """"card_layout":"large-2-rows",$rowOpt,"sub_button":{"main":[{"entity":"light.kitchen","icon":"mdi:lamp"},{"entity":"light.desk","icon":"mdi:desk"},{"entity":"switch.fan","icon":"mdi:fan"},{"entity":"switch.pump","icon":"mdi:water-pump"}]},""",
-                    )
-                    vv.setDashboard(LovelaceParser.parseDashboard(JSONObject(dashboard(pop, "sections"))), "a")
-                    layoutPopUp()
-                    url = url.substringBefore('#') + "#kitchen"
-                    vv.popUps.follow(vv.dashboard!!.views[vv.currentViewIndex], url)
-                    layoutPopUp()
-                    val s = sheet()
-                    val expected64 = Math.round(64 * dp)
-                    assertEquals("dp=$dp $rowOpt header ignores rows (64, not 136)", expected64, s.header!!.measuredHeight)
-                    assertEquals("dp=$dp $rowOpt close button height", expected64, s.closeButton.height)
+                val expected64 = Math.round(64 * dp)
+                val expected136 = Math.round(136 * dp)
+                for (rowOpt in listOf(""""rows":2""", """"grid_options":{"rows":2}""", """"layout_options":{"grid_rows":2}""")) {
+                    val pop = new(tile("Inside"), options = """"card_layout":"large-2-rows",$rowOpt,"sub_button":{"main":[$fourMain]},""")
+                    val s = openPop(pop, "sections")
+                    assertEquals("dp=$dp $rowOpt header inherits section --row-size: 2 (136 dp)", expected136, s.header!!.measuredHeight)
+                    assertEquals("dp=$dp $rowOpt close button stays 1 row (64 dp)", expected64, s.closeButton.height)
                     val subs = s.header!!.subLayer!!.views.values.toList()
                     assertEquals(4, subs.size)
-                    // 4 buttons in 2 rows -> 2 distinct Y positions, 2 columns, all inside 64 dp header.
-                    assertEquals("dp=$dp $rowOpt 2 rows of sub-buttons", 2, subs.map { it.top }.distinct().size)
-                    assertEquals("dp=$dp $rowOpt 2 columns of sub-buttons", 2, subs.map { it.left }.distinct().size)
+                    // 4 buttons in repeat(2*2, ...) -> 4 rows x 1 column, 20 dp tall, 4 dp gap, inside 136 dp header.
+                    assertEquals("dp=$dp $rowOpt 4 rows of sub-buttons", 4, subs.map { it.top }.distinct().size)
+                    assertEquals("dp=$dp $rowOpt 1 column of sub-buttons", 1, subs.map { it.left }.distinct().size)
                     for (sv in subs) {
                         assertEquals("dp=$dp $rowOpt sub height 20 dp", Math.round(20f * dp).toFloat(), sv.height.toFloat(), 1f)
-                        assertTrue("dp=$dp $rowOpt sub inside 64 dp header", sv.top >= 0 && sv.bottom <= expected64)
+                        assertTrue("dp=$dp $rowOpt sub inside 136 dp header", sv.top >= 0 && sv.bottom <= expected136)
                     }
-                    vv.popUps.close(); layoutPopUp()
+                    closePop()
                 }
 
-                // 2. Masonry large-2-rows with main_layout: "rows", three main and one bottom:
-                // renderHeaderButton drops main_layout as well as bottom, so the 3 main buttons use the 2-row grid.
+                // 2. Sections 64 px rows: large-sub-buttons-grid + rows: 2 -> 136 dp header, 2 rows x 2 columns.
+                val gridPop = new(tile("Inside"), options = """"card_layout":"large-sub-buttons-grid","rows":2,"sub_button":{"main":[$threeMain]},""")
+                val gs = openPop(gridPop, "sections")
+                assertEquals("dp=$dp large-sub-buttons-grid header 136 dp", expected136, gs.header!!.measuredHeight)
+                assertEquals("dp=$dp large-sub-buttons-grid close button 64 dp", expected64, gs.closeButton.height)
+                val gSubs = gs.header!!.subLayer!!.views.values.toList()
+                assertEquals(3, gSubs.size)
+                assertEquals("dp=$dp large-sub-buttons-grid 2 rows", 2, gSubs.map { it.top }.distinct().size)
+                assertEquals("dp=$dp large-sub-buttons-grid 2 columns", 2, gSubs.map { it.left }.distinct().size)
+                closePop()
+
+                // 3. Sections 64 px rows: fractional rows: 1.5 -> 100 dp header, 3 rows x 2 columns in large-2-rows; plain large rows: 2 -> 136 dp.
+                val fracPop = new(tile("Inside"), options = """"card_layout":"large-2-rows","rows":1.5,"sub_button":{"main":[$fourMain]},""")
+                val fs = openPop(fracPop, "sections")
+                assertEquals("dp=$dp rows:1.5 header 100 dp", Math.round(100 * dp), fs.header!!.measuredHeight)
+                val fSubs = fs.header!!.subLayer!!.views.values.toList()
+                assertEquals("dp=$dp rows:1.5 3 rows", 3, fSubs.map { it.top }.distinct().size)
+                assertEquals("dp=$dp rows:1.5 2 columns", 2, fSubs.map { it.left }.distinct().size)
+                closePop()
+
+                val plainLarge = new(tile("Inside"), options = """"card_layout":"large","rows":2,""")
+                val pls = openPop(plainLarge, "sections")
+                assertEquals("dp=$dp plain large rows:2 header 136 dp", expected136, pls.header!!.measuredHeight)
+                assertEquals("dp=$dp plain large close button 64 dp", expected64, pls.closeButton.height)
+                closePop()
+
+                // 4. Sections 64 px rows where hui-grid-section sets no --row-size (string "2", grid_options auto, or legacy stack inner rows):
+                // header stays 1 row (64 dp) and 4 sub-buttons stay 2x2.
+                for (pop in listOf(
+                    new(tile("Inside"), options = """"card_layout":"large-2-rows","rows":"2","sub_button":{"main":[$fourMain]},"""),
+                    new(tile("Inside"), options = """"card_layout":"large-2-rows","rows":2,"grid_options":{"rows":"auto"},"sub_button":{"main":[$fourMain]},"""),
+                    old(tile("Inside"), options = """"card_layout":"large-2-rows","rows":2,"sub_button":{"main":[$fourMain]},"""),
+                )) {
+                    val s = openPop(pop, "sections")
+                    assertEquals("dp=$dp non-inherited stays 64 dp", expected64, s.header!!.measuredHeight)
+                    val subs = s.header!!.subLayer!!.views.values.toList()
+                    assertEquals("dp=$dp non-inherited 2 rows", 2, subs.map { it.top }.distinct().size)
+                    assertEquals("dp=$dp non-inherited 2 columns", 2, subs.map { it.left }.distinct().size)
+                    closePop()
+                }
+
+                // 5. Sections 48 px rows, 8 px gap: rows: 2 -> 104 dp header, 48 dp close button, 4 rows x 1 column.
+                vv.setThemes(
+                    ThemeCatalog(
+                        "compact",
+                        themes = mapOf("compact" to ThemeCatalog.ThemeDefinition(mapOf("ha-section-grid-row-height" to "48px", "ha-section-grid-row-gap" to "8px"))),
+                    ),
+                )
+                val compactPop = new(tile("Inside"), options = """"card_layout":"large-2-rows","rows":2,"sub_button":{"main":[$fourMain]},""")
+                val cs = openPop(compactPop, "sections")
+                assertEquals("dp=$dp 48px rows:2 header 104 dp", Math.round(104 * dp), cs.header!!.measuredHeight)
+                assertEquals("dp=$dp 48px close button 48 dp", Math.round(48 * dp), cs.closeButton.height)
+                val cSubs = cs.header!!.subLayer!!.views.values.toList()
+                assertEquals("dp=$dp 48px rows:2 4 rows", 4, cSubs.map { it.top }.distinct().size)
+                assertEquals("dp=$dp 48px rows:2 1 column", 1, cSubs.map { it.left }.distinct().size)
+                closePop()
+
+                // 6. Masonry (no hui-grid-section): applyRowSize skips pop-ups, so rows: 2 stays 56 dp (2x2);
+                // and renderHeaderButton drops main_layout and bottom.
                 vv.setThemes(ThemeCatalog("default", themes = emptyMap()))
-                url = url.substringBefore('#')
+                val expected56 = Math.round(56 * dp)
+                for (rowOpt in listOf(""""rows":2""", """"grid_options":{"rows":2}""")) {
+                    val masonryRows = new(tile("Inside"), options = """"card_layout":"large-2-rows",$rowOpt,"sub_button":{"main":[$fourMain]},""")
+                    val mrs = openPop(masonryRows, "masonry")
+                    assertEquals("dp=$dp masonry $rowOpt stays 56 dp", expected56, mrs.header!!.measuredHeight)
+                    val mrSubs = mrs.header!!.subLayer!!.views.values.toList()
+                    assertEquals("dp=$dp masonry $rowOpt 2 rows", 2, mrSubs.map { it.top }.distinct().size)
+                    assertEquals("dp=$dp masonry $rowOpt 2 columns", 2, mrSubs.map { it.left }.distinct().size)
+                    closePop()
+                }
+
                 val mainLayoutPop = new(
                     tile("Inside"),
-                    options = """"card_layout":"large-2-rows","sub_button":{"main_layout":"rows","main":[{"entity":"light.kitchen","icon":"mdi:lamp"},{"entity":"light.desk","icon":"mdi:desk"},{"entity":"switch.fan","icon":"mdi:fan"}],"bottom":[{"entity":"switch.pump","icon":"mdi:water-pump"}]},""",
+                    options = """"card_layout":"large-2-rows","sub_button":{"main_layout":"rows","main":[$threeMain],"bottom":[{"entity":"switch.pump","icon":"mdi:water-pump"}]},""",
                 )
-                vv.setDashboard(LovelaceParser.parseDashboard(JSONObject(dashboard(mainLayoutPop, "masonry"))), "a")
-                layoutPopUp()
-                url = url.substringBefore('#') + "#kitchen"
-                vv.popUps.follow(vv.dashboard!!.views[vv.currentViewIndex], url)
-                layoutPopUp()
-                val ms = sheet()
-                val expected56 = Math.round(56 * dp)
+                val ms = openPop(mainLayoutPop, "masonry")
                 assertEquals("dp=$dp masonry header height 56 dp", expected56, ms.header!!.measuredHeight)
                 val mSubs = ms.header!!.subLayer!!.views.values.toList()
                 assertEquals("dp=$dp bottom dropped, 3 main buttons kept", 3, mSubs.size)
@@ -1659,7 +1724,7 @@ class PopUpHostTest {
                     assertEquals("dp=$dp large-2-rows sub height 20 dp", Math.round(20f * dp).toFloat(), sv.height.toFloat(), 1f)
                     assertTrue("dp=$dp sub inside 56 dp header", sv.top >= 0 && sv.bottom <= expected56)
                 }
-                vv.popUps.close(); layoutPopUp()
+                closePop()
             }
         } finally {
             metrics.density = saved
