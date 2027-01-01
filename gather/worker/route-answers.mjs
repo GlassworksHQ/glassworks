@@ -4,16 +4,16 @@
 // changed the zone's own mail or took a record away, that is put back at once, the zone's own mail first. A run that was
 // cut off can't do that any more, so the next one stops when the zone's own mail isn't as it should be.
 //
-//   node route-answers.mjs --zone example.com --domain help.example.com --save ~/private-folder < token-file
-//   … --go            does it
-//   … --undo FILE     what FILE, saved by --go, says about the subdomain's incoming mail. Never the zone's own mail:
-//                     that may have changed on purpose since, so it only says what is different there
+//   node …/route-answers.mjs --zone example.com --domain help.example.com < token-file
+//   … --go     does it
+//   … --undo   puts the subdomain's incoming mail back as it was before the first run. Never the zone's own mail: that
+//              may have changed on purpose since, so it only says what is different there
 //
-// A record it doesn't know is somebody else's. It says so and leaves it. The token comes on stdin or from --token-file,
-// never as an argument. It needs, for this one zone only:
+// What it saves goes to dns-records.jsonl in the folder it is started in, one line for each event. So start it in a private
+// folder, and always the same one. A record it doesn't know is somebody else's. It says so and leaves it. The token comes on
+// stdin, never as an argument. It needs, for this one zone only:
 // Zone: Read, DNS: Edit, Zone Settings: Edit, Email Routing Rules: Edit.
-import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { join, resolve } from 'node:path';
+import { appendFileSync, chmodSync, existsSync, readFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
 
@@ -63,37 +63,56 @@ async function allRecords(call, id) {
   }
 }
 
-/** What the first run saved in this folder before it began, and every later one that didn't get to its end (`open`). */
-export function savedBefore(folder, domain) {
-  if (!existsSync(folder)) return [];
-  const files = readdirSync(folder).filter((name) => name.startsWith(domain + '-'));
-  const isOpen = (name) => !files.includes(name.replace(/before\.json$/, 'after.json'));
-  const all = files.filter((name) => name.endsWith('-before.json')).sort();
-  return all.filter((name, i) => !i || isOpen(name)).map((name) => {
-    const file = join(folder, name);
-    try {
-      const { zone, records } = JSON.parse(readFileSync(file, 'utf8'));
-      if (zone && Array.isArray(records)) return { file, zone, records, open: isOpen(name) };
-    } catch {
-      // The same as a file that says something else.
-    }
-    throw Error(`${file} can't be read. Look at it, and move it away if nothing is in it.`);
+/** In the folder this is started in. Lines are only ever added. */
+const file = 'dns-records.jsonl';
+const placeOf = ({ line }) => `${file}, line ${line}`;
+/** `before` and `undo` are written before anything is changed, `after` when a run got to its end. */
+const isSaved = (e) =>
+  ['before', 'after', 'undo'].includes(e?.event) &&
+  [e.run, e.zone, e.domain].every((value) => typeof value === 'string') &&
+  Array.isArray(e.records) &&
+  e.records.every((r) => typeof r?.type === 'string' && typeof r.name === 'string') &&
+  (e.event !== 'before' || (Array.isArray(e.rules) && typeof e.subaddress === 'boolean'));
+const parsed = (text) => {
+  try {
+    return JSON.parse(text);
+  } catch {
+    // The caller says which line it is.
+  }
+};
+
+/** Everything that was saved here. One line that can't be read is a reason to stop: it may be the one that matters. */
+export function readSaved() {
+  if (!existsSync(file)) return [];
+  const lines = readFileSync(file, 'utf8').split('\n');
+  // Each line ends with a line break, so after the last one there is nothing, or a line that was cut off.
+  const all = lines.at(-1) === '' ? lines.slice(0, -1) : lines;
+  return all.map((text, i) => {
+    const entry = i < lines.length - 1 && parsed(text);
+    if (isSaved(entry)) return { ...entry, line: i + 1 };
+    throw Error(
+      `${file}, line ${i + 1} of ${all.length}, is damaged or only half written. Nothing was changed. Copy the file, then look at that line. ` +
+        'If it is the last one, the run that wrote it was cut off right there, and the line can be deleted.',
+    );
   });
 }
 
-/** Keeps a private file, and has it on the disk before anything is changed. */
-export function keep(folder, name, text) {
-  mkdirSync(folder, { recursive: true, mode: 0o700 });
-  const file = join(folder, name);
-  writeFileSync(file, text, { mode: 0o600, flag: 'wx', flush: true });
-  return file;
+/** Adds one line, for its owner's eyes only, and returns where. It is on the disk before anything else happens. */
+export function keep(entry) {
+  const text = JSON.stringify(entry);
+  appendFileSync(file, '', { mode: 0o600 });
+  chmodSync(file, 0o600);
+  appendFileSync(file, text + '\n', { flush: true });
+  const lines = readFileSync(file, 'utf8').split('\n');
+  if (lines.at(-2) !== text || lines.at(-1)) throw Error(`${file} doesn't end with what was just written to it.`);
+  return placeOf({ line: lines.length - 1 });
 }
 
 /**
- * `save(name, text)` keeps a private file and returns where. `earlier` is what `savedBefore` found. `say` prints, `pause`
- * waits. Resolves to whether the subdomain is as it should be.
+ * `saved` is what `readSaved` found, `save` is `keep`. `say` prints, `pause` waits. Resolves to whether the subdomain is as
+ * it should be.
  */
-export async function route({ call, zone, domain, worker, go, undo, earlier = [], save, say, pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms)) }) {
+export async function route({ call, zone, domain, worker, go, undo, saved = [], save, say, pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms)) }) {
   if (!domain.endsWith('.' + zone)) throw Error('This is only for a subdomain of ' + zone + '. The zone itself has mail of its own.');
   const addresses = names.map((name) => name + '@' + domain);
   const found = (await call('GET', '/zones?name=' + encodeURIComponent(zone))).result.filter((z) => z.name === zone);
@@ -178,22 +197,24 @@ export async function route({ call, zone, domain, worker, go, undo, earlier = []
     ...(mail.filter(isSpf).length > 1 ? [zone + ' has more than one SPF record, so none of them counts.'] : []),
   ];
   const broken = isBroken(own);
-  const first = earlier[0]?.file;
-  const repair = `Compare DNS > Records with the FIRST saved file${first ? ', ' + first : ''}, and put the MX and SPF records of ${zone} back by hand as they are there.`;
+  const mineOf = (event) => saved.filter((e) => e.event === event && e.zone === zone && e.domain === domain);
+  const [first] = mineOf('before');
+  const repair = `Compare DNS > Records with ${first ? 'the FIRST saved line, ' + placeOf(first) : 'what was there before the first run'}, and put the MX and SPF records of ${zone} back by hand as they are there.`;
   const onPurpose = 'If you changed them on purpose since, ';
 
   const settings = (await call('GET', at)).result;
   const rules = await allRules();
+  const now = { run: new Date().toISOString(), zone, domain, rules: rules.map(ruleId), subaddress: !!settings?.support_subaddress, records: before };
 
   if (undo) {
-    if (undo.zone !== zone || undo.domain !== domain) throw Error('That file is about something else.');
-    if (!Array.isArray(undo.records) || !Array.isArray(undo.rules) || typeof undo.subaddress !== 'boolean') throw Error("That file doesn't say how everything was before. Take the one that ends with before.json.");
+    if (!first) throw Error(`No run for ${domain} is saved in ${file} in this folder. Start this where the first run was started.`);
+    say(`Going back to ${placeOf(first)}, saved at ${first.run}.`);
     // Only the subdomain's own incoming mail. What else is at it, somebody may have changed since.
     const mine = (r) => (atDomain(r) && isMail(r)) || (within(r) && isCloudflares(r));
-    const report = (now) => {
-      const change = difference(undo.records, now);
-      const own = ownMailChange(undo.records, now);
-      for (const r of change.added.filter(mine)) say((isCloudflares(r) ? '- ' : '! not in that file, so it stays: ') + shown(r));
+    const report = (records) => {
+      const change = difference(first.records, records);
+      const own = ownMailChange(first.records, records);
+      for (const r of change.added.filter(mine)) say((isCloudflares(r) ? '- ' : '! not saved there, so it stays: ') + shown(r));
       for (const r of change.gone.filter(mine)) say('+ ' + shown(r));
       for (const r of own.gone) say(`! ${zone} had this then, and it isn't put back: ` + shown(r));
       for (const r of own.added) say(`! ${zone} has this now, and it stays: ` + shown(r));
@@ -204,15 +225,16 @@ export async function route({ call, zone, domain, worker, go, undo, earlier = []
     // This is about the subdomain only, so it can go on. But it isn't the most urgent thing then.
     if (broken.length) for (const line of [...broken, repair]) say('! ' + line);
     if (!go) return say('Nothing was changed. Add --go to do it.') ?? true;
-    await putBack(undo.records, mine, { name: domain });
-    const set = await settingsBack(undo);
+    say('Saved every record as it is now to ' + save({ event: 'undo', ...now }));
+    await putBack(first.records, mine, { name: domain });
+    const set = await settingsBack(first);
     say('Now:');
-    const now = await records();
-    const done = report(now) && set;
-    const change = ownMailChange(undo.records, now);
-    const wrong = isBroken(now.filter(ownMail));
+    const after = await records();
+    const done = report(after) && set;
+    const change = ownMailChange(first.records, after);
+    const wrong = isBroken(after.filter(ownMail));
     const same = !change.added.length && !change.gone.length && !wrong.length;
-    say(!done ? 'Not everything could be put back. See above.' : `The incoming mail of ${domain} is as in that file${same ? '.' : `, but the mail of ${zone} itself isn't as it should be.`}`);
+    say(!done ? 'Not everything could be put back. See above.' : `The incoming mail of ${domain} is as it was${same ? '.' : `, but the mail of ${zone} itself isn't as it should be.`}`);
     say(`Cloudflare may still list ${domain} under Email Routing > Settings > Subdomains. It can go there by hand.`);
     if (!same) {
       for (const line of [...wrong, repair]) say('! ' + line);
@@ -221,15 +243,18 @@ export async function route({ call, zone, domain, worker, go, undo, earlier = []
     return done && same;
   }
 
-  for (const { file, records: then, open } of earlier) {
-    const { added, gone } = ownMailChange(then, before);
-    say(open ? `An earlier run didn't get to its end. It saved ${file}.` : `The first run saved ${file}.`);
-    for (const r of gone) broken.push(`${zone} had this in that file: ` + shown(r));
-    for (const r of added) broken.push(`${zone} didn't have this in that file: ` + shown(r));
+  if (!first) say(`No run for ${domain} is saved in ${file} in this folder. If there was one, stop, and start this where it was started.`);
+  const ended = new Set(mineOf('after').map((e) => e.run));
+  for (const e of mineOf('before')) {
+    if (e !== first && ended.has(e.run)) continue;
+    say(ended.has(e.run) ? `The first run saved ${placeOf(e)}.` : `An earlier run didn't get to its end. It saved ${placeOf(e)}.`);
+    const { added, gone } = ownMailChange(e.records, before);
+    for (const r of gone) broken.push(`${zone} had this in line ${e.line}: ` + shown(r));
+    for (const r of added) broken.push(`${zone} didn't have this in line ${e.line}: ` + shown(r));
   }
   if (broken.length) {
     for (const line of [...broken, repair]) say('! ' + line);
-    if (first) say(onPurpose + 'move the files saved before that to another folder.');
+    if (first) say(onPurpose + `rename ${file} and keep it: going back needs it.`);
     say('Nothing was changed.');
     return false;
   }
@@ -246,7 +271,7 @@ export async function route({ call, zone, domain, worker, go, undo, earlier = []
   for (const r of difference(before, list).added) say('+ ' + shown(r) + (isZoneKey(r) ? '  (harmless, for forwarding)' : ''));
   say(settings?.support_subaddress ? '  Plus addresses are on already.' : '+ plus addresses on, for the zone');
   for (const address of addresses) say(without.includes(address) ? `+ rule: ${address} → Worker ${worker}` : `  There is a rule for ${address} already.`);
-  if (isOn) say(`  ${domain} is on at Cloudflare already, maybe from a run that was cut off. To go back, use the file that run saved.`);
+  if (isOn) say(`  ${domain} is on at Cloudflare already, maybe from a run that was cut off. To go back, start this with --undo where that run was started.`);
 
   // Anything that isn't as expected is a reason to stop before the first change.
   const wrong = [];
@@ -271,9 +296,8 @@ export async function route({ call, zone, domain, worker, go, undo, earlier = []
     return true;
   }
 
-  const was = { rules: rules.map(ruleId), subaddress: !!settings?.support_subaddress };
-  const file = save('before', JSON.stringify({ zone, domain, ...was, records: before }, null, 1));
-  say('Saved every record to ' + file);
+  const place = save({ event: 'before', ...now });
+  say('Saved every record to ' + place);
   // What is saved has to be what is there, or nothing could be put back.
   const last = difference(before, await records());
   if ([...last.added, ...last.gone].some((r) => ownMail(r) || within(r))) {
@@ -302,7 +326,7 @@ export async function route({ call, zone, domain, worker, go, undo, earlier = []
       await look();
     }
   };
-  const again = `Wait five minutes, then compare DNS > Records with ${first ?? file} again, the MX and SPF records of ${zone} first.`;
+  const again = `Wait five minutes, then compare DNS > Records with ${first ? placeOf(first) : place} again, the MX and SPF records of ${zone} first.`;
   try {
     for (const r of replaced) await call('DELETE', `/zones/${id}/dns_records/${r.id}`);
     if (!isOn) {
@@ -315,7 +339,7 @@ export async function route({ call, zone, domain, worker, go, undo, earlier = []
       if (bad.length) throw Object.assign(Error(bad.join('\n  ')), { clear: true });
       if (!after.some((r) => atDomain(r) && r.type === 'MX' && isCloudflares(r))) throw Error('Cloudflare added no MX record for ' + domain);
     }
-    if (!was.subaddress) await call('PATCH', at, { support_subaddress: true });
+    if (!now.subaddress) await call('PATCH', at, { support_subaddress: true });
     for (const address of without)
       await call('POST', at + '/rules', { name: 'Gather: ' + address.split('@')[0], enabled: true, matchers: [{ type: 'literal', field: 'to', value: address }], actions: [{ type: 'worker', value: [worker] }] });
     // One look that fails is no reason to undo it all. The last one, below, has to work.
@@ -325,7 +349,7 @@ export async function route({ call, zone, domain, worker, go, undo, earlier = []
     });
     const { bad, after, change, strange } = await check();
     if (bad.length) throw Object.assign(Error(bad.join('\n  ')), { clear: true });
-    say('Saved the new ones to ' + save('after', JSON.stringify({ zone, domain, records: after }, null, 1)));
+    say('Saved the new ones to ' + save({ event: 'after', run: now.run, zone, domain, records: after }));
     say('What changed:');
     for (const r of change.gone) say('- ' + shown(r));
     for (const r of change.added) if (!strange.includes(r)) say('+ ' + shown(r));
@@ -342,12 +366,12 @@ export async function route({ call, zone, domain, worker, go, undo, earlier = []
       await putBack(before, (r) => within(r) || (asked && isZoneKey(r)), { name: domain }, rounds);
     };
     await back();
-    let set = await settingsBack(was);
+    let set = await settingsBack(now);
     const unsure = pending || !error.clear;
     if (unsure) {
       await watch(() => back(1));
       await back();
-      set = await settingsBack(was);
+      set = await settingsBack(now);
     }
     let left;
     await step('', async () => (left = difference(before, await records())));
@@ -356,7 +380,7 @@ export async function route({ call, zone, domain, worker, go, undo, earlier = []
     const done = !!all && set && !all.some(([what, r]) => what === 'missing' || ownMail(r) || isCloudflares(r) || (atDomain(r) && isMail(r)));
     if (done && unsure) say(`Right now ${all.length ? 'what this changed' : 'everything'} is as it was. But Cloudflare may still change something.`);
     else if (done) say(all.length ? 'What this changed is as it was. The rest above is somebody else’s, and stays.' : 'Everything is as it was.');
-    else say('NOT everything could be put back. The first saved file has every record. Compare it with DNS > Records at Cloudflare now.');
+    else say('NOT everything could be put back. ' + (first ? placeOf(first) : place) + ' has every record. Compare it with DNS > Records at Cloudflare now.');
     if (unsure) say(again);
     if (done && !unsure && /\b2008\b/.test(error.message)) say(`Cloudflare won't take the mail of ${domain} while another server takes that of ${zone}. Nothing has to be repaired.`);
     return false;
@@ -365,17 +389,13 @@ export async function route({ call, zone, domain, worker, go, undo, earlier = []
 
 async function main() {
   const { values: o } = parseArgs({
-    options: { zone: { type: 'string' }, domain: { type: 'string' }, worker: { type: 'string', default: 'glassworks-gather' }, save: { type: 'string' }, 'token-file': { type: 'string' }, undo: { type: 'string' }, go: { type: 'boolean', default: false } },
+    options: { zone: { type: 'string' }, domain: { type: 'string' }, worker: { type: 'string', default: 'glassworks-gather' }, undo: { type: 'boolean', default: false }, go: { type: 'boolean', default: false } },
   });
-  if (!o.zone || !o.domain || (o.go && !o.undo && !o.save)) throw Error('Needs --zone, --domain and, with --go, --save FOLDER for the private copies.');
-  if (!o['token-file'] && process.stdin.isTTY) throw Error('Give the token on stdin or with --token-file.');
-  const token = readFileSync(o['token-file'] ?? 0, 'utf8').trim();
+  if (!o.zone || !o.domain) throw Error('Needs --zone and --domain.');
+  if (process.stdin.isTTY) throw Error('Give the token on stdin: … < token-file');
+  const token = readFileSync(0, 'utf8').trim();
   if (!/^[\w-]{20,200}$/.test(token)) throw Error('That is no Cloudflare API token.');
-  const stamp = new Date().toISOString().replace(/[:.]/g, '-');
-  const save = (name, text) => keep(resolve(o.save), `${o.domain.toLowerCase()}-${stamp}-${name}.json`, text);
-  const undo = o.undo ? JSON.parse(readFileSync(o.undo, 'utf8')) : undefined;
-  const earlier = o.save ? savedBefore(resolve(o.save), o.domain.toLowerCase()).filter((e) => e.zone === o.zone.toLowerCase()) : [];
-  const good = await route({ call: client(token), zone: o.zone.toLowerCase(), domain: o.domain.toLowerCase(), worker: o.worker, go: o.go, undo, earlier, save, say: (line) => console.log(line) });
+  const good = await route({ call: client(token), zone: o.zone.toLowerCase(), domain: o.domain.toLowerCase(), worker: o.worker, go: o.go, undo: o.undo, saved: readSaved(), save: keep, say: (line) => console.log(line) });
   if (!good) process.exitCode = 1;
 }
 

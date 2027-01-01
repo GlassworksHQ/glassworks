@@ -2,12 +2,22 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import fs, { mkdirSync, mkdtempSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import fs, { chmodSync, existsSync, mkdtempSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { syncBuiltinESMExports } from 'node:module';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
-import { client, keep, route, savedBefore } from '../route-answers.mjs';
+import { join, resolve } from 'node:path';
+import { client, keep, readSaved, route } from '../route-answers.mjs';
 
+/** In a new folder of its own, because the script saves where it is started. */
+const inFolder = async (act) => {
+  const home = process.cwd();
+  process.chdir(mkdtempSync(join(tmpdir(), 'route-')));
+  try {
+    return await act();
+  } finally {
+    process.chdir(home);
+  }
+};
 const zone = 'example.com',
   domain = 'help.example.com';
 const start = [
@@ -80,9 +90,19 @@ function cloudflare({ records = start, quirk = () => {}, preview, rules = [], fa
   a.turnOn = () => handle('POST', '/zones/z/email/routing/dns', { name: domain });
   const said = [],
     saved = {};
+  /** What the script saved, as it reads it again the next time. */
+  a.lines = [];
+  const save = (entry) => {
+    const line = a.lines.length + 1;
+    saved[entry.event] = JSON.parse(JSON.stringify(entry));
+    a.lines.push({ ...saved[entry.event], line });
+    a.calls.push('GET saved ' + entry.event);
+    return 'dns-records.jsonl, line ' + line;
+  };
+  a.save = save;
   a.said = said;
   a.saved = saved;
-  a.run = (more = {}) => route({ call: client('a-token', ask), zone, domain, worker: 'gather', go: false, save: (name, text) => ((saved[name] = JSON.parse(text)), '/private/' + name), say: (line) => void said.push(line), pause: async (ms) => ((a.waited += ms), tick?.(a)), ...more });
+  a.run = (more = {}) => route({ call: client('a-token', ask), zone, domain, worker: 'gather', go: false, saved: [...a.lines], save, say: (line) => void said.push(line), pause: async (ms) => ((a.waited += ms), tick?.(a)), ...more });
   a.state = () => a.records.map((r) => [r.type, r.name, r.content, r.priority].join(' ')).sort();
   return a;
 }
@@ -114,12 +134,11 @@ test('with --go only the subdomain’s incoming mail changes, and everything was
   assert.ok(a.said.at(-1).startsWith('This is all set up already'));
   assert.deepEqual(changes(a), []);
   // And back again, from the file.
-  const undo = a.saved.before;
-  assert.equal(await a.run({ undo }), true);
+  assert.equal(await a.run({ undo: true }), true);
   assert.deepEqual(changes(a), []);
   // Somebody's later change somewhere else is none of its business.
   a.add(['A', 'new.' + zone, '192.0.2.9']);
-  assert.equal(await a.run({ undo, go: true }), true, a.said.join('\n'));
+  assert.equal(await a.run({ undo: true, go: true }), true, a.said.join('\n'));
   assert.deepEqual(a.state().filter((r) => !r.startsWith('TXT cf2024-1.')), [...before, 'A new.example.com 192.0.2.9 '].sort());
   assert.deepEqual([a.rules, a.subaddress], [[], false]);
 });
@@ -142,10 +161,10 @@ test('--undo never writes to the zone’s own mail, and says what is different t
   const now = top(a);
   a.calls.length = a.said.length = 0;
   // It can't know that this was on purpose, so it says what to compare and that isn't the same.
-  assert.equal(await a.run({ undo: a.saved.before, go: true }), false);
+  assert.equal(await a.run({ undo: true, go: true }), false);
   assert.deepEqual(top(a), now);
-  assert.ok(a.said.includes('The incoming mail of help.example.com is as in that file, but the mail of example.com itself isn\'t as it should be.'), a.said.join('\n'));
-  assert.match(a.said.at(-2), /^! Compare DNS > Records with the FIRST saved file/);
+  assert.ok(a.said.includes('The incoming mail of help.example.com is as it was, but the mail of example.com itself isn\'t as it should be.'), a.said.join('\n'));
+  assert.match(a.said.at(-2), /^! Compare DNS > Records with the FIRST saved line, dns-records\.jsonl, line 1,/);
   assert.match(a.said.at(-1), /on purpose since, they can stay/);
   for (const line of ['! example.com had this then, and it isn\'t put back: MX example.com 10 mail.provider.example', '! example.com has this now, and it stays: MX example.com 5 mail.new-provider.example']) assert.ok(a.said.includes(line), line);
   assert.ok(a.state().includes('MX help.example.com receive.sender.example 10'));
@@ -161,14 +180,14 @@ test('--undo looks at the zone’s own mail once more at the end', async () => {
     assert.equal(await a.run({ go: true }), true);
     back = true;
     a.said.length = 0;
-    assert.equal(await a.run({ undo: a.saved.before, go: true }), false);
-    assert.ok(!a.said.includes('The incoming mail of help.example.com is as in that file.'), a.said.join('\n'));
-    assert.ok(a.said.some((line) => line.startsWith('! Compare DNS > Records with the FIRST saved file')));
+    assert.equal(await a.run({ undo: true, go: true }), false);
+    assert.ok(!a.said.includes('The incoming mail of help.example.com is as it was.'), a.said.join('\n'));
+    assert.ok(a.said.some((line) => line.startsWith('! Compare DNS > Records with the FIRST saved line, dns-records.jsonl, line 1')));
   }
   const fine = cloudflare();
   await fine.run({ go: true });
-  assert.equal(await fine.run({ undo: fine.saved.before, go: true }), true);
-  assert.ok(fine.said.includes('The incoming mail of help.example.com is as in that file.'));
+  assert.equal(await fine.run({ undo: true, go: true }), true);
+  assert.ok(fine.said.includes('The incoming mail of help.example.com is as it was.'));
 });
 
 test('--undo leaves what somebody made of the subdomain since', async () => {
@@ -177,7 +196,7 @@ test('--undo leaves what somebody made of the subdomain since', async () => {
   drop((r) => r.name === domain && r.type === 'MX')(a);
   a.add(['MX', domain, 'mail.other.example', 5]);
   a.rules[0].actions = [{ type: 'forward', value: ['a@b.example'] }];
-  assert.equal(await a.run({ undo: a.saved.before, go: true }), false);
+  assert.equal(await a.run({ undo: true, go: true }), false);
   assert.deepEqual(a.state().filter((r) => r.startsWith('MX help')), ['MX help.example.com mail.other.example 5']);
   assert.deepEqual(a.rules.map((rule) => rule.matchers[0].value), ['reply@' + domain]);
 });
@@ -249,48 +268,78 @@ test('the zone’s own mail is never taken for its own when Cloudflare’s is th
       assert.equal(await a.run({ go }), false, name);
       assert.deepEqual(changes(a), [], name);
       const text = a.said.join('\n');
-      assert.match(text, /FIRST saved file, and put the MX and SPF records of example\.com back by hand/, name);
+      assert.match(text, /FIRST saved line, dns-records\.jsonl, line 1, and put the MX and SPF records of example\.com back by hand/, name);
       assert.ok(!text.includes('Done.') && !text.includes('stays as it is'), name);
     }
     assert.deepEqual(a.state(), now);
     // The way back of the subdomain is open, and isn't the end of it.
     a.said.length = 0;
-    assert.equal(await a.run({ undo: a.saved.before, go: true }), false, name);
+    assert.equal(await a.run({ undo: true, go: true }), false, name);
     assert.deepEqual(top(a), now.filter((r) => / example\.com /.test(r)), name);
     assert.ok(a.state().includes('MX help.example.com receive.sender.example 10'), name);
-    assert.match(a.said.at(-2), /FIRST saved file/, name);
+    assert.match(a.said.at(-2), /FIRST saved line, dns-records\.jsonl, line 1,/, name);
+    // In another folder nothing says what was there before, and it stops all the same.
+    a.calls.length = a.said.length = 0;
+    change(a);
+    assert.equal(await a.run({ go: true, saved: [] }), false, name);
+    assert.deepEqual(changes(a), [], name);
+    assert.ok(a.said.some((line) => line.startsWith('! Compare DNS > Records with what was there before the first run')), name);
   }
 });
 
 test('a run that didn’t get to its end is named, and the zone’s own mail has to be as it was then', async () => {
-  const folder = mkdtempSync(join(tmpdir(), 'route-'));
-  const at = (time, name) => join(folder, `${domain}-2027-01-0${time}-${name}.json`);
-  const before = (records) => JSON.stringify({ zone, domain, rules: [], subaddress: false, records });
   const a = cloudflare();
   const old = a.records.map((r) => (r.name === zone && r.type === 'MX' ? { ...r, content: 'mail.old.example' } : r));
-  assert.deepEqual(savedBefore(join(folder, 'none'), domain), []);
-  writeFileSync(at(1, 'before'), before(old));
-  writeFileSync(at(1, 'after'), '{}');
-  writeFileSync(join(folder, 'other.example.com-2027-01-01-before.json'), before(old));
-  writeFileSync(at(2, 'before'), before(old));
-  writeFileSync(at(2, 'after'), '{}');
-  // The first one counts, whether it got to its end or not.
-  assert.deepEqual(savedBefore(folder, domain).map((e) => [e.file, e.open]), [[at(1, 'before'), false]]);
-  for (const day of [1, 2]) fs.rmSync(at(day, 'before'));
-  writeFileSync(at(3, 'before'), before(a.records));
-  assert.deepEqual(savedBefore(folder, domain).map((e) => e.file), [at(3, 'before')]);
-  assert.equal(await a.run({ earlier: savedBefore(folder, domain) }), true, a.said.join('\n'));
-  assert.ok(a.said.some((line) => line.includes(at(3, 'before'))));
-  writeFileSync(at(2, 'before'), before(old));
-  a.said.length = 0;
-  assert.equal(await a.run({ go: true, earlier: savedBefore(folder, domain) }), false);
-  assert.deepEqual(changes(a), []);
-  for (const line of ['! example.com had this in that file: MX example.com 10 mail.old.example', '! example.com didn\'t have this in that file: MX example.com 10 mail.provider.example']) assert.ok(a.said.includes(line), line);
-  assert.ok(a.said.some((line) => line.includes('FIRST saved file, ' + at(2, 'before'))), a.said.join('\n'));
-  // One that was cut off while it was written says nothing, and that is no reason to go on.
-  writeFileSync(at(4, 'before'), '{"zone":');
-  assert.throws(() => savedBefore(folder, domain), /2027-01-04-before\.json can't be read/);
+  const entry = (line, event, run, records, more) => ({ line, event, run, zone, domain, rules: [], subaddress: false, records, ...more });
+  const said = async (saved, good) => {
+    a.calls.length = a.said.length = 0;
+    assert.equal(await a.run({ saved }), good, a.said.join('\n'));
+    assert.deepEqual(changes(a), []);
+    return a.said.join('\n');
+  };
+  const now = a.records;
+  // What is saved about another domain or zone is none of its business.
+  const others = [entry(1, 'before', 'x', old, { domain: 'other.example.com' }), entry(2, 'before', 'y', old, { zone: 'com' })];
+  assert.match(await said(others, true), /^No run for help\.example\.com is saved in dns-records\.jsonl in this folder\./);
+  assert.match(await said([...others, entry(3, 'before', 'a', now)], true), /An earlier run didn't get to its end\. It saved dns-records\.jsonl, line 3\./);
+  // The first one counts, whether it got to its end or not. Later ones only if they didn't.
+  const first = [entry(1, 'before', 'a', now), entry(2, 'after', 'a', now)];
+  const fine = await said([...first, entry(3, 'before', 'b', old), entry(4, 'undo', 'c', old), entry(5, 'after', 'b', old)], true);
+  assert.ok(fine.includes('The first run saved dns-records.jsonl, line 1.') && !fine.includes('line 3'), fine);
+  for (const [saved, line, from] of [
+    [[...first, entry(3, 'before', 'b', old), entry(4, 'undo', 'b', old)], 3, 1],
+    [[entry(1, 'before', 'a', old), entry(2, 'after', 'a', now)], 1, 1],
+    [[entry(1, 'before', 'a', old), entry(2, 'before', 'b', now), entry(3, 'after', 'b', now)], 1, 1],
+  ]) {
+    const text = await said(saved, false);
+    for (const part of [`! example.com had this in line ${line}: MX example.com 10 mail.old.example`, `! example.com didn't have this in line ${line}: MX example.com 10 mail.provider.example`, `FIRST saved line, dns-records.jsonl, line ${from},`]) assert.ok(text.includes(part), part + '\n' + text);
+  }
 });
+
+test('one line that can’t be read stops everything, wherever it is', () => inFolder(() => {
+  const file = 'dns-records.jsonl';
+  assert.deepEqual(readSaved(), []);
+  const good = { event: 'before', run: 'a', zone, domain, rules: [], subaddress: false, records: [{ type: 'MX', name: zone, content: 'mail.provider.example', priority: 10 }] };
+  const text = JSON.stringify(good) + '\n';
+  writeFileSync(file, text + text);
+  assert.deepEqual(readSaved(), [{ ...good, line: 1 }, { ...good, line: 2 }]);
+  const without = (key) => JSON.stringify({ ...good, [key]: undefined }) + '\n';
+  for (const [name, content, line] of [
+    ['cut in the middle', text + text.slice(0, 40), 2],
+    // All of it is there, but not the line break: the next line would be added to this one.
+    ['cut at the very end', text + text.slice(0, -1), 2],
+    ['damaged at the start', 'x' + text + text, 1],
+    ['an empty line', text + '\n' + text, 2],
+    ['something else', text + 'null\n', 2],
+    ['another event', text + text.replace('before', 'later'), 2],
+    ...['run', 'zone', 'domain', 'records', 'rules', 'subaddress'].map((key) => ['no ' + key, text + without(key), 2]),
+    ['records of something else', text + JSON.stringify({ ...good, records: [null] }) + '\n', 2],
+  ]) {
+    writeFileSync(file, content);
+    assert.throws(readSaved, ({ message }) => message.startsWith(`dns-records.jsonl, line ${line} of `) && message.includes(', is damaged or only half written. Nothing was changed.'), name);
+    assert.equal(readFileSync(file, 'utf8'), content, name);
+  }
+}));
 
 /** Something that happens once, after the script has waited this many seconds. */
 const after = (seconds, act) => {
@@ -299,10 +348,8 @@ const after = (seconds, act) => {
 };
 
 test('after “Done” too, a new run compares the zone’s own mail with the first file', async () => {
-  const folder = mkdtempSync(join(tmpdir(), 'route-'));
-  let day = 0;
   const a = cloudflare();
-  const run = (more) => ((a.said.length = 0), day++, a.run({ earlier: savedBefore(folder, domain), save: (name, text) => keep(folder, `${domain}-2027-01-0${day}-${name}.json`, text), ...more }));
+  const run = (more) => ((a.said.length = 0), a.run(more));
   assert.equal(await run({ go: true }), true, a.said.join('\n'));
   assert.equal(await run({ go: true }), true, a.said.join('\n'));
   assert.ok(a.said.at(-1).startsWith('This is all set up already'));
@@ -314,8 +361,8 @@ test('after “Done” too, a new run compares the zone’s own mail with the fi
     assert.deepEqual(changes(a), []);
     const text = a.said.join('\n');
     assert.ok(!text.includes('stays as it is') && !text.includes('set up already'), text);
-    assert.ok(text.includes('FIRST saved file, ' + join(folder, domain + '-2027-01-01-before.json')), text);
-    assert.match(text, /on purpose since, move the files saved before that to another folder/);
+    assert.ok(text.includes('FIRST saved line, dns-records.jsonl, line 1,'), text);
+    assert.match(text, /on purpose since, rename dns-records\.jsonl and keep it: going back needs it/);
   }
 });
 
@@ -348,23 +395,56 @@ test('a change that comes after a yes is put back too, before “Done” and aft
   assert.match(fine.said.at(-1), /^Wait five minutes, then compare/);
 });
 
-test('a saved file is private, and on the disk before anything is changed', () => {
-  const folder = join(mkdtempSync(join(tmpdir(), 'route-')), 'dns');
-  const write = fs.writeFileSync;
-  const options = [];
-  fs.writeFileSync = (...args) => (options.push(args[2]), write(...args));
+test('every record is saved before the first change, also before going back', async () => {
+  const a = cloudflare();
+  for (const [event, more] of [['before', {}], ['undo', { undo: true }]]) {
+    a.calls.length = 0;
+    const then = a.records.map((r) => ({ ...r }));
+    assert.equal(await a.run({ go: true, ...more }), true, a.said.join('\n'));
+    const first = a.calls.findIndex((c) => !c.startsWith('GET'));
+    assert.ok(a.calls.indexOf('GET saved ' + event) >= 0 && a.calls.indexOf('GET saved ' + event) < first, event);
+    assert.deepEqual(a.saved[event].records, JSON.parse(JSON.stringify(then)), event);
+  }
+  assert.deepEqual(a.lines.map((e) => e.event), ['before', 'after', 'undo']);
+  assert.equal(a.saved.after.run, a.saved.before.run, 'so it is known which run got to its end');
+  // When it can't be saved, nothing is changed.
+  for (const more of [{}, { undo: true }]) {
+    a.calls.length = 0;
+    await assert.rejects(a.run({ go: true, ...more, save: () => { throw Error('no space'); } }), /no space/);
+    assert.deepEqual(changes(a), []);
+  }
+});
+
+test('the saved file is private, only ever gets longer, and is on the disk before anything else happens', () => inFolder(() => {
+  const file = 'dns-records.jsonl';
+  const append = fs.appendFileSync;
+  const wrote = [];
+  fs.appendFileSync = (...args) => (wrote.push(args), append(...args));
   syncBuiltinESMExports();
+  const entry = (run) => ({ event: 'before', run, zone, domain, rules: [], subaddress: false, records: [] });
+  const mode = () => statSync(file).mode & 0o777;
+  const umask = process.umask(0);
   try {
-    const file = keep(folder, 'a.json', 'x');
-    assert.equal(readFileSync(file, 'utf8'), 'x');
-    assert.deepEqual([statSync(file).mode & 0o777, statSync(folder).mode & 0o777], [0o600, 0o700]);
-    assert.throws(() => keep(folder, 'a.json', 'y'), /EEXIST/);
+    assert.equal(keep(entry('a')), 'dns-records.jsonl, line 1');
+    assert.equal(mode(), 0o600);
+    const before = readFileSync(file, 'utf8');
+    // Somebody copied it, and now everyone can read it.
+    chmodSync(file, 0o644);
+    assert.equal(keep(entry('b')), 'dns-records.jsonl, line 2');
+    assert.equal(mode(), 0o600);
+    assert.ok(readFileSync(file, 'utf8').startsWith(before));
+    assert.deepEqual(readSaved().map((e) => [e.line, e.run]), [[1, 'a'], [2, 'b']]);
+    assert.ok(wrote.every(([, text, options]) => (text ? options.flush === true : options.mode === 0o600)));
+    // What can't be read back wasn't saved.
+    fs.appendFileSync = (path, text, options) => append(path, text.slice(0, 20), options);
+    syncBuiltinESMExports();
+    assert.throws(() => keep(entry('c')), /doesn't end with what was just written/);
   } finally {
-    fs.writeFileSync = write;
+    process.umask(umask);
+    fs.appendFileSync = append;
     syncBuiltinESMExports();
   }
-  assert.ok(options.length === 2 && options.every((o) => o.flush === true));
-});
+}));
 
 test('without a clear answer it keeps watching, and never says that all is well', async () => {
   const answers = {
@@ -389,7 +469,7 @@ test('without a clear answer it keeps watching, and never says that all is well'
       assert.deepEqual(a.state(), before, `${name}, ${when}\n${text}`);
       assert.ok(a.waited >= 60_000, name);
       assert.ok(!text.includes('Everything is as it was.') && !text.includes('Nothing has to be repaired'), text);
-      assert.match(a.said.at(-1), /^Wait five minutes, then compare DNS > Records with \/private\/before again/);
+      assert.match(a.said.at(-1), /^Wait five minutes, then compare DNS > Records with dns-records\.jsonl, line 1 again/);
       if (tick.done) assert.ok(a.said.includes('Put back: MX example.com 10 mail.provider.example'), text);
     }
   // A clear no needs none of this.
@@ -415,16 +495,23 @@ test('a rule that Cloudflare makes after all is taken away too', async () => {
   assert.ok(a.said.includes('Took away: the rule for reply@help.example.com'));
 });
 
-test('--undo takes only a file that says how everything was before', async () => {
+test('--undo goes back to the first run, and only to one that is saved', async () => {
   const a = cloudflare();
   await a.run({ go: true });
-  const now = [a.state(), a.rules, a.subaddress];
-  a.calls.length = 0;
-  const { rules, subaddress, records, ...rest } = a.saved.before;
-  for (const undo of [a.saved.after, { ...rest, records, rules }, { ...rest, records, subaddress }, { ...rest, rules, subaddress }])
-    for (const go of [false, true]) await assert.rejects(a.run({ undo, go }), /before\.json/);
+  // A later run found the subdomain at Cloudflare already. Going back to that would be no way back.
+  a.rules = [];
+  await a.run({ go: true });
+  assert.deepEqual(a.lines.map((e) => e.event), ['before', 'after', 'before', 'after']);
+  const now = [a.state(), [...a.rules], a.subaddress];
+  a.calls.length = a.said.length = 0;
+  for (const saved of [[], a.lines.filter((e) => e.event === 'after'), a.lines.map((e) => ({ ...e, domain: 'other.example.com' }))])
+    for (const go of [false, true]) await assert.rejects(a.run({ undo: true, go, saved }), /No run for help\.example\.com is saved in dns-records\.jsonl in this folder/);
   assert.deepEqual(changes(a), []);
   assert.deepEqual([a.state(), a.rules, a.subaddress], now);
+  assert.equal(await a.run({ undo: true, go: true }), true, a.said.join('\n'));
+  assert.ok(a.said[0].startsWith('Going back to dns-records.jsonl, line 1, saved at 20'), a.said[0]);
+  assert.ok(a.state().includes('MX help.example.com receive.sender.example 10'));
+  assert.deepEqual([a.rules, a.subaddress], [[], false]);
 });
 
 test('what is new and not its own it leaves, and says so', async () => {
@@ -470,10 +557,9 @@ test('a run that was cut off can be done again', async () => {
       const quirk = (method, path) => cut(method, path) && (resolve(), true);
       void a.run({ go: true, call: a.calling((method, path) => quirk(method, path) && gone) });
     });
-    const first = a.saved.before;
     assert.equal(await a.run({ go: true }), true, a.said.join('\n'));
     assert.deepEqual([a.rules.length, a.subaddress, a.state().filter((r) => r.startsWith('MX help')).length], [2, true, 2]);
-    assert.equal(await a.run({ undo: first, go: true }), true, a.said.join('\n'));
+    assert.equal(await a.run({ undo: true, go: true }), true, a.said.join('\n'));
     assert.deepEqual(a.state().filter((r) => r.startsWith('MX help')), ['MX help.example.com receive.sender.example 10']);
   }
 });
@@ -512,29 +598,27 @@ test('it stops before the first change when something isn’t as expected', asyn
   }
   // Somebody changes the zone's own mail between the copy and the first write.
   const a = cloudflare();
-  const save = (name) => (a.add(['MX', zone, 'mail2.provider.example', 20]), '/private/' + name);
+  const save = (entry) => (a.add(['MX', zone, 'mail2.provider.example', 20]), a.save(entry));
   assert.equal(await a.run({ go: true, save }), false);
   assert.deepEqual(changes(a), []);
   for (const wrong of [zone, 'help.other.example', 'helpexample.com']) await assert.rejects(cloudflare().run({ domain: wrong, go: true }), /only for a subdomain/);
 });
 
-test('the token is never an argument, and never printed', () => {
-  const run = (args, input) => spawnSync(process.execPath, ['route-answers.mjs', '--zone', zone, '--domain', domain, ...args], { input, encoding: 'utf8', timeout: 20_000, env: { ...process.env, NODE_OPTIONS: '--import=data:text/javascript,globalThis.fetch=async()=>{throw%20Error("offline")}' } });
-  const secret = 'abcdefghijklmnopqrstuvwxyz0123456789ABCD';
-  const file = join(mkdtempSync(join(tmpdir(), 'route-')), 'token');
-  writeFileSync(file, secret + '\n', { mode: 0o600 });
-  for (const r of [run([], secret), run(['--token-file', file]), run(['--token', secret]), run(['--go'], secret), run([], 'short')]) {
+test('the token is never an argument, and never printed', () => inFolder(() => {
+  const script = resolve(import.meta.dirname, '../route-answers.mjs');
+  const run = (args, input) => spawnSync(process.execPath, [script, '--zone', zone, '--domain', domain, ...args], { input, encoding: 'utf8', timeout: 20_000, env: { ...process.env, NODE_OPTIONS: '--import=data:text/javascript,globalThis.fetch=async()=>{throw%20Error("offline")}' } });
+  // Long enough to look like one, and nobody's.
+  const token = 'made-up-'.repeat(5);
+  for (const r of [run([], token), run(['--token', token]), run(['--go'], token), run(['--undo'], token), run([], 'short')]) {
     assert.equal(r.status, 1);
-    assert.ok(!(r.stdout + r.stderr).includes(secret) || r.stderr.includes("Unknown option '--token'"), r.stderr);
+    assert.ok(!(r.stdout + r.stderr).includes(token) || r.stderr.includes("Unknown option '--token'"), r.stderr);
   }
-  assert.match(run([], secret).stderr, /offline/);
-  assert.match(run(['--go'], secret).stderr, /--save/);
-  // The folder is looked at before anything is asked of Cloudflare.
-  const folder = join(mkdtempSync(join(tmpdir(), 'route-')), 'dns');
-  mkdirSync(folder);
-  writeFileSync(join(folder, domain + '-2027-01-01-before.json'), 'x');
-  assert.match(run(['--save', folder], secret).stderr, /can't be read/);
-});
+  assert.match(run([], token).stderr, /offline/);
+  assert.ok(!existsSync('dns-records.jsonl'), 'nothing was saved, so there is no file');
+  // What was saved is looked at before anything is asked of Cloudflare.
+  writeFileSync('dns-records.jsonl', '{"event":');
+  for (const more of [[], ['--go'], ['--undo', '--go']]) assert.match(run(more, token).stderr, /^dns-records\.jsonl, line 1 of 1, is damaged/);
+}));
 
 test('people can answer where our mails come from, and the script knows that address', () => {
   const [, sender] = /address: '([^']+)'/.exec(readFileSync(new URL('../src/mail.mjs', import.meta.url), 'utf8'));

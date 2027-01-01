@@ -615,8 +615,12 @@ about a report.
 an address without a rule, so besides `reply@` the address our mails come from, `hi@`, goes to the Worker too, which drops it
 without a word. If turning it on changes the domain's own MX or SPF, the script puts those back at once, before anything else.
 Unless Cloudflare clearly refused, it keeps checking for a minute, because a change may still come. Every later run stops if the
-domain's own mail is at Cloudflare, has two SPF records, or isn't as the first run saved it. It never deletes a record it doesn't know. `--undo` is only about the subdomain: the domain's own mail may have changed on
+domain's own mail is at Cloudflare, has two SPF records, or isn't as the first run saved it. It never deletes a record it
+doesn't know. `--undo` puts the subdomain back as it was before the first run. The domain's own mail may have changed on
 purpose since, so it only says what is different there, and then doesn't end as done.
+
+Before it changes anything, it saves every DNS record as one more line of `dns-records.jsonl`, in the folder it is started in.
+Start it in a private folder outside the repo, and always the same one. It stops at a line it can't read.
 
 Kiln says so when we can't email an address, also when its owner asked us never to. Someone who types another person's
 address can learn that. We accept it, because whoever waits for a reply needs an honest answer.
