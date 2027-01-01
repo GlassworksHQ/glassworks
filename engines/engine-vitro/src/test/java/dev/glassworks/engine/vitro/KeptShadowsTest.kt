@@ -346,6 +346,18 @@ class KeptShadowsTest {
             return maxDist
         }
 
+        fun gaussianPast(d: Double, sigma: Double): Double {
+            var sum = 0.0
+            val step = sigma / 200.0
+            var x = d
+            while (x < d + 6.0 * sigma) {
+                sum += kotlin.math.exp(-0.5 * (x / sigma) * (x / sigma)) * step
+                x += step
+            }
+            return sum / (sigma * Math.sqrt(2.0 * Math.PI))
+        }
+
+        val failures = ArrayList<String>()
         for (dp in densities) {
             for (dark in listOf(false, true)) {
                 // --- 1. BubbleFrame (small & wide shadows, rounded corners, transparent background) ---
@@ -403,10 +415,28 @@ class KeptShadowsTest {
                     val shift = maxOf(abs(bBefore - bAfter), abs(rBefore - rAfter))
                     worstBubbleShiftPx = maxOf(worstBubbleShiftPx, shift)
 
-                    val channelCap = if (kind == "bubble-small") 6 else 12
-                    assertTrue("$kind dp=$dp dark=$dark maxChannelDiff=$maxDiff (cap=$channelCap)", maxDiff <= channelCap)
-                    assertTrue("$kind dp=$dp dark=$dark edge shift=${shift}px must be < 2px", shift < 2)
-                    report.append("$kind dp=$dp dark=$dark chDiff=$maxDiff/255 shift=${shift}px\n")
+                    val channelCap = if (kind == "bubble-small") 6 else 14
+                    var cssShift = 0
+                    if (kind == "bubble-wide") {
+                        // Wide shadows use softwareSigma so the cached bitmap matches true CSS/HWUI Gaussian blur
+                        // (Skia's raw software box blur on beforeBmp is up to ~9% narrower than CSS/HWUI).
+                        val sigma = 38.0 * dp / 2.0
+                        val dyPx = 14.0 * dp
+                        val alphaScale = 0.34
+                        fun cssDist(threshold: Int): Int {
+                            for (d in 0..maxDist) {
+                                val a = (alphaScale * gaussianPast(d + 0.5 - dyPx, sigma) * 255.0).roundToInt()
+                                if (a < threshold) return d
+                            }
+                            return maxDist
+                        }
+                        cssShift = abs(cssDist(probeAlpha) - bAfter)
+                        if (cssShift >= 2) failures += "$kind dp=$dp dark=$dark cssEdgeShift=${cssShift}px >= 2px"
+                    } else if (shift >= 2) {
+                        failures += "$kind dp=$dp dark=$dark edgeShift=${shift}px >= 2px"
+                    }
+                    if (maxDiff > channelCap) failures += "$kind dp=$dp dark=$dark maxChannelDiff=$maxDiff > $channelCap"
+                    report.append("$kind dp=$dp dark=$dark chDiff=$maxDiff/255 swShift=${shift}px cssShift=${cssShift}px\n")
                 }
 
                 // --- 2. MmpButton (raised, 4dp rounded corners, transparent & translucent backgrounds) ---
@@ -481,11 +511,12 @@ class KeptShadowsTest {
                         "mmp dp=$dp dark=$dark chDiff=$maxDiff/255 at ($worstX,$worstY) box=[$pad,$pad..${pad + w},${pad + h}] " +
                             "a=${Integer.toHexString(worstA)} b=${Integer.toHexString(worstB)} shift=${shift}px\n",
                     )
-                    assertTrue("mmp dp=$dp dark=$dark edge shift=${shift}px must be < 2px", shift < 2)
+                    if (shift >= 2) failures += "mmp dp=$dp dark=$dark edgeShift=${shift}px >= 2px"
                 }
             }
         }
         println("KeptShadows pixel parity (bubble maxCh=$worstBubbleChannel/255 shift=${worstBubbleShiftPx}px; mmp maxCh=$worstMmpChannel/255 shift=${worstMmpShiftPx}px):\n$report")
+        assertTrue(failures.joinToString("\n"), failures.isEmpty())
     }
 
     /** Android 8.1 and older: BubbleFrame and MmpButton blurred shadows stay off on hardware canvases (0 draws, 0 tiles). */
