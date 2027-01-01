@@ -164,6 +164,72 @@ class ButtonCardFlexAndLayoutTest {
     }
 
     @Test
+    fun fractionalGapsStayBetweenTheRowsAtEveryDensity() = atPanelDensities { host, dp ->
+        fun check(track: String, gap: String, fixedHeight: Int? = null) {
+            val fields = ('a'..'h').joinToString { """"$it":"$it"""" }
+            val sizes = if (track == "auto") ('a'..'h').joinToString { """"$it":[{"height":"26px"}]""" } else ""
+            val height = fixedHeight?.let { """{"height":"${it}px"},""" }.orEmpty()
+            val options = """"show_icon":false,"show_name":false,"custom_fields":{$fields},
+                "styles":{"card":[$height{"border":"none"},{"padding":"0"}],
+                "grid":[{"grid-template-areas":"'a' 'b' 'c' 'd' 'e' 'f' 'g' 'h'"},{"grid-template-columns":"1fr"},
+                    {"grid-template-rows":"repeat(8, $track)"},{"row-gap":"$gap"},{"align-items":"stretch"}],
+                "custom_fields":{$sizes}}"""
+            val card = buildCard(host, options, (320 * dp).roundToInt())
+            val total = fixedHeight ?: 243
+            assertEquals("$track exact at $dp", total * dp, card.exactHeightPx, 0.01f)
+            assertEquals("$track measured at $dp", (total * dp).roundToInt(), card.height)
+            val last = text(card, "h")
+            assertEquals("$track bottom at $dp", card.height, posIn(last, card).second + last.height)
+            val fourth = text(card, "d")
+            assertEquals("$track fourth at $dp", 3.0 * (total + 5) * dp / 8, posIn(fourth, card).second.toDouble(), 1.0)
+        }
+        check("26px", "5px")
+        check("26px", "5px", 243)
+        check("auto", "5px")
+        check("1fr", "2%", 250)
+    }
+
+    @Test
+    fun percentageGapsUseTheIntrinsicGridHeightWithoutIncreasingIt() = atPanelDensities { host, dp ->
+        // Chromium lays the last row past the 208 px grid. Percentage gaps don't count toward its intrinsic height.
+        val options = """"name":"Desk","show_icon":false,"custom_fields":{"f":"Field"},
+            "styles":{"card":[{"border":"none"},{"padding":"0"}],
+            "grid":[{"grid-template-areas":"'n' '.' '.' '.' '.' '.' '.' 'f'"},{"grid-template-columns":"1fr"},
+                {"grid-template-rows":"repeat(8, 26px)"},{"row-gap":"2%"},{"align-items":"stretch"}]}}"""
+        val card = buildCard(host, options, (320 * dp).roundToInt())
+        val last = text(card, "Field")
+        assertEquals("exact at $dp", 208 * dp, card.exactHeightPx, 0.01f)
+        assertEquals("measured at $dp", (208 * dp).roundToInt(), card.height)
+        assertEquals("last edge at $dp", 237.09375 * dp, posIn(last, card).second + last.height.toDouble(), 1.0)
+    }
+
+    @Test
+    fun rtlColumnsSnapTheirGapsFromTheRight() = atPanelDensities { host, dp ->
+        val previous = HaLocale.current
+        try {
+            HaLocale.set(FrontendLocale(language = "he"), notify = false)
+            for (gap in listOf("5px", "2%")) {
+                val track = if (gap == "5px") "26px" else "1fr"
+                val width = ((if (gap == "5px") 243 else 250) * dp).roundToInt()
+                val options = """"show_icon":false,"show_name":false,"custom_fields":{"a":"A","b":"B","c":"C"},
+                    "styles":{"card":[{"border":"none"},{"padding":"0"}],
+                    "grid":[{"grid-template-areas":"'a b b b b b b c'"},{"grid-template-columns":"repeat(8, $track)"},
+                        {"grid-template-rows":"30px"},{"column-gap":"$gap"},{"justify-items":"stretch"}]}}"""
+                val card = buildCard(host, options, width)
+                val first = text(card, "A")
+                assertEquals("$gap right at $dp", width, posIn(first, card).first + first.width)
+                assertEquals("$gap left at $dp", 0, posIn(text(card, "C"), card).first)
+                val middle = text(card, "B")
+                val inset = if (gap == "5px") 31.0 * dp else width * 1.02 / 8
+                assertEquals("$gap span start at $dp", inset, posIn(middle, card).first.toDouble(), 1.0)
+                assertEquals("$gap span end at $dp", width - inset, posIn(middle, card).first + middle.width.toDouble(), 1.0)
+            }
+        } finally {
+            HaLocale.set(previous, notify = false)
+        }
+    }
+
+    @Test
     fun gridAlignmentAppliesAfterAutomaticAndFractionalRowsAreSized() = atPanelDensities { host, dp ->
         fun check(section: Boolean, align: String, tall: Int, short: Int, rows: String? = null) {
             val grid = JSONObject().put("align-content", align).put("grid-template-rows", rows)
