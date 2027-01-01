@@ -307,7 +307,7 @@ class OverviewPage(context: Context, lights: UplightStore? = null) : FrameLayout
             }
         }, LinearLayout.LayoutParams(-1, g.px(30f)))
         // Under the icon, not up from the foot: the names in a row start at one height, however long their lines are.
-        addView(g.text(18f, if (on || kind == PaneState.Kind.OFF) Glass.TX else Glass.MU, Inter.LIGHT).apply { text = p.title; maxLines = 2; ellipsize = TextUtils.TruncateAt.END }, gap(12f))
+        addView(g.name(18f, if (on || kind == PaneState.Kind.OFF) Glass.TX else Glass.MU, Inter.LIGHT).apply { text = p.title; maxLines = 2; ellipsize = TextUtils.TruncateAt.END }, gap(12f))
         val line = PanelHealth.line(p.state, master)
         if (line.isNotEmpty()) addView(LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL

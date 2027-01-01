@@ -44,7 +44,7 @@ internal class RelaysView(context: Context, private val pane: WallBasePane, priv
         addView(LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = android.view.Gravity.CENTER_VERTICAL
-            addView(g.text(16.5f, Glass.TX).apply { text = title(ch); setSingleLine(); ellipsize = android.text.TextUtils.TruncateAt.END }.also { titles[ch] = it }, LinearLayout.LayoutParams(0, -2, 1f))
+            addView(g.name(16.5f, Glass.TX).apply { text = title(ch); maxLines = 2; ellipsize = android.text.TextUtils.TruncateAt.END }.also { titles[ch] = it }, LinearLayout.LayoutParams(0, -2, 1f))
             addView(toggle)
         })
         addView(View(context).apply { setBackgroundColor(Glass.BD) }, LinearLayout.LayoutParams(-1, g.px(1f).coerceAtLeast(1)).apply { topMargin = g.px(12f); bottomMargin = g.px(10f) })
