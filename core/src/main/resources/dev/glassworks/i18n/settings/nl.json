@@ -160,6 +160,8 @@
   "settings.rotation.portrait": "Staand",
   "settings.rotation.portraitFlipped": "Staand (omgedraaid)",
   "settings.screen.auto": "Automatische helderheid",
+  "settings.screen.maxAuto": "Maximale automatische helderheid",
+  "settings.screen.maxAutoHint": "Zo helder wordt het scherm hoogstens zolang het het licht in de kamer volgt",
   "settings.screen.brightness": "Helderheid",
   "settings.screen.byRoom": "Automatisch",
   "settings.screen.enablePane": "Zet de module {title} aan om dit te gebruiken",

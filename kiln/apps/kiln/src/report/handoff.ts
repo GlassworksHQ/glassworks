@@ -1,56 +1,103 @@
 import { gatherService } from './gatherService';
 // An install report has its own credential. It is never a Gather room or a public issue.
 // Only the receipt id goes in a bookmark. The credential and original backup reference stay in this browser.
-import { INSTALLERS } from '@glassworks/frames/catalog';
+import { FRAMES, INSTALLERS } from '@glassworks/frames/catalog';
+import { idleMs } from '../../../../../gather/worker/src/idle.mjs';
 import { toHex } from '@glassworks/kiln-core';
 import { redact } from '../../../../../tools/remote-bench/policy.mjs';
 import { reviewedLog } from '../../../../../tools/remote-bench/log-excerpt.mjs';
 import {
+  atTime,
   cleanReportText,
   describeReport,
+  placesOf,
   digest,
   evidenceFor,
   hasAllowedReportMark,
+  isVersion,
   lifetime,
+  longest,
+  longestNote,
   mailAddress,
+  noFrame,
+  noStop,
   normalizeContact,
   pieceSize,
+  renews,
   reportId,
+  shortTexts,
   validReport,
   week,
+  type About,
+  type DeviceFacts,
   type Receipt,
   type Offers,
   type ReportFacts,
   type SharedReply,
 } from '../../../../../gather/worker/public/kiln-report.mjs';
+import { issueText, publicFacts } from '../../../../../gather/worker/public/public-issue.mjs';
+import { IS_BETA_BUILD } from '../basePath';
 import en from '../i18n/catalogs/kiln/en.json';
 import { kilnText as t } from '../i18n/kiln';
-import type { Diagnosis, StartupScreen } from '../wizard/diagnosis';
+import type { StartupScreen } from '../wizard/diagnosis';
 import { sha256, type BootEvidence, type BootRef } from './bootEvidence';
 
-export { hasAllowedReportMark, mailAddress, normalizeContact };
-export type { SharedReply, Receipt, ReportFacts, FollowUp, RequestKind } from '../../../../../gather/worker/public/kiln-report.mjs';
+export { atTime, hasAllowedReportMark, mailAddress, normalizeContact, renews };
+export type { About, DeviceFacts, SharedReply, Receipt, ReportFacts, FollowUp, RequestKind } from '../../../../../gather/worker/public/kiln-report.mjs';
 
 export function reportFieldProblems(note = '', contact = ''): { note?: boolean; contact?: boolean } {
-  const cleanNote = note.trim() ? redact(note.trim()).slice(0, 600) : '';
+  const cleanNote = note.trim() ? redact(note.trim()).slice(0, longestNote) : '';
   const cleanContact = contact.trim() ? redact(contact.trim()).slice(0, 120) : '';
   return {
-    ...(cleanNote && !cleanReportText(cleanNote, 600, true, redact) ? { note: true } : {}),
+    ...(cleanNote && !cleanReportText(cleanNote, longestNote, true, redact) ? { note: true } : {}),
     ...(cleanContact && !cleanReportText(cleanContact, 120, false, redact) ? { contact: true } : {}),
   };
 }
 
+type ShortText = keyof typeof shortTexts;
+/** A short text as a report can have it: on one line, and without what looks private or doesn't belong there. */
+export function shortText(name: ShortText, value = ''): string | undefined {
+  const [length, never] = shortTexts[name];
+  const clean = (text: string) => redact(text).replace(never, ' ').replace(/\s+/g, ' ').trim().slice(0, length).trim();
+  // Again, because what was taken out can join two pieces into something private.
+  const text = clean(clean(value));
+  return text && cleanReportText(text, length, false, redact) ? text : undefined;
+}
+/** Only what there is: an empty field isn't sent. */
+function deviceFacts({ id, app, clarity, flow, stage, os, ...typed }: DeviceFacts): DeviceFacts | undefined {
+  const texts = Object.fromEntries((['model', 'android', 'abi', 'rom'] as const).map((name) => [name, shortText(name, typed[name])]));
+  const version = isVersion(app) ? app : undefined;
+  if (os !== 'custom') delete texts.rom;
+  const known = Object.entries({ id, ...texts, app: version, clarity: clarity || undefined, flow, stage, os }).filter(([, value]) => value !== undefined);
+  return known.length ? Object.fromEntries(known) : undefined;
+}
+
+/** What the device is called: the one we have tested, if it is one, or else what Kiln installs it as. */
+export const frameName = (frame: string, id?: string) => FRAMES.find((f) => f.id === (id ?? frame))?.name ?? t('diagnosis.product');
+
+/** What a public issue about this report would say, word for word, or undefined when there can't be one. */
+export function publicPreview(facts: ReportFacts, reference: string) {
+  const open = publicFacts(facts);
+  return open && { automatic: open.automatic, ...issueText(open, { names: Object.fromEntries(FRAMES.map((f) => [f.id, f.name])), words: en, last: Date.now(), references: [reference] }) };
+}
+
+const isPlace = placesOf(en, FRAMES.map((f) => ({ name: f.name, short: (INSTALLERS[f.id]?.device ?? INSTALLERS[f.id]?.words)?.short })));
+
+/** What a report can say besides the failure. */
+export interface More { where?: string; browser?: string; summary?: ReportFacts['summary']; device?: DeviceFacts }
+
 export function previewFacts(
   frame: string,
-  d: Diagnosis,
+  d: About,
   screen: StartupScreen | undefined,
   source: BootEvidence | undefined,
   note = '',
   contact = '',
   excerpt = '',
   stop?: ReportFacts['stop'],
+  more: More = {},
 ) {
-  if (!Object.hasOwn(INSTALLERS, frame)) return;
+  if (!Object.hasOwn(INSTALLERS, frame) && frame !== noFrame) return;
   const assets = Object.values(INSTALLERS[frame]?.flows ?? {}).flatMap((f) =>
     f.steps.flatMap((s) => s.downloads ?? []),
   );
@@ -63,9 +110,17 @@ export function previewFacts(
   if (d.asset && (d.asset === 'manifest.json' || assets.includes(d.asset))) facts.asset = d.asset;
   if (screen && d.check === 'startup') facts.screen = screen;
   if (stop) facts.stop = stop;
+  // Kiln can recognize a device of our list on another one's page. Then only its model is said: the id belongs to another install.
+  const tested = FRAMES.filter((f) => f.kind === 'tested' && f.base === frame).map((f) => f.id);
+  const id = tested.find((one) => one === more.device?.id);
+  const where = shortText('where', more.where), browser = shortText('browser', more.browser), device = more.device && deviceFacts({ ...more.device, id });
+  if (where && isPlace(where)) facts.where = where;
+  if (browser) facts.browser = browser;
+  if (more.summary) facts.summary = more.summary;
+  if (device) facts.device = device;
   if (note.trim()) {
-    const cleanNote = redact(note.trim()).slice(0, 600);
-    if (!cleanReportText(cleanNote, 600, true, redact)) return;
+    const cleanNote = redact(note.trim()).slice(0, longestNote);
+    if (!cleanReportText(cleanNote, longestNote, true, redact)) return;
     facts.note = cleanNote;
   }
   if (contact.trim()) {
@@ -77,28 +132,39 @@ export function previewFacts(
     facts.excerpt = { reviewed: true, text: excerpt };
     if (!reviewedLog(facts.excerpt)) return;
   }
-  if (!validReport(facts, { [frame]: assets })) return;
-  const report = describeReport({ ...facts, copy: 'none' }, en);
+  if (!validReport(facts, { ...(frame !== noFrame && { [frame]: assets }) }, tested)) return;
+  const report = describeReport({ ...facts, copy: 'none' }, en, frameName(frame, device?.id));
   if (copy !== 'none') report.body += '\n' + t(`diagnosis.copy.${copy}`);
   return { facts, ...report };
 }
 
-/** No report lives longer, however late a reply moves its end. */
-const longest = 14 * lifetime;
-/** Gather takes the link in a mail for this long. */
+/** Gather takes the link in a mail for this long, also when the report stays for longer. */
 const linkLife = week;
+/**
+ * How long this browser remembers a report whose end moves with what happens to it. We or an answer by email can have moved
+ * it since this browser last saw it, again and again, so that is far longer than one month. A report that is gone is
+ * forgotten when somebody opens it, or the list after the end this browser knows.
+ */
+const memory = 6 * idleMs;
 
 export interface Ticket {
   key: string;
   id: string;
   frame: string;
   expires: number;
+  /** It was sent, and no answer came yet: it may be there or not. */
+  unsure?: true;
   /** When this browser forgets the report: a reply can move the end of one that lives longer than a day. */
   last?: number;
   original?: BootRef;
 }
 
 const prefix = 'kiln:private-report:';
+/** For one from before a device was chosen. A page from before there were such takes it for damaged, and would delete it. */
+const otherPrefix = 'kiln:report-without-frame:';
+/** This browser's keys to replies it opened with a mail's link, and what is added while no answer came. */
+const opened = 'kiln:shared-reply:', unsure = ':pending';
+const nameOf = ({ id, frame }: Pick<Ticket, 'id' | 'frame'>) => (frame === noFrame ? otherPrefix : prefix) + id;
 export async function newTicket(facts: ReportFacts, source?: BootEvidence): Promise<Ticket> {
   const key = toHex(crypto.getRandomValues(new Uint8Array(32)).buffer);
   const id = (await sha256(new TextEncoder().encode(key))).slice(0, 32);
@@ -106,32 +172,62 @@ export async function newTicket(facts: ReportFacts, source?: BootEvidence): Prom
     id,
     key,
     frame: facts.frame,
-    expires: Date.now() + week,
+    expires: Date.now() + idleMs,
     ...(facts.copy === 'verified' && source?.ref ? { original: source.ref } : {}),
   };
 }
 /** The ticket with the end its receipt has now. */
 export const follow = (ticket: Ticket, r: Pick<Receipt, 'created' | 'expires'>): Ticket => ({
   ...ticket,
+  unsure: undefined,
   expires: r.expires,
-  ...(extendable(r) ? { last: r.created + longest } : {}),
+  ...(renews(r) ? { last: r.expires + memory } : extendable(r) ? { last: r.created + longest } : {}),
 });
 /** Whether a reply can move this report's end. One that lives a day keeps it. */
 export const extendable = (r: Pick<Receipt, 'created' | 'expires'>) => r.expires - r.created > lifetime;
-/** Until when the report can still be there. */
-export const lastDay = (ticket: Ticket) => ticket.last ?? ticket.expires;
+/** Until when the report can still be there. One without an answer may have arrived, and a reply moved its end since. */
+export const lastDay = (ticket: Ticket) => ticket.last ?? ticket.expires + (ticket.unsure ? memory : 0);
+/** The reports this browser kept while this page is open, and those somebody forgot on this page. Only ids, never a key. */
+export const kept = new Set<string>(), dropped = new Set<string>();
+function isStored(id: string) {
+  try {
+    return [prefix, otherPrefix].some((start) => localStorage.getItem(start + id) !== null);
+  } catch {
+    return true; // blocked: then nothing was kept that could be forgotten
+  }
+}
+/** Somebody chose to forget it on this page. */
+export const wasDropped = (id: string) => dropped.has(id);
+/** It was kept in this browser and isn't any more, here or in another tab: nothing may open it again. */
+export const wasForgotten = (id: string) => dropped.has(id) || (kept.has(id) && !isStored(id));
+/** What is new about a report this browser has. One that was forgotten meanwhile stays forgotten. */
+export function update(ticket: Ticket) {
+  if (!dropped.has(ticket.id) && isStored(ticket.id)) remember(ticket);
+}
 export function remember(ticket: Ticket) {
   try {
-    localStorage.setItem(prefix + ticket.id, JSON.stringify(ticket));
+    localStorage.setItem(nameOf(ticket), JSON.stringify(ticket));
+    kept.add(ticket.id);
     window.dispatchEvent(new Event('kiln-receipt'));
     return true;
   } catch {
     return false;
   }
 }
+/** Somebody wants it gone from this browser, from this page's memory too. */
+export function drop(id: string) {
+  dropped.add(id);
+  forget(id);
+}
+/** This try was refused, so there is no report. The form goes on with what was written. */
+export function release(id: string) {
+  forget(id);
+  kept.delete(id);
+}
 export function forget(id: string) {
   try {
-    localStorage.removeItem(prefix + id);
+    for (const start of [prefix, otherPrefix, opened]) localStorage.removeItem(start + id);
+    localStorage.removeItem(opened + id + unsure);
     window.dispatchEvent(new Event('kiln-receipt'));
   } catch {
     /* browser storage blocked */
@@ -142,20 +238,23 @@ export function tickets(): Ticket[] {
   try {
     for (let i = localStorage.length - 1; i >= 0; i--) {
       const storageKey = localStorage.key(i);
-      if (!storageKey?.startsWith(prefix)) continue;
+      if (!storageKey?.startsWith(prefix) && !storageKey?.startsWith(otherPrefix)) continue;
       try {
         const t = JSON.parse(localStorage.getItem(storageKey) ?? 'null') as Ticket | null;
         if (
           !t || !reportId(t.id) ||
-          storageKey !== prefix + t.id ||
+          storageKey !== nameOf(t) ||
           !digest(t.key) ||
-          !Object.hasOwn(INSTALLERS, t.frame) ||
+          !(Object.hasOwn(INSTALLERS, t.frame) || t.frame === noFrame) ||
           !Number.isSafeInteger(t.expires) ||
           (t.last !== undefined && !Number.isSafeInteger(t.last)) ||
           lastDay(t) <= Date.now()
         ) {
           localStorage.removeItem(storageKey);
-        } else out.push(t);
+        } else {
+          kept.add(t.id);
+          out.push(t);
+        }
       } catch {
         /* a damaged entry never grants file access */
       }
@@ -215,11 +314,21 @@ async function request(ticket: Ticket, signal: AbortSignal, data?: object, chunk
     !Array.isArray(r.items) || r.items.some(item => !known(item.kind)) ||
     (r.request && (!known(r.request.kind) || !/^[a-f0-9-]{36}$/.test(r.request.id))) ||
     !Number.isSafeInteger(r.expires) ||
-    r.expires - r.created < lifetime ||
-    r.expires - r.created > longest
+    r.expires - r.created < lifetime
   )
     throw new HandoffError(502);
   return r;
+}
+
+/** Forgets the reports in this list that are gone. An end that has passed here may have moved since, so Gather is asked. */
+export async function tidy(all: readonly Ticket[], signal: AbortSignal) {
+  for (const ticket of all.filter((t) => t.unsure || t.expires <= Date.now())) {
+    try {
+      update(follow(ticket, await readReceipt(ticket, signal)));
+    } catch (e) {
+      if (e instanceof HandoffError && e.status === 410) forget(ticket.id);
+    }
+  }
 }
 
 export async function readReceipt(ticket: Ticket, signal: AbortSignal, action?: object) {
@@ -228,32 +337,71 @@ export async function readReceipt(ticket: Ticket, signal: AbortSignal, action?: 
   return result;
 }
 
-export const nothing: Offers = { week: false, mail: false };
+export type Promised = Pick<Offers, 'month' | 'every' | 'issues' | 'mail'>;
+export const nothing: Promised = { month: false, mail: false };
 /**
  * What this Gather does, asked before anything is promised. No answer, or a Gather from before the question: a report
  * lives a day and there is no email. Nothing about the person or the report is in the question.
  */
-export async function readOffers(signal: AbortSignal): Promise<Offers> {
+export async function readOffers(signal: AbortSignal): Promise<Promised> {
   try {
-    const { week: lives, mail, answers } = (await (await ask('offers', undefined, signal)).json()) as Partial<Offers>;
-    const mails = lives === true && mail === true;
-    return { week: lives === true, mail: mails, ...(mails && answers === true ? { answers } : {}) };
+    const { month, every, mail, confirms, issues } = (await (await ask('offers', undefined, signal)).json()) as Partial<Offers>;
+    // The words about emails say that there is one when the report came, too.
+    const mails = month === true && mail === true && confirms === true;
+    return { month: month === true, ...(every === true ? { every } : {}), ...(issues === true && every === true && !IS_BETA_BUILD ? { issues } : {}), mail: mails };
   } catch {
     return nothing;
   }
 }
 
-/** `offers`: what the person was told. With an address and email, they read that mail in `language`. */
-export async function submit(ticket: Ticket, signal: AbortSignal, facts: ReportFacts, offers = nothing, language?: string) {
+/** An earlier try arrived after all, and what the person wrote has changed since. Gather keeps the first one as it is. */
+export class EarlierVersion extends Error {
+  constructor(readonly receipt: Receipt) {
+    super();
+  }
+}
+const textOf = (facts: ReportFacts) => describeReport(facts, en, frameName(facts.frame, facts.device?.id)).body.split('\n').sort().join('\n');
+const isSame = (r: Receipt, facts: ReportFacts) =>
+  r.note === facts.note && r.contact === facts.contact && r.excerpt === facts.excerpt?.text && r.body.split('\n').sort().join('\n') === textOf(facts);
+
+/** The longest note that a Gather from before this form takes. */
+const olderNote = 600;
+/**
+ * The same for a Gather from before this form, when Kiln was deployed first: as the report of a stop, with what it can't
+ * hold in front of the note. Undefined when that isn't all of it: then GitHub and the copy are the way.
+ */
+function forOlder({ where, browser, summary, device, ...facts }: ReportFacts): ReportFacts | undefined {
+  const told = facts.check === 'problem' || facts.check === 'works';
+  const plain = { ...facts, copy: 'none' as const, stop: undefined };
+  const all = textOf({ ...plain, where, browser, summary, device });
+  // What it says of a failure by itself isn't said twice.
+  const own = textOf(plain).split('\n');
+  const more = told ? noStop + all : all.split('\n').filter((line) => !own.includes(line)).join('\n');
+  const note = [more, facts.note].filter(Boolean).join('\n\n');
+  if (facts.frame === noFrame || note.length > olderNote) return;
+  return { ...facts, ...(told ? { check: 'installStopped' as const } : {}), ...(note ? { note } : {}) };
+}
+
+/**
+ * `offers`: what the person was told. With an address and email, they read that mail in `language`. `isPublic`: they saw what
+ * a public issue about it would say. Without that there never is one.
+ */
+export async function submit(ticket: Ticket, signal: AbortSignal, facts: ReportFacts, offers = nothing, language?: string, isPublic = false): Promise<Receipt> {
   const mail = offers.mail && mailAddress(facts.contact) && language;
   try {
-    return await readReceipt(ticket, signal, { op: 'create', facts, ...(offers.week ? { keep: 'week' } : {}), ...(mail ? { mail } : {}) });
+    return await readReceipt(ticket, signal, { op: 'create', facts, ...(offers.month ? { keep: 'month' } : {}), ...(mail ? { mail, confirm: true } : {}), ...(isPublic ? { public: true } : {}) });
   } catch (error) {
+    if (signal.aborted) throw error;
+    const status = error instanceof HandoffError ? error.status : 0;
+    const field = error instanceof HandoffError && error.field;
+    const older = status === 400 && !field && !offers.every && (facts.where || facts.browser || facts.summary || facts.device) && forOlder(facts);
+    if (older) return submit(ticket, signal, older, offers, language);
     // The receipt could have been committed before the connection dropped. Never open a second report on retry.
-    if (signal.aborted || (error instanceof HandoffError && error.status < 500 && error.status !== 409)) throw error;
-    return readReceipt(ticket, signal).catch(() => {
-      throw error;
-    });
+    if (field || (status >= 400 && status < 500 && status !== 409)) throw error;
+    const there = await readReceipt(ticket, signal).catch(() => undefined);
+    if (!there) throw error;
+    if (!isSame(there, facts)) throw new EarlierVersion(there);
+    return there;
   }
 }
 
@@ -314,8 +462,6 @@ export interface MailLink {
   /** The key the link was used with when no answer came. Only using the link again tells whether it works. */
   pending?: string;
 }
-const opened = 'kiln:shared-reply:';
-const unsure = ':pending';
 /** Which mail a key came with. Too short a piece of the link to open anything. */
 const mark = (token: string) => token.slice(-8);
 
@@ -393,7 +539,8 @@ export async function openLink(link: MailLink, signal: AbortSignal) {
   try {
     const r = (await (await ask('link', key, signal, { token: link.token })).json()) as SharedReply;
     if (r.id !== link.id) throw new HandoffError(502);
-    keepKey(link.id, link, key, extendable(r) ? r.created + longest : r.expires);
+    // A link opens nothing after its week, however long the report stays.
+    keepKey(link.id, link, key, Date.now() + linkLife);
     link.key = key;
     delete link.pending;
     dropKey(link.id + unsure);

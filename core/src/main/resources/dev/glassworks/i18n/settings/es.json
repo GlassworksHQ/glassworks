@@ -160,6 +160,8 @@
   "settings.rotation.portrait": "Vertical",
   "settings.rotation.portraitFlipped": "Vertical (invertida)",
   "settings.screen.auto": "Brillo automático",
+  "settings.screen.maxAuto": "Brillo automático máximo",
+  "settings.screen.maxAutoHint": "El brillo máximo de la pantalla mientras se adapta a la luz de la habitación",
   "settings.screen.brightness": "Brillo",
   "settings.screen.byRoom": "Luz ambiente",
   "settings.screen.enablePane": "Activa el módulo {title} para poder usarlo",

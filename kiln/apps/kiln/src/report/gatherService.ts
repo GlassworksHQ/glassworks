@@ -4,6 +4,12 @@ export function reportsEnabled(session: { simulated?: boolean }) {
   return !!service && (!session.simulated || service.startsWith('http://127.0.0.1:'));
 }
 
+/** Whether a report can go to Gather from this page. A hosted demo's is no real one. */
+export function canReport() {
+  const service = gatherService();
+  return !!service && !(service.startsWith('https:') && new URLSearchParams(location.search).has('demo'));
+}
+
 export function gatherService() {
   if (typeof location === 'undefined') return;
   if (location.origin === 'https://kiln.glassworks.dev') return 'https://gather.glassworks.dev';

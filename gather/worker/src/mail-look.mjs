@@ -49,18 +49,24 @@ const link = (to, text, style) => markup`<a href="${to}" style="${style}">${text
 /**
  * The mail in `language`: `open`, `stop` and `privacy` are links. `kind`: about a report, or about a session. One about a
  * report has our reply or, if `asked`, our question as its `text`, and why we ask as its `reason`; with
- * `answer`, the mail can be replied to. A session's never has any: rooms have private messages.
+ * `answer`, the mail can be replied to. A session's never has any: rooms have private messages. `got` confirms that a report
+ * came: { device, reference, idle }, the device's name from our own list, and never a word of whoever typed this address in:
+ * it can be somebody else's. `idle`: the report goes after a month without activity.
  */
-export function look(kind, language, { open, stop, privacy }, { text: said, reason, asked, answer } = {}) {
+export function look(kind, language, { open, stop, privacy }, { text, reason: why, asked, answer, got } = {}) {
   const l = looks[kind],
     c = colors,
     all = mailWords(language),
     w =
       kind === 'session'
         ? { ...all, ...all.session }
+        : got
+          ? { ...all, title: all.got, body: all.gotBody, button: all.see, once: [all.opens, got.idle && all.idle].filter(Boolean).join(' '), why: all.notYou }
         : asked
           ? { ...all, title: all.question, body: all.asks, button: all.answer, once: all.where + ' ' + all.once }
-          : { ...all, body: all.wrote, button: all.see, once: all.rest + ' ' + all.once };
+          : { ...all, body: all.wrote, button: all.see, once: all.opens };
+  const said = got ? got.device : text;
+  const reason = got ? got.reference && w.reference + ' ' + got.reference : why;
   // Whether somebody reads a reply to this mail.
   const byMail = answer ? w.answerMail : w.noReply;
   const font = (size, line, weight = 400) => `font-family:${fonts};font-size:${size}px;line-height:${line};font-weight:${weight};`;
@@ -95,7 +101,7 @@ export function look(kind, language, { open, stop, privacy }, { text: said, reas
     markup`<tr><td align="center" style="font-size:0;line-height:0">${lamp}</td></tr><tr><td class="in" style="padding:34px 32px 40px">${name}\
 <h1 class="big" style="margin:${top.space}px 0 16px;${font(top.size, top.line, 300)}letter-spacing:-.03em;text-wrap:balance;color:${c.title}">${w.title}</h1>\
 <p style="margin:0 0 ${said ? 14 : 30}px;${font(said ? 16 : 18, 1.5)}text-wrap:pretty;color:${c.text}">${w.body}</p>${said ? markup`${quote}<div style="height:26px;line-height:26px;font-size:0">&nbsp;</div>` : ''}${button}\
-<p style="margin:32px 0 0;padding-top:22px;border-top:1px solid ${c.edge};${font(14.5, 1.55)}text-wrap:pretty;color:${c.small}">${answer ? markup`${byMail}<br>${w.once}` : markup`${w.once}<br>${byMail}`}</p></td></tr>`,
+<p style="margin:32px 0 0;padding-top:22px;border-top:1px solid ${c.edge};${font(14.5, 1.55)}text-wrap:pretty;color:${c.small}">${got ? markup`${byMail}<span style="display:block;padding-top:12px">${w.once}</span>` : answer ? markup`${byMail}<br>${w.once}` : markup`${w.once}<br>${byMail}`}</p></td></tr>`,
   )}</td>`;
   const quiet = 'color:inherit;text-decoration:underline';
   const foot = markup`<td id="foot" style="padding:20px 16px 0;${font(13, 1.55)}text-wrap:pretty;color:${c.foot}">${w.why}<br>${link(stop, w.stop, quiet)} &nbsp;·&nbsp; ${link(privacy, w.privacy, quiet)}</td>`;
@@ -111,9 +117,11 @@ export function look(kind, language, { open, stop, privacy }, { text: said, reas
 #card{background-image:${glow(kept('glow'), kept('glow-b'))}!important}#lamp,#go{background-color:${kept('fill')}!important}\
 #lamp{background-image:${lamplight(kept('a'), kept('lit'), kept('b'))}!important}#go{background-image:${across(kept('a'), kept('b'))}!important}\
 #go a{color:${kept('ink')}!important;-webkit-text-fill-color:${kept('ink')}!important}</style></head>\
-<body id="all" style="margin:0;padding:0;background-color:${c.page}"><div style="display:none;max-height:0;overflow:hidden">${said ? start(said) : w.body}</div>\
+<body id="all" style="margin:0;padding:0;background-color:${c.page}"><div style="display:none;max-height:0;overflow:hidden">${got ? w.body : said ? start(said) : w.body}</div>\
 ${body}</body></html>`;
-  const text = [w.title, said ? w.body + '\n\n' + [said, ...(reason ? ['', reason] : [])].join('\n').replace(/^/gm, '> ') : w.body, `${w.button}: ${open}`, ...(answer ? [byMail, w.once] : [w.once, byMail]), w.why, `${w.stop}: ${stop}`, `${w.privacy}: ${privacy}`].join('\n\n');
+  // What we wrote stands out as a quote.
+  const middle = got ? [said, reason].filter(Boolean).join('\n') : said && [said, ...(reason ? ['', reason] : [])].join('\n').replace(/^/gm, '> ');
+  const plain = [w.title, middle ? w.body + '\n\n' + middle : w.body, `${w.button}: ${open}`, ...(answer || got ? [byMail, w.once] : [w.once, byMail]), w.why, `${w.stop}: ${stop}`, `${w.privacy}: ${privacy}`].join('\n\n');
   const pictures = [{ content: marks[l.mark], filename: 'glassworks.png', content_type: 'image/png', content_id: 'mark' }];
-  return { subject: w.title, html: pageHtml.toString(), text, pictures };
+  return { subject: w.title, html: pageHtml.toString(), text: plain, pictures };
 }

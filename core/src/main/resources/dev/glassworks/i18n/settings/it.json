@@ -160,6 +160,8 @@
   "settings.rotation.portrait": "Verticale",
   "settings.rotation.portraitFlipped": "Verticale (capovolto)",
   "settings.screen.auto": "Luminosità automatica",
+  "settings.screen.maxAuto": "Luminosità automatica massima",
+  "settings.screen.maxAutoHint": "La luminosità massima dello schermo quando segue la luce della stanza",
   "settings.screen.brightness": "Luminosità",
   "settings.screen.byRoom": "Luce ambientale",
   "settings.screen.enablePane": "Attiva il modulo {title} per usarlo",

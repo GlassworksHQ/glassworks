@@ -114,7 +114,7 @@ internal class PictureImageElement(
             ctx, camId, { latestCameraPicture },
             stream = stream,
             host = streamHost,
-            fitMode = null,
+            fit = CameraFit { aspectRatio == null },
             onVideoSize = { w, h -> takeNaturalSize(w, h) },
             cardType = "picture-elements",
             still = imageView,

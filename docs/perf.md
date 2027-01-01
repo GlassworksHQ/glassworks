@@ -1760,16 +1760,16 @@ takes longer than 100 ms to change, so a 100 ms bar at p95 judges a gap nobody c
 
 **A sensor's number may take longer** (rubric 3, the maintainer, 2026-12-23). A temperature or a power reading that shows a
 quarter of a second later looks the same to anyone, and each frame costs a panel about as much whatever changed in it. So
-Vitro lets sensors' new numbers wait for each other, at most 250 ms, and draws them in one frame. At ten a second that takes
-36 to 39% off the app's CPU ([what waits and what doesn't, with the measurements](research/vitro-numbers-together.md)). They
-have a bar of their own:
+Vitro lets sensors' new numbers wait for each other, at most 200 ms, and draws them in one frame. Measured with 250 ms, that
+took 36 to 39% off the app's CPU at ten a second ([what waits and what doesn't, with the
+measurements](research/vitro-numbers-together.md)). They have a bar of their own:
 
 | | Whatever switches (a light, a lock, a door) | A sensor's number |
 |---|---|---|
 | Good | 150 ms | 300 ms |
 | Fluid | 250 ms | 400 ms |
 
-300 ms is the longest wait measured (244 ms), plus the slowest frames of a Shelly Wall Display XL (about 45 ms) and a little
+300 ms is the longest wait measured with the earlier 250 ms (244 ms), plus the slowest frames of a Shelly Wall Display XL (about 45 ms) and a little
 room. The bars are the same for both engines. Each run's level is held to both, so a panel that shows a light late isn't good
 however quick its numbers are. A run measured before rubric 3 doesn't time the two apart, and is held to 150 and 250 ms as
 it was. Vitro's harness counts a number's wait: its time ends with the frame that draws it.

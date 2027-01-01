@@ -42,21 +42,19 @@ class SleepSoundsShard internal constructor(private val open: (Int) -> Speaker) 
 
     override fun start(context: ShardContext) {
         shard = context
-        val words = context.words
-        val names = Sound.ALL.keys.associateWith { words("sleep.sound.$it") }
         entities = listOf(
-            SwitchEntity(context.objectId("playing"), words("sleep.playing"), icon = "mdi:weather-night", get = { synchronized(lock) { on } }, set = ::turn),
+            SwitchEntity(context.objectId("playing"), name = "Sleep sounds", icon = "mdi:weather-night", get = { synchronized(lock) { on } }, set = ::turn),
             SelectEntity(
-                context.objectId("sound"), words("sleep.sound"), icon = "mdi:waveform", options = names.values.toList(),
-                get = { names[sound()] },
-                set = { name -> names.entries.firstOrNull { it.value == name }?.let { change(SOUND, it.key) } },
+                context.objectId("sound"), name = "Sleep sound", icon = "mdi:waveform", options = OPTIONS.map { it.name },
+                get = { OPTIONS.firstOrNull { it.sound == sound() }?.name },
+                set = { name -> OPTIONS.firstOrNull { it.name == name }?.let { change(SOUND, it.sound) } },
             ),
             NumberEntity(
-                context.objectId("level"), words("sleep.level"), icon = "mdi:volume-medium", category = EntityCategory.NONE, min = 0f, max = 100f, step = 5f, unit = "%",
+                context.objectId("level"), name = "Sleep sound level", icon = "mdi:volume-medium", category = EntityCategory.NONE, min = 0f, max = 100f, step = 5f, unit = "%",
                 get = { level() }, set = { v -> shard.prefs.edit().putFloat(LEVEL, v).apply(); shard.publishStates() },
             ),
             NumberEntity(
-                context.objectId("minutes"), words("sleep.minutes"), icon = "mdi:timer-outline", category = EntityCategory.NONE, min = 0f, max = 480f, step = 15f, unit = "min",
+                context.objectId("minutes"), name = "Sleep sound time", icon = "mdi:timer-outline", category = EntityCategory.NONE, min = 0f, max = 480f, step = 15f, unit = "min",
                 get = { minutes().toFloat() }, set = { v -> shard.prefs.edit().putInt(MINUTES, v.toInt()).apply(); restart() },
             ),
         )
@@ -151,5 +149,15 @@ class SleepSoundsShard internal constructor(private val open: (Int) -> Speaker) 
         const val LEVEL = "level"
         const val MINUTES = "minutes"
         const val STOP_MS = 2_000L
+
+        /** What Home Assistant has for each [sound]. English whatever the panel's language, as the entities' names: automations go by them. */
+        class Option(val name: String, val sound: String)
+        val OPTIONS = listOf(
+            Option(name = "White noise", "white"),
+            Option(name = "Pink noise", "pink"),
+            Option(name = "Brown noise", "brown"),
+            Option(name = "Rain", "rain"),
+            Option(name = "Waves", "waves"),
+        )
     }
 }

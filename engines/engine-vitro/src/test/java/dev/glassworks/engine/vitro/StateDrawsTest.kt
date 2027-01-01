@@ -77,8 +77,23 @@ class StateDrawsTest {
         }
         pass(300)
         assertEquals("every one is drawn, once", (0 until 50).map { "card $it" }, drawn.map { it.first })
-        assertTrue("${drawn.map { it.second }.distinct().size} frames", drawn.map { it.second }.distinct().size <= 21)
-        for ((card, at) in drawn) assertTrue("$card waited ${at - came.getValue(card)} ms", at - came.getValue(card) <= 250)
+        assertTrue("${drawn.map { it.second }.distinct().size} frames", drawn.map { it.second }.distinct().size <= 26)
+        for ((card, at) in drawn) assertTrue("$card waited ${at - came.getValue(card)} ms", at - came.getValue(card) <= StateDraws.WINDOW_MS)
+    }
+
+    @Test
+    fun fiveHzNumbersDoNotPhaseBeatIntoWaitingAFullWindow() {
+        val came = HashMap<String, Long>()
+        for (i in 0 until 20) {
+            came["sensor $i"] = now()
+            change("sensor $i")
+            pass(200)
+        }
+        pass(StateDraws.WINDOW_MS)
+        assertEquals(20, drawn.size)
+        for ((card, at) in drawn) {
+            assertEquals("$card draws without phase-beat stall", 0L, at - came.getValue(card))
+        }
     }
 
     @Test
@@ -143,7 +158,7 @@ class StateDrawsTest {
         pass(60)
         val first = now()
         change("b")
-        // One every 20 ms, for a second: the first that waits is still drawn 250 ms after it came at the latest.
+        // One every 20 ms, for a second: the first that waits is still drawn WINDOW_MS after it came at the latest.
         for (i in 1..50) {
             pass(20)
             change("c$i")

@@ -5,6 +5,9 @@
 package dev.glassworks.discovery
 
 import dev.glassworks.auth.UrlConnectionPoster
+import dev.glassworks.i18n.Catalog
+import dev.glassworks.i18n.Language
+import dev.glassworks.i18n.Languages
 import dev.glassworks.net.HappyEyeballs
 import dev.glassworks.platform.HttpsTrust
 import dev.glassworks.testing.Certificates.certificate
@@ -204,5 +207,21 @@ class NoHomeTest {
     private companion object {
         const val NAME = "homeassistant.local"
         val PASS = "test".toCharArray()
+    }
+
+    /**
+     * All that finding Home Assistant can say went wrong calls this machine the same: the reasons show on a phone too, in
+     * Glassworks Pocket, so it's "this device", and never a panel in one line and a device in the next.
+     */
+    @Test fun everyReasonCallsThisMachineADevice() {
+        val t = Catalog("onboarding")
+        val panel = Regex("panel|panneau|paneel|pannello|painel", RegexOption.IGNORE_CASE)
+        try {
+            for (language in Languages.tags) {
+                Language.setProfile(language)
+                val said = NoHome.entries.map { it.text } + t("onboarding.find.nothing.body", "network" to "Example") + t("onboarding.find.nothing.body_no_name")
+                assertEquals(language, emptyList<String>(), said.filter { panel.containsMatchIn(it) })
+            }
+        } finally { Language.reset() }
     }
 }

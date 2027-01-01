@@ -58,5 +58,42 @@ export function wheelSwipe(from, dx, dy) {
   return gesture(points);
 }
 
+/**
+ * How old the picture may be, from when it was asked for, for a touch to still go out: what's under the finger may be
+ * something else by then. Pictures come at most 2 s apart ([nextIn]), and a slow panel takes a few seconds for one.
+ */
+export const STALE_MS = 8_000;
+
+/**
+ * A picture that took longer than this to get here leaves no time to touch it by: the connection is too slow. Once it is, it
+ * stays so until one comes in [QUICK_MS], so what the page says doesn't change with every picture.
+ */
+export const SLOW_MS = 6_000;
+export const QUICK_MS = 4_000;
+
+/**
+ * Whether the picture on the page is live: one of this session of control that came in time. `restart` when control begins
+ * or the page comes back, `shown(asked)` once a picture asked for at [asked] is on the page, `lost` when one didn't come.
+ * Another session's late picture doesn't count: [session] is given with each, as `restart` returned it.
+ */
+export function feed(now = Date.now) {
+  let session = 0;
+  let at = null;
+  let slow = false;
+  return {
+    restart() { at = null; slow = false; return ++session; },
+    shown(asked, mine) {
+      if (mine !== session) return;
+      at = asked;
+      slow = now() - asked > (slow ? QUICK_MS : SLOW_MS);
+    },
+    lost() { at = null; },
+    /** Pictures come too slowly to touch anything by. */
+    slow: () => slow,
+    /** How long the picture stays live, in ms; 0 when it isn't. A clock set back says nothing about its age. */
+    left() { const age = at === null || slow ? -1 : now() - at; return age >= 0 && age < STALE_MS ? STALE_MS - age : 0; },
+  };
+}
+
 /** How long to wait for the next picture, [ms] after the last touch: quick while something is happening. */
 export const nextIn = (ms) => (ms < 6_000 ? 150 : ms < 30_000 ? 800 : 2_000);

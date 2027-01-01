@@ -29,7 +29,7 @@ function show(done: Partial<DoneState>, o: { downloaded?: string; canUndo?: bool
   render(<Installed s={s} session={session} frame={{ id: 'aqara-s1-plus', name: 'Aqara S1 Plus', the: 'the panel', app: 'Glassworks', silent: s1.silent, credits: [], ...o.frame } as unknown as StandardFrame} proveOriginal={o.proveOriginal} />);
   return session;
 }
-const heading = () => screen.getByRole('heading', { level: 2 }).textContent;
+const heading = () => screen.getByRole('heading', { level: 1 }).textContent;
 const rows = () => screen.getAllByRole('listitem').map((x) => x.textContent);
 const row = (name: string) => screen.getByRole('listitem', { name });
 const on = { updatesState: 'on', fastStart: { state: 'yes' } } as const;

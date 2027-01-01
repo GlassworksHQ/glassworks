@@ -7,6 +7,7 @@ import { KeyBlocked } from '../device/usbKey';
 import { NotAnswering } from '../setup/notAnswering';
 import { diagnose, diagnosisAdvice } from './diagnosis';
 import type { Changed, Failure } from './state';
+import { otherChip } from './wrongChip';
 
 interface Rule {
   test: (e: unknown, msg: string) => boolean;
@@ -183,6 +184,8 @@ export function explain(
     : e instanceof BootUnreadableError
       ? { kind: 'unreadable', ...(e.installedSha256 !== undefined ? { installedSha256: e.installedSha256 } : {}), ...(interrupted ? { interrupted: true } : {}), ...(loaderKept ? { loaderKept: true } : {}) }
       : undefined;
+  // another panel than the chosen one, refused before any write: which one it is comes first, not the chip
+  const chip = !changed && !installed && !loaderKept ? otherChip(raw) : undefined;
   const rule = unconfirmedLoader
     ? { title: t('diagnosis.loader.title'), fix: t('explain.fix.undo') }
     : installed && nothingPicked(e)
@@ -192,7 +195,7 @@ export function explain(
     // after an install it may only be restarting, or writing its radio: nothing to pull out or plug in elsewhere
     : installed && (wentAway(e) || lostTransfer(e))
       ? { title: t('explain.disconnected.title'), fix: t('ask.dropped') }
-      : precise ?? rules().find((r) => r.test(e, raw));
+      : precise ?? (chip ? { title: t('wrongPanel.title'), fix: t('wrongPanel.fix') } : rules().find((r) => r.test(e, raw)));
   const fallbackTitle = diagnosis?.check === 'layout' ? t('diagnosis.layout.title')
     : diagnosis?.check === 'backupRead' ? t('diagnosis.backupRead.title')
     : changed ? t('explain.title.writing') : t('explain.title.other');
@@ -238,10 +241,11 @@ export function explain(
     happened: said,
     fix,
     wrote: changed,
-    tips: changed ? writtenTips() : precise && diagnosis?.check !== 'bootMismatch' ? [] : cleanTips(),
+    tips: changed ? writtenTips() : chip || (precise && diagnosis?.check !== 'bootMismatch') ? [] : cleanTips(),
     raw: rule && (named('NotFoundError')(e) || (installed && nothingPicked(e))) ? '' : raw,
     at,
     ...(connectHelp ? { connectHelp: true } : {}),
+    ...(chip ? { otherChip: chip } : {}),
     ...(e instanceof LoaderStopped ? { startOver: e.why === 'android' ? 'android' as const : e.possibleMaskrom ? 'maskrom' as const : 'again' as const } : {}),
     ...(loaderKept ? { loaderKept: true } : {}),
     ...(recoveryOpen ? { recoveryOpen: true } : {}),

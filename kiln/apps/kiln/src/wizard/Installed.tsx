@@ -122,7 +122,7 @@ export function Installed({ s, session, frame, children, proveOriginal = true }:
   return (
     <section className="card" aria-labelledby="h">
       <p className={x.eyebrow}><i className={x.dot} aria-hidden="true" />{t('done.installed', { app })}</p>
-      <h2 id="h">{installedTitle(t, s)}</h2>
+      <h1 id="h">{installedTitle(t, s)}</h1>
       <ul className={y.list}>
         {d.backup && <Backup backup={d.backup} saved={!left.includes('backup')} mark={markOf('backup')} session={session} proveOriginal={proveOriginal} the={the} />}
         {ha?.left === 'add' && (

@@ -80,6 +80,7 @@
     }
   },
   "picker": {
+    "tell": "Quadrado, e o nome do modelo termina em “Relay”. Sem “Relay”, é o primeiro NSPanel Pro, em que o Kiln ainda não consegue instalar.",
     "needs": [
       "Um cabo de dados USB-C (vai na porta interna depois de inclinar um pouco a placa)",
       "Uma chave Phillips pequena para remover os 4 parafusos da placa traseira e afrouxar os 4 parafusos superiores da placa eletrônica",

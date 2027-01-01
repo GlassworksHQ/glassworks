@@ -72,6 +72,21 @@ const isEl = (n: RootContent | ElementContent | undefined, tag?: string): n is E
   n?.type === "element" && (!tag || n.tagName === tag);
 const blank = (n: RootContent | ElementContent) => n.type === "text" && !n.value.trim();
 const classOf = (n: Element) => (Array.isArray(n.properties.className) ? (n.properties.className as string[]) : []);
+/** In characters: from CELL_TEXT on a cell keeps room to be read in, CELL_LONG more of it; code over CODE_LONG wraps (prose.css). */
+const CELL_TEXT = 40;
+const CELL_LONG = 160;
+const CODE_LONG = 60;
+
+/** Marks a table's cells by how much they say: beside code on one line, a column of text was squeezed to a word a line. */
+function sizeCells(table: Element) {
+  visit(table, "element", (n: Element) => {
+    if (n.tagName === "code" && toString(n).length > CODE_LONG) addClass(n, "md-code-long");
+    if (n.tagName !== "td" && n.tagName !== "th") return;
+    const size = toString(n).trim().length;
+    if (size > CELL_TEXT) addClass(n, size > CELL_LONG ? "md-cell-long" : "md-cell-text");
+  });
+}
+
 const addClass = (n: Element, c: string) => (n.properties.className = [...classOf(n), c]);
 
 const hasImg = (n: Element): boolean => n.children.some((c) => isEl(c) && (c.tagName === "img" || c.tagName === "picture" || hasImg(c)));
@@ -206,6 +221,7 @@ function transform(r: Resolver, out: { toc: Toc[]; ids: Set<string> }) {
     // tables scroll inside a frame; wrapped after the links in them are rewritten
     visit(tree, "element", (node: Element, index, parent) => {
       if (node.tagName !== "table" || !parent || index === undefined) return;
+      sizeCells(node);
       parent.children[index] = el("div", { className: ["md-tbl"] }, [node]);
       return SKIP;
     });

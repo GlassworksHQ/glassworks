@@ -182,6 +182,12 @@
   color: var(--fg);
 }
 
+/* a page's own file path breaks where it must: on one line it pushed the whole page sideways on phones */
+.meta code {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
 .meta svg {
   width: 14px;
   height: 14px;

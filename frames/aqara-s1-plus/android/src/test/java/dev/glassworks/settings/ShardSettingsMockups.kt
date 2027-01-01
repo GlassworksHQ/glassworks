@@ -71,7 +71,7 @@ class ShardSettingsMockups {
         Setting.Button("test", "Try it", "Turns the lights on for 10 seconds", "Try"),
     )
 
-    private fun section(): SettingsSection {
+    private fun section(rows: List<Setting> = this.rows): SettingsSection {
         val id = "nightlight"
         val prefs = app.getSharedPreferences(ShardHost.prefsName(id), Context.MODE_PRIVATE)
         prefs.edit().clear()
@@ -116,6 +116,25 @@ class ShardSettingsMockups {
         Mockup.idle()
         Mockup.save("shard-settings-panel-$suffix", o, h = 2100)
     }
+
+    /** A port, as the MCP Server shard has one: its row, and the sheet a tap opens where it's typed. */
+    private fun port(name: String, w: Int, h: Int) {
+        assumeTrue("set -Ps1MockupDir=<dir> to write the mock-ups", Mockup.dir != null)
+        val shard = section(listOf(Setting.Number("port", "Port", "", 1024f, 65535f, 1f, "", 8100f, SettingEntity.NONE)))
+        val o = Mockup.show(KioskSettingsOverlay(Mockup.activity()))
+        val core = CoreSettings(KioskPrefs(app), "1.3.0", status = { "" }, deviceSettings = null,
+            licences = SettingsItem.Link(CoreSettings.LICENCES_TITLE, "") {}, hardware = ScreenHardware.of(AqaraS1Plus(), emptyList(), app))
+        o.show(KioskSettingsOverlay.Model(settingsOrder(core.sections(), emptyList()) + shard, "1.3.0", emptySet()))
+        o.previewSection(shard.id)
+        Mockup.idle()
+        Mockup.save("port-$name", o, w, h)
+        generateSequence(Mockup.label(o, "Port") as android.view.View) { it.parent as? android.view.View }.firstOrNull { it.hasOnClickListeners() }?.performClick()
+        Mockup.idle()
+        Mockup.save("port-$name-open", o, w, h)
+    }
+
+    @Test @Config(qualifiers = "w480dp-h480dp-mdpi") fun portSquare() = port("square", 480, 480)
+    @Test @Config(qualifiers = "w1280dp-h800dp-land-mdpi") fun portTablet() = port("tablet", 1280, 800)
 
     @Test fun manage() {
         assumeTrue("set -Ps1MockupDir=<dir> to write the mock-ups", Mockup.dir != null)

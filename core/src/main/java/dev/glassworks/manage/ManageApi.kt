@@ -1250,6 +1250,11 @@ class ManageApi(
          */
         internal fun copyItems(section: SettingsSection): List<CopyItem> =
             SettingsChange.keyed(section, keyFallback(section.id)).map { CopyItem(copyKey(section.id, it.key), it.path, it.item) }
+                // The theme after the colors, each of which picks Custom ([CoreSettings.THEME_KEY]). Older versions write in this order.
+                .sortedBy { setLast(section.id, it.key) }
+
+        /** Whether [key] is what others in [section] change along with them: whoever sets them all sets it last. */
+        internal fun setLast(section: String, key: String) = section == CoreSettings.APPEARANCE && key == CoreSettings.THEME_KEY
 
         /**
          * A key step for a title in section [sectionId], for a step with no copy key: the core's English title for its
@@ -1333,6 +1338,7 @@ class ManageApi(
                     o.put("kind", "duration").put("value", v.toString()).put("shown", i.shown(v))
                         .put("choices", JSONArray(i.choices))
                         .put("names", JSONArray(i.choices.map(i.shown)))
+                        .also { o -> i.takes?.let { o.put("min", it.first.toString()).put("max", it.last.toString()) } }
                         .put("writable", true)
                 }
                 is SettingsItem.TimeRange -> i.value().let { v ->
@@ -1344,7 +1350,8 @@ class ManageApi(
                     .also { if (i.perPanel) it.put("copy", false).put("local_only", true).put("reason_code", "per_panel_protected") }
                 is SettingsItem.Text -> {
                     val v = i.value().let { if (redactValues) Redact.text(it, keepAdbKeys = false) else it }
-                    val sh = SettingsChange.shown(i).let { if (redactValues) Redact.text(it, keepAdbKeys = false) else it }
+                    // Its hint is for typing one, not a value to show beside another's.
+                    val sh = (if (v.isBlank()) i.shown(v).ifBlank { manageText("manage.panels.none") } else SettingsChange.shown(i)).let { if (redactValues) Redact.text(it, keepAdbKeys = false) else it }
                     val adminOnly = redactValues && isTrustedHttpHosts(i, key)
                     o.put("kind", "text").put("value", v).put("shown", sh)
                         .put("restarts", i.restartsApp)

@@ -98,7 +98,7 @@ Android reports no graphics memory for apps on the XL, so its numbers may be too
 
 ## Result
 
-- **Fewer frames is the only thing that saves much** while values change. Sensors' numbers already wait up to 250 ms for each other ([vitro-numbers-together.md](vitro-numbers-together.md)), and that stays.
+- **Fewer frames is the only thing that saves much** while values change. Sensors' numbers already wait up to 200 ms for each other ([vitro-numbers-together.md](vitro-numbers-together.md)), and that stays.
 - **A clock with seconds costs one frame a second.** Behind photos it stops ([#3942](https://github.com/GlassworksHQ/glassworks/issues/3942)); in view there is no cheap way to save it.
 - **Worth a fix:** the memory of kept views (done, see 6), and the energy chart's stall.
 - **Not worth one:** opening the heavy page (its first screen is there in a quarter of a second), scrolling, More Info, and the one-picture dashboard.

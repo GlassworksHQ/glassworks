@@ -304,11 +304,11 @@ describe('every flash demo screen', () => {
     expect(embers()).toEqual(['Try again']);
     fireEvent.click(screen.getByRole('button', { name: 'Report this' }));
     expect(await screen.findByDisplayValue('Kiln couldn’t download system.img for Glassworks.')).toBeTruthy();
-    const href = screen.getByText('Open it on GitHub instead').getAttribute('href') ?? '';
+    const href = screen.getByText('Post it publicly on GitHub instead').getAttribute('href') ?? '';
     const report = new URL(href);
     expect(report.searchParams.get('template')).toBe('bug.yml');
     expect(report.searchParams.get('what')).toContain('system.img for Glassworks');
-    expect(report.searchParams.get('what')).not.toMatch(/proxy|502|Diagnostic summary/);
+    expect(report.searchParams.get('what')).not.toMatch(/proxy|502/);
     expect(document.querySelector('a[href*="releases/download"]')).toBeNull();
     expect(document.querySelector('input[type="file"][accept*=".img"]')).toBeNull();
     expect(screen.queryByText(/yourself|Select the downloaded/)).toBeNull();

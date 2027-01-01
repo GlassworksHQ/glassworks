@@ -1,13 +1,15 @@
 /* global HTMLRewriter */
 // An owner has a random browser credential, a maintainer has a Gather login. These routes never
 // accept a room seat, ask for a device action or expose an R2 key to either browser.
-import { digest, knownKeys, pieceSize, reportId } from '../public/kiln-report.mjs';
+import { digest, isReference, knownKeys, pieceSize, referenceOf, reportId } from '../public/kiln-report.mjs';
 import { principal } from './auth.mjs';
 import { kilnOrigin } from './kiln.mjs';
+import { issuesReady } from './public-issue.mjs';
 import { mailLanguage, mailReady, replyReady, signedEvent } from './mail.mjs';
 import { mailIn } from './mail-in.mjs';
 import { languages, mailWords } from './mail-words.mjs';
 import { assemble } from './transfer.mjs';
+import { network } from './handoff-network.mjs';
 
 const json = (status, data, cors = {}) =>
   new Response(data === undefined ? null : JSON.stringify(data), {
@@ -49,8 +51,8 @@ export async function readJson(req, limit = 8192) {
   }
 }
 
-async function action(req) {
-  const input = await readJson(req);
+async function action(req, limit) {
+  const input = await readJson(req, limit);
   if (typeof input?.op === 'string') return input;
 }
 
@@ -123,8 +125,8 @@ async function upload(req, id, box, bucket, cors) {
   }
 }
 
-const tooOften = async (req, env, isLocal) =>
-  !isLocal && !(await env.REPORT_LIMIT.limit({ key: req.headers.get('CF-Connecting-IP') || 'unknown' })).success;
+const sender = (req) => network(req.headers.get('CF-Connecting-IP'));
+const tooOften = async (req, env, isLocal) => !isLocal && !(await env.REPORT_LIMIT.limit({ key: sender(req) })).success;
 const preflight = (cors) =>
   json(204, undefined, {
     ...cors,
@@ -257,19 +259,22 @@ async function owner(req, env, path, cors, isLocal) {
   if (path === '/kiln-reports/mine/boot' && req.method === 'PUT') return upload(req, id, box, env.FILES, cors);
   if (path !== '/kiln-reports/mine') return json(404, undefined, cors);
   if (req.method === 'GET') return receipt(await box.view(id, true), cors);
-  const input = req.method === 'POST' && (await action(req));
+  // A long note, in any script, and an excerpt.
+  const input = req.method === 'POST' && (await action(req, 24 * 1024));
   if (!input) return json(400, undefined, cors);
   if (input.op === 'create') {
     const known =
-      knownKeys(input, ['op', 'facts', 'keep', 'mail']) &&
-      [undefined, 'week'].includes(input.keep) &&
+      knownKeys(input, ['op', 'facts', 'keep', 'mail', 'confirm', 'public']) &&
+      [undefined, true].includes(input.confirm) &&
+      [undefined, true].includes(input.public) &&
+      [undefined, 'week', 'month'].includes(input.keep) &&
       (input.mail === undefined || mailLanguage(input.mail));
     if (!known) return json(400, undefined, cors);
     if (await tooOften(req, env, isLocal)) return json(429, undefined, cors);
-    return receipt(await box.submit(id, input.facts, input.keep, input.mail), cors);
+    return receipt(await box.submit(id, await referenceOf(key), input.facts, input.keep, input.mail, input.confirm, isLocal ? undefined : sender(req), input.public), cors);
   }
   if (input.op === 'contact') {
-    if (input.mail !== undefined && !mailLanguage(input.mail)) return json(400, undefined, cors);
+    if (![undefined, true].includes(input.confirm) || (input.mail !== undefined && !mailLanguage(input.mail))) return json(400, undefined, cors);
     if (await tooOften(req, env, isLocal)) return json(429, undefined, cors);
   }
   return receipt(await box.owner(id, input), cors);
@@ -283,7 +288,7 @@ export async function handoff(req, env, url, isLocal) {
   try {
     // What Kiln may promise before anything is sent. A Gather from before this doesn't answer it.
     if (url.pathname === '/kiln-reports/offers' && req.method === 'GET')
-      return fromKiln ? json(200, { week: true, mail: mailReady(env), ...(replyReady(env) && { answers: true }) }, cors) : json(403);
+      return fromKiln ? json(200, { week: true, month: true, every: true, confirms: true, ...(issuesReady(env) && { issues: true }), mail: mailReady(env), ...(replyReady(env) && { answers: true }) }, cors) : json(403);
     if (url.pathname.startsWith('/kiln-reports/link')) {
       if (!fromKiln) return json(403);
       return await linked(req, env, url.pathname, cors, isLocal);
@@ -299,12 +304,21 @@ export async function handoff(req, env, url, isLocal) {
       (req.method !== 'GET' && origin !== url.origin)
     )
       return json(403);
-    if (!(await principal(req, env))) return json(401);
+    const user = await principal(req, env);
+    if (!user) return json(401);
     const box = inbox(env);
     if (url.pathname === '/kiln-reports' && req.method === 'GET') {
       const { unread, ...list } = await box.list();
       // Beside the list, which is only the reports for everyone who reads it.
       return receipt(list, unread && { 'X-Unread-Answers': JSON.stringify(unread) });
+    }
+    const name = url.pathname.slice('/kiln-reports/'.length);
+    if (isReference(name)) {
+      const id = req.method === 'GET' && (await box.find(name));
+      if (id) return receipt(await box.view(id, false));
+      // One that a public issue names is gone, not unknown.
+      const gone = req.method === 'GET' && (await box.gone(name));
+      return gone ? json(410, gone) : json(404);
     }
     const match = /^\/kiln-reports\/([a-f0-9]{32})(\/boot)?$/.exec(url.pathname);
     if (!match) return json(404);
@@ -312,6 +326,12 @@ export async function handoff(req, env, url, isLocal) {
     if (match[2]) return req.method === 'GET' ? await download(id, env, box) : json(405);
     if (req.method === 'GET') return receipt(await box.view(id, false));
     const input = req.method === 'POST' && (await action(req));
+    // For good, for its owner too, and for everybody to see. So only a person does these, never somebody's agent.
+    if (['delete', 'issue'].includes(input?.op)) {
+      if (user.delegated) return json(403);
+      if (!knownKeys(input, ['op'])) return json(400);
+      return receipt(await (input.op === 'delete' ? box.remove(id) : box.openIssue(id)));
+    }
     return input ? receipt(await box.maintain(id, input)) : json(400);
   } catch {
     return json(503, undefined, cors);

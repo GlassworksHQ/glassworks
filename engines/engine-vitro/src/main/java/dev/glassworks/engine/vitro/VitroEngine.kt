@@ -1240,6 +1240,7 @@ class VitroEngine(
         // web fallback, a browser, paints a new document's first screen before it's ready.
         override val keepsPageThroughLoad: Boolean get() = !fallbackInFront() || curtain.covering
         override val showsLoading: Boolean get() = curtain.step == HandoffCurtain.Step.OPENING
+        override val homeAnswering: String? get() = currentOrigin.takeIf { haConnected } ?: fallbackPage?.homeAnswering
 
         override fun capture(done: (Bitmap?) -> Unit) = handoff.capture(frontPage, trip, main, done)
 

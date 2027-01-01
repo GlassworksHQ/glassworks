@@ -2,7 +2,7 @@
 // a new process on the same storage, and a file that vanished.
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { createHash } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -160,8 +160,8 @@ test('one lost file is reported and does not stop the others from being kept', l
     await bucket.delete(gone.key);
     const told = await m.until((d) => d.events?.at(-1)?.type === 'removed', 6000);
     assert.equal(told.events.at(-1).title, 'lost.txt');
-    // Our own upkeep is not activity: the week still counts from the last upload.
-    assert.ok(told.expires - told.events.at(-1).at < 7 * 24 * 3600000 - 400);
+    // Our own upkeep is not activity: the month still counts from the last upload.
+    assert.ok(told.expires - told.events.at(-1).at < 30 * 24 * 3600000 - 400);
     await sleep(1500);
     const read = await fetch(s.origin + '/artifacts/' + kept, { headers: { Authorization: 'Bearer ' + resume } });
     assert.equal(await read.text(), 'kept.txt');
@@ -189,7 +189,7 @@ const read = async (s, resume, id) =>
   (await s.mf.dispatchFetch(s.origin + '/artifacts/' + id, { headers: { Authorization: 'Bearer ' + resume } })).text();
 const rooms = async (s) => (await (await s.mf.dispatchFetch(s.origin + '/workspace')).json()).rooms;
 
-test('a quiet room keeps its files for its whole week, copy after copy', limit, async () => {
+test('a quiet room keeps its files for its whole month, copy after copy', limit, async () => {
   const s = await start({ 'index.mjs': [['18 * 60 * 60_000', '400']] });
   try {
     const { m, o, resume } = await room(s);
@@ -251,8 +251,8 @@ test('a file that cannot be copied is tried again and holds up no other', limit,
   }
 });
 
-test('rooms from when sessions lasted a day get their week without anyone opening them', limit, async () => {
-  const store = mkdtempSync(join(tmpdir(), 'gather-week-'));
+test('rooms from when sessions lasted a day or a week get their month once, without anyone opening them', { timeout: 30000 }, async () => {
+  const store = mkdtempSync(join(tmpdir(), 'gather-month-'));
   const extra = { durableObjectsPersist: join(store, 'do'), r2Persist: join(store, 'r2') };
   const day = 24 * 3600_000;
   const cutoff = Date.UTC(2026, 11, 31, 17);
@@ -263,18 +263,18 @@ test('rooms from when sessions lasted a day get their week without anyone openin
         '    const url = new URL(req.url);',
         `    const url = new URL(req.url);
     if (url.pathname === '/before') {
-      const { id, expires } = await req.json();
-      await env.ROOMS.get(env.ROOMS.idFromName(id)).before(expires);
-      await directory(env).before(id, expires);
+      const { id, expires, idle } = await req.json();
+      await env.ROOMS.get(env.ROOMS.idFromName(id)).before(expires, idle);
+      await directory(env).before(id, expires, idle);
       return new Response();
     }`,
       ],
       [
         '  async seat(key) {',
-        `  async before(expires) {
+        `  async before(expires, idle) {
     const room = await this.ctx.storage.get('room');
     delete room.idle;
-    await this.ctx.storage.put('room', { ...room, expires });
+    await this.ctx.storage.put('room', { ...room, expires, ...(idle && { idle }) });
     await this.ctx.storage.setAlarm(Math.max(expires, Date.now() + 1000));
   }
   async seat(key) {`,
@@ -283,10 +283,10 @@ test('rooms from when sessions lasted a day get their week without anyone openin
     'auth.mjs': [
       [
         '  async summary(id, fields) {',
-        `  async before(id, expires) {
+        `  async before(id, expires, idle) {
     const row = await this.ctx.storage.get(id);
     delete row.idle;
-    await this.ctx.storage.put(id, { ...row, expires });
+    await this.ctx.storage.put(id, { ...row, expires, ...(idle && { idle }) });
   }
   async summary(id, fields) {`,
       ],
@@ -298,12 +298,14 @@ test('rooms from when sessions lasted a day get their week without anyone openin
     // One ends during the update, one after it. One ended hours ago and never woke, one before all this.
     const now = Date.now();
     const late = Math.max(cutoff + 1, now - 3 * 3600_000) - now;
-    for (const left of [1000, 4000, late, cutoff - 1 - now]) {
+    // One with a week ends during the update. The other had a day before its week, and nobody came since.
+    const week = 7 * day;
+    for (const [left, idle] of [[1000], [4000], [late], [1000, week], [5 * day, week], [cutoff - 1 - now]]) {
       const r = await room(s);
       const file = await share(s, r.resume, 'backup.txt');
       r.m.kill();
       r.o.kill();
-      made.push({ ...r, id: r.key.slice(0, 24), file, left });
+      made.push({ ...r, id: r.key.slice(0, 24), file, left, idle });
     }
     await sleep(300);
     const at = Date.now();
@@ -319,11 +321,15 @@ test('rooms from when sessions lasted a day get their week without anyone openin
     s = await start({}, extra);
     // Nobody opens anything until every old end has passed.
     await sleep(Math.max(0, at + 4500 - Date.now()));
-    const listed = await rooms(s);
     const over = made.pop();
+    await rooms(s);
+    // A second start changes nothing more.
+    await s.mf.dispose();
+    s = await start({}, extra);
+    const listed = await rooms(s);
     assert.deepEqual(new Set(listed.map((r) => r.key)), new Set(made.map((r) => r.key)));
     for (const r of made) {
-      const expires = r.expires + 6 * day;
+      const expires = r.expires + 30 * day - (r.idle ?? day);
       assert.equal(listed.find((x) => x.key === r.key).expires, expires);
       const back = await raw(s.port, r.resume);
       const view = await back.until((d) => d.role === 'owner');
@@ -333,9 +339,140 @@ test('rooms from when sessions lasted a day get their week without anyone openin
       // From here on it is a room like any other.
       back.send({ op: 'chat', text: 'Back again' });
       const later = await back.until((d) => d.events?.at(-1)?.text === 'Back again');
-      assert.ok(Math.abs(later.expires - Date.now() - 7 * day) < 5000);
+      assert.ok(Math.abs(later.expires - Date.now() - 30 * day) < 5000);
     }
     await assert.rejects(raw(s.port, over.resume), { status: 404 });
+  } finally {
+    await s.mf.dispose();
+    rmSync(store, { recursive: true, force: true });
+  }
+});
+
+test('after a quiet week the links, the guest AI and the observers are over, and the session goes on', limit, async () => {
+  const s = await start({
+    'idle.mjs': [['guestMs = 7 * day', 'guestMs = 2500']],
+    'index.mjs': [['const refreshMs = 60_000', 'const refreshMs = 100']],
+  });
+  try {
+    const r = await room(s);
+    const quiet = await fetch(s.origin + '/rooms', { method: 'POST', headers: { Origin: s.origin, 'Content-Type': 'application/json' }, body: '{}' });
+    const unjoined = (await quiet.json()).key;
+    const host = await raw(s.port, unjoined);
+    const { invite } = await host.until((d) => d.invite);
+    host.kill();
+
+    const key = r.key.slice(0, 24) + randomBytes(20).toString('hex');
+    r.m.send({ op: 'pair' });
+    await r.m.until((d) => d.pairId);
+    const agent = await raw(s.port, key, { path: '/agent', origin: '' });
+    const { code } = await agent.until((d) => d.stage === 'review');
+    r.m.send({ op: 'acceptAgent', code });
+    await agent.until((d) => d.stage === 'consent');
+    r.o.send({ op: 'acceptAgent', code });
+    await agent.until((d) => d.stage === 'connected');
+    const observe = await observers(r);
+    const watcher = await raw(s.port, observe);
+    watcher.send({ op: 'join', name: 'V' });
+    r.m.send({ op: 'reinvite' });
+    const { reinvite, expires } = await r.m.until((d) => d.reinvite);
+    await watcher.until((d) => d.ended, 5000);
+    await sleep(200);
+    assert.equal(agent.closed, 4000);
+    for (const [link, options] of [[observe], [reinvite], [invite], [key, { path: '/agent', origin: '' }]])
+      await assert.rejects(raw(s.port, link, options), { status: 404 });
+
+    // Ending them was no activity, and the people who belong here are still here.
+    const row = (await rooms(s)).find((x) => x.key === r.key);
+    assert.ok(Math.abs(row.expires - expires) < 1000);
+    assert.ok(!r.m.gone && !r.o.gone);
+    r.o.send({ op: 'chat', text: 'I am back' });
+    const later = await r.m.until((d) => d.events?.at(-1)?.text === 'I am back');
+    assert.ok(later.expires > expires + 2000);
+    assert.ok(later.events.some((e) => e.type === 'agentLeft') && later.events.some((e) => e.type === 'observersLeft'));
+    // The next links have their own week again.
+    assert.notEqual(await observers(r), observe);
+
+    // Nobody had joined the other one. Whoever opens it gets an invitation that works.
+    const again = await raw(s.port, unjoined);
+    const fresh = (await again.until((d) => d.invite)).invite;
+    assert.notEqual(fresh, invite);
+    const guest = await raw(s.port, fresh);
+    guest.send({ op: 'join', name: 'Owner' });
+    await guest.until((d) => d.resume);
+  } finally {
+    await s.mf.dispose();
+  }
+});
+
+test('a guest AI or an observer that only comes back keeps neither itself nor the session', limit, async () => {
+  const s = await start({
+    'idle.mjs': [['guestMs = 7 * day', 'guestMs = 3000']],
+    'index.mjs': [['const refreshMs = 60_000', 'const refreshMs = 100']],
+  });
+  try {
+    const r = await room(s);
+    const key = r.key.slice(0, 24) + randomBytes(20).toString('hex');
+    const agent = () => raw(s.port, key, { path: '/agent', origin: '' });
+    r.m.send({ op: 'pair' });
+    await r.m.until((d) => d.pairId);
+    let guest = await agent();
+    const { code } = await guest.until((d) => d.stage === 'review');
+    r.m.send({ op: 'acceptAgent', code });
+    await guest.until((d) => d.stage === 'consent');
+    r.o.send({ op: 'acceptAgent', code });
+    await guest.until((d) => d.stage === 'connected');
+    const observe = await observers(r);
+    const { expires } = (await rooms(s))[0];
+    r.m.kill();
+    r.o.kill();
+    await sleep(100);
+    const end = (await rooms(s))[0].expires;
+    assert.ok(Math.abs(end - expires) < 500);
+    // They come and go for longer than they may stay.
+    let lost = 0;
+    for (let n = 0; n < 12 && lost < 2; n++) {
+      guest.kill();
+      await sleep(150);
+      lost = 0;
+      guest = await agent().catch(() => (lost++, { kill() {} }));
+      const watcher = await raw(s.port, observe).catch(() => void lost++);
+      watcher?.send({ op: 'join', name: 'V' + n });
+      await sleep(200);
+      watcher?.kill();
+    }
+    assert.equal(lost, 2, 'both are over');
+    assert.ok(Math.abs((await rooms(s))[0].expires - end) < 500, 'and the session has no more time than before');
+  } finally {
+    await s.mf.dispose();
+  }
+});
+
+test('noticing after a restart that a guest AI is gone gives the session no more time', limit, async () => {
+  const store = mkdtempSync(join(tmpdir(), 'gather-gone-'));
+  const extra = { durableObjectsPersist: join(store, 'do'), r2Persist: join(store, 'r2') };
+  const quick = { 'index.mjs': [['const refreshMs = 60_000', 'const refreshMs = 100']] };
+  let s = await start(quick, extra);
+  try {
+    const r = await room(s);
+    const key = r.key.slice(0, 24) + randomBytes(20).toString('hex');
+    r.m.send({ op: 'pair' });
+    await r.m.until((d) => d.pairId);
+    const guest = await raw(s.port, key, { path: '/agent', origin: '' });
+    const { code } = await guest.until((d) => d.stage === 'review');
+    r.m.send({ op: 'acceptAgent', code });
+    await guest.until((d) => d.stage === 'consent');
+    r.o.send({ op: 'acceptAgent', code });
+    await guest.until((d) => d.stage === 'connected');
+    await sleep(200);
+    const { expires } = (await rooms(s))[0];
+    // The process ends with everybody connected, so nobody hears them go.
+    await s.mf.dispose();
+    s = await start(quick, extra);
+    await sleep(300);
+    const m = await raw(s.port, r.key);
+    const view = await m.until((d) => d.role === 'maintainer');
+    assert.equal(typeof view.agent.offline, 'number', 'it was noticed');
+    assert.equal(view.expires, expires);
   } finally {
     await s.mf.dispose();
     rmSync(store, { recursive: true, force: true });

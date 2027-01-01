@@ -160,6 +160,8 @@
   "settings.rotation.portrait": "Pionowo",
   "settings.rotation.portraitFlipped": "Pionowo (odwrócone)",
   "settings.screen.auto": "Automatyczna jasność",
+  "settings.screen.maxAuto": "Maksymalna automatyczna jasność",
+  "settings.screen.maxAutoHint": "Największa jasność ekranu, gdy dostosowuje się do światła w pokoju",
   "settings.screen.brightness": "Jasność",
   "settings.screen.byRoom": "Automatycznie",
   "settings.screen.enablePane": "Włącz moduł {title}, aby z tego korzystać",

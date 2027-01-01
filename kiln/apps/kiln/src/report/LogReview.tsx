@@ -1,22 +1,25 @@
 'use client';
-import { useState } from 'react';
 import { logExcerpt } from '../../../../../tools/remote-bench/log-excerpt.mjs';
 import { useKilnT } from '../i18n/kiln';
 import x from './handoff.module.css';
 
 export function LogReview({
   log,
+  lines,
+  setLines,
   busy,
   included,
   change,
 }: {
   log: readonly string[];
+  /** What is left of it in the review. The form keeps it, so it is as it was after a look at the whole report. */
+  lines: string[] | undefined;
+  setLines: (lines: string[] | undefined) => void;
   busy: boolean;
   included: boolean;
   change: (text: string) => void;
 }) {
   const t = useKilnT();
-  const [lines, setLines] = useState<string[]>();
   const close = () => {
     change('');
     setLines(undefined);

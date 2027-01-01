@@ -187,6 +187,12 @@ interface Page {
     val showsLoading: Boolean get() = false
 
     /**
+     * The address of the Home Assistant that answers on the page's live connection now, or null while none does. The
+     * connection is one that checks itself (a `ping` that must be answered), not only one that was opened once. Main thread.
+     */
+    val homeAnswering: String? get() = null
+
+    /**
      * Whether the page is shown. A page that isn't shown stops painting and runs as a background tab does, its
      * timers slowed; [active] true shows it again. Only a page in a view that is on screen should be active: an
      * engine may also follow the view's own surface (GeckoView does), so call it when the page is hidden or shown

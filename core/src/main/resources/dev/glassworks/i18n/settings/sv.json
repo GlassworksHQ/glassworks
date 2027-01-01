@@ -160,6 +160,8 @@
   "settings.rotation.portrait": "Stående",
   "settings.rotation.portraitFlipped": "Stående (vänd)",
   "settings.screen.auto": "Automatisk ljusstyrka",
+  "settings.screen.maxAuto": "Högsta automatiska ljusstyrka",
+  "settings.screen.maxAutoHint": "Så ljus blir skärmen som mest när den följer ljuset i rummet",
   "settings.screen.brightness": "Ljusstyrka",
   "settings.screen.byRoom": "Följer rumsljuset",
   "settings.screen.enablePane": "Slå på modulen {title} för att använda den",

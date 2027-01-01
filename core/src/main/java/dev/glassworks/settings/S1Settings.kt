@@ -87,6 +87,10 @@ object S1Settings {
                     val apply = { runtime.screen.refreshBrightness() }
                     if (Looper.myLooper() == Looper.getMainLooper()) apply() else Handler(Looper.getMainLooper()).post(apply)
                 },
+                maxBrightness = {
+                    val apply = { runtime.screen.refreshBrightness(immediate = true) }
+                    if (Looper.myLooper() == Looper.getMainLooper()) apply() else Handler(Looper.getMainLooper()).post(apply)
+                },
                 manualBrightness = { level ->
                     val apply = { runtime.screen.setManualBrightness(level) }
                     if (Looper.myLooper() == Looper.getMainLooper()) apply() else Handler(Looper.getMainLooper()).post(apply)

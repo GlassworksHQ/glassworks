@@ -160,6 +160,8 @@
   "settings.rotation.portrait": "Hochformat",
   "settings.rotation.portraitFlipped": "Hochformat (umgedreht)",
   "settings.screen.auto": "Automatische Helligkeit",
+  "settings.screen.maxAuto": "Maximale automatische Helligkeit",
+  "settings.screen.maxAutoHint": "So hell wird der Bildschirm höchstens, solange er sich nach dem Raumlicht richtet",
   "settings.screen.brightness": "Helligkeit",
   "settings.screen.byRoom": "Automatisch",
   "settings.screen.enablePane": "Schalte das Modul „{title}“ ein, um es zu verwenden",

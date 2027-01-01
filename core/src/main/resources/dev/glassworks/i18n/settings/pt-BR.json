@@ -160,6 +160,8 @@
   "settings.rotation.portrait": "Retrato",
   "settings.rotation.portraitFlipped": "Retrato (invertido)",
   "settings.screen.auto": "Brilho automático",
+  "settings.screen.maxAuto": "Brilho automático máximo",
+  "settings.screen.maxAutoHint": "O brilho máximo da tela enquanto ela acompanha a luz do ambiente",
   "settings.screen.brightness": "Brilho",
   "settings.screen.byRoom": "Luz ambiente",
   "settings.screen.enablePane": "Ative o módulo {title} para usá-lo",
