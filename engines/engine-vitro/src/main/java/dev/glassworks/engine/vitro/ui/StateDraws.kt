@@ -137,8 +137,11 @@ internal class StateDraws(private val main: Handler, private val clock: () -> Lo
     }
 
     companion object {
-        /** The longest a number waits. Clarity's bar for a sensor's number (tools/perf/page/rubric.json) goes with it. */
-        const val WINDOW_MS = 250L
+        /**
+         * The longest a number waits. Stays under 5 Hz (200 ms) so a 5 Hz sensor stream never phase-beats into
+         * waiting a full window on top of transport and frame latency, while 10 Hz streams still coalesce 2:1.
+         */
+        const val WINDOW_MS = 200L
 
         /** Numbers this close together are one report: they draw as they come, in the frame or two that takes. */
         const val TOGETHER_MS = 50L
