@@ -71,7 +71,7 @@
       "time.total.glassworks": "około 10 minut",
       "time.total.glass-panes": "około 10 minut",
       "choice.glassworks-in-place.summary": "Zachowuje system lululemon i zmienia tylko to, czego potrzebuje Glassworks. Dane aplikacji zaczynają od zera.",
-      "choice.glassworks-in-place.trade": "Zapisuje punkt przywracania przed zmianą systemu lululemon. Cofnij przywraca go z powrotem.",
+      "choice.glassworks-in-place.trade": "Zapisuje punkt przywracania przed zmianą systemu lululemon. Cofnij przywraca ten system.",
       "choice.glassworks.summary": "Zastępuje system lululemon obrazem Lemon Glass Panes (autorstwa git-nimrod) i dodaje Glassworks.",
       "choice.glassworks.trade": "Traci sprzętowe dekodowanie wideo i uniemożliwia powrót do oprogramowania lululemon. Wideo używa wolniejszego dekodowania programowego. Później można przejść już tylko na czyste Lemon Glass Panes.",
       "choice.glass-panes.summary": "Zastępuje wszystko na Mirrorze systemem Android 6.0.1 w wersji z wydania, z własną aplikacją Mirror Kiosk.",

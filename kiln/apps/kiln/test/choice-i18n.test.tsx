@@ -15,6 +15,7 @@ import { I18nProvider } from '../src/i18n/I18n';
 import { loadFrameNames } from '../src/i18n/frameNames';
 import { REPO } from './contract/harness';
 import { mirrorEntry, mirrorFrame } from './mirror-frame';
+import { MIRROR_IMAGES } from '@glassworks/lululemon-mirror-installer';
 
 const LANGS = ['de', 'fr', 'es', 'nl', 'it', 'pt-BR', 'pl', 'sv'] as const;
 
@@ -57,6 +58,20 @@ describe('Mirror choice screen localization', () => {
     expect(text).not.toContain('the image’s parts keep their own');
     expect(text).not.toContain('about 10 minutes');
     if (lang !== 'fr') expect(text).not.toContain('20–30 minutes');
+  });
+
+  it('says in English exactly what each recipe says, so the two can’t drift apart', () => {
+    const words = mirrorFrame.words as Record<string, string | undefined>;
+    for (const r of MIRROR_IMAGES) {
+      expect(words[`choice.${r.id}.summary`]).toBe(r.summary);
+      expect(words[`choice.${r.id}.trade`]).toBe(r.advice?.trade);
+      if (r.community) expect(words[`choice.${r.id}.licence`]).toBe(r.licence);
+    }
+  });
+
+  it('never says Undo brings everything back: app data starts fresh', () => {
+    const ptBR = JSON.stringify(JSON.parse(readFileSync(join(REPO, 'frames/lululemon-mirror/design/words/pt-BR.json'), 'utf8')));
+    expect(ptBR).not.toContain('Desfazer restaura tudo');
   });
 
   it('uses a non-breaking hyphen before Tablet in the German Android landing title', () => {
