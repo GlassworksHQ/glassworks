@@ -103,8 +103,8 @@ class TextSidewaysTest {
         assertEquals("one row", 1, texts.map { (it.parent as View).top }.distinct().size)
         val ends = texts.map { t ->
             val (x, w) = line(t, legend)
-            // On a touch screen: 11 px, its toggle and 4 px more.
-            val before = listOf(11f, 18f, 4f).sumOf { Math.round(it * ctx.dp) }
+            // On a touch screen: 11 px, its toggle and 4 px more, uncut.
+            val before = 33f * ctx.dp
             if (rtl) x to x + w + before else x - before to x + w
         }.sortedBy { it.first }
         assertEquals("rtl $rtl: $ends", ends.first().first, 1100 - ends.last().second, 0.1f)

@@ -141,6 +141,39 @@ class HistoryFirstReadTest {
         assertEquals(1, p.places.size)
     }
 
+    /** °C to °F while the dashboard stays open: one chart, and the statistics are asked for again in the new unit. */
+    @Test fun anotherUnitKeepsOneChart() {
+        for (version in listOf("2026.12.4", "2027.1.0")) {
+            val p = page(listOf("sensor.office"), version = version)
+            fun statistics() = p.subscriptions("recorder/statistics_during_period")
+            fun hours(mean: Double) = JSONObject().put("sensor.office", JSONArray((1..5).map { JSONObject().put("end", VitroClock.now() - (30 - it) * 3_600_000L).put("mean", mean) }))
+            fun charts() = p.all(p.card).filterIsInstance<dev.glassworks.engine.vitro.cards.ChartView>().count()
+            fun says(value: String, unit: String) {
+                val now = sensor("sensor.office", value, unit, "temperature")
+                p.store.putLocal(now)
+                p.idle()
+                val row = JSONObject().put("s", value).put("lu", VitroClock.now() / 1000.0).put("a", JSONObject(now.attributes))
+                p.streams.last { !it.ended }.event(JSONObject().put("states", JSONObject().put("sensor.office", JSONArray().put(row))))
+                p.idle()
+            }
+            statistics().single().event(hours(20.0))
+            p.answer(history(listOf("sensor.office")), statistics = false)
+            assertEquals(version, 1, charts())
+            says("22", "°C")
+            assertEquals("$version: the same unit asks for nothing", 1, statistics().size)
+            says("72", "°F")
+            assertEquals("$version: before the new statistics", 1, charts())
+            assertEquals(version, 2, statistics().size)
+            says("73", "°F")
+            assertEquals("$version: asked once", 2, statistics().size)
+            statistics().last().event(hours(68.0))
+            p.idle()
+            assertEquals("$version: with them", 1, charts())
+            says("74", "°F")
+            assertEquals(version, 2, statistics().size)
+        }
+    }
+
     @Test fun aRefusalMovesOnceAndSaysWhy() {
         val p = page(listOf("sensor.office"))
         p.streams.single().failed(JSONObject().put("message", "Busy"))

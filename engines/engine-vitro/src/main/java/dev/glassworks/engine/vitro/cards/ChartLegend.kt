@@ -473,24 +473,31 @@ class ChartLegendView(private val ctx: VitroCardContext) : ViewGroup(ctx.context
     private fun textWidth(v: View): Float = if (v is TextView) min(CssFlex.width(v), v.measuredWidth.toFloat()) else v.measuredWidth.toFloat()
 
     /**
-     * What an [entry] takes in its row, px: the browser adds up its name's and its value's own widths, and with
-     * each rounded up the entries after it stood a px further on, and a centered row started too far out.
+     * What an [entry] takes in its row, px: the browser adds up its sides, its toggle and its name's and its value's own widths
+     * uncut. With each rounded, the entries after it stood a px further on, and a centered row started too far out or in (#4767).
      */
     private fun exactWidth(entry: View): Float {
-        if (entry !is ViewGroup) return entry.measuredWidth.toFloat()
-        return entry.measuredWidth - (0 until entry.childCount).sumOf { entry.getChildAt(it).let { v -> (v.measuredWidth - textWidth(v)).toDouble() } }.toFloat()
+        if (entry !is Entry) return entry.measuredWidth.toFloat()
+        var px = (if (touch) 33f else 26f) * ctx.dp
+        for (i in 1 until entry.childCount) px += textWidth(entry.getChildAt(i)) + if (i > 1) 4f * ctx.dp else 0f
+        return px
     }
 
-    /** The texts of an [entry] where their own widths put them, in an entry that starts at [x]. */
+    /** The toggle and the texts of an [entry] where their own widths put them, in an entry that starts at [x]. */
     private fun placeTexts(entry: ViewGroup, x: Float) {
-        if (entry.childCount == 0) return
+        if (entry !is Entry) return
         val rtl = dev.glassworks.engine.vitro.ui.pageRtl(this)
-        val views = (0 until entry.childCount).map(entry::getChildAt).sortedBy { it.left }
-        var at = x + views[0].left
-        for ((i, v) in views.withIndex()) {
+        // From the entry's start: its side (2 px, or the toggle's own 11 on touch), the 18 px toggle, the name and the value, 4 px apart.
+        var at = (if (touch) 11f else 2f) * ctx.dp
+        val whole = exactWidth(entry)
+        for (i in 0 until entry.childCount) {
+            val v = entry.getChildAt(i)
+            val w = if (v is TextView) textWidth(v) else 18f * ctx.dp
+            val left = x + if (rtl) whole - at - w else at
             // A text hugs the start of its view, which is up to a px wider: the right in a right-to-left page.
-            if (v is TextView) v.translationX = at - (entry.left + v.left) - if (rtl) v.measuredWidth - textWidth(v) else 0f
-            at += textWidth(v) + ((views.getOrNull(i + 1)?.left ?: 0) - v.right)
+            if (v is TextView) v.translationX = left - (entry.left + v.left) - if (rtl) v.measuredWidth - w else 0f
+            else v.offsetLeftAndRight(Math.round(left) - entry.left - v.left)
+            at += w + 4f * ctx.dp
         }
     }
 
