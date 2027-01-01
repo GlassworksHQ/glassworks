@@ -58,10 +58,11 @@ first report. The receipt link works in the same browser and site data must be k
 week after delivery. A message from us keeps it for another week, up to two weeks in total. A boot image is deleted 24 hours after you
 send it. Use **Delete report** to remove everything earlier.
 
-The email has our reply or question in it, and nothing else from your report. Anyone who can read that mailbox can read it,
+Each message of ours gets its own email, at most five about a report, unless you've already seen it in Kiln. The email has
+our reply or question in it, and nothing else from your report. Anyone who can read that mailbox can read it,
 and our email service keeps sent emails for up to 30 days. Its button works for up to a week, as often as you need, and opens the reply on any device.
-On another device it shows only the reply. Your note, contact, log lines and files show in the browser you sent the report
-from. If the button no longer works, the report may be gone too. If it isn't, the page can email you a new one, at most one an hour. Please don't reply to the email, nobody reads
+On another device it shows only the reply, the panel model and where the install stopped. Your note, contact, log lines and files show in the browser you sent the report
+from. If the button no longer works, the report may be gone too. If it isn't, the page may be able to email you a new one, at most one an hour. Please don't reply to the email, nobody reads
 replies to it. **Stop these emails** at the bottom ends them, and so does **Stop emails** on the receipt.
 
 **Review log excerpt** shows up to 12 filtered technical log lines on this computer. Nothing from the

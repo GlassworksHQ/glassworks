@@ -8,7 +8,7 @@ const root = new URL('../../frames/', import.meta.url);
 // diagnostic vocabulary as Kiln so the service never needs to trust a client-supplied log.
 const reportWords = Object.fromEntries(Object.entries(english).filter(([key]) => key.startsWith('diagnosis.')));
 const kiln = new URL('../../kiln/apps/kiln/src/i18n/catalogs/kiln/', import.meta.url);
-// What we can ask, in the language of the mail that carries it, in the words Kiln shows it with.
+// What we can ask and why, in the language of the mail that carries it, in the words Kiln shows it with.
 const question = 'handoff.question.';
 const reportQuestions = Object.fromEntries(
   // eslint-disable-next-line security/detect-non-literal-fs-filename -- Kiln's own catalogs, a fixed folder inside this repo
@@ -16,8 +16,9 @@ const reportQuestions = Object.fromEntries(
     .filter((file) => file.endsWith('.json'))
     .map((file) => {
       // eslint-disable-next-line security/detect-non-literal-fs-filename -- a file just listed there
-      const words = Object.entries({ ...english, ...JSON.parse(readFileSync(new URL(file, kiln))) });
-      return [file.slice(0, -5), Object.fromEntries(words.filter(([key]) => key.startsWith(question)).map(([key, text]) => [key.slice(question.length), text]))];
+      const words = { ...english, ...JSON.parse(readFileSync(new URL(file, kiln))) };
+      const kinds = Object.keys(words).filter((key) => key.startsWith(question)).map((key) => key.slice(question.length));
+      return [file.slice(0, -5), Object.fromEntries(kinds.map((kind) => [kind, { text: words[question + kind], reason: words['handoff.reason.' + kind] }]))];
     }),
 );
 const reportFiles = {};

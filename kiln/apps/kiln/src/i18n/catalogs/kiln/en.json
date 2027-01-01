@@ -625,7 +625,7 @@
   "handoff.link.title": "There’s a reply to your Kiln report",
   "handoff.link.once": "The button opens the reply in this browser.",
   "handoff.link.open": "Open the reply",
-  "handoff.link.ended": "This link has ended, and the report may be gone too. If it’s still there, we can email a new link to the address saved with it.",
+  "handoff.link.ended": "This link has ended, and the report may be gone too. If it’s still there, we may be able to email a new link to the address saved with it.",
   "handoff.link.again": "Email me a new link",
   "handoff.link.sent": "If we can send a new link, it’ll arrive by email. That can take a while.",
   "handoff.link.failed": "That didn’t work. Check your connection and try again.",

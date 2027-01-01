@@ -91,6 +91,8 @@ export class KilnInbox extends DurableObject {
     );
     if (!this.sql.exec('PRAGMA table_info(mails)').toArray().some((column) => column.name === 'said'))
       this.sql.exec('ALTER TABLE mails ADD COLUMN said TEXT');
+    // A Gather from before `said` leaves it as it is, so after a rollback and back it may be over.
+    this.sql.exec("UPDATE mails SET said = NULL WHERE said IS NOT NULL AND (state <> 'waiting' OR first IS NULL)");
     // The browsers that opened a mail's link: the id of each one's key. Until 2027 a link had only one, in its mail's row.
     this.sql.exec('CREATE TABLE IF NOT EXISTS readers (id TEXT PRIMARY KEY, mail TEXT NOT NULL)');
     this.sql.exec('INSERT OR IGNORE INTO readers SELECT reader, id FROM mails WHERE reader IS NOT NULL');
@@ -221,12 +223,8 @@ export class KilnInbox extends DurableObject {
     this.sql.exec('DELETE FROM readers WHERE mail NOT IN (SELECT id FROM mails)');
   }
 
-  /**
-   * They are looking at the report: the next message may send a mail again, and there is none now, unless what they see
-   * is older than our last message. The caller saves it.
-   */
+  /** They are looking at the report, so no mail about it is needed, unless what they see is older than our last message. */
   #here(r, latest = true) {
-    if (r.mail) delete r.mail.away;
     if (latest) this.#cancelMail(r.id);
   }
 
@@ -276,11 +274,19 @@ export class KilnInbox extends DurableObject {
     this.sql.exec('UPDATE mails SET link = NULL WHERE report = ?', report);
   }
 
-  /** Puts a mail in line, unless this report gets none, has had its five or already has one waiting. `asked`: for a new link. */
+  /**
+   * Puts a mail in line, unless this report gets none or has had its five. One that already waits for its first attempt goes
+   * out at this time instead, with our newest message. `asked`: only for a new link, which changes nothing about that one.
+   */
   async #plan(r, at, asked = false) {
     const { who, no, language, count } = r.mail ?? {};
-    const waiting = () => this.sql.exec("SELECT 1 FROM mails WHERE report = ? AND state = 'waiting'", r.id).toArray().length;
-    if (!who || no || count >= limits.report || waiting()) return;
+    if (!who || no || count >= limits.report) return;
+    const waiting = this.sql.exec("SELECT tries FROM mails WHERE report = ? AND state = 'waiting'", r.id).toArray()[0];
+    if (waiting) {
+      if (asked || waiting.tries) return;
+      this.sql.exec("UPDATE mails SET at = ? WHERE report = ? AND state = 'waiting'", at, r.id);
+      return this.#schedule(at);
+    }
     const id = crypto.randomUUID();
     this.sql.exec(
       'INSERT INTO mails (id, report, who, language, at) VALUES (?, ?, ?, ?, ?)',
@@ -340,7 +346,7 @@ export class KilnInbox extends DurableObject {
       .exec('SELECT COUNT(*) AS "all", COALESCE(SUM(who = ?), 0) AS own FROM mails WHERE tried >= ? AND id <> ?', row.who, today(now), id)
       .one();
     if (all >= limits.day || own >= limits.address) return later(tomorrow(now));
-    const said = row.said ?? JSON.stringify(r.reply ? { text: r.reply.text } : { text: reportQuestions[row.language][r.request.kind], asked: true });
+    const said = row.said ?? JSON.stringify(r.reply ? { text: r.reply.text } : { ...reportQuestions[row.language][r.request.kind], asked: true });
     this.sql.exec(
       'UPDATE mails SET first = ?, tried = ?, tries = ?, at = ?, link = ?, stop = ?, said = ? WHERE id = ?',
       row.first ?? now,
@@ -352,7 +358,7 @@ export class KilnInbox extends DurableObject {
       said,
       id,
     );
-    if (!row.tries) Object.assign(r.mail, { count: r.mail.count + 1, last: id, away: true });
+    if (!row.tries) Object.assign(r.mail, { count: r.mail.count + 1, last: id });
     // A mail can go out long after our message, and the report is there as long as its link. Not for one that was asked for
     // with the report's id alone: that must not keep a report.
     if (!row.first && r.mail.asked !== id) this.#stay(r, linkLife);
@@ -524,13 +530,12 @@ export class KilnInbox extends DurableObject {
     // A mail that waits is about this message now, whoever asked for it.
     if (r.mail) delete r.mail.asked;
     const result = this.#save(r, false);
-    // One mail until they're back. One that failed doesn't count.
-    const { away, last, count } = r.mail ?? {};
+    // Each message gets its own mail, or goes out with the one that is still in line.
+    const { last, count } = r.mail ?? {};
     const before = this.#row(last);
     // One that is being tried again can only repeat what we wrote before, so this message gets its own, if there is one left.
-    const old = before?.state === 'waiting' && before.said && count < limits.report;
-    if (old) this.#cancelMail(r.id);
-    if (!away || old || before?.state === 'failed') await this.#plan(r, Date.now() + wait);
+    if (before?.state === 'waiting' && before.said && count < limits.report) this.#cancelMail(r.id);
+    await this.#plan(r, Date.now() + wait);
     return result;
   }
 

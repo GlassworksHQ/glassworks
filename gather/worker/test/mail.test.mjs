@@ -199,7 +199,7 @@ test('a name, no promise of a mail, or no contact gets none', async () => {
   assert.equal((await browser().owner({ op: 'create', facts: example, mail: 'xx' })).status, 400);
 });
 
-test('someone who saw the reply gets no mail, and after one mail there is none until they are back', async () => {
+test('someone who saw our message gets no mail, and a later one gets its own even if nobody came back', async () => {
   const { browser, team, reply, got, mails } = main,
     before = mails.length,
     me = browser();
@@ -214,9 +214,9 @@ test('someone who saw the reply gets no mail, and after one mail there is none u
   await me.owner({ op: 'decline', request: r.request.id });
   r = await ask('logo');
   await ok(me.owner());
-  await got(before + 1);
+  assert.equal(saidIn(await got(before + 1)), asks('en', 'logo'));
   await reply(id);
-  await got(before + 1);
+  assert.equal(saidIn(await got(before + 2)), 'Try the cable of your phone.');
   assert.equal((await ok(me.owner({ op: 'seen', at: Date.now() }))).mail, 'sent');
 });
 
@@ -341,6 +341,8 @@ test('a link’s browsers end with it, and only the last fifty are kept', async 
   assert.deepEqual((await peek('SELECT * FROM readers')).rows, []);
 });
 
+/** Our question and why we ask it, as they are in a mail's text. */
+const asks = (language, kind) => reportQuestions[language][kind].text + '\n\n' + reportQuestions[language][kind].reason;
 const saidIn = (mail) => mail.text.split('\n').filter((line) => line.startsWith('> ')).map((line) => line.slice(2)).join('\n');
 
 test('every question is in the mail in its language, with a button to answer it', async () => {
@@ -351,8 +353,11 @@ test('every question is in the mail in its language, with a button to answer it'
     await r.ask('compare');
     await later(5 * minute);
     const mail = mails.at(-1);
-    assert.equal(saidIn(mail), reportQuestions[language].compare);
+    assert.equal(saidIn(mail), asks(language, 'compare'));
+    assert.equal(mail.subject, mailWords(language).question);
+    assert.ok(mail.html.includes('>' + mailWords(language).question + '</h1>') && !mail.html.includes(mailWords(language).title));
     for (const word of ['asks', 'answer', 'where']) assert.ok(mail.text.includes(mailWords(language)[word]), language + ' ' + word);
+    assert.ok(mail.html.includes('>' + reportQuestions[language].compare.reason + '</div></td>'));
     // The reference to compare with is for Kiln alone.
     assert.doesNotMatch(mail.html + mail.text, /a{64}/);
   }
@@ -363,9 +368,13 @@ test('a mail has what is true when it goes out, not when it was planned', async 
   const { asking, reply, mails, later } = await setup({ own: true });
   const r = await asking('now@example.com');
   await r.ask('logo');
-  await later(2 * minute);
+  await later(4 * minute);
   await reply(r.id);
-  await later(5 * minute);
+  // Two within the wait are one mail, five minutes after the newer one.
+  await later(4 * minute);
+  assert.equal(mails.length, 0);
+  await later(minute);
+  await later(hour);
   assert.deepEqual(mails.map(saidIn), ['Try the cable of your phone.']);
   // Gone before it went out: no mail at all.
   const gone = await asking('gone@example.com');
@@ -423,8 +432,24 @@ test('a newer message doesn’t wait behind the retries of an older one', async 
   await reply(r.id);
   await later(5 * minute);
   await later(hour);
-  assert.deepEqual(mails.map(saidIn), [reportQuestions.en.logo, 'Try the cable of your phone.']);
+  assert.deepEqual(mails.map(saidIn), [asks('en', 'logo'), 'Try the cable of your phone.']);
   assert.notEqual(mails[0].key, mails[1].key);
+});
+
+test('a new message doesn’t wait for a link somebody asked for', async () => {
+  const { asking, reply, again, mails, later } = await setup({ own: true });
+  const r = await asking('soon@example.com');
+  await r.ask('logo');
+  await later(5 * minute);
+  await again(r.id);
+  await reply(r.id);
+  // And asking again doesn't bring the mail forward or make a second one.
+  await again(r.id);
+  await later(4 * minute);
+  assert.equal(mails.length, 1);
+  await later(minute);
+  await later(hour);
+  assert.deepEqual(mails.map(saidIn), [asks('en', 'logo'), 'Try the cable of your phone.']);
 });
 
 test('a mail that Resend turned away for the day goes out with what is true then', async () => {
@@ -438,6 +463,31 @@ test('a mail that Resend turned away for the day goes out with what is true then
   assert.equal(new Set(mails.slice(1).map((m) => m.key)).size, 1);
 });
 
+test('words have every question Kiln can show, and why', () => {
+  for (const language of languages) {
+    assert.deepEqual(Object.keys(reportQuestions[language]).sort(), ['blocks', 'boot', 'checksum', 'compare', 'logo']);
+    for (const { text, reason } of Object.values(reportQuestions[language])) assert.ok(text && reason && text !== reason, language);
+  }
+});
+
+test('a text that an older Gather left behind goes', async () => {
+  const { asking, mails, later, peek, quit } = await setup({ own: true, answer: () => new Response(null, { status: 500 }) });
+  const r = await asking('left@example.com');
+  await r.ask('logo');
+  await later(5 * minute);
+  const said = async () => (await peek('SELECT said FROM mails')).rows.map((row) => !!row.said);
+  await quit();
+  assert.deepEqual(await said(), [true], 'one that is still being tried stays');
+  // It changes the state or the time of the first attempt, and doesn't know this column.
+  for (const change of ["first = NULL", "first = 1, state = 'sent'", "first = 1, state = 'cancelled'"]) {
+    await peek(`UPDATE mails SET said = 'old', state = 'waiting'`);
+    await peek('UPDATE mails SET ' + change);
+    await quit();
+    assert.deepEqual(await said(), [false], change);
+  }
+  assert.equal(mails.length, 1);
+});
+
 test('an inbox from before mails had text in them goes on', async () => {
   const { asking, mails, later, peek, quit } = await setup({ own: true });
   const r = await asking('older@example.com');
@@ -445,7 +495,7 @@ test('an inbox from before mails had text in them goes on', async () => {
   await peek('ALTER TABLE mails DROP COLUMN said');
   await quit();
   await later(5 * minute);
-  assert.deepEqual(mails.map(saidIn), [reportQuestions.en.logo]);
+  assert.deepEqual(mails.map(saidIn), [asks('en', 'logo')]);
 });
 
 test('nothing we wrote is in a log', async () => {
@@ -1159,8 +1209,8 @@ test('whatever is put into a mail comes out as text, in every place it has', () 
   const links = { open: 'https://kiln.example/', stop: 'https://gather.example/stop', privacy: 'https://gather.example/privacy' };
   const words = mailWords('en');
   const session = { title: 2, body: 2, button: 1, once: 1, noReply: 1, why: 1, stop: 1, privacy: 1 };
-  const reply = { title: 2, wrote: 1, see: 1, once: 1, noReply: 1, why: 1, stop: 1, privacy: 1 };
-  const asked = { title: 2, asks: 1, answer: 1, where: 1, once: 1, noReply: 1, why: 1, stop: 1, privacy: 1 };
+  const reply = { title: 2, wrote: 1, see: 1, rest: 1, once: 1, noReply: 1, why: 1, stop: 1, privacy: 1 };
+  const asked = { question: 2, asks: 1, answer: 1, where: 1, once: 1, noReply: 1, why: 1, stop: 1, privacy: 1 };
   const check = (name, { html }, times) => {
     assert.ok(!html.includes('<img src=x'), name);
     assert.equal(html.split(harmless).length - 1, times, name);
@@ -1178,6 +1228,7 @@ test('whatever is put into a mail comes out as text, in every place it has', () 
     }
   // In the message itself, and in its first words for the list of mails.
   check('what we wrote', look('report', 'en', links, { text: hostile }), 2);
+  check('why we ask', look('report', 'en', links, { text: 'x', reason: hostile, asked: true }), 1);
   for (const name of Object.keys(links)) check(name, look('report', 'en', { ...links, [name]: hostile }), 1);
   check('language', look('report', hostile, links), 1);
 });
@@ -1226,12 +1277,12 @@ test('a session’s mail never has a message in it', () => {
 const longest = Array.from({ length: 6 }, (_, n) => `${n + 1}. ` + 'Try <another> cable & "port". '.repeat(7)).join('\n').slice(0, 1200).padEnd(1200, 'x');
 test('a mail stays readable without its glow, pictures and styles, in every language', () => {
   assert.equal(longest.length, 1200);
-  for (const [kind, said] of [['report', () => ({ text: longest })], ['report', (l) => ({ text: reportQuestions[l].boot, asked: true })], ['session', () => undefined]])
+  for (const [kind, said] of [['report', () => ({ text: longest })], ['report', (l) => ({ ...reportQuestions[l].boot, asked: true })], ['session', () => undefined]])
     for (const language of languages) {
       const { subject, html, text, pictures } = look(kind, language, links, said(language));
       // All of it: nobody has to press the button to read the end.
       if (kind === 'report') {
-        const shown = /<td dir="auto"[^>]*>(.*?)<\/td>/.exec(html)[1].replaceAll('<br>', '\n').replace(/&#(\d+);/g, (_, n) => String.fromCharCode(n));
+        const shown = /<td dir="auto"[^>]*>(.*?)(?:<div|<\/td>)/.exec(html)[1].replaceAll('<br>', '\n').replace(/&#(\d+);/g, (_, n) => String.fromCharCode(n));
         assert.equal(shown, said(language).text);
         assert.ok(html.includes(`<td dir="auto" bgcolor="${colors.quote}" style="background-color:${colors.quote};`));
         assert.ok(contrast(colors.title, colors.quote) >= 4.5);

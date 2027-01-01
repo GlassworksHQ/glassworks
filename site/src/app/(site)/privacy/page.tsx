@@ -218,7 +218,7 @@ export default function PrivacyPage() {
           </li>
           <li>
             <b>Emails about a reply.</b> Optional. If you leave an email address with a private Kiln report, Gather emails you
-            our reply or question. Maintainers and coding agents they authorize can see the address. Anyone who can read the
+            each reply or question from us, at most five about a report. Maintainers and coding agents they authorize can see the address. Anyone who can read the
             mailbox can read what we wrote, and your phone may show its first words in a notification. Nothing else from your
             report is in the email. Its button works for up to a week, on any device. It also shows the panel model, where
             the install stopped and what we asked, but never your note, contact, log lines, answers or files. We don&rsquo;t track whether you open or click it.

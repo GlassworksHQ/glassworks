@@ -562,8 +562,9 @@ have an `id`, and their light colors come from CSS variables. Apps that know nei
 
 Each mail is one row, waiting or sent, with a keyed hash of its address. It is written before the mail goes out, so a
 restart neither forgets it nor sends another one. What we wrote is read when a mail really goes out.
-A retry has to be the same mail, so the row keeps that text until it is sent or given up. There are at most 5 mails about a report, 5 to an address and 50 in all
-per UTC day. When someone sees our last message, answers, stops the emails or changes the address, a waiting mail is
+A retry has to be the same mail, so the row keeps that text until it is sent or given up. Each reply or
+question gets its own mail, five minutes after it, also when nobody opened the one before. Two within that time get one
+mail, with the newer one. There are at most 5 mails about a report, 5 to an address and 50 in all per UTC day. When someone sees our last message, answers, stops the emails or changes the address, a waiting mail is
 canceled. A row goes with its report, or when the UTC day of its last attempt is over if that's later. Each mail
 carries its row's random id as a Resend tag, and the webhook's events bring it back. So a bounce counts even if Resend's
 answer never reached us.

@@ -586,7 +586,7 @@
   "handoff.link.title": "Há uma resposta ao seu relatório do Kiln",
   "handoff.link.once": "O botão abre a resposta neste navegador.",
   "handoff.link.open": "Abrir a resposta",
-  "handoff.link.ended": "Este link expirou, e talvez o relatório também não exista mais. Se ele ainda existir, podemos enviar um novo link para o endereço salvo com ele.",
+  "handoff.link.ended": "Este link expirou, e talvez o relatório também não exista mais. Se ele ainda existir, talvez possamos enviar um novo link para o endereço salvo com ele.",
   "handoff.link.again": "Enviar um novo link",
   "handoff.link.sent": "Se pudermos enviar um novo link, ele chegará por e-mail. Isso pode demorar um pouco.",
   "handoff.link.failed": "Não funcionou. Verifique sua conexão e tente de novo.",

@@ -586,7 +586,7 @@
   "handoff.link.title": "Hay una respuesta a tu informe de Kiln",
   "handoff.link.once": "El botón abre la respuesta en este navegador.",
   "handoff.link.open": "Abrir la respuesta",
-  "handoff.link.ended": "Este enlace ha caducado y puede que el informe tampoco exista ya. Si sigue ahí, podemos enviar un enlace nuevo a la dirección guardada con él.",
+  "handoff.link.ended": "Este enlace ha caducado y puede que el informe tampoco exista ya. Si sigue ahí, quizá podamos enviar un enlace nuevo a la dirección guardada con él.",
   "handoff.link.again": "Enviarme un enlace nuevo",
   "handoff.link.sent": "Si podemos enviar un enlace nuevo, llegará por correo. Puede tardar un rato.",
   "handoff.link.failed": "No ha funcionado. Comprueba tu conexión e inténtalo de nuevo.",

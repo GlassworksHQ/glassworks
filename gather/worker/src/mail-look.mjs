@@ -48,16 +48,18 @@ const link = (to, text, style) => markup`<a href="${to}" style="${style}">${text
 
 /**
  * The mail in `language`: `open`, `stop` and `privacy` are links. `kind`: about a report, or about a session. One about a
- * report has our reply or, if `asked`, our question as its `text`. A session's never has any: rooms have private messages.
+ * report has our reply or, if `asked`, our question as its `text`, and why we ask as its `reason`. A session's never has any: rooms have private messages.
  */
-export function look(kind, language, { open, stop, privacy }, { text: said, asked } = {}) {
+export function look(kind, language, { open, stop, privacy }, { text: said, reason, asked } = {}) {
   const l = looks[kind],
     c = colors,
     all = mailWords(language),
     w =
       kind === 'session'
         ? { ...all, ...all.session }
-        : { ...all, body: asked ? all.asks : all.wrote, button: asked ? all.answer : all.see, once: asked ? all.where + ' ' + all.once : all.once };
+        : asked
+          ? { ...all, title: all.question, body: all.asks, button: all.answer, once: all.where + ' ' + all.once }
+          : { ...all, body: all.wrote, button: all.see, once: all.rest + ' ' + all.once };
   const font = (size, line, weight = 400) => `font-family:${fonts};font-size:${size}px;line-height:${line};font-weight:${weight};`;
 
   const lit = { a: l.a, b: l.b, lit: c.lit, ink: c.ink, fill: l.button, glow: l.glow + '70', 'glow-b': l.b + '75' };
@@ -81,7 +83,7 @@ export function look(kind, language, { open, stop, privacy }, { text: said, aske
     said &&
     table(
       markup`width="100%"`,
-      markup`<tr><td dir="auto" bgcolor="${c.quote}" style="background-color:${c.quote};border:1px solid ${c.edge};border-radius:16px;padding:18px 20px;${font(17, 1.55)}color:${c.title};word-break:break-word;overflow-wrap:anywhere">${lines(said)}</td></tr>`,
+      markup`<tr><td dir="auto" bgcolor="${c.quote}" style="background-color:${c.quote};border:1px solid ${c.edge};border-radius:16px;padding:18px 20px;${font(17, 1.55)}color:${c.title};word-break:break-word;overflow-wrap:anywhere">${lines(said)}${reason ? markup`<div style="padding-top:10px;${font(14.5, 1.55)}color:${c.text}">${reason}</div>` : ''}</td></tr>`,
     );
   // With our words in it, they are what counts, and the headline steps back.
   const top = said ? { space: 40, size: 30, line: 1.15, wide: 'font-size:36px!important;margin-top:48px!important' } : { space: 64, size: 36, line: 1.12, wide: 'font-size:46px!important;line-height:1.08!important;margin-top:78px!important' };
@@ -108,7 +110,7 @@ export function look(kind, language, { open, stop, privacy }, { text: said, aske
 #go a{color:${kept('ink')}!important;-webkit-text-fill-color:${kept('ink')}!important}</style></head>\
 <body id="all" style="margin:0;padding:0;background-color:${c.page}"><div style="display:none;max-height:0;overflow:hidden">${said ? start(said) : w.body}</div>\
 ${body}</body></html>`;
-  const text = [w.title, said ? w.body + '\n\n' + said.replace(/^/gm, '> ') : w.body, `${w.button}: ${open}`, w.once, w.noReply, w.why, `${w.stop}: ${stop}`, `${w.privacy}: ${privacy}`].join('\n\n');
+  const text = [w.title, said ? w.body + '\n\n' + [said, ...(reason ? ['', reason] : [])].join('\n').replace(/^/gm, '> ') : w.body, `${w.button}: ${open}`, w.once, w.noReply, w.why, `${w.stop}: ${stop}`, `${w.privacy}: ${privacy}`].join('\n\n');
   const pictures = [{ content: marks[l.mark], filename: 'glassworks.png', content_type: 'image/png', content_id: 'mark' }];
   return { subject: w.title, html: pageHtml.toString(), text, pictures };
 }
