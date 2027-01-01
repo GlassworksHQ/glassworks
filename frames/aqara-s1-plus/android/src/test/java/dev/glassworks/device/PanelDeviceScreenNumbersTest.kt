@@ -165,6 +165,38 @@ class PanelDeviceScreenNumbersTest {
         assertEquals(0, prefs.idleOffSec)
     }
 
+    /** A scene made while the screen never turned off, over one that always stays on: its two halves come in any order. */
+    @Test fun aSceneOfAScreenThatNeverTurnsOffKeepsItOn() = withDevice { set, state ->
+        val mode = entityList().single { it.objectId == "screen_mode" }
+        fun presence() = mode.command(ProtoMessage(ProtoWriter().fixed32(1, mode.key, true).string(2, "presence").toByteArray()))
+        for (timeFirst in listOf(true, false)) {
+            prefs.screenMode = "always"; prefs.idleOffSec = 300
+            if (timeFirst) { set("idle_timeout", 0f); presence() } else { presence(); set("idle_timeout", 0f) }
+            assertEquals("$timeFirst", "presence" to 0f, prefs.screenMode to state("idle_timeout"))
+        }
+        // Much later it's a choice of its own, and the time kept for it counts.
+        prefs.screenMode = "always"; prefs.idleOffSec = 300
+        set("idle_timeout", 0f)
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMinutes(1))
+        presence()
+        assertEquals("presence" to 300f, prefs.screenMode to state("idle_timeout"))
+    }
+
+    /** Less than a second is none: it doesn't take the screen out of "always". */
+    @Test fun aPartOfASecondIsZero() = withDevice { set, _ ->
+        prefs.screenMode = "always"; prefs.idleOffSec = 300
+        set("idle_timeout", 0.4f)
+        assertEquals("always" to 300, prefs.screenMode to prefs.idleOffSec)
+    }
+
+    @Test fun presenceRangeKeepsToTheStepsItsRowHas() = withDevice { set, state ->
+        runtime.screen.start(app)
+        for ((sent, kept) in listOf(1.27f to 1.3f, 1.3f to 1.3f, 0f to 0f, 2.5f to 2.5f, 0.04f to 0f)) {
+            set("presence_range", sent)
+            assertEquals("$sent", kept, state("presence_range"), 0f)
+        }
+    }
+
     /** An automation may send any number in the range. */
     @Test fun maxAutoBrightnessKeepsToTheStepsItsRowHas() = withDevice { set, state ->
         for ((sent, kept) in listOf(33f to 35f, 20f to 20f, 5f to 5f, 6f to 5f, 100f to 100f)) {

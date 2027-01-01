@@ -384,7 +384,7 @@ class CoreSettings(
     private fun offBeforeSaver() = (prefs.screenMode == "presence" || prefs.screenMode == "dim" && dimsToBlack()) && prefs.idleOffSec in 1..prefs.screensaverSec
 
     private fun rangeSlider() = SettingsItem.Slider(
-        settingsText("settings.screen.range"), value = { prefs.presenceRangeM }, min = 0f, max = RANGE_MAX_M, step = 0.1f,
+        settingsText("settings.screen.range"), value = { prefs.presenceRangeM }, min = 0f, max = RANGE_MAX_M, step = RANGE_STEP,
         // 0 leaves the sensor's threshold as it is (Vi5300Presence.setRange): no distance to promise.
         shown = { v -> if (v <= 0f) settingsText("settings.screen.sensorDefault") else settingsText("settings.screen.upTo", "distance" to distance(v)) },
     ) { v, done ->
@@ -885,6 +885,7 @@ class CoreSettings(
 
         /** The presence sensor's furthest (Home Assistant's `Presence range` number goes as far). */
         const val RANGE_MAX_M = 2.5f
+        const val RANGE_STEP = 0.1f
         /** The [sleep] choice's ids. */
         internal const val SLEEP_KEY = "sleep_mode"
         internal const val OFF = "off"

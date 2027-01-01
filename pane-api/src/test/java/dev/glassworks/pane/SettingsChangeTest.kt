@@ -165,4 +165,11 @@ class SettingsChangeTest {
         assertNull(change(field, "8101"))
         assertEquals(listOf<Any>(8101f), saved)
     }
+
+    /** 1.3 is 1.3 whoever set it: as another number, two panels with the same value would look different to a copy. */
+    @Test fun aValueOnItsStepIsTheNumberAsWritten() {
+        for (n in 0..25) assertEquals("${n / 10}.${n % 10}".toFloat(), SettingsChange.snap(n * 0.1f, 0f, 2.5f, 0.1f), 0f)
+        assertEquals(0.55f, SettingsChange.snap(0.56f, 0.5f, 3f, 0.05f), 0f)
+        assertEquals(100f, SettingsChange.snap(104f, 5f, 100f, 5f), 0f)
+    }
 }

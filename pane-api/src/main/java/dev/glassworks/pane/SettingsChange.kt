@@ -282,8 +282,11 @@ object SettingsChange {
     fun snap(v: Float, min: Float, max: Float, step: Float): Float {
         if (step <= 0f) return v.coerceIn(min, max)
         val n = ((v.coerceIn(min, max) - min) / step).roundToInt()
-        return (min + n * step).coerceIn(min, max)
+        // In the numbers as they're written: in floats, 13 steps of 0.1 are 1.3000001, another value than the 1.3 someone else has.
+        return (exact(min) + n * exact(step)).toFloat().coerceIn(min, max)
     }
+
+    private fun exact(f: Float): Double = f.toString().toDouble()
 
     /** "Pick from 0.5 to 3." */
     fun outOfRange(min: Float, max: Float): String = T("pane.change.range", "min" to plain(min), "max" to plain(max))
