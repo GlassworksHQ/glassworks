@@ -844,7 +844,7 @@ export function ImageScreens(p: P) {
     : s.screen === 'receive' ? <InPlaceReceive {...p} />
     : s.screen === 'restore-point' ? <InPlaceRestorePoint {...p} />
     : s.screen === 'undo' ? <InPlaceUndo {...p} />
-    : s.screen === 'choose' ? <Choose f={p.f} s={s} />
+    : s.screen === 'choose' ? <Choose d={p.d} f={p.f} s={s} />
     : s.screen === 'image' ? <ImageImage {...p} />
     : s.screen === 'download' ? <Download f={p.f} s={s} />
     : s.screen === 'keep' ? <ImageKeep {...p} />
