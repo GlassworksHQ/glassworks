@@ -132,6 +132,21 @@ class ButtonCardFlexAndLayoutTest {
     }
 
     @Test
+    fun fractionalRowsKeepBothEndsOfTheGridAligned() = atPanelDensities { host, dp ->
+        for (align in listOf("start", "center", "end")) {
+            val options = """"name":"Desk","section_mode":true,"show_icon":false,"custom_fields":{"f":"Field"},
+                "styles":{"card":[{"height":"244px","border":"none","padding":"0"}],
+                "grid":[{"grid-template-areas":"'n' '.' '.' '.' '.' '.' '.' 'f'","grid-template-columns":"1fr",
+                    "grid-template-rows":"repeat(8, 1fr)","align-content":"$align"}],
+                "name":[{"align-self":"start"}],"custom_fields":{"f":[{"align-self":"end"}]}}"""
+            val card = buildCard(host, options, (320 * dp).roundToInt())
+            val field = text(card, "Field")
+            assertEquals("$align first row at $dp", 0, posIn(text(card, "Desk"), card).second)
+            assertEquals("$align last row at $dp", card.height, posIn(field, card).second + field.height)
+        }
+    }
+
+    @Test
     fun gridAlignmentAppliesAfterAutomaticAndFractionalRowsAreSized() = atPanelDensities { host, dp ->
         fun check(section: Boolean, align: String, tall: Int, short: Int, rows: String? = null) {
             val grid = JSONObject().put("align-content", align).put("grid-template-rows", rows)
