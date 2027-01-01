@@ -43,7 +43,10 @@
         "without": "Glassworks non può spegnere lo schermo automaticamente"
       }
     },
-    "noHome": "Fire OS ha mantenuto il launcher di Amazon come schermata Home (protetto da Fire OS 7.3.2.2 in poi e in 8.3.x). Glassworks è installato e in esecuzione. Se premi Home, aprilo dalla griglia delle app."
+    "noHome": "Fire OS ha mantenuto il launcher di Amazon come schermata Home (protetto da Fire OS 7.3.2.2 in poi e in 8.3.x). Glassworks è installato e in esecuzione. Se premi Home, aprilo dalla griglia delle app.",
+    "screenLock": {
+      "line": "Questo tablet Fire ha un PIN o una password di blocco, quindi qualcuno dovrebbe sbloccarlo ogni volta che lo schermo si spegne. Prima di attivare un timeout di inattività, apri Settings → Security & Privacy → Lock Screen Passcode e disattivalo."
+    }
   },
   "picker": {
     "needs": [

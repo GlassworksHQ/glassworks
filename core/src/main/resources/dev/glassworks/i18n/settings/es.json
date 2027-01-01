@@ -204,7 +204,7 @@
   "settings.sleep.offLine": "La pantalla se apaga cuando no hay nadie",
   "settings.sleep.offBacklight": "La retroiluminación se apaga cuando no hay nadie",
   "settings.sleep.dim": "Atenuar",
-  "settings.sleep.dimLine": "El panel sigue visible, pero atenuado, cuando no hay nadie",
+  "settings.sleep.dimLine": "El panel de control sigue visible, pero atenuado, cuando no hay nadie",
   "settings.sleep.blackLine": "La pantalla se pone en negro cuando no hay nadie",
   "settings.sleep.none": "Ninguno",
   "settings.sleep.noneLine": "La pantalla se queda encendida",

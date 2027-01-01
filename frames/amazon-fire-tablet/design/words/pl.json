@@ -43,7 +43,10 @@
         "without": "Glassworks nie wyłączy automatycznie ekranu"
       }
     },
-    "noHome": "Fire OS zachował launcher Amazona jako ekran główny (chroniony od Fire OS 7.3.2.2 oraz w 8.3.x). Glassworks jest zainstalowany i działa. Jeśli naciśniesz przycisk ekranu głównego, otwórz go z listy aplikacji."
+    "noHome": "Fire OS zachował launcher Amazona jako ekran główny (chroniony od Fire OS 7.3.2.2 oraz w 8.3.x). Glassworks jest zainstalowany i działa. Jeśli naciśniesz przycisk ekranu głównego, otwórz go z listy aplikacji.",
+    "screenLock": {
+      "line": "Ten tablet Fire ma kod PIN lub hasło blokady ekranu, więc po każdym wygaszeniu ekranu trzeba by go odblokować. Zanim włączysz limit czasu bezczynności, otwórz Settings → Security & Privacy → Lock Screen Passcode i wyłącz tę blokadę."
+    }
   },
   "picker": {
     "needs": [

@@ -51,27 +51,35 @@ object VitroWebRtc {
         view = VideoViewKind.TEXTURE_VIEW,
     )
 
-    internal class Factory(private val host: CameraStreamHost) : CameraStreamFactory {
+    internal class Factory(
+        private val host: CameraStreamHost,
+        private val options: HaWebRtcPlayer.Options = OPTIONS,
+    ) : CameraStreamFactory {
+        override val passiveCamera: CameraStreamFactory by lazy {
+            if (options !== OPTIONS) this else Factory(host,
+                HaWebRtcPlayer.Options(OPTIONS.stream, OPTIONS.scaling, OPTIONS.view, passiveCamera = true))
+        }
+
         override val supportsTalk = true
 
         // Only the two-way dialog plays sound, once it says so ([CameraSound]). HA leaves playback on while the microphone
         // sends audio.
         override fun createForTalk(entityId: String): CameraStream {
-            val options = HaWebRtcPlayer.Options(
+            val talk = HaWebRtcPlayer.Options(
                 stream = HaWebRtcStream.Options(audio = true, idleTeardownMs = 0),
                 scaling = VideoScaling.STRETCH, view = VideoViewKind.TEXTURE_VIEW,
             )
-            val player = HaWebRtcPlayer(host.context, HostChannel(host), entityId, options)
+            val player = HaWebRtcPlayer(host.context, HostChannel(host), entityId, talk)
             return WebRtcCameraStream(player, ReturnAudio(player), PlayerSound(player))
         }
 
         override fun create(entityId: String, kind: CameraStreamKind): CameraStream? =
-            if (kind == CameraStreamKind.WEB_RTC) WebRtcCameraStream(HaWebRtcPlayer(host.context, HostChannel(host), entityId, OPTIONS)) else null
+            if (kind == CameraStreamKind.WEB_RTC) WebRtcCameraStream(HaWebRtcPlayer(host.context, HostChannel(host), entityId, options)) else null
 
         /** libwebrtc's factory and EGL get made off the main thread while the view builds. */
-        override fun prewarm() = HaWebRtcPlayer.prewarm(host.context)
+        override fun prewarm() = options.prewarm(host.context)
         override fun whenPreparing(ready: () -> Unit): (() -> Unit)? =
-            HaWebRtcPlayer.whenPreparing(Runnable(ready))?.let { it::cancel }
+            options.whenPreparing(Runnable(ready))?.let { it::cancel }
     }
 }
 

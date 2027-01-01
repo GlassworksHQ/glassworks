@@ -5,6 +5,7 @@
 package dev.glassworks.provisioning
 
 import dev.glassworks.i18n.Catalog
+import dev.glassworks.i18n.Language
 import dev.glassworks.platform.Platform
 import android.content.ComponentName
 import dev.glassworks.improv.*
@@ -107,7 +108,7 @@ object ImprovController {
         get() {
             val s = session
             // A start that failed without the adapter's own reason is said in the panel's words, when shown.
-            if (!initialized || s == null) return ImprovFacts(startError = startError ?: if (didntStart) T("provisioning.improv.didnt_start") else null, expired = expired)
+            if (!initialized || s == null) return ImprovFacts(startError = startError?.let(::startWords) ?: if (didntStart) T("provisioning.improv.didnt_start") else null, bluetoothOff = bluetoothOff, expired = expired)
             return ImprovFacts(
                 running = true,
                 advertising = advertising,
@@ -142,6 +143,16 @@ object ImprovController {
     private val clients = HashSet<String>()
     /** Why the last start failed / advertising stopped by itself; cleared by the next start. */
     private var startError: String? = null
+
+    /** Bluetooth is off and the app can't turn it on: the one reason the person can do something about. */
+    private var bluetoothOff = false
+
+    /** The adapter's own reason is English, and mostly for the log: in another language the screen only says it didn't start, or that Bluetooth is off. */
+    private fun startWords(reason: String): String = when {
+        bluetoothOff -> T("provisioning.improv.bluetooth_off")
+        Language.current == "en" -> reason
+        else -> T("provisioning.improv.didnt_start")
+    }
     /** The last start failed with no reason of the adapter's: the setup screen says "Bluetooth didn't start". */
     private var didntStart = false
     /** The last Bluetooth setup window closed on its timeout (cleared on next start or explicit stop). */
@@ -299,7 +310,7 @@ object ImprovController {
         asked = !isAuto
         quiet = quietly
         reason = why; auto = isAuto; failure = null; failureRestored = null; progress = null; provisionedUrl = null; connectingSsid = ""; joinPath.sessionStarted()
-        startError = null; didntStart = false; expired = false; advertising = false; clients.clear()
+        startError = null; didntStart = false; bluetoothOff = false; expired = false; advertising = false; clients.clear()
         windowEndsAt = now + WINDOW_MS
         s.start(requireAuthorization = !selfAuth, now = now)
         if (!server.start(s.state, s.capabilities)) {
@@ -619,6 +630,8 @@ object ImprovController {
             session?.onDisconnect()
             refreshOverlay()
         }
+
+        override fun onBluetoothOff() { bluetoothOff = true }
 
         override fun onAdvertising(ok: Boolean, detail: String) {
             if (ok) {

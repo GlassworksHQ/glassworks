@@ -9,6 +9,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.dirname(HERE))
@@ -64,6 +65,33 @@ class Comparison(unittest.TestCase):
                 self.assertEqual(len(bad), 1, bad)
                 self.assertIn(says, bad[0])
 
+    def select(self, options, state="Off", was=("Off", "Clock")):
+        """What counts, and what's printed, when a select that had [was] with Off chosen has [options] and [state] now."""
+        def side(o, v): return STORED, {"device": SEEN["device"], "entities": {"sleep": dict(ENTITY, type="SelectInfo", options=list(o), state={"state": v})}}
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            bad = U.compare("After", side(was, "Off"), side(options, state))
+        return bad, out.getvalue()
+
+    def test_an_option_added_to_a_select_is_said_and_no_failure(self):
+        for options in (("Off", "Clock", "Dim"), ("Off", "Dim", "Clock")):
+            with self.subTest(options):
+                bad, said = self.select(options)
+                self.assertEqual(bad, [])
+                self.assertIn("new      option Dim of entity sleep", said)
+
+    def test_any_other_change_of_a_select_counts(self):
+        for what, options, state, says in (("removed", ("Off",), "Off", ["options"]), ("renamed", ("Off", "Dim"), "Off", ["options"]),
+                                           ("reordered", ("Clock", "Off"), "Off", ["options"]), ("none left", (), "Off", ["options"]),
+                                           ("another chosen", ("Off", "Clock"), "Clock", ["state"]),
+                                           ("added and chosen", ("Off", "Clock", "Dim"), "Dim", ["options", "state"])):
+            with self.subTest(what):
+                bad, said = self.select(options, state)
+                self.assertEqual(len(bad), len(says), bad)
+                for w, line in zip(says, bad):
+                    self.assertIn(f"CHANGED  entity sleep, {w}", line)
+                self.assertNotIn("new      option", said)
+
     def test_no_secret_is_printed(self):
         bad, said = self.compare(lambda stored, seen: stored.update({"auth|refresh_token": ("string", "another-secret")}))
         self.assertEqual(len(bad), 1)
@@ -108,6 +136,12 @@ class Setup(unittest.TestCase):
         self.assertEqual(self.tap("Log in", "Back", "Scan to sign in", "Sign in on this panel instead"), "Sign in on this panel instead")
         self.assertEqual(self.tap("Made-up login", "Log in"), "Log in")
 
+    def test_a_sentence_that_starts_with_open_is_no_button(self):
+        step = ("Add it in Home Assistant", "Open Home Assistant on your phone or computer, then:", "Settings", "Do this later", "More")
+        self.assertEqual(self.tap(*step), "Do this later")
+        self.assertEqual(self.tap(step[0], step[1]), None)
+        self.assertEqual(self.tap("Open Home Assistant", "Back"), "Open")  # a dashboard may have that name
+
     def test_the_engine_is_picked_once_and_is_the_one_asked_for(self):
         ask = (*self.BEHIND, "Familiar", "Faster", "Continue")
         self.assertEqual(self.tap(*ask), "Faster")
@@ -138,6 +172,18 @@ class OnTheScreen(unittest.TestCase):
         self.assertTrue(U.visible(".photos.PhotoView", dump % "V"))
         self.assertFalse(U.visible(".photos.PhotoView", dump % "G"))
         self.assertFalse(U.visible(".photos.PhotoView", "    View Hierarchy:\n"))
+
+    def test_the_screensaver_has_time_to_draw_before_its_picture(self):
+        """Android lists a view as visible from the moment it's added: a picture right then can still show the dashboard."""
+        did = []
+
+        class Emu:
+            def shows(self, view): return did.append("looked") or did.count("looked") > 2
+            def shot(self, name): did.append(name)
+        with mock.patch.object(U.time, "sleep", lambda s: did.append(s)), contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(U.screensaver(Emu(), ".photos.PhotoView"), [])
+        self.assertEqual(did[-1], "4-screensaver")
+        self.assertGreaterEqual(did[-2] if isinstance(did[-2], (int, float)) else 0, 3, did)
 
 
 class OnlyAnEmulator(unittest.TestCase):

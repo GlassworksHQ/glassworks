@@ -39,6 +39,8 @@ original start-up software, because the Mirror's own system can't open storage t
 Mirror's apps then start fresh, without your Wi-Fi or settings. If Undo stops partway, the Mirror may show its own launcher
 again without being finished: only Kiln's last page says that it is, so run Undo again. A power cut during Undo has been
 tried only on a simulated Mirror ([how it works, and what is still untested](research/undo.md)).
+If Kiln can't run on any computer you have, there are [steps to restore by hand](../../docs/restore-mirror-1.1.md), which nobody
+has tried on a real Mirror.
 
 If Kiln stops and says to ask for help, or anything looks unexpected, [open an issue](https://github.com/GlassworksHQ/glassworks/issues)
 with Kiln's technical log. Leave out serial numbers, Wi-Fi names and addresses.

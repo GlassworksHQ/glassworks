@@ -85,7 +85,7 @@ if [ -z "$ACTIVITY" ]; then
 fi
 
 
-# This computer's side first, before anything reaches the device: the frontend, the port, the fake.
+# Check the frontend and port before taking the hold.
 python3 "$HERE/hafrontend.py" >/dev/null
 HA_URL="http://127.0.0.1:$PORT"
 if curl -s -o /dev/null --connect-timeout 1 --max-time 3 "$HA_URL/manifest.json"; then
@@ -132,11 +132,6 @@ cleanup() {
 }
 trap cleanup EXIT
 
-python3 "$HERE/fakeha.py" --port "$PORT" --bind 127.0.0.1 --log "$OUT/fakeha.jsonl" >"$OUT/server.log" 2>&1 &
-SERVER_PID=$!
-for _ in $(seq 1 60); do curl -s -o /dev/null --connect-timeout 1 --max-time 3 "$HA_URL/manifest.json" && break; sleep 0.5; done
-kill -0 "$SERVER_PID" 2>/dev/null || { echo "the fake Home Assistant didn't start; see $OUT/server.log" >&2; exit 2; }
-
 HOLD_OUT=$(run hold) || { echo "$PACKAGE didn't take Clarity's test hold (--ez test_hold true): install an app built from main after #240" >&2; exit 2; }
 if [[ $HOLD_OUT == *renewed* ]]; then
   log "a test hold was on already (another run's?): it stays on after this one"
@@ -156,6 +151,12 @@ export GW_PERF_ENGINE="$ENGINE"
 # device.json, with how ART compiled the app; then, unless --no-compile, the app compiled as an update does when it
 # isn't yet (device.json's compile: the state before and after). The restart below starts it on that code.
 run device $([ "$COMPILE" = 1 ] || echo --no-compile)
+HEAD_LAYOUT=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["head"])' "$OUT/device.json")
+python3 "$HERE/fakeha.py" --head "$HEAD_LAYOUT" --port "$PORT" --bind 127.0.0.1 --log "$OUT/fakeha.jsonl" >"$OUT/server.log" 2>&1 &
+SERVER_PID=$!
+for _ in $(seq 1 60); do curl -s -o /dev/null --connect-timeout 1 --max-time 3 "$HA_URL/manifest.json" && break; sleep 0.5; done
+kill -0 "$SERVER_PID" 2>/dev/null || { echo "the fake Home Assistant didn't start; see $OUT/server.log" >&2; exit 2; }
+
 if [ "$COMPILE" = 1 ]; then
   run compile --if-needed
 fi

@@ -11,9 +11,10 @@ import { initial, undoDone } from '../src/wizard/state';
 
 async function setup(parts: Record<string, Uint8Array>, recipe = s1Plus) {
   const files = await Promise.all(Object.entries(parts).map(([p, d]) => backupFile(p, d)));
-  const meta: BackupMeta = { id: 's1-backup-20261112-090000', created: '', bootWasPatched: false, files: files.map((f) => ({ part: f.part, size: f.data.length, sha256: f.sha256 })) };
+  const meta: BackupMeta = { id: 's1-backup-20261112-090000', created: '', bootWasPatched: false, firmware: '4.5.80', files: files.map((f) => ({ part: f.part, size: f.data.length, sha256: f.sha256 })) };
   const panel = { run: vi.fn(async (_cmd: string) => ({ out: '', code: 0 })), push: vi.fn(async () => {}), close: vi.fn(async () => {}) };
-  const requestAdb = vi.fn(async () => panel);
+  // a panel that has started, whatever else a test has it say
+  const requestAdb = vi.fn(async () => ({ ...panel, run: async (cmd: string) => (cmd === 'getprop sys.boot_completed' ? { out: '1\n', code: 0 } : panel.run(cmd)) }));
   const session = new Session({
     recipe, frame: s1PlusUi, requestFel: () => new Promise(() => {}),
     asset: async () => new Uint8Array(0), hasAsset: async () => false,

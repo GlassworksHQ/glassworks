@@ -16,7 +16,7 @@ vi.spyOn(console, 'error').mockImplementation(() => {});
 async function setup(requestAdb: (key: unknown, o?: { authMs?: number }) => Promise<PanelShell>) {
   const parts = { boot: demoBootImage(), vbmeta: new Uint8Array(4096), bootloader: new Uint8Array(4096) };
   const files = await Promise.all(Object.entries(parts).map(([p, d]) => backupFile(p, d)));
-  const meta: BackupMeta = { id: 's1-backup-20261112-090000', created: '', bootWasPatched: false, files: files.map((f) => ({ part: f.part, size: f.data.length, sha256: f.sha256 })) };
+  const meta: BackupMeta = { id: 's1-backup-20261112-090000', created: '', bootWasPatched: false, firmware: '4.5.80', files: files.map((f) => ({ part: f.part, size: f.data.length, sha256: f.sha256 })) };
   const removed = { app: 'removed', note: 'Glassworks is removed.' } as const;
   const s = new Session({
     recipe: s1Plus, frame: { ...s1PlusUi, giveBack: async () => removed }, requestFel: () => new Promise(() => {}),

@@ -462,7 +462,7 @@ abstract class MushroomShellCardView(ctx: VitroCardContext, protected val config
         primary.text = eid.orEmpty()
         primary.visibility = VISIBLE
         secondary.visibility = VISIBLE
-        secondary.text = "Entity not found"
+        secondary.text = haUi("ui.card.common.entity_not_found", "Entity not found")
         showPicture(null)
         shapeIcon.setIcon("mdi:help", mushroomDisabled)
         setDisc(CardSurface.withAlpha(mushroomDisabled, 0.2f))

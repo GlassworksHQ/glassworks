@@ -161,6 +161,61 @@ class OfficialUpdatesTest {
         assertEquals(1, fetched.size)
     }
 
+    @Test fun `an offer's notes are still there after a restart, before the first check, and nothing is fetched for them`() {
+        Panel().apply { store.install(gwp("1.0.0").inputStream()) }.start().device.listed(listOf(release("1.1.0", gwp("1.1.0"))))
+        fetched.clear()
+        val s = Panel().start().entity().seen()
+        assertEquals("1.1.0" to "What's new in 1.1.0.", s.latest to s.summary)
+        assertEquals(emptyList<String>() to 0, fetched to checks)
+    }
+
+    @Test fun `the notes of an offer from the app's catalog are kept too, and a check without its release leaves them`() {
+        val p = Panel()
+        p.store.install(gwp("1.0.0").inputStream())
+        p.start().device.listed(listOf(release("1.1.0", gwp("1.1.0"))))
+        shipped = listOf(p.updates.merged().entry("chime")!!)
+        offers.edit().clear().commit()
+        Panel().start().device.listed(listOf(release("1.1.0", gwp("1.1.0"))))
+        assertEquals("only the notes: the app lists the version itself", setOf("chime.notes"), offers.all.keys)
+        Panel().start().device.listed(emptyList())
+        assertEquals("What's new in 1.1.0.", Panel().start().entity().seen().summary)
+    }
+
+    @Test fun `kept notes go when their version is installed, a newer one is found or it's withdrawn`() {
+        fun kept() = offers.getString("chime.notes", null)
+        fun offered() = Panel().apply { store.install(gwp("1.0.0").inputStream()) }.start().apply {
+            device.listed(listOf(release("1.1.0", gwp("1.1.0"))))
+            assertTrue(kept()!!.contains("What's new in 1.1.0."))
+        }
+        offered().entity().press(1)
+        assertNull("installed", kept())
+        offers.edit().clear().commit()
+
+        work.resolve("shards").deleteRecursively()
+        state.edit().clear().commit()
+        offered().device.listed(listOf(release("1.2.0", gwp("1.2.0")), release("1.1.0", gwp("1.1.0"))))
+        assertFalse("a newer one's notes take their place", kept()!!.contains("1.1.0"))
+        assertEquals("What's new in 1.2.0.", Panel().start().entity().seen().summary)
+        Panel().start().device.listed(listOf(release("1.0.0", gwp("1.0.0"))))
+        assertNull("withdrawn", kept())
+    }
+
+    @Test fun `notes of another version than the one offered aren't shown, and long ones are kept in part with the same summary`() {
+        val p = Panel()
+        p.store.install(gwp("1.0.0").inputStream())
+        p.start()
+        val long = "First.\n\n" + (1..2000).joinToString("\n") { "- **Change $it.** With a sentence on it." }
+        p.device.listed(listOf(release("1.1.0", gwp("1.1.0")).copy(body = long)))
+        val before = p.entity().seen().summary
+        assertTrue(before.startsWith("First."))
+        assertTrue("${offers.getString("chime.notes", null)!!.length}", offers.getString("chime.notes", null)!!.length < 2500)
+        assertEquals(before, Panel().start().entity().seen().summary)
+        offers.edit().putString("chime.notes", org.json.JSONObject().put("version", "1.0.5").put("notes", "Old.").toString()).commit()
+        assertEquals("", Panel().start().entity().seen().summary)
+        offers.edit().putString("chime.notes", "not JSON").commit()
+        assertEquals("1.1.0" to "", Panel().start().entity().seen().let { it.latest to it.summary })
+    }
+
     @Test fun `a persisted offer saved before minApp was retired still loads after an app upgrade`() {
         val p = Panel()
         p.store.install(gwp("1.0.0").inputStream())

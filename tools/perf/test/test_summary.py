@@ -51,6 +51,8 @@ def fixture(variant):
             run["tiers"]["typical"]["swipes"] = [T.swipe(40.0, i, T.late(60, 45, 66.67)) for i in range(3)]
             run["tiers"]["typical-nocam"]["swipes"] = [T.swipe(70.0, i, T.late(60, 45, 66.67)) for i in range(3)]
             run["tiers"]["light"]["page"]["usable"]["first_screen_cards"] = 5     # light's open not measured
+        elif variant == "mixed-scroll":
+            run["tiers"]["light"]["swipes"][0].update(scrolled_px=0, hit_edge=False)
         elif variant == "capped":
             run["proc_mono"], run["engine_mono"] = 20.0, 26.0
         elif variant == "zoom":
@@ -87,7 +89,7 @@ def fixture(variant):
 
 
 VARIANTS = ["B", "A", "premium", "E", "capped", "zoom", "raf-only", "even", "missing-run", "pre-v10", "no-touch", "no-swipes",
-            "lost-one", "lost-all"]
+            "lost-one", "lost-all", "mixed-scroll"]
 
 
 def ts_grades(summaries):
@@ -121,6 +123,31 @@ class Export(unittest.TestCase):
             old, normal, small = grades
             self.assertEqual(old, normal)
             self.assertEqual(small, dict(normal, meaning=normal["meaning"] + " (compact first screen, compare timings only with compact)"))
+
+    def test_vitros_camera_numbers_from_two_test_homes_dont_compare(self):
+        web, old, new = {}, {"engine": "vitro"}, {"engine": "vitro", "test_home": 2}
+        self.assertIn("test home 2 here and test home 1 there", S.homes_differ(new, old))
+        for a, b in ((new, new), (old, old), (new, web), (web, dict(web, test_home=2)), (new, None)):
+            self.assertIsNone(S.homes_differ(a, b), (a, b))
+
+    def test_replacing_a_vitro_result_from_another_test_home_warns(self):
+        d = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, d)
+        rep = json.loads(json.dumps(self.reps["A"]))
+        rep["frame"]["device"]["engine"] = "vitro"
+        rp, sp = os.path.join(d, "report.json"), os.path.join(d, "summary.json")
+
+        def export(**home):
+            with open(rp, "w") as f:
+                json.dump(dict(rep, **home), f)
+            p = subprocess.run([sys.executable, os.path.join(os.path.dirname(HERE), "summary.py"), rp, sp], capture_output=True, text=True)
+            self.assertEqual(p.returncode, 0, p.stderr)
+            return p.stderr
+        self.assertEqual(export(), "")
+        self.assertIn("don't compare them", export(test_home=2))
+        with open(sp) as f:
+            self.assertEqual(json.load(f)["test_home"], 2)
+        self.assertEqual(export(test_home=2), "")
 
     def test_round_trips_from_a_fixture_report(self):
         d = tempfile.mkdtemp()
@@ -270,6 +297,8 @@ class Parity(unittest.TestCase):
         self.assertEqual(letters["premium"], "A")        # heavy good, not premium
         self.assertEqual(letters["B"], "B")
         self.assertEqual(letters["E"], "E")
+        self.assertEqual(self.ts["mixed-scroll"]["bands"]["light"]["scroll"], G.BELOW)
+        self.assertEqual(self.sums["mixed-scroll"]["runs"]["graded"], 3)
         self.assertEqual(letters["capped"], "C")
         self.assertIsNone(letters["zoom"])
         self.assertTrue(self.reps["raf-only"]["grade"]["provisional"])

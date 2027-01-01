@@ -13,12 +13,12 @@ import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 
 vi.mock('next/link', () => ({ default: ({ href, children, ...p }: { href: string; children: ReactNode }) => <a href={href} {...p}>{children}</a> }));
 
-import { s1Plus } from '@glassworks/aqara-s1-plus-installer';
+import { s1Plus as realS1Plus } from '@glassworks/aqara-s1-plus-installer';
 import { dahuaVth5341g } from '@glassworks/dahua-vth5341g-installer';
 import { shellyX1i } from '@glassworks/shelly-wall-display-x1i-installer';
 import { shellyX2i } from '@glassworks/shelly-wall-display-x2i-installer';
-import { shellyXl } from '@glassworks/shelly-wall-display-xl-installer';
-import { nspanel } from '@glassworks/sonoff-nspanel-pro-120-installer';
+import { shellyXl as realShellyXl } from '@glassworks/shelly-wall-display-xl-installer';
+import { nspanel as realNspanel } from '@glassworks/sonoff-nspanel-pro-120-installer';
 import { sonoffGen2 } from '@glassworks/sonoff-nspanel-pro-gen2-installer';
 import { Fastboot } from '@glassworks/fastboot';
 import { FelDevice } from '@glassworks/fel';
@@ -33,6 +33,12 @@ import { failureLog, registry } from '../src/wizard/registry';
 import { Session } from '../src/wizard/session';
 import { initial } from '../src/wizard/state';
 import { Wizard } from '../src/wizard/Wizard';
+
+// The boot images here hold no kernel that names itself: comparing it before the removal is undo-kernel.test.tsx's.
+const withoutKernel = <R extends { backup: object }>(recipe: R): R => ({ ...recipe, backup: { ...recipe.backup, kernelLine: undefined } });
+const s1Plus = withoutKernel(realS1Plus);
+const shellyXl = withoutKernel(realShellyXl);
+const nspanel = withoutKernel(realNspanel);
 
 beforeAll(() => {
   Object.defineProperty(navigator, 'usb', { configurable: true, value: {} });

@@ -501,6 +501,10 @@ class KioskPrefs(
         get() = dev.glassworks.update.UpdateChannel.of(sp.getString(KEY_UPDATE_CHANNEL, null))
         set(v) { sp.edit().putString(KEY_UPDATE_CHANNEL, v.id).apply() }
 
+    /** The [updateChannel] someone picked on a wall panel's Device page, null when nobody did. */
+    val updateChannelPicked: dev.glassworks.update.UpdateChannel?
+        get() = if (sp.contains(KEY_UPDATE_CHANNEL)) updateChannel else null
+
     /** The device's own setup steps had their once-per-install check (GlassworksRuntime.deviceSetupSteps). */
     var deviceStepsMigrated: Boolean
         get() = sp.getBoolean("setup_device_steps_migrated", false)

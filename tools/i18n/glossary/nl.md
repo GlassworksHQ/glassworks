@@ -15,7 +15,7 @@ until entity names are translated.
 | set up (verb) / setup (noun) | instellen / installatie | "installatiewifi" for the setup Wi-Fi |
 | sign in / signed in | aanmelden / aangemeld |  |
 | Manage page | beheerpagina |  |
-| Settings → Devices & services | Instellingen → Apparaten & diensten | HA |
+| Settings → Devices & services | Instellingen → Apparaten en diensten | HA |
 | dashboard | dashboard | HA |
 | entity / area | entiteit / ruimte | HA |
 | blueprint | blauwdruk | HA |

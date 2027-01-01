@@ -6,6 +6,7 @@ package dev.glassworks.engine.vitro
 
 import android.app.Activity
 import android.app.Application
+import android.view.KeyEvent
 import android.view.View
 import android.view.ViewGroup
 import android.widget.EditText
@@ -105,6 +106,20 @@ class CanvasTextDescriptionTest {
         assertEquals(true, "Desk, Off" in described())
         // HA's light card spans the section.
         assertEquals(12, dev.glassworks.engine.vitro.ui.HaGridSize.of(LovelaceParser.parseCard(JSONObject("""{"type": "light", "entity": "light.desk"}"""))).columns)
+    }
+
+    @Test
+    fun cancelingABrightnessKeyEditRestoresTheLightDialDescription() {
+        val store = EntityStore()
+        store.putLocal(EntityState("light.desk", "on", mapOf("brightness" to 128, "supported_color_modes" to listOf("brightness"))))
+        val card = LightCardView(context(store), LovelaceParser.parseCard(JSONObject("""{"type": "light", "entity": "light.desk", "name": "Desk"}""")))
+        val dial = all(card).single { it.contentDescription == "Desk, Brightness 50%" }
+        val key = KeyEvent.KEYCODE_DPAD_RIGHT
+        dial.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, key))
+        assertEquals("Desk, Brightness 51%", dial.contentDescription)
+        dial.dispatchKeyEvent(KeyEvent.changeFlags(KeyEvent(KeyEvent.ACTION_UP, key), KeyEvent.FLAG_CANCELED))
+        assertEquals("Desk, Brightness 50%", dial.contentDescription)
+        assertEquals(emptyList<String>(), calls)
     }
 
     @Test

@@ -90,7 +90,7 @@
       "app.toImage": "Kör Mirror fortfarande lululemons programvara?",
       "fastboot.notLetIn": "Mirror tillät inte den här webbläsaren att ansluta — den kanske fortfarande kör lululemons programvara, eller så installerades Glassworks från en annan webbläsare. Sätt den i fastboot-läge med stegen ovan.",
       "inPlace.stage.lede": "Kiln behåller lululemons system och ändrar bara de delar som Glassworks behöver. Innan något i det ändras sparar du en återställningspunkt att gå tillbaka till.",
-      "inPlace.receive.lede": "Din Mirror startar om i en liten installationshjälpare. Android ställer in sina appar vid den här första starten, så det tar 5–7 minuter innan dess Wi-Fi dyker upp och skärmen kan förbli mörk. Låt den vara inkopplad med baksidan avtagen.",
+      "inPlace.receive.lede": "Din Mirror startar om i en liten installationshjälpare. Android ställer in sina appar vid den här första starten, så det tar 5–7 minuter innan dess wifi dyker upp och skärmen kan förbli mörk. Låt den vara inkopplad med baksidan avtagen.",
       "inPlace.receive.waiting": "Väntar på att Mirror startar sin konfigurationshjälp",
       "inPlace.receive.lan": "Kopierar via ditt lokala nätverk",
       "inPlace.receive.ble": "Kopierar via Bluetooth. Det tar ungefär fem minuter, så håll den här datorn nära Mirror.",

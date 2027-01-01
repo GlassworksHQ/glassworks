@@ -263,6 +263,12 @@
   try {
     port = browser.runtime.connectNative(APP);
     port.onMessage.addListener((m) => {
+      if (m?.type === "stopCapture") {
+        const reply = ok => port?.postMessage({ type: "captureStopped", request: m.request, ok });
+        browser.runtime.sendMessage({ type: "stopCapture", request: m.request })
+          .then(stopped => reply(stopped === true), () => reply(false));
+        return;
+      }
       if (m && m.type === "reply" && pending.has(m.id)) {
         const done = pending.get(m.id);
         pending.delete(m.id);

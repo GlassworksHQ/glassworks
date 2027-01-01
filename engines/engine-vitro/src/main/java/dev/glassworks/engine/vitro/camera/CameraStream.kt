@@ -134,6 +134,12 @@ enum class CameraStreamKind { WEB_RTC, HLS, MJPEG }
  * reports no video.
  */
 interface CameraStreamFactory {
+    /**
+     * Steadier video at the price of a delay, for a camera HA offers no talk for right now and whose device shows no
+     * doorbell ([CameraKnowledge.passiveCamera]). This factory itself where a player has none.
+     */
+    val passiveCamera: CameraStreamFactory get() = this
+
     /** Whether this player can open a two-way camera in More Info. */
     val supportsTalk: Boolean get() = false
     /** Open with speaker playback. Recording still requires a separate user action and permission. */

@@ -59,6 +59,7 @@ import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import clock as C  # noqa: E402
+import dashboards  # noqa: E402
 import opensplit as S  # noqa: E402
 import perflib as P  # noqa: E402
 
@@ -486,6 +487,7 @@ def cmd_device(dev, a):
         "touch": P.frame_touch(FRAMES, a.frame),
         # The engine that drew the page (run.sh --engine; cmd_engine): web (GeckoView) or vitro.
         "engine": dev.engine,
+        "test_home": dashboards.TEST_HOME,      # the fake home this checkout serves
         "measured_on": time.strftime("%Y-%m-%d", time.gmtime()),   # UTC date of the run, from this computer
         "model": props["ro.product.model"], "manufacturer": props["ro.product.manufacturer"],
         "android": props["ro.build.version.release"], "api": int(props["ro.build.version.sdk"] or 0),
@@ -939,6 +941,8 @@ def gesture(pl, size, max_taps=MAX_TAPS):
         return None, f"a swipe at {x!r}, {y1!r} to {y2!r} is not whole pixels on the {w}x{h} screen"
     if not _whole(ms, *GESTURE_MS):
         return None, f"a swipe of {ms!r} ms is not {GESTURE_MS[0]} to {GESTURE_MS[1]} ms"
+    if pl.get("checked") is not True:
+        return None, "invalid swipe: this harness did not check the start point"
     return f"input swipe {x} {y1} {x} {y2} {ms}", 1
 
 
@@ -963,6 +967,7 @@ VITRO_START_RE = re.compile(r"Starting Vitro \d")
 # another dashboard. cmd_synthetic exits LOCKDOWN_EXIT then, and run.sh skips that part (detail, not graded).
 LOCKDOWN_RE = re.compile(r"Lockdown: refused page from")
 LOCKDOWN_EXIT = 4
+UPDATE_REQUIRED_EXIT = 5  # run.sh stops all remaining rounds, then restores the dashboard and hold
 # Android's PowerManagerService, on any device: the screen is going off. With the screen off Gecko
 # runs no animation frames and slows its timers, so nothing timed then is the panel's (smoke10: the
 # kiosk's 20 s night idle timeout held light's view switch back 22 s and stopped heavy).
@@ -1175,7 +1180,7 @@ def cmd_coldstart(dev, a):
         # The frontend keeps a view it has shown (hui-root's _viewCache): the graded open of that view
         # would skip building it.
         sys.exit(f"--warmup-tier {a.warmup_tier} is also graded; a view shown twice is cached the second time")
-    turn = (a.run - 1) % len(base) if base else 0
+    turn = ((a.order_run or a.run) - 1) % len(base) if base else 0
     # A frame without touch (its design/installer.json says so): nobody scrolls it, so its graded views get no swipes,
     # and the scroll isn't graded (rubric.json no_touch). The taps still go: injected taps reach the page there.
     touch = P.frame_touch(FRAMES, a.frame)
@@ -1185,7 +1190,12 @@ def cmd_coldstart(dev, a):
     # The HLS fallback views (#202; detail, not graded) come after the graded ones, in a fixed order.
     fallback = [t for t in a.fallback.split(",") if t] if ref else []
     slots = (["warmup"] if ref and a.warmup_tier else []) + tiers + fallback
-    start_excluded = prepare_home(dev)
+    try:
+        start_excluded = prepare_home(dev)
+    except SystemExit as exc:
+        # Keep the attempt in sequence for regrade.py, even before logcat or a force-stop.
+        write_json(os.path.join(a.out, f"{a.cmd}-{a.run}.json"), {"run": a.run, "error": str(exc)})
+        raise
     if start_excluded:
         print(f"warning: cold start not graded ({start_excluded})", file=sys.stderr)
     lc = dev.logcat()
@@ -1345,6 +1355,8 @@ def cmd_coldstart(dev, a):
             cur = st["current"]
             if not cur or cur[1] != nonce:
                 return
+            if cmd.startswith("input tap ") and "input" in entry_of(cur[0]):
+                return
             t0 = time.time()
             dev.sh(cmd)
             # When each gesture went over adb and how long `input` took on the panel, on this
@@ -1409,10 +1421,13 @@ def cmd_coldstart(dev, a):
             st["sf_reads"].stop()
         st["sf_reads"] = SfReads(dev)
 
+    def waiting_for_stop():
+        return res["stop_mono"] is None and not st.get("missing_stop")
+
     def handle(rec):
         """One logcat line. Returns True when the run is over (done or failed)."""
         msg = rec["msg"]
-        if res["stop_mono"] is None:
+        if waiting_for_stop():
             if st.get("app_restart_at") is not None:
                 # Android ignored the force-stop and the app was asked to restart itself (app_restart): the stop mark
                 # is that intent's line. Without it (a logcat that dropped it), the new process is still timed from
@@ -1427,8 +1442,19 @@ def cmd_coldstart(dev, a):
                 st.setdefault("stop_ignored", "logcat")
                 return False
             else:
-                if proc_re.search(msg):
-                    st["proc_since_stop"] = True    # a new process: the force-stop's line was lost, not ignored
+                # A new process or a displayed kiosk can precede a slow dashboard. Do not
+                # mistake the running app for an ignored stop while waiting for that page.
+                if proc_re.search(msg) or (ref and P.parse_displayed(msg, dev.package) is not None):
+                    st["launch_since_stop"] = True
+                # A lost stop line leaves no trustworthy process time. The start view can still
+                # identify itself and hand off to the measured views with its own done line.
+                if ref and not st.get("stop_ignored"):
+                    pl = page_lines.feed(msg)
+                    if pl and pl.get("nonce") == "" and pl.get("t") == "refdash" and pl.get("tier") == "start":
+                        st["missing_stop"] = True
+                        res["start_excluded"] = "no force-stop marker in logcat" + (f" ({start_excluded})" if start_excluded else "")
+                        res["launch"] = res["launch"] or "relaunched-by-system"
+                        return handle_restart(pl, rec)
                 return False
         if st.get("app_restart_at") is not None and res["proc_mono"] is None:
             m = proc_re.search(msg)
@@ -1437,7 +1463,7 @@ def cmd_coldstart(dev, a):
             # lost, whose own line came late (CodeRabbit). The restart ends that process too; its successor is timed.
             if not m or int(m.group(1)) == st.get("running_pid"):
                 return False
-        if res["proc_mono"] is None and proc_re.search(msg):
+        if res["proc_mono"] is None and not st.get("missing_stop") and proc_re.search(msg):
             res["proc_mono"] = rec["mono"]
             st["proc_seen_at"] = C.now()
         if res["engine_mono"] is None and res["proc_mono"] is not None and VITRO_START_RE.search(msg):
@@ -1453,7 +1479,7 @@ def cmd_coldstart(dev, a):
         cur = st["current"]
         if ref:
             note_media(rec, cur)
-        if ref and SLEEP_RE.search(msg) and res["proc_mono"] is not None:
+        if ref and SLEEP_RE.search(msg) and (res["proc_mono"] is not None or st.get("missing_stop")):
             res.setdefault("screen_off", []).append({"mono": rec["mono"], "during": cur[0] if cur else
                                                      "recovery" if st.get("recovering") else "the restart"})
         if ref and "Start proc" in msg:
@@ -1528,7 +1554,7 @@ def cmd_coldstart(dev, a):
                     res["frame_lines_unmatched"] = res.get("frame_lines_unmatched", 0) + 1
             return False
         m = PAGE_RE.search(msg)
-        if not m or res["proc_mono"] is None:
+        if not m or (res["proc_mono"] is None and not st.get("missing_stop")):
             return False
         kind, uri = m.group(1), m.group(2)
         if kind == "PageStart" and res["engine_mono"] is None:
@@ -1671,10 +1697,18 @@ def cmd_coldstart(dev, a):
                     page_lines.bad += 1
                     res["bad_page_lines"] = page_lines.bad
         elif t in ("input-ready", "swipe-ready") and (t == "swipe-ready" or a.taps):
+            if t == "swipe-ready" and dev.engine == "vitro" and pl.get("checked") is not True:
+                res["error"] = "invalid swipe: Vitro did not check the start point"
+                res["needs_update"] = True
+                return True
             cmd, n = gesture(pl, size, max_taps=tap_cap(a.taps))
             if cmd and t == "swipe-ready":
                 entry["swipes_asked"] = entry.get("swipes_asked", 0) + 1
             if cmd is None:
+                # Stop an older harness before it keeps requesting unchecked gestures.
+                if t == "swipe-ready" and n.startswith("invalid swipe:"):
+                    res["error"] = n
+                    return True
                 # Not sent: the page asked for something off the screen or malformed. That page isn't graded.
                 entry["error"] = f"bad {t} line: {n}"
                 print(f"  {tier}: {entry['error']}", file=sys.stderr)
@@ -1696,6 +1730,9 @@ def cmd_coldstart(dev, a):
         elif t in ("done", "error"):
             st["live"] = st["view_open"] = False
             entry["done_at"] = round(C.now(), 3)
+            if entry.get("swipes_asked"):
+                # The same unscaled clock as gestures_sent and the fake's service calls.
+                entry["swipe_audit_end"] = time.time()
             if st["sf_reads"]:
                 st["sf_reads"].stop()              # a window that never got its step line
                 st["sf_reads"] = None
@@ -1774,14 +1811,14 @@ def cmd_coldstart(dev, a):
             break                         # e.g. a view couldn't be opened
         if st["break_after"] and C.now() > st["break_after"]:
             break
-        if res["stop_mono"] is None and st.get("app_restart_at") is None:
-            if not st.get("stop_ignored") and not st.get("pid_checked") and not st.get("proc_since_stop") \
+        if waiting_for_stop() and st.get("app_restart_at") is None:
+            if not st.get("stop_ignored") and not st.get("pid_checked") and not st.get("launch_since_stop") \
                     and C.now() - t0 > FORCE_STOP_GRACE_S:
                 # Neither line yet: if the app still runs on the process from before the stop, the stop was ignored.
                 st["pid_checked"] = True
                 if drain():
                     break
-                if res["stop_mono"] is None and not st.get("stop_ignored") and not st.get("proc_since_stop"):
+                if waiting_for_stop() and not st.get("stop_ignored") and not st.get("launch_since_stop"):
                     pid = dev.pids(()).get(dev.package)
                     if pid is not None:
                         st["stop_ignored"], st["running_pid"] = "pid", int(pid)
@@ -1947,7 +1984,7 @@ def cmd_coldstart(dev, a):
     lc.terminate()
     if res["error"]:
         pass
-    elif res["engine_mono"] is None:
+    elif res["engine_mono"] is None and not st.get("missing_stop"):
         res["error"] = (f"Vitro never started within {a.timeout:.0f} s" if dev.engine == "vitro"
                         else f"GeckoView never started a page within {a.timeout:.0f} s")
     elif ref and (st["opened"] < len(slots) or st.get("recovering")):
@@ -2003,6 +2040,8 @@ def cmd_coldstart(dev, a):
         res["error"] = (f"the device's wall clock moved {res['logcat_clock']['drift_ms']:+.1f} ms during the run "
                         "(Android 6's logcat stamps lines with it): its timings aren't trusted")
     write_json(os.path.join(a.out, f"{a.cmd}-{a.run}.json"), res)
+    if res.get("needs_update"):
+        sys.exit(UPDATE_REQUIRED_EXIT)
     if res["error"]:
         sys.exit(f"{a.cmd} {a.run}: {res['error']}")
 
@@ -2320,6 +2359,7 @@ def main():
     ap.add_argument("--name", default=None, help="device: the frame's display name for the report")
     ap.add_argument("--out", required=True)
     ap.add_argument("--run", type=int, default=0)
+    ap.add_argument("--order-run", type=int, help="reuse the replaced round's view order")
     ap.add_argument("--url")
     ap.add_argument("--nonce")
     ap.add_argument("--taps", type=int, default=0)

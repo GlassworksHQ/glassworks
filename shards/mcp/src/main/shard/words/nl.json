@@ -7,7 +7,7 @@
   "mcp.disconnect.detail": "Beëindigt alle MCP-sessies direct. Clients moeten opnieuw verbinding maken met een geldig token.",
   "mcp.disconnect.label": "Alles beëindigen",
   "mcp.disconnect.done": "Alle MCP-sessies zijn beëindigd.",
-  "mcp.securityHint": "Apps melden zich aan via je browser. Bekijk en trek ze in via Beheer → Beveiliging.",
+  "mcp.securityHint": "Apps melden zich aan via je browser. Bekijk en trek ze in onder Beveiliging op de beheerpagina.",
   "mcp.status.listening": "Luistert op poort {port}",
   "mcp.status.listeningSessions": "{count, plural, one {Poort {port} · 1 actieve sessie} other {Poort {port} · # actieve sessies}}",
   "mcp.status.portReserved": "Poort 8099 is gereserveerd voor de beheerpagina. Kies een andere poort.",

@@ -1363,7 +1363,7 @@ internal class ThermostatDialView(
 
     /** "Lower target temperature, 20.5 °C": HA's name for the target and its value. */
     private fun describeHandle(handle: ClimateHandle, value: Double): String =
-        (if (handle == ClimateHandle.LOW) ClimateTargets.LOW_NAME else ClimateTargets.HIGH_NAME) + ", " + info.targetText(value)
+        (if (handle == ClimateHandle.LOW) ClimateTargets.lowName else ClimateTargets.highName) + ", " + info.targetText(value)
 
     /** A thumb's touch box: 48 dp around it. */
     private fun thumbBounds(value: Double): Rect {

@@ -1,0 +1,101 @@
+{
+ "title": "Bubble slider sub-buttons: inline content_layout ignored and light_background: false only affects closed button (#3544)",
+ "frames": [],
+ "dark": true,
+ "route": "native",
+ "card": {
+  "type": "vertical-stack",
+  "cards": [
+   {
+    "type": "custom:bubble-card",
+    "card_type": "button",
+    "card_layout": "large-2-rows",
+    "rows": 2,
+    "entity": "switch.lamp",
+    "sub_button": {
+     "bottom": [
+      {
+       "sub_button_type": "slider",
+       "entity": "input_number.gain",
+       "always_visible": true,
+       "show_button_info": true,
+       "show_name": true,
+       "icon": "mdi:tune",
+       "content_layout": "icon-top"
+      },
+      {
+       "sub_button_type": "slider",
+       "entity": "input_number.gain",
+       "always_visible": true,
+       "show_button_info": true,
+       "show_name": true,
+       "icon": "mdi:tune",
+       "content_layout": "icon-right"
+      }
+     ]
+    }
+   },
+   {
+    "type": "custom:bubble-card",
+    "card_type": "button",
+    "rows": 2,
+    "entity": "switch.lamp",
+    "sub_button": {
+     "bottom": [
+      {
+       "sub_button_type": "slider",
+       "entity": "light.desk",
+       "always_visible": true,
+       "light_background": false
+      },
+      {
+       "sub_button_type": "slider",
+       "entity": "light.desk",
+       "always_visible": false,
+       "light_background": false,
+       "show_name": true
+      }
+     ]
+    }
+   }
+  ]
+ },
+ "fixture": {
+  "states": {
+   "switch.lamp": {
+    "state": "off",
+    "last_changed": "-60m",
+    "attributes": {
+     "friendly_name": "Lamp"
+    }
+   },
+   "input_number.gain": {
+    "state": "42",
+    "last_changed": "-60m",
+    "attributes": {
+     "friendly_name": "Gain",
+     "min": 0,
+     "max": 100,
+     "step": 1
+    }
+   },
+   "light.desk": {
+    "state": "on",
+    "last_changed": "-60m",
+    "attributes": {
+     "friendly_name": "Desk",
+     "brightness": 180,
+     "rgb_color": [
+      255,
+      80,
+      40
+     ],
+     "supported_color_modes": [
+      "rgb"
+     ],
+     "color_mode": "rgb"
+    }
+   }
+  }
+ }
+}

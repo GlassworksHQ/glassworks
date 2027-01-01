@@ -171,95 +171,200 @@ test('chromeState and pageProbe emit header, toggle, and actions regions at rest
 });
 
 test('overflow requests a tap on the visible trigger and waits for the menu (#3286)', async () => {
-  const opts = { chrome: { sidebar: 'always_hidden', action: 'overflow' } };
-  setupChrome({ hasCard: false });
-  assert.equal(chromeState(opts).overflowTap, undefined);
-  const { dropdown, dashTrigger } = setupChrome({ width: 720, height: 1280 });
-  dashTrigger._style.display = 'none';
-  assert.equal(chromeState(opts).overflowTap, undefined);
-  dashTrigger._style.display = 'block';
-  const pending = await pageProbe({ ...opts, chromeInfo: chromeState(opts) });
-  assert.ok(pending.chromePending > 0);
-  assert.deepEqual(pending.overflowTap, { x: 692, y: 28 }, 'trigger center in CSS pixels');
-  assert.equal(dropdown.open, false, 'script focus would give a tap the keyboard outline');
-  assert.equal(dashTrigger.clicks, 0);
+  const realNow = performance.now;
+  let clock = 1000;
+  performance.now = () => clock;
+  try {
+    const opts = { chrome: { sidebar: 'always_hidden', action: 'overflow' } };
+    setupChrome({ hasCard: false });
+    assert.equal(chromeState(opts).overflowTap, undefined);
+    const { dropdown, dashTrigger } = setupChrome({ width: 720, height: 1280 });
+    dashTrigger._style.display = 'none';
+    assert.equal(chromeState(opts).overflowTap, undefined);
+    dashTrigger._style.display = 'block';
+    assert.equal(chromeState(opts).overflowTap, undefined, 'waits for trigger to settle before tapping');
+    clock += 1000;
+    const pending = await pageProbe({ ...opts, chromeInfo: chromeState(opts) });
+    assert.ok(pending.chromePending > 0);
+    assert.deepEqual(pending.overflowTap, { x: 692, y: 28 }, 'trigger center in CSS pixels');
+    assert.equal(dropdown.open, false, 'script focus would give a tap the keyboard outline');
+    assert.equal(dashTrigger.clicks, 0);
 
-  // Android delivers the tap. While the dropdown is opening, another probe must not toggle it shut.
-  dropdown.open = true;
-  const opening = chromeState(opts);
-  assert.ok(opening.pending > 0);
-  assert.equal(opening.overflowTap, undefined);
-  // ha-dropdown awaits the menu opening before ha-icon-button reflects its selected state.
-  let selected = false;
-  dashTrigger.hasAttribute = (name) => name === 'selected' && selected;
-  dropdown.showMenu();
-  const visible = chromeState(opts);
-  assert.ok(visible.pending > 0, 'the menu is visible but the trigger is still unselected');
-  assert.equal(visible.overflowTap, undefined);
-  selected = true;
-  const res = await pageProbe({ ...opts, chromeInfo: chromeState(opts) });
-  assert.equal(res.chromePending, 0);
-  assert.equal(res.overflowTap, undefined);
-  const byName = Object.fromEntries(res.regions.map((r) => [r.name, r]));
-  assert.ok(byName['overflow-menu'], 'overflow-menu region emitted');
-  assert.equal(byName['overflow-menu'].color, true, 'overflow-menu checks interior colour');
+    // Android delivers the tap. While the dropdown is opening, another probe must not toggle it shut.
+    dropdown.open = true;
+    const opening = chromeState(opts);
+    assert.ok(opening.pending > 0);
+    assert.equal(opening.overflowTap, undefined);
+    // ha-dropdown awaits the menu opening before ha-icon-button reflects its selected state.
+    let selected = false;
+    dashTrigger.hasAttribute = (name) => name === 'selected' && selected;
+    dropdown.showMenu();
+    const visible = chromeState(opts);
+    assert.ok(visible.pending > 0, 'the menu is visible but the trigger is still unselected');
+    assert.equal(visible.overflowTap, undefined);
+    selected = true;
+    const res = await pageProbe({ ...opts, chromeInfo: chromeState(opts) });
+    assert.equal(res.chromePending, 0);
+    assert.equal(res.overflowTap, undefined);
+    const byName = Object.fromEntries(res.regions.map((r) => [r.name, r]));
+    assert.ok(byName['overflow-menu'], 'overflow-menu region emitted');
+    assert.equal(byName['overflow-menu'].color, true, 'overflow-menu checks interior colour');
+  } finally {
+    performance.now = realNow;
+  }
 });
 
 test('the selected overflow trigger waits for its pressed background to clear and reports each reason', async () => {
-  const opts = { chrome: { action: 'overflow' } };
-  const { dropdown, dashTrigger, menuEl, button, base } = setupChrome({ width: 480, height: 2400, dropdownOpen: false });
-  const expectReason = async (expected, why) => {
-    const state = chromeState(opts);
-    assert.ok(state.pending > 0, why);
-    assert.equal(state.overflowReason, expected, why);
-    const dump = await pageProbe({ ...opts, chromeInfo: state });
-    assert.equal(dump.overflowReason, expected, `dump carries overflowReason (${why})`);
-    return state;
-  };
+  const realNow = performance.now;
+  let clock = 1000;
+  performance.now = () => clock;
+  try {
+    const opts = { chrome: { action: 'overflow' } };
+    const { dropdown, dashTrigger, menuEl, button, base } = setupChrome({ width: 480, height: 2400, dropdownOpen: false });
+    const expectReason = async (expected, why) => {
+      const state = chromeState(opts);
+      assert.ok(state.pending > 0, why);
+      assert.equal(state.overflowReason, expected, why);
+      const dump = await pageProbe({ ...opts, chromeInfo: state });
+      assert.equal(dump.overflowReason, expected, `dump carries overflowReason (${why})`);
+      return state;
+    };
 
-  const closed = await expectReason('menu closed', 'dropdown has not opened yet');
-  assert.ok(closed.overflowTap, 'closed menu still requests tap');
+    assert.equal((await expectReason('menu closed', 'dropdown has not opened yet')).overflowTap, undefined);
+    clock += 1000;
+    const closed = await expectReason('menu closed', 'dropdown has not opened yet');
+    assert.ok(closed.overflowTap, 'closed menu still requests tap once settled');
 
-  dropdown.open = true;
-  const hidden = await expectReason('menu hidden', 'dropdown open but menu not shown');
-  assert.equal(hidden.overflowTap, undefined);
+    dropdown.open = true;
+    const hidden = await expectReason('menu hidden', 'dropdown open but menu not shown');
+    assert.equal(hidden.overflowTap, undefined);
 
-  dropdown.showMenu();
-  let hasSelected = false;
-  dashTrigger.hasAttribute = (name) => name === 'selected' && hasSelected;
-  const unselected = await expectReason('not selected', 'trigger lacks selected attribute');
-  assert.equal(unselected.overflowTap, undefined);
+    dropdown.showMenu();
+    let hasSelected = false;
+    dashTrigger.hasAttribute = (name) => name === 'selected' && hasSelected;
+    const unselected = await expectReason('not selected', 'trigger lacks selected attribute');
+    assert.equal(unselected.overflowTap, undefined);
 
-  hasSelected = true;
-  const root = button.shadowRoot;
-  button.shadowRoot = null;
-  assert.equal((await expectReason('no button', 'the inner button has not rendered')).overflowTap, undefined);
-  button.shadowRoot = root;
+    hasSelected = true;
+    const root = button.shadowRoot;
+    button.shadowRoot = null;
+    assert.equal((await expectReason('no button', 'the inner button has not rendered')).overflowTap, undefined);
+    button.shadowRoot = root;
 
-  base.active = true;
-  assert.equal((await expectReason('still :active', 'the press has begun but the background is still transparent')).overflowTap, undefined);
-  base._style.backgroundColor = 'rgb(32, 32, 32)';
-  assert.equal((await expectReason('still :active', 'the dark theme pressed fill covers the selection while :active')).overflowTap, undefined);
+    base.active = true;
+    assert.equal((await expectReason('still :active', 'the press has begun but the background is still transparent')).overflowTap, undefined);
+    base._style.backgroundColor = 'rgb(32, 32, 32)';
+    assert.equal((await expectReason('still :active', 'the dark theme pressed fill covers the selection while :active')).overflowTap, undefined);
 
-  base.active = false;
-  base._style.backgroundColor = 'rgba(32, 32, 32, 0.3)';
-  assert.equal((await expectReason('fill not clear (rgba(32, 32, 32, 0.3))', 'the release transition is still visible')).overflowTap, undefined);
+    base.active = false;
+    base._style.backgroundColor = 'rgba(32, 32, 32, 0.3)';
+    assert.equal((await expectReason('fill not clear (rgba(32, 32, 32, 0.3))', 'the release transition is still visible')).overflowTap, undefined);
 
-  base._style.backgroundColor = 'rgba(0, 0, 0, 0)';
-  button.after.opacity = '0';
-  assert.equal((await expectReason('not selected (circle opacity 0)', 'the selected circle is missing')).overflowTap, undefined);
+    base._style.backgroundColor = 'rgba(0, 0, 0, 0)';
+    button.after.opacity = '0';
+    assert.equal((await expectReason('not selected (circle opacity 0)', 'the selected circle is missing')).overflowTap, undefined);
 
-  button.after.opacity = '0.1';
-  const result = await pageProbe({ ...opts, chromeInfo: chromeState(opts) });
-  assert.equal(result.chromePending, 0);
-  assert.equal(result.overflowTap, undefined);
-  assert.equal(result.overflowReason, undefined);
-  assert.equal(dashTrigger.clicks, 0);
+    button.after.opacity = '0.1';
+    const result = await pageProbe({ ...opts, chromeInfo: chromeState(opts) });
+    assert.equal(result.chromePending, 0);
+    assert.equal(result.overflowTap, undefined);
+    assert.equal(result.overflowReason, undefined);
+    assert.equal(dashTrigger.clicks, 0);
 
-  // Missing dropdown wrapper reports no dropdown.
-  dashTrigger.parentNode = null;
-  assert.equal((await expectReason('no dropdown', 'trigger has no enclosing ha-dropdown')).overflowTap, undefined);
-  assert.ok(menuEl);
+    // Missing dropdown wrapper reports no dropdown.
+    dashTrigger.parentNode = null;
+    assert.equal((await expectReason('no dropdown', 'trigger has no enclosing ha-dropdown')).overflowTap, undefined);
+    assert.ok(menuEl);
+  } finally {
+    performance.now = realNow;
+  }
+});
+
+test('overflow waits for path, header, and trigger to stay the same before requesting a tap (#5681)', () => {
+  const realNow = performance.now;
+  let clock = 1000;
+  performance.now = () => clock;
+  try {
+    const opts = { chrome: { sidebar: 'always_hidden', action: 'overflow' } };
+    const { huiRoot, dropdown, dashTrigger } = setupChrome({ width: 480, height: 2400, dropdownOpen: false });
+    globalThis.window.location = { pathname: '/energy/missing' };
+
+    // First observation starts the stability window; no tap yet.
+    const first = chromeState(opts);
+    assert.equal(first.overflowReason, 'menu closed');
+    assert.equal(first.overflowTap, undefined);
+
+    // Still short of the settle window.
+    clock = 1500;
+    assert.equal(chromeState(opts).overflowTap, undefined);
+
+    // Path changes (/energy/missing -> /energy/overview): resets stability window even past 1000 ms from start.
+    globalThis.window.location.pathname = '/energy/overview';
+    clock = 2100;
+    assert.equal(chromeState(opts).overflowTap, undefined);
+
+    clock = 3099;
+    assert.equal(chromeState(opts).overflowTap, undefined);
+
+    clock = 3100;
+    assert.deepEqual(chromeState(opts).overflowTap, { x: 452, y: 28 });
+
+    // Header element replaced in place: resets stability window.
+    const header = huiRoot.shadowRoot.children[0];
+    const newHeader = new El('div', {
+      classes: ['header'],
+      children: header.children,
+      rect: header._rect,
+    });
+    huiRoot.shadowRoot.children[0] = newHeader;
+    newHeader.parentNode = huiRoot.shadowRoot;
+    clock = 3200;
+    assert.equal(chromeState(opts).overflowTap, undefined);
+    clock = 4199;
+    assert.equal(chromeState(opts).overflowTap, undefined);
+    clock = 4200;
+    assert.deepEqual(chromeState(opts).overflowTap, { x: 452, y: 28 });
+
+    // Trigger element replaced in place: resets stability window.
+    const newTrigger = new El('ha-icon-button', {
+      id: 'dashboardmenu',
+      shadow: dashTrigger.shadowRoot.children,
+      rect: dashTrigger._rect,
+    });
+    dropdown.children[0] = newTrigger;
+    newTrigger.parentNode = dropdown;
+    clock = 4300;
+    assert.equal(chromeState(opts).overflowTap, undefined);
+    clock = 5299;
+    assert.equal(chromeState(opts).overflowTap, undefined);
+    clock = 5300;
+    assert.deepEqual(chromeState(opts).overflowTap, { x: 452, y: 28 });
+
+    // Open menu never requests a tap even once settled.
+    dropdown.open = true;
+    clock = 9000;
+    assert.equal(chromeState(opts).overflowTap, undefined);
+  } finally {
+    performance.now = realNow;
+  }
+});
+
+test('overflow stability tracks path and header before overflow action turns on (#5681)', () => {
+  const realNow = performance.now;
+  let clock = 1000;
+  performance.now = () => clock;
+  try {
+    setupChrome({ width: 480, height: 2400, dropdownOpen: false });
+    globalThis.window.location = { pathname: '/energy/overview' };
+
+    // Pre-transition polls have chrome without action: stability already accrues.
+    assert.equal(chromeState({ chrome: { sidebar: 'always_hidden' } }).pending, 0);
+    clock = 2000;
+    const st = chromeState({ chrome: { sidebar: 'always_hidden', action: 'overflow' } });
+    assert.deepEqual(st.overflowTap, { x: 452, y: 28 });
+  } finally {
+    performance.now = realNow;
+  }
 });
 
 test('chromeState emits docked sidebar (expanded and collapsed) with colour check and omits hidden toggle (#2211)', async () => {

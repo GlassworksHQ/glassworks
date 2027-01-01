@@ -7,9 +7,12 @@ package dev.glassworks.video
 import android.app.Application
 import android.os.Handler
 import android.os.Looper
+import androidx.media3.common.FlagSet
+import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
 import dev.glassworks.OpenDecoders
 import org.junit.After
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -46,6 +49,35 @@ class ExoVideoEngineTest {
     /** Stops the player's own thread until the latch is counted down. */
     private fun hold() = CountDownLatch(1).also { latch ->
         Handler(ReflectionHelpers.getField<ExoPlayer>(engine, "player").playbackLooper).post { latch.await(10, TimeUnit.SECONDS) }
+    }
+
+    @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
+    @Test fun media3ReportsPicturesOnlyWhileTheCurrentTextureHasOne() {
+        val texture = VideoTexture(RuntimeEnvironment.getApplication(), 7) {}
+        var picture: Int? = null
+        engine.listener = object : VideoEngine.Listener {
+            override fun changed(s: VideoEngine.Snapshot) { picture = s.pictureGeneration }
+            override fun failed(message: String, detail: String) = throw AssertionError(message)
+        }
+        engine.attach(texture)
+        engine.load("http://127.0.0.1:9/video.mp4", 0, initialGain = 0f)
+        val player = ReflectionHelpers.getField<ExoPlayer>(engine, "player")
+        val events = ReflectionHelpers.getField<Player.Listener>(engine, "events")
+        // Media3 batches onEvents after the individual callbacks. Deliver the batch without
+        // advancing the looper into the test URL's network error.
+        fun deliver(event: Int) = events.onEvents(player, Player.Events(FlagSet.Builder().add(event).build()))
+        assertEquals(0f, player.volume, 0f)
+        events.onRenderedFirstFrame()
+        deliver(Player.EVENT_RENDERED_FIRST_FRAME)
+        assertEquals(7, picture)
+        events.onSurfaceSizeChanged(0, 0)
+        deliver(Player.EVENT_SURFACE_SIZE_CHANGED)
+        assertEquals(null, picture)
+        events.onRenderedFirstFrame()
+        deliver(Player.EVENT_RENDERED_FIRST_FRAME)
+        assertEquals(7, picture)
+        engine.attach(null)
+        assertEquals(null, picture)
     }
 
     @Test fun aLoadedVideoIsLetGoWhenTheAppEndsAlsoOneThatPlaysAgain() {

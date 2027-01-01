@@ -849,4 +849,88 @@ class BoxShadowsTest {
             BoxShadows.patches = patches
         }
     }
+
+    /**
+     * A shadow with negative spread plus an offset starts further in from the corner than its outer [BoxShadows.reach];
+     * its tile must size the corner region past the fade so stretched middle strips match in-place drawing along all
+     * four sides and corners (#4418).
+     */
+    @Test fun negativeSpreadWithOffsetMatchesInPlaceAlongAllSidesAndCorners() {
+        val cases = listOf(
+            "10px 10px 10px -10px rgba(0,0,0,0.5)",
+            "-10px 10px 10px -10px rgba(0,0,0,0.5)",
+            "10px -10px 10px -10px rgba(0,0,0,0.5)",
+            "-10px -10px 10px -10px rgba(0,0,0,0.5)",
+            "14px 0px 10px -10px rgba(0,0,0,0.5)",
+            "-14px 0px 10px -10px rgba(0,0,0,0.5)",
+            "0px 14px 10px -10px rgba(0,0,0,0.5)",
+            "0px -14px 10px -10px rgba(0,0,0,0.5)",
+            "20px 20px 20px -20px rgba(0,0,0,0.5)",
+            "-20px -20px 20px -20px rgba(0,0,0,0.5)",
+        )
+        val radiiCss = listOf(0f, 8f, 12f, 16f)
+        for (dp in scales) {
+            for (css in cases) {
+                val layers = BoxShadows.parse(css, Color.BLACK)!!
+                val l = layers.single()
+                val cornerPx = kotlin.math.ceil((1.5f * l.blur + maxOf(abs(l.dx), abs(l.dy)) + (-l.spread).coerceAtLeast(0f)) * dp).toInt() + 1
+                for (rCss in radiiCss) {
+                    BoxShadows.tiles.clear()
+                    val r = rCss * dp
+                    val radii = FloatArray(8) { r }
+                    val held = BoxShadows(layers, dp, r)
+                    val pad = held.reach + 4
+                    // Wide and tall enough that all four sides stretch the tile's middle strip.
+                    val side = 2 * (kotlin.math.ceil(r).toInt() + cornerPx) + 24
+                    val w = side + 2 * pad
+                    val h = side + 2 * pad
+                    val box = RectF(pad.toFloat(), pad.toFloat(), (pad + side).toFloat(), (pad + side).toFloat())
+
+                    val inPlace = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+                    val tiled = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+                    held.paint(Canvas(inPlace), box, radii)
+                    held.draw(Canvas(tiled), box, radii)
+
+                    var maxDiff = 0
+                    var worstX = 0
+                    var worstY = 0
+                    for (y in 0 until h) {
+                        for (x in 0 until w) {
+                            val d = abs(Color.alpha(inPlace.getPixel(x, y)) - Color.alpha(tiled.getPixel(x, y)))
+                            if (d > maxDiff) {
+                                maxDiff = d
+                                worstX = x
+                                worstY = y
+                            }
+                        }
+                    }
+                    assertTrue(
+                        "$css dp=$dp r=$rCss: max alpha diff $maxDiff/255 at ($worstX,$worstY) " +
+                            "(inPlace=${Color.alpha(inPlace.getPixel(worstX, worstY))}, tiled=${Color.alpha(tiled.getPixel(worstX, worstY))})",
+                        maxDiff <= 6,
+                    )
+                }
+            }
+        }
+    }
+
+    /** Zero and positive spreads keep the exact same tile dimensions (corner = ceil(r) + reach) as before. */
+    @Test fun zeroAndPositiveSpreadKeepExistingTileDimensions() {
+        for (css in listOf("0 2px 6px rgba(0,0,0,0.45)", "0 14px 38px rgba(0,0,0,0.34)", "10px 10px 10px 0px rgba(0,0,0,0.5)", "4px 6px 12px 3px rgba(0,0,0,0.4)")) {
+            for (dp in listOf(1f, 1.5f, 2f)) {
+                BoxShadows.tiles.clear()
+                val layers = BoxShadows.parse(css, Color.BLACK)!!
+                val r = 12f * dp
+                val held = BoxShadows(layers, dp, r)
+                val expectedSide = 2 * (kotlin.math.ceil(r).toInt() + held.reach) + 1
+                val boxSide = expectedSide + 40
+                val pad = held.reach + 4
+                val bmp = Bitmap.createBitmap(boxSide + 2 * pad, boxSide + 2 * pad, Bitmap.Config.ARGB_8888)
+                held.draw(Canvas(bmp), RectF(pad.toFloat(), pad.toFloat(), (pad + boxSide).toFloat(), (pad + boxSide).toFloat()), FloatArray(8) { r })
+                val key = BoxShadows.tiles.keys.single()
+                assertEquals("$css dp=$dp width", expectedSide, key.width)
+                assertEquals("$css dp=$dp height", expectedSide, key.height)
+            }
+        }
+    }
 }

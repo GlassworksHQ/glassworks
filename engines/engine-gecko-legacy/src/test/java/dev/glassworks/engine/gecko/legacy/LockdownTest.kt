@@ -4,6 +4,8 @@
 
 package dev.glassworks.engine.gecko.legacy
 
+import dev.glassworks.i18n.Language
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -11,6 +13,21 @@ import org.junit.Test
 
 /** The legacy engine's guard (#198): its Gecko prefs, and what the page shows when the lockdown is slow to start. */
 class LockdownTest {
+    @After fun english() = Language.reset()
+
+    /** The extension starts with the same English the app has, until the app sends its words in the panel's language. */
+    @Test fun `the extension's own words are the catalog's English`() {
+        Language.setProfile("en")
+        val script = java.io.File("src/main/assets/lockdown/background.js").readText()
+        for ((name, text) in Lockdown.words()) assertTrue(name, script.contains("  $name: \"$text\","))
+    }
+
+    @Test fun `the note and the screen speak the panel's language`() {
+        Language.setProfile("de")
+        assertEquals("Inhalte von {host} blockiert.", Lockdown.words()["blocked"])
+        val none = Lockdown("test").also { it.start(null) }
+        assertTrue(none.refusedAppLoad("http://192.0.2.10:8123/").startsWith("Home Assistant kann nicht laden"))
+    }
 
     /**
      * Every pref the lockdown sets, pinned: dropping one (WebRTC, an early connection, Early Hints) is a hole that no
@@ -54,6 +71,14 @@ class LockdownTest {
         // Home Assistant's host and port on https: named with its scheme, so it doesn't read as HA's own address (#455).
         val https = started.refusedAppLoad("https://192.0.2.10:8123/")
         assertTrue(https, https.startsWith("https://192.0.2.10:8123 isn't the Home Assistant address the panel started with"))
+    }
+
+    /** A language's listeners run on the thread that changed it, and GeckoView's port takes messages on the main thread only. */
+    @Test fun `a new language reaches the extension on the main thread`() {
+        val main = mutableListOf<Long>()
+        val lockdown = Lockdown("test") { ms, _ -> main += ms }
+        lockdown.languageChanged()
+        assertEquals(listOf(0L), main)
     }
 
     /** The extension never connects: after [Lockdown.READY_TIMEOUT_MS] the page says so, and the load still waits. */

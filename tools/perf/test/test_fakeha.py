@@ -170,6 +170,34 @@ class FakeHA(unittest.TestCase):
         self.assertIn("light.living_room", ev[0]["event"]["a"])
         self.assertEqual(set(ev[0]["event"]["a"]["sensor.clarity_0"]), {"s", "a", "c", "lc", "lu"})
 
+    def test_each_camera_is_a_plain_one_on_a_device_of_its_own(self):
+        """As HA lists an ONVIF camera: a maker and a model, no doorbell, and the name it always had. Nothing else is
+        in the registries, so no other card, name, icon or request can come from them."""
+        ws = self.connect()
+        states = {s["entity_id"]: s for s in ws.call({"type": "get_states"})[0]["result"]}
+        cameras = {e for e in states if e.startswith("camera.")}
+        entities = ws.call({"type": "config/entity_registry/list_for_display"})[0]["result"]["entities"]
+        devices = {d["id"]: d for d in ws.call({"type": "config/device_registry/list"})[0]["result"]}
+        self.assertEqual({e["ei"] for e in entities}, cameras)
+        self.assertEqual(len(entities), len(cameras))
+        self.assertEqual(sorted(e["di"] for e in entities), sorted(devices))
+        for e in entities:
+            self.assertEqual(set(e), {"ei", "pl", "lb", "di", "np", "en"}, "no translation key, icon, area or category")
+            self.assertEqual(e["lb"], [])
+            d = devices[e["di"]]
+            self.assertEqual(f"{d['name']} {e['en']}", states[e["ei"]]["attributes"]["friendly_name"])
+            self.assertTrue(d["manufacturer"])
+            self.assertIn("camera", d["model"].lower())
+            self.assertRegex(d["id"], r"\A[0-9a-f]{32}\Z")
+            self.assertEqual((d["entry_type"], d["area_id"], d["parent_device_id"]), (None, None, None))
+            cap = ws.call({"type": "camera/capabilities", "entity_id": e["ei"]})[0]["result"]
+            self.assertIs(cap["two_way_audio"], False)
+        self.assertNotRegex(json.dumps([entities, list(devices.values())]).lower(), "doorbell|intercom|event\\.")
+        # The same answer every time, and small beside the states every start reads too.
+        self.assertEqual(D.device_registry(), D.device_registry())
+        size = len(json.dumps([entities, list(devices.values())]))
+        self.assertLess(size, len(json.dumps(list(states.values()))) / 20)
+
     def test_the_more_info_dialogs_entities_and_their_commands(self):
         """Clarity v3 (#211): the dialogs' entities are in the home (the thermostat on no card), each
         dialog's registry entry is answered as HA answers an entity without one, and the sensor's
