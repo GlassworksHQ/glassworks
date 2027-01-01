@@ -1224,7 +1224,7 @@
   "guide.device.lululemon-mirror.depth": "43 mm dik op de muur.",
   "guide.device.lululemon-mirror.power": "Gaat in een gewoon 120 V-stopcontact.",
   "guide.device.lululemon-mirror.relays": "Geen. Ook geen touchscreen; bedien je huis via telefoon, spraak of automatiseringen.",
-  "guide.device.lululemon-mirror.note": "Alleen de originele Mirror (software 1.x). De nieuwere Mirror 1.1 is nog niet zover. Aan de schermgrootte zie je het verschil niet, dus controleer dit voor je installeert. Heeft 1 GB geheugen, houd je dashboard dus licht.",
+  "guide.device.lululemon-mirror.note": "Alleen de originele Mirror (software 1.x). De nieuwere Mirror 1.1 heeft een eigen installer, in bèta. Aan de schermgrootte zie je het verschil niet, dus controleer dit voor je installeert. Heeft 1 GB geheugen, houd je dashboard dus licht.",
   "guide.catalog.summary": "Alle panelen",
   "guide.catalog.heading": "Home Assistant-panelen waarop Glassworks draait",
   "guide.catalog.intro": "Prijzen van 29 december 2026. Meet eerst hoe diep je inbouwdoos is voordat je bestelt. Laat de bedrading aansluiten door een elektricien.",

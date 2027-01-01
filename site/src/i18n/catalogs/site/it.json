@@ -1224,7 +1224,7 @@
   "guide.device.lululemon-mirror.depth": "Spessore 43 mm sulla parete.",
   "guide.device.lululemon-mirror.power": "Si collega a una normale presa a parete da 120 V.",
   "guide.device.lululemon-mirror.relays": "Nessuno. Niente touchscreen: comandi casa dal telefono, con la voce o con le automazioni.",
-  "guide.device.lululemon-mirror.note": "Solo Mirror originale (software 1.x). Il Mirror 1.1 successivo non è ancora pronto. La dimensione dello schermo non basta a distinguerli, quindi controlla prima di installare. Ha 1 GB di memoria, quindi tieni leggera la plancia.",
+  "guide.device.lululemon-mirror.note": "Solo Mirror originale (software 1.x). Il Mirror 1.1 successivo ha il proprio programma di installazione, in beta. La dimensione dello schermo non basta a distinguerli, quindi controlla prima di installare. Ha 1 GB di memoria, quindi tieni leggera la plancia.",
   "guide.catalog.summary": "Tutti i pannelli",
   "guide.catalog.heading": "Pannelli Home Assistant compatibili con Glassworks",
   "guide.catalog.intro": "Prezzi al 29 dicembre 2026. Misura la profondità della tua scatola prima di ordinare. Fai fare il cablaggio a un elettricista.",
