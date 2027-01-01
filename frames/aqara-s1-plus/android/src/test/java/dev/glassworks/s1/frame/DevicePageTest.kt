@@ -174,11 +174,11 @@ class DevicePageTest {
 
     @Test fun theS1sSilentUpdatesFollowTheBootImagesRootService() {
         val row = silent(s1())
-        assertEquals("No: this boot image has no root update service. To change it: update the boot image with Kiln", row.detail())
+        assertEquals("No: this panel's system software can't do that yet. Update it once with Kiln on a computer. Your settings stay safe", row.detail())
         assertTrue("amber: Kiln can fix it", row.fixable())
         props.values["sys.s1kiosk.update.version"] = "1"
         val withService = S1Device(AqaraCloud(run = { "" }), props, reader = { it.run() }).section(app) { null }
-        assertEquals("Yes: the boot image's root update service installs them", silent(withService).detail())
+        assertEquals("Yes: new versions install by themselves", silent(withService).detail())
         assertFalse(silent(withService).fixable())
     }
 
@@ -186,7 +186,7 @@ class DevicePageTest {
         for (v in listOf("", "0", "-1", "yes", "1.0", " v2 ")) {
             props.values["sys.s1kiosk.update.version"] = v
             val row = silent(S1Device(AqaraCloud(run = { "" }), props, reader = { it.run() }).section(app) { null })
-            assertTrue("'$v': ${row.detail()}", row.detail().startsWith("No: this boot image has no root update service"))
+            assertTrue("'$v': ${row.detail()}", row.detail().startsWith("No: this panel's system software can't do that yet"))
         }
         props.values["sys.s1kiosk.update.version"] = " 3\n"
         val row = silent(S1Device(AqaraCloud(run = { "" }), props, reader = { it.run() }).section(app) { null })
@@ -213,7 +213,7 @@ class DevicePageTest {
         assertEquals(GenericAndroid.SCREEN_OFF_NO, info["Turn the screen off"])
         assertEquals(
             "Robolectric's SDK 34, Install unknown apps not allowed",
-            "No: Android needs “Install unknown apps” allowed for the app. To change it: allow it in Android's settings, under Apps", info["Silent updates"],
+            "No: Glassworks isn't allowed to install apps. In Android's settings, look for “Install unknown apps” and allow it for Glassworks", info["Silent updates"],
         )
         assertTrue(silent(s).fixable())
     }
@@ -221,7 +221,7 @@ class DevicePageTest {
     @Test fun genericAndroidWithInstallUnknownAppsUpdatesItself() {
         shadowOf(app.packageManager).setCanRequestPackageInstalls(true)
         val row = silent(GenericAndroid(app).deviceSection(app))
-        assertEquals("Yes: Android 12 or newer lets the app update itself", row.detail())
+        assertEquals("Yes: new versions install by themselves", row.detail())
         assertFalse(row.fixable())
     }
 
@@ -231,7 +231,7 @@ class DevicePageTest {
         // CodeRabbit on #303: a device owner installs silently on any Android the app runs on.
         shadowOf(app.getSystemService(android.app.admin.DevicePolicyManager::class.java)).setDeviceOwner(android.content.ComponentName(app.packageName, "x.Admin"))
         val info = GenericAndroid(app).deviceSection(app).items.filterIsInstance<SettingsItem.Info>().associate { it.title() to it.detail() }
-        assertEquals("Yes: the app is the device owner", info["Silent updates"])
+        assertEquals("Yes: new versions install by themselves", info["Silent updates"])
         assertTrue(info["Device owner"]!!.startsWith("Yes"))
     }
 
@@ -239,7 +239,7 @@ class DevicePageTest {
     @Config(sdk = [29])
     fun withoutDeviceOwnerAndroid10AsksForATapAndSaysHowToChangeIt() {
         val row = silent(GenericAndroid(app).deviceSection(app))
-        assertEquals("No: Android 10 asks for a tap on each update. To change it: make the app device owner, on a reset device with no accounts", row.detail())
+        assertEquals("No: Android 10 asks you to tap Install each time. To make that automatic, connect it to a computer and open Kiln once", row.detail())
         assertTrue(row.fixable())
     }
 

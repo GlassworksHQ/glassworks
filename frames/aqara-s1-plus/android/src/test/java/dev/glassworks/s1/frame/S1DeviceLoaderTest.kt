@@ -41,13 +41,13 @@ class S1DeviceLoaderTest {
 
     @Test fun silentUpdatesSayYesWithTheLoadersUpdateService() {
         loader.values["sys.glassworks.update.version"] = "1"
-        assertEquals("Yes: the boot image's root update service installs them", info(page(), "Silent updates").detail())
+        assertEquals("Yes: new versions install by themselves", info(page(), "Silent updates").detail())
     }
 
     @Test fun onTheLoaderTheOldServicesVersionDoesntCount() {
         loader.values["sys.s1kiosk.update.version"] = "1"
         val row = info(page(), "Silent updates").detail()
-        assertTrue(row, row.startsWith("No: this boot image has no root update service"))
+        assertTrue(row, row.startsWith("No: this panel's system software can't do that yet"))
     }
 
     @Test fun theRadioModeRowReadsTheLoadersSetting() {
