@@ -527,7 +527,8 @@ class SetupStateTest {
     /** "Show me how" on the Overview: Android reports no network, but the dashboard's own connection answers. */
     @Test
     fun askedHowToAddItTheStepShowsWhileTheDashboardAnswers() {
-        for (p in listOf(stillAnswers, stillAnswers.copy(haSeen = false, apiKeySet = false), stillAnswers.copy(haSkipped = true))) {
+        val panel = stillAnswers.copy(signedIn = true)
+        for (p in listOf(panel, panel.copy(haSeen = false, apiKeySet = false), panel.copy(haSkipped = true))) {
             val d = SetupState.decide(p.copy(addRequested = true))
             assertTrue(d.show)
             assertEquals(SetupFlow.HA, d.step)
@@ -535,9 +536,9 @@ class SetupStateTest {
             assertTrue("and no Wi-Fi setup", d.homeAnswers)
         }
         // Somebody who sets up Wi-Fi gets that first, and so does a panel that nothing answers any more.
-        assertEquals(SetupFlow.WIFI, SetupState.decide(stillAnswers.copy(addRequested = true, wifiSetupRequested = true)).step)
-        assertEquals(SetupFlow.WIFI, SetupState.decide(stillAnswers.copy(addRequested = true, homeAnsweredAgoMs = 30_000)).step)
-        assertFalse("added meanwhile", SetupState.decide(stillAnswers).show)
+        assertEquals(SetupFlow.WIFI, SetupState.decide(panel.copy(addRequested = true, wifiSetupRequested = true)).step)
+        assertEquals(SetupFlow.WIFI, SetupState.decide(panel.copy(addRequested = true, homeAnsweredAgoMs = 30_000)).step)
+        assertFalse("added meanwhile", SetupState.decide(panel).show)
     }
 
     @Test

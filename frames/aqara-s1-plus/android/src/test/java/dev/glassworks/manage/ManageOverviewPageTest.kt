@@ -179,7 +179,7 @@ class ManageOverviewPageTest {
 
     @Test fun whatWentWrongDoesntLookLikeASuccess() {
         for (bad in listOf("failed", "nocode")) assertTrue(notice(bad), notice(bad).startsWith(" role=\"alert\"><i class=\"dot bad\"></i>"))
-        assertTrue(notice("update"), notice("update").startsWith(" role=\"status\"><i class=\"dot ok\"></i>"))
+        assertTrue(notice("update"), notice("update").startsWith(" role=\"status\"><i class=\"dot work\"></i>"))
         assertFalse("nothing to come back to", notice("update").contains("<a "))
         // Nothing was saved either: the setting went away meanwhile.
         assertTrue(b.get("/screen?done=gone").text().contains("<div class=\"notice\" role=\"alert\"><i class=\"dot bad\"></i>"))
