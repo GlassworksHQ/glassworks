@@ -266,7 +266,7 @@ class LiveStillFitTest {
             same("the try failed")
             takeTheSlot()
             later(2 * CameraVideoRetry.FIRST_MS)
-            assertEquals("$mode: it waits for the slot", 1, CameraVideoBudget.waiting)
+            assertTrue("$mode: it waits for the slot", made.none { it.kind == CameraStreamKind.HLS && !it.closed })
             same("a try without a slot")
             CameraVideoBudget.release("another camera")
             lay()

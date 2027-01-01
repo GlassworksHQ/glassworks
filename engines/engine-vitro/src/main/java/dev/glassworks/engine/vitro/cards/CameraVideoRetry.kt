@@ -21,6 +21,7 @@ import android.os.SystemClock
  * - **Cameras that can talk, and what may be a doorbell, keep the longest pause** ([careful]): opening their video can
  *   wake them, or take the one call they can hold. It's asked again right before a try: Home Assistant's lists may have
  *   come meanwhile.
+ * - **Only a free slot** ([freeSlotOnly]): a try never ends another camera's video.
  *
  * Main thread only.
  */
@@ -42,7 +43,13 @@ internal class CameraVideoRetry(
     private var playsSince = -1L
 
     /** A try runs: its video hasn't shown a picture yet, and hasn't failed. */
-    var trying = false
+    private var trying = false
+
+    /**
+     * From a try until its video shows or fails, also while it waits for a slot: it takes one only if it's free, and MJPEG
+     * stays on screen meanwhile.
+     */
+    var freeSlotOnly = false
         private set
 
     private val due = Runnable { if (failedAt >= 0 && mayTry()) if (remaining() > 0) arm() else takeTurn() }
@@ -55,6 +62,7 @@ internal class CameraVideoRetry(
         }
         failedAt = -1L
         trying = true
+        freeSlotOnly = true
         main.postDelayed(turnOver, TURN_MS)
         tryNow()
     }
@@ -62,6 +70,7 @@ internal class CameraVideoRetry(
     /** The camera's video failed and MJPEG plays for it. Called as often as it's true: one try waits at a time. */
     fun failed() {
         endTry()
+        freeSlotOnly = false
         if (failedAt < 0) {
             val now = SystemClock.elapsedRealtime()
             if (playsSince >= 0 && now - playsSince >= STEADY_MS) pause = FIRST_MS
@@ -77,6 +86,7 @@ internal class CameraVideoRetry(
     fun played() {
         if (playsSince < 0) playsSince = SystemClock.elapsedRealtime()
         cancel()
+        freeSlotOnly = false
     }
 
     /** No try is needed now: the camera waits for a decoder instead. */
@@ -94,12 +104,14 @@ internal class CameraVideoRetry(
     /** The camera pauses: a try that runs is over, one that waits stays due. */
     fun paused() {
         endTry()
+        freeSlotOnly = false
         disarm()
     }
 
     /** What failed before says nothing any more (Home Assistant came back, a new run): the first pause comes next. */
     fun reset() {
         cancel()
+        freeSlotOnly = false
         pause = FIRST_MS
         playsSince = -1L
     }

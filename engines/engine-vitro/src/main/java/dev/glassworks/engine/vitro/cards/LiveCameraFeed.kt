@@ -721,7 +721,7 @@ internal class LiveCameraFeed(
         // Cards keep their last MJPEG picture while a video slot warms up. More Info follows
         // ha-camera-stream's keyed repeat: only the selected streams remain, with the poster behind them. Not for a
         // timed try, which HA doesn't make: one that fails again shouldn't be seen.
-        val bridge = (!foreground || videoRetry.trying) && slots[CameraStreamKind.MJPEG]?.hasFrame == true && CameraStreamKind.MJPEG !in wanted &&
+        val bridge = (!foreground || videoRetry.freeSlotOnly) && slots[CameraStreamKind.MJPEG]?.hasFrame == true && CameraStreamKind.MJPEG !in wanted &&
             plan.none { p -> p.visible && slots[p.kind]?.hasFrame == true }
         for (kind in slots.keys.toList()) {
             if (kind !in wanted && !(bridge && kind == CameraStreamKind.MJPEG)) closeSlot(kind)
@@ -953,7 +953,7 @@ internal class LiveCameraFeed(
             capped = true
             scheduleRecompute()
         })
-        val ok = CameraVideoBudget.acquire(this to kind, extra, onYield, foreground, onPreempt) {
+        val ok = CameraVideoBudget.acquire(this to kind, extra, onYield, foreground, onPreempt, videoRetry.freeSlotOnly) {
             // A slot freed: a camera that played MJPEG, or its main player alone, for want of one takes up video again.
             ctx.main.post {
                 if (running && active && (capped || starved)) {

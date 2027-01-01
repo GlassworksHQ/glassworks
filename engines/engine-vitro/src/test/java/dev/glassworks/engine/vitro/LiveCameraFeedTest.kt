@@ -1766,6 +1766,42 @@ class LiveCameraFeedTest {
     }
 
     @Test
+    fun aTimedTryTakesOnlyAFreeSlot() {
+        for (sheet in listOf(false, true)) for (waitsFirst in listOf(false, true)) {
+            val name = "sheet $sheet, waits first $waitsFirst"
+            CameraVideoBudget.reset()
+            CameraVideoBudget.max = 1
+            val ctx = context(storeWithGarden())
+            val dead = LiveCameraFeed(ctx, "camera.porch", { null }, host = FrameLayout(activity), foreground = sheet) {}
+            dead.start()
+            idle()
+            videoFails()
+            live(MJPEG).frame()
+            idle()
+            val plays = garden(ctx)
+            plays.start()
+            idle()
+            val video = live(WEB_RTC)
+            video.frame()
+            idle()
+            // Out of sight its slot goes to any other camera that asks, before the try or while it waits.
+            if (!waitsFirst) plays.setOnScreen(false)
+            ms(CameraVideoRetry.FIRST_MS - 1_000)
+            if (waitsFirst) {
+                ms(1_000)
+                plays.setOnScreen(false)
+            }
+            ms(2 * LiveCameraFeed.PARK_MS)
+            assertFalse(name, video.closed)
+            assertEquals(name, listOf(MJPEG), dead.runningKinds)
+            plays.stop()
+            idle()
+            assertEquals("$name: a free slot is its", listOf(MJPEG, WEB_RTC), dead.runningKinds)
+            dead.stop()
+        }
+    }
+
+    @Test
     fun moreInfoKeepsMjpegDuringATimedTry() {
         val still = View(activity)
         val sheet = LiveCameraFeed(context(store()), "camera.porch", { null }, host = FrameLayout(activity), foreground = true, still = still) {}
