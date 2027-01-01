@@ -1,0 +1,74 @@
+{
+ "title": "Two distribution cards beside each other, with names that wrap (#5712)",
+ "frames": [
+  "s1"
+ ],
+ "card": {
+  "type": "horizontal-stack",
+  "cards": [
+   {
+    "type": "distribution",
+    "title": "Left",
+    "entities": [
+     {
+      "entity": "sensor.oven_power",
+      "name": "The oven and the hob in the kitchen downstairs"
+     },
+     "sensor.heat_pump_power"
+    ]
+   },
+   {
+    "type": "distribution",
+    "entities": [
+     "sensor.office_power",
+     "sensor.oven_power",
+     "sensor.heat_pump_power"
+    ]
+   }
+  ]
+ },
+ "fixture": {
+  "states": {
+   "sensor.oven_power": {
+    "state": "1.25",
+    "last_changed": "-4m",
+    "attributes": {
+     "state_class": "measurement",
+     "unit_of_measurement": "kW",
+     "device_class": "power",
+     "friendly_name": "Oven"
+    }
+   },
+   "sensor.heat_pump_power": {
+    "state": "830",
+    "last_changed": "-4m",
+    "attributes": {
+     "state_class": "measurement",
+     "unit_of_measurement": "W",
+     "device_class": "power",
+     "friendly_name": "Heat pump"
+    }
+   },
+   "sensor.office_power": {
+    "state": "215.4",
+    "last_changed": "-4m",
+    "attributes": {
+     "state_class": "measurement",
+     "unit_of_measurement": "W",
+     "device_class": "power",
+     "friendly_name": "Office"
+    }
+   },
+   "sensor.dryer_power": {
+    "state": "0",
+    "last_changed": "-4m",
+    "attributes": {
+     "state_class": "measurement",
+     "unit_of_measurement": "W",
+     "device_class": "power",
+     "friendly_name": "Dryer"
+    }
+   }
+  }
+ }
+}

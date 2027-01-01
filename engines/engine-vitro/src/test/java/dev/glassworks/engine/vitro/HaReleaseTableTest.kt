@@ -112,6 +112,7 @@ class HaReleaseTableTest {
             "CONDITION_LIST_LEFTOVERS" to "2026.11",
             "MORE_INFO_CAMERA_SNAPSHOT" to "2026.11",
             "SECTION_SIDEBAR_BACKGROUND" to "2026.11",
+            "DISTRIBUTION_LEGEND_ROWS" to "2026.11",
             "KEEP_SELECTED_TAB_SCROLL" to "2026.11",
             "SANKEY_ZOOM_LABELS" to "2026.11",
             "TARGET_TEMPERATURE_SLIDER" to "2026.11",
