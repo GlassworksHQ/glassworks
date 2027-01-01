@@ -1755,7 +1755,7 @@
   "stage.welcome": "Willkommen bei Glassworks",
   "stage.lookUp": "Schau hoch zu deinem Panel",
   "stage.connectedTo": "Verbunden mit {ssid}",
-  "landing.android.title": "Auf diesem Android-Smartphone oder -Tablet installieren?",
+  "landing.android.title": "Auf diesem Android-Smartphone oder ‑Tablet installieren?",
   "landing.android.lede": "Hol dir die App direkt hier. Kein Computer nötig.",
   "landing.android.get": "Glassworks laden",
   "landing.android.notifications": "Du findest den Download in deinen Benachrichtigungen. Android fragt eventuell einmal, ob dieser Browser Apps installieren darf.",

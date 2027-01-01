@@ -58,4 +58,10 @@ describe('Mirror choice screen localization', () => {
     expect(text).not.toContain('about 10 minutes');
     if (lang !== 'fr') expect(text).not.toContain('20–30 minutes');
   });
+
+  it('uses a non-breaking hyphen before Tablet in the German Android landing title', () => {
+    const de = readCatalog('kiln', 'de');
+    expect(de['landing.android.title']).toContain('\u2011Tablet');
+    expect(de['landing.android.title']).not.toContain(' -Tablet');
+  });
 });
