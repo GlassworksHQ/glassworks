@@ -12,7 +12,7 @@ import { credits } from './credits';
 import { unprovision, type AppPhase } from './provision';
 import { s1Plus, type SetUpOptions } from './recipe';
 import { describeSwitch, panelWifi } from './switch';
-import { readRootUpdates, type RootUpdates } from './updates';
+import { UPDATE_SERVICE_PROP, readRootUpdates, type RootUpdates } from './updates';
 
 /** Every state readRootUpdates gives; a new one fails the typecheck here until it is added. */
 const UPDATE_STATES: Record<RootUpdates['state'], true> = { on: true, missing: true, unknown: true };
@@ -33,6 +33,8 @@ const code = {
     return { state: u.state, log: u.state === 'unknown' ? `silent updates: not read back (${u.detail})` : `silent updates: root update service ${u.state === 'on' ? 'in place' : 'missing'}` };
   },
   updateStates: Object.keys(UPDATE_STATES),
+  /** v0.2.0 to v0.4.4, before the frame loader (#549): init started these three in every image, and set the update service's. */
+  olderInstallProps: ['init.svc.s1kiosk_radio', 'init.svc.s1kiosk_netwatch', 'init.svc.s1kiosk_firstboot', UPDATE_SERVICE_PROP],
   restoresControllerFirmwareOnRemoval: true,
   giveBack: unprovision,
 };

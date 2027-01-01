@@ -339,6 +339,7 @@ describe('Real-engine Part 1 checks (#5146 fix round 1)', () => {
   const adbPanel: PanelShell = {
     run: async (cmd) => ({
       out: cmd === 'getprop sys.boot_completed' ? '1\n'
+        : cmd === 'getprop ro.glassworks.frame.id' ? 'sonoff-nspanel-pro-gen2\n'
         : cmd === 'getprop ro.build.display.id' ? '4.7.0\n'
         : cmd === 'getprop ro.product.version' ? 'ns_relay_4.7.0\n' : '',
       code: 0,

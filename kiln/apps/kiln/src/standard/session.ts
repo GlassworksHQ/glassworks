@@ -19,6 +19,7 @@ import { NotAnswering } from '../setup/notAnswering';
 import { doneHa, initial, reduce, type Action, type FastStartState, type Setup, type WizardState, type SavedBackup } from '../wizard/state';
 import type { StandardFrame } from './frame';
 import { identifyFrame } from './detectFrame';
+import { NeedsInstall } from './ownInstall';
 
 export function describeBackup(b: SavedBackup) {
   const total = b.files.reduce((n, f) => n + f.size, 0);
@@ -326,6 +327,7 @@ export class StandardSession implements SetupSteps, WifiSteps {
     } catch (e) {
       if (current()) {
         if (e instanceof OtherFrame) this.dispatch({ type: 'wrong-frame', detected: e.detected });
+        else if (e instanceof NeedsInstall) this.stopForInstall(e);
         else if (e instanceof Declined) this.leaveForLater();
         else this.fail(3, e, true);
       }
@@ -334,6 +336,23 @@ export class StandardSession implements SetupSteps, WifiSteps {
       if (this.asking === asking) this.asking = undefined;
     }
   }
+
+  /**
+   * Whether the frame's own install ran on [p], on a frame whose install backs up and writes the boot image. Read-only. A
+   * frame that writes none has nothing to look for.
+   */
+  protected installRan(_p: PanelShell, _going: () => boolean): Promise<boolean> { return Promise.resolve(true); }
+  /** The connection it was seen on. */
+  private seenOn?: PanelShell;
+  /** Throws NeedsInstall unless it ran: every connection comes through here (`ours`), and again right before the app goes on (`ensurePanel`). */
+  protected async mustHaveInstall(p: PanelShell, going: () => boolean): Promise<void> {
+    if (this.seenOn === p) return;
+    if (await this.installRan(p, going)) { this.seenOn = p; return; }
+    if (!going()) return;
+    this.ui.log('Nothing on this device shows that its install ran. Stopped before writing anything to it.');
+    throw new NeedsInstall((await p.run(`pm path ${this.standard.appId.package}`, this.lid()).catch(() => ({ out: '' }))).out.includes('package:'));
+  }
+  protected stopForInstall(e: NeedsInstall): void { this.dispatch({ type: 'needs-install', app: e.app }); }
 
   /** The person goes on another time. Nothing failed, and nothing runs. */
   protected leaveForLater(): void { this.setupPhase({ phase: 'later' }); }
@@ -487,7 +506,12 @@ export class StandardSession implements SetupSteps, WifiSteps {
         this.dispatch({ type: 'wrong-frame', detected: e.detected });
         return;
       }
-      if (this.closed || this.s.screen !== 'setup' || this.s.setup.phase === 'later') return; // connecting again said why, or the person left
+      if (e instanceof NeedsInstall && !this.closed) {
+        this.setupPhase({ phase: 'waiting', note: t('standard.connecting', { the: this.standard.the }) });
+        this.stopForInstall(e);
+        return;
+      }
+      if (this.closed || this.s.screen !== 'setup' || this.s.setup.phase === 'later' || this.s.needsInstall) return; // connecting again said why, or the person left
       if (e instanceof Error && e.cause) this.ui.note(e.cause instanceof Error ? e.cause.message : String(e.cause));
       this.onAppInstallError(e);
       this.setupPhase({ phase: 'settings', update, ...apply, chosen: opts, error: (e as Error).message });
@@ -526,7 +550,10 @@ export class StandardSession implements SetupSteps, WifiSteps {
    */
   protected async ensurePanel(): Promise<void> {
     if (this.panel) {
-      if (await this.alive()) return;
+      if (await this.alive()) {
+        await this.mustHaveInstall(this.panel, () => !this.closed).catch(async (e: unknown) => { if (e instanceof NeedsInstall) await this.dropPanel(); throw e; });
+        return;
+      }
       await this.dropPanel();
     }
     const key = await this.keyReady;
@@ -564,7 +591,7 @@ export class StandardSession implements SetupSteps, WifiSteps {
    * Whether [p] is the device this session set up: every way back to a device comes through here before anything is
    * written, and here it is only read. The same serial is the same device, and two serials of one Android are two devices.
    * Everything else only the person can tell: a frame names the model, not the panel. One that isn't ours is let go.
-   * Throws when it is another frame's, or can't be read.
+   * Throws when it is another frame's, when the frame's own install didn't run on it, or when it can't be read.
    */
   private async ours(p: PanelShell, current: () => boolean): Promise<boolean> {
     let mine = false;
@@ -576,8 +603,10 @@ export class StandardSession implements SetupSteps, WifiSteps {
         throw new OtherFrame(frame);
       }
       const { held } = this, serial = usbSerial(p);
+      const other = !!serial && !!held?.serial && serial !== held.serial && held.from === 'set-up';
+      if (!other) await this.mustHaveInstall(p, current); // another one of this kind is sent back all the same
+      if (!current()) return false;
       if (!held || (serial && serial === held.serial)) { this.takeEarlier(serial); return (mine = true); }
-      const other = !!serial && !!held.serial && held.from === 'set-up';
       this.ui.log(other ? 'Another device of this kind answered. Stopped before writing anything to it.' : 'Kiln can\'t tell whether this is the same device. Asking.');
       const a = await this.askSamePanel(other ? 'other' : 'unsure');
       mine = current() && !other && a === 'same';

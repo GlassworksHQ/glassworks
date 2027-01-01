@@ -467,6 +467,22 @@ export function SamePanelScreen({ ask, session, base }: { ask: 'other' | 'unsure
   );
 }
 
+/** Set-up stopped: nothing shows that the frame's own install ran on this device. The install from its start is the way on. */
+export function NeedsInstallScreen({ app, wrote, session }: { app: boolean; wrote: boolean; session: StandardSession }) {
+  const t = useKilnT();
+  return (
+    <section className="card" aria-labelledby="h" role="alert">
+      <p className={x.eyebrow}><i className={`${x.dot} ${x.dotWarn}`} aria-hidden="true" />{t('wizard.yourTurn')}</p>
+      <h2 id="h">{t('needsInstall.title')}</h2>
+      <p className="lede">{app ? t('needsInstall.app') : t('needsInstall.body')} {t('needsInstall.backup')}</p>
+      {!wrote && <p className="small">{t('usb.undo.nothing')}</p>}
+      <div className={x.connectActs}>
+        <button type="button" className="btn ember" onClick={() => { void session.click('install', () => session.route('install')); }}>{t('needsInstall.go')}</button>
+      </div>
+    </section>
+  );
+}
+
 /** How long the browser's list may take to have the panel before the sheet offers help by itself. */
 const UNSEEN_MS = 2 * 60_000;
 
