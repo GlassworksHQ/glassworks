@@ -89,15 +89,17 @@ export function hasEmail(contact: string): boolean {
   const nextLabel = /(\.| dot | ?[([{] ?(?:dot|\.) ?[)\]}] ?)([\p{L}\p{N}_-]+)/iuy;
   for (const match of text.matchAll(start)) {
     // Read one complete label at a time, without trying shorter splits of the same domain.
-    nextLabel.lastIndex = match.index + match[1]!.length;
-    const spelling = match[2]!.toLowerCase();
+    const [, prefix = '', at = ''] = match;
+    nextLabel.lastIndex = match.index + prefix.length;
+    const spelling = at.toLowerCase();
     for (let part = nextLabel.exec(text); part; part = nextLabel.exec(text)) {
       if (spelling === '@') return true;
+      const [, dot = '', label = ''] = part;
       if (spelling === ' at ') {
-        if (part[1]!.toLowerCase() === ' dot ') return true;
+        if (dot.toLowerCase() === ' dot ') return true;
         break;
       }
-      if (/^\p{L}{2,4}$/u.test(part[2]!)) return true;
+      if (/^\p{L}{2,4}$/u.test(label)) return true;
     }
   }
   return false;
