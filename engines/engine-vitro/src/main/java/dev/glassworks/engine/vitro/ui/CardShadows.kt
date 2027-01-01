@@ -4,19 +4,17 @@
 
 package dev.glassworks.engine.vitro.ui
 
-import android.annotation.TargetApi
 import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.ColorFilter
 import android.graphics.Matrix
 import android.graphics.PixelFormat
+import android.graphics.Point
 import android.graphics.Rect
 import android.graphics.RectF
-import android.graphics.RenderNode
 import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.Drawable
-import android.os.Build
 import android.os.SystemClock
 import android.view.View
 import android.view.ViewGroup
@@ -166,7 +164,7 @@ internal class CardShadows(private val host: VitroView) : ViewTreeObserver.OnPre
         val had = views[view].orEmpty().associateBy { it.view }
         val now = LinkedHashMap<View, ArrayList<CardSurface>>()
         walk(view, view, now)
-        val grounds = now.map { (v, cards) -> (had[v] ?: Ground(v)).also { it.hold(cards) } }
+        val grounds = now.map { (v, cards) -> (had[v] ?: Ground(v, host)).also { it.hold(cards) } }
         for ((v, ground) in had) if (v !in now) ground.hold(emptyList())
         views[view] = grounds
     }
@@ -360,7 +358,7 @@ internal class CardShadows(private val host: VitroView) : ViewTreeObserver.OnPre
     }
 
     /** What cards stand on: [view]'s background, then their shadows on it, then the cards, then what of a shadow lies on an earlier card. */
-    private class Ground(val view: View) {
+    private class Ground(val view: View, private val host: VitroView) {
         private var pieces: List<Piece> = emptyList()
         private var byCard: Map<View, Piece> = emptyMap()
 
@@ -406,6 +404,7 @@ internal class CardShadows(private val host: VitroView) : ViewTreeObserver.OnPre
             gone.forEach { it.giveBack(); it.card.movesNow = false }
             order()
             draw()
+            edges()
         }
 
         /** Those of the cards that [changed] may be about, and those on their way. */
@@ -471,12 +470,25 @@ internal class CardShadows(private val host: VitroView) : ViewTreeObserver.OnPre
             if (earlier.isNotEmpty()) {
                 if (now) draw() else if (placed || !waiting.isEmpty) now = defer()
             }
+            if (placed || now || view.width != edgesAt.x || view.height != edgesAt.y) edges()
             // Also while others wait out of sight: that can take as long as the page is being built.
             if (moved && !now && earlier.isNotEmpty()) moving.renew(onTheirWay())
             // One that has stopped is looked at once more, also when nothing else asks for a frame.
             if (these.isNotEmpty()) move = pieces.any { it.moves }
             if (move) { view.removeCallbacks(stopped); view.postDelayed(stopped, STILL_MS + 1) }
             return these
+        }
+
+        /** The size of [view] as [edges] last looked. */
+        private val edgesAt = Point()
+
+        /** Whether a shadow shows past [view]'s edge, where a layer would cut it ([LayerPool.spillsPastCard]). */
+        private fun edges() {
+            edgesAt.set(view.width, view.height)
+            val past = pieces.any { p -> p.shown && p.surface?.boxShadows?.showsPast(p.box, p.matrix, view.width, view.height) == true }
+            if (past == under.pastEdge) return
+            under.pastEdge = past
+            host.cardSpillChanged(view)
         }
 
         /** Has the sheets drawn again if any of what they're without can be seen (true), else once no more has come for a while. */
@@ -664,6 +676,9 @@ internal class CardShadows(private val host: VitroView) : ViewTreeObserver.OnPre
      * put in place then ([Kept]): they're drawn again when they change ([renew]). Below Android 10 they're drawn each time.
      */
     internal class Sheet(private val shadows: (Canvas) -> Unit) : Drawable(), Drawable.Callback {
+        /** Some of it shows past the view's edge. */
+        var pastEdge = false
+
         var inner: Drawable? = null
             set(value) {
                 if (field === value) return
@@ -724,21 +739,6 @@ internal class CardShadows(private val host: VitroView) : ViewTreeObserver.OnPre
         override fun getOpacity(): Int = PixelFormat.TRANSLUCENT
     }
 
-    /** A recording of what's drawn, where [Platform.hasRenderNode]. */
-    @TargetApi(Build.VERSION_CODES.Q)
-    private class Kept {
-        private val node = RenderNode("card-shadows").apply { clipToBounds = false }
-
-        fun draw(canvas: Canvas, bounds: Rect, stale: Boolean, shadows: (Canvas) -> Unit) {
-            node.setPosition(0, 0, bounds.right, bounds.bottom)
-            // Android can have thrown it away, short of memory.
-            if (stale || !node.hasDisplayList()) {
-                try { shadows(node.beginRecording()) } finally { node.endRecording() }
-            }
-            canvas.drawRenderNode(node)
-        }
-    }
-
     internal companion object {
         /** The most changed views kept for the next frame: a page has fewer cards, and what holds them. */
         internal const val MOST = 300
@@ -778,7 +778,7 @@ internal class CardShadows(private val host: VitroView) : ViewTreeObserver.OnPre
         private fun views(): MutableSet<View> = Collections.newSetFromMap(WeakHashMap())
 
         /** A shadow fainter than this on the card before it isn't worth drawing there: 2 of 255. */
-        private const val FAINTEST = 0.01f
+        const val FAINTEST = 0.01f
         private val NONE = IntArray(0)
 
         /** How long a card has to be still before its ground draws its shadow again. */
