@@ -370,6 +370,7 @@ internal object VitroImageCache {
             AnimatedWebp.clear()
             PlanPng.lowMemory()
             WeatherPictures.evictAll()
+            BoxShadows.lowMemory()
         }
         when {
             level >= ComponentCallbacks2.TRIM_MEMORY_RUNNING_CRITICAL -> {
