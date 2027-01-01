@@ -2051,5 +2051,10 @@
   "undo.reason.missing": "Questo backup non contiene {parts}",
   "undo.reason.and": "{first} e {last}",
   "undo.reason.later": "Questo backup è stato creato dopo un’installazione precedente. Scegli quello creato prima di installare Glassworks sul firmware attuale del tuo pannello",
-  "undo.reason.changed": "In questo backup «{part}» è già modificato. Scegli quello creato prima di installare Glassworks sul firmware attuale del tuo pannello"
+  "undo.reason.changed": "In questo backup «{part}» è già modificato. Scegli quello creato prima di installare Glassworks sul firmware attuale del tuo pannello",
+  "undo.reason.wrongModel": "Questo backup è per {device}. Scegli quello salvato da Kiln per questo dispositivo. Il suo nome inizia con **{prefix}**, a meno che tu non l’abbia rinominato",
+  "undo.reason.notKiln": "Questo file .zip non è un backup di Kiln. Scegli quello salvato da Kiln per questo dispositivo. Il suo nome inizia con **{prefix}**, a meno che tu non l’abbia rinominato",
+  "undo.reason.wrongPrefix": "Scegli il file .zip salvato da Kiln per questo dispositivo. Il suo nome inizia con **{prefix}**, a meno che tu non l’abbia rinominato",
+  "undo.reason.sentence": "{reason}.",
+  "undo.backup.fileHint": "Cerca il file .zip salvato da Kiln. Il suo nome inizia con **{prefix}**, a meno che tu non l’abbia rinominato."
 }

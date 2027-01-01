@@ -1,7 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   BackupIntegrityError, BackupStore, STORAGE_COPY, backupContentKey, backupFile, backupZip, isBackupIdTaken,
-  parseBackupDate, readAllFirmwareVersions, readBackupZip, readFirmwareVersion, readKernelLine, sha256sums, type BackupFile, type BackupMeta,
+  namedBackupZip, parseBackupDate, readAllFirmwareVersions, readBackupZip, readFirmwareVersion, readKernelLine,
+  readNamedBackupZip, sha256sums, type BackupFile, type BackupMeta,
 } from '../src/backup';
 import { crc32, zipBlob } from '../src/zip';
 import { installFakeIdb } from './fakeIdb';
@@ -42,10 +43,60 @@ it('requires one folder and one hash for every image in a backup', async () => {
 
 it('checks the model even without backup.json and accepts a matching older ZIP', async () => {
   const boot = await backupFile('boot', new Uint8Array([1, 2]));
-  const entry = (name: string, data: Uint8Array) => ({ name: `first-backup-20261112-090000/${name}`, data, crc: crc32(data) });
-  const zip = zipBlob([entry('boot.img', boot.data), entry('SHA256SUMS', new TextEncoder().encode(sha256sums([boot])))]);
-  await expect(readBackupZip(zip, 'other-backup')).rejects.toThrow(/another model/);
-  expect((await readBackupZip(zip, 'first-backup')).files.get('boot')).toEqual(boot.data);
+  const makeZip = (dir: string) => {
+    const entry = (name: string, data: Uint8Array) => ({ name: `${dir}/${name}`, data, crc: crc32(data) });
+    return zipBlob([entry('boot.img', boot.data), entry('SHA256SUMS', new TextEncoder().encode(sha256sums([boot])))]);
+  };
+  const known = { 'first-backup': 'First Panel', 'other-backup': 'Other Panel' };
+  const zip = makeZip('first-backup-20261112-090000');
+
+  // Without knownPrefixes: says what prefix to look for and omits the other-device sentence
+  await expect(readBackupZip(zip, 'other-backup'))
+    .rejects.toThrow('Choose the ZIP Kiln saved for this device. Its name starts with other-backup, unless you renamed it.');
+  // With knownPrefixes and an exact match: names the other device from the catalog and what prefix to look for
+  await expect(readBackupZip(zip, 'other-backup', known))
+    .rejects.toThrow('This backup is for First Panel. Choose the one Kiln saved for this device. Its name starts with other-backup, unless you renamed it.');
+  // Never leaks the folder name, and never matches partial/extended/unmatched/prototype prefixes
+  for (const dir of [
+    'first-backup-extra-20261112-090000',
+    'first-backup-20261112-090000-copy',
+    'first-backup-notimestamp',
+    'private-vacation-photos',
+    'constructor-20261112-090000',
+  ]) {
+    const err = await readBackupZip(makeZip(dir), 'other-backup', known).catch((e: Error) => e.message);
+    expect(err).toBe("This ZIP isn't a Kiln backup. Choose the one Kiln saved for this device. Its name starts with other-backup, unless you renamed it.");
+    expect(err).not.toContain(dir);
+  }
+  // Order of checks: diagnostic ZIP still fails as diagnostic before expectedPrefix
+  await expect(readBackupZip(makeZip('first-backup-diagnostic-20261112-090000'), 'other-backup', known))
+    .rejects.toThrow('This diagnostic ZIP cannot be used for Undo.');
+  // Matching prefix stays strictly accepted
+  expect((await readBackupZip(zip, 'first-backup', known)).files.get('boot')).toEqual(boot.data);
+});
+
+it('readNamedBackupZip checks expectedPrefix against knownPrefixes and keeps flat restore zips working', async () => {
+  const parts = [{ filename: 'manifest.json', data: new TextEncoder().encode('{}') }];
+  const known = { 'first-backup': 'First Panel', 'in-place': 'In-Place Device' };
+
+  const flat = await namedBackupZip(parts);
+  expect((await readNamedBackupZip(flat, 'in-place', known)).files).toHaveLength(1);
+
+  const matching = await namedBackupZip(parts, { dir: 'in-place-20261112-090000' });
+  expect((await readNamedBackupZip(matching, 'in-place', known)).dir).toBe('in-place-20261112-090000');
+
+  const otherModel = await namedBackupZip(parts, { dir: 'first-backup-20261112-090000' });
+  await expect(readNamedBackupZip(otherModel, 'in-place', known))
+    .rejects.toThrow('This backup is for First Panel. Choose the one Kiln saved for this device. Its name starts with in-place, unless you renamed it.');
+
+  const unrelated = await namedBackupZip(parts, { dir: 'secret-personal-folder' });
+  const err = await readNamedBackupZip(unrelated, 'in-place', known).catch((e: Error) => e.message);
+  expect(err).toBe("This ZIP isn't a Kiln backup. Choose the one Kiln saved for this device. Its name starts with in-place, unless you renamed it.");
+  expect(err).not.toContain('secret-personal-folder');
+
+  const diag = await namedBackupZip(parts, { dir: 'first-backup-diagnostic-20261112-090000' });
+  await expect(readNamedBackupZip(diag, 'in-place', known))
+    .rejects.toThrow('This diagnostic ZIP cannot be used for Undo.');
 });
 
 describe('BackupStore atomic saving, ordering, integrity, and firmware metadata', () => {

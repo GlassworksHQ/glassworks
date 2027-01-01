@@ -47,3 +47,14 @@
   color: var(--muted);
   overflow-wrap: anywhere;
 }
+
+.hint {
+  font-size: 13.5px;
+  color: var(--muted);
+}
+
+.hint b {
+  font-weight: 500;
+  color: var(--fg);
+  white-space: nowrap;
+}

@@ -42,17 +42,29 @@ async function refusal(r) {
   return r.status === 401 || r.status === 403 || (r.status === 400 && name === 'validation_error') ? 'key' : undefined;
 }
 
+const resendOrigins = new Set(['https://api.resend.com']);
+
+function requestMail(env, id) {
+  // `cid`: without the pictures in the HTML.
+  const url = new URL('https://api.resend.com/emails/receiving/?html_format=cid');
+  url.pathname += id;
+  if (url.pathname !== '/emails/receiving/' + id) throw Error('Invalid Resend path');
+  if (resendOrigins.has(url.origin)) {
+    return fetch(url, {
+      headers: { Authorization: 'Bearer ' + env.RESEND_READ_KEY },
+      redirect: 'manual',
+      signal: AbortSignal.timeout(10_000),
+    });
+  }
+  throw Error('Invalid Resend origin');
+}
+
 /**
  * One received mail, or nothing when it will never be readable. `id` has passed `isId`. Throws when it may be there later. This request is the only
  * use of RESEND_READ_KEY: Resend has no smaller right for it than full access to the account.
  */
 async function received(env, id) {
-  // `cid`: without the pictures in the HTML.
-  const r = await fetch('https://api.resend.com/emails/receiving/' + id + '?html_format=cid', {
-    headers: { Authorization: 'Bearer ' + env.RESEND_READ_KEY },
-    redirect: 'manual',
-    signal: AbortSignal.timeout(10_000),
-  });
+  const r = await requestMail(env, id);
   if (!r.ok) {
     const why = await refusal(r);
     if (!r.bodyUsed) await r.body?.cancel();

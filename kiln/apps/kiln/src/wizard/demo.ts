@@ -8,7 +8,8 @@ import type { Fastboot } from '@glassworks/fastboot';
 import type { FelDevice } from '@glassworks/fel';
 import { isMagiskPatched, loadCompressor, withVbmetaFlags } from '@glassworks/bootpatch';
 import { BootImageRefused } from '@glassworks/bootpatch/diagnostics';
-import { AssetError, Assets, BCB_BYTES, LoaderStopped, BackupIntegrityError, BackupRefused, BootMismatchError, LOADER_PUT_BACK, LOADER_STORAGE_ERROR, PendingReset, STORAGE_COPY, StartupUnconfirmed, StorageNotErased, WritesRefused, WipeRefused, assertNoPendingReset, checkRestorable, fmtSize, wipeMessage, type BackupFile, type BackupMeta, type InstallStop } from '@glassworks/kiln-core';
+import { BACKUP_PREFIXES } from '@glassworks/frames/catalog';
+import { AssetError, Assets, BCB_BYTES, LoaderStopped, BackupIntegrityError, BackupRefused, BootMismatchError, LOADER_PUT_BACK, LOADER_STORAGE_ERROR, PendingReset, STORAGE_COPY, StartupUnconfirmed, StorageNotErased, WritesRefused, WipeRefused, assertNoPendingReset, backupFile, backupZip, checkRestorable, fmtSize, wipeMessage, type BackupFile, type BackupMeta, type InstallStop } from '@glassworks/kiln-core';
 import { IMPROV_SOCKET } from '@glassworks/app-adb';
 import { SETUP_SOCKET, type PaneCard, type SetupState } from '@glassworks/setup-channel';
 import { PacketReader, PacketType, Rpc, State as ImprovState, frame as packet, parseResult, strings, type ByteStream } from '@glassworks/improv-serial';
@@ -24,7 +25,7 @@ import fixture from './dashboard-demo.json';
 import { Session, type SessionDeps } from './session';
 
 export const DEMOS = ['run', 'selftest', 'connect', 'connect-beta', 'connect-waiting', 'connect-found', 'wrong-device', 'same-panel', 'same-panel-unsure', 'ask-fastboot', 'install', 'install-loader', 'install-backup', 'install-saved', 'ask-adb', 'first-boot', 'app', 'app-update', 'app-installing', 'app-keyboard', 'wifi', 'wifi-new', 'wifi-fail', 'home-assistant', 'home-assistant-signed-in', 'dashboard', 'dashboard-many', 'shards', 'panes', 'panes-busy', 'panes-refused', 'radio', 'radio-next', 'radio-thread', 'radio-thread-old',
-  'done', 'done-old-boot', 'done-launchers', 'done-kept-newer', 'done-not-added', 'done-sign-in', 'done-no-wifi', 'done-older-app', 'done-all', 'done-fast-checking', 'done-fast-yes', 'done-fast-no', 'done-fast-memory', 'done-fast-again', 'done-fast-unknown', 'undo', 'undo-many', 'undo-damaged', 'undo-earlier', 'undo-checking', 'undo-none', 'undo-changed', 'undo-locked', 'undo-refused', 'undo-refused-splash', 'undo-remove', 'undo-remove-factory', 'undo-removing', 'undo-fw-mismatch', 'undo-fw-mismatch-match', 'undo-kernel-other', 'undo-kernel-match', 'undo-kernel-unknown', 'undo-radio-restart', 'undo-radio-booting', 'undo-radio-wait', 'undo-radio-reinstall', 'undo-radio-flash', 'undo-radio-no-image', 'undo-apps-back', 'undo-in-recovery', 'undo-still-on', 'undo-reset-no-usb', 'undo-unreadable', 'undo-connect', 'restore', 'undo-done', 'undo-done-skipped', 'undo-done-disabled', 'undo-disabled', 'undo-launcher-unknown', 'undo-admin', 'error', 'error-written', 'error-loader', 'error-loader-put-back', 'error-loader-copy', 'error-in-android', 'error-no-answer', 'error-stopped-again', 'error-maskrom', 'error-maskrom-again', 'error-denied', 'error-denied-written', 'error-undo-backup-refused', 'error-undo-wipe-refused', 'error-writes-refused', 'error-writes-stopped', 'error-undo-no-room', 'error-undo-other-request', 'error-undo-denied', 'error-pending-reset', 'error-pending-recovery', 'error-boot-mismatch', 'error-boot-interrupted',
+  'done', 'done-old-boot', 'done-launchers', 'done-kept-newer', 'done-not-added', 'done-sign-in', 'done-no-wifi', 'done-older-app', 'done-all', 'done-fast-checking', 'done-fast-yes', 'done-fast-no', 'done-fast-memory', 'done-fast-again', 'done-fast-unknown', 'undo', 'undo-many', 'undo-damaged', 'undo-earlier', 'undo-checking', 'undo-none', 'undo-wrong-backup', 'undo-changed', 'undo-locked', 'undo-refused', 'undo-refused-splash', 'undo-remove', 'undo-remove-factory', 'undo-removing', 'undo-fw-mismatch', 'undo-fw-mismatch-match', 'undo-kernel-other', 'undo-kernel-match', 'undo-kernel-unknown', 'undo-radio-restart', 'undo-radio-booting', 'undo-radio-wait', 'undo-radio-reinstall', 'undo-radio-flash', 'undo-radio-no-image', 'undo-apps-back', 'undo-in-recovery', 'undo-still-on', 'undo-reset-no-usb', 'undo-unreadable', 'undo-connect', 'restore', 'undo-done', 'undo-done-skipped', 'undo-done-disabled', 'undo-disabled', 'undo-launcher-unknown', 'undo-admin', 'error', 'error-written', 'error-loader', 'error-loader-put-back', 'error-loader-copy', 'error-in-android', 'error-no-answer', 'error-stopped-again', 'error-maskrom', 'error-maskrom-again', 'error-denied', 'error-denied-written', 'error-undo-backup-refused', 'error-undo-wipe-refused', 'error-writes-refused', 'error-writes-stopped', 'error-undo-no-room', 'error-undo-other-request', 'error-undo-denied', 'error-pending-reset', 'error-pending-recovery', 'error-boot-mismatch', 'error-boot-interrupted',
   'error-no-recovery', 'error-secure-boot', 'error-not-this-panel', 'error-usb-unreliable', 'error-download', 'error-release', 'error-no-release', 'error-not-started', 'error-not-started-again', 'error-adb-held',
   'ask-adb-empty', 'later', 'not-now', 'error-splash-logo', 'error-backup-verify', 'error-loader-unconfirmed',
   'error-backup-refused', 'error-nothing-picked', 'error-earlier', 'error-unknown', 'error-unknown-written'] as const;
@@ -336,7 +337,7 @@ export function demoSession(d: DemoFrame, which: Demo): Session {
             makeDemoMeta('20261220-164000', '2026-12-20T16:40:00Z', '4.6.20', 2, { vbmeta: 2 }),
             makeDemoMeta('20261112-090000', '2026-11-12T09:00:00Z', '4.5.80', 1),
           ]
-        : (which.startsWith('undo') && which !== 'undo-none' && which !== 'undo-changed') || which === 'error-pending-reset'
+        : (which.startsWith('undo') && which !== 'undo-none' && which !== 'undo-wrong-backup' && which !== 'undo-changed') || which === 'error-pending-reset'
           ? [makeDemoMeta('20261112-090000', '2026-11-12T09:00:00Z', undefined, 1)]
           : [];
   const demoFilesFor = (meta: BackupMeta): BackupFile[] => (
@@ -590,6 +591,24 @@ export async function enterDemo(session: Session, d: DemoFrame, which: Demo): Pr
     case 'undo-none':
       await session.openUndo();
       return;
+    case 'undo-wrong-backup': {
+      await session.openUndo();
+      const otherPrefix = Object.keys(BACKUP_PREFIXES).find((p) => p !== plan.idPrefix) ?? 'other-backup';
+      const part = await backupFile('boot', new Uint8Array(16));
+      const zip = backupZip({ id: `${otherPrefix}-20261112-090000`, created: '', bootWasPatched: false, files: [{ part: part.part, size: part.data.length, sha256: part.sha256 }] }, [part]);
+      const buf = typeof zip.arrayBuffer === 'function'
+        ? await zip.arrayBuffer()
+        : await new Promise<ArrayBuffer>((resolve, reject) => {
+            const fr = new FileReader();
+            fr.onload = () => { resolve(fr.result as ArrayBuffer); };
+            fr.onerror = () => { reject(new Error('Failed to read the demo backup', { cause: fr.error })); };
+            fr.readAsArrayBuffer(zip);
+          });
+      const file = new File([buf], `${otherPrefix}-20261112-090000.zip`);
+      if (typeof file.arrayBuffer !== 'function') Object.assign(file, { arrayBuffer: async () => buf });
+      await session.undoFromFile(file);
+      return;
+    }
     case 'undo-checking':
       dispatch({ type: 'go', screen: 'undo', flow: 'undo' });
       dispatch({ type: 'undo', patch: { ready: false, checking: true } });

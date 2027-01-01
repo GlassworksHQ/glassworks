@@ -14,6 +14,9 @@ import java.util.concurrent.Future
 private const val FINISH_GRACE_MS = 2_000L
 private const val RETRY_MS = 24 * 60 * 60 * 1000L
 
+// Home Assistant forgets its timers as it restarts and tells nobody. A running one ends here by itself, a paused one wouldn't.
+private const val PAUSED_MS = 24 * 60 * 60 * 1000L
+
 /** Timers due in the same pass share one sound, even when only some need repeats. */
 class TimerBatch(val finishes: List<PanelEvent.TimerFinished>) : PanelEvent
 
@@ -21,6 +24,9 @@ class TimerBatch(val finishes: List<PanelEvent.TimerFinished>) : PanelEvent
 interface TimerSession : PanelEvent {
     fun delivered(ids: List<String>)
     fun stopTimer(id: String, silenceOnly: Boolean)
+
+    /** Takes the paused timer [id] off this panel. Home Assistant isn't told and may still have it. Never a running one. Main thread. */
+    fun removePaused(id: String)
 }
 
 /**
@@ -97,11 +103,31 @@ internal class AssistTimers(
         if (!stopped && !entry.pending && !silenceOnly) publish(clock())
     }
 
-    /** The watchdog also retires unheard finishes a day after the original deadline. */
+    // Not among the ended ones: if Home Assistant still has it and it goes on there, it comes back, and rings.
+    override fun removePaused(id: String) {
+        schedule(0L) {
+            synchronized(this) {
+                if (!stopped && timers[id]?.paused == true) {
+                    timers.remove(id)
+                    val now = clock()
+                    store.save(now, timers.values, ended)
+                    publish(now)
+                }
+            }
+        }
+    }
+
+    /** A paused timer has been here for a day, or starts that day now. */
+    private fun pausedDue(wall: Long) = timers.values.any {
+        it.paused && it.restsSince(wall)?.let { since -> since != it.pausedAt || wall - since >= PAUSED_MS } == true
+    }
+
+    /** The watchdog also retires unheard finishes, and paused timers, after a day. */
     @Synchronized fun checkClock() {
         if (stopped) return
         val expired = expireAt != Long.MAX_VALUE && clock() >= expireAt
-        if (expired || checkTimeAt != Long.MAX_VALUE && store.wallTime() >= checkTimeAt) update(clock())
+        val wall = store.wallTime()
+        if (expired || checkTimeAt != Long.MAX_VALUE && wall >= checkTimeAt || pausedDue(wall)) update(clock())
     }
 
     @Synchronized fun onTimer(type: Int, id: String, name: String, totalSeconds: Int, secondsLeft: Int, active: Boolean) {
@@ -111,7 +137,7 @@ internal class AssistTimers(
             TimerEventType.STARTED, TimerEventType.UPDATED -> {
                 ended.remove(id)
                 val end = if (active) now + secondsLeft * 1000L else null
-                timers[id] = Countdown(PanelTimer(id, name, totalSeconds, secondsLeft, active, end))
+                timers[id] = Countdown(PanelTimer(id, name, totalSeconds, secondsLeft, active, end), pausedAt = if (active) null else store.wallTime())
             }
             TimerEventType.CANCELLED -> remember(id)
             TimerEventType.FINISHED -> {
@@ -153,7 +179,12 @@ internal class AssistTimers(
         for (entry in timers.values.sortedBy { it.timer.endsAt }) {
             val synced = entry.adjustClock(now, wall)
             val timer = entry.timer
-            val end = timer.endsAt ?: continue
+            val end = timer.endsAt
+            if (end == null) {
+                val since = entry.restsSince(wall) ?: continue
+                if (wall - since >= PAUSED_MS) timers.remove(timer.id) else entry.pausedAt = since
+                continue
+            }
             val expires = end + RETRY_MS
             val retry = timer.id.isNotEmpty() && now < expires && !entry.silenced
             if (entry.pending && !retry) {

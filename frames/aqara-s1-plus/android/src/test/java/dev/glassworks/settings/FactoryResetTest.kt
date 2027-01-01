@@ -36,6 +36,7 @@ class FactoryResetTest {
     private val kiosk = SecretFiles.open(app, "kiosk", SecretStore.keystore())
 
     @After fun reopen() {
+        ResetFiles.closed = false
         HaPageStorage.closed = false // a reset's clear() closes it until the process ends: the next test starts open
     }
 
@@ -123,6 +124,28 @@ class FactoryResetTest {
         assertFalse("the fonts fetched from that Home Assistant go", fonts.exists())
         assertFalse("the sizes its island cards gave go", sizes.exists())
         assertTrue("the rest of the settings step still ran", prefs.isAutoUrl)
+    }
+
+    /** What people left outside the settings files: names, sounds, words, and where they had the timers. */
+    @Test fun theResetTakesTheVoiceTimersAndWhatElseIsOutsideTheSettingsFiles() {
+        val context = android.content.Context.MODE_PRIVATE
+        fun file(f: java.io.File) = f.apply { parentFile!!.mkdirs(); writeText("Pasta") }
+        val files = listOf(
+            file(java.io.File(app.noBackupFilesDir, "assist-timers")), file(java.io.File(app.filesDir, "sounds/timer.wav")),
+            file(java.io.File(app.cacheDir, "assist-replies/1.mp3")), file(java.io.File(app.getExternalFilesDir("models"), "custom/custom_x.tflite")),
+            file(java.io.File(app.filesDir, "pocket-update-page.json")),
+        )
+        val official = file(java.io.File(app.getExternalFilesDir("models"), "okay_nabu.tflite"))
+        val anchor = app.getSharedPreferences("timers", context).apply { edit().putString("anchor", "TOP_LEFT").commit() }
+        val update = app.getSharedPreferences("pocket_update", context).apply { edit().putString("channel", "beta").commit() }
+
+        assertTrue(S1Settings.clearSettings(prefs, app))
+
+        assertEquals(emptyList<java.io.File>(), files.filter { it.exists() })
+        assertTrue(anchor.all.isEmpty() && update.all.isEmpty())
+        assertTrue("a word Glassworks offers isn't theirs", official.exists())
+        ResetFiles.write { files[0].writeText("Pasta") }
+        assertFalse("the app that still runs doesn't write them again", files[0].exists())
     }
 
     @Test fun theSealedSecretsTheResetKeepsAreTheIdentityOnly() {

@@ -785,7 +785,7 @@ export function InPlaceUndo({ f, s, d = f.frame }: P) {
           <UsbSetup d={d} how="byHand" />
           <ByHandFastboot d={d} />
         </>}
-        {u.error && <Note tone="bad">{tx(u.error)}</Note>}
+        {u.error && <Note tone="bad">{frameRich(tx(u.error))}</Note>}
         {!s.connecting && <BrowserAsk listed={d.listed} short={d.short} the={d.the} />}
         {!u.compared && !u.run && !u.misfit && <Note tone="turn">{t('image.undo.notCompared', { the: d.the })}</Note>}
         {checking}
@@ -817,13 +817,14 @@ export function InPlaceUndo({ f, s, d = f.frame }: P) {
       <div className="fields">
         <FilePick
           label={u.source ? t('image.undo.field.another') : t('image.undo.field')}
+          hint={frameRich(t('undo.backup.fileHint', { prefix: f.recipe.id }))}
           accept=".zip,application/zip"
           fileName={u.fileName}
           disabled={s.connecting}
           onFile={(x) => { void f.pickRestoreZip(x); }}
         />
       </div>
-      {u.error && <Note tone="bad">{tx(u.error)}</Note>}
+      {u.error && <Note tone="bad">{frameRich(tx(u.error))}</Note>}
       {s.connecting && !u.checking && <p className="status work" role="status">{tx(picking(d))}</p>}
       {s.connectError && <Note tone="bad">{tx(s.connectError)}</Note>}
       {!changed && !risky && <p className="small">{t('image.undo.restartNote', { the: d.the })}</p>}
