@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { createHash, randomBytes } from 'node:crypto';
 import { start } from './raw.mjs';
 import { idleMs } from '../src/idle.mjs';
+import { network } from '../src/handoff-network.mjs';
 import { atTime, longest, maxReports, renews, week } from '../public/kiln-report.mjs';
 
 const kiln = 'http://127.0.0.1:5174';
@@ -38,7 +39,7 @@ async function setup({ patch = {} } = {}) {
   const testing = (body) => s.mf.dispatchFetch(s.origin + '/test', { method: 'POST', body: JSON.stringify(body) });
   const send = (path, headers, body) =>
     s.mf.dispatchFetch(s.origin + path, { method: body ? 'POST' : 'GET', headers: { ...headers, ...(body && { 'Content-Type': 'application/json' }) }, body: body && JSON.stringify(body) });
-  const team = (path = '', body) => send('/kiln-reports' + path, { origin: s.origin, 'X-Gather': 'inbox' }, body);
+  const team = (path = '', body, more) => send('/kiln-reports' + path, { origin: s.origin, 'X-Gather': 'inbox', ...more }, body);
   return {
     team,
     /** Time goes on, and the alarm rings as it would have. */
@@ -50,8 +51,8 @@ async function setup({ patch = {} } = {}) {
     now: () => Date.now() + ahead,
     client() {
       const headers = { origin: kiln, Authorization: 'Bearer ' + randomBytes(32).toString('hex') };
-      const owner = (body) => send('/kiln-reports/mine', headers, body);
-      return { owner, create: (keep = 'month', more) => owner({ op: 'create', facts: { ...facts, ...more }, keep }) };
+      const owner = (body, more) => send('/kiln-reports/mine', { ...headers, ...more }, body);
+      return { owner, create: (keep = 'month', more, from) => owner({ op: 'create', facts: { ...facts, ...more }, keep }, from) };
     },
   };
 }
@@ -178,6 +179,59 @@ test('a report from before keeps what it was promised', async () => {
   await s.later(week + 30_000);
   assert.equal((await c.owner()).status, 410);
   for (const keep of ['forever', 30, true, null]) assert.equal((await s.client().create(keep)).status, 400);
+});
+
+test('a receipt that says it was seen counts once an hour too, like one that is only open', async () => {
+  const s = await setup(),
+    c = s.client();
+  const { id, expires } = await ok(c.create());
+  for (let n = 0; n < 5; n++) {
+    await s.later(11 * 60_000);
+    assert.equal((await ok(c.owner({ op: 'seen', at: 1 }))).expires, expires);
+  }
+  await s.later(6 * 60_000);
+  near((await ok(c.owner({ op: 'seen', at: 1 }))).expires, s.now() + idleMs);
+  assert.ok(id);
+});
+
+test('one sender gets so many reports a day that the others always have room, and nothing of the address stays', async () => {
+  const s = await setup({ patch: { 'handoff.mjs': [['isLocal ? undefined : sender(req)', 'sender(req)']] } });
+  const from = (address, c = s.client()) => c.create('month', undefined, { 'CF-Connecting-IP': address });
+  const first = s.client();
+  for (let n = 0; n < 20; n++) await ok(from('2001:db8:1:2::' + n.toString(16), n ? undefined : first));
+  assert.equal((await from('2001:db8:1:2:ffff::1')).status, 429, 'the same network');
+  await ok(from('2001:db8:1:2::1', first), 'the same report again is no new one');
+  await ok(from('2001:db8:1:3::1'));
+  await ok(from('192.0.2.1'));
+  const rows = await s.peek('SELECT * FROM senders');
+  assert.equal(rows.length, 3);
+  assert.doesNotMatch(JSON.stringify([rows, await s.peek('SELECT data FROM reports')]), /2001|db8|192\.0/);
+  await s.later(day);
+  await ok(from('2001:db8:1:2::1'));
+  assert.deepEqual([(await s.peek('SELECT * FROM senders')).length, (await s.peek('SELECT * FROM salts')).length], [1, 1]);
+});
+
+test('an IPv6 network counts as one sender, however its address is written', () => {
+  for (const [address, same] of [
+    ['192.0.2.1', '192.0.2.1'], ['::ffff:192.0.2.1', '192.0.2.1'], ['2001:0DB8:0001:0002:0003:0004:0005:0006', '2001:db8:1:2::/64'],
+    ['2001:db8:1:2::9', '2001:db8:1:2::/64'], ['2001:db8::9', '2001:db8:0:0::/64'], ['::1', '0:0:0:0::/64'], [null, 'unknown'], ['', 'unknown'],
+  ])
+    assert.equal(network(address), same, address);
+});
+
+test('a maintainer can delete a report for good, and nobody’s agent can', async () => {
+  const s = await setup({ patch: { 'handoff.mjs': [["const user = await principal(req, env);", "const user = { ...(await principal(req, env)), delegated: req.headers.get('X-Test-Agent') ?? undefined };"]] } });
+  const c = s.client();
+  const { id } = await ok(c.create());
+  const agent = (body) => s.team('/' + id, body, { 'X-Test-Agent': 'x' });
+  assert.equal((await agent({ op: 'delete' })).status, 403);
+  await ok(agent({ op: 'reply', text: 'Hi' }));
+  assert.equal((await s.team('/' + id, { op: 'delete', why: 'x' })).status, 400);
+  assert.equal((await s.team('/' + id, { op: 'delete' })).status, 204);
+  assert.equal((await c.owner()).status, 410);
+  assert.equal((await c.create()).status, 410);
+  assert.equal((await s.team('/' + id, { op: 'delete' })).status, 410);
+  assert.deepEqual(await ok(s.team()), []);
 });
 
 test('a full inbox takes no more, and a deleted report makes room a day later', async () => {

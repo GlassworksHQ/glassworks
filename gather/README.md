@@ -692,7 +692,9 @@ with its files, for 30 days, also when its report is deleted.
 Kiln says so when we can't email an address, also when its owner asked us never to. Someone who types another person's
 address can learn that. We accept it, because whoever waits for a reply needs an honest answer.
 
-Kiln asks a Gather what it offers first, so the two can be deployed in any order. What people are told about emails is in
+**Deploy Gather first, then Kiln.** Kiln asks a Gather what it offers, and promises no more than that. An older one doesn't
+know reports without a stop or what Kiln read of the device: Kiln then sends what it takes, as the report of a stop, and where that
+isn't all, it offers GitHub's form and a copy. What people are told about emails is in
 Kiln and on the site, so those go first. Until both are there, reports live 24
 hours and there is no email.
 

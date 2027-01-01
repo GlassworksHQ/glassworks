@@ -26,16 +26,20 @@ async function textOf(body, max) {
 }
 
 /**
- * Whether Resend keeps this mail from us because the account was over its quota when it came. That is a 403 too, but the
- * key is fine. Only the name of the error is looked at, and nothing of the answer is kept or logged.
+ * Why Resend doesn't give us a mail: 'key' when it refuses the key, and 'quota' when the account was over its quota as the mail
+ * came. Both can be a 403, and a deleted key is a 400 as well. Only the name of the error is looked at, and nothing of the
+ * answer is kept or logged. Anything else may be over soon.
  */
-async function aboveQuota(r) {
-  if (r.status !== 403) return false;
-  try {
-    return JSON.parse(await textOf(r.body, 4096)).name === 'email_above_quota';
-  } catch {
-    return false;
-  }
+async function refusal(r) {
+  let name;
+  if (r.status === 400 || r.status === 403)
+    try {
+      ({ name } = JSON.parse(await textOf(r.body, 4096)));
+    } catch {
+      // No name is no name we know.
+    }
+  if (r.status === 403 && name === 'email_above_quota') return 'quota';
+  return r.status === 401 || r.status === 403 || (r.status === 400 && name === 'validation_error') ? 'key' : undefined;
 }
 
 /**
@@ -50,9 +54,9 @@ async function received(env, id) {
     signal: AbortSignal.timeout(10_000),
   });
   if (!r.ok) {
-    const quota = await aboveQuota(r);
+    const why = await refusal(r);
     if (!r.bodyUsed) await r.body?.cancel();
-    throw Object.assign(Error('Resend answers ' + r.status), { quota });
+    throw Object.assign(Error('Resend answers ' + r.status), { why });
   }
   const text = await textOf(r.body, maxMail);
   return text === undefined ? undefined : JSON.parse(text);
@@ -107,13 +111,13 @@ export async function mailIn(event, env, box) {
       const wrote = await box.expectsAnswer(token, event.from);
       if (!wrote) continue;
       const mail = await received(env, event.email_id);
-      await box.keyWorks();
+      await box.keyWorks(event.email_id);
       return mail && (await takeMail(env, box, token, { ...(await readable(mail)), wrote })) === 'later' ? 'again' : undefined;
     }
   } catch (error) {
     // Never the message of an error we didn't write: it could hold a piece of the mail.
     console.warn('Answer not read yet', /^Resend answers \d+$/.test(error?.message) ? error.message : error?.name);
-    if (error?.quota || !/^Resend answers 40[13]$/.test(error?.message)) return 'again';
-    return box.keyRefused().catch(() => 'again');
+    if (error?.why === 'quota') await box.aboveQuota(event.email_id).catch(() => {});
+    return error?.why === 'key' ? box.keyRefused().catch(() => 'again') : 'again';
   }
 }

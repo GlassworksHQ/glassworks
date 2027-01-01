@@ -361,7 +361,8 @@ export class Room extends DurableObject {
       }
       if (!room || room.expires <= Date.now()) return deny();
       if (this.dismissGuests(room)) await this.commit(room, true);
-      if (this.reconcile(room)) await this.commit(room);
+      // Noticing that somebody is gone is no activity, and neither is a guest coming back.
+      if (this.reconcile(room)) await this.commit(room, true);
       const key = req.headers.get('X-Key');
       const slot =
         req.headers.get('X-Agent') === '1'
@@ -418,9 +419,9 @@ export class Room extends DurableObject {
         ...(role === 'maintainer' && signature({ login: req.headers.get('X-Login'), delegated: delegation })),
         admitted: role === 'owner' ? room.joined && !via : role !== 'observer',
       });
-      // They get a new invitation to send, and that has its week again.
-      if (role === 'maintainer' && !room.joined && room.quiet) await this.extend(room, Date.now());
-      if (role === 'kiln' || role === 'agent') await this.commit(room);
+      // They get a new invitation to send, and that has its week again. An agent that only looks gets none (send).
+      if (role === 'maintainer' && !delegation && !room.joined && room.quiet) await this.extend(room, Date.now());
+      if (role === 'kiln' || role === 'agent') await this.commit(room, role === 'agent');
       else this.send(pair[1], room, role);
       if (role === 'maintainer' || (role === 'owner' && room.joined && !via)) this.presence(room, pair[1]);
       if (role === 'maintainer' && room.device?.live && this.terminal?.live())
@@ -1167,7 +1168,7 @@ export class Room extends DurableObject {
       seen[state.name] = Date.now();
       const names = Object.keys(seen);
       if (names.length > 60) Reflect.deleteProperty(seen, names[0]);
-      await this.commit(room);
+      await this.commit(room, true);
       this.presence(room);
       if (room.device?.live && this.terminal?.live()) tell(ws, { terminal: this.terminal.snapshot() });
       return;
@@ -1377,7 +1378,8 @@ export class Room extends DurableObject {
     if (role === 'maintainer') {
       if (room.pairUntil > Date.now()) data.pairId = room.id;
       data.reauthorize = ws.deserializeAttachment().until;
-      if (!room.joined) data.invite = room.keys.owner;
+      // After a quiet week only a person gets a new one.
+      if (!room.joined && !(room.quiet && state.delegation)) data.invite = room.keys.owner;
       // This link makes whoever opens it the owner, private messages included. An agent never gets one.
       else if (room.keys.invite && !state.delegation) data.reinvite = room.keys.invite;
       if (room.keys.observer) data.observe = room.keys.observer;
@@ -1494,7 +1496,7 @@ export class Room extends DurableObject {
           // Before consent a drop ends the attempt. Afterwards the thread may return.
           if (room.agent.stage === 'connected') Object.assign(room.agent, { offline: Date.now(), thinking: false });
           else this.detach(room);
-          await this.commit(room);
+          await this.commit(room, true);
         }
         return;
       }

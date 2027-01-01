@@ -8,7 +8,10 @@ import Reports from '../src/app/reports/page';
 import { ReceiptPanel } from '../src/report/Receipt';
 import { ContactField } from '../src/report/ContactField';
 import { StoppedInstall } from '../src/report/CheckDetails';
+import { drafts } from '../src/report/ReportForm';
 import { ReportProblem } from '../src/report/ReportButtons';
+import en from '../src/i18n/catalogs/kiln/en.json';
+import { describeReport } from '../../../../gather/worker/public/kiln-report.mjs';
 import { readOffers, remember, submit, type Receipt, type ReportFacts, type Ticket } from '../src/report/handoff';
 
 const created = Date.parse('2026-12-29T12:00:00Z'), day = 24 * 3600_000;
@@ -48,6 +51,7 @@ beforeEach(() => {
   }));
   vi.spyOn(history, 'replaceState').mockImplementation((_state, _title, url) => { const to = String(url); location.hash = to.includes('#') ? to.slice(to.indexOf('#')) : ''; });
 });
+afterEach(() => { drafts.clear(); });
 afterEach(() => { cleanup(); localStorage.clear(); vi.unstubAllGlobals(); vi.restoreAllMocks(); vi.useRealTimers(); });
 
 describe('before sending', () => {
@@ -116,7 +120,7 @@ describe('before sending', () => {
     ['a week and an email', { mail: 'on' }, [/up to two weeks in total/, /We’ll email you at robin@example.com/]],
   ] as [string, Partial<Receipt>, RegExp[]][])('the receipt says what Gather kept, whatever was offered before: %s', async (_name, kept, says) => {
     await dialog();
-    answer = ({ method, key }) => method === 'POST' ? new Response('{}', { status: 409 }) : Response.json({ ...base, id: id(key), frame: 'generic-android', contact: 'robin@example.com', ...kept });
+    answer = ({ method, key }) => method === 'POST' ? new Response('{}', { status: 409 }) : Response.json({ ...base, id: id(key), frame: 'generic-android', contact: 'robin@example.com', body: describeReport(posted()[0]!.facts as ReportFacts, en, '').body, ...kept });
     fireEvent.click(screen.getByRole('button', { name: 'Send private report' }));
     await until(() => screen.getByRole('dialog').textContent!.includes('We got your report'));
     const text = screen.getByRole('dialog').textContent;

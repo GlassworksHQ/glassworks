@@ -144,7 +144,8 @@ export function ReceiptPanel({ ticket, initial, local, close }: { ticket: Ticket
   const t = useKilnT();
   const [receipt, setReceipt] = useState(initial);
   const [gone, setGone] = useState(false);
-  const [confirm, setConfirm] = useState(false);
+  const [confirm, setConfirm] = useState<'delete' | 'forget'>();
+  const [forgotten, setForgotten] = useState(false);
   const [copied, setCopied] = useState(false);
   const [busy, setBusy] = useState(false);
   const [fraction, progress] = useState<number>();
@@ -318,7 +319,7 @@ export function ReceiptPanel({ ticket, initial, local, close }: { ticket: Ticket
     progress(undefined);
     void perform((signal) => readReceipt(ticket, signal, { op: 'cancel', request: ask.id }));
   }
-  if (gone) return <><p role="status">{t('handoff.gone')}</p>{close && <div className="report-foot">{close}</div>}</>;
+  if (gone) return <><p role="status">{forgotten ? t('handoff.forgotten') : t('handoff.gone')}</p>{close && <div className="report-foot">{close}</div>}</>;
   const link = '/reports#' + ticket.id;
   // In the order it was written. An answer by email can be newer than our last reply.
   const talk: NonNullable<Receipt['messages']> = [...(receipt?.messages ?? []), ...(receipt?.reply ? [{ id: 'reply', from: 'team' as const, ...receipt.reply }] : [])].sort((a, b) => a.at - b.at);
@@ -401,6 +402,7 @@ export function ReceiptPanel({ ticket, initial, local, close }: { ticket: Ticket
               >
                 {copied ? t('handoff.copied') : t('handoff.copyLink')}
               </button>
+              {confirm !== 'forget' && <button type="button" className="link" onClick={() => { setConfirm('forget'); }}>{t('handoff.forget')}</button>}
               <p className="small">{t('handoff.sameBrowser')}</p>
             </div>
           ) : (
@@ -418,12 +420,16 @@ export function ReceiptPanel({ ticket, initial, local, close }: { ticket: Ticket
   // The question takes the place of what asked it, so its answers are where the eye already is.
   const buttons = confirm ? (
     <div className={x.request}>
-      <p>{t('handoff.confirm')}</p>
+      <p>{confirm === 'forget' ? t('handoff.forget.ask') : t('handoff.confirm')}</p>
       <div className={x.actions}>
-        <button type="button" className="btn strong" disabled={busy} onClick={() => { void perform((signal) => deleteReceipt(ticket, signal)); }}>
-          {t('handoff.deleteNow')}
-        </button>
-        <button type="button" className="link" disabled={busy} onClick={() => { setConfirm(false); }}>
+        {confirm === 'forget' ? (
+          <button type="button" className="btn strong" onClick={() => { setForgotten(true); remove(); }}>{t('handoff.forget')}</button>
+        ) : (
+          <button type="button" className="btn strong" disabled={busy} onClick={() => { void perform((signal) => deleteReceipt(ticket, signal)); }}>
+            {t('handoff.deleteNow')}
+          </button>
+        )}
+        <button type="button" className="link" disabled={busy} onClick={() => { setConfirm(undefined); }}>
           {t('handoff.keep')}
         </button>
       </div>
@@ -434,7 +440,7 @@ export function ReceiptPanel({ ticket, initial, local, close }: { ticket: Ticket
         {t('handoff.refresh')}
       </button>
       {receipt && (
-        <button type="button" className="link" disabled={busy} onClick={() => { setConfirm(true); }}>
+        <button type="button" className="link" disabled={busy} onClick={() => { setConfirm('delete'); }}>
           {t('handoff.delete')}
         </button>
       )}

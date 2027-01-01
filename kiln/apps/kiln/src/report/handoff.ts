@@ -18,6 +18,7 @@ import {
   longestNote,
   mailAddress,
   noFrame,
+  noStop,
   normalizeContact,
   pieceSize,
   renews,
@@ -137,12 +138,17 @@ export interface Ticket {
   id: string;
   frame: string;
   expires: number;
+  /** It was sent, and no answer came yet: it may be there or not. */
+  unsure?: true;
   /** When this browser forgets the report: a reply can move the end of one that lives longer than a day. */
   last?: number;
   original?: BootRef;
 }
 
 const prefix = 'kiln:private-report:';
+/** For one from before a device was chosen. A page from before there were such takes it for damaged, and would delete it. */
+const otherPrefix = 'kiln:report-without-frame:';
+const nameOf = ({ id, frame }: Pick<Ticket, 'id' | 'frame'>) => (frame === noFrame ? otherPrefix : prefix) + id;
 export async function newTicket(facts: ReportFacts, source?: BootEvidence): Promise<Ticket> {
   const key = toHex(crypto.getRandomValues(new Uint8Array(32)).buffer);
   const id = (await sha256(new TextEncoder().encode(key))).slice(0, 32);
@@ -157,6 +163,7 @@ export async function newTicket(facts: ReportFacts, source?: BootEvidence): Prom
 /** The ticket with the end its receipt has now. */
 export const follow = (ticket: Ticket, r: Pick<Receipt, 'created' | 'expires'>): Ticket => ({
   ...ticket,
+  unsure: undefined,
   expires: r.expires,
   ...(renews(r) ? { last: r.expires + memory } : extendable(r) ? { last: r.created + longest } : {}),
 });
@@ -166,7 +173,7 @@ export const extendable = (r: Pick<Receipt, 'created' | 'expires'>) => r.expires
 export const lastDay = (ticket: Ticket) => ticket.last ?? ticket.expires;
 export function remember(ticket: Ticket) {
   try {
-    localStorage.setItem(prefix + ticket.id, JSON.stringify(ticket));
+    localStorage.setItem(nameOf(ticket), JSON.stringify(ticket));
     window.dispatchEvent(new Event('kiln-receipt'));
     return true;
   } catch {
@@ -175,7 +182,7 @@ export function remember(ticket: Ticket) {
 }
 export function forget(id: string) {
   try {
-    localStorage.removeItem(prefix + id);
+    for (const start of [prefix, otherPrefix]) localStorage.removeItem(start + id);
     window.dispatchEvent(new Event('kiln-receipt'));
   } catch {
     /* browser storage blocked */
@@ -186,12 +193,12 @@ export function tickets(): Ticket[] {
   try {
     for (let i = localStorage.length - 1; i >= 0; i--) {
       const storageKey = localStorage.key(i);
-      if (!storageKey?.startsWith(prefix)) continue;
+      if (!storageKey?.startsWith(prefix) && !storageKey?.startsWith(otherPrefix)) continue;
       try {
         const t = JSON.parse(localStorage.getItem(storageKey) ?? 'null') as Ticket | null;
         if (
           !t || !reportId(t.id) ||
-          storageKey !== prefix + t.id ||
+          storageKey !== nameOf(t) ||
           !digest(t.key) ||
           !(Object.hasOwn(INSTALLERS, t.frame) || t.frame === noFrame) ||
           !Number.isSafeInteger(t.expires) ||
@@ -267,7 +274,7 @@ async function request(ticket: Ticket, signal: AbortSignal, data?: object, chunk
 
 /** Forgets the reports in this list that are gone. An end that has passed here may have moved since, so Gather is asked. */
 export async function tidy(all: readonly Ticket[], signal: AbortSignal) {
-  for (const ticket of all.filter((t) => t.expires <= Date.now())) {
+  for (const ticket of all.filter((t) => t.unsure || t.expires <= Date.now())) {
     try {
       remember(follow(ticket, await readReceipt(ticket, signal)));
     } catch (e) {
@@ -282,7 +289,7 @@ export async function readReceipt(ticket: Ticket, signal: AbortSignal, action?: 
   return result;
 }
 
-export type Promised = Pick<Offers, 'month' | 'mail' | 'answers'>;
+export type Promised = Pick<Offers, 'month' | 'every' | 'mail' | 'answers'>;
 export const nothing: Promised = { month: false, mail: false };
 /**
  * What this Gather does, asked before anything is promised. No answer, or a Gather from before the question: a report
@@ -290,26 +297,56 @@ export const nothing: Promised = { month: false, mail: false };
  */
 export async function readOffers(signal: AbortSignal): Promise<Promised> {
   try {
-    const { month, mail, answers, confirms } = (await (await ask('offers', undefined, signal)).json()) as Partial<Offers>;
+    const { month, every, mail, answers, confirms } = (await (await ask('offers', undefined, signal)).json()) as Partial<Offers>;
     // The words about emails say that there is one when the report came, too.
     const mails = month === true && mail === true && confirms === true;
-    return { month: month === true, mail: mails, ...(mails && answers === true ? { answers } : {}) };
+    return { month: month === true, ...(every === true ? { every } : {}), mail: mails, ...(mails && answers === true ? { answers } : {}) };
   } catch {
     return nothing;
   }
 }
 
+/** An earlier try arrived after all, and what the person wrote has changed since. Gather keeps the first one as it is. */
+export class EarlierVersion extends Error {
+  constructor(readonly receipt: Receipt) {
+    super();
+  }
+}
+const textOf = (facts: ReportFacts) => describeReport(facts, en, frameName(facts.frame, facts.device?.id)).body.split('\n').sort().join('\n');
+const isSame = (r: Receipt, facts: ReportFacts) =>
+  r.note === facts.note && r.contact === facts.contact && r.excerpt === facts.excerpt?.text && r.body.split('\n').sort().join('\n') === textOf(facts);
+
+/** The longest note that a Gather from before this form takes. */
+const olderNote = 600;
+/**
+ * The same for a Gather from before this form, when Kiln was deployed first: as the report of a stop, with what it can't
+ * hold in front of the note. Undefined when that isn't all of it: then GitHub and the copy are the way.
+ */
+function forOlder({ where, browser, summary, device, ...facts }: ReportFacts): ReportFacts | undefined {
+  const told = facts.check === 'problem' || facts.check === 'works';
+  const more = textOf({ ...facts, where, browser, summary, device, check: facts.check, copy: 'none', stop: undefined });
+  const note = told ? [noStop + more, facts.note].filter(Boolean).join('\n\n') : facts.note;
+  if (facts.frame === noFrame || (note?.length ?? 0) > olderNote) return;
+  return { ...facts, ...(told ? { check: 'installStopped' as const } : {}), ...(note ? { note } : {}) };
+}
+
 /** `offers`: what the person was told. With an address and email, they read that mail in `language`. */
-export async function submit(ticket: Ticket, signal: AbortSignal, facts: ReportFacts, offers = nothing, language?: string) {
+export async function submit(ticket: Ticket, signal: AbortSignal, facts: ReportFacts, offers = nothing, language?: string): Promise<Receipt> {
   const mail = offers.mail && mailAddress(facts.contact) && language;
   try {
     return await readReceipt(ticket, signal, { op: 'create', facts, ...(offers.month ? { keep: 'month' } : {}), ...(mail ? { mail, confirm: true } : {}) });
   } catch (error) {
+    if (signal.aborted) throw error;
+    const status = error instanceof HandoffError ? error.status : 0;
+    const field = error instanceof HandoffError && error.field;
+    const older = status === 400 && !field && !offers.every && (facts.where || facts.browser || facts.summary || facts.device) && forOlder(facts);
+    if (older) return submit(ticket, signal, older, offers, language);
     // The receipt could have been committed before the connection dropped. Never open a second report on retry.
-    if (signal.aborted || (error instanceof HandoffError && error.status < 500 && error.status !== 409)) throw error;
-    return readReceipt(ticket, signal).catch(() => {
-      throw error;
-    });
+    if (field || (status >= 400 && status < 500 && status !== 409)) throw error;
+    const there = await readReceipt(ticket, signal).catch(() => undefined);
+    if (!there) throw error;
+    if (!isSame(there, facts)) throw new EarlierVersion(there);
+    return there;
   }
 }
 

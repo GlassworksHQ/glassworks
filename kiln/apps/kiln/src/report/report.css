@@ -12,9 +12,9 @@
 .sheet-form { display: flex; flex-direction: column; gap: 12px; }
 .sheet-scroll { --fade: 34px; flex: 0 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; margin: 0 -8px; padding: 2px 8px; }
 .sheet-scroll > div { display: grid; gap: 12px; }
-.sheet-scroll[data-below] { mask-image: linear-gradient(to top, transparent, #000 var(--fade)); }
-.sheet-scroll[data-above] { mask-image: linear-gradient(to bottom, transparent, #000 var(--fade)); }
-.sheet-scroll[data-above][data-below] { mask-image: linear-gradient(to bottom, transparent, #000 var(--fade), #000 calc(100% - var(--fade)), transparent); }
+.sheet-scroll[data-below] { mask-image: linear-gradient(to top, transparent, black var(--fade)); }
+.sheet-scroll[data-above] { mask-image: linear-gradient(to bottom, transparent, black var(--fade)); }
+.sheet-scroll[data-above][data-below] { mask-image: linear-gradient(to bottom, transparent, black var(--fade), black calc(100% - var(--fade)), transparent); }
 .sheet.report.fixed-foot h3 { margin: 0; }
 .sheet.report.fixed-foot .report-foot { margin-top: 0; }
 .report-more { display: flex; flex-wrap: wrap; gap: 8px 18px; }

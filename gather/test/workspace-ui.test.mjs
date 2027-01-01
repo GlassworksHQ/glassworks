@@ -852,6 +852,51 @@ test('a report that stays for a month is still on screen, and a long list can be
   assert.deepEqual(rows(), ['K-234567'], 'a refresh keeps the search');
 });
 
+test('a maintainer deletes a report with a second press, and it leaves the page and the list', async (t) => {
+  const state = server();
+  const works = state.answer;
+  state.answer = (url, init) => {
+    if (!init?.body || JSON.parse(init.body).op !== 'delete') return works(url, init);
+    state.calls.push([url, JSON.parse(init.body)]);
+    state.rows = state.rows.filter((r) => r.id !== url.slice(14));
+    return new Response(null, { status: 204 });
+  };
+  const { el } = visit(t, 'inbox', state);
+  await delay(20);
+  el('kilnList').querySelector('.row').click();
+  await delay(20);
+  const press = async (label) => {
+    [...el('kilnView').querySelectorAll('button')].find((b) => b.textContent === label).click();
+    await delay(20);
+  };
+  const sent = () => state.calls.filter(([, body]) => body?.op === 'delete');
+  await press('Delete report');
+  assert.match(el('kilnView').textContent, /for its owner too\?/);
+  await press('Keep it');
+  await press('Delete report');
+  assert.deepEqual(sent(), []);
+  await press('Delete now');
+  assert.equal(sent().length, 1);
+  assert.equal(el('kilnView').querySelector('h1').textContent, 'Kiln reports');
+  assert.equal(el('kilnState').textContent, 'The report is deleted.');
+  assert.equal(el('kilnList').querySelectorAll('.row').length, 3);
+});
+
+test('a computer whose clock runs ahead doesn’t ask for the reports again and again', async (t) => {
+  const state = server();
+  const month = 30 * 86400000;
+  // As this computer sees it, they all ended a minute ago.
+  state.rows = state.rows.map((r, n) => ({ ...r, expires: Date.now() - 60_000, created: Date.now() - 60_000 - (n ? month : 7 * 86400000) }));
+  const { el } = visit(t, 'inbox', state);
+  await delay(20);
+  el('kilnList').querySelectorAll('.row')[1].click();
+  await delay(20);
+  const asked = state.calls.length;
+  await delay(400);
+  assert.equal(state.calls.length, asked);
+  assert.equal(el('kilnView').querySelector('h1').textContent, 'Panel 2');
+});
+
 test('what an owner answered by email is in its report, and we can write again', async (t) => {
   const state = server();
   const row = state.rows[0];
@@ -928,6 +973,7 @@ test('the inbox says above its list when answers by email can’t be read', asyn
     [{ since, lost: 3, last }, now],
     [{ since, lost: 3, last }, before],
     [{ since: null, lost: 1, last }, before, now],
+    [{ above: 2, aboveLast: last }, /^2 answers by email came when Resend’s quota was used up, the last one on .*Jan 5, 2027.*doesn’t let us read them\. That may take a bigger plan/, now],
   ]) {
     const state = server();
     state.unread = unread;

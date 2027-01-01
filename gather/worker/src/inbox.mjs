@@ -58,6 +58,8 @@ const day = 24 * 60 * 60_000;
 const staleUpload = 30 * 60_000;
 /** An open receipt asks every 20 seconds. Its end only moves when that gains this much. */
 const gain = 60 * 60_000;
+/** New reports of one sender on a UTC day. Far more than an install needs, and far too few to fill the inbox. */
+const perSender = 20;
 /** Browsers that can read with one link at a time. One more takes the place of the first. */
 const maxReaders = 50;
 /** The devices we have tested that Kiln installs with a frame of another kind, such as a tablet with Generic Android. */
@@ -130,6 +132,12 @@ export class KilnInbox extends DurableObject {
     // At most one row, while Resend refuses the key that reads answers: since when, how many answers were given up because of
     // it, and when the last one was. Nothing about a mail.
     this.sql.exec('CREATE TABLE IF NOT EXISTS unread (since INTEGER, lost INTEGER NOT NULL, last INTEGER)');
+    // How many reports each sender had today, by a hash with a secret of that day. Both go when it is over, and then nothing
+    // leads back to an address. It isn't joined with a report.
+    this.sql.exec('CREATE TABLE IF NOT EXISTS senders (who TEXT PRIMARY KEY, day INTEGER NOT NULL, n INTEGER NOT NULL)');
+    this.sql.exec('CREATE TABLE IF NOT EXISTS salts (day INTEGER PRIMARY KEY, salt TEXT NOT NULL)');
+    // The answers by email that Resend keeps from us because of its quota, by a hash of its own id of the mail.
+    this.sql.exec('CREATE TABLE IF NOT EXISTS above (id TEXT PRIMARY KEY, at INTEGER NOT NULL)');
     // The short names of the reports that are here.
     this.sql.exec('CREATE TABLE IF NOT EXISTS named (reference TEXT PRIMARY KEY, report TEXT NOT NULL)');
     // Who never wants another mail, as the same keyed hash.
@@ -293,6 +301,7 @@ export class KilnInbox extends DurableObject {
       'DELETE FROM mails WHERE COALESCE(tried, 0) < ? AND report NOT IN (SELECT id FROM reports WHERE data IS NOT NULL)',
       today(Date.now()),
     );
+    for (const table of ['senders', 'salts']) this.sql.exec('DELETE FROM ' + table + ' WHERE day < ?', today(Date.now()));
     this.sql.exec('DELETE FROM readers WHERE mail NOT IN (SELECT id FROM mails)');
     this.sql.exec('DELETE FROM answers WHERE at < ? AND report NOT IN (SELECT id FROM reports WHERE data IS NOT NULL)', today(Date.now()));
   }
@@ -411,7 +420,7 @@ export class KilnInbox extends DurableObject {
     }
     const { at } = this.sql.exec("SELECT MIN(at) AS at FROM mails WHERE state = 'waiting'").one();
     const { until } = this.sql.exec('SELECT MIN(until) AS until FROM never').one();
-    const { left } = this.sql.exec('SELECT (SELECT COUNT(*) FROM mails) + (SELECT COUNT(*) FROM answers) AS "left"').one();
+    const { left } = this.sql.exec('SELECT (SELECT COUNT(*) FROM mails) + (SELECT COUNT(*) FROM answers) + (SELECT COUNT(*) FROM senders) AS "left"').one();
     const next = Math.min(at ?? Infinity, until ?? Infinity, left ? tomorrow(now) : Infinity);
     if (Number.isFinite(next)) await this.#schedule(Math.max(next, Date.now() + 1));
   }
@@ -580,14 +589,24 @@ export class KilnInbox extends DurableObject {
     return over ? 'over' : 'again';
   }
 
-  async keyWorks() {
+  /** A mail could be read: the key is fine, and this one isn't missing any more. */
+  async keyWorks(email) {
     this.sql.exec('UPDATE unread SET since = NULL');
+    this.sql.exec('DELETE FROM above WHERE id = ?', await answerHash(email));
+  }
+
+  /** Resend keeps this mail from us because its quota was used up when it came. Waiting may not change that. */
+  async aboveQuota(email) {
+    this.sql.exec('INSERT OR IGNORE INTO above VALUES (?, ?)', await answerHash(email), Date.now());
   }
 
   /** What maintainers have to know about it. What was given up is still at Resend for 30 days. */
   #unread() {
     this.sql.exec('DELETE FROM unread WHERE since IS NULL AND (lost = 0 OR last < ?)', Date.now() - 30 * day);
-    return this.sql.exec('SELECT * FROM unread').toArray()[0];
+    this.sql.exec('DELETE FROM above WHERE at < ?', Date.now() - 30 * day);
+    const row = this.sql.exec('SELECT * FROM unread').toArray()[0];
+    const { above, aboveLast } = this.sql.exec('SELECT COUNT(*) AS above, MAX(at) AS aboveLast FROM above').one();
+    return above ? { ...row, above, aboveLast } : row;
   }
 
   /**
@@ -691,9 +710,17 @@ export class KilnInbox extends DurableObject {
     return { status: 200, data: summaries, unread: this.#unread() };
   }
 
-  async submit(id, reference, data, keep, language, confirm) {
+  /** A sender as today's hash. */
+  async #sender(address) {
+    const now = today(Date.now());
+    this.sql.exec('INSERT OR IGNORE INTO salts VALUES (?, ?)', now, crypto.randomUUID() + crypto.randomUUID());
+    return answerHash(this.sql.exec('SELECT salt FROM salts WHERE day = ?', now).one().salt + address);
+  }
+
+  async submit(id, reference, data, keep, language, confirm, address) {
     const { report, error } = prepare(data);
     if (error) return error;
+    const sender = address && (await this.#sender(address));
     const mail = await this.#wanted(report.contact, language);
     const prior = this.sql.exec('SELECT id FROM reports WHERE id = ?', id).toArray();
     if (prior.length) {
@@ -703,6 +730,8 @@ export class KilnInbox extends DurableObject {
       return this.#shown(r, true);
     }
     if (this.sql.exec('SELECT COUNT(*) AS n FROM reports').one().n >= maxReports) return problem(429);
+    const had = sender && (this.sql.exec('SELECT n FROM senders WHERE who = ? AND day = ?', sender, today(Date.now())).toArray()[0]?.n ?? 0);
+    if (had >= perSender) return problem(429);
     // Two in 190 million have the same. Kiln makes a new key then.
     if (this.find(reference)) return problem(409, { field: 'reference' });
     const now = Date.now();
@@ -710,6 +739,7 @@ export class KilnInbox extends DurableObject {
     const r = { id, reference, ...report, mail: mail && { ...mail, count: 0 }, keep, created: now, expires, items: [] };
     this.#save(r, true);
     this.sql.exec('INSERT INTO named VALUES (?, ?)', reference, id);
+    if (sender) this.sql.exec('INSERT OR REPLACE INTO senders VALUES (?, ?, ?)', sender, today(now), had + 1);
     await this.#schedule(expires);
     // It is stored. Looking up the domain takes two seconds at most, and only the answer waits for that.
     if (mail?.who && !mail.no && (await noMail(mailAddress(report.contact)))) this.#refuse({ report: id, who: mail.who }, 'refused');
@@ -761,17 +791,27 @@ export class KilnInbox extends DurableObject {
     return result;
   }
 
+  async #remove(r) {
+    this.#retire(r);
+    await this.#schedule(Date.now() + day);
+    await this.#cleanup();
+    return problem(204);
+  }
+
+  /** A maintainer deletes a report, such as one of many that somebody sent to fill the inbox. */
+  async remove(id) {
+    const r = this.#read(id);
+    return r ? this.#remove(r) : problem(410);
+  }
+
   async owner(id, action) {
     const r = this.#read(id);
     if (!r) return problem(410);
     if (action.op === 'delete' && knownKeys(action, ['op'])) {
-      this.#retire(r);
-      await this.#schedule(Date.now() + day);
-      await this.#cleanup();
-      return problem(204);
+      return this.#remove(r);
     }
-    // Kept only by what is saved below: a refused action is none.
-    this.#active(r);
+    // Kept only by what is saved below: a refused action is none. Having seen it is reading, which counts once an hour.
+    this.#active(r, action.op === 'seen' ? gain : 0);
     if (action.op === 'seen' && knownKeys(action, ['op', 'at'])) {
       // `at` is the message on their screen. If it isn't the last one, or the page doesn't say, the mail still goes out.
       this.#here(r, Number.isSafeInteger(action.at) && action.at >= (r.request ?? r.reply)?.at);

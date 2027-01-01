@@ -13,6 +13,7 @@ export declare const longestNote: number;
 export type Told = 'problem' | 'works';
 export declare const told: readonly Told[];
 export declare const noFrame: 'kiln';
+export declare const noStop: string;
 export declare const flows: Record<'usb' | 'browser' | 'sideload' | 'other', string>;
 export declare const systemKinds: Record<'stock' | 'custom', string>;
 export declare const stages: Record<'done' | 'stopped' | 'device' | 'get' | 'setup' | 'kiln', string>;

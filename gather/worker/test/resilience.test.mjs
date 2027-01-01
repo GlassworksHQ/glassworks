@@ -404,6 +404,49 @@ test('after a quiet week the links, the guest AI and the observers are over, and
   }
 });
 
+test('a guest AI or an observer that only comes back keeps neither itself nor the session', limit, async () => {
+  const s = await start({
+    'idle.mjs': [['guestMs = 7 * day', 'guestMs = 3000']],
+    'index.mjs': [['const refreshMs = 60_000', 'const refreshMs = 100']],
+  });
+  try {
+    const r = await room(s);
+    const key = r.key.slice(0, 24) + randomBytes(20).toString('hex');
+    const agent = () => raw(s.port, key, { path: '/agent', origin: '' });
+    r.m.send({ op: 'pair' });
+    await r.m.until((d) => d.pairId);
+    let guest = await agent();
+    const { code } = await guest.until((d) => d.stage === 'review');
+    r.m.send({ op: 'acceptAgent', code });
+    await guest.until((d) => d.stage === 'consent');
+    r.o.send({ op: 'acceptAgent', code });
+    await guest.until((d) => d.stage === 'connected');
+    const observe = await observers(r);
+    const { expires } = (await rooms(s))[0];
+    r.m.kill();
+    r.o.kill();
+    await sleep(100);
+    const end = (await rooms(s))[0].expires;
+    assert.ok(Math.abs(end - expires) < 500);
+    // They come and go for longer than they may stay.
+    let lost = 0;
+    for (let n = 0; n < 12 && lost < 2; n++) {
+      guest.kill();
+      await sleep(150);
+      lost = 0;
+      guest = await agent().catch(() => (lost++, { kill() {} }));
+      const watcher = await raw(s.port, observe).catch(() => void lost++);
+      watcher?.send({ op: 'join', name: 'V' + n });
+      await sleep(200);
+      watcher?.kill();
+    }
+    assert.equal(lost, 2, 'both are over');
+    assert.ok(Math.abs((await rooms(s))[0].expires - end) < 500, 'and the session has no more time than before');
+  } finally {
+    await s.mf.dispose();
+  }
+});
+
 test('ending a session deletes its history even when the files cannot be deleted', limit, async () => {
   const s = await start({
     'index.mjs': [

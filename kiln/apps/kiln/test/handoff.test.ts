@@ -148,6 +148,7 @@ describe('private transfer evidence', () => {
     const ticket = await newTicket(facts);
     const receipt = {
       ...preview,
+      note: preview?.facts.note,
       id: ticket.id,
       frame: frame.id,
       items: [],

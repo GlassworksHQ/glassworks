@@ -4,11 +4,13 @@ import { cleanup, fireEvent, render, screen, within } from '@testing-library/rea
 import { logExcerpt, reviewedLog } from '../../../../tools/remote-bench/log-excerpt.mjs';
 import { StoppedInstall } from '../src/report/CheckDetails';
 import { previewFacts } from '../src/report/handoff';
+import { drafts } from '../src/report/ReportForm';
 import { ReportProblem } from '../src/report/ReportButtons';
 
 const log = ['10:12:34 Connected', 'File /Users/example/private', 'Device serial: sample', '10:12:35 Read interrupted'];
 const page = <><StoppedInstall frame="generic-android" log={log} /><ReportProblem where={() => ''} browser={() => ''} /></>;
 globalThis.ResizeObserver = class { observe() {} disconnect() {} } as never;
+afterEach(() => { drafts.clear(); });
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
@@ -77,7 +79,8 @@ it('review is local, opt-in clears on removal or close and the public copy exclu
   await vi.waitFor(() => expect(copy).toHaveBeenCalledOnce());
   expect(copy.mock.calls[0]?.[0]).not.toContain('Read interrupted');
   expect(copy.mock.calls[0]?.[0]).not.toContain('owner@example.invalid');
-  fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' });
+  click('Edit report');
+  click('Not now');
   click('Report a problem');
   expect(screen.getByRole<HTMLInputElement>('textbox', { name: 'How can we reach you? (optional)' }).value).toBe('');
   click('Review log excerpt');

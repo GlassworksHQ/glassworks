@@ -138,6 +138,38 @@ it('the list forgets what is gone, and keeps what was used elsewhere', async () 
   expect(document.querySelectorAll('a[href^="#"]')).toHaveLength(2);
 });
 
+it('a shared computer can forget a receipt, and all of them', async () => {
+  for (const id of ['a', 'c']) remember(follow({ ...ticket, id: id.repeat(32) }, { created, expires: created + 30 * day }));
+  const fetched = answers(created + 30 * day);
+  vi.stubGlobal('fetch', fetched);
+  render(<ReceiptPanel ticket={tickets().find((t) => t.id === ticket.id)!} initial={{ ...receipt, expires: created + 30 * day, request: undefined }} />);
+  const press = (name: string) => { fireEvent.click(screen.getByRole('button', { name })); };
+  press('Forget on this computer');
+  expect(screen.getByText(/can’t delete it yourself anymore/)).toBeTruthy();
+  press('Keep report');
+  expect(tickets()).toHaveLength(2);
+  press('Forget on this computer');
+  press('Forget on this computer');
+  expect(screen.getByText('Forgotten on this computer.')).toBeTruthy();
+  expect(tickets().map((t) => t.id)).toEqual(['c'.repeat(32)]);
+  expect(vi.mocked(fetch).mock.calls.filter(([, init]) => init?.method === 'POST')).toEqual([]); // the report itself stays
+  cleanup();
+  render(<Reports />);
+  await act(async () => { await vi.advanceTimersByTimeAsync(0); });
+  press('Forget all on this computer');
+  press('Forget all on this computer');
+  expect(tickets()).toEqual([]);
+  expect(screen.getByText('There are no active reports in this browser.')).toBeTruthy();
+});
+
+it('the list asks about one that never got an answer, and forgets it if it never arrived', async () => {
+  remember({ ...ticket, expires: created + 30 * day, unsure: true });
+  vi.stubGlobal('fetch', vi.fn(async () => new Response(null, { status: 410 })));
+  render(<Reports />);
+  await act(async () => { await vi.advanceTimersByTimeAsync(0); });
+  expect(tickets()).toEqual([]);
+});
+
 it.each([[1, true], [7, true], [14, true], [30, true], [90, true], [0.9, false]])('takes a receipt that lives %s days: %s', async (days, ok) => {
   vi.stubGlobal('fetch', answers(created + days * day));
   render(<ReceiptPanel ticket={ticket} />);

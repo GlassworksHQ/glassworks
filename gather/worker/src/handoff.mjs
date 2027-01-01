@@ -8,6 +8,7 @@ import { mailLanguage, mailReady, replyReady, signedEvent } from './mail.mjs';
 import { mailIn } from './mail-in.mjs';
 import { languages, mailWords } from './mail-words.mjs';
 import { assemble } from './transfer.mjs';
+import { network } from './handoff-network.mjs';
 
 const json = (status, data, cors = {}) =>
   new Response(data === undefined ? null : JSON.stringify(data), {
@@ -123,8 +124,8 @@ async function upload(req, id, box, bucket, cors) {
   }
 }
 
-const tooOften = async (req, env, isLocal) =>
-  !isLocal && !(await env.REPORT_LIMIT.limit({ key: req.headers.get('CF-Connecting-IP') || 'unknown' })).success;
+const sender = (req) => network(req.headers.get('CF-Connecting-IP'));
+const tooOften = async (req, env, isLocal) => !isLocal && !(await env.REPORT_LIMIT.limit({ key: sender(req) })).success;
 const preflight = (cors) =>
   json(204, undefined, {
     ...cors,
@@ -268,7 +269,7 @@ async function owner(req, env, path, cors, isLocal) {
       (input.mail === undefined || mailLanguage(input.mail));
     if (!known) return json(400, undefined, cors);
     if (await tooOften(req, env, isLocal)) return json(429, undefined, cors);
-    return receipt(await box.submit(id, await referenceOf(key), input.facts, input.keep, input.mail, input.confirm), cors);
+    return receipt(await box.submit(id, await referenceOf(key), input.facts, input.keep, input.mail, input.confirm, isLocal ? undefined : sender(req)), cors);
   }
   if (input.op === 'contact') {
     if (![undefined, true].includes(input.confirm) || (input.mail !== undefined && !mailLanguage(input.mail))) return json(400, undefined, cors);
@@ -301,7 +302,8 @@ export async function handoff(req, env, url, isLocal) {
       (req.method !== 'GET' && origin !== url.origin)
     )
       return json(403);
-    if (!(await principal(req, env))) return json(401);
+    const user = await principal(req, env);
+    if (!user) return json(401);
     const box = inbox(env);
     if (url.pathname === '/kiln-reports' && req.method === 'GET') {
       const { unread, ...list } = await box.list();
@@ -319,6 +321,8 @@ export async function handoff(req, env, url, isLocal) {
     if (match[2]) return req.method === 'GET' ? await download(id, env, box) : json(405);
     if (req.method === 'GET') return receipt(await box.view(id, false));
     const input = req.method === 'POST' && (await action(req));
+    // For good, for its owner too. So only a person does it, never somebody's agent.
+    if (input?.op === 'delete') return user.delegated ? json(403) : knownKeys(input, ['op']) ? receipt(await box.remove(id)) : json(400);
     return input ? receipt(await box.maintain(id, input)) : json(400);
   } catch {
     return json(503, undefined, cors);

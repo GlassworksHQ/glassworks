@@ -100,6 +100,8 @@ const steps = [
   'verify',
   'restart',
 ];
+/** How a report that isn't about a stop begins at a Gather that knows only stops. */
+export const noStop = 'No stop. ';
 /** What a report without a failure of ours is about: somebody tells us of a problem, or that it works. */
 export const told = ['problem', 'works'];
 /** The `frame` of a problem from before a device was chosen. */
@@ -203,10 +205,11 @@ function validDevice(device, devices) {
     listed(systemKinds, os)
   );
 }
-function describeDevice({ model, android, os, rom, abi, app, flow, clarity }) {
+function describeDevice({ id, model, android, os, rom, abi, app, flow, clarity }) {
   const system = [android && 'Android ' + android, os, rom].filter(Boolean).join(', ');
   return [
     model && 'Device · ' + model,
+    id && 'In our list as · ' + id,
     system && 'System · ' + system,
     abi && 'ABI · ' + abi,
     app && 'Glassworks · ' + app,

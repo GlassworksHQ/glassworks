@@ -551,14 +551,17 @@ test('a mail above Resend’s quota comes again and says nothing about the key, 
   const mail = { id: '<one@phone.example>', email: randomUUID() };
   const quota = { statusCode: 403, name: 'email_above_quota', message: 'quiet words' };
   say = () => Response.json(quota, { status: 403 });
-  // Also after more than the day that a refused key gets.
+  // Also after more than the day that a refused key gets. It is counted once, in words of its own.
   for (const wait of [0, 2 * day]) {
     await s.later(wait);
     assert.equal((await s.send(r.to, mail)).status, 503);
-    assert.equal(await notice(), null);
+    const { above, aboveLast, ...key } = await notice();
+    assert.deepEqual([above, typeof aboveLast, key], [1, 'number', {}]);
   }
+  assert.ok(!JSON.stringify(await s.peek('SELECT * FROM above')).includes(mail.email));
   say = undefined;
   assert.equal((await s.send(r.to, mail)).status, 200);
+  assert.equal(await notice(), null, 'it could be read after all');
   assert.deepEqual(answers(await r.see()), ['It works now.']);
   assert.match(log, /Resend answers 403/);
   assert.doesNotMatch(log, /quota|quiet words/);
@@ -569,6 +572,7 @@ test('a mail above Resend’s quota comes again and says nothing about the key, 
     'no answer': () => new Response(null, { status: 403 }),
     'far too long': () => Response.json({ ...quota, message: 'x'.repeat(5000) }, { status: 403 }),
     'the name with a 401': () => Response.json(quota, { status: 401 }),
+    'a deleted key': () => Response.json({ name: 'validation_error', message: 'API key is invalid' }, { status: 400 }),
   })) {
     say = answer;
     assert.equal((await s.send(r.to, { id: '<two@phone.example>' })).status, 503, name);
@@ -665,6 +669,7 @@ test('when Resend or the inbox can’t be reached, the event comes again, and co
     'too many requests': () => Response.json({ name: 'rate_limit_exceeded', message: 'quiet words' }, { status: 429 }),
     'a server error': () => new Response('quiet words', { status: 500 }),
     'a key that isn’t right yet': () => Response.json({ name: 'restricted_api_key' }, { status: 401 }),
+    'another bad request': () => Response.json({ name: 'invalid_idempotency_key' }, { status: 400 }),
     'not there yet': () => Response.json({ name: 'not_found' }, { status: 404 }),
     'a way to somewhere else': () => new Response(null, { status: 302, headers: { Location: 'https://evil.example/' } }),
     'an answer that stops in the middle': (id, n, stored) => new Response(JSON.stringify(stored.get(id)).slice(0, -20)),

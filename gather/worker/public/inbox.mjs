@@ -65,6 +65,11 @@ let listing = 0;
 /** They stop the timer for the open report's end, and for the next end in the list. */
 let stopExpiry = () => {};
 let stopList = () => {};
+/**
+ * When to look again at something that ends then. Gather just gave it to us, so if that is over already, this computer's clock
+ * runs ahead. It would ask again and again at once.
+ */
+const notPast = (time) => (time > Date.now() ? time : Date.now() + 30_000);
 function button(label, fn, cls) {
   const b = part('button', label, cls);
   b.type = 'button';
@@ -90,11 +95,15 @@ function block(title) {
 
 /** While Gather can't read answers by email: since when, and how many were given up. */
 let unread = null;
-function unreadNotice({ since, lost, last }) {
+function unreadNotice({ since, lost, last, above, aboveLast }) {
   const now = since ? `Gather can’t read answers by email since ${date(since)}: Resend refuses its key. Set a new RESEND_READ_KEY.` : '';
   const many = lost === 1 ? '1 answer by email wasn’t read' : `${lost} answers by email weren’t read`;
   const before = lost ? `${many}, the last one on ${date(last)}. Resend keeps them for 30 days: replay their events there, under Webhooks.` : '';
-  return part('p', [now, before].filter(Boolean).join(' '), 'unread');
+  const some = above === 1 ? '1 answer by email came' : `${above} answers by email came`;
+  const full = above
+    ? `${some} when Resend’s quota was used up, the last one on ${date(aboveLast)}, and Resend doesn’t let us read ${above === 1 ? 'it' : 'them'}. That may take a bigger plan. Then replay the events there, under Webhooks, within 30 days.`
+    : '';
+  return part('p', [now, before, full].filter(Boolean).join(' '), 'unread');
 }
 async function api(path, action, binary = false) {
   if (path !== '' && !/^\/[0-9a-f]{32}(?:\/boot)?$/.test(path)) throw Error('Invalid receipt reference');
@@ -109,7 +118,7 @@ async function api(path, action, binary = false) {
   });
   if (!r.ok) throw Object.assign(Error('Report not available'), { status: r.status });
   if (path === '' && !action) unread = JSON.parse(r.headers?.get('X-Unread-Answers') ?? 'null');
-  return binary ? r : r.json();
+  return binary || r.status === 204 ? r : r.json();
 }
 
 function close(stop = true) {
@@ -313,7 +322,7 @@ function display(r) {
   status.textContent = '';
   if (!canWrite(r)) drafts.delete(r.id);
   // An expired report leaves the page too, also while another tab is open.
-  stopExpiry = atTime(r.expires, () => {
+  stopExpiry = atTime(notPast(r.expires), () => {
     // Its owner may have used it meanwhile, and then it's still there.
     if (renews(r)) return void (trends || read(r.id));
     if (!trends) return failure({ status: 410 });
@@ -361,6 +370,7 @@ function display(r) {
       'Deleted ' + date(r.expires) + (renews(r) ? ', a month after the last activity. Reading it here doesn’t count.' : '.') + ' Downloaded copies cannot be recalled.',
     ),
   );
+  visibility.append(removal(r));
   aside.append(...replyBox(r), visibility);
   columns.append(facts, aside);
   const back = part('button', '← All reports', 'link back');
@@ -375,6 +385,25 @@ function display(r) {
   const received = ['Received ' + date(r.created), r.reference, r.unlisted && 'New device: it isn’t in our list yet'];
   view.replaceChildren(back, part('h1', r.title), part('p', received.filter(Boolean).join(' · ')), columns);
   mark();
+}
+
+/** Deletes a report after one more press, for its owner too. */
+function removal(r) {
+  const box = part('div', '', 'removal');
+  const ask = button('Delete report', () => {
+    const now = button('Delete now', async () => {
+      await api('/' + r.id, { op: 'delete' });
+      drafts.delete(r.id);
+      forget();
+      status.textContent = 'The report is deleted.';
+      void list();
+    });
+    const keep = button('Keep it', () => box.replaceChildren(ask));
+    box.replaceChildren(part('p', 'Delete this report for its owner too? They aren’t told, and it can’t be undone.'), now, keep);
+    keep.focus();
+  });
+  box.append(ask);
+  return box;
 }
 
 function intro() {
@@ -448,7 +477,7 @@ async function list(quiet = false) {
     drawList();
     stopList();
     if (rows.length)
-      stopList = atTime(Math.max(Date.now() + 100, rows.reduce((first, r) => Math.min(first, r.expires), Infinity)), () => void list());
+      stopList = atTime(notPast(rows.reduce((first, r) => Math.min(first, r.expires), Infinity)), () => void list());
     return !gone;
   } catch (e) {
     if (before === listing && !quiet) failure(e);

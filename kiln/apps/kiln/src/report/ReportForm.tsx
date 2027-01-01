@@ -15,7 +15,9 @@ import { CopyReport, ReportPreview } from './CopyReport';
 import { canReport } from './gatherService';
 import { githubFor } from './githubInstead';
 import {
+  EarlierVersion,
   follow,
+  forget,
   HandoffError,
   hasAllowedReportMark,
   newTicket,
@@ -64,6 +66,13 @@ export interface Subject extends Omit<More, 'device'> {
 type Delivery = { ticket: Ticket; receipt?: Receipt; confirmed?: boolean };
 // The wizard, APK and image installers each own their failed attempt and dispose of it on retry.
 const deliveries = new WeakMap<object, Delivery>();
+/**
+ * What somebody began to write, while this page is open: closing the form by accident loses nothing. Gone once it's sent, or
+ * with "Not now". Never stored.
+ */
+interface Draft { works?: boolean; note: string; contact: string; device: Typed; lines?: string[]; excerpt: string; ticket?: Ticket }
+export const drafts = new Map<object | string, Draft>();
+const draftOf = (s: Subject) => s.failure ?? [s.asks ? 'works' : 'problem', s.frame, s.note].join(' ');
 type Typed = Pick<DeviceFacts, 'model' | 'android' | 'app' | 'os' | 'rom' | 'clarity'>;
 
 /** What Kiln read of the device, to correct or complete. */
@@ -117,13 +126,16 @@ function Worked({ value, missing, change }: { value?: boolean; missing: boolean;
 export function ReportSheet({ subject, start = 'form' }: { subject: Subject; start?: 'form' | 'preview' }) {
   const t = useKilnT();
   const { lang } = useLanguage();
-  const [delivery, setDelivery] = useState<Delivery | undefined>(() => subject.failure && deliveries.get(subject.failure));
+  const [draft] = useState(() => drafts.get(draftOf(subject)));
+  const [delivery, setDelivery] = useState<Delivery | undefined>(() => (subject.failure && deliveries.get(subject.failure)) ?? (draft?.ticket && { ticket: draft.ticket }));
   const [stage, setStage] = useState(start);
-  const [works, setWorks] = useState(subject.worked);
-  const [note, setNote] = useState(subject.note ?? '');
-  const [contact, setContact] = useState('');
-  const [device, setDevice] = useState<Typed>(subject.device ?? {});
-  const [excerpt, setExcerpt] = useState('');
+  const [works, setWorks] = useState(draft?.works ?? subject.worked);
+  const [note, setNote] = useState(draft?.note ?? subject.note ?? '');
+  const [contact, setContact] = useState(draft?.contact ?? '');
+  const [device, setDevice] = useState<Typed>(draft?.device ?? subject.device ?? {});
+  const [lines, setLines] = useState(draft?.lines);
+  const [excerpt, setExcerpt] = useState(draft?.excerpt ?? '');
+  const [earlier, setEarlier] = useState<Delivery>();
   const [tried, setTried] = useState(false);
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState<number>();
@@ -146,11 +158,17 @@ export function ReportSheet({ subject, start = 'form' }: { subject: Subject; sta
   const ready = !(wrong.note || wrong.contact || (subject.asks && works === undefined) || (problem && !note.trim()));
   const preview = ready
     ? previewFacts(subject.frame, about, subject.screen, subject.source, note, contact, excerpt, stop, {
-        where: subject.where, browser: subject.browser, summary: subject.summary, device: subject.device && { ...subject.device, ...device, os: device.os, rom: device.rom },
+        where: subject.where, browser: subject.browser, summary: subject.summary, // another model than Kiln recognized is no longer that device of our list
+        device: subject.device && { ...subject.device, ...device, os: device.os, rom: device.rom, ...(device.model !== subject.device.model && { id: undefined }) },
       })
     : undefined;
   const github = githubFor(subject, { note, works, device });
 
+  useEffect(() => {
+    const key = draftOf(subject);
+    if (delivery?.confirmed) drafts.delete(key);
+    else if (note !== (subject.note ?? '') || contact || works !== subject.worked || excerpt || lines || device !== (subject.device ?? device)) drafts.set(key, { works, note, contact, device, lines, excerpt, ticket: delivery?.ticket });
+  }, [subject, works, note, contact, device, lines, excerpt, delivery]);
   useEffect(() => () => { op.current?.abort(); }, []);
   // What was pressed is gone with its page, so the next one's heading gets the focus and is read out.
   useEffect(() => {
@@ -172,12 +190,20 @@ export function ReportSheet({ subject, start = 'form' }: { subject: Subject; sta
     op.current = controller;
     setBusy(true);
     setStatus(undefined);
+    setEarlier(undefined);
+    let ticketSent: Ticket | undefined;
     const deliver = async (ticket: Ticket) => {
       if (controller.signal.aborted) return;
+      ticketSent = ticket;
       // Kept before it's sent: if no answer comes, the next try is the same report.
       setDelivery({ ticket });
       if (subject.failure) deliveries.set(subject.failure, { ticket });
-      const receipt = await submit(ticket, controller.signal, preview.facts, offers, lang);
+      // And its key in this browser: if the form or the page is closed now, the report may still arrive.
+      remember({ ...ticket, unsure: true });
+      const receipt = await submit(ticket, controller.signal, preview.facts, offers, lang).catch((e: unknown) => {
+        if (e instanceof HandoffError && e.status >= 400 && e.status < 500) forget(ticket.id);
+        throw e;
+      });
       const sent = { ticket: follow(ticket, receipt), receipt, confirmed: true };
       remember(sent.ticket);
       if (subject.failure) deliveries.set(subject.failure, { ticket: sent.ticket, confirmed: true });
@@ -185,13 +211,19 @@ export function ReportSheet({ subject, start = 'form' }: { subject: Subject; sta
     };
     const fresh = () => newTicket(preview.facts, subject.source);
     try {
-      await deliver(delivery?.ticket ?? (await fresh())).catch(async (e: unknown) => {
+      await deliver((!earlier && delivery?.ticket) || (await fresh())).catch(async (e: unknown) => {
         // Another report has the same short name. That comes from the key, so a new key gives a new one.
         if (!(e instanceof HandoffError && e.field === 'reference')) throw e;
         await deliver(await fresh());
       });
     } catch (e) {
       if (controller.signal.aborted) return;
+      if (e instanceof EarlierVersion && ticketSent) {
+        const first = { ticket: follow(ticketSent, e.receipt), receipt: e.receipt, confirmed: true };
+        remember(first.ticket);
+        setEarlier(first);
+        return;
+      }
       const code = e instanceof HandoffError ? e.status : 0;
       // A bare 400 is an older Gather's word for tabs or joiner and direction marks: the field that has them.
       const field = (name: 'note' | 'contact') => code === 400 && e instanceof HandoffError && (e.field ? e.field === name : hasAllowedReportMark(preview.facts[name]));
@@ -239,12 +271,14 @@ export function ReportSheet({ subject, start = 'form' }: { subject: Subject; sta
           </div>
         </SheetScroll>
         {/* beside the button that was pressed, never out of sight */}
+        {earlier && <p role="alert" className="status err">{t('handoff.earlier')}</p>}
         {status !== undefined && <p role="alert" className="status err">{status === 429 ? t('handoff.later') : t('handoff.error')}</p>}
         <div className="report-foot">
           {enabled
             // what is promised above is what is asked for, so it waits for the answer to that
-            ? <button type="button" className="btn ember" disabled={busy || !offers.asked} onClick={() => { void send(); }}>{busy ? t('handoff.sending') : t('handoff.send')}</button>
+            ? <button type="button" className="btn ember" disabled={busy || !offers.asked} onClick={() => { void send(); }}>{busy ? t('handoff.sending') : earlier ? t('handoff.earlier.send') : t('handoff.send')}</button>
             : onGitHub('btn ember', t('report.github'))}
+          {earlier && <button type="button" className="link" onClick={() => { setDelivery(earlier); }}>{t('handoff.earlier.open')}</button>}
           <BackButton go={{ run: () => { if (!busy) setStage('form'); } }} label={t('report.edit')} />
         </div>
       </>
@@ -271,13 +305,13 @@ export function ReportSheet({ subject, start = 'form' }: { subject: Subject; sta
               setContact(e.target.value);
               setRefused((r) => ({ ...r, contact: undefined }));
             }} />
-            {enabled && !!subject.log?.length && <LogReview log={subject.log} busy={busy} included={!!excerpt} change={setExcerpt} />}
+            {enabled && !!subject.log?.length && <LogReview log={subject.log} lines={lines} setLines={setLines} busy={busy} included={!!excerpt} change={setExcerpt} />}
             <div className="report-more">{onGitHub('link', t('report.githubInstead'))}</div>
           </div>
         </SheetScroll>
         <div className="report-foot">
           <button type="submit" className="btn ember">{t('report.preview')}</button>
-          <Dialog.Close className="link">{t('ask.notNow')}</Dialog.Close>
+          <Dialog.Close className="link" onClick={() => { drafts.delete(draftOf(subject)); }}>{t('ask.notNow')}</Dialog.Close>
         </div>
       </form>
     </>
