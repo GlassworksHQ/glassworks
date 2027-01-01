@@ -493,7 +493,8 @@ internal class HaGridLayout(
             lp?.waitingSpec = null
             // A new exact width lays the cell out again, at the same whole width too (#2921 review): what's in it (a
             // horizontal stack's shares) reads it as it measures, which the natural-height cache below would skip.
-            if (lp != null && (waited || lp.exactWidthCss != exactCss)) {
+            val anew = lp != null && (waited || lp.exactWidthCss != exactCss)
+            if (lp != null && anew) {
                 lp.exactWidthCss = exactCss
                 ExactOrigin.relayout(child)
             }
@@ -511,8 +512,11 @@ internal class HaGridLayout(
                 whole = lp.naturalMainHeight
                 exact = lp.naturalExact
             } else {
-                if (lp != null && readsFractionInMeasure(child)) presetFractionY(child, lp, k, row, cells, items)
-                guard(child, "measure") { child.measure(ws, hs) }
+                val reads = readsFractionInMeasure(child)
+                if (lp != null && reads) presetFractionY(child, lp, k, row, cells, items)
+                // Measured in this pass already ([fractionOnly]), and its slot sets its height: the stretch pass below sees to a px of it (#4784).
+                val stands = only && fixed != null && stretch && !anew && !reads && child.measuredWidth == MeasureSpec.getSize(ws)
+                if (!stands) guard(child, "measure") { child.measure(ws, hs) }
                 val height = child.measuredHeight
                 whole = fixed ?: ExactHeight.mainOf(child, height)
                 exact = if (fixed != null) lp?.fixedExact?.takeIf { abs(it - fixed) < 1f }?.toDouble() ?: whole.toDouble() else ExactHeight.of(child, height)

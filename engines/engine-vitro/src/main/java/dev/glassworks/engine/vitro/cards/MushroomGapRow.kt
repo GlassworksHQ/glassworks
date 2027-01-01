@@ -113,8 +113,9 @@ internal class GapRow(context: Context) : MirrorLinearLayout(context) {
         val total = bases.sumOf { it.second }.coerceAtLeast(1)
         for ((c, basis) in bases) {
             val want = (basis - over.toFloat() * basis / total).roundToInt().coerceAtLeast(0)
-            val lp = c.layoutParams
-            if (lp.width != want) c.layoutParams = lp.apply { width = want }
+            // Not set anew, which asks for a layout: the row measures its cells at it next. Asked with no limit first, it's another
+            // each time, and a page that measures this as it's laid out never stopped laying out (#4784).
+            c.layoutParams.width = want
         }
     }
 }
