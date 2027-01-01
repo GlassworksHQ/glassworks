@@ -306,7 +306,7 @@ describe('the receipt', () => {
 
   it('shows what was answered by email between our replies, and says the newest was seen', async () => {
     await show({
-      contact: 'robin@example.com', mail: 'sent', reply, request: undefined,
+      contact: 'robin@example.com', mail: 'sent', reply: { ...reply, at: created + 3 }, request: undefined,
       messages: [
         { id: 'a', from: 'team', at: created, text: 'Our first reply' },
         { id: 'b', from: 'owner', at: created + 1, text: '<b>My answer</b>\nline two', cut: true, files: 2 },
@@ -325,6 +325,20 @@ describe('the receipt', () => {
     fireEvent.pointerMove(window);
     await settle();
     expect(posted()).toEqual([{ op: 'seen', at: request.at }]);
+  });
+
+  it('shows an answer by email below the reply it came after', async () => {
+    const texts = () => ['First reply', reply.text, 'My answer'].map((part) => document.body.textContent.indexOf(part));
+    await show({
+      contact: 'robin@example.com', mail: 'sent', reply, request: undefined,
+      messages: [{ id: 'a', from: 'team', at: created, text: 'First reply' }, { id: 'b', from: 'owner', at: reply.at + 1, text: 'My answer' }],
+    });
+    expect(texts().every((at) => at >= 0)).toBe(true);
+    expect(texts()).toEqual(texts().sort((a, b) => a - b));
+    cleanup();
+    // A Gather from before answers has no list of messages.
+    await show({ reply, request: undefined });
+    expect(screen.getByText(reply.text)).toBeTruthy();
   });
 
   it('says a boot image is gone after its day', async () => {

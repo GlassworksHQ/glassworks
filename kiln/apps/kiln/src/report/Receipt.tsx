@@ -313,6 +313,8 @@ export function ReceiptPanel({ ticket, initial, local }: { ticket: Ticket; initi
   }
   if (gone) return <p role="status">{t('handoff.gone')}</p>;
   const link = '/reports#' + ticket.id;
+  // In the order it was written. An answer by email can be newer than our last reply.
+  const talk: NonNullable<Receipt['messages']> = [...(receipt?.messages ?? []), ...(receipt?.reply ? [{ id: 'reply', from: 'team' as const, ...receipt.reply }] : [])].sort((a, b) => a.at - b.at);
   return (
     <div className={x.details}>
       {receipt && (
@@ -322,7 +324,7 @@ export function ReceiptPanel({ ticket, initial, local }: { ticket: Ticket; initi
             <span>{t('handoff.arrived', { when: clock(receipt.created) })}</span>
             <span>{receipt.opened ? t('handoff.opened', { when: clock(receipt.opened) }) : t('handoff.waiting')}</span>
           </div>
-          {receipt.messages?.map(({ id, from, text, cut, files }) => (
+          {talk.map(({ id, from, text, cut, files }) => (
             <div key={id} className={from === 'owner' ? x.mailed : x.reply}>
               <strong>{from === 'owner' ? t('handoff.mailed') : t('handoff.reply')}</strong>
               {text && <p>{text}</p>}
@@ -330,12 +332,6 @@ export function ReceiptPanel({ ticket, initial, local }: { ticket: Ticket; initi
               {!!files && <p className="small">{t('handoff.mailed.files', { count: files })}</p>}
             </div>
           ))}
-          {receipt.reply && (
-            <div className={x.reply}>
-              <strong>{t('handoff.reply')}</strong>
-              <p>{receipt.reply.text}</p>
-            </div>
-          )}
           {ask && (
             <Request
               key={ask.id}
