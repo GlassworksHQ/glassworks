@@ -118,6 +118,7 @@ internal class PopUpCards private constructor(private val owner: VitroView, val 
             // (`cards/pop-up/cards/styles.css:11`), even when the standalone pop-up is declared in a masonry view.
             val gridVars = if (popUp.old) emptyMap() else mapOf(
                 "row-height" to (inherited["ha-section-grid-row-height"] ?: ctx.theme.vars["ha-section-grid-row-height"] ?: "56px"),
+                "row-gap" to (inherited["ha-section-grid-row-gap"] ?: ctx.theme.vars["ha-section-grid-row-gap"] ?: "8px"),
             )
             val contentCtx = VitroCardContext(ctx.session, ctx.scope.forChild(ctx.cardVars + inherited + gridVars, ctx.cardLayout))
             val states = CardStates(owner.store, haConfig = contentCtx.haConfig())

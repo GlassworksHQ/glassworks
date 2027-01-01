@@ -145,7 +145,7 @@ class BubbleCardView internal constructor(
         if (inPopUp) return popUpRowSize?.takeIf { it.isFinite() && it > 0f }?.let { minOf(it, BUBBLE_MAX_ROWS) } ?: default
         val g = raw.optJSONObject("grid_options")
         val v = g?.takeIf { it.has("rows") }?.opt("rows") ?: raw.opt("rows")
-        val legacy = if (ctx.scope.inGridSection && g == null && !raw.has("rows")) raw.optJSONObject("layout_options")?.opt("grid_rows") else null
+        val legacy = if (ctx.cardLayout == "grid" && raw.opt("card_type") != "separator" && g == null && raw.isNull("rows")) raw.optJSONObject("layout_options")?.opt("grid_rows") else null
         val n = (v as? Number)?.toFloat() ?: (v as? String)?.toFloatOrNull() ?: (legacy as? Number)?.toFloat() ?: return default
         val minimum = if (raw.opt("card_type") == "separator") 0.5f else BUBBLE_MIN_ROWS
         return if (n.isFinite() && n >= minimum) minOf(n, BUBBLE_MAX_ROWS) else default

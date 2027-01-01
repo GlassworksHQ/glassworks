@@ -13,6 +13,7 @@ import android.view.View
 import android.view.View.MeasureSpec
 import android.view.ViewGroup
 import android.widget.TextView
+import dev.glassworks.engine.vitro.cards.BubbleCardView
 import dev.glassworks.engine.vitro.cards.BubblePopUpSheet
 import dev.glassworks.engine.vitro.cards.CssLineBoxSpan
 import dev.glassworks.engine.vitro.cards.GeckoSnap
@@ -1833,6 +1834,77 @@ class PopUpHostTest {
                 val lt = openTile(legacy, "masonry")
                 assertEquals("dp=$dp legacy masonry tile keeps 56 dp", 56f * dp + 2f * lt.containerMarginPx, lt.exactHeightPx, 0.05f)
                 closePop()
+            }
+        } finally {
+            metrics.density = saved
+            activity.setContentView(vv)
+        }
+    }
+
+    /**
+     * `layout_options.grid_rows` applies only to direct grid cards (sections grid and standalone pop-up grid,
+     * `pop-up/cards/create.js:1014,1035`), never to a separator (which sets `--row-size: 0.8` explicitly,
+     * `tools/utils.js:1153`) and never to cards nested inside a stack in a section.
+     */
+    @Test fun bubbleLayoutOptionsGridRowsFollowsDirectGridScopeAndSkipsSeparators() {
+        val metrics = activity.resources.displayMetrics
+        val saved = metrics.density
+        fun allBubbles(v: View): List<BubbleCardView> =
+            (if (v is BubbleCardView) listOf(v) else emptyList()) +
+                ((v as? ViewGroup)?.let { g -> (0 until g.childCount).flatMap { allBubbles(g.getChildAt(it)) } } ?: emptyList())
+        try {
+            for (dp in listOf(1f, 1.33f, 1.5f, 2f, 2.625f)) {
+                metrics.density = dp
+                val w = Math.round(960 * dp)
+                val h = Math.round(600 * dp)
+                val host = VitroView(activity, store, Color.BLACK).also { v ->
+                    v.holdFirstBuildForStatesMs = 0
+                    v.useTestSession(haBase = FakeHaServer.BASE, accessToken = { FakeHaServer.TOKEN }, haConfig = { JSONObject().put("version", version) })
+                    v.resourcesList = LovelaceResourceList(listOf(LovelaceResource("/hacsfiles/Bubble-Card/bubble-card.js", "module")), bubbleModules = false)
+                    v.onViewLink = { view -> v.popUps.ask(view, url); false }
+                    v.popUps.onAddress = { url = it }
+                    activity.setContentView(v)
+                }
+                fun settleHost() {
+                    repeat(4) {
+                        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(100))
+                        host.measure(MeasureSpec.makeMeasureSpec(w, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(h, MeasureSpec.EXACTLY))
+                        host.layout(0, 0, w, h)
+                    }
+                }
+
+                // 1-3. Sections view (56 px rows, 8 px gap): separator with grid_rows 1, button in vertical-stack with grid_rows 2, direct button with grid_rows 2.
+                val sepJson = """{"type":"custom:bubble-card","card_type":"separator","name":"Sep","layout_options":{"grid_rows":1}}"""
+                val stackJson = """{"type":"vertical-stack","cards":[{"type":"custom:bubble-card","card_type":"button","entity":"light.kitchen","name":"Stacked","card_layout":"large","layout_options":{"grid_rows":2}}]}"""
+                val directJson = """{"type":"custom:bubble-card","card_type":"button","entity":"light.desk","name":"Direct","card_layout":"large","layout_options":{"grid_rows":2}}"""
+                url = url.substringBefore('#')
+                host.setDashboard(LovelaceParser.parseDashboard(JSONObject(
+                    """{"views":[{"path":"a","type":"sections","sections":[{"type":"grid","cards":[$sepJson,$stackJson,$directJson]}]}]}""",
+                )), "a")
+                settleHost()
+                val bubbles = allBubbles(host)
+                assertEquals("dp=$dp 3 Bubble cards built in section", 3, bubbles.size)
+                assertEquals("dp=$dp separator keeps 0.8 rows (43.2 dp)", Math.round(43.2f * dp), bubbles[0].getChildAt(0).measuredHeight)
+                assertEquals("dp=$dp separator exactHeightPx 43.2 dp", 43.2f * dp, bubbles[0].exactHeightPx, 0.05f)
+                assertEquals("dp=$dp vertical-stack button ignores grid_rows (56 dp)", Math.round(56f * dp), bubbles[1].getChildAt(0).measuredHeight)
+                assertEquals("dp=$dp direct section button uses grid_rows: 2 (120 dp)", Math.round(120f * dp), bubbles[2].getChildAt(0).measuredHeight)
+
+                // 4. Standalone pop-up in a masonry view: direct button with layout_options.grid_rows: 2 (with or without card_layout) draws 120 dp.
+                val popBtnLarge = """{"type":"custom:bubble-card","card_type":"button","entity":"light.kitchen","name":"PopLarge","card_layout":"large","layout_options":{"grid_rows":2}}"""
+                val popBtnDefault = """{"type":"custom:bubble-card","card_type":"button","entity":"light.desk","name":"PopDefault","layout_options":{"grid_rows":2}}"""
+                val pop = new(popBtnLarge, popBtnDefault)
+                url = url.substringBefore('#')
+                host.setDashboard(LovelaceParser.parseDashboard(JSONObject(dashboard(pop, "masonry"))), "a")
+                settleHost()
+                url = url.substringBefore('#') + "#kitchen"
+                host.popUps.follow(host.dashboard!!.views[host.currentViewIndex], url)
+                settleHost()
+                val popBubbles = allBubbles(host.popUps.sheet!!.scroller)
+                assertEquals("dp=$dp 2 Bubble cards inside standalone masonry pop-up", 2, popBubbles.size)
+                assertEquals("dp=$dp masonry standalone pop-up large button uses grid_rows: 2 (120 dp)", Math.round(120f * dp), popBubbles[0].getChildAt(0).measuredHeight)
+                assertEquals("dp=$dp masonry standalone pop-up default-layout button upgrades to large and uses grid_rows: 2 (120 dp)", Math.round(120f * dp), popBubbles[1].getChildAt(0).measuredHeight)
+                host.popUps.close()
+                settleHost()
             }
         } finally {
             metrics.density = saved
