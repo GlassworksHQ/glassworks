@@ -888,7 +888,7 @@
   "keep.haAsks.title": "W Home Assistant, po instalacji",
   "keep.haAsks.body": "Wejdź w Ustawienia → Urządzenia oraz usługi: {the} jest w sekcji {attention}. Kliknij {reconfigure}, a potem {submit}. To nadal będzie to samo urządzenie.",
   "keep.haAsks.attention": "Wymaga uwagi",
-  "keep.haAsks.reconfigure": "Skonfiguruj ponownie",
+  "keep.haAsks.reconfigure": "Zmień konfigurację",
   "keep.haAsks.submit": "Zatwierdź",
   "keep.key": "Klucz Home Assistant",
   "keep.fingerprint": "Odcisk {fingerprint}",

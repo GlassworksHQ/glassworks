@@ -889,7 +889,7 @@
   "keep.haAsks.body": "In Instellingen → Apparaten en diensten staat {the} onder {attention}. Klik op {reconfigure} en dan op {submit}. Het blijft hetzelfde apparaat.",
   "keep.haAsks.attention": "Aandacht vereist",
   "keep.haAsks.reconfigure": "Opnieuw configureren",
-  "keep.haAsks.submit": "Verzenden",
+  "keep.haAsks.submit": "Verzend",
   "keep.key": "Sleutel van Home Assistant",
   "keep.fingerprint": "Vingerafdruk {fingerprint}",
   "keep.read.answers": "Glassworks antwoordt via USB",

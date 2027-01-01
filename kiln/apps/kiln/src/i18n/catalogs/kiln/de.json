@@ -889,7 +889,7 @@
   "keep.haAsks.body": "Unter Einstellungen → Geräte & Dienste steht {the} unter {attention}. Klicke auf {reconfigure} und dann auf {submit}. {the} bleibt dasselbe Gerät.",
   "keep.haAsks.attention": "Aufmerksamkeit erforderlich",
   "keep.haAsks.reconfigure": "Neu konfigurieren",
-  "keep.haAsks.submit": "Übermitteln",
+  "keep.haAsks.submit": "OK",
   "keep.key": "Schlüssel von Home Assistant",
   "keep.fingerprint": "Fingerabdruck {fingerprint}",
   "keep.read.answers": "Glassworks antwortet über USB",

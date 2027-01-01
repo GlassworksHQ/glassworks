@@ -7,7 +7,7 @@
   "mcp.disconnect.detail": "Natychmiast kończy wszystkie sesje MCP. Klienci muszą połączyć się ponownie z użyciem ważnego tokenu.",
   "mcp.disconnect.label": "Rozłącz wszystkich",
   "mcp.disconnect.done": "Zakończono wszystkie sesje MCP.",
-  "mcp.securityHint": "Aplikacje logują się przez przeglądarkę. Zobaczysz je i unieważnisz w Manage → Bezpieczeństwo.",
+  "mcp.securityHint": "Aplikacje logują się przez przeglądarkę. Zobaczysz je i unieważnisz w sekcji Bezpieczeństwo na stronie zarządzania.",
   "mcp.status.listening": "Nasłuchiwanie na porcie {port}",
   "mcp.status.listeningSessions": "{count, plural, one {Port {port} · 1 aktywna sesja} few {Port {port} · # aktywne sesje} many {Port {port} · # aktywnych sesji} other {Port {port} · # aktywnej sesji}}",
   "mcp.status.portReserved": "Port 8099 jest zarezerwowany dla strony zarządzania. Wybierz inny port.",
