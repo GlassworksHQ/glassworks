@@ -51,9 +51,24 @@ sealed class HaToken {
             }
         }
 
+        private val connecting = ThreadLocal<Boolean>()
+
+        /** This ask, on this thread, is [toConnect]'s. */
+        internal val connects: Boolean get() = connecting.get() == true
+
+        /**
+         * [ask] is for a connection opened with the token as soon as it's there, so Pocket may connect meanwhile. Said beside the
+         * provider, on the thread that asks, as who wraps it has no part in that. Any other ask (the keep-alive's, an island's)
+         * opens nothing.
+         */
+        internal fun toConnect(ask: () -> Unit) {
+            connecting.set(true)
+            try { ask() } finally { connecting.remove() }
+        }
+
         /** The panel's own sign-in ([HaAuth]), for a [dev.glassworks.engine.vitro.VitroEngine]'s token provider. */
         val panel: (force: Boolean, done: (HaToken) -> Unit) -> Unit = { force, done ->
-            HaAuth.accessToken(force, preconnect = true) { a -> done(of(a)) }
+            HaAuth.accessToken(force, preconnect = connects) { a -> done(of(a)) }
         }
     }
 }

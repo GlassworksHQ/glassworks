@@ -767,7 +767,7 @@ class HaDashboardClient(
 
         /**
          * How long a handshake waits for the panel's token: above the longest its token request may take (the core's
-         * 10 s connect and 10 s read, behind one request already on its way). A shorter wait took a slow refresh for a
+         * 10 s connect and 16 s read, which those who ask meanwhile share). A shorter wait took a slow refresh for a
          * failed sign-in, and the page waited for a sign-in that never came.
          */
         const val TOKEN_WAIT_MS = 45_000L

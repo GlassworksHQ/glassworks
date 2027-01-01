@@ -14,6 +14,7 @@ import dev.glassworks.engine.vitro.data.HaDashboardClient.Companion.isTransportE
 import dev.glassworks.net.HappyEyeballs
 import dev.glassworks.net.SocketConnector
 import dev.glassworks.platform.HttpsTrust
+import dev.glassworks.pocket.EarlySocket
 import dev.glassworks.pocket.HomeConnection
 import dev.glassworks.sendspin.WsClient
 import org.json.JSONObject
@@ -204,6 +205,7 @@ internal class HaWsTransport(
                 return
             }
             var ws: HaSocket? = null
+            var connection: HomeConnection? = null
             var watchdog: Thread? = null
             try {
                 // A token no Home Assistant has refused yet. One that can't be had for now throws (an IOException,
@@ -221,11 +223,8 @@ internal class HaWsTransport(
                     fresh = true
                     if (token == rejected) throw NoSignIn("the refreshed token is the refused one")
                 }
-                val connection = (given as? HaToken.Ok)?.connection
-                if (closed.get()) {
-                    connection?.closePreconnected()
-                    return
-                }
+                connection = (given as? HaToken.Ok)?.connection
+                if (closed.get()) return
                 connection?.checkSocket(wsUrl)
                 ws = if (connection == null) connect(wsUrl)
                 else connectLongLived(wsUrl, HaDashboardClient.UPGRADE_TIMEOUT_MS, connection)
@@ -292,6 +291,7 @@ internal class HaWsTransport(
                 if (!closed.get()) contained("disconnect") { callingOut("a disconnect"); events.onDisconnected(whyEnded(ws, e)) }
             } finally {
                 watchdog?.interrupt()
+                connection?.closePreconnected() // taken by now, or never
                 runCatching { ws?.close() }
                 // A throw while a connection ends is reported, never the reader's end: a reader that dies here never
                 // reconnects, and the panel stays offline until the app restarts (#1132).
@@ -611,10 +611,11 @@ internal class HaWsTransport(
     private fun awaitToken(force: Boolean): HaToken {
         val latch = java.util.concurrent.CountDownLatch(1)
         val got = java.util.concurrent.atomic.AtomicReference<HaToken?>(null)
-        tokenProvider(force) { t ->
+        // For a connection that's opened with it at once, and for no other ask ([refreshToken]).
+        HaToken.toConnect { tokenProvider(force) { t ->
             got.compareAndSet(null, t)
             latch.countDown()
-        }
+        } }
         latch.await(tokenWaitMs, TimeUnit.MILLISECONDS)
         return got.get() ?: HaToken.Transient("no token within ${tokenWaitMs / 1_000} s")
     }
@@ -668,7 +669,7 @@ internal class HaWsTransport(
             return upgradeLongLived(url, upgradeTimeoutMs, connector, pre = null)
         }
 
-        private fun claimPreconnected(url: String, upgradeTimeoutMs: Int, connector: SocketConnector): HomeConnection.Preconnected? {
+        private fun claimPreconnected(url: String, upgradeTimeoutMs: Int, connector: SocketConnector): EarlySocket.Open? {
             val hc = connector as? HomeConnection ?: return null
             val uri = runCatching { URI(url) }.getOrNull() ?: return null
             val secure = uri.scheme == "wss"
@@ -682,7 +683,7 @@ internal class HaWsTransport(
             url: String,
             upgradeTimeoutMs: Int,
             connector: SocketConnector,
-            pre: HomeConnection.Preconnected?,
+            pre: EarlySocket.Open?,
         ): HaSocket {
             val lock = Any()
             var tcp: Socket? = pre?.plain

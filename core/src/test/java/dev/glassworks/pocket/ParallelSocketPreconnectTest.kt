@@ -120,4 +120,31 @@ class ParallelSocketPreconnectTest {
             acceptThread.join(2_000)
         }
     }
+
+    /** A token can get lost on its way, and with it who would have taken the connection. */
+    @Test
+    fun oneThatNobodyTakesClosesByItself() {
+        ServerSocket(0, 4, InetAddress.getLoopbackAddress()).use { server ->
+            val connection = HomeConnection(app, "http://homeassistant.local:${server.localPort}", on)
+            connection.startPreconnect(keepMs = 200)
+            server.accept().use { peer ->
+                peer.soTimeout = 5_000
+                assertEquals("closed, and nothing was sent", -1, peer.getInputStream().read())
+            }
+            assertNull(connection.takePreconnected("homeassistant.local", server.localPort, secure = false, timeoutMs = 100))
+        }
+    }
+
+    @Test
+    fun oneStillOnItsWayClosesOnceItsThere() {
+        val go = CountDownLatch(1)
+        val made = java.net.Socket()
+        val socket = EarlySocket("homeassistant.local", 8123, secure = false, keepMs = 60_000) { go.await(); made }
+        socket.start(1_000)
+        assertNull("not waited for any longer", socket.take(50))
+        go.countDown()
+        val until = System.nanoTime() + TimeUnit.SECONDS.toNanos(5)
+        while (!made.isClosed && System.nanoTime() < until) Thread.sleep(10)
+        assertTrue("it came after nobody waited", made.isClosed)
+    }
 }

@@ -9,8 +9,6 @@ import dev.glassworks.auth.FrontendUrls
 import dev.glassworks.auth.HaThreadClient
 import dev.glassworks.net.HappyEyeballs
 import dev.glassworks.net.SocketConnector
-import dev.glassworks.platform.HttpsTrust
-import dev.glassworks.platform.Platform
 import java.io.IOException
 import java.io.InterruptedIOException
 import java.net.ConnectException
@@ -24,11 +22,7 @@ import java.util.concurrent.ExecutionException
 import java.util.concurrent.FutureTask
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.TimeoutException
-import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
-import javax.net.ssl.HttpsURLConnection
-import javax.net.ssl.SSLSocket
-import javax.net.ssl.SSLSocketFactory
 
 /**
  * One decision to send to [base] on [on]. Every DNS lookup and every racing socket uses that Android Network.
@@ -60,29 +54,13 @@ class HomeConnection internal constructor(
     /** Only DNS or TCP failed, before TLS and before anything was sent. Never retry a refusal or failed certificate over http. */
     internal class Unreachable : IOException()
 
-    /** A TCP (and for `https://`, TLS-handshaked) socket opened in parallel with `/auth/token`; zero application bytes sent. */
-    class Preconnected(val plain: Socket, val tls: SSLSocket?) {
-        fun close() {
-            runCatching { tls?.close() }
-            runCatching { plain.close() }
-        }
-    }
-
-    private class PreconnectTask(
-        val host: String,
-        val port: Int,
-        val secure: Boolean,
-        val discarded: AtomicBoolean,
-        val future: FutureTask<Preconnected?>,
-    )
-
-    private val preconnect = AtomicReference<PreconnectTask?>(null)
+    private val early = AtomicReference<EarlySocket?>(null)
 
     /**
-     * Opens TCP (and TLS for `https://`) to [base] in the background while `/auth/token` is in flight. Sends no HTTP or
-     * WebSocket bytes; the socket stays bound to [on] and re-verifies [check] before use.
+     * Connects to [base] in the background while the token is asked for, TLS too for `https://`. Nothing is sent on it. Whoever
+     * opens the WebSocket takes it ([takePreconnected]); else it closes, by [closePreconnected] or by itself.
      */
-    internal fun startPreconnect() {
+    internal fun startPreconnect(keepMs: Long = EarlySocket.KEEP_MS) {
         val uri = runCatching { URI(base) }.getOrNull() ?: return
         val secure = when (uri.scheme?.lowercase()) {
             "http" -> false
@@ -91,80 +69,33 @@ class HomeConnection internal constructor(
         }
         val host = uri.host?.removeSurrounding("[", "]") ?: return
         val port = if (uri.port > 0) uri.port else if (secure) 443 else 80
-        val discarded = AtomicBoolean(false)
-        val future = FutureTask<Preconnected?> {
-            if (discarded.get()) return@FutureTask null
-            var plain: Socket? = null
-            var ssl: SSLSocket? = null
-            try {
-                plain = connect(host, port, PRECONNECT_TIMEOUT_MS)
-                plain.tcpNoDelay = true
-                if (discarded.get()) { runCatching { plain.close() }; return@FutureTask null }
-                if (secure) {
-                    val factory = HttpsTrust.sockets ?: SSLSocketFactory.getDefault() as SSLSocketFactory
-                    ssl = factory.createSocket(plain, host, port, true) as SSLSocket
-                    Platform.checkHostInHandshake(ssl)
-                    ssl.soTimeout = PRECONNECT_TIMEOUT_MS
-                    ssl.startHandshake()
-                    if (!HttpsURLConnection.getDefaultHostnameVerifier().verify(host, ssl.session)) {
-                        throw IOException("certificate doesn't match $host")
-                    }
-                }
-                if (discarded.get()) {
-                    runCatching { ssl?.close() }
-                    runCatching { plain.close() }
-                    return@FutureTask null
-                }
-                Preconnected(plain, ssl)
-            } catch (_: Exception) {
-                runCatching { ssl?.close() }
-                runCatching { plain?.close() }
-                null
-            }
-        }
-        val task = PreconnectTask(host, port, secure, discarded, future)
-        if (preconnect.compareAndSet(null, task)) {
-            Thread(future, "pocket-ws-preconnect").apply { isDaemon = true; start() }
-        }
+        val socket = EarlySocket(host, port, secure, keepMs) { connect(host, port, PRECONNECT_TIMEOUT_MS) }
+        if (early.compareAndSet(null, socket)) socket.start(PRECONNECT_TIMEOUT_MS)
     }
 
-    /** Claims the one-shot preconnected socket for ([host], [port], [secure]), or null if unavailable or mismatched. */
-    fun takePreconnected(host: String, port: Int, secure: Boolean, timeoutMs: Int): Preconnected? {
-        val task = preconnect.getAndSet(null) ?: return null
-        if (task.host != host || task.port != port || task.secure != secure) {
-            discard(task)
+    /**
+     * The connection [startPreconnect] made to [host], once: null if there's none, it's to somewhere else or it failed. Waits
+     * up to [timeoutMs] for one on its way. Throws if the phone is somewhere else by now ([check]).
+     */
+    fun takePreconnected(host: String, port: Int, secure: Boolean, timeoutMs: Int): EarlySocket.Open? {
+        val socket = early.getAndSet(null) ?: return null
+        if (socket.host != host || socket.port != port || socket.secure != secure) {
+            socket.close()
             return null
         }
-        val ready = try {
-            task.future.get(timeoutMs.toLong().coerceAtLeast(1L), TimeUnit.MILLISECONDS)
-        } catch (_: Exception) {
-            discard(task)
-            return null
-        } ?: return null
-        return try {
+        val open = socket.take(timeoutMs.toLong()) ?: return null
+        try {
             check()
-            if (ready.plain.isClosed || ready.tls?.isClosed == true) {
-                ready.close()
-                null
-            } else ready
         } catch (e: IOException) {
-            ready.close()
+            open.close()
             throw e
         }
+        return open.takeUnless { it.plain.isClosed || it.tls?.isClosed == true }
     }
 
-    /** Cancels any unused preconnected socket so no TCP/TLS connection leaks when auth fails or closes early. */
+    /** Nobody will take it: it closes, also if it's still on its way. */
     fun closePreconnected() {
-        preconnect.getAndSet(null)?.let(::discard)
-    }
-
-    private fun discard(task: PreconnectTask) {
-        task.discarded.set(true)
-        if (task.future.isDone && !task.future.isCancelled) {
-            runCatching { task.future.get(0, TimeUnit.MILLISECONDS)?.close() }
-        } else {
-            task.future.cancel(true)
-        }
+        early.getAndSet(null)?.close()
     }
 
     override fun connect(host: String, port: Int, timeoutMs: Int): Socket {
