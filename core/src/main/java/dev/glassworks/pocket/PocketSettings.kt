@@ -189,7 +189,7 @@ internal class PocketSettings(context: Context, private val now: Now, look: Over
     private inner class Choices(private val row: () -> Row, private val hint: String? = null, private val all: () -> List<Choice>) {
         private var box: View? = null
 
-        fun toggle() { moving(); if (box == null) open() else close() }
+        fun toggle() { moving(); if (box == null) { open(); box?.let(::inView) } else close() }
 
         fun refresh() { if (box != null) { close(); open() } }
 
