@@ -1,5 +1,6 @@
 """run.sh and perfrun.py end to end against test/fake_adb.py (no device)."""
 import contextlib
+import base64
 import json
 import os
 import re
@@ -1833,9 +1834,10 @@ class SwipesBeforeAndroid10(unittest.TestCase):
         self.assertEqual([e["lost_scroll_steps"] for e in c["tiers"].values()], [0] * 4)
         self.assertEqual([g[2] for g in c["gestures_sent"]], ["swipe"] * 4)
         self.assertFalse([x for x in log if x.startswith("shell input swipe")])
-        pushed = [x for x in log if x.startswith("push ")]
-        self.assertEqual(len(pushed), 1)
-        self.assertTrue(os.path.isfile(pushed[0].split()[1]))
+        copied = [x for x in log if f"> {perfrun.SWIPE_DEX}" in x]
+        self.assertEqual(len(copied), 1)
+        with open(os.path.join(os.path.dirname(HERE), "swipe", "swipe.dex"), "rb") as f:
+            self.assertEqual(base64.b64decode(copied[0].split()[2]), f.read())
         self.assertGreater(log.index(f"shell rm -f {perfrun.SWIPE_DEX}"), log.index(sent[-1]))
 
     def test_android_10_and_vitro_keep_androids_own(self):
@@ -1850,7 +1852,7 @@ class SwipesBeforeAndroid10(unittest.TestCase):
     def test_a_program_that_cant_be_copied_stops_the_run(self):
         tmp = tempfile.mkdtemp()
         with FakeHA() as ha:
-            env, _ = fake_env(tmp, FAKE_HA_URL=ha.url, FAKE_SDK="27", FAKE_PUSH_FAILS="1")
+            env, _ = fake_env(tmp, FAKE_HA_URL=ha.url, FAKE_SDK="27", FAKE_COPY_FAILS="1")
             p = subprocess.run([sys.executable, os.path.join(os.path.dirname(HERE), "perfrun.py"), "refstart", "--out", tmp, "--run", "1",
                                 "--url", ha.url], env=env, capture_output=True, text=True, timeout=60)
         self.assertNotEqual(p.returncode, 0)

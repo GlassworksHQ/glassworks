@@ -211,12 +211,18 @@ def test_dashboard_ok(url):
 
 def shell(cmd):
     if cmd.startswith("CLASSPATH=") and " app_process /system/bin Swipe " in cmd:
-        # perfrun.steady_swipe's program, which scrolls GeckoView on any Android: one the fake has only once it's pushed.
-        if re.match(r"CLASSPATH=(\S+)", cmd).group(1) not in state("pushed.json", []):
+        # perfrun.steady_swipe's program, which scrolls GeckoView on any Android: one the fake has only once it's copied.
+        if re.match(r"CLASSPATH=(\S+)", cmd).group(1) not in state("copied.json", []):
             return "Error: Could not find or load main class Swipe\n"
         cmd = "input swipe " + cmd.split(" Swipe ")[1]
     elif cmd.startswith("input swipe") and int(os.environ.get("FAKE_SDK", "29")) < 29 and not os.environ.get("FAKE_VITRO"):
         return ""     # GeckoView drops its moves and its lift: each has a down time of its own before Android 10
+    copy = re.fullmatch(r"\(echo (\S+) \| base64 -d > (\S+) && base64 (\S+)\) 2>&1", cmd)
+    if copy and copy[2] == copy[3]:
+        if os.environ.get("FAKE_COPY_FAILS"):
+            return f"sh: can't create {copy[2]}: No space left on device\n"
+        save("copied.json", state("copied.json", []) + [copy[2]])
+        return "\n".join(copy[1][i:i + 76] for i in range(0, len(copy[1]), 76)) + "\n"     # toybox's lines
     td = re.search(r"--es test_dashboard '([^']*)'", cmd) if cmd.startswith("am start") else None
     # FAKE_REF_URL_FAILS: a per-state --pane-ram intent (the test dashboard with pane extras) isn't taken.
     if td and (os.environ.get("FAKE_RESTORE_FAILS") and not td.group(1)
@@ -1120,11 +1126,15 @@ def dashboard():
         C.sleep(0.5)
         doc = {}
         if not vitro() and os.environ.get("FAKE_HA_URL"):
-            import urllib.request
-            with urllib.request.urlopen(os.environ["FAKE_HA_URL"] + "/clarity-ref/start", timeout=5) as r:
-                match = re.search(rb'data-restart="([0-9a-f]+)"', r.read())
-                if match:
-                    doc["restart"] = match[1].decode()
+            import http.client
+            import urllib.parse
+            ha = urllib.parse.urlsplit(os.environ["FAKE_HA_URL"])
+            conn = http.client.HTTPConnection(ha.hostname, ha.port, timeout=5)
+            conn.request("GET", "/clarity-ref/start")
+            match = re.search(rb'data-restart="([0-9a-f]+)"', conn.getresponse().read())
+            conn.close()
+            if match:
+                doc["restart"] = match[1].decode()
         page_log(dict(restart_refdash(origin), **doc), record=False)
         line("GeckoSession", "handleMessage GeckoView:PageStop uri=null")
         C.sleep(0.2)
@@ -1312,11 +1322,6 @@ def main():
         serial = "adb-FAKE0001-x1._adb-tls-connect._tcp" if os.environ.get("FAKE_ADB_WIFI") else "FAKE0001"
         how = "" if os.environ.get("FAKE_ADB_WIFI") else " usb:1-1"
         print(f"List of devices attached\n{serial} device{how} product:fake model:Fake device:fake transport_id:1")
-    elif args[:1] == ["push"]:
-        if os.environ.get("FAKE_PUSH_FAILS"):
-            print("adb: error: failed to copy: No space left on device", file=sys.stderr)
-            sys.exit(1)
-        save("pushed.json", state("pushed.json", []) + [args[2]])
     elif args[:1] == ["logcat"]:
         logcat(args[args.index("-v") + 1] if "-v" in args else "brief")
     elif args[:1] == ["shell"]:

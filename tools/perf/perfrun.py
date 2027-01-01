@@ -29,7 +29,7 @@ What it touches on the device:
              each reference dashboard in turn (opened by the fake Home Assistant; the saved URL is not changed),
              `input tap` on its toggle when --taps > 0, and `input swipe` where the page asks (only
              on our page, only for the run's nonce). With the web engine before Android 10, the swipes are
-             swipe/swipe.dex's (steady_swipe), pushed to /data/local/tmp and removed after.
+             swipe/swipe.dex's (steady_swipe), copied to /data/local/tmp and removed after.
   idle       The test hold before the sample; otherwise read-only.
   compile    Before the graded runs and profile.sh's view (not with --no-compile), as an update compiles the app
              (frame-agent/glassworks_update.sh): the ProfileInstaller broadcast to the app (its baseline profile), then
@@ -45,6 +45,8 @@ What it touches on the device:
 Everything it writes goes to --out on this machine. It records no URLs, hosts or tokens.
 """
 import argparse
+import base64
+import http.client
 import json
 import os
 import queue
@@ -928,7 +930,7 @@ SWIPE_DEX = "/data/local/tmp/glassworks-swipe.dex"
 
 
 def steady_swipe(dev, out):
-    """The command to swipe with where `input swipe` doesn't scroll GeckoView (ONE_DOWN_TIME_API), its program pushed;
+    """The command to swipe with where `input swipe` doesn't scroll GeckoView (ONE_DOWN_TIME_API), its program copied;
     None where `input swipe` does. The Android version is the run's device.json's: nothing more is asked of the device."""
     if dev.engine != "web":
         return None
@@ -940,10 +942,12 @@ def steady_swipe(dev, out):
     if (api or int(dev.sh("getprop ro.build.version.sdk").strip() or ONE_DOWN_TIME_API)) >= ONE_DOWN_TIME_API:
         return None
     dex = os.path.join(os.path.dirname(os.path.abspath(__file__)), "swipe", "swipe.dex")
-    r = subprocess.run(dev.adb + ["push", dex, SWIPE_DEX], capture_output=True, text=True, timeout=60)
-    if r.returncode:
+    with open(dex, "rb") as f:
+        program = base64.b64encode(f.read()).decode()        # 3 KB: it fits in the command
+    said = dev.sh(f"(echo {program} | base64 -d > {SWIPE_DEX} && base64 {SWIPE_DEX}) 2>&1")
+    if "".join(said.split()) != program:                     # read back: every byte is there
         sys.exit("the swipes' program couldn't be copied to the panel, and this Android's `input swipe` doesn't scroll "
-                 "GeckoView: " + (r.stderr or r.stdout).strip()[-200:])
+                 "GeckoView: " + said.strip()[-200:])
     return f"CLASSPATH={SWIPE_DEX} app_process /system/bin Swipe"
 
 
@@ -1832,12 +1836,15 @@ def cmd_coldstart(dev, a):
 
     if ref:
         # No command left from a view that was cut short: the frontend after the restart must not run it.
-        cancel = f"{a.url.rstrip('/')}/clarity/cancel"
+        fake = urllib.parse.urlsplit(a.url)
+        conn = http.client.HTTPConnection(fake.hostname, fake.port, timeout=10)
         try:
-            with urllib.request.urlopen(cancel + (f"?restart={restart}" if restart else ""), timeout=10) as r:
-                r.read()
-        except OSError:
+            conn.request("GET", fake.path.rstrip("/") + "/clarity/cancel" + (f"?restart={restart}" if restart else ""))
+            conn.getresponse().read()
+        except (OSError, http.client.HTTPException):
             pass                          # the open below says so if the fake is gone
+        finally:
+            conn.close()
     dev.sh("input keyevent KEYCODE_WAKEUP")
     dev.sh(f"am force-stop {dev.package}")
     if ref:
