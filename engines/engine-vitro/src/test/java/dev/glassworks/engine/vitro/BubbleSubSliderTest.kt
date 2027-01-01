@@ -512,6 +512,15 @@ class BubbleSubSliderTest {
                 for (cl in listOf("icon-right", "icon-top", "icon-bottom")) {
                     assertEquals("dp=$dp $cl must lay out identically to icon-left", baseline, boxes.getValue(cl))
                 }
+                // Narrow card (150 CSS px, two 63 px inline sliders): row-reverse overflows past the 12 px start padding.
+                val narrowCfg = JSONObject("""{"type":"custom:bubble-card","card_type":"button","rows":2,"entity":"switch.lamp","sub_button":{"bottom":[{"sub_button_type":"slider","entity":"input_number.desk","always_visible":true,"show_button_info":true,"show_name":true,"icon":"mdi:tune","content_layout":"icon-top"},{"sub_button_type":"slider","entity":"input_number.desk","always_visible":true,"show_button_info":true,"show_name":true,"icon":"mdi:tune","content_layout":"icon-right"}]}}""")
+                val narrowCard = BubbleCardView(testCtx(), LovelaceParser.parseCard(narrowCfg))
+                activity.setContentView(narrowCard)
+                layout(narrowCard, Math.round(150 * dp), Math.round(120 * dp))
+                for (sub in narrowCard.subLayer!!.views.values) {
+                    val icon = ParityViews.all(sub).filterIsInstance<MdiIconView>().single()
+                    assertTrue("dp=$dp narrow row-reverse icon shifts past 12dp padding (left=${icon.left})", icon.left < Math.round(6 * dp))
+                }
             }
         } finally {
             metrics.density = saved

@@ -484,7 +484,7 @@ internal class BubbleSubButtonView(
     private fun fitNumber() {
         if (slider?.dragging == false && numberRoom != measuredNumberRoom) requestLayout()
     }
-    private val numberRoom get() = (slider?.number?.textWidth ?: 0f) + if (withInfo) 16f else 0f
+    private val numberRoom get() = (slider?.number?.textWidth ?: 0f) + if (withInfo && hasText) 16f else 0f
 
     /** Its `max-content` width. */
     fun naturalWidth(): Float {
@@ -541,7 +541,13 @@ internal class BubbleSubButtonView(
     private val iconFirst get() = if (vertical) layout == "icon-top" else layout != "icon-right"
 
     /** Where its content starts, and its text; the arrow is at the text's other end from the icon. */
-    private val startX get() = if (inlineSub || atStart) inset else (exactWidth - iconSize - gap - textWidth - arrowWidth) / 2f
+    private val startX get() = when {
+        // `.with-button-info` uses `flex-direction: row-reverse; justify-content: flex-start`, so when the icon + value
+        // overflow the content box the icon shifts past the start padding from the end edge (`styles.css:684`).
+        withInfo -> minOf(inset, exactWidth - inset - measuredNumberRoom - gap - iconSize)
+        inlineSub || atStart -> inset
+        else -> (exactWidth - iconSize - gap - textWidth - arrowWidth) / 2f
+    }
     private val textX get() = if (vertical) (exactWidth - textWidth) / 2f else if (iconFirst) startX + iconSize + gap else startX + arrowWidth
 
     override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
