@@ -973,7 +973,7 @@ class VitroEngine(
                 if (resolved != url) return loadPage(resolved, visit, keepPending)
             }
             host.redirect(url)?.let { return if (it == "about:blank") Unit else loadPage(it, visit, keepPending) }
-            root.open(url)?.let { return loadPage(it, visit, keepPending) }
+            root.open(url)?.takeIf { addressPath(it).isNotEmpty() }?.let { return loadPage(it, visit, keepPending) }
             if (visit != PageVisit.LOAD && sameDocumentFragment(currentUrl, url) && nativeActive && ownsRoute() &&
                 !fallbackInFront() && vitroView.webViewIndex == null && currentUrl == lastNativeUrl && !isWebView(url)) {
                 moveOnPage(url)

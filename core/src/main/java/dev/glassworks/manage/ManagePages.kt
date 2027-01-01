@@ -300,7 +300,7 @@ ${foot(viewer)}"""
      * of language still names the item it showed.
      */
     private fun items(v: Viewer, path: String, section: String, items: List<SettingsItem>, prefix: String = "", over: OverLamp? = null): String = items.filterNot { over is LampDial && it === over.slider }.joinToString("") { item ->
-        val key = prefix + step(section, item, SettingsChange.titleOf(item))
+        val key = ManageApi.copyKey(section, prefix + step(section, item, SettingsChange.titleOf(item)))
         fun edit(title: String, value: String, dot: Int? = null) =
             """<a class="row" id="${anchor(key)}" href="${esc(path)}?edit=${esc(enc(key))}"><div><b>${esc(title)}</b><span>""" +
                 dot?.let { """<i class="ink" style="background:${css(it)}" aria-hidden="true"></i>""" }.orEmpty() +
@@ -625,8 +625,7 @@ ${foot(viewer)}"""
         val browser = value.substringBefore(" on ")
         val os = value.substringAfter(" on ", "")
         return when {
-            browser == "A browser" && os.isEmpty() -> manageText("manage.security.browser")
-            browser == "A browser" -> manageText("manage.security.os", "os" to os)
+            browser == "A browser" -> if (os.isEmpty()) manageText("manage.security.browser") else manageText("manage.security.os", "os" to os)
             os.isNotEmpty() -> manageText("manage.security.browserOs", "browser" to browser, "os" to os)
             else -> value
         }
