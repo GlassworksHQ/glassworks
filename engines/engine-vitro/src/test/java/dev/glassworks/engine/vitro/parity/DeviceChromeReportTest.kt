@@ -160,6 +160,97 @@ class DeviceChromeReportTest {
         assertEquals(listOf("ACTION_DOWN", "ACTION_CANCEL"), events)
     }
 
+    @Test
+    fun aClosedMenuRetapsAtMostTwiceAfterDelayAndNeverTapsWhenOpen() {
+        val events = mutableListOf<String>()
+        val retaps = mutableListOf<Int>()
+        var clock = 1_000L
+        val tap = HeaderOverflowTap(
+            send = { event -> events += "${MotionEvent.actionToString(event.action)}@${event.x.toInt()},${event.y.toInt()}" },
+            sleep = { ms -> events += "sleep:$ms" },
+            now = { clock },
+            onRetap = { retaps += it },
+        )
+        val closed = JSONObject("""{"viewX":10,"viewY":20,"dpr":1.5,"overflowTap":{"x":692,"y":28},"overflowReason":"menu closed"}""")
+        tap.web(closed)
+        assertEquals(listOf("ACTION_DOWN@1048,62", "sleep:${HeaderOverflowTap.HOLD_MS}", "ACTION_UP@1048,62"), events)
+        assertTrue("initial tap does not log as retap", retaps.isEmpty())
+        events.clear()
+
+        // Still closed before the retap delay: no second tap yet.
+        clock += HeaderOverflowTap.RETAP_AFTER_MS - 1
+        tap.web(closed)
+        assertTrue("must wait before retapping", events.isEmpty())
+
+        // Past the delay with an updated trigger position: retap #1.
+        clock += 1L
+        val moved = JSONObject("""{"viewX":10,"viewY":20,"dpr":1.5,"overflowTap":{"x":680,"y":30},"overflowReason":"menu closed"}""")
+        tap.web(moved)
+        assertEquals(listOf("ACTION_DOWN@1030,65", "sleep:${HeaderOverflowTap.HOLD_MS}", "ACTION_UP@1030,65"), events)
+        assertEquals(listOf(1), retaps)
+        events.clear()
+
+        // Past the delay again: retap #2.
+        clock += HeaderOverflowTap.RETAP_AFTER_MS
+        tap.web(moved)
+        assertEquals(listOf("ACTION_DOWN@1030,65", "sleep:${HeaderOverflowTap.HOLD_MS}", "ACTION_UP@1030,65"), events)
+        assertEquals(listOf(1, 2), retaps)
+        events.clear()
+
+        // At most 2 retaps: no third retap even long after.
+        clock += 30_000L
+        tap.web(moved)
+        assertTrue("bounded to at most 2 retaps", events.isEmpty())
+        assertEquals(listOf(1, 2), retaps)
+    }
+
+    @Test
+    fun anOpenMenuIsNeverRetappedAndReclosingWaitsBeforeRetap() {
+        val events = mutableListOf<String>()
+        val reasons = mutableListOf<String>()
+        val retaps = mutableListOf<Int>()
+        var clock = 1_000L
+        val tap = HeaderOverflowTap(
+            send = { event -> events += MotionEvent.actionToString(event.action) },
+            sleep = {},
+            now = { clock },
+            onRecover = { reasons += it },
+            onRetap = { retaps += it },
+        )
+        val closed = JSONObject("""{"viewX":10,"viewY":20,"dpr":1.5,"overflowTap":{"x":692,"y":28},"overflowReason":"menu closed"}""")
+        tap.web(closed)
+        events.clear()
+
+        // Menu opens: even long past retap delay, never tap while open.
+        clock += 10_000L
+        tap.web(JSONObject("{}"))
+        tap.web(JSONObject("""{"overflowReason":"menu hidden"}"""))
+        tap.web(JSONObject("""{"overflowReason":"not selected"}"""))
+        tap.web(JSONObject("""{"viewX":10,"viewY":20,"dpr":1.5,"overflowTap":{"x":692,"y":28},"overflowReason":"not selected"}"""))
+        assertTrue("open menu must never be tapped", events.isEmpty())
+        assertTrue("open menu must not log retap", retaps.isEmpty())
+
+        // Menu closes again: wait full retap delay from when it closed before retapping.
+        tap.web(closed)
+        assertTrue("must not retap immediately after closing again", events.isEmpty())
+        clock += HeaderOverflowTap.RETAP_AFTER_MS - 1
+        tap.web(closed)
+        assertTrue("must still wait full delay after closing again", events.isEmpty())
+        clock += 1L
+        tap.web(closed)
+        assertEquals(listOf("ACTION_DOWN", "ACTION_UP"), events)
+        assertEquals(listOf(1), retaps)
+        events.clear()
+
+        // Menu opens after retap and gets stuck :active: existing cancel recovery still runs.
+        val active = JSONObject("""{"overflowReason":"still :active"}""")
+        tap.web(active)
+        clock += HeaderOverflowTap.RECOVER_AFTER_MS
+        tap.web(active)
+        assertEquals(listOf("ACTION_DOWN", "ACTION_CANCEL"), events)
+        assertEquals(listOf("still :active"), reasons)
+    }
+
     @get:Rule
     val tmp = TemporaryFolder()
 

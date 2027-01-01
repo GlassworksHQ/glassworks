@@ -3088,6 +3088,7 @@ export function chromeState(opts, panelInfo) {
   const headerRoot = hui ? hui.shadowRoot : topBar && topBar.shadowRoot;
   const headerEl = headerRoot && headerRoot.querySelector(hui ? '.header' : '.top-app-bar');
   if (!main || !headerRoot || !shown(headerEl)) {
+    if (typeof window !== 'undefined') window.__gwOverflowStable = null;
     return { loaded: false, pending: 1, headerEl: null, toggleEl: null, actionsEl: null, dropdownEl: null, menuEl: null, menuOpen: false, sidebarEl: null, sidebarVisible: false };
   }
   let pending = 0;
@@ -3156,14 +3157,47 @@ export function chromeState(opts, panelInfo) {
     }
   }
 
+  const OVERFLOW_STABLE_MS = 1000;
+  const loc = (typeof window !== 'undefined' && window.location) || (typeof location !== 'undefined' ? location : null);
+  const path = loc && typeof loc.pathname === 'string' ? loc.pathname : '';
+  const trigger = hui && hui.shadowRoot && hui.shadowRoot.querySelector('#dashboardmenu');
+  const triggerDropdown = trigger && typeof trigger.closest === 'function' ? trigger.closest('ha-dropdown') : null;
+  // Timed by performance.now() because holdClock freezes Date.now() during parity runs.
+  const now = typeof performance !== 'undefined' && typeof performance.now === 'function' ? performance.now() : Date.now();
+  let overflowStable = false;
+  if (typeof window !== 'undefined') {
+    if (triggerDropdown && shown(trigger)) {
+      const r = trigger.getBoundingClientRect();
+      const prev = window.__gwOverflowStable;
+      const same = prev
+        && prev.path === path
+        && prev.header === headerEl
+        && prev.trigger === trigger
+        && prev.dropdown === triggerDropdown
+        && Math.abs(prev.x - r.left) <= 1
+        && Math.abs(prev.y - r.top) <= 1
+        && Math.abs(prev.w - r.width) <= 1
+        && Math.abs(prev.h - r.height) <= 1;
+      if (same) {
+        overflowStable = now - prev.since >= OVERFLOW_STABLE_MS;
+      } else {
+        window.__gwOverflowStable = {
+          path, header: headerEl, trigger, dropdown: triggerDropdown,
+          x: r.left, y: r.top, w: r.width, h: r.height, since: now,
+        };
+      }
+    } else {
+      window.__gwOverflowStable = null;
+    }
+  }
+
   let dropdownEl = null;
   let menuEl = null;
   let menuOpen = false;
   let overflowTap;
   let overflowReason;
   if (opts.chrome.action === 'overflow') {
-    const trigger = hui && hui.shadowRoot && hui.shadowRoot.querySelector('#dashboardmenu');
-    dropdownEl = trigger && typeof trigger.closest === 'function' ? trigger.closest('ha-dropdown') : null;
+    dropdownEl = triggerDropdown;
     menuEl = dropdownEl && dropdownEl.shadowRoot && (dropdownEl.shadowRoot.querySelector('#menu') || dropdownEl.shadowRoot.querySelector('[part="menu"]'));
     // ha-dropdown.showMenu selects the trigger, but ha-icon-button paints its circle *behind*
     // ha-button's .button. Its :active fill covers the circle until release and then fades (#5270).
@@ -3191,8 +3225,9 @@ export function chromeState(opts, panelInfo) {
     } else {
       pending++;
       overflowReason = problem;
-      // Android taps the trigger once. Scripted showMenu() or click() leaves the first item :focus-visible.
-      if (pending === 1 && dropdownEl && !dropdownEl.open && shown(trigger)) {
+      // Android taps the trigger once the path and header/trigger stay the same (#5681).
+      // Scripted showMenu() or click() leaves the first item :focus-visible.
+      if (pending === 1 && dropdownEl && !dropdownEl.open && shown(trigger) && overflowStable) {
         const r = trigger.getBoundingClientRect();
         overflowTap = { x: r.left + r.width / 2, y: r.top + r.height / 2 };
       }
