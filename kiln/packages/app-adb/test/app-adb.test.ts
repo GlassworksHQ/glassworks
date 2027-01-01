@@ -107,6 +107,17 @@ describe('Glassworks over adb', () => {
     expect(await dropAdmin(stuck, async () => {}, S1)).toBe(false);
   });
 
+  it('asks an app that its first request only started again, every 4 s for 30 s', async () => {
+    let asked = 0, ms = 0;
+    const s = new Shell((c) => { if (c.startsWith('am start')) asked++; return { out: c === 'dumpsys device_policy' && asked < 2 ? 'sh.edm.s1kiosk/.AdminReceiver' : '', code: 0 }; });
+    expect(await dropAdmin(s, async (n) => { ms += n; }, S1)).toBe(true);
+    expect([asked, ms]).toEqual([2, 4000]);
+    const never = new Shell((c) => ({ out: c === 'dumpsys device_policy' ? 'sh.edm.s1kiosk/.AdminReceiver' : '', code: 0 }));
+    ms = 0;
+    expect(await dropAdmin(never, async (n) => { ms += n; }, S1)).toBe(false);
+    expect([never.cmds.filter((c) => c.startsWith('am start')).length, ms]).toEqual([8, 30_000]);
+  });
+
   it('doesn\'t wait on another app\'s admin whose package starts with this one\'s', async () => {
     const app = { package: 'dev.glassworks.generic_android', activity: 'dev.glassworks.generic_android/dev.glassworks.MainActivity' };
     const s = new Shell((c) => ({ out: c === 'dumpsys device_policy' ? '    dev.glassworks.generic_android.legacy/dev.glassworks.AdminReceiver:\n' : '', code: 0 }));

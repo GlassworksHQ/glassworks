@@ -11,8 +11,8 @@
 // frame's ABIs (frame.json `abis`) gets that build from the same release, before anything is written (issue 700).
 import { UndoMeasurement } from '../report/undo';
 import type { PanelShell } from '@glassworks/adb';
-import { apkPackage, limitReads } from '@glassworks/app-adb';
-import { OwnFrameRefused, Refused, cap, type OwnFrame, type UsbApp, type UsbFrame, type UsbIdentified, type UsbInstalled, type UsbPhase, type UsbGrant, type UsbPlan, type UsbSilentUpdates, type UsbUndoLeft } from '@glassworks/kiln-core';
+import { AdminKept, apkPackage, limitReads } from '@glassworks/app-adb';
+import { OwnFrameRefused, Refused, cap, type OwnFrame, type UsbApp, type UsbFrame, type UsbHand, type UsbIdentified, type UsbInstalled, type UsbPhase, type UsbGrant, type UsbPlan, type UsbSilentUpdates, type UsbUndoLeft } from '@glassworks/kiln-core';
 import { FRAMES } from '../frames/catalog';
 import { askAdb, nothingPicked } from './adbAsk';
 import { kilnText as t } from '../i18n/kiln';
@@ -74,7 +74,11 @@ export interface UsbState {
   result?: UsbResult;
   /** a command that changes the device has had no answer for a while: it may ask something, or the cable may be out */
   slow?: boolean;
+  /** Undo waits for someone to do this on the device */
+  hand?: UsbHand;
   error?: string;
+  /** Undo stopped because nobody turned the app's device admin off */
+  adminKept?: boolean;
   /** what the error was a stop of, for its private report */
   stopped?: Stop;
   /** the device runs an Android that takes the release's build for older ones (UsbFrame `apk.older`) */
@@ -434,7 +438,7 @@ export class UsbSession {
         onStep: (step, detail) => {
           if (/^(Removing|Restoring) /.test(step)) this.undoStats.progress('remove', 'written');
           this.log(step, detail);
-        }, sleep: this.d.sleep,
+        }, sleep: this.d.sleep, onHand: (hand) => { this.set({ hand }); },
       });
       return { flow: 'undo', removed, ...(restored && restored.length > 0 ? { restored } : {}), ...(left && left.length > 0 ? { left } : {}) };
     });
@@ -450,7 +454,7 @@ export class UsbSession {
       stats.begin(this.frame.id, false, 'connect', 'connected');
       this.activeStats = stats;
     }
-    this.set({ screen: 'working', older: undefined, slow: undefined, phases: [], granted: undefined, result: undefined, error: undefined, own: undefined });
+    this.set({ screen: 'working', older: undefined, slow: undefined, phases: [], granted: undefined, result: undefined, error: undefined, adminKept: undefined, own: undefined });
     try {
       const result = await run(stats, (next) => {
         stage = next;
@@ -490,7 +494,7 @@ export class UsbSession {
       } else if (!(e instanceof Refused)) this.release();
       this.log('Stopped');
       this.log('', (e as Error).message);
-      this.set({ screen: 'error', stopped, error: e instanceof Refused ? t('usb.refused.nothing', { why: e.why }, ['why']) : (e as Error).message, ...(e instanceof OwnFrameRefused ? { own: e.own } : {}) });
+      this.set({ screen: 'error', stopped, error: e instanceof Refused ? t('usb.refused.nothing', { why: e.why }, ['why']) : (e as Error).message, adminKept: e instanceof AdminKept, ...(e instanceof OwnFrameRefused ? { own: e.own } : {}) });
     } finally {
       if (this.activeStats === stats) this.activeStats = undefined;
     }

@@ -9,7 +9,7 @@ import { withAppStreams } from '../wizard/demo';
 import { UsbSession, type Device } from './usbSession';
 
 export const USB_DEMOS = [
-  'run', 'find', 'find-release', 'find-release-beta', 'find-release-none', 'find-release-bad', 'undo-find', 'named', 'brand', 'debug', 'debug-generic', 'allow', 'installing', 'installing-slow', 'vendor', 'setup', 'setup-wifi', 'setup-ha', 'setup-panes', 'done', 'done-untested', 'done-old', 'done-refused', 'done-lock', 'done-32bit', 'done-legacy', 'error-legacy', 'undo-done', 'undo-done-left', 'undo-done-play', 'undo-done-mixed', 'undo-done-empty', 'error', 'own-frame',
+  'run', 'find', 'find-release', 'find-release-beta', 'find-release-none', 'find-release-bad', 'undo-find', 'undo-admin', 'undo-admin-kept', 'named', 'brand', 'debug', 'debug-generic', 'allow', 'installing', 'installing-slow', 'vendor', 'setup', 'setup-wifi', 'setup-ha', 'setup-panes', 'done', 'done-untested', 'done-old', 'done-refused', 'done-lock', 'done-32bit', 'done-legacy', 'error-legacy', 'undo-done', 'undo-done-left', 'undo-done-play', 'undo-done-mixed', 'undo-done-empty', 'error', 'own-frame',
 ] as const;
 export type UsbDemo = (typeof USB_DEMOS)[number];
 
@@ -43,7 +43,8 @@ export async function usbDemo(frame: UsbFrame, sim: UsbSim, name: UsbDemo, fast 
     frame,
     findUsb: async () => d.usb,
     connect: () => (name === 'allow' ? new Promise(() => {}) : Promise.resolve(device)),
-    sleep: (ms) => new Promise((r) => setTimeout(r, fast ? 0 : Math.min(ms, 400))),
+    // undo-admin: straight to the person's turn, which stays; undo-admin-kept: straight past it, to the stop
+    sleep: (ms) => new Promise((r) => setTimeout(r, name === 'undo-admin' ? (s.state.hand ? 400 : 0) : fast || name === 'undo-admin-kept' ? 0 : Math.min(ms, 400))),
     homeTimeoutMs: 10 * 60_000,
     setupTries: 2,
     ...(slow ? { slowMs: 1000 } : {}),
@@ -61,7 +62,7 @@ export async function usbDemo(frame: UsbFrame, sim: UsbSim, name: UsbDemo, fast 
   if (!d.known) { s.pickBrand('other'); s.chooseBrand(); } else s.toSteps();
   if (name === 'debug' || name === 'debug-generic') return s;
   const done = s.connect();
-  if (name === 'allow' || name === 'installing' || slow || name === 'vendor') return s;
+  if (name === 'allow' || name === 'undo-admin' || name === 'installing' || slow || name === 'vendor') return s;
   await done;
   if (!standard) return s; // an undo, an error, or no page to hand over to (the tests)
   await standardDemo(standard, name === 'setup' ? 'app' : name === 'setup-wifi' ? 'wifi' : name === 'setup-ha' ? 'home-assistant' : name === 'setup-panes' ? 'panes' : 'done');

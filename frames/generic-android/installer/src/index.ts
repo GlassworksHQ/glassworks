@@ -1,7 +1,7 @@
 export {
   CHROME_NEEDS_OREO, FINGERPRINTS, FROZEN_ANDROID_PLATFORM, identifyBrowser, type AppFit, type BrowserFacts, type OnDevice,
 } from './browser';
-export { ReadTimeout, Unconfirmed, answer, answerLines, change, changeStopped, firstLine, isInstalled, isRead, limitReads, mustAnswer, readBack, restoreStopped, stoppedAnswering, type RestoreAt, type Limits } from '@glassworks/app-adb';
+export { AdminKept, ReadTimeout, Unconfirmed, answer, answerLines, change, changeStopped, firstLine, isInstalled, isRead, limitReads, mustAnswer, readBack, restoreStopped, stoppedAnswering, type RestoreAt, type Limits } from '@glassworks/app-adb';
 export { APPS, GENERIC, LEGACY, MIN_API, androidName, appFor, type GenericApp } from './app';
 export {
   BRANDS, CHIP_VENDORS, GENERIC_STEPS, MODELS, OWN_FRAMES, identifyAdb, identifyPicked, identifyUsb, ownFrame,
