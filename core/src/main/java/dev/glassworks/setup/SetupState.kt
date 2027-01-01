@@ -17,7 +17,8 @@ import dev.glassworks.pane.SetupStep
  * - **Is the panel "not set up"?** ([SetupDecision.show]) Only strong evidence counts, so the screen
  *   never covers a panel that already works (the desk panel: Wi-Fi, an ESPHome connection from HA,
  *   a saved dashboard URL and a cookie-based HA session without a refresh token):
- *   1. no network for [SetupRules.offlineGraceMs] (boot takes a few seconds to join Wi-Fi);
+ *   1. no network for [SetupRules.offlineGraceMs] (boot takes a few seconds to join Wi-Fi), and no answer from Home
+ *      Assistant on the dashboard's own connection for as long ([SetupInputs.homeAnsweredAgoMs]);
  *   2. Home Assistant isn't known at all (no saved dashboard URL, nothing discovered);
  *   3. Home Assistant never added the panel: no HA client connected within
  *      [SetupRules.haGraceMs] of startup *and* nothing was ever recorded (no `ha_seen`, no API key,
@@ -128,6 +129,12 @@ data class SetupInputs(
     val online: Boolean,
     /** How long the panel has been offline (0 when online). */
     val offlineForMs: Long,
+    /**
+     * How long ago Home Assistant last answered on the dashboard's live connection ([dev.glassworks.engine.Page.homeAnswering]):
+     * 0 while that is up, null if it never was. Android may report no network all the same: Ethernet it doesn't know, a
+     * bridge, `adb reverse`.
+     */
+    val homeAnsweredAgoMs: Long? = null,
     /** Home Assistant's base URL is known (saved dashboard URL, discovery, or manual entry). */
     val haKnown: Boolean,
     /** Persisted: an HA client subscribed to the panel's states at some point (`ha_seen`). */
@@ -237,6 +244,8 @@ data class SetupDecision(
      * going away when a session it has loads the dashboard (a Mirror run, 2026-11-20).
      */
     val signinChecking: Boolean = false,
+    /** Android reports no network, but Home Assistant answers on the dashboard's connection: there's no Wi-Fi to set up. */
+    val homeAnswers: Boolean = false,
 ) {
     /** Every step that is done, by id ([SetupFlow.DONE] never is: it's where the screen ends). */
     val done: Set<String>
@@ -253,7 +262,6 @@ object SetupState {
         val wantsSignin = !i.signedIn && !i.usePanelLogin && (i.onAuthPage || i.signedOut || i.signinMoved || authUnavailableStuck)
         val haEverRecorded = i.haSeen || i.apiKeySet || i.haSkipped
 
-        val wifiDone = i.online
         val haDone = i.haKnown && haEverRecorded
         val pending = i.paneSteps.firstOrNull { !it.done }
         val panesDone = i.panesChosen || i.paneSteps.none { !it.done && !it.reopened }
@@ -265,19 +273,27 @@ object SetupState {
         val joining = i.improv.state == ImprovState.PROVISIONING || i.installer?.phase == InstallerWifi.Phase.CONNECTING
         // Improv's Allow prompt, the installer's join progress, and an explicit open from Settings live in the Wi-Fi step: no grace then.
         // Behind the PIN only the progress does: a failed join would bring the way in back to whoever is there.
+        // While a set-up panel's Home Assistant still answers, Bluetooth setup that only started by itself doesn't count: it ends.
+        val homeCounts = !i.online && i.input == Input.TOUCH && !i.neverSetUp && !locked
+        val homeUp = homeCounts && i.homeAnsweredAgoMs == 0L
         val wifiSetupActive = i.wifiSetupRequested || joining ||
-            (!locked && (i.improv.running || (i.installer != null && i.installer.phase != InstallerWifi.Phase.CONNECTED)))
+            (!locked && ((i.improv.running && !(homeUp && i.improv.byItself)) || (i.installer != null && i.installer.phase != InstallerWifi.Phase.CONNECTED)))
+        // As good as a network, unless someone is setting up Wi-Fi. Once it's lost too, the grace starts.
+        val homeAnswers = homeUp && !wifiSetupActive
+        val online = i.online || homeAnswers
+        val wifiDone = online
+        val offlineForMs = if (homeCounts) minOf(i.offlineForMs, i.homeAnsweredAgoMs ?: Long.MAX_VALUE) else i.offlineForMs
         // A fresh panel has no network to wait for: show setup at once instead of a "waiting" screen.
         // Without touch, nothing waits for Wi-Fi it won't get: only this screen says how to set it up.
         val noTouchStuck = i.input == Input.NONE && !i.joinExpected
-        if (!i.online && (wifiSetupActive || i.neverSetUp || (!locked && (i.offlineForMs >= rules.offlineGraceMs || noTouchStuck)))) reasons += "offline"
-        if (i.online && !i.haKnown) reasons += "home assistant not found"
+        if (!online && (wifiSetupActive || i.neverSetUp || (!locked && (offlineForMs >= rules.offlineGraceMs || noTouchStuck)))) reasons += "offline"
+        if (online && !i.haKnown) reasons += "home assistant not found"
         // Not while the person signs in on Home Assistant's own login page ("Sign in on this panel instead"), from the tap
         // on, while that page loads too: Add it follows Sign in, so it asks once the page shows Home Assistant.
         val panelLoginOpen = i.usePanelLogin && !i.dashboardLoaded
-        val haGrace = i.online && i.haKnown && !haEverRecorded && !i.haHelloThisProcess
+        val haGrace = online && i.haKnown && !haEverRecorded && !i.haHelloThisProcess
         if (haGrace && i.uptimeMs >= rules.haGraceMs && !panelLoginOpen) reasons += "not added to home assistant"
-        if (i.online && i.haKnown && wantsSignin) reasons += "sign-in needed"
+        if (online && i.haKnown && wantsSignin) reasons += "sign-in needed"
         // Before Continue on Panes every pending step asks; after it, only those of panes that are on.
         val asking = if (i.panesChosen) pendingWanted else pending
         if (wifiDone && haDone && asking != null) reasons += asking.reason
@@ -317,7 +333,7 @@ object SetupState {
         val paneDone = (i.paneSteps + i.ownSteps).filter { it.done }.map { it.id }.toSet()
         return SetupDecision(show, step, wifiDone, haDone, signinDone, reasons, WifiStep.improv(i.improv, i.input), panesDone, paneDone,
             haChecking = haGrace && i.uptimeMs < rules.haGraceMs,
-            signinChecking = show && step == SetupFlow.SIGNIN && signinUnknown)
+            signinChecking = show && step == SetupFlow.SIGNIN && signinUnknown, homeAnswers = homeAnswers)
     }
 
     /**

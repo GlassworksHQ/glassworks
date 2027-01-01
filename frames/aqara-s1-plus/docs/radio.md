@@ -782,8 +782,8 @@ Assistant entities and the Thread join from Home Assistant, as a Glassworks pane
   card (QR code, settings, Zigbee stack choice, Join/Leave, the Thread role and dataset state, a
   write-only `Thread dataset` field behind "Advanced", the long text behind "How does this work?");
   *Starting …* while a role starts; a refused switch in plain words with the role that is still
-  running. Switching roles, the stack change and Leave ask first in a centred dialog (`RadioDialog`:
-  neutral surface, white *Switch*, red *Leave*). Then "who may connect". Every request goes through the
+  running. Switching roles, the stack change and Leave ask first in a centred dialog (`RadioDialog`,
+  which looks like the settings menu's own sheets: quiet *Cancel*, white *Switch* or *Leave*). Then "who may connect". Every request goes through the
   same `RadioController` functions as the HA entities; at the panel, being there is the authorization
   (as for the allow-list). `Leave Thread network` shows whenever the helper reports a stored Thread
   router network (`sys.s1kiosk.radio.thread_stored` = `yes`, any mode), else in the Thread modes when

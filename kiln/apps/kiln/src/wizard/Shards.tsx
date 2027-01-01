@@ -31,7 +31,7 @@ export function Shards({ setup, steps, busy }: {
 
   return (
     <section className={`card ${s.store}`} aria-labelledby="h">
-      <h2 id="h">{t('shards.title')}</h2>
+      <h1 id="h">{t('shards.title')}</h1>
       <p className="lede">{t('shards.lede')}</p>
       <div className={s.catalog}>
         {setup.shards.map(({ id, name, description, uses: permissions }) => {

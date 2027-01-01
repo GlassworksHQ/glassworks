@@ -78,6 +78,7 @@
     }
   },
   "picker": {
+    "tell": "Carré, et le nom du modèle se termine par « Relay ». Sans « Relay », c’est le premier NSPanel Pro, que Kiln ne prend pas encore en charge.",
     "needs": [
       "Un câble de données USB-C (à brancher sur le port interne une fois la carte légèrement inclinée)",
       "Un petit tournevis cruciforme pour retirer les 4 vis de la plaque arrière et desserrer les 4 vis supérieures de la carte",

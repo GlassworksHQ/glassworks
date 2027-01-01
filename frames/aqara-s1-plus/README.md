@@ -199,11 +199,11 @@ Kiln runs entirely inside your browser and uploads nothing to any server. It gui
 
 <table>
 <tr>
-<td width="50%"><img src="../../docs/img/kiln/connect.webp" alt="Kiln's Connect step: Hold the button. Plug it in. An animation of the back cover coming off, and the steps take out the screws, remove the back cover, hold the button, plug in the USB cable."></td>
-<td width="50%"><img src="../../docs/img/kiln/install.webp" alt="Kiln's Install step: Keep it plugged in. A progress bar at 68 percent, writing the new software, after found your S1 Plus, started the installer in its memory, backed up and checked, prepared the new software."></td>
+<td width="50%"><img src="../../docs/img/kiln/connect.webp" alt="Kiln's Connect step: Let's put your panel in recovery mode. Numbered steps to remove the back cover, hold the recovery button, and plug in USB-C beside the interactive board diagram."></td>
+<td width="50%"><img src="../../docs/img/kiln/install.webp" alt="Kiln's Install step: Kiln's on it. Keep your panel plugged in. Progress at 68 percent, installing the new software and reading back every part, with the backup ready to download."></td>
 </tr>
 <tr>
-<td width="50%"><img src="../../docs/img/kiln/wifi-new.webp" alt="Kiln's Wi-Fi step: Which Wi-Fi? A list of networks in range of the panel and a password field."></td>
+<td width="50%"><img src="../../docs/img/kiln/wifi-new.webp" alt="Kiln's Wi-Fi step: Connect to Wi-Fi. A list of networks in range of the panel and a password field."></td>
 <td width="50%"><img src="../../docs/img/kiln/home-assistant.webp" alt="Kiln's Home Assistant step: Sign in to Home Assistant. The address found on the network, a Sign in button, and a link to sign in on the panel instead."></td>
 </tr>
 </table>

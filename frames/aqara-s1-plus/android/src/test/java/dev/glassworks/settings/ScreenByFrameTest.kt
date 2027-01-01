@@ -101,7 +101,7 @@ class ScreenByFrameTest {
         assertEquals(ScreenHardware(Presence.Sensor(ranged = true), light = true, touch = true, autoRotate = false), hardware(AqaraS1Plus()))
         val (rows, html) = screen(AqaraS1Plus())
         assertEquals(
-            listOf(SLEEP, "Presence range", CoreSettings.AUTO_BRIGHTNESS_TITLE, CoreSettings.ROTATION_TITLE, "Right now"),
+            listOf(SLEEP, "Presence range", CoreSettings.AUTO_BRIGHTNESS_TITLE, CoreSettings.MAX_AUTO_TITLE, CoreSettings.ROTATION_TITLE, "Right now"),
             rows.titles(),
         )
         assertTrue("its readings, on the Manage page too", "Right now" in html && "Someone near: no" in html)
@@ -114,7 +114,7 @@ class ScreenByFrameTest {
         prefs.autoBrightness = false
         val (manualRows, manualHtml) = screen(AqaraS1Plus())
         assertEquals(
-            listOf(SLEEP, "Presence range", CoreSettings.AUTO_BRIGHTNESS_TITLE, CoreSettings.BRIGHTNESS_TITLE, CoreSettings.ROTATION_TITLE, "Right now"),
+            listOf(SLEEP, "Presence range", CoreSettings.AUTO_BRIGHTNESS_TITLE, CoreSettings.MAX_AUTO_TITLE, CoreSettings.BRIGHTNESS_TITLE, CoreSettings.ROTATION_TITLE, "Right now"),
             manualRows.titles(),
         )
         assertTrue(CoreSettings.BRIGHTNESS_TITLE in manualHtml)
@@ -136,7 +136,7 @@ class ScreenByFrameTest {
         sensor(Sensor.TYPE_LIGHT, "Ambient Light")
         assertEquals(ScreenHardware(Presence.Sensor(ranged = false), light = true, touch = true, autoRotate = false), hardware(generic()))
         val (rows, html) = screen(generic())
-        assertEquals(listOf(SLEEP, "Idle timeout", CoreSettings.WAKE_TITLE, CoreSettings.RETURN_TO_DASHBOARD, CoreSettings.AUTO_BRIGHTNESS_TITLE, CoreSettings.ROTATION_TITLE, "Right now"), rows.titles())
+        assertEquals(listOf(SLEEP, "Idle timeout", CoreSettings.WAKE_TITLE, CoreSettings.RETURN_TO_DASHBOARD, CoreSettings.AUTO_BRIGHTNESS_TITLE, CoreSettings.MAX_AUTO_TITLE, CoreSettings.ROTATION_TITLE, "Right now"), rows.titles())
         assertEquals("Uses the proximity sensor", rows.wake())
         assertTrue("Uses the proximity sensor" in html)
         assertFalse("Presence range" in html)
@@ -309,7 +309,7 @@ class ScreenByFrameTest {
             override fun get(url: String, maxBytes: Int) = 0 to ""
         })
         val status = S1Manage(app, runtime, SignInServer(0, { null }, tokens, { _, _ -> }), tokens, prefs).status()
-        assertEquals(listOf("Turn off when idle", "Wake when someone's near", "Return to dashboard when idle", "dim_brightness"), status.apiRows.getValue("screen").map { it.copyKey })
+        assertEquals("a screensaver's rows too, where one is installed (BackupTruthTest)", listOf("Turn off when idle", "Wake when someone's near", "Return to dashboard when idle", "dim_brightness"), status.apiRows.getValue("screen").map { it.copyKey })
     }
 
     private fun lock(secure: Boolean) = shadowOf(app.getSystemService(KeyguardManager::class.java)).setIsDeviceSecure(secure)

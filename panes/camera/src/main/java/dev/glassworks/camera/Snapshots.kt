@@ -138,6 +138,6 @@ const val SNAPSHOT_FPS = 2f
  */
 fun sensitivityEntity(get: () -> Int, set: (Int) -> Unit): NumberEntity = NumberEntity(
     "camera_sensitivity", "Camera sensitivity", icon = "mdi:motion-sensor", category = EntityCategory.CONFIG,
-    disabledByDefault = true, min = 1f, max = 10f, step = 1f, mode = 2,
-    get = { get().toFloat() }, set = { set(Math.round(it).coerceIn(1, 10)) },
+    disabledByDefault = true, min = CameraPrefs.SENSITIVITY.first.toFloat(), max = CameraPrefs.SENSITIVITY.last.toFloat(), step = 1f, mode = 2,
+    get = { get().toFloat() }, set = { set(Math.round(it).coerceIn(CameraPrefs.SENSITIVITY)) },
 )

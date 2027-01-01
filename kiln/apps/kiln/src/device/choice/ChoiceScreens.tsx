@@ -5,7 +5,7 @@
 // images one quiet click away, who makes a community image on every one of its screens, and a failed
 // download shown as Kiln's bug with Try again and Report this, never as a file to fetch by hand.
 import { Outcome } from '../../components/Outcome';
-import type { ImageRecipe } from '@glassworks/kiln-core';
+import type { DeviceFrame, ImageRecipe } from '@glassworks/kiln-core';
 import { fmtSize } from '@glassworks/kiln-core';
 import { cap, useText } from '../../i18n/I18n';
 import { kilnText as t, useKilnT } from '../../i18n/kiln';
@@ -18,11 +18,11 @@ import { TestOnly } from '../ReleaseApk';
 import { Foot } from '../../components/Nav';
 import { Usually } from '../../components/Kit';
 import { StarOnGitHub } from '../../components/StarOnGitHub';
-import { totalTime } from '../words';
+import { totalTime, word } from '../words';
 import { choiceTruth } from '../../wizard/truth';
 import c from './choice.module.css';
 
-type P = { f: ImageSession; s: ImageState };
+type P = { f: ImageSession; s: ImageState; d?: DeviceFrame };
 
 /** Split a trade-off note at the end of its first sentence so the key truth leads in bold. */
 function splitLeadSentence(text: string): [string, string] {
@@ -69,22 +69,25 @@ export function ImageRelease({ r, link = false }: { r: ImageRecipe; link?: boole
  * One image. The radio is the card's whole face (stretched over it), and the project's link sits above it, beside the
  * radio rather than inside it: a link inside a button is neither a valid control nor one a screen reader can reach.
  */
-function Card({ r, picked, time }: { r: ImageRecipe; picked: boolean; time?: string }) {
+function Card({ d, r, picked, time }: { d: Pick<DeviceFrame, 'words'>; r: ImageRecipe; picked: boolean; time?: string }) {
   const t = useKilnT();
   const id = `image-${r.id}`;
   const truth = choiceTruth(r);
   const title = cardTitle(r, t);
-  const trade = r.advice?.trade ? splitLeadSentence(r.advice.trade) : undefined;
+  const summary = word(d, `choice.${r.id}.summary`) ?? r.summary;
+  const rawTrade = word(d, `choice.${r.id}.trade`) ?? r.advice?.trade;
+  const trade = rawTrade ? splitLeadSentence(rawTrade) : undefined;
+  const licence = word(d, `choice.${r.id}.licence`) ?? r.licence;
   return (
     <div className={c.card} data-state={picked ? 'checked' : 'unchecked'}>
-      <RadioGroup.Item value={r.id} className={c.pick} aria-labelledby={`${id}-name`} aria-describedby={[`${id}-sum`, r.advice && `${id}-trade`, time && `${id}-time`].filter(Boolean).join(' ')} />
+      <RadioGroup.Item value={r.id} className={c.pick} aria-labelledby={`${id}-name`} aria-describedby={[`${id}-sum`, trade && `${id}-trade`, time && `${id}-time`].filter(Boolean).join(' ')} />
       <span className={c.head}>
         <span className="rd" aria-hidden="true" />
         <b className={c.name} id={`${id}-name`}>{title}</b>
         {r.community && <span className={`pill ${c.badge}`}>{t('choice.community')}</span>}
         {!r.community && r.advice?.tag === 'recommended' && <span className={`pill ${c.rec}`}>{t('choice.recommended')}</span>}
       </span>
-      <span className={c.summary} id={`${id}-sum`}>{r.summary}</span>
+      <span className={c.summary} id={`${id}-sum`}>{summary}</span>
       {(time || trade) && (
         <div className={c.meta}>
           <Usually time={time} id={`${id}-time`} />
@@ -103,7 +106,7 @@ function Card({ r, picked, time }: { r: ImageRecipe; picked: boolean; time?: str
         <ImageRelease r={r} />
         <p className={c.facts}>
           <span>{t('choice.by', { name: r.by.name })}</span>
-          {r.community && <span>{r.licence}</span>}
+          {r.community && <span>{licence}</span>}
           {r.community && <span>{t('choice.support.community')}</span>}
           <span><a className={`link ${c.above}`} href={r.project.href} target="_blank" rel="noopener">{r.project.name}</a></span>
         </p>
@@ -113,7 +116,7 @@ function Card({ r, picked, time }: { r: ImageRecipe; picked: boolean; time?: str
 }
 
 /** The page's first screen. Community images stay hidden until asked for; hiding them again goes back to Glassworks. */
-export function Choose({ f, s }: P) {
+export function Choose({ f, s, d = f.frame }: P) {
   const t = useKilnT();
   const r = f.recipe;
   const from = s.from ? f.recipeOf(s.from) : undefined;
@@ -124,7 +127,7 @@ export function Choose({ f, s }: P) {
   return (
     <section className="card" aria-labelledby="h">
       <TestOnly f={f.frame} />
-      <h2 id="h">{t('choice.title', { the: f.frame.the })}</h2>
+      <h1 id="h">{t('choice.title', { the: f.frame.the })}</h1>
       <p className="lede">{s.open ? t('choice.lede') : t('picker.lede')}</p>
       {from && (
         <p className={`small ${c.from}`} role="status">
@@ -132,7 +135,7 @@ export function Choose({ f, s }: P) {
         </p>
       )}
       <RadioGroup.Root id="images" className={c.cards} value={r.id} onValueChange={(v) => { f.pick(v); }} aria-labelledby="h">
-        {shown.map((x) => <Card key={x.id} r={x} picked={x.id === r.id} time={totalTime(f.frame, x.id)} />)}
+        {shown.map((x) => <Card key={x.id} d={d} r={x} picked={x.id === r.id} time={totalTime(d, x.id)} />)}
       </RadioGroup.Root>
       <div className={c.acts}>
         <button type="button" className="btn ember" onClick={() => { f.choose(); }}>{t('common.continue')}</button>
@@ -217,7 +220,7 @@ export function Download({ f, s }: P) {
   return (
     <section className="card" aria-labelledby="h">
       <Whose r={r} />
-      <h2 id="h">{idle ? t('download.title', { name: r.name, the: f.frame.the }) : t('download.downloading', { name: r.name })}</h2>
+      <h1 id="h">{idle ? t('download.title', { name: r.name, the: f.frame.the }) : t('download.downloading', { name: r.name })}</h1>
       <p className="lede">{t('download.lede')}</p>
       {s.files.map((x) => <FileRow key={x.name} f={f} file={x} />)}
       {r.steps.some((x) => x.do === 'wifi') && <WifiFields f={f} s={s} r={r} />}
@@ -267,7 +270,7 @@ export function ConfirmCommunity({ f, s, reversible, vendor = f.frame.words['com
   return (
     <section className="card" aria-labelledby="h">
       <Whose r={r} />
-      <h2 id="h">{t('confirm.community.title', { the: f.frame.the })}</h2>
+      <h1 id="h">{t('confirm.community.title', { the: f.frame.the })}</h1>
       <ol className="join">{s.fastboot!.checks.map((x) => <li key={x.what} className="done">{t('image.check', { what: tx(x.what), found: tx(x.found) })}</li>)}</ol>
       <p className="lede">
         {`${t('confirm.community.lede', { the: f.frame.the })} ${vendor}`}

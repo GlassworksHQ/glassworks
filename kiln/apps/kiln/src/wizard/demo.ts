@@ -27,7 +27,7 @@ import { Session, type SessionDeps } from './session';
 
 export const DEMOS = ['run', 'selftest', 'connect', 'connect-beta', 'connect-waiting', 'switch-on', 'switch-on-silent', 'switch-on-unreadable', 'switch-on-hears', 'switch-on-started', 'switch-on-passed', 'connect-found', 'wrong-device', 'same-panel', 'same-panel-unsure', 'needs-install', 'needs-install-app', 'ask-fastboot', 'install', 'install-loader', 'install-backup', 'install-saved', 'ask-adb', 'first-boot', 'app', 'app-update', 'app-installing', 'app-keyboard', 'wifi', 'wifi-new', 'wifi-fail', 'home-assistant', 'home-assistant-signed-in', 'dashboard', 'dashboard-many', 'shards', 'panes', 'panes-busy', 'panes-refused', 'radio', 'radio-next', 'radio-thread', 'radio-thread-old',
   'done', 'done-old-boot', 'done-launchers', 'done-kept-newer', 'done-not-added', 'done-sign-in', 'done-no-wifi', 'done-older-app', 'done-all', 'done-fast-checking', 'done-fast-yes', 'done-fast-no', 'done-fast-memory', 'done-fast-again', 'done-fast-unknown', 'undo', 'undo-many', 'undo-damaged', 'undo-earlier', 'undo-checking', 'undo-none', 'undo-wrong-backup', 'undo-changed', 'undo-locked', 'undo-refused', 'undo-refused-splash', 'undo-remove', 'undo-remove-factory', 'undo-removing', 'undo-fw-mismatch', 'undo-fw-mismatch-match', 'undo-kernel-other', 'undo-kernel-match', 'undo-kernel-unknown', 'undo-radio-restart', 'undo-radio-booting', 'undo-radio-wait', 'undo-radio-reinstall', 'undo-radio-flash', 'undo-radio-no-image', 'undo-apps-back', 'undo-in-recovery', 'undo-still-on', 'undo-reset-no-usb', 'undo-unreadable', 'undo-connect', 'restore', 'undo-done', 'undo-done-skipped', 'undo-done-disabled', 'undo-disabled', 'undo-launcher-unknown', 'undo-admin', 'error', 'error-written', 'error-loader', 'error-loader-put-back', 'error-loader-copy', 'error-in-android', 'error-no-answer', 'error-stopped-again', 'error-maskrom', 'error-maskrom-again', 'error-serial-nothing', 'error-serial-unreadable', 'error-serial-started', 'error-serial-passed', 'error-serial-held', 'error-serial-gone', 'error-denied', 'error-denied-written', 'error-undo-backup-refused', 'error-undo-wipe-refused', 'error-writes-refused', 'error-writes-stopped', 'error-undo-no-room', 'error-undo-other-request', 'error-undo-denied', 'error-pending-reset', 'error-pending-recovery', 'error-boot-mismatch', 'error-boot-interrupted',
-  'error-no-recovery', 'error-secure-boot', 'error-not-this-panel', 'error-usb-unreliable', 'error-download', 'error-release', 'error-no-release', 'error-not-started', 'error-not-started-again', 'error-adb-held',
+  'error-no-recovery', 'error-secure-boot', 'error-not-this-panel', 'error-wrong-chip', 'error-wrong-chip-known', 'error-usb-unreliable', 'error-download', 'error-release', 'error-no-release', 'error-not-started', 'error-not-started-again', 'error-adb-held',
   'ask-adb-empty', 'later', 'not-now', 'error-splash-logo', 'error-backup-verify', 'error-loader-unconfirmed',
   'error-backup-refused', 'error-nothing-picked', 'error-earlier', 'error-unknown', 'error-unknown-written'] as const;
 export type Demo = (typeof DEMOS)[number];
@@ -862,6 +862,11 @@ export async function enterDemo(session: Session, d: DemoFrame, which: Demo): Pr
         ...explain(new Error('boot: read-back does not match what was written'), 2, 'verified'),
         backup: { name: `${plan.idPrefix}-20261112-101500.zip`, info: demoBackupInfo(sim.backupInfo), hint: t('backup.demoHint') },
       } });
+      return;
+    case 'error-wrong-chip': // the connect step's first read, as kiln-core's rockusb.ts words it: a chip none of the brand's other panels has
+    case 'error-wrong-chip-known': // the same on a Wall Display X1i or X2i, with the chip only the XL has
+      install();
+      dispatch({ type: 'fail', failure: explain(new Error(`the chip says ${which === 'error-wrong-chip' ? 'PX30' : '3566'}, not 3326. This isn't the device Kiln expects; nothing was changed.`), 1, 'none') });
       return;
     default: {
       // every other way explain.ts can put a failure, one demo each (ERRORS)

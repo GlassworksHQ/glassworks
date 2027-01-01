@@ -115,9 +115,20 @@
 }
 
 .handoffBtn {
+  position: relative;
   min-height: 38px;
   padding: 7px 14px;
   font-size: 13.5px;
+}
+
+.handoffBtn::after {
+  content: '';
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  width: max(100%, 44px);
+  height: max(100%, 44px);
 }
 
 .urlPill {
@@ -132,6 +143,7 @@
 }
 
 .qrToggle {
+  position: relative;
   align-self: flex-start;
   display: inline-flex;
   align-items: center;
@@ -145,6 +157,16 @@
   text-decoration-color: var(--track);
   text-underline-offset: 4px;
   cursor: pointer;
+}
+
+.qrToggle::after {
+  content: '';
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  width: max(100%, 44px);
+  height: max(100%, 44px);
 }
 
 .qrToggle:hover {

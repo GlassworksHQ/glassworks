@@ -114,7 +114,7 @@ function JoinWifi(p: ReceiveScreenProps & { network: string }) {
   const connecting = p.stage === 'connecting';
   return (
     <section className="card" aria-labelledby="h">
-      <h2 id="h">{p.joined ? t('inPlace.join.on', { the }) : t('inPlace.join.title', { the })}</h2>
+      <h1 id="h">{p.joined ? t('inPlace.join.on', { the }) : t('inPlace.join.title', { the })}</h1>
       <p className="lede">{cap(t('inPlace.join.lede', { the }))}</p>
       {waiting && <Wait what={t('inPlace.join.waiting')} typical={p.words.agentTime ? t('inPlace.join.appear', { time: p.words.agentTime }) : undefined} note={t('inPlace.darkScreen')} />}
       <Instructions label={t('inPlace.join.steps')} steps={[
@@ -150,7 +150,7 @@ function WifiUnreachable(p: ReceiveScreenProps & { network: string }) {
   const denied = p.wifiFailed === 'lna-denied';
   return (
     <section className="card" aria-labelledby="h">
-      <h2 id="h">{denied ? t('inPlace.lna.title') : t('inPlace.wifi.unreachable', { the })}</h2>
+      <h1 id="h">{denied ? t('inPlace.lna.title') : t('inPlace.wifi.unreachable', { the })}</h1>
       <Note tone="ok">{cap(t('inPlace.wifi.safe', { the }))}</Note>
       <p className="lede">
         {denied ? t('inPlace.wifi.denied') : rich(t, 'inPlace.wifi.check', { network: <b>{p.network}</b> })}
@@ -284,7 +284,7 @@ export function ReceiveScreen(p: ReceiveScreenProps) {
   if (stage === 'unverified') {
     return (
       <section className="card" aria-labelledby="h">
-        <h2 id="h">{t('inPlace.unverified.title')}</h2>
+        <h1 id="h">{t('inPlace.unverified.title')}</h1>
         <p className="lede">{t('inPlace.unverified.lede', { the })}</p>
         <Note tone="turn" title={t('inPlace.unverified.warn')}>{cap(t('inPlace.unverified.safe', { the }))}</Note>
         <Foot back={p.onRetry ? { run: p.onRetry } : undefined}>
@@ -298,7 +298,7 @@ export function ReceiveScreen(p: ReceiveScreenProps) {
   if (stage === 'lna-denied') {
     return (
       <section className="card" aria-labelledby="h">
-        <h2 id="h">{t('inPlace.lna.title')}</h2>
+        <h1 id="h">{t('inPlace.lna.title')}</h1>
         <p className="lede">{t('inPlace.lna.lede')}</p>
         {!p.bluetoothAvailable && <NoBluetooth />}
         <ByHand p={p} onPickFile={p.onPickFile} />
@@ -318,7 +318,7 @@ export function ReceiveScreen(p: ReceiveScreenProps) {
   if (stage === 'file-fallback') {
     return (
       <section className="card" aria-labelledby="h">
-        <h2 id="h">{t('inPlace.file.title')}</h2>
+        <h1 id="h">{t('inPlace.file.title')}</h1>
         <p className="lede">{cap(t('inPlace.file.lede', { the }))}</p>
         <ByHand p={p} onPickFile={p.onPickFile} />
         <Foot>
@@ -333,7 +333,7 @@ export function ReceiveScreen(p: ReceiveScreenProps) {
   if (stage === 'verifying') {
     return (
       <section className="card" aria-labelledby="h">
-        <h2 id="h">{t('inPlace.verify.title')}</h2>
+        <h1 id="h">{t('inPlace.verify.title')}</h1>
         <p className="status work" role="status">{t('inPlace.verify.status')}</p>
         <div className="bar wait"><i /></div>
         <p className="small">{t('inPlace.verify.nothing')}</p>
@@ -348,7 +348,7 @@ export function ReceiveScreen(p: ReceiveScreenProps) {
   if (stage === 'cache-hit') {
     return (
       <section className="card" aria-labelledby="h">
-        <h2 id="h">{t('inPlace.verify.title')}</h2>
+        <h1 id="h">{t('inPlace.verify.title')}</h1>
         <p className="status ok" role="status">{t('inPlace.cache')}</p>
         <div className="bar wait"><i /></div>
         {p.log}
@@ -365,7 +365,7 @@ export function ReceiveScreen(p: ReceiveScreenProps) {
     const left = etaWords(pr?.etaSeconds ?? null);
     return (
       <section className="card" aria-labelledby="h">
-        <h2 id="h">{t('inPlace.copy.title', { the })}</h2>
+        <h1 id="h">{t('inPlace.copy.title', { the })}</h1>
         <p className="lede">{t('inPlace.copy.lede', { the })}</p>
         {p.fallbackReason && <Note tone="info">{tx(p.fallbackReason)}</Note>}
         <div className="xfer">
@@ -398,7 +398,7 @@ export function ReceiveScreen(p: ReceiveScreenProps) {
   const connecting = stage === 'connecting';
   return (
     <section className="card" aria-labelledby="h">
-      <h2 id="h">{words.title ?? (waiting ? t('inPlace.wait.title', { the }) : t('image.row.connect', { the }))}</h2>
+      <h1 id="h">{words.title ?? (waiting ? t('inPlace.wait.title', { the }) : t('image.row.connect', { the }))}</h1>
       {waiting
         ? <p className="lede">{words.bootHint ?? cap(t('inPlace.wait.lede', { the }))}</p>
         : <p className="lede">{cap(t('inPlace.ready.lede', { the }))}</p>}
@@ -491,7 +491,7 @@ export function RestorePointScreen(p: RestorePointScreenProps) {
   ], status === 'saving' ? 0 : status === 'verifying' ? 1 : 2);
   return (
     <section className="card" aria-labelledby="h">
-      <h2 id="h">{words.restoreTitle ?? t('restorePoint.title')}</h2>
+      <h1 id="h">{words.restoreTitle ?? t('restorePoint.title')}</h1>
       <p className="lede">{words.restoreLede ?? t('restorePoint.lede', { the })}</p>
       {!ready && <Progress rows={rows} label={t('restorePoint.progress')} />}
       {ready && <Note tone="ok" title={t('restorePoint.saved.title')} role="status">

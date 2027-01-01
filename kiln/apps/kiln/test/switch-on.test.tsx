@@ -61,7 +61,7 @@ function bench(port = new FakePort()) {
   render(<Wizard session={session} frame={kilnFrame} base="/lululemon-mirror-1.1" />);
   return { port, session, pick, connect: async () => { fireEvent.click(screen.getByRole('button', { name: 'Connect' })); await pass(1000); } };
 }
-const heading = () => screen.getByRole('heading', { level: 2 }).textContent;
+const heading = () => screen.getByRole('heading', { level: 1 }).textContent;
 const text = () => document.body.textContent ?? '';
 
 it('says in its heading what to do now, follows what Kiln hears, and goes on by itself once the Mirror is caught', async () => {
@@ -147,7 +147,7 @@ describe('Undo, which waits the same way', () => {
     await pass(60_000, 500);
     await leave();
     expect(counted).toMatchObject([STUCK]);
-    expect(counted[0]!.detail).toContain('nothing was received');
+    expect(counted.at(0)?.detail).toContain('nothing was received');
   });
 
   it('"Back to steps" goes on with the same try, and leaving then still says why', async () => {
