@@ -776,6 +776,17 @@ test('an idle time set in Home Assistant copies to a panel that says it takes an
   assert.equal(plan(at(20), at(120)).rows[0].state, 'cant', 'an older one only takes its choices');
 });
 
+test('an idle time copied without Sleep mode leaves a screen that stays on as it is', async () => {
+  const list = (v) => [sec('screen', 'Screen', [choice('sleep_mode', v.sleep_mode, ['off', 'dim', 'none']), dur(IDLE, v.sleep_mode === 'none' ? 0 : v[IDLE], [30, 60, 120, 300, 600, 1800, 0])])];
+  const follows = (v, key, value) => { v[key] = key === IDLE ? Number(value) : value; if (key === IDLE && Number(value) && v.sleep_mode === 'none') v.sleep_mode = 'off'; };
+  const from = new Kept(list, { sleep_mode: 'off', [IDLE]: 300 }).at().settings;
+  const to = new Kept(list, { sleep_mode: 'none', [IDLE]: 120 }, follows);
+  await copyAll(from, to, (r) => r.key !== 'sleep_mode');
+  assert.deepEqual(to.values, { sleep_mode: 'none', [IDLE]: 300 }, 'unchecked, the mode stays');
+  await copyAll(from, to);
+  assert.deepEqual(to.values, { sleep_mode: 'off', [IDLE]: 300 });
+});
+
 test('brightness set by hand comes along with Auto brightness going off', async () => {
   const list = (v) => [sec('screen', 'Screen', [sw('Auto brightness', v['Auto brightness']), ...(v['Auto brightness'] === 'off' ? [{ key: 'Brightness', title: 'Brightness', kind: 'slider', value: v.Brightness, min: '1', max: '100', step: '1', shown: v.Brightness + ' %' }] : [])])];
   const to = new Kept(list, { 'Auto brightness': 'on', Brightness: '100' });

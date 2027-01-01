@@ -198,6 +198,10 @@ export const THEME = { section: 'appearance', key: 'Theme/Theme' };
 const isTheme = (r) => idOf(r) === idOf(THEME);
 export const themeOf = (settings) => settings?.sections.find((s) => s.id === THEME.section)?.items.find((i) => i.key === THEME.key)?.value;
 
+/** What the screen does with nobody there. A time to turn off after takes it out of None as it's saved (CoreSettings.apiRows). */
+const SLEEP = { section: 'screen', key: 'sleep_mode' };
+const sleepOf = (settings) => settings?.sections.find((s) => s.id === SLEEP.section)?.items.find((i) => i.key === SLEEP.key)?.value;
+
 /** The app's own sections: they list all they have, but for a few rows an older version, or Auto brightness, leaves out. */
 const OWN_SECTIONS = new Set(['dashboard', 'labs', 'screen', 'sound', 'appearance', 'network', 'security', 'device']);
 const comesUp = (section, key) => !OWN_SECTIONS.has(section) || section === 'screen' && (key === 'Brightness' || key.startsWith('screensaver_'));
@@ -432,6 +436,7 @@ export async function copyOver(from, p, access, rows, { kept = new Set(), answer
   const refused = new Map();
   const result = new Map();
   const theme = themeOf(p.settings);
+  const sleep = sleepOf(p.settings);
   let colors = false;
   const due = (r) => r.state === 'send' && !sent.has(idOf(r)) && (picked.has(idOf(r)) || kept.has(idOf(r))) &&
     (!refused.has(idOf(r)) || refused.get(idOf(r)) >= 0 && refused.get(idOf(r)) < sent.size);
@@ -462,6 +467,11 @@ export async function copyOver(from, p, access, rows, { kept = new Set(), answer
     const coming = sent.size && left.some((r) => picked.has(idOf(r)) && !sent.has(idOf(r)) && (r.state === 'with' || r.state === 'missing'));
     if (!coming || !waits--) break;
     await pause(WAIT_MS);
+  }
+  // Left out by the person: the time doesn't change it. It stays for when the screen may turn off.
+  if (sent.size && sleep != null && !sent.has(idOf(SLEEP)) && ![null, undefined, sleep].includes(sleepOf(p.settings))) {
+    await write(p, access, [{ ...SLEEP, value: sleep }], null, undefined, undefined, undefined, stop);
+    p = await read(p);
   }
   if (colors && !sent.has(idOf(THEME)) && await backToTheme(p, access, theme, undefined, stop)) p = await read(p);
   return { result, p };

@@ -146,6 +146,7 @@ class ManageBackup(
         private val done = HashSet<Int>()
         private val refused = HashMap<Int, Refusal>()
         private val theme = theme()
+        private val sleep = sleep()
         private var count = 0
 
         private inner class Refusal(val label: String, val why: String, val after: Int, val again: Boolean)
@@ -162,6 +163,7 @@ class ManageBackup(
                 plan = backup.plan(host.status())
             }
             keepTheme()
+            keepSleep()
             // Checked, and still not set: it never came up, or it's for the person to look at first.
             val left = plan.rows.filter { it.id in listed && it.id !in done && it.id !in refused }
                 .map { it.label to if (it.item == null) manageText("manage.backup.missing") else manageText("manage.backup.again") }
@@ -205,8 +207,21 @@ class ManageBackup(
         }
 
         /** The theme and its control now, or null on a panel without one. */
-        private fun theme() = ManageApi.copySections(host.status()).firstOrNull { it.id == CoreSettings.APPEARANCE }
-            ?.let { ManageApi.find(it, CoreSettings.THEME_KEY) as? SettingsItem.Choice }?.let { it to it.value() }
+        private fun theme() = choice(CoreSettings.APPEARANCE, CoreSettings.THEME_KEY)
+
+        /** Sleep mode, the same way. */
+        private fun sleep() = choice(CoreSettings.SCREEN, CoreSettings.SLEEP_KEY)
+
+        private fun choice(section: String, key: String) = ManageApi.copySections(host.status()).firstOrNull { it.id == section }
+            ?.let { ManageApi.find(it, key) as? SettingsItem.Choice }?.let { it to it.value() }
+
+        /** A time to turn off after takes the screen out of None as it's set: not here, where a person left Sleep mode out. The time stays for later. */
+        private fun keepSleep() {
+            val was = sleep?.second ?: return
+            if (first.rows.none { it.id !in listed && it.entry.section == CoreSettings.SCREEN && it.entry.key == CoreSettings.SLEEP_KEY }) return
+            val (item, now) = sleep() ?: return
+            if (now != was) apply(item, was)
+        }
 
         /** The custom colors pick the Custom theme as they're set: not here, where a person left the theme out. */
         private fun keepTheme() {

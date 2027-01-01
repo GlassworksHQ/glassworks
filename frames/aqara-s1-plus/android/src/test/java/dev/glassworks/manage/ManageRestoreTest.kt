@@ -188,6 +188,18 @@ class ManageRestoreTest {
         assertEquals(true to "jarvis", voice to word)
     }
 
+    /** A time to turn off after is what takes a screen out of None: not when the person left Sleep mode out. */
+    @Test fun anIdleTimeWithoutItsSleepModeLeavesAScreenThatStaysOn() {
+        prefs.screenMode = "presence"; prefs.idleOffSec = 300
+        val file = download()
+        prefs.screenMode = "always"; prefs.idleOffSec = 120
+        upload(file)
+        restore("Screen › Sleep mode")
+        assertEquals("always" to 300, prefs.screenMode to prefs.idleOffSec)
+        restore()
+        assertEquals("checked, it's as in the file", "presence" to 300, prefs.screenMode to prefs.idleOffSec)
+    }
+
     @Test fun whatNeverComesUpIsSaid() {
         source = "immich"; videos = true; privacy = true
         val file = download()
