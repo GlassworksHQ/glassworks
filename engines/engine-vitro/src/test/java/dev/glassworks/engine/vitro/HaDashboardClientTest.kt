@@ -718,6 +718,27 @@ class HaDashboardClientTest {
         }
     }
 
+    /**
+     * A camera asks `camera/capabilities` once its state is in, whether its view was built before the connection (a kept
+     * config) or after. HA's entity and device lists are asked for before that, so HA has answered them by the time a
+     * landing page's camera picks its player (CameraDoorbell).
+     */
+    @Test
+    fun theRegistriesAreAskedForBeforeAnythingAStateCanTrigger() {
+        val client = newClient()
+        val asked = java.util.concurrent.atomic.AtomicBoolean()
+        store.subscribe("light.lounge_lamp") { state ->
+            if (state != null && asked.compareAndSet(false, true)) client.callWs(JSONObject().put("type", "camera/capabilities")) { _, _, _ -> }
+        }
+        client.subscribeViewEntities(null)
+        client.start(null)
+        awaitCondition("the camera's question") { server.commands("camera/capabilities").isNotEmpty() }
+        val order = server.received.map { it.optString("type") }
+        for (list in listOf("config/entity_registry/list_for_display", "config/device_registry/list")) {
+            assertTrue("$list first: $order", order.indexOf(list) in 0 until order.indexOf("camera/capabilities"))
+        }
+    }
+
     /** The fake's delay for the domains' words (`entity_component`), which then land after every other answer. */
     private fun componentWordsLate(msg: JSONObject): Long = if (msg.optString("category") == "entity_component") 300L else 0L
 

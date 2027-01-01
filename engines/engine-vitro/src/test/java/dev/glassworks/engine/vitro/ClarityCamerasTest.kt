@@ -93,6 +93,19 @@ class ClarityCamerasTest {
         override fun create(entityId: String, kind: CameraStreamKind): CameraStream = FakeStream(ctx).also { made += it }
     })
 
+    @Test fun measuringKeepsThePassiveFactoryAndWrapsItsVideo() {
+        val measured = ClarityCameras.measured(object : CameraStreamFactory {
+            override val passiveCamera = object : CameraStreamFactory {
+                override fun create(entityId: String, kind: CameraStreamKind) = FakeStream(ctx).also { made += it }
+            }
+            override fun create(entityId: String, kind: CameraStreamKind): CameraStream? = null
+        })
+        val stream = requireNotNull(measured.passiveCamera.create("camera.garden", CameraStreamKind.WEB_RTC))
+        assertTrue(stream !== made.single())
+        assertTrue(stream.view === made.single().view)
+        stream.close()
+    }
+
     @Test fun measuringForClarityForwardsBothPreparationAndCancellation() {
         var callback: (() -> Unit)? = null
         val measured = ClarityCameras.measured(object : CameraStreamFactory {

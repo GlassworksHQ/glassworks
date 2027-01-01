@@ -105,6 +105,7 @@ internal class LiveCameraFeed(
     var onSnapshotError: (() -> Unit)? = null
     var onStreamStatus: ((CameraStatus) -> Unit)? = null
     private var unwatchConnection: (() -> Unit)? = null
+    private var unwatchDevice: (() -> Unit)? = null
 
     /** More Info can give playback to HA before opening a decoder, including on a failed capabilities request. */
     var deferToFrontend: (() -> Boolean)? = null
@@ -279,7 +280,7 @@ internal class LiveCameraFeed(
 
     init {
         // A prepared view waits until it opens to ask for camera capabilities.
-        if (stream && ctx.whileShown.now && offersStream()) preparation.prefetch(knowledge)
+        if (stream && ctx.whileShown.now && preparation.offersStream()) preparation.prefetch(knowledge)
     }
 
     val isPolling: Boolean get() = polling
@@ -314,6 +315,7 @@ internal class LiveCameraFeed(
         running = true
         live += this
         unwatchConnection = CameraStatus.watch(ctx, entityId) { if (running && onStreamStatus != null) scheduleRecompute() }
+        unwatchDevice = ctx.store.subscribe(EntityStore.DISPLAY_KEY) { ctx.main.post { if (running && slots[CameraStreamKind.WEB_RTC]?.passive == true) recompute() } }
         CameraPlayerWatch.once { kind -> for (feed in live.toList()) feed.playersChanged(kind) }
         val defer = offScreenAway > 0
         active = !defer
@@ -513,6 +515,7 @@ internal class LiveCameraFeed(
         preparation.stop()
         unwatchConnection?.invoke()
         unwatchConnection = null
+        unwatchDevice?.invoke()
         stopPolling()
         cancelVideoRetry()
         cancelTimers()
@@ -622,16 +625,10 @@ internal class LiveCameraFeed(
         if (aloneDeadlinePosted) { aloneDeadlinePosted = false; ctx.main.removeCallbacks(aloneDeadline) }
     }
 
-    /** HA's frontend doesn't ask a camera without the STREAM feature for its capabilities. */
-    private fun offersStream(): Boolean {
-        val features = (ctx.store[entityId]?.attributes?.get("supported_features") as? Number)?.toInt() ?: 0
-        return features and CameraStreamChoice.FEATURE_STREAM != 0
-    }
-
     private fun askCapabilities() {
         if (capabilitiesAsked) return
         capabilitiesAsked = true
-        if (!offersStream()) {
+        if (!preparation.offersStream()) {
             // HA's frontend doesn't ask a camera without the STREAM feature: MJPEG.
             capabilities = emptyList()
             recompute()
@@ -671,7 +668,7 @@ internal class LiveCameraFeed(
     private fun recompute() {
         if (!running || !active || !stream) return
         val offered = capabilities ?: (if (capabilitiesFailed) emptyList() else return)
-        if (deferToFrontend?.invoke() == true) return
+        if (followPolicy() || deferToFrontend?.invoke() == true) return
         val supported = CameraStreamChoice.playable(offered) {
             (it != CameraStreamKind.WEB_RTC || !preparation.waiting) && ctx.cameraPlayers?.supports(it) == true
         }
@@ -767,12 +764,20 @@ internal class LiveCameraFeed(
         }
     }
 
+    /** A delayed player goes once its camera can talk or has a doorbell. A normal one is never swapped for a delayed one. */
+    private fun followPolicy(): Boolean {
+        val passive = knowledge.passiveCamera(entityId, ctx.store)
+        if (slots[CameraStreamKind.WEB_RTC]?.passive == true && !passive) closeReplaced(CameraStreamKind.WEB_RTC)
+        return (slots[CameraStreamKind.WEB_RTC] == null && preparation.retarget(passive)).also { if (it) preparationChanged() }
+    }
+
     private fun open(kind: CameraStreamKind): CameraSlot? {
         val players = ctx.cameraPlayers
         val target = host
+        val passive = kind == CameraStreamKind.WEB_RTC && knowledge.passiveCamera(entityId, ctx.store)
         val talk = foreground && onMicrophone != null && kind == CameraStreamKind.WEB_RTC && knowledge.twoWayAudio(entityId) == true
         val created = if (players == null || target == null) null else guard(kind) {
-            if (talk) players.createForTalk(entityId) else players.create(entityId, kind)
+            if (talk) players.createForTalk(entityId) else players.factory(kind, passive)?.create(entityId, kind)
         }
         if (talk && created?.microphone == null) onTalkUnavailable?.invoke()
         if (created == null) {
@@ -781,7 +786,7 @@ internal class LiveCameraFeed(
             return null
         }
         val frame = CameraFitFrame(requireNotNull(target).context, CameraFitFrame.fitFor(fitMode, kind))
-        val slot = CameraSlot(created, frame)
+        val slot = CameraSlot(created, frame, passive)
         // A letterboxed picture leaves the still showing in its bands: it's hidden only once the picture fills the frame.
         frame.onCoverChanged = { if (slots[kind] === slot) updateStill() }
         slots[kind] = slot
@@ -793,7 +798,7 @@ internal class LiveCameraFeed(
             sound.listenTo(created)
             slot.markStarted(created.surfaceReady, SystemClock.elapsedRealtime())
             created.start()
-            if (kind == CameraStreamKind.WEB_RTC) preparation.watch()
+            if (kind == CameraStreamKind.WEB_RTC) preparation.watch(passive)
             if (!renders) created.setRendering(false)
         }
         if (ok == null) {

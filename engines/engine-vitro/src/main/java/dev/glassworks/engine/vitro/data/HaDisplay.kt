@@ -64,6 +64,8 @@ object HaDisplay {
         val labels: Map<String, List<String>>,
         /** The ones that are services (`entry_type`), not things. */
         val services: Set<String> = emptySet(),
+        /** The ones whose maker's model (`model`, never the name people gave them) says it's a doorbell or an intercom. */
+        val doorbells: Set<String> = emptySet(),
     ) {
         companion object {
             /** Before Home Assistant sent the list, or when it refused to. */
@@ -235,6 +237,20 @@ object HaDisplay {
         entries = Entries(out)
     }
 
+    /**
+     * Whether the maker's model names a doorbell or an intercom: in words, as Dahua's VTO (its door stations), or as one
+     * of TP-Link's Tapo doorbells: D130, D230, TD21 and so on, where its cameras are C and TC. In python-kasa's list of
+     * tested devices (0.13.0, the one HA 2026.12 uses) the only other D model is D100C, a chime without a camera.
+     */
+    private fun isDoorbell(device: JSONObject): Boolean {
+        val model = device.optString("model").replace(" ", "")
+        return DOORBELL_MODEL.containsMatchIn(model) ||
+            (device.optString("manufacturer").equals("TP-Link", ignoreCase = true) && TAPO_DOORBELL.containsMatchIn(model))
+    }
+
+    private val DOORBELL_MODEL = Regex("doorbell|intercom|(?<![a-z])vto(?![a-z])", RegexOption.IGNORE_CASE)
+    private val TAPO_DOORBELL = Regex("^(tapo)?t?d[0-9]", RegexOption.IGNORE_CASE)
+
     /** A device list's [device] by the name people see: `name_by_user`, else `name`. */
     internal fun deviceNameOf(device: JSONObject): String? =
         device.optString("name_by_user").takeIf { it.isNotEmpty() && !device.isNull("name_by_user") }
@@ -249,10 +265,12 @@ object HaDisplay {
         val ids = HashSet<String>(result.length() * 2)
         val labeled = HashMap<String, List<String>>()
         val services = HashSet<String>()
+        val doorbells = HashSet<String>()
         for (i in 0 until result.length()) {
             val d = result.optJSONObject(i) ?: continue
             ids += d.optString("id")
             if (d.optString("entry_type") == "service") services += d.optString("id")
+            if (isDoorbell(d)) doorbells += d.optString("id")
             labels(d.optJSONArray("labels")).takeIf { it.isNotEmpty() }?.let { labeled[d.optString("id")] = it }
             if (!d.isNull("area_id")) d.optString("area_id").takeIf { it.isNotEmpty() }?.let { inArea[d.optString("id")] = it }
             if (d.optString("next_name_part") == "parent_device") namingParent += d.optString("id")
@@ -262,7 +280,7 @@ object HaDisplay {
             val name = deviceNameOf(d) ?: continue
             out[d.optString("id")] = name
         }
-        deviceRegistry = Devices(out, inArea, parents, namingParent, ids, labeled, services)
+        deviceRegistry = Devices(out, inArea, parents, namingParent, ids, labeled, services, doorbells)
     }
 
     /** Reads `config/area_registry/list`'s result, in its order (`hass.areas`', which a vacuum's areas follow). */

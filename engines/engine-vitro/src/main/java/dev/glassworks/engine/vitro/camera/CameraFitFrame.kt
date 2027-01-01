@@ -154,7 +154,7 @@ class CameraFitFrame(context: Context, fit: String) : ViewGroup(context) {
 }
 
 /** One player in a live feed, and what its frame currently shows. */
-internal class CameraSlot(val stream: CameraStream, val frame: CameraFitFrame) {
+internal class CameraSlot(val stream: CameraStream, val frame: CameraFitFrame, val passive: Boolean = false) {
     var hasFrame = false
 
     /**
