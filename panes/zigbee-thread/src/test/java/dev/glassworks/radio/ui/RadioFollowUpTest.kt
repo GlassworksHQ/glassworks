@@ -118,10 +118,14 @@ class RadioFollowUpTest {
 
     @Test
     fun zigbeeRouter() {
-        val f = facts(RadioMode.ZIGBEE_ROUTER, status = "ok Zigbee router (repeater): in a network on channel 15")
+        val joined = RadioFollowUp.card(facts(RadioMode.ZIGBEE_ROUTER, status = "ok Zigbee router (repeater): in a network on channel 15"), Place.SETTINGS)
+        assertEquals("Part of your Zigbee network", joined.title)
+        assertEquals("nothing left to join", listOf(Action.ROUTER_LEAVE), joined.actions)
+        assertEquals("in a network on channel 15", joined.state)
+        assertNull("no code to scan for it", joined.qr)
+        val f = facts(RadioMode.ZIGBEE_ROUTER, status = "ok Zigbee router (repeater): ready to join: open permit-join")
         val c = RadioFollowUp.card(f, Place.SETTINGS)
         assertEquals(listOf(Action.ROUTER_JOIN, Action.ROUTER_LEAVE), c.actions)
-        assertEquals("in a network on channel 15", c.state)
         assertEquals("Open joining in ZHA, then press Join", c.title)
         assertTrue(c.more.first().contains("press Join within that window"))
         assertEquals("http://homeassistant.local:8123/config/zha/add", c.qr!!.url)
@@ -200,7 +204,7 @@ class RadioFollowUpTest {
             assertEquals(m.name, m == RadioMode.THREAD, c.note != null)
             assertEquals(m.name, full.qr, c.qr) // the same QR codes
         }
-        assertTrue(RadioFollowUp.card(facts(RadioMode.THREAD), Place.SETUP).note!!.contains("Thread router (repeater)"))
+        assertTrue(RadioFollowUp.card(facts(RadioMode.THREAD), Place.SETUP).note!!.contains("Thread repeater"))
         val child = ThreadRouterState(true, "child", "Example-Net")
         assertEquals("joined “Example-Net”, a router in a few minutes",
             RadioFollowUp.card(facts(RadioMode.THREAD_ROUTER, thread = child), Place.SETUP).state)
@@ -344,10 +348,10 @@ class RadioFollowUpTest {
     fun paneLine() {
         fun line(mode: RadioMode, status: String) = RadioFollowUp.paneLine(facts(mode, status = status))
         val tr = RadioMode.THREAD_ROUTER
-        assertEquals("Thread router (repeater) · not on a Thread network yet", line(tr, "ok Thread router (repeater): not on a Thread network yet"))
-        assertEquals("Thread router (repeater) · joined “Home” as a router", line(tr, "ok Thread router (repeater): joined “Home” as a router"))
+        assertEquals("Thread repeater · not on a Thread network yet", line(tr, "ok Thread router (repeater): not on a Thread network yet"))
+        assertEquals("Thread repeater · joined “Home” as a router", line(tr, "ok Thread router (repeater): joined “Home” as a router"))
         assertEquals(
-            "Thread router (repeater) · not on a Thread network yet (Thread network left: done)",
+            "Thread repeater · not on a Thread network yet (Thread network left: done)",
             line(tr, "ok Thread router (repeater): not on a Thread network yet (Thread network left: done)"),
         )
         assertEquals("Thread border router", line(RadioMode.THREAD, "ok Thread border router"))
@@ -355,7 +359,7 @@ class RadioFollowUpTest {
             "Zigbee coordinator (TCP) · listening on :6638 for Home Assistant (192.0.2.20)",
             line(RadioMode.ZIGBEE_TCP, "ok Zigbee coordinator (TCP): listening on :6638 for Home Assistant (192.0.2.20)"),
         )
-        assertEquals("Thread router (repeater) · starting", line(tr, "applying Thread router (repeater)"))
+        assertEquals("Thread repeater · starting", line(tr, "applying Thread router (repeater)"))
         assertEquals(
             "Zigbee coordinator (TCP) · waiting for zigbeed 2025.6.2",
             line(RadioMode.ZIGBEE_TCP, "applying Zigbee coordinator (TCP): waiting for zigbeed 2025.6.2"),
@@ -364,15 +368,15 @@ class RadioFollowUpTest {
         assertEquals("Thread border router · Check Radio status in Home Assistant. The radio reported a problem.", line(RadioMode.THREAD, "error Thread border router"))
         // The helper still in another mode: what it runs now, without the role again.
         assertEquals(
-            "Thread router (repeater) · still in Zigbee coordinator (TCP)",
+            "Thread repeater · still in Zigbee coordinator (TCP)",
             line(tr, "ok Zigbee coordinator (TCP) (wanted Thread router (repeater))"),
         )
         // Without the helper's report: the app's own words.
-        assertEquals("Thread router (repeater) · applying…", line(tr, "Thread router (repeater): applying…"))
-        assertEquals("Thread router (repeater) · starting", line(tr, "starting"))
+        assertEquals("Thread repeater · applying…", line(tr, "Thread router (repeater): applying…"))
+        assertEquals("Thread repeater · starting", line(tr, "starting"))
         for (s in listOf("ok Thread router (repeater): x", "applying Thread router (repeater)", "error Thread router (repeater): x")) {
             val l = line(tr, s)
-            assertEquals(l, 1, Regex(Regex.escape(tr.label)).findAll(l).count())
+            assertEquals(l, 1, Regex(Regex.escape(RadioStep.modeLabel(tr))).findAll(l).count())
             assertFalse(l, Regex("""(^| )(ok|applying|error) """).containsMatchIn(l))
         }
     }

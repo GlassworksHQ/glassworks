@@ -61,10 +61,14 @@ class SilentUpdatesTest {
 
     @Test fun theWordsForHomeAssistantAndTheSettingsRow() {
         assertEquals("Yes: the app is the device owner", SilentUpdates.DeviceOwner.state)
-        assertEquals("Yes: the app is the device owner", SilentUpdates.DeviceOwner.detail)
+        assertEquals("the row says what happens, in setup's words", "Yes: new versions install by themselves", SilentUpdates.DeviceOwner.detail)
         val old = SilentUpdates.OldAndroid("9")
         assertEquals("No: Android 9 asks for a tap on each update", old.state)
-        assertEquals("No: Android 9 asks for a tap on each update. ${SilentUpdates.DEVICE_OWNER_FIX}", old.detail)
+        assertEquals("No: Android 9 asks you to tap Install each time. To make that automatic, connect it to a computer and open Kiln once", old.detail)
+        for (a in listOf(SilentUpdates.RootService, SilentUpdates.SystemApp, SilentUpdates.DeviceOwner, SilentUpdates.SelfUpdate, SilentUpdates.NoRootService, old,
+            SilentUpdates.TargetTooLow("17", 35, 34), SilentUpdates.TargetTooLow("17", 35, 34, unknownApps = false), SilentUpdates.UnknownAppsOff)) {
+            for (word in listOf("boot image", "root", "device owner", "API", "targets")) assertFalse("${a.detail}: $word", word in a.detail)
+        }
         assertEquals("Yes: the app is a system app that may install apps", SilentUpdates.SystemApp.state)
         val target = SilentUpdates.TargetTooLow("17", 35, 34)
         assertEquals("No: Android 17 needs an app that targets API 35, and this one targets 34", target.state)

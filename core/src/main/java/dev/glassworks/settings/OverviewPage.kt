@@ -5,6 +5,8 @@
 package dev.glassworks.settings
 
 import android.content.Context
+import android.os.Handler
+import android.os.Looper
 import android.text.TextUtils
 import android.view.Gravity
 import android.view.View
@@ -120,7 +122,9 @@ class OverviewPage(context: Context, lights: UplightStore? = null) : FrameLayout
         hasPrimary = main != null
         health.troubles.forEachIndexed { i, t -> column.addView(trouble(t, health.section(t), main = t === main), gap(if (i == 0) 14f else 8f)) }
         val stage = stage(s, health)
-        column.addView(stage, LinearLayout.LayoutParams(-1, g.px(shape.stage)).apply { topMargin = g.px(if (health.fine) 0f else 6f) })
+        // The facts beside the lamp grow with the text size, and the stage with them.
+        stage.minimumHeight = g.px(shape.stage)
+        column.addView(stage, LinearLayout.LayoutParams(-1, -2).apply { topMargin = g.px(if (health.fine) 0f else 6f) })
         if (!shape.beside) column.addView(facts(s, 2), gap(if (shape.stage > 300f) 14f else 8f))
         page.stage = stage
         page.centre = if (shape.beside) 0.5f * (1 - FACTS_DP / (stageWidth()).coerceAtLeast(1f)) else 0.5f
@@ -150,7 +154,7 @@ class OverviewPage(context: Context, lights: UplightStore? = null) : FrameLayout
             addView(LinearLayout(context).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
-                if (health.fine) addView(g.dot(Glass.GREEN), LinearLayout.LayoutParams(g.px(8f), g.px(8f)).apply { marginEnd = g.px(10f) })
+                if (health.allFine) addView(g.dot(Glass.GREEN), LinearLayout.LayoutParams(g.px(8f), g.px(8f)).apply { marginEnd = g.px(10f) })
                 addView(g.text(15.5f, Glass.MU).apply { text = meta(s) }.also { meta = it }, LinearLayout.LayoutParams(0, -2, 1f))
             }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = g.px(7f) })
         })
@@ -173,15 +177,30 @@ class OverviewPage(context: Context, lights: UplightStore? = null) : FrameLayout
     /** Runs [act] and says what came of it, in the Manage page's words. */
     private fun run(act: OverviewAction) {
         val a = actions ?: return
+        if (act == OverviewAction.UPDATE) return look(a)
         val why = runCatching { act.run(a) }.getOrElse { it.message ?: settingsText("settings.overview.failed") }
         say(why ?: act.started)
     }
+
+    /** Looks for updates and says what came of it in the same line. Not over another action's words, nor in a menu opened since. */
+    private fun look(a: PanelActions) {
+        val checking = settingsText("settings.overview.checking")
+        val asked = Any().also { looking = it }
+        say(checking)
+        fun end(words: String) { if (looking === asked && answer == checking) say(words) }
+        val why = runCatching { a.checkForUpdates { words -> onMain.post { end(words) } } }.getOrElse { it.message ?: settingsText("settings.overview.failed") }
+        if (why != null) end(why)
+    }
+
+    /** The check whose answer the line waits for. */
+    private var looking: Any? = null
+    private val onMain = Handler(Looper.getMainLooper())
 
     /** Says [words] under the headline until the menu opens again. */
     fun say(words: String) { answer = words; rebind() }
 
     /** The menu opened again: what an action said last time is over. */
-    fun reset() { answer = null; more = false }
+    fun reset() { answer = null; more = false; looking = null }
 
     /** The menu closed: the light's picture isn't kept. */
     fun release() = page.release()

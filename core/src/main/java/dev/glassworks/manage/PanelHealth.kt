@@ -29,7 +29,13 @@ class PanelHealth(private val s: PanelStatus) {
     /** A pane that's on without the hardware for it isn't one to fix, but not everything works either. */
     private val lacking = s.panes.any { isOn(s, it) && it.state.kind == PaneState.Kind.CANT_RUN }
 
+    /** Nothing is wrong, but the panel isn't in Home Assistant yet: that comes first. */
+    private val toAdd = s.tiles.any { it.tone == Tile.Tone.OFF }
+
     val fine: Boolean get() = troubles.isEmpty()
+
+    /** [fine], with nothing left to do: the green dot. */
+    val allFine: Boolean get() = fine && !toAdd
 
     /** The page [t] is about in the panel's menu: its pane's or its section's id, or null. One of Manage's own (/signin) isn't there. */
     fun section(t: Trouble): String? {
@@ -41,7 +47,7 @@ class PanelHealth(private val s: PanelStatus) {
     val main: Trouble? get() = troubles.firstOrNull { section(it) != null }
 
     val headline: String get() = when (troubles.size) {
-        0 -> if (lacking) settingsText("settings.overview.running") else manageText("manage.overview.fine")
+        0 -> if (toAdd) manageText("manage.overview.add") else if (lacking) settingsText("settings.overview.running") else manageText("manage.overview.fine")
         1 -> troubles.single().headline
         else -> manageText("manage.panels.needLook", "n" to troubles.size, "count" to troubles.size)
     }

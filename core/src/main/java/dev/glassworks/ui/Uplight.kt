@@ -968,7 +968,7 @@ class Uplight(context: Context) : View(context) {
             val sketched = SystemClock.elapsedRealtime()
             // No memory for a sketch: none for the light either.
             val bmp = if (first && rough == null) null else paint(key, 1)
-            if (bmp != null) Log.i("Glassworks", "baked a light of ${key.w}x${key.h} in ${SystemClock.elapsedRealtime() - sketched} ms, its sketch in ${if (first) sketched - began else 0} ms")
+            if (bmp != null) Log.d("Glassworks", "baked a light of ${key.w}x${key.h} in ${SystemClock.elapsedRealtime() - sketched} ms, its sketch in ${if (first) sketched - began else 0} ms")
             onMain { baked(key, bmp, bmp != null && keep?.invoke(bmp) == true) }
         })
     }

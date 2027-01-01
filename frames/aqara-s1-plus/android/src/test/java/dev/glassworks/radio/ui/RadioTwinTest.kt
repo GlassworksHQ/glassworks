@@ -199,7 +199,7 @@ class RadioTwinTest {
                 words(listOf(i)) + ((i as? SettingsItem.Choice)?.options()?.map { it.second } ?: emptyList())
             }.toSet()
             // The twin's own: its Role row and list, the role's short name, its button words and Get it's line.
-            val roleList = RadioStep.OPTIONS.map { o -> o.title }.toSet()
+            val roleList = RadioStep.OPTIONS.flatMap { o -> listOf(o.title, RadioStep.title(o.mode)) }.toSet()
             val buttons = twin.filterIsInstance<SettingsItem.Action>().map { it.label }.toSet()
             val onPanelMissing = twinWords.filter {
                 it !in shown && !RadioViewWords.twinOwn(f, it) && it !in roleList && it !in buttons && it != RadioTwin.JOIN_HA_DETAIL && it != RadioTwin.PICK

@@ -94,6 +94,7 @@
   "assist.none": "Keine",
   "assist.notAllowed": "Kein Zugriff aufs Mikrofon",
   "assist.notSaved": "Modell nicht gespeichert",
+  "assist.notSet": "Nicht festgelegt",
   "assist.off": "Die Sprachsteuerung ist aus. Das Mikrofon ist abgeschaltet und die zugehörigen Entitäten sind in Home Assistant erst wieder verfügbar, wenn du die Sprachsteuerung einschaltest.",
   "assist.offline": "Das Panel konnte das Modell für das Aktivierungswort nicht herunterladen, weil GitHub nicht erreichbar war. Prüfe die Internetverbindung.",
   "assist.overlay": "Sprachanzeige",

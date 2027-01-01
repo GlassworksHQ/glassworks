@@ -247,7 +247,8 @@ ${foot(viewer)}"""
                         fields(v, sec.id, step(sec.id, group, group.title) + "/" + step(sec.id, action, action.title))
                     }
                 }.orEmpty()
-                grid + """<section class="card list pg">${rows(s, v, path, sec.id, catalog?.remaining ?: sec.items, over)}</section>"""
+                fun list(items: List<SettingsItem>) = """<section class="card list pg">${rows(s, v, path, sec.id, items, over)}</section>"""
+                catalog?.urgent?.let { list(listOf(it)) }.orEmpty() + grid + list(catalog?.remaining ?: sec.items)
             }
         val off = state?.kind == PaneState.Kind.OFF
         val more = if (off || links.isEmpty()) "" else """<section class="card list">${links.joinToString("") { (label, href) ->

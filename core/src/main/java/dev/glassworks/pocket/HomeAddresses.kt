@@ -64,6 +64,8 @@ internal class HomeAddresses(context: Context, look: OverlayLook, private val ho
     private val ui = Glass(context, look.colors)
     private val c = ui.colors
     private val rose = look.glassRose
+    /** The accent as small words, which on a light ground have to be darker than a line in it. */
+    private val accent = look.glassLabel
     private fun px(v: Int) = ui.px(v.toFloat())
     private val body = LinearLayout(context).apply { orientation = VERTICAL; setPadding(px(20), px(8), px(20), px(24)) }
 
@@ -223,7 +225,7 @@ internal class HomeAddresses(context: Context, look: OverlayLook, private val ho
             setPadding(px(16), px(14), px(8), px(14))
             addView(LinearLayout(context).apply {
                 gravity = Gravity.CENTER_VERTICAL
-                addView(ui.text(13f, if (active) c.a else c.mu, Inter.MEDIUM).apply {
+                addView(ui.text(13f, if (active) accent else c.mu, Inter.MEDIUM).apply {
                     text = (index + 1).toString()
                     gravity = Gravity.CENTER
                     background = ui.surface(12f, if (active) OverlayLook.withAlpha(c.a, 0.15f) else c.s2, Color.TRANSPARENT)
@@ -235,7 +237,7 @@ internal class HomeAddresses(context: Context, look: OverlayLook, private val ho
                 addView(ui.text(13f, c.mu, Inter.MEDIUM).apply { text = label(where) }, LayoutParams(0, WRAP_CONTENT, 1f).apply { marginStart = px(8) })
             }, top(0))
             addView(ui.text(16f).apply { text = url; textDirection = TEXT_DIRECTION_LTR }, top(7))
-            if (active) addView(ui.text(13f, c.a, Inter.MEDIUM).apply { text = T("pocket.addresses.using") }, top(5))
+            if (active) addView(ui.text(13f, accent, Inter.MEDIUM).apply { text = T("pocket.addresses.using") }, top(5))
             addView(ui.text(12.5f, c.mu).apply { text = from }, top(4))
             if (!primary && !route.address.checked) addView(ui.text(12.5f, c.mu).apply { text = T("pocket.addresses.unchecked") }, top(4))
             val only = when {

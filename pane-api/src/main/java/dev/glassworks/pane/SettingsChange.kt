@@ -117,7 +117,8 @@ object SettingsChange {
      * machine-readable reason codes. Both [change] and the Manage API's preview endpoint share this logic.
      */
     fun validate(item: SettingsItem, raw: String): Validation {
-        val v = raw.trim()
+        // "1,25" is how half of Europe writes it.
+        val v = raw.trim().let { if ((item as? SettingsItem.Text)?.kind == SettingsItem.TextKind.DECIMAL) it.replace(',', '.') else it }
         if (v.length > MAX_LENGTH) return Validation.Invalid("too_long", T("pane.change.too_long"))
         if (v.any { it.code < 0x20 }) return Validation.Invalid("invalid_characters", T("pane.change.bad_characters"))
         return when (item) {
