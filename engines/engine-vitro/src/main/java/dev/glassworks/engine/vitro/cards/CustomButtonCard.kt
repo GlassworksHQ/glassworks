@@ -99,6 +99,7 @@ class CustomButtonCardView(private val ctx: VitroCardContext, private val config
     private val stateView = text()
     private val labelView = text()
     private val fields = LinkedHashMap<String, GeckoCutText>()
+    private val touch = ButtonCardTouch(this, icon, picture)
     private var lockOverlay: ButtonCardLock? = null
 
     /** The card's own CSS height in px, from `styles.card` (`height: 24px`); null when it sizes to its content. */
@@ -269,7 +270,11 @@ class CustomButtonCardView(private val ctx: VitroCardContext, private val config
         cardPadding = sides(cardPadding, cardDecls, "padding", page, complete = true)
         surface.spills = filled["overflow"]?.value?.trim()?.lowercase(Locale.ROOT).let { it == "visible" || it == "unset" || it == "initial" }
         translate = cardDecls["transform"]?.let { css.translate(ThemeResolver.resolveValue(it.value, cardVars, 0)) }
-        surface.visibility = if (filled["display"]?.value?.trim() == "none") GONE else if (errorCard?.visibility == VISIBLE) INVISIBLE else VISIBLE
+        fun keyword(d: ButtonCardCss.Decl?) = d?.let { ThemeResolver.resolveValue(it.value, cardVars, 0).trim().lowercase(Locale.ROOT) }
+        touch.through = keyword(cardDecls["pointer-events"]) == "none"
+        touch.iconToo = keyword(ButtonCardCss.part(raw, configState, "icon")["pointer-events"]) == "none"
+        touch.covered = truthy(configState?.opt("spinner")) || truthy(raw.opt("spinner")) || "pointer-events" in raw.opt("extra_styles")?.toString().orEmpty()
+        surface.visibility = if (keyword(filled["visibility"]) in HIDES) INVISIBLE else if (filled["display"]?.value?.trim() == "none") GONE else if (errorCard?.visibility == VISIBLE) INVISIBLE else VISIBLE
         cardAnimator = animate(surface, filled["animation"]?.value, cardAnimator)
         if (blank) {
             requestLayout()
@@ -744,13 +749,10 @@ class CustomButtonCardView(private val ctx: VitroCardContext, private val config
     // -------------------------------------------------------------------------------------------------------------
 
     private fun wireActions() {
-        val tap = actionFor("tap_action", defaultTap())
-        val hold = actionFor("hold_action", null)
-        val double = actionFor("double_tap_action", null)
-        val clickable = tap != null || hold != null || double != null
-        val ripple = raw.opt("show_ripple").let { if (it is Boolean) it else clickable }
+        val actions = ButtonCardActions(raw, entityId, shut)
+        val ripple = raw.opt("show_ripple").let { if (it is Boolean) it else actions.any }
         if (ripple) applyCardRipple(surface, ctx.theme.cardBorderRadiusDp * ctx.dp, ctx.theme.dark) { buttonCardPress(drawnVars, ctx.secondaryInk, { c, v -> resolveColor(c, v) }) }
-        if (!clickable) return
+        if (!actions.any) return
         // The tap runs through the view's click, so an accessibility or keyboard activation (`performClick`) runs it
         // too. The hold and the double tap are timed by the action handler every native card shares (HA's timing: a
         // 500 ms hold that runs on release, a 250 ms double tap).
@@ -758,10 +760,10 @@ class CustomButtonCardView(private val ctx: VitroCardContext, private val config
         surface.setOnClickListener { surface.guardedCallback("click") {
             // The lock covers the card for touches; an accessibility click honors it too (guarded, as a click's are).
             if (lockOverlay?.isLocked == true) return@guardedCallback
-            tap?.let(::run)
+            actions.tap?.let(::run)
         } }
-        surface.bindHoldGesture(hold?.let { h -> { run(h) } })
-        ActionGestures.bindDoubleTap(surface, double?.let { d -> { run(d) } })
+        surface.bindHoldGesture(actions.hold?.let { h -> { run(h) } })
+        ActionGestures.bindDoubleTap(surface, actions.double?.let { d -> { run(d) } })
     }
 
     /**
@@ -770,43 +772,15 @@ class CustomButtonCardView(private val ctx: VitroCardContext, private val config
      * goes through the same service call HA's frontend makes, so HA's own permissions still apply.
      */
     private fun run(a: Pair<ActionConfig, String?>) {
-        if (lockOverlay?.isLocked == true) return
+        if (lockOverlay?.isLocked == true || !touch.takesAny || errorCard?.visibility == VISIBLE) return
         ctx.performAction(a.first, a.second)
-    }
-
-    /** `_finishSetup`'s default `tap_action`: toggle, press, more-info, or nothing. */
-    private fun defaultTap(): JSONObject = when {
-        entityId == null -> JSONObject().put("action", "none")
-        entityId.substringBefore('.') in TOGGLE_DOMAINS -> JSONObject().put("action", "toggle")
-        entityId.substringBefore('.') == "input_button" -> JSONObject().put("action", "call-service")
-            .put("service", "input_button.press").put("target", JSONObject().put("entity_id", entityId))
-        else -> JSONObject().put("action", "more-info")
-    }
-
-    /** One of the card's actions as Vitro runs it, with the entity it acts on, or null when it does nothing. */
-    private fun actionFor(key: String, default: JSONObject?): Pair<ActionConfig, String?>? {
-        // `_finishSetup` spreads the card over its default: a key that's there, blank or not an action, runs nothing.
-        if (shut) return null
-        val a = (if (raw.has(key)) raw.optJSONObject(key) else default) ?: return null
-        val type = a.opt("action") as? String ?: ""
-        if (type.isEmpty() || type == "none") return null
-        // A PIN- or password-protected action only runs in an island, where button-card asks for it. A card that stays
-        // native without its script (no Lovelace resource for it) never runs it unprotected.
-        if (truthy(a.opt("protect")) || truthy(raw.opt("protect"))) return null
-        val copy = JSONObject(a.toString())
-        // button-card's `entity_id: entity` in the data is the card's entity.
-        copy.optJSONObject("data")?.let { if (it.optString("entity_id") == "entity") it.put("entity_id", entityId) }
-        copy.optJSONObject("service_data")?.let { if (it.optString("entity_id") == "entity") it.put("entity_id", entityId) }
-        // `!confirmation && config.confirmation`: the card's, unless the action has one that asks.
-        if (!truthy(copy.opt("confirmation")) && raw.has("confirmation")) copy.put("confirmation", raw.opt("confirmation"))
-        // A toggle or more-info may name its own `entity`.
-        val target = copy.optString("entity", "").ifEmpty { null }?.takeIf { type == "toggle" || type == "more-info" }
-        return ActionConfig.parse(copy) to (target ?: entityId)
     }
 
     // -------------------------------------------------------------------------------------------------------------
     // Layout
     // -------------------------------------------------------------------------------------------------------------
+
+    override fun dispatchTouchEvent(ev: android.view.MotionEvent): Boolean = touch.ignored(ev) ?: super.dispatchTouchEvent(ev)
 
     private var settingPadding = false
 
@@ -1200,6 +1174,7 @@ class CustomButtonCardView(private val ctx: VitroCardContext, private val config
         private const val NO_BOX_MS = 600L
         /** A `white-space` that leaves every blank where it is. */
         private val KEEPS_BLANKS = setOf("pre", "pre-wrap", "break-spaces")
+        private val HIDES = setOf("hidden", "collapse")
         /** An `overflow` that shows what's outside the box. */
         private val SPILLS = setOf("visible", "unset", "initial", "inherit", "revert")
         private val DEFAULT_PADDING = listOf(
@@ -1210,7 +1185,6 @@ class CustomButtonCardView(private val ctx: VitroCardContext, private val config
         /** What a render sets on the card's host. */
         private val SET_ON_HOST = listOf("button-card-color", PRESS_COLOR)
         private const val DEFAULT_COLOR = "var(--primary-text-color)"
-        private val TOGGLE_DOMAINS = setOf("fan", "input_boolean", "light", "switch", "group", "automation", "humidifier")
         private val FONT_KEYWORDS = mapOf(
             "xx-small" to 9f, "x-small" to 10f, "small" to 13f, "medium" to 16f, "large" to 18f, "x-large" to 24f, "xx-large" to 32f,
         )

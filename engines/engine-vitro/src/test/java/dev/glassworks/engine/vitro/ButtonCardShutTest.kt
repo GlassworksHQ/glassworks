@@ -61,8 +61,9 @@ class ButtonCardShutTest {
         ScriptCards.provider = { _, _ -> object : CardScriptRunner {
             override fun space(name: String, source: ByteArray) = Unit
             override fun changed(ids: Collection<String>) = Unit
-            override fun unit(space: String, args: () -> ByteArray, answered: (CardScriptAnswer) -> Unit) =
-                object : CardScriptUnit { override fun pause(paused: Boolean) = Unit; override fun end() = Unit }
+            override fun unit(space: String, args: () -> ByteArray, answered: (CardScriptAnswer) -> Unit): CardScriptUnit {
+                return object : CardScriptUnit { override fun pause(paused: Boolean) = Unit; override fun end() = Unit }
+            }
         } }
         ScriptCards.start(EngineSettings(emptyList(), 1f, false, cardScripts = on))
     }
@@ -99,7 +100,7 @@ class ButtonCardShutTest {
 
     @Test fun `the gestures do something on a card without scripts, and on one whose script is only drawn`() {
         setting(true)
-        for (options in listOf(everyAction, """$everyAction,"name":$js,"label":$js,"icon":$js,"custom_fields":{"a":$js},"styles":{"icon":[{"width":$js}]},"state":[{"value":"on","name":$js}]""")) {
+        for (options in listOf(everyAction, """$everyAction,"name":$js,"label":$js,"icon":$js,"custom_fields":{"a":$js},"styles":{"icon":[{"width":$js}],"card":[{"color":$js},{"border-color":$js}]},"state":[{"value":"on","name":$js,"styles":{"card":[{"background":$js}]}}]""")) {
             for ((name, gesture) in gestures) assertEquals("$name, $options", "/gate", does(options, gesture).firstOrNull())
         }
     }
@@ -116,6 +117,11 @@ class ButtonCardShutTest {
             """"tap_action":{"action":"call-service","service":"lock.open","data":{"code":$js}}""", """"tap_action":{"action":"toggle","entity":$js}""", """"tap_action":{$go,"confirmation":{"text":"Sure?","exemptions":[{"user":$js}]}}""",
             """$everyAction,"hold_action":$js""", """$everyAction,"double_tap_action":$js""", """$everyAction,"icon_tap_action":$js""", """$everyAction,"icon_hold_action":{$go,"confirmation":$js}""", """$everyAction,"icon_double_tap_action":$js""",
             """$everyAction,"press_action":$js""", """$everyAction,"entity":$js""", """$everyAction,"an_option_of_tomorrow":$js""",
+            // A cover, or a look that lets no touch through.
+            """$everyAction,"spinner":$js""", """$everyAction,"state":[{"value":"on","spinner":$js}]""", """$everyAction,"extra_styles":$js""", """$everyAction,"state":$js""", """$everyAction,"styles":$js""", """$everyAction,"styles":{"card":$js}""",
+            """$everyAction,"styles":{"card":[{"pointer-events":$js}]}""", """$everyAction,"styles":{"card":[{"display":$js}]}""", """$everyAction,"styles":{"card":[{"visibility":$js}]}""", """$everyAction,"styles":{"card":[{"height":$js}]}""",
+            """$everyAction,"styles":{"card":[{"--x":$js},{"pointer-events":"var(--x)"}]}""", """$everyAction,"state":[{"value":"on","styles":{"card":[{"pointer-events":$js}]}}]""",
+            """$everyAction,"state":[{"operator":"template","value":$js,"styles":{"card":[{"pointer-events":"none"}]}}]""", """$everyAction,"styles":{"lock":[{"display":$js}]}""",
         )
         for (named in listOf("", ""","label":$js""")) for (options in decides) {
             setting(true)
@@ -124,6 +130,31 @@ class ButtonCardShutTest {
                 // A lock opens with a tap: what's under it stays shut.
                 if ("lock" in options) assertEquals("the second $name, $options$named", emptyList<String>(), does(options + named) { tap(it); later(400); gesture(it) })
             }
+        }
+    }
+
+    private fun at(v: View, root: View): Pair<Float, Float> { var x = v.width / 2f; var y = v.height / 2f; var p = v; while (p !== root) { x += p.left; y += p.top; p = p.parent as View }; return x to y }
+    private fun tapAt(c: CustomButtonCardView, x: Float, y: Float) { val t = SystemClock.uptimeMillis(); for (a in listOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_UP)) MotionEvent.obtain(t, t, a, x, y, 0).let { c.dispatchTouchEvent(it); it.recycle() } }
+
+    /** button-card's own sheet: `ha-state-icon#icon.enabled { pointer-events: auto }`, whatever the card has. */
+    @Test fun `a fixed pointer-events none leaves the icon alone to touch`() {
+        for (on in listOf(true, false)) {
+            setting(on)
+            val none = """"pointer-events":"none""""
+            for (options in listOf(""""styles":{"card":[{$none}]}""", """"state":[{"value":"on","styles":{"card":[{$none}]}}]""", """"styles":{"card":[{"--x":"none"},{"pointer-events":"var(--x)"}]}""")) {
+                for ((name, gesture) in listOf("tap" to tap, "hold" to hold, "double tap" to double).map { (n, _) -> n to { c: CustomButtonCardView -> if (n == "double tap") { tapAt(c, 3f, 3f); later(60); tapAt(c, 3f, 3f) } else tapAt(c, 3f, 3f) } })
+                    assertEquals("$name, $options", emptyList<String>(), does("""$everyAction,"icon":"mdi:gate",$options""", gesture))
+                fun onIcon(more: String) = does("""$everyAction,"icon":"mdi:gate",$options$more""") { c -> at(all(c).filterIsInstance<dev.glassworks.engine.vitro.ui.MdiIconView>().first { it.width > 0 }, c).let { (x, y) -> tapAt(c, x, y) } }
+                assertEquals("its icon, $options", "/gate", onIcon("").firstOrNull())
+                assertEquals("without an icon, $options", emptyList<String>(), does("""$everyAction,"show_icon":false,$options""", click))
+            }
+            val both = """"styles":{"card":[{$none}],"icon":[{$none}]}"""
+            for ((name, gesture) in gestures) assertEquals("$name, both", emptyList<String>(), does("""$everyAction,"icon":"mdi:gate",$both""", gesture))
+            for (options in listOf(""""spinner":true""", """"state":[{"value":"on","spinner":true}]""", """"extra_styles":"ha-card { pointer-events: none; }""""))
+                for ((name, gesture) in gestures) assertEquals("$name, $options", emptyList<String>(), does("$everyAction,$options", gesture))
+            val hidden = card("""$everyAction,"styles":{"card":[{"visibility":"hidden"}]}""")
+            did.clear(); tap(hidden); later(600)
+            assertEquals("nothing that isn't there is touched", emptyList<String>(), did.toList())
         }
     }
 

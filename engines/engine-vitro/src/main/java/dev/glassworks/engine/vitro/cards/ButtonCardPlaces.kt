@@ -105,7 +105,7 @@ internal class ButtonCardPlaces private constructor(private val raw: JSONObject,
         private val DRAWN = setOf("name", "label", "state_display", "icon", "entity_picture", "units", "custom_fields", "styles")
 
         /** And what else can't change what a tap does, or whether it does anything. */
-        private val HARMLESS = DRAWN + setOf("color", "size", "aspect_ratio", "layout", "state", "rotate", "spinner", "tooltip", "extra_styles",
+        private val HARMLESS = DRAWN - "styles" + setOf("color", "size", "aspect_ratio", "layout", "rotate", "tooltip",
             "numeric_precision", "card_size", "color_type", "show_name", "show_state", "show_icon", "show_label", "show_units", "show_entity_picture",
             "show_last_changed", "show_live_stream", "show_ripple", "update_timer", "group_expand")
 
@@ -131,9 +131,42 @@ internal class ButtonCardPlaces private constructor(private val raw: JSONObject,
 
         /**
          * Whether a script nobody runs here decides what a tap on the card does, or whether it does anything: its lock, `hidden`, an action
-         * or its `confirmation`, and any option not known to be harmless. Then nothing may run.
+         * or its `confirmation`, the spinner over it, a look that lets no touch through, and any option not known to be harmless. Then nothing
+         * may run.
          */
-        fun decidesActions(raw: JSONObject): Boolean = raw.keys().asSequence().any { k -> k !in HARMLESS && ButtonCardJs.paths(JSONObject().put(k, raw.opt(k))).isNotEmpty() }
+        fun decidesActions(raw: JSONObject): Boolean = raw.keys().asSequence().any { k ->
+            val v = raw.opt(k)
+            when (k) {
+                "styles" -> blocks(v)
+                // Which entry counts may be a script's word too, and with it that entry's look.
+                "state" -> v !is JSONArray && scripted(k, v) || v is JSONArray && (0 until v.length()).any { i ->
+                    (v.opt(i) as? JSONObject)?.let { e -> e.keys().asSequence().any { key -> if (key == "styles") blocks(e.opt(key)) else key !in IN_A_STATE && scripted("state", e.opt(key)) } } ?: scripted(k, v.opt(i))
+                }
+                else -> k !in HARMLESS && scripted(k, v)
+            }
+        }
+
+        private fun scripted(key: String, v: Any?) = ButtonCardJs.paths(JSONObject().put(key, v)).isNotEmpty()
+
+        /** What of an entry of `state:` only draws. */
+        private val IN_A_STATE = DRAWN - "styles" + setOf("color", "rotate", "tooltip")
+
+        /** The parts that lie over the card or are it: a style of theirs may take its touch away or its room. */
+        private val SOLID = setOf("card", "lock", "spinner")
+
+        /** What a style of those changes and no more than that. */
+        private val LOOKS = Regex("color|background(-.*)?|border(-.*)?|box-shadow|opacity|font(-.*)?|text-.*|letter-spacing|line-height|white-space")
+
+        private fun blocks(styles: Any?): Boolean {
+            if (styles !is JSONObject) return scripted("styles", styles)
+            return SOLID.any { part ->
+                val list = styles.opt(part)
+                if (list !is JSONArray) scripted("styles", list) else (0 until list.length()).any { i ->
+                    val line = list.opt(i)
+                    if (line !is JSONObject) scripted("styles", line) else line.keys().asSequence().any { !LOOKS.matches(it) && scripted("styles", line.opt(it)) }
+                }
+            }
+        }
 
         private fun strip(v: Any?): Any? = when (v) {
             is String -> v.takeUnless(ButtonCardJs::isJs)
