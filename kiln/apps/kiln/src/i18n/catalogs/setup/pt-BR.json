@@ -135,7 +135,7 @@
   "radioPlan.threadRouter.dataset.how.body": "Na página Thread do Home Assistant, em Rede preferida, abra ⓘ Informações da rede e copie os TLVs do conjunto de dados ativo. O Home Assistant exibe esses dados para administradores quando a rede é de um OpenThread Border Router gerenciado por ele.",
   "radioPlan.threadRouter.dataset.how.link": "Abra a página do Thread",
   "radioPlan.addPanel.title": "Primeiro, adicione o painel ao Home Assistant",
-  "radioPlan.addPanel.body": "Só o Home Assistant pode acessar o rádio. O painel identifica o endereço do Home Assistant quando é adicionado a ele. Se ainda não fez isso, abra Configurações → Dispositivos e serviços no Home Assistant e adicione o painel em Descobertos (ESPHome). Assim, o rádio permanece inacessível na rede até o Home Assistant se conectar.",
+  "radioPlan.addPanel.body": "Só o Home Assistant pode acessar o rádio. O painel identifica o endereço do Home Assistant quando é adicionado a ele. Se ainda não fez isso, abra Configurações → Dispositivos e serviços no Home Assistant e adicione o painel em Descoberto (ESPHome). Assim, o rádio permanece inacessível na rede até o Home Assistant se conectar.",
   "wifi.signal": "sinal {level} de 4",
   "wifi.secure": "precisa de uma senha",
   "wifi.lan.sending": "Enviando para {the}…",
