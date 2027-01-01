@@ -59,7 +59,7 @@
   "intercom.panels.via_network": "Trouvé sur ce réseau",
   "intercom.panels.call": "Appeler",
   "intercom.panels.remove_title": "Retirer {name}",
-  "intercom.panels.remove_detail": "Il ne pourra plus appeler ce panneau tant que tu ne les associes pas à nouveau.",
+  "intercom.panels.remove_detail": "Il ne pourra plus appeler ce panneau tant que tu ne les auras pas associés à nouveau.",
   "intercom.panels.remove": "Retirer",
   "intercom.panels.add_title": "Ajouter un panneau",
   "intercom.panels.add_detail": "Son adresse, dans ses réglages Interphone, comme 192.0.2.20 ou 192.0.2.20:5060. Tu confirmeras un code sur les deux panneaux.",

@@ -1224,7 +1224,7 @@
   "guide.device.lululemon-mirror.depth": "43 mm tjock på väggen.",
   "guide.device.lululemon-mirror.power": "Kopplas in i ett vanligt 120 V-vägguttag.",
   "guide.device.lululemon-mirror.relays": "Inga. Ingen pekskärm heller; styr hemmet från telefonen, med rösten eller med automationer.",
-  "guide.device.lululemon-mirror.note": "Endast den ursprungliga Mirror (programvara 1.x). Den senare Mirror 1.1 är inte redo än. Skärmstorleken räcker inte för att skilja dem åt, så kolla innan du installerar. Har 1 GB minne, så håll din instrumentpanel lätt.",
+  "guide.device.lululemon-mirror.note": "Endast den ursprungliga Mirror (programvara 1.x). Den senare Mirror 1.1 har en egen installerare, i beta. Skärmstorleken räcker inte för att skilja dem åt, så kolla innan du installerar. Har 1 GB minne, så håll din instrumentpanel lätt.",
   "guide.catalog.summary": "Alla paneler",
   "guide.catalog.heading": "Home Assistant-paneler som kör Glassworks",
   "guide.catalog.intro": "Priser från 29 december 2026. Mät hur djup din väggdosa är innan du beställer. Låt en elektriker göra elinstallationen.",

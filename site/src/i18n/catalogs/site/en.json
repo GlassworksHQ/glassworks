@@ -1224,7 +1224,7 @@
   "guide.device.lululemon-mirror.depth": "43 mm thick on the wall.",
   "guide.device.lululemon-mirror.power": "Plugs into a normal 120 V wall outlet.",
   "guide.device.lululemon-mirror.relays": "None. No touchscreen either; control your home from your phone, voice, or automations.",
-  "guide.device.lululemon-mirror.note": "Original Mirror (software 1.x) only. The later Mirror 1.1 isn't ready yet. Screen size alone can't tell them apart, so check before you install. Has 1 GB of memory, so keep your dashboard light.",
+  "guide.device.lululemon-mirror.note": "Original Mirror (software 1.x) only. The later Mirror 1.1 has its own installer, in beta. Screen size alone can't tell them apart, so check before you install. Has 1 GB of memory, so keep your dashboard light.",
   "guide.catalog.summary": "All panels",
   "guide.catalog.heading": "Home Assistant panels that run Glassworks",
   "guide.catalog.intro": "Prices from December 29, 2026. Measure how deep your box is before you order. Have an electrician do the wiring.",

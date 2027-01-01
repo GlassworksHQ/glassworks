@@ -1224,7 +1224,7 @@
   "guide.device.lululemon-mirror.depth": "43 mm dick an der Wand.",
   "guide.device.lululemon-mirror.power": "Wird an eine normale 120-V-Steckdose angeschlossen.",
   "guide.device.lululemon-mirror.relays": "Keine. Auch kein Touchscreen – du steuerst dein Zuhause per Smartphone, Sprache oder Automationen.",
-  "guide.device.lululemon-mirror.note": "Nur für den Original Mirror (Software 1.x). Der neuere Mirror 1.1 ist noch nicht so weit. Die Bildschirmgröße allein verrät das Modell nicht, prüfe es also vor der Installation. Hat 1 GB Arbeitsspeicher – halte dein Dashboard also schlank.",
+  "guide.device.lululemon-mirror.note": "Nur für den Original Mirror (Software 1.x). Der neuere Mirror 1.1 hat seinen eigenen Installer, in der Beta. Die Bildschirmgröße allein verrät das Modell nicht, prüfe es also vor der Installation. Hat 1 GB Arbeitsspeicher – halte dein Dashboard also schlank.",
   "guide.catalog.summary": "Alle Panels",
   "guide.catalog.heading": "Home-Assistant-Panels, auf denen Glassworks läuft",
   "guide.catalog.intro": "Preise vom 29. Dezember 2026. Miss vor der Bestellung nach, wie tief deine Dose ist. Lass die Verkabelung von einer Elektrofachkraft erledigen.",
