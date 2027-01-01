@@ -38,6 +38,9 @@
         "name": "Wyłączanie ekranu",
         "without": "Glassworks nie wyłączy automatycznie ekranu"
       }
+    },
+    "screenLock": {
+      "line": "Ten kalendarz ma kod PIN, wzór lub hasło, więc po każdym wygaszeniu ekranu trzeba by go odblokować. Glassworks nie wygasza ekranu, dopóki nie wybierzesz limitu czasu bezczynności w ustawieniach ekranu. Zanim go włączysz, ustaw Ustawienia → Zabezpieczenia → Blokada ekranu na „Brak” lub „Przesuń palcem”."
     }
   },
   "picker": {

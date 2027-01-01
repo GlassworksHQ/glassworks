@@ -37,6 +37,9 @@
         "name": "Desligar a tela",
         "without": "o Glassworks não pode desligar a tela automaticamente"
       }
+    },
+    "screenLock": {
+      "line": "Este calendário tem PIN, padrão ou senha, então alguém teria que desbloqueá-lo toda vez que a tela apagasse. O Glassworks mantém a tela ligada até você escolher um tempo limite de inatividade nas configurações de Tela. Antes de ativá-lo, defina Configurações → Segurança → Bloqueio de tela como “Nenhum” ou “Deslizar”."
     }
   },
   "picker": {

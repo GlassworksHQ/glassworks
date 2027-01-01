@@ -13,7 +13,7 @@
   "video.fit": "Imagem inteira",
   "video.format": "Esse link não é um arquivo de vídeo ou áudio que o painel pode reproduzir.",
   "video.ha": "No Home Assistant",
-  "video.how": "Use um script ou uma automação para enviar um link de vídeo, áudio ou transmissão HLS. Os campos são url, title e data com subtitle, artwork e start. Ao tocar em Fechar no painel, a reprodução para e o sensor Video fica ocioso.",
+  "video.how": "Use um script ou uma automação para enviar um link de vídeo, áudio ou transmissão HLS. Os campos são url, title e data com subtitle, artwork, start e controls. Ao tocar em Fechar no painel, a reprodução para e o sensor Video fica ocioso.",
   "video.https": "O painel só reproduz isso por meio de https.",
   "video.idle": "Pronto · nada tocando",
   "video.live": "Ao vivo",
