@@ -1192,6 +1192,263 @@ test('a sign-out that arrives late ends the login, however many sign-ins there w
   assert.deepEqual([await w.status(cookie), await agent.asks()], [401, 'signed-out']);
 });
 
+// One browser with several tabs. They share its cookies: a request carries the ones from when it left, and an answer
+// changes them when it arrives.
+function browser(w) {
+  const jar = new Map();
+  const line = () => [...jar].map((pair) => pair.join('=')).join('; ');
+  const go = async (path, init = {}) => {
+    const res = await w.send(path, { ...init, headers: { ...init.headers, cookie: line() } });
+    await init.arrives;
+    for (const set of res.headers.getSetCookie()) {
+      const [, name, value, age] = /^([^=]+)=([^;]*);.*Max-Age=(\d+)/.exec(set);
+      if (Number(age)) jar.set(name, value);
+      else jar.delete(name);
+    }
+    return res;
+  };
+  const me = {
+    jar,
+    start: async () => new URL((await go('/auth/login')).headers.get('location')).searchParams.get('state'),
+    finish: async (state, init) => (await go('/auth/callback?code=demo&state=' + state, init)).headers.get('location'),
+    signIn: async () => me.finish(await me.start()),
+    /** A sign-in that waits for GitHub until the function it returns is called. */
+    hang: async () => {
+      const state = await me.start();
+      const known = new Set(w.hub.access.keys());
+      const others = w.hub.onUser;
+      let release, mine;
+      const held = new Promise((resolve) => (release = resolve));
+      w.hub.onUser = async (token) => {
+        if (token !== mine && (mine || known.has(token))) return others?.(token);
+        mine = token;
+        await held;
+      };
+      const done = me.finish(state);
+      await eventually(() => mine);
+      return () => (release(), done);
+    },
+    logout: (init) => go('/auth/logout', { method: 'POST', ...init, headers: { origin } }),
+    status: () => w.status(line()),
+    agent: () => w.agent(line()),
+    listed: () => listed(w, line()),
+  };
+  return me;
+}
+// What a browser can have when a sign-in begins, and the agents in it.
+const beforehand = {
+  'nobody signed in': async () => [],
+  'a login without agents': async (b) => (await b.signIn(), []),
+  'a login with an agent': async (b) => (await b.signIn(), [await b.agent()]),
+};
+const works = (agents) => Promise.all(agents.map((agent) => agent.status()));
+
+test('a sign-in that finishes late leaves the browser with the login it has, in either order', async (t) => {
+  for (const [name, prepare] of Object.entries(beforehand))
+    for (const order of ['the first tab is late', 'the second tab is late']) {
+      const w = await world(t);
+      const b = browser(w);
+      const agents = await prepare(b);
+      const first = await b.hang();
+      const second = await b.hang();
+      const [soon, late] = order.startsWith('the first') ? [second, first] : [first, second];
+      assert.equal(await soon(), '/', name);
+      assert.equal(await b.status(), 200);
+      agents.push(await b.agent());
+      await w.age(80_000);
+      assert.equal(await late(), '/?access=denied', name + ', ' + order);
+      // Everybody who was approved still works, and the browser lists them.
+      assert.equal(await b.status(), 200);
+      assert.deepEqual(await b.listed(), agents.map((agent) => agent.id), name + ', ' + order);
+      assert.deepEqual(await works(agents), agents.map(() => 200));
+      await eventually(() => w.hub.access.size === 1);
+      // Nobody is locked out, and the next sign-in keeps the agents as always.
+      assert.equal(await b.signIn(), '/');
+      assert.deepEqual([await b.status(), await b.listed()], [200, agents.map((agent) => agent.id)]);
+      assert.deepEqual(await works(agents), agents.map(() => 200));
+      await b.logout();
+      assert.deepEqual([await b.status(), ...(await works(agents))], [401, ...agents.map(() => 401)]);
+    }
+});
+
+test('a sign-in that finishes late doesn’t move a login whose new cookie wasn’t shown for a while', async (t) => {
+  const w = await world(t);
+  const b = browser(w);
+  await b.signIn();
+  const agent = await b.agent();
+  const late = await b.hang();
+  assert.equal(await b.signIn(), '/');
+  await w.age(minute + 1000);
+  assert.equal(await late(), '/?access=denied');
+  assert.deepEqual([await b.status(), await b.listed(), await agent.status()], [200, [agent.id], 200]);
+});
+
+test('a sign-in from before a sign-out doesn’t undo it', async (t) => {
+  for (const [name, prepare] of Object.entries(beforehand))
+    for (const again of [false, true]) {
+      const w = await world(t);
+      const b = browser(w);
+      const agents = await prepare(b);
+      const late = await b.hang();
+      // The other tab signs in and approves an agent first, or only signs out.
+      if (again) {
+        assert.equal(await b.signIn(), '/');
+        agents.push(await b.agent());
+      }
+      await b.logout();
+      assert.equal(await late(), '/?access=denied', name);
+      assert.equal(await b.status(), 401, name);
+      assert.deepEqual(await Promise.all(agents.map((agent) => agent.asks())), agents.map(() => 'signed-out'));
+      await eventually(() => w.hub.access.size === 0);
+      assert.equal(await b.signIn(), '/');
+      assert.deepEqual([await b.status(), await b.listed()], [200, []]);
+    }
+});
+
+test('a sign-out whose answer arrives late ends the login the browser got meanwhile', async (t) => {
+  for (const [name, prepare] of Object.entries(beforehand)) {
+    const w = await world(t);
+    const b = browser(w);
+    const agents = await prepare(b);
+    const soon = await b.hang();
+    // It leaves with the old cookie and takes the new one along, because its answer comes last.
+    await w.login('any', 'before', 'signOut');
+    const out = b.jar.has('__Host-gather') && b.logout();
+    if (out) await eventually(() => w.login('any', 'reached'));
+    assert.equal(await soon(), '/', name);
+    agents.push(await b.agent());
+    await w.login('any', 'go');
+    await (out || b.logout());
+    assert.equal(await b.status(), 401);
+    assert.deepEqual(await Promise.all(agents.map((agent) => agent.asks())), agents.map(() => 'signed-out'), name);
+  }
+});
+
+test('a sign-in that left with the old cookie, and arrives after another one is done, is late too', async (t) => {
+  for (const [name, prepare] of Object.entries(beforehand)) {
+    const w = await world(t);
+    const b = browser(w);
+    const agents = await prepare(b);
+    const soon = await b.hang();
+    const state = await b.start();
+    await w.login('any', 'before', 'enter');
+    const late = b.finish(state);
+    await eventually(() => w.login('any', 'reached'));
+    assert.equal(await soon(), '/', name);
+    agents.push(await b.agent());
+    await w.login('any', 'go');
+    assert.equal(await late, '/?access=denied', name);
+    assert.deepEqual([await b.listed(), await works(agents)], [agents.map((agent) => agent.id), agents.map(() => 200)]);
+  }
+});
+
+test('whoever is still at GitHub while another tab signs in or out can go on', async (t) => {
+  for (const [name, prepare] of Object.entries(beforehand)) {
+    const w = await world(t);
+    const b = browser(w);
+    const agents = await prepare(b);
+    const other = await b.hang();
+    let state = await b.start();
+    assert.equal(await other(), '/');
+    agents.push(await b.agent());
+    // That answer ended the attempt of this tab, as it always did. It comes back with the newest login the next time.
+    assert.equal(await b.finish(state), '/?access=denied');
+    state = await b.start();
+    assert.equal(await b.finish(state), '/', name);
+    assert.deepEqual([await b.listed(), await works(agents)], [agents.map((agent) => agent.id), agents.map(() => 200)]);
+    state = await b.start();
+    await b.logout();
+    assert.equal(await b.finish(state), '/', name);
+    assert.deepEqual([await b.status(), await b.listed()], [200, []]);
+  }
+});
+
+test('after an answer that got lost, the browser can sign in again at once', async (t) => {
+  const w = await world(t);
+  const b = browser(w);
+  const state = await b.start();
+  const before = new Map(b.jar);
+  assert.equal(await b.finish(state), '/');
+  b.jar.clear();
+  for (const [name, value] of before) b.jar.set(name, value);
+  assert.equal(await b.status(), 401);
+  assert.equal(await b.signIn(), '/');
+  assert.equal(await b.status(), 200);
+});
+
+test('a tab from before sign-ins took turns can finish, and so can the ones after it', async (t) => {
+  for (const [name, prepare] of Object.entries(beforehand)) {
+    const w = await world(t);
+    const b = browser(w);
+    const agents = await prepare(b);
+    const state = await b.start();
+    const key = b.jar.get('__Host-gather-login');
+    const { attempt } = await w.login(key, 'peek');
+    delete attempt.seen;
+    await w.login(key, 'seed', { attempt });
+    b.jar.delete('__Host-gather-browser');
+    assert.equal(await b.finish(state), '/', name);
+    assert.deepEqual([await b.listed(), await works(agents)], [agents.map((agent) => agent.id), agents.map(() => 200)]);
+    await b.logout();
+    assert.equal(await b.status(), 401);
+    assert.equal(await b.signIn(), '/');
+    assert.equal(await b.status(), 200);
+  }
+});
+
+test('an approval that crosses a sign-out isn’t reported as given', async (t) => {
+  const w = await world(t);
+  const b = browser(w);
+  await b.signIn();
+  const key = b.jar.get('__Host-gather');
+  const agent = await w.agent();
+  await w.login('any', 'before', 'addAgent');
+  const approving = w.access('__Host-gather=' + key, { op: 'authorize', id: agent.id });
+  await eventually(() => w.login('any', 'reached'));
+  await b.logout();
+  await w.login('any', 'go');
+  assert.equal((await approving).status, 401);
+  assert.equal(await agent.status(), 401);
+  assert.deepEqual([await w.login(key, 'peek'), await w.login(agent.grant, 'peek')], [{}, {}]);
+});
+
+test('wherever a sign-in or a sign-out stops, no agent works that the browser can’t see', async (t) => {
+  for (const act of ['signIn', 'logout'])
+    for (const [name, prepare] of Object.entries(beforehand))
+      for (let n = 1, writes = n; writes >= n; n++) {
+        const w = await world(t);
+        const b = browser(w);
+        const agents = await prepare(b);
+        await w.stop(n);
+        await b[act]().catch(() => {});
+        writes = await w.stop(0);
+        const step = [act, name, n].join(', ');
+        const list = (await b.listed()) ?? [];
+        // One that waits for the browser is as good as one that works.
+        for (const agent of agents) assert.equal((await agent.status()) === 200, list.includes(agent.id), step);
+        assert.equal(await b.signIn(), '/', step);
+        assert.equal(await b.status(), 200, step);
+      }
+});
+
+test('what the sign-ins of a browser share says nothing about anybody, and goes after twenty minutes', async (t) => {
+  const w = await world(t);
+  const b = browser(w);
+  await b.signIn();
+  const name = 'browser:' + b.jar.get('__Host-gather-browser');
+  const { turn, ...rest } = await w.login(name, 'peek');
+  assert.deepEqual([Object.keys(turn).sort(), rest], [['cookie', 'expires', 'id'], {}]);
+  assert.ok(!Object.values(turn).includes(b.jar.get('__Host-gather')));
+  // By itself it opens nothing.
+  assert.equal(await w.status('__Host-gather=' + b.jar.get('__Host-gather-browser')), 401);
+  // An alarm that was already on its way when a newer turn began.
+  assert.deepEqual((await w.login(name, 'ring')).turn, turn);
+  await w.age(20 * minute + 1000);
+  assert.deepEqual(await w.login(name, 'ring'), {});
+  assert.equal(await b.status(), 200);
+  assert.equal(await b.signIn(), '/');
+});
+
 test('a login in doubt is still asked about after the browser showed its new cookie', async (t) => {
   for (const answer of [() => Response.json({}, { status: 401 }), badGateway]) {
     const w = await world(t);

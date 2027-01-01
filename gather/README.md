@@ -114,6 +114,11 @@ An older cookie of a login opens nothing by itself. A browser can come back with
 in again there takes the login over in the same way, but not within ten minutes of its last sign-in. Signing out with
 any cookie of a login ends it.
 
+Tabs of one browser take turns. When a sign-in finishes late, after another tab signed in or out, it changes nothing and
+the browser keeps what it has. Trying again works right away. Signing out also ends the login another tab just got. For
+this the browser has a second cookie for 20 minutes after a sign-in starts. It only says which sign-ins belong together
+and opens nothing.
+
 ## Kiln inbox
 
 Sessions, Inbox and Agent access are tabs of one page, shown only once the server confirmed a maintainer. Switching
