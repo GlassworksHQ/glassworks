@@ -787,6 +787,43 @@ test('an idle time copied without Sleep mode leaves a screen that stays on as it
   assert.deepEqual(to.values, { sleep_mode: 'off', [IDLE]: 300 });
 });
 
+test('a screen that stays on does so all through a copy, also one that ends early', async () => {
+  const list = (v) => [sec('screen', 'Screen', [choice('sleep_mode', v.sleep_mode, ['off', 'dim', 'none']), dur(IDLE, v.sleep_mode === 'none' ? 0 : v[IDLE], [30, 60, 120, 300, 600, 1800, 0]), sw('later', v.later)])];
+  const follows = (v, key, value) => { v[key] = key === IDLE ? Number(value) : value; if (key === IDLE && Number(value) && v.sleep_mode === 'none') v.sleep_mode = 'off'; };
+  const from = new Kept(list, { sleep_mode: 'off', [IDLE]: 300, later: 'on' }).at().settings;
+  const to = new Kept(list, { sleep_mode: 'none', [IDLE]: 120, later: 'off' }, follows);
+  const { rows, kept } = plan(from, to.at().settings);
+  let out = false;
+  await copyOver(from, to.at(), 'TOKEN', rows.filter((r) => r.key !== 'sleep_mode'), { kept, read: to.read, pause: noPause, stop: () => out,
+    write: async (p, access, todo) => { const all = await to.write(p, access, todo); out = true; return all; } });
+  assert.deepEqual(to.log, [IDLE + '=300', 'sleep_mode=none', 'later=on']);
+  assert.equal(to.values.sleep_mode, 'none', 'signed out right after');
+});
+
+test("a copy doesn't wait for rows an older panel never shows", async () => {
+  let waits = 0;
+  const saver = (v) => choice('screensaver', v.screensaver, ['', 'photos']);
+  const now = (v) => [sec('screen', 'Screen', [saver(v), sw('Full', v.Full), choice('screensaver_approach', 'saver', ['dashboard', 'saver'])])];
+  // It has the screensaver, and not yet the setting for someone who walks up.
+  const before = (v) => [sec('screen', 'Screen', [saver(v), sw('Full', v.Full)])];
+  const copy = async (from, to) => {
+    const { rows, kept } = plan(from, to.at().settings);
+    await copyOver(from, to.at(), 'TOKEN', rows.filter((r) => r.state !== 'missing'), { kept, read: to.read, write: to.write, pause: async () => { waits++; } });
+    return rows.find((r) => r.key === 'screensaver_approach').state;
+  };
+  const from = new Kept(now, { screensaver: 'photos', Full: 'on' }).at().settings;
+  assert.equal(await copy(from, new Kept(before, { screensaver: '', Full: 'off' })), 'with', 'it may come with the screensaver');
+  assert.equal(await copy(from, new Kept(before, { screensaver: 'photos', Full: 'off' })), 'missing', 'it would be there');
+  assert.equal(waits, 0, "the app's own rows are there at once");
+  // A pane's come a moment later: for those it waits, as long as something changed in the same pane.
+  const voice = (v) => [sec('assist', 'Voice', [sw('on', v.on), ...(v.on === 'on' && waits > 1 ? [choice('Wake word', v['Wake word'], ['nabu', 'jarvis'])] : [])]), sec('screen', 'Screen', [sw('Full', v.Full)])];
+  const late = new Kept(voice, { on: 'off', 'Wake word': 'nabu', Full: 'off' });
+  const all = [sec('assist', 'Voice', [sw('on', 'on'), choice('Wake word', 'jarvis', ['nabu', 'jarvis'])]), sec('screen', 'Screen', [sw('Full', 'on')])];
+  const { rows, kept } = plan(panel('1.3', all), late.at().settings);
+  await copyOver(panel('1.3', all), late.at(), 'TOKEN', rows, { kept, read: late.read, write: late.write, pause: async () => { waits++; } });
+  assert.equal(late.values['Wake word'], 'jarvis');
+});
+
 test('brightness set by hand comes along with Auto brightness going off', async () => {
   const list = (v) => [sec('screen', 'Screen', [sw('Auto brightness', v['Auto brightness']), ...(v['Auto brightness'] === 'off' ? [{ key: 'Brightness', title: 'Brightness', kind: 'slider', value: v.Brightness, min: '1', max: '100', step: '1', shown: v.Brightness + ' %' }] : [])])];
   const to = new Kept(list, { 'Auto brightness': 'on', Brightness: '100' });

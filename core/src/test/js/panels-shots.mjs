@@ -1136,13 +1136,13 @@ async function signInAndCopy() {
   await js("[...document.querySelectorAll('#gw-list button')].find((b) => b.textContent === 'Try again').click()");
   await until(listed, 'the panels after Try again');
 
-  // Copy clicked twice: one copy runs, each setting is sent once. Two are checked in case the others bring them up; this panel
-  // never shows them, so they aren't sent, and the card says so.
+  // Copy clicked twice: one copy runs, each setting is sent once. One is checked in case the others bring it up; this panel
+  // never shows it, so it isn't sent, and the card says so. Brightness has no Auto brightness here that could bring it up.
   const posts = () => requests.filter((r) => r === 'POST bedroom-panel.local:8099/manage/api/settings').length;
   const before = posts();
   const ticked = await js("[...document.querySelectorAll('#gw-copy label.cp')].filter((l) => l.querySelector('input:checked')).map((l) => l.textContent)");
   const maybe = ticked.filter((t) => t.includes('if the changes above bring it up'));
-  assert.equal(maybe.length, 2, ticked.join(' | '));
+  assert.deepEqual(maybe.map((t) => t.split('Off')[0]), ['Voice › Wake sound'], ticked.join(' | '));
   await js("const b = document.querySelector('#gw-copy button[type=submit]'); b.click(); b.click();");
   await until("document.querySelector('.cpa')", 'the copy result');
   assert.equal(posts() - before, ticked.length - maybe.length, 'a double click sent each setting once');

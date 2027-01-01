@@ -198,13 +198,22 @@ export const THEME = { section: 'appearance', key: 'Theme/Theme' };
 const isTheme = (r) => idOf(r) === idOf(THEME);
 export const themeOf = (settings) => settings?.sections.find((s) => s.id === THEME.section)?.items.find((i) => i.key === THEME.key)?.value;
 
-/** What the screen does with nobody there. A time to turn off after takes it out of None as it's saved (CoreSettings.apiRows). */
+/** What the screen does with nobody there. A time to turn off after ([isIdle]) takes it out of None as it's saved (CoreSettings.apiRows). */
 const SLEEP = { section: 'screen', key: 'sleep_mode' };
+const isIdle = (r) => r.section === SLEEP.section && r.key === 'Turn off when idle';
 const sleepOf = (settings) => settings?.sections.find((s) => s.id === SLEEP.section)?.items.find((i) => i.key === SLEEP.key)?.value;
 
-/** The app's own sections: they list all they have, but for a few rows an older version, or Auto brightness, leaves out. */
+/**
+ * The app's own sections: they list all they have, but for the brightness set by hand and, on an older version, the
+ * screensaver's rows while none is picked ([comesUp]). What they bring up is there as soon as they're read again.
+ */
 const OWN_SECTIONS = new Set(['dashboard', 'labs', 'screen', 'sound', 'appearance', 'network', 'security', 'device']);
-const comesUp = (section, key) => !OWN_SECTIONS.has(section) || section === 'screen' && (key === 'Brightness' || key.startsWith('screensaver_'));
+/** Whether one of [changes] (`send` rows, each with what's there now as `was`) can bring up what [to] doesn't show now. */
+const comesUp = (section, key, changes) => {
+  if (!OWN_SECTIONS.has(section)) return changes.some((r) => r.section === section);
+  const on = (switched, was) => changes.some((r) => r.section === section && r.key === switched && r.was === was);
+  return section === 'screen' && (key === 'Brightness' ? on('Auto brightness', 'on') : key.startsWith('screensaver_') && on('screensaver', ''));
+};
 
 /**
  * What copying [from]'s settings to [to] would do, both as `/manage/api/settings` answers. Each of [from]'s
@@ -229,15 +238,15 @@ export function plan(from, to) {
       const row = { section: s.id, key: t?.key ?? i.key, kind: i.kind, label: label(s, i.path ?? i.key), from: i.shown ?? '' };
       // The panel's own connection (its Home Assistant address): never copied (the 2026-11-18 panel run signed a dashboard out).
       if (i.copy === false || (t && t.copy === false)) rows.push({ ...row, state: 'own' });
-      else if (i.kind === 'sign-in' && (!t ? comesUp(s.id, i.key) : t.kind === i.kind)) rows.push({ ...row, state: 'skip' });
+      else if (i.kind === 'sign-in' && (!t ? !OWN_SECTIONS.has(s.id) : t.kind === i.kind)) rows.push({ ...row, state: 'skip' });
       else if (!t || t.kind !== i.kind) rows.push({ ...row, state: 'missing' });
       else if (t.value === i.value) kept.add(idOf(row));
       else if (!accepts(t, i.value)) rows.push({ ...row, state: 'cant', to: t.shown ?? '' });
-      else rows.push({ ...row, state: 'send', value: i.value, to: t.shown ?? '' });
+      else rows.push({ ...row, state: 'send', value: i.value, was: t.value, to: t.shown ?? '' });
     }
   }
-  const changing = new Set(rows.filter((r) => r.state === 'send').map((r) => r.section));
-  for (const r of rows) if (r.state === 'missing' && changing.has(r.section) && comesUp(r.section, r.key)) r.state = 'with';
+  const changes = rows.filter((r) => r.state === 'send');
+  for (const r of rows) if (r.state === 'missing' && comesUp(r.section, r.key, changes)) r.state = 'with';
   // What it would set, once it's there: the page remembers what a person saw by it ([picks]).
   const has = new Map(from.sections.flatMap((s) => s.items.map((i) => [idOf({ section: s.id, key: i.key }), i.value])));
   for (const r of rows) if (r.state === 'with') r.value = has.get(idOf(r));
@@ -433,10 +442,15 @@ const WAIT_MS = 400;
 export async function copyOver(from, p, access, rows, { kept = new Set(), answers = null, read, stop = () => false, write = copyRows, pause = (ms) => new Promise((ok) => setTimeout(ok, ms)) }) {
   const picked = new Map(rows.map((r) => [idOf(r), r.state]));
   const sent = new Set();
+  /** The sections something was set in: only those can bring up more. */
+  const changed = new Set();
   const refused = new Map();
   const result = new Map();
   const theme = themeOf(p.settings);
-  const sleep = sleepOf(p.settings);
+  // Sleep mode left out by the person: a time to turn off after doesn't change it, and stays for later. Put back right after
+  // it, or a screen nobody touched for that long would go off until the rest is sent, or for good if the copy ends there.
+  const stays = sleepOf(p.settings) === 'none' && !picked.has(idOf(SLEEP));
+  const asleepStill = (todo) => (stays ? todo.flatMap((r) => (isIdle(r) ? [r, { ...SLEEP, value: 'none' }] : [r])) : todo);
   let colors = false;
   const due = (r) => r.state === 'send' && !sent.has(idOf(r)) && (picked.has(idOf(r)) || kept.has(idOf(r))) &&
     (!refused.has(idOf(r)) || refused.get(idOf(r)) >= 0 && refused.get(idOf(r)) < sent.size);
@@ -444,17 +458,18 @@ export async function copyOver(from, p, access, rows, { kept = new Set(), answer
   for (let waits = WAITS; ;) {
     let gone = false;
     if (todo.length) {
-      const now = await write(p, access, todo, answers, undefined, undefined, undefined, stop);
+      const now = await write(p, access, asleepStill(todo), answers, undefined, undefined, undefined, stop);
+      gone = todo.some((r) => !now.has(r.section + '\n' + r.key)) || [...now.values()].some((o) => o.unreachable);
       for (const r of todo) {
         const o = now.get(r.section + '\n' + r.key);
-        if (!o) { gone = true; continue; }
+        if (!o) continue;
         const id = idOf(r);
         if (o.state === 'done' || o.state === 'pending') {
           sent.add(id);
+          changed.add(r.section);
           refused.delete(id);
           colors ||= r.section === THEME.section && r.kind === 'text';
         } else refused.set(id, refused.has(id) || o.state === 'ask' ? -1 : sent.size);
-        gone ||= !!o.unreachable;
         if (picked.has(id) && !(o.state === 'ask' && picked.get(id) === 'with')) result.set(r.section + '\n' + r.key, o);
       }
     }
@@ -464,14 +479,9 @@ export async function copyOver(from, p, access, rows, { kept = new Set(), answer
     const left = plan(from, p.settings).rows;
     todo = left.filter(due);
     if (todo.length) continue;
-    const coming = sent.size && left.some((r) => picked.has(idOf(r)) && !sent.has(idOf(r)) && (r.state === 'with' || r.state === 'missing'));
+    const coming = left.some((r) => picked.has(idOf(r)) && !sent.has(idOf(r)) && changed.has(r.section) && !OWN_SECTIONS.has(r.section) && (r.state === 'with' || r.state === 'missing'));
     if (!coming || !waits--) break;
     await pause(WAIT_MS);
-  }
-  // Left out by the person: the time doesn't change it. It stays for when the screen may turn off.
-  if (sent.size && sleep != null && !sent.has(idOf(SLEEP)) && ![null, undefined, sleep].includes(sleepOf(p.settings))) {
-    await write(p, access, [{ ...SLEEP, value: sleep }], null, undefined, undefined, undefined, stop);
-    p = await read(p);
   }
   if (colors && !sent.has(idOf(THEME)) && await backToTheme(p, access, theme, undefined, stop)) p = await read(p);
   return { result, p };
