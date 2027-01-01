@@ -203,7 +203,9 @@ class ScriptProcess(private val link: ScriptLink, private val home: ScriptHome, 
         if (changed.isNotEmpty()) {
             // One nobody has read is new to a unit that went through them all.
             for (id in changed) {
-                (readers[id] ?: readers[EVERY])?.let { waiting += it }
+                readers[id]?.let { waiting += it }
+                // One that went through them all names none of them, whoever else does.
+                readers[EVERY]?.let { waiting += it }
                 // A process that isn't there asks for what it needs by itself.
                 if (process != null && (allGiven || id in given)) stale += id
             }

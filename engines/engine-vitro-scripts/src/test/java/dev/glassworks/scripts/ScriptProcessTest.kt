@@ -134,6 +134,19 @@ class ScriptProcessTest {
         assertEquals("in a new process too", mapOf("all" to "on,x,on,y,z"), next())
     }
 
+    @Test fun `a unit that reads every state hears of one another unit names`() {
+        start(Link())
+        home.states["light.b"] = "off"; home.states["light.c"] = "off"
+        add("count", "return Object.values(states).filter((s) => s.state === 'on').length")
+        add("one", "return states['light.a'].state")
+        assertEquals(mapOf("count" to "1", "one" to "on"), next(2))
+        change("light.a", "off")
+        assertEquals(mapOf("count" to "0", "one" to "off"), next(2))
+        change("light.c", "on")
+        assertEquals("one nobody names", mapOf("count" to "1"), next())
+        assertQuiet()
+    }
+
     @Test fun `thousands of states go over in parts`() {
         repeat(6_000) { home.states["sensor.s$it"] = "x".repeat(40) }
         start(Link(), ScriptLimits(runMs = 2_000, hangMs = 20_000))
