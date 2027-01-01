@@ -145,6 +145,7 @@ class FakeHomeAssistant(port: Int = 0) {
             KEYBOARD_PAGE -> KEYBOARD
             KEYBOARD_SCROLL_PAGE -> KEYBOARD_SCROLL
             TYPING_PAGE -> TYPING
+            "/capture" -> CrossOriginCaptureTest.FRAME
             else -> PAGE.replace("PATH", p.replace("<", "&lt;"))
         }.toByteArray()
         out.write(

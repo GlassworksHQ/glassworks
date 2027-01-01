@@ -799,7 +799,7 @@ class VitroEngine(
                 islandServer = islandServer,
                 openIslandPage = { _ ->
                     val islandHost = islandPages.Host()
-                    runCatching { fallback.open(activity, islandHost, android.graphics.Color.TRANSPARENT) }.getOrNull()
+                    runCatching { cameraTalk.watch(fallback.open(activity, islandHost, android.graphics.Color.TRANSPARENT)) }.getOrNull()
                         ?.also { islandHost.page = it }
                         ?.also { islandSurfaces.prepare(it.view, hide = fallbackInFront() || curtain.returning) }
                 },
@@ -1434,7 +1434,7 @@ class VitroEngine(
             Log.i(logTag, fallbackLog(url, decision, logParityScreens))
             fallbackLocation = url
             labs.frontend(why, viewIndex)
-            val fp = fallbackPage ?: fallback.open(activity, fallbackHost, backgroundColor).also { created ->
+            val fp = fallbackPage ?: cameraTalk.watch(fallback.open(activity, fallbackHost, backgroundColor)).also { created ->
                 fallbackPage = created
                 // Under the native view, which covers it while it loads ([HandoffCurtain] raises it).
                 container.addView(created.view, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
