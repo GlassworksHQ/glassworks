@@ -62,3 +62,9 @@ it('Done card action buttons stretch consistently on phones', () => {
   const installedCss = readFileSync(new URL('../src/wizard/Installed.module.css', import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
   expect(installedCss).toMatch(/\.more\s*>\s*:global\(\.btn\)\s*\{\s*width:\s*100%;?\s*\}/);
 });
+
+it('the ADB key link’s larger tap area stays under the controls beside it', () => {
+  const css = readFileSync(new URL('../src/components/AdbKeyDialog.module.css', import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+  expect(css).toMatch(/:has\(~ \.trigger\),\s*\.trigger ~ \* \{ position: relative; z-index: 1; \}/);
+  expect(css).toMatch(/:has\(> \.trigger\) \{ isolation: isolate; \}/);
+});
