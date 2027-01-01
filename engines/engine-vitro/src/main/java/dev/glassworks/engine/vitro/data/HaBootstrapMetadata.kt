@@ -9,6 +9,7 @@ import dev.glassworks.engine.vitro.data.HaDashboardClient.Companion.DEFAULT_DASH
 import dev.glassworks.engine.vitro.data.HaDashboardClient.Companion.isTransportError
 import dev.glassworks.engine.vitro.model.DashboardSummary
 import dev.glassworks.engine.vitro.model.HomeAccess
+import dev.glassworks.engine.vitro.model.ViewConfig
 import org.json.JSONArray
 import org.json.JSONObject
 import java.util.concurrent.ConcurrentHashMap
@@ -84,6 +85,7 @@ internal class HaBootstrapMetadata(
     /** The entities whose display data is loaded ([HaEntitySync.displayIds]). */
     private val displayIds: () -> Collection<String>,
     private val core: HaCoreConfig,
+    private val deferral: StartupDeferral = StartupDeferral(false),
 ) {
     @Volatile private var requestedDashboardPath: String? = null
     val haConfig get() = core.current
@@ -604,10 +606,13 @@ internal class HaBootstrapMetadata(
                 HassRegistries.Kind.FLOORS -> res.optJSONArray("result")?.let(HaDisplay::applyFloors)
             }
         }
-        // An area put on a floor: its name needs the floors, read now if they aren't followed yet.
         if (kind == HassRegistries.Kind.AREAS) followFloorsIfNeeded(gen)
-        // A new entity may be of an integration whose icons and state words aren't in yet.
-        if (kind == HassRegistries.Kind.ENTITIES) { requests.registryLoaded(gen); loadDisplayFor(displayIds()) }
+        if (kind == HassRegistries.Kind.ENTITIES) {
+            val ids = displayIds()
+            deferral.noteEntityRegistry(ids) { displayBatch { requests.flushDeferredIcons() } }
+            requests.registryLoaded(gen)
+            loadDisplayFor(ids)
+        }
     }
 
     private fun deliverRegistry(kind: HassRegistries.Kind, gen: Int, epoch: Int, revision: Long, res: JSONObject) {
@@ -650,6 +655,7 @@ internal class HaBootstrapMetadata(
      */
     fun connectionEnded() {
         clearConnectionAccess()
+        deferral.connectionEnded()
         registryLock.locked { registryReads.connectionEnded(); displayCount.reset(); displayChanged.set(false); registriesNow = null }
         generated.connectionEnded()
     }
@@ -690,12 +696,13 @@ internal class HaBootstrapMetadata(
         }
     }
 
-    /**
-     * Asks HA for the icon and state translations the [entityIds] need (their domains, and the integrations of the
-     * ones with a translation key), the way HA's frontend loads them, and re-renders once they've all arrived. Also
-     * for an entity subscription's first snapshot ([HaEntitySync]), under the client's [storeWriteLock].
-     */
-    fun loadDisplayFor(entityIds: Collection<String>): Unit = displayBatch { gen -> requests.load(gen, entityIds) }
+    fun loadDisplayFor(entityIds: Collection<String>): Unit = displayBatch { gen ->
+        requests.load(gen, entityIds, deferIcons = deferral.deferIcons(entityIds))
+    }
+
+    fun noteVisibleView(view: ViewConfig) = deferral.noteVisibleView(view) { displayBatch { requests.flushDeferredIcons() } }
+
+    fun onFirstPaint() = deferral.onFirstPaint { displayBatch { requests.flushDeferredIcons() } }
 
     /** Connection generation and `components` array from its initial `get_config`. */
     @Volatile private var initialComponents: Pair<Int, JSONArray>? = null
@@ -846,13 +853,18 @@ internal class HaBootstrapMetadata(
                 pathLock.locked { if (dashboardActive && retryOnStart == dashboardFetch) fetchDashboard(requestedDashboardPath) }
             }
         }
-        // 1. Themes, and their live updates
         themes.followCatalog()
-        // 2. Dashboard list (for ESPHome Dashboard select)
+        // Access gate (`auth/current_user`, default panel, `get_panels`) goes ahead of `subscribe_entities` so a slow
+        // link never queues those small replies behind the entity snapshot; cached dashboards still wait for access.
+        fetchCurrentUser()
+        defaultPanel.follow()
+        fetchPanels()
+        transport.subscribe(JSONObject().put("type", "subscribe_events").put("event_type", "panels_updated")) {
+            fetchPanels()
+            fetchDashboardList()
+        }
         fetchDashboardList()
-        // 3. Lovelace custom card resources (for Tier 3 Micro-Web Islands)
         fetchResources()
-        // 4. Active dashboard config (and live lovelace_updated notifications)
         refetchDashboard()
         transport.subscribe(JSONObject().put("type", "subscribe_events").put("event_type", "lovelace_updated")) { ev ->
             refetchDashboard()
@@ -861,20 +873,13 @@ internal class HaBootstrapMetadata(
         }
     }
 
-    /**
-     * The rest of a connection's startup, after the entity subscription (steps 6 to 8): the user, their theme and
-     * panels, the display registries, and the islands' registries when one watches.
-     */
-    fun onAuthenticatedAfterEntities() {
-        // 6. The signed-in user and the theme they picked in their HA profile (kept after the steps above)
-        // HA's ws-user.ts uses getUser on subscribe and on ready. It has no event subscription.
+    private fun fetchCurrentUser() {
         val connection = transport.generation
         transport.request(JSONObject().put("type", "auth/current_user"), connection) { res ->
             if (isTransportError(res)) return@request
             val user = res.optJSONObject("result")?.takeIf { res.optBoolean("success") }
             val confirmed = HomeAccess(user ?: JSONObject(), connection)
             val roleChanged = accessLock.locked {
-                // Transport retires the old connection's request IDs. A concurrent close also takes this lock.
                 if (closed.get() || connection != transport.generation) return@request
                 val prev = lastAccount
                 account = confirmed
@@ -886,37 +891,27 @@ internal class HaBootstrapMetadata(
             releaseHeldForAccess()
             generated.userKnown()
         }
-        themes.followUser()
-        // The user's panels, which decide what HA's frontend opens for them ([mayOpen]), again whenever HA changes its
-        // panels (a dashboard added, removed, or made admin only), as HA's frontend's panel collection does.
-        defaultPanel.follow()
-        fetchPanels()
-        transport.subscribe(JSONObject().put("type", "subscribe_events").put("event_type", "panels_updated")) {
-            fetchPanels()
-            fetchDashboardList()
+    }
+
+    private fun fetchRegistry(kind: HassRegistries.Kind, gen: Int) = displayBatch(gen) { g ->
+        if (g != transport.generation) return@displayBatch
+        displayCount.count(g)
+        transport.request(JSONObject().put("type", kind.command), expectedGen = g) { res ->
+            if (g != transport.generation) return@request
+            applyRegistryDisplay(kind, g, res)
+            settleDisplay(g)
         }
-        // 7. Display data, after everything the first paint needs: every loaded component's state words in one request
-        // (HA's hassConnected), so More Info of any entity has its words, then the entity registry, and the view's icons.
-        // In the user's language: sent once it's known, not first in the device's and again in theirs (#1793).
+    }
+
+    fun onAuthenticatedAfterEntities() {
+        themes.followUser()
         requests.loadComponentWordsOnceLanguageKnown()
-        // The registry counts as one display request: when it is the only one that succeeds, cards still re-render.
-        // Sent as one batch: the first answer can't re-render before the other requests are counted.
         displayBatch { gen ->
             registryLock.locked { registryReads.fetch(HassRegistries.Kind.ENTITIES, gen, -1, display = true, initial = true) }
-            // Device names, for HA's default tile names ("<device> <entity>"), then areas, for the area card (its name, icon,
-            // picture and sensors).
-            for (kind in listOf(HassRegistries.Kind.DEVICES, HassRegistries.Kind.AREAS)) {
-                displayCount.count(gen)
-                transport.request(JSONObject().put("type", kind.command)) { res ->
-                    if (gen != transport.generation) return@request
-                    applyRegistryDisplay(kind, gen, res)
-                    settleDisplay(gen)
-                }
-            }
+            fetchRegistry(HassRegistries.Kind.AREAS, gen)
+            deferral.holdDevices(gen) { fetchRegistry(HassRegistries.Kind.DEVICES, gen) }
         }
-        // Follow devices and areas too. The entity subscription already precedes its first read.
         watchDisplayRegistries()
-        // 8. The registries web islands read, when one does (they ask on first read): again on every connection.
         registryLock.locked { startRegistries() }
     }
 

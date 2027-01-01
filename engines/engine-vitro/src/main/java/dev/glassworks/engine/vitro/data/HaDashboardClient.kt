@@ -10,6 +10,7 @@ import dev.glassworks.engine.vitro.energy.EnergyPrefs
 import dev.glassworks.engine.vitro.model.DashboardConfig
 import dev.glassworks.engine.vitro.model.DashboardSummary
 import dev.glassworks.engine.vitro.model.LovelaceResource
+import dev.glassworks.engine.vitro.model.ViewConfig
 import dev.glassworks.engine.vitro.theme.ProfileTheme
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
 import org.json.JSONArray
@@ -49,27 +50,13 @@ class HaDashboardClient(
     authTimeoutMs: Long = AUTH_TIMEOUT_MS,
     /** How long a handshake waits for its token ([TOKEN_WAIT_MS]); a token that doesn't come is tried again later. */
     tokenWaitMs: Long = TOKEN_WAIT_MS,
-    /**
-     * How often a live connection is checked (the transport's keep-alive): a `ping` that must be answered within [pongTimeoutMs], and
-     * the token asked for again so its consumers get a fresh one before it expires.
-     */
     keepAliveMs: Long = KEEP_ALIVE_MS,
     pongTimeoutMs: Long = PONG_TIMEOUT_MS,
-    /**
-     * How long each retry of a `lovelace/config` that failed with an error that may pass waits ([fetchDashboard]);
-     * once they are spent, the error goes to the listener.
-     */
     private val configRetryMs: LongArray = CONFIG_RETRY_MS,
-    /** A GET's answer (null when unreadable), off the socket's threads: [BubbleModules]' legacy file. */
     private val fileProbe: (url: String) -> BubbleModules.FileProbe? = BubbleModules::probe,
-    /**
-     * Where the client's timed work runs ([HaWsTransport.schedule]: keep-alive pings and their checks, registry refetches, config
-     * retries): runs the block after the delay and says whether it took it. Null, as on a panel: the client's own timer
-     * thread. A test passes a clock it moves itself.
-     */
     scheduler: ((delayMs: Long, block: () -> Unit) -> Boolean)? = null,
-    /** Process-wide sign-in number (`HaAuth.signInGeneration`) this client was created for; null when untracked. */
     val signIn: Long? = null,
+    deferUntilFirstPaint: Boolean = false,
 ) {
     interface Listener {
         fun onConnected(haVersion: String) {}
@@ -200,11 +187,8 @@ class HaDashboardClient(
 
     private val core = HaCoreConfig(onRunning = ::resendHeld, onLoaded = { component -> resendWaiting { it.needs == component } })
 
-    /**
-     * What HA tells once per connection and on change ([HaBootstrapMetadata]): its version and config, the user and
-     * their panels, the dashboards and the requested one's config, resources, themes, language and strings, and the
-     * registries. Its KDoc has the client's lock order.
-     */
+    private val deferral = StartupDeferral(deferUntilFirstPaint)
+
     private val metadata: HaBootstrapMetadata = HaBootstrapMetadata(
         haBase = haBase,
         store = store,
@@ -218,7 +202,11 @@ class HaDashboardClient(
         requester = this,
         displayIds = { entities.displayIds() },
         core = core,
+        deferral = deferral,
     )
+
+    internal fun onFirstPaint() = metadata.onFirstPaint()
+    internal fun noteVisibleView(view: ViewConfig) = metadata.noteVisibleView(view)
 
     /** Invoked on the reader thread (under no lock) once every live `subscribe_entities` part has settled. */
     @Volatile internal var onEntitySnapshotsSettled: (() -> Unit)? = null

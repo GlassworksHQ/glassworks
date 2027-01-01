@@ -361,7 +361,7 @@ class VitroEngine(
                 if (!success) trip.failed()
                 if (fallbackInFront()) host.onPageStop(success)
             }
-            override fun onFirstPaint() { trip.firstPaint(); if (fallbackInFront()) host.onFirstPaint() }
+            override fun onFirstPaint() { trip.firstPaint(); client?.onFirstPaint(); if (fallbackInFront()) host.onFirstPaint() }
             override fun onLocationChange(url: String?) {
                 if (!fallbackInFront() || handBack.turnsBack(url)) return
                 if (handBack.location(url)) currentUrl = url?.takeIf { OAuth.origin(it) == currentOrigin && !FallbackReturn.inFrontendWorkflow(it) }
@@ -1071,6 +1071,7 @@ class VitroEngine(
                 keepAliveMs = keepAliveMs,
                 configRetryMs = configRetryMs,
                 signIn = nextSignIn,
+                deferUntilFirstPaint = true,
             )
             listener.ownClient = wsClient
             wsClient.onEntitySnapshotsSettled = {
@@ -1469,6 +1470,7 @@ class VitroEngine(
                 firstPaintReported = true
                 host.onFirstPaint()
             }
+            client?.onFirstPaint()
             host.onPageStop(true)
             host.onPortMessage(port, JSONObject().put("type", "ready").put("why", why))
             if (nativeActive && !disposed) linkState.deliver(
@@ -1730,6 +1732,7 @@ class VitroEngine(
                 }
                 if (!anotherDashboard) vitroView.keptViews.rememberAll()
                 vitroView.setDashboard(config, pendingViewPath)
+                vitroView.dashboard?.views?.getOrNull(vitroView.currentViewIndex)?.let { client?.noteVisibleView(it) }
                 labs.publish()
                 // A kept config isn't HA's answer (a refetch skipped meanwhile is still owed), but it's delivered as one for
                 // HA's panel changes to check again (panels_updated before HA's answer): its fetch stays on its way.
