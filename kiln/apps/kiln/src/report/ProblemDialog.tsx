@@ -9,12 +9,13 @@ import * as Dialog from '@radix-ui/react-dialog';
 import { useEffect, useState } from 'react';
 import { ENGLISH } from '../i18n/made';
 import { useText } from '../i18n/I18n';
-import { ContactField, Field, routeTransport, SendError, SentSheet, type ReportTransport, type Sent } from './ReportDialog';
-import { cleanContact } from './report';
+import { ContactField, Field, routeTransport, SendError, SentSheet, toContact, type ReportTransport, type Sent } from './ReportDialog';
+import { cleanContact, CONTACT_EMAIL, MAIL } from './report';
 import { PROBLEM_LIMITS, cleanProblem, problemGithubForm, problemIssueOf, problemPrefilled, problemProblems, type ProblemFields, type ProblemPrefill, type ProblemProblems } from './problem';
 import { problemDemo } from './demo';
 import type { Diagnostic } from './diagnostics';
 import { CopyReport, ReportPreview } from './CopyReport';
+import { usePrivateInstead, type Draft } from './privateInstead';
 import { BackButton } from '../components/Nav';
 import d from '../components/DialogSheet.module.css';
 import './report.css';
@@ -26,7 +27,11 @@ export const problemPreviewOf = (f: ProblemFields) => problemIssueOf(cleanProble
 
 type Snapshot = ProblemPrefill & { available?: Diagnostic };
 
-export function ProblemSheet({ prefill, transport = routeTransport, start = 'form', fill }: { prefill: Snapshot; transport?: ReportTransport; start?: Stage; fill?: Partial<ProblemFields> }) {
+export function ProblemSheet({ prefill, transport = routeTransport, start = 'form', fill, onPrivate }: {
+  prefill: Snapshot; transport?: ReportTransport; start?: Stage; fill?: Partial<ProblemFields>;
+  /** Opens this screen's private report with the draft; `f`: everything written here, to keep. */
+  onPrivate?: (draft: Draft, f: ProblemFields) => void;
+}) {
   const t = useKilnT();
   const tx = useText();
   const [f, setF] = useState<ProblemFields>(() => ({ ...problemPrefilled(prefill), ...fill }));
@@ -39,10 +44,13 @@ export function ProblemSheet({ prefill, transport = routeTransport, start = 'for
   useEffect(() => { let live = true; void transport.open().then((a) => { if (live) setAccess(a); }); return () => { live = false; }; }, [transport]);
   useEffect(() => { if (start === 'sent' || start === 'error') void go(start); }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const set = (k: Exclude<keyof ProblemFields, 'diagnostic'>) => (e: { target: { value: string } }) => { setF((x) => ({ ...x, [k]: e.target.value })); };
+  const setContact = (e: { target: { value: string } }) => { set('contact')(e); setShown((x) => ({ ...x, contact: undefined })); };
+  const toPrivate = onPrivate && (() => { onPrivate({ contact: f.contact, note: [f.what, f.steps].map((x) => x.trim()).filter(Boolean).join('\n\n') }, f); });
   function problem(k: keyof typeof PROBLEM_LIMITS) {
     const value = shown[k];
     if (!value) return undefined;
     if (value === `Keep this under ${PROBLEM_LIMITS[k]} characters.`) return t('report.problem.tooLong', { n: PROBLEM_LIMITS[k] });
+    if (value === CONTACT_EMAIL) return `${t('report.contact.email', { email: MAIL })} ${t('report.contact.nameOnly')}`;
     if (value === 'Use only letters, numbers, and simple punctuation.') return t('report.problem.characters');
     return value === ENGLISH.kiln?.['problem.missing'] ? t('problem.missing') : value;
   }
@@ -55,6 +63,7 @@ export function ProblemSheet({ prefill, transport = routeTransport, start = 'for
     const wrong = problemProblems(cleanProblem(f));
     setShown(wrong);
     if (!Object.keys(wrong).length) setStage('preview');
+    else if (Object.keys(wrong).join() === 'contact') toContact();
   }
 
   async function go(demo?: 'sent' | 'error') {
@@ -134,7 +143,7 @@ export function ProblemSheet({ prefill, transport = routeTransport, start = 'for
             <span>{t('problem.include')}<span className="small">{t(`problem.diagnostic.${prefill.available}`)}</span></span>
           </label>
         )}
-        <ContactField value={f.contact} onChange={set('contact')} error={problem('contact')} />
+        <ContactField value={f.contact} onChange={setContact} error={problem('contact')} onPrivate={toPrivate} />
         {/* for bots only: hidden from people and screen readers, and never autofilled */}
         <div className="report-trap" aria-hidden="true">
           <label>{t('report.trap')}<input name="kiln_leave_empty" tabIndex={-1} autoComplete="off" value={honeypot} onChange={(e) => { setHoneypot(e.target.value); }} /></label>
@@ -176,16 +185,19 @@ export function ReportProblem({ where, browser, transport, demos = true, diagnos
   const read = (): Snapshot => ({ where: where(), browser: browser(), what, available: diagnostic });
   const [prefill, setPrefill] = useState<Snapshot>(() => (demo ? read() : {}));
   const [open, setOpen] = useState(!!demo);
+  // what was written here while the private report is open instead; an ordinary close forgets it
+  const [kept, setKept] = useState<ProblemFields>();
+  const { go, onCloseAutoFocus } = usePrivateInstead(() => { setOpen(false); });
   return (
-    <Dialog.Root open={open} onOpenChange={(o) => { if (o) setPrefill(read()); setOpen(o); }}>
+    <Dialog.Root open={open} onOpenChange={(o) => { if (o) setPrefill(read()); else setKept(undefined); setOpen(o); }}>
       <Dialog.Trigger className="link report-problem">{label ?? <><Flag />{t('problem.title')}</>}</Dialog.Trigger>
       <Dialog.Portal>
         <Dialog.Overlay className="overlay" />
         <Dialog.Content className={`sheet report ${d.sheet}`} onOpenAutoFocus={(e) => {
           const first = (e.currentTarget as HTMLElement | null)?.querySelector<HTMLElement>('[data-first]');
           if (first) { e.preventDefault(); first.focus(); }
-        }}>
-          {open && <ProblemSheet prefill={prefill} transport={transport ?? demo?.transport ?? routeTransport} start={demo?.stage} fill={demo?.fill} />}
+        }} onCloseAutoFocus={onCloseAutoFocus}>
+          {open && <ProblemSheet prefill={prefill} transport={transport ?? demo?.transport ?? routeTransport} start={demo?.stage} fill={kept ?? demo?.fill} onPrivate={go && ((draft, f) => { setKept(f); go(draft); })} />}
         </Dialog.Content>
       </Dialog.Portal>
     </Dialog.Root>

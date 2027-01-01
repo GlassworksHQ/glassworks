@@ -62,7 +62,7 @@ describe('Report a problem', () => {
     expect(input('Where in Kiln').value).toBe(`${document.title.replace(/ · Kiln$/, '')} · Device`);
     // jsdom's user agent is no browser Kiln names: the field is there to fill in, never the raw user agent
     expect(input('Browser').value).not.toMatch(/Mozilla|jsdom/);
-    expect(input('How can we reach you? (optional)').value).toBe('');
+    expect(input('Your GitHub or Discord name (optional)').value).toBe('');
   });
 
   it('asks only for what happened; the preview is the issue as sent, and Send files it as a problem', async () => {
@@ -73,7 +73,7 @@ describe('Report a problem', () => {
     fireEvent.click(screen.getByText('Preview'));
     expect(screen.getByText('Tell us what happened.')).toBeTruthy();
     type('What happened', 'Connect never finished. HA is at 192.168.1.20.');
-    type('How can we reach you? (optional)', 'name@example.com');
+    type('Your GitHub or Discord name (optional)', '@octocat');
     fireEvent.click(screen.getByText('Preview'));
     await screen.findByText('This goes on GitHub, in public');
     expect(document.querySelector('.report-title')!.textContent).toBe('Kiln: Android device · Connect');
@@ -81,21 +81,21 @@ describe('Report a problem', () => {
     expect(body).toContain('### Area\n\nWeb installer');
     expect(body).toContain('(removed)');
     expect(body).not.toContain('192.168.1.20');
-    expect(body).toContain('```\nname@example.com\n```');
+    expect(body).toContain('```\n@octocat\n```');
     fireEvent.click(screen.getByText('Send report'));
     await screen.findByText('Thanks, it\'s on GitHub');
     expect(sent).toHaveLength(1);
     expect(sent[0]!.kind).toBe('problem');
-    expect(sent[0]!.fields).toMatchObject({ where: 'Android device · Connect', browser: 'Chrome 142 on macOS', contact: 'name@example.com' });
+    expect(sent[0]!.fields).toMatchObject({ where: 'Android device · Connect', browser: 'Chrome 142 on macOS', contact: '@octocat' });
   });
 
-  it.each([['', true], ['   ', true], ['name@example.com', false]])('once sent with the contact "%s", says how to follow the issue: %s', async (contact, alone) => {
+  it.each([['', true], ['   ', true], ['octo#1234', false]])('once sent with the contact "%s", says how to follow the issue: %s', async (contact, alone) => {
     const { t } = fake();
     render(<ReportProblem where={() => 'Android device · Connect'} browser={() => ''} transport={t} />);
     fireEvent.click(screen.getByRole('button', { name: 'Report a problem' }));
     await screen.findByRole('heading', { name: 'Report a problem' });
     type('What happened', 'It stopped.');
-    type('How can we reach you? (optional)', contact);
+    type('Your GitHub or Discord name (optional)', contact);
     fireEvent.click(screen.getByText('Preview'));
     await screen.findByText('This goes on GitHub, in public');
     fireEvent.click(screen.getByText('Send report'));
@@ -111,12 +111,13 @@ describe('Report a problem', () => {
     }
   });
 
-  it('the contact field says it\'s public, and gives the private way', async () => {
+  it('the contact field asks for a name only, and says it\'s public', async () => {
     render(<ReportProblem where={() => 'x'} browser={() => ''} transport={fake().t} />);
     fireEvent.click(screen.getByRole('button', { name: 'Report a problem' }));
     await screen.findByRole('heading', { name: 'Report a problem' });
-    expect(screen.getByText(/It appears with the report, in public/)).toBeTruthy();
+    expect(screen.getByRole('status').textContent).toBe('This is public, so for a reply by email, write to hi@glassworks.dev instead.');
     expect(screen.getByRole('link', { name: 'hi@glassworks.dev' }).getAttribute('href')).toBe('mailto:hi@glassworks.dev');
+    expect(input('Your GitHub or Discord name (optional)').placeholder).toBe('');
   });
 
   it('the route transport says the kind for a problem, and nothing new for a device report', async () => {
@@ -141,7 +142,7 @@ describe('a demo', () => {
       await until(() => !!document.querySelector('h2'));
       await screen.findByRole('heading', { name: 'Report a problem' });
       expect(document.querySelectorAll('.sheet.report')).toHaveLength(1);
-      expect(input('How can we reach you? (optional)').maxLength).toBe(120);
+      expect(input('Your GitHub or Discord name (optional)').maxLength).toBe(120);
     } finally {
       vi.unstubAllEnvs();
     }
@@ -180,7 +181,7 @@ describe('the device report', () => {
     type('Stock or custom Android?', 'stock');
     type('What worked', 'All of it.');
     type('What didn\'t work', 'Nothing so far.');
-    type('How can we reach you? (optional)', 'octocat on GitHub');
+    type('Your GitHub or Discord name (optional)', 'octocat on GitHub');
     fireEvent.click(screen.getByText('Preview'));
     await screen.findByText('This goes on GitHub, in public');
     expect(document.querySelector('.report-preview pre')!.textContent).toContain('They left the following contact info on Kiln:\n\n```\noctocat on GitHub\n```');

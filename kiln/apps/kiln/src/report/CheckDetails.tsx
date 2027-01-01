@@ -26,6 +26,7 @@ import {
 } from './handoff';
 import { kilnVersion } from './installs';
 import { useOffers } from './offers';
+import { useOfferPrivate, type Draft } from './privateInstead';
 import { clientSystem } from './system';
 import { stopFor, stopsInRow, type Stop } from './tries';
 import sheet from '../components/DialogSheet.module.css';
@@ -42,6 +43,8 @@ interface Props {
   flow?: 'install' | 'undo';
   log?: readonly string[];
 }
+/** The longest note a private report takes. */
+const NOTE_MAX = 600;
 // The wizard, APK and image installers each own their failed attempt and dispose of it on retry.
 const deliveries = new WeakMap<object, { ticket: Ticket; confirmed?: boolean }>();
 
@@ -62,15 +65,15 @@ interface ReviewProps {
 /** Two stops in a row, so the report is offered in a card of its own: a third try alone may not help. */
 const stoppedAgain = (frame: string, flow?: 'install' | 'undo') => flow !== 'undo' && stopsInRow(frame) >= 2;
 
-function Review({ frame, session, failure, screen, diagnosis, enabled, includeEvidence = true, log, stopped }: ReviewProps) {
+function Review({ frame, session, failure, screen, diagnosis, enabled, includeEvidence = true, log, stopped, draft }: ReviewProps & { draft?: Draft }) {
   const t = useKilnT();
   const { lang } = useLanguage();
   const [delivery, setDelivery] = useState<{ ticket: Ticket; confirmed?: boolean; receipt?: Receipt } | undefined>(() =>
     deliveries.get(failure),
   );
-  const [note, setNote] = useState('');
-  const [noteOpen, setNoteOpen] = useState(false);
-  const [contact, setContact] = useState('');
+  const [note, setNote] = useState(draft?.note ?? '');
+  const [noteOpen, setNoteOpen] = useState(!!draft?.note);
+  const [contact, setContact] = useState(draft?.contact ?? '');
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState<number>();
   const [badFields, setBadFields] = useState<{ note?: boolean; contact?: boolean }>({});
@@ -81,7 +84,9 @@ function Review({ frame, session, failure, screen, diagnosis, enabled, includeEv
   // where this stop was, as the counts would say it; the person sees every line of it below
   const [stop] = useState(() => stopped && { ...stopped, system: clientSystem(), ...kilnVersion() });
   const fieldProblems = enabled ? reportFieldProblems(note, contact) : {};
-  const hasFieldProblem = !!(fieldProblems.note || fieldProblems.contact);
+  // only a draft from a public report can be over the field's own limit
+  const noteLong = note.trim().length > NOTE_MAX;
+  const hasFieldProblem = !!(fieldProblems.note || fieldProblems.contact) || noteLong;
   const preview = enabled
     ? previewFacts(
         frame,
@@ -95,7 +100,7 @@ function Review({ frame, session, failure, screen, diagnosis, enabled, includeEv
       )
     : undefined;
   const contactError = fieldProblems.contact || (status === 400 && badFields.contact) ? t('handoff.badContact') : undefined;
-  const noteError = fieldProblems.note || (status === 400 && badFields.note) ? t('handoff.badNote') : undefined;
+  const noteError = fieldProblems.note || (status === 400 && badFields.note) ? t('handoff.badNote') : noteLong ? t('report.problem.tooLong', { n: NOTE_MAX }) : undefined;
   const report = preview ?? diagnosisReport(frame, diagnosis, screen);
   useEffect(() => {
     if (noteError) setNoteOpen(true);
@@ -193,7 +198,7 @@ function Review({ frame, session, failure, screen, diagnosis, enabled, includeEv
                   <textarea
                     className="input"
                     rows={2}
-                    maxLength={600}
+                    maxLength={NOTE_MAX}
                     disabled={busy}
                     value={note}
                     onChange={(e) => {
@@ -285,8 +290,11 @@ export function StoppedInstall({ frame, log, stopped, again = false }: { frame: 
 
 function ReportButton({ primary, card, ...props }: ReviewProps & { primary?: boolean; card?: boolean }) {
   const t = useKilnT();
+  const [open, setOpen] = useState(false);
+  const [draft, setDraft] = useState<Draft>();
+  useOfferPrivate(() => props.enabled && !deliveries.get(props.failure)?.confirmed, (d) => { setDraft(d); setOpen(true); });
   return (
-    <Dialog.Root>
+    <Dialog.Root open={open} onOpenChange={(o) => { if (!o) setDraft(undefined); setOpen(o); }}>
       {card ? (
         <Note
           tone="info"
@@ -303,7 +311,7 @@ function ReportButton({ primary, card, ...props }: ReviewProps & { primary?: boo
       <Dialog.Portal>
         <Dialog.Overlay className="overlay" />
         <Dialog.Content className={'sheet report ' + sheet.sheet}>
-          <Review {...props} />
+          <Review {...props} draft={draft} />
         </Dialog.Content>
       </Dialog.Portal>
     </Dialog.Root>

@@ -66,7 +66,7 @@ describe('before sending', () => {
     rerender(<ContactField audience="private" value="robin@example.com" onChange={() => {}} />); // no email service: who sees it, and no more
     expect(says()).toBe('Maintainers and their coding agents can see what you enter here. Leave it blank to check for replies on your receipt.');
     rerender(<ContactField value="robin@example.com" onChange={() => {}} />); // the public form promises nothing
-    expect(says()).not.toMatch(/We’ll email/);
+    expect(document.body.textContent).not.toMatch(/We’ll email/);
   });
 
   it.each([['robin@example.com', 'de'], ['robin on Discord', undefined], [undefined, undefined]])('asks for a mail to %s: %s', async (contact, mail) => {
