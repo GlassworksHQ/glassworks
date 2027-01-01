@@ -68,6 +68,7 @@ internal class HaBootstrapMetadata(
     private val displayIds: () -> Collection<String>,
     private val core: HaCoreConfig,
     private val deferral: StartupDeferral = StartupDeferral(false),
+    private val shared: SharedSubscriptions,
 ) {
     @Volatile private var requestedDashboardPath: String? = null
     val haConfig get() = core.current
@@ -223,8 +224,8 @@ internal class HaBootstrapMetadata(
         listener.onDashboardRefused(refused)
     }
 
-    private val themes = ThemeFeed(transport, listener) { haVersion }
-    private val defaultPanel = DefaultPanel(transport, listener, { haConfig }) { if (accessKnownNow()) DefaultPanel.Known(panels) else null }
+    private val themes = ThemeFeed(transport, shared, listener) { haVersion }
+    private val defaultPanel = DefaultPanel(transport, shared, listener, { haConfig }) { if (accessKnownNow()) DefaultPanel.Known(panels) else null }
 
     fun fetchResources() = resources.fetchResources()
 
@@ -294,7 +295,7 @@ internal class HaBootstrapMetadata(
 
     /** The dashboards HA's frontend makes up itself (no config, `original-states`, the Home panel), made here instead. */
     private val generated = GeneratedDashboards(
-        transport, ::watchRegistries, PanelRequests(transport, ::panelLists), core,
+        transport, shared, ::watchRegistries, PanelRequests(transport, ::panelLists), core,
         { account }, { panels?.components }, { panelsAnswered }, EnergyWords(transport) { ensureStrings(revalidate = true, it) },
         { home, version -> listener.onHomeSettings(home, version) }, { listener.homeVersionWanted() },
     ) { listener.onEnergyPrefs(it) }
@@ -820,8 +821,8 @@ internal class HaBootstrapMetadata(
         // 0. The user's language and formats (HA's translations-mixin subscribes to them on connect), first: the
         // translations asked for below are in that language. Its first event is the current value.
         val languageGen = transport.generation // the startup's words wait for the language on this connection (#1793)
-        transport.subscribeWithId(JSONObject().put("type", "frontend/subscribe_user_data").put("key", "language"),
-            onError = { requests.languageKnown(languageGen) }) { _, ev ->
+        shared.subscribeOnConnection(languageGen, JSONObject().put("type", "frontend/subscribe_user_data").put("key", "language"),
+            onError = { requests.languageKnown(languageGen) }) { ev ->
             applyLocale { HaLocale.applyUserData(ev.optJSONObject("value")) }
             requests.languageKnown(languageGen)
         }

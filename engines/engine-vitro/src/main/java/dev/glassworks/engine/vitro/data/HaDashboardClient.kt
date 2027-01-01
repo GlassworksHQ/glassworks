@@ -188,6 +188,7 @@ class HaDashboardClient(
     private val core = HaCoreConfig(onRunning = ::resendHeld, onLoaded = { component -> resendWaiting { it.needs == component } })
 
     private val deferral = StartupDeferral(deferUntilFirstPaint)
+    private val shared = SharedSubscriptions(transport, closed) { core.starting }
 
     private val metadata: HaBootstrapMetadata = HaBootstrapMetadata(
         haBase = haBase,
@@ -203,6 +204,7 @@ class HaDashboardClient(
         displayIds = { entities.displayIds() },
         core = core,
         deferral = deferral,
+        shared = shared,
     )
 
     internal fun onFirstPaint() = metadata.onFirstPaint()
@@ -316,6 +318,7 @@ class HaDashboardClient(
         // The connection, the writer, the reader's backoff and the timer.
         transport.close()
         metadata.close()
+        shared.close()
         held.clear()
     }
 
@@ -536,6 +539,7 @@ class HaDashboardClient(
         val message: () -> JSONObject,
         val onEvent: (JSONObject, Boolean) -> Unit,
         val onError: (JSONObject?) -> Unit,
+        var firstMessage: JSONObject? = null,
     ) {
         /** Its monitor: one of the client's locks ([OrderedLock.CLIENT]), taken before the transport's queue lock. */
         val monitor = OrderedLock(OrderedLock.CLIENT, "held subscription")
@@ -558,7 +562,11 @@ class HaDashboardClient(
         onEvent: (JSONObject, Boolean) -> Unit,
         onError: (JSONObject?) -> Unit,
     ): () -> Unit {
-        val h = Held(message, onEvent, onError)
+        val sample = runCatching(message).getOrNull()
+        if (sample != null && SharedSubscriptions.keyOf(sample) != null) {
+            return shared.subscribeHeld(sample, onEvent, onError)
+        }
+        val h = Held(message, onEvent, onError, sample)
         if (closed.get()) return {}
         held += h
         sendHeld(h)
@@ -571,7 +579,7 @@ class HaDashboardClient(
             if (h.ended || closed.get() || !transport.isAuthenticated) return
             val gen = transport.generation
             if (h.wireId > 0 && h.gen == gen) return
-            val msg = runCatching { h.message() }.getOrElse { return }
+            val msg = h.firstMessage?.also { h.firstMessage = null } ?: runCatching { h.message() }.getOrElse { return }
             val need = msg.optString("entity_id").ifEmpty { msg.optString("type").substringBefore('/') }
             val seen = store.deliveredVersion(need)
             val first = AtomicBoolean(true)
@@ -630,10 +638,11 @@ class HaDashboardClient(
         // Copied through toArray, not toList(): a card may stop its subscription on another thread meanwhile, and toList()
         // of a one-element set throws when that element goes between its size and next() (#1132).
         for (h in ArrayList(held)) sendHeld(h)
+        shared.resend()
     }
 
     /** How many held subscriptions are live (tests). */
-    internal fun heldCount(): Int = held.size
+    internal fun heldCount(): Int = held.size + shared.heldCount()
 
     /** How many requests wait for their result (tests). */
     internal fun pendingCount(): Int = transport.pendingCount()
@@ -693,6 +702,7 @@ class HaDashboardClient(
      */
     private fun connectionEnded(gen: Int) {
         if (gen != transport.generation - 1) return
+        shared.connectionEnded(gen)
         metadata.connectionEnded()
     }
 
