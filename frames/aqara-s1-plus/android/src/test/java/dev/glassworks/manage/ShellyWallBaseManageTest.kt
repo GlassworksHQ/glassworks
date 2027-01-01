@@ -2,6 +2,8 @@ package dev.glassworks.manage
 
 import android.app.Application
 import android.content.Context
+import android.view.View
+import android.view.ViewGroup
 import android.widget.TextView
 import dev.glassworks.esphome.DeviceIdentity
 import dev.glassworks.i18n.Language
@@ -11,6 +13,7 @@ import dev.glassworks.platform.AppBuild
 import dev.glassworks.settings.KioskSettingsOverlay
 import dev.glassworks.shellyxl.relay.RelayDefinition
 import dev.glassworks.shellyxl.relay.RelayDriver
+import dev.glassworks.shellyxl.relay.RelayPane
 import dev.glassworks.ui.Mockup
 import dev.glassworks.web.PageShell.esc
 import java.util.concurrent.Executors
@@ -42,15 +45,18 @@ class ShellyWallBaseManageTest {
         override fun write(on: Boolean): Boolean { this.on = on; return true }
     }
 
-    private fun page(report: String, second: Relay = Relay()): () -> SettingsSection {
+    private fun page(report: String, second: Relay = Relay()) = relayPage({ report }, second).second
+
+    /** The running pane, and its page as the menu reads it again. */
+    private fun relayPage(report: () -> String?, second: Relay): Pair<RelayPane, () -> SettingsSection> {
         val file = app.getSharedPreferences("shelly-relay", Context.MODE_PRIVATE)
-        val def = RelayDefinition(file, Relay(), hasButtons = false, relay2 = second, baseReport = { report })
+        val def = RelayDefinition(file, Relay(), hasButtons = false, relay2 = second, baseReport = report)
         val ctx = PaneContext(
             app, { file }, DeviceIdentity("x1i", "X1i", "02:00:00:00:00:01", "x", "x", "Shelly", "Wall Display X1i", 0),
             publishStates = {}, emit = {}, entitiesChanged = {}, sendEvent = { _, _ -> }, build = AppBuild("1.0.0", 10000, debug = false),
         )
         val pane = def.pane(ctx, device).apply { refresh() }
-        return { def.settings(pane).single() }
+        return pane to { def.settings(pane).single() }
     }
 
     private fun panel(page: () -> SettingsSection): KioskSettingsOverlay {
@@ -83,6 +89,38 @@ class ShellyWallBaseManageTest {
         check("held", page("166", Relay(on = true)), listOf("One output", "A relay that's on or can't be read keeps its control until it's off."))
     }
 
+    /** The rows stay the same while relay 2 keeps its control, so nothing but the words changes on the open page. */
+    @Test fun anOpenPageFollowsALateAnswer() {
+        var report: String? = null
+        val second = Relay(on = true)
+        val (pane, page) = relayPage({ report }, second)
+        val o = panel(page)
+        fun texts() = texts(o)
+        assertTrue("Not detected" in texts())
+
+        report = "166"
+        pane.refresh()
+        o.refresh()
+        assertTrue(texts().toString(), "One output" in texts())
+        assertTrue(texts().toString(), "A relay that's on or can't be read keeps its control until it's off." in texts())
+        assertFalse("Not detected" in texts())
+        assertTrue("Relay 2" in texts())
+
+        second.on = false
+        pane.refresh()
+        o.refresh()
+        assertTrue("One output" in texts())
+        assertFalse("Relay 2" in texts())
+        assertFalse("A relay that's on or can't be read keeps its control until it's off." in texts())
+    }
+
+    private fun texts(v: View): List<String> = when {
+        !v.isShown -> emptyList()
+        v is TextView -> listOf(v.text.toString())
+        v is ViewGroup -> (0 until v.childCount).flatMap { texts(v.getChildAt(it)) }
+        else -> emptyList()
+    }
+
     private fun check(name: String, page: () -> SettingsSection, words: List<String>) {
         val o = panel(page)
         val html = manage(page)
@@ -94,7 +132,7 @@ class ShellyWallBaseManageTest {
         for (w in words + "Wall base") {
             val label = Mockup.label(o, w) as TextView
             assertTrue("$name: the panel shows $w", label.isShown)
-            assertFalse("$name: $w isn't a control", generateSequence(label as android.view.View) { it.parent as? android.view.View }.takeWhile { it !== o }.any { it.hasOnClickListeners() })
+            assertFalse("$name: $w isn't a control", generateSequence(label as View) { it.parent as? View }.takeWhile { it !== o }.any { it.hasOnClickListeners() })
             assertTrue("$name: Manage shows $w", esc(w) in html)
         }
         assertFalse("$name: nothing to post", Regex("""name="key" value="(wall-base|Wall base)"""").containsMatchIn(html))

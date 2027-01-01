@@ -51,6 +51,8 @@ So Glassworks reads the property itself, and when that comes back empty takes th
 ([docs/frame-agent.md](../../../docs/frame-agent.md)), on a frame that publishes it. The diagnostics download in
 Manage lists both, as the app sees them: a number after `ro.hardware.power.board.mv` there settles this question.
 
+The app is the launcher and can start before the number is there, so while there is none it asks again for two minutes.
+
 ## What Glassworks does with it
 
 `WallBase.of` in the shared relay pane turns the number into a base, and the base decides which relays have a control:

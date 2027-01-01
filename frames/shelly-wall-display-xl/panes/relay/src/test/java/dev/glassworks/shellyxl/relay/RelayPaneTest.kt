@@ -219,6 +219,30 @@ class RelayPaneTest {
         assertEquals("Not detected", silent.row)
     }
 
+    @Test fun aLateAnswerLeavesARelayThatIsOnItsControl() {
+        // "0" is on for these test nodes, "?" can't be read.
+        for (live in listOf("0", "?")) {
+            relisted = 0
+            val rig = BaseRig(second = live, report = null)
+            rig.pane.start()
+            rig.report = "166"
+            rig.pane.refresh()
+            assertEquals("One output", rig.row)
+            assertEquals("A relay that's on or can't be read keeps its control until it's off.", rig.note)
+            assertEquals(both, rig.ids)
+            assertEquals(listOf(1, 2), rig.numbers)
+            assertEquals("the same list as before", 0, relisted)
+            assertEquals(0, rig.writes)
+            rig.relay2.file.writeText("1")
+            rig.pane.refresh()
+            assertEquals(one, rig.ids)
+            assertEquals(listOf(1), rig.numbers)
+            assertEquals(1, relisted)
+            assertEquals(0, rig.writes)
+            rig.pane.stop()
+        }
+    }
+
     @Test fun namesStayWithTheirRelay() {
         BaseRig(report = "300").pane.names[2] = "Porch"
         assertEquals(one, BaseRig(report = "166").ids)

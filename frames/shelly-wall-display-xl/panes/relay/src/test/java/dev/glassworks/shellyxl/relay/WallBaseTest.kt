@@ -41,19 +41,26 @@ class WallBaseTest {
         assertEquals(listOf(BaseReport.PROPERTY), asked)
     }
 
+    @Test fun aNumberThatComesAfterTheAppStartedIsStillTaken() {
+        props[AGENT_VERSION] = "1" // the frame's agent is up, and from before it told the base
+        assertNull(report.read())
+        assertNull(report.read())
+        props[BaseReport.PROPERTY] = "166"
+        assertEquals("166", report.read())
+        asked.clear()
+        assertEquals("166", report.read())
+        assertEquals("kept from then on", emptyList<String>(), asked)
+    }
+
     @Test fun otherwiseTheFrameAgentsFileFromThisBoot() {
         file.writeText("300\n")
         assertNull("left from an earlier boot, and the agent hasn't started", report.read())
+        props[AGENT_VERSION] = "1"
+        assertNull("nor does an older agent vouch for it", report.read())
+        props[BaseReport.STATUS] = "none"
+        assertNull(report.read())
         props[BaseReport.STATUS] = "ok"
         assertEquals("300", report.read())
-        props[BaseReport.STATUS] = "none"
-        assertEquals("", report.read())
-    }
-
-    @Test fun anOlderFrameHasNoAnswer() {
-        file.writeText("300\n")
-        props[BaseReport.AGENT_VERSION] = "1"
-        assertEquals("", report.read())
     }
 
     @Test fun aFileAnotherAppCouldHaveWrittenIsNotBelieved() {
@@ -61,10 +68,14 @@ class WallBaseTest {
         props[BaseReport.STATUS] = "ok"
         for ((f, d) in listOf(10123 to 0, 0 to 2000, null to 0, 0 to null)) {
             fileOwner = f; dirOwner = d
-            assertEquals("file $f, folder $d", "", report.read())
+            assertNull("file $f, folder $d", report.read())
         }
         fileOwner = 0; dirOwner = 0
         file.delete()
-        assertEquals("", report.read())
+        assertNull(report.read())
+    }
+
+    private companion object {
+        const val AGENT_VERSION = "sys.glassworks.agent.version"
     }
 }

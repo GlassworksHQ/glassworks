@@ -45,29 +45,23 @@ class BaseReport(
     private val file: File = File(FILE),
     private val ownerUid: (File) -> Int? = { f -> runCatching { Os.lstat(f.path).st_uid }.getOrNull() },
 ) {
-    /** Set once per boot, so read once. */
-    private val own by lazy { prop(PROPERTY).trim() }
+    /** Set once per boot, so kept once it's there. The app is the launcher and can start before it is. */
+    @Volatile private var own = ""
 
-    /** The number, "" when the panel doesn't say, or null while its frame agent may still be starting. */
+    /** The number, or null while there is none: it may still come, so ask again for a while. */
     fun read(): String? {
-        if (own.isNotEmpty()) return own
-        return when (prop(STATUS).trim()) {
-            "ok" -> published()
-            // The agent publishes the base before its version, so one with no status is from before this.
-            "" -> if (prop(AGENT_VERSION).isBlank()) null else ""
-            else -> ""
-        }
+        if (own.isEmpty()) own = prop(PROPERTY).trim()
+        return own.ifEmpty { if (prop(STATUS).trim() == "ok") published() else null }
     }
 
-    private fun published(): String {
-        if (ownerUid(file) != 0 || file.parentFile?.let(ownerUid) != 0) return ""
-        return runCatching { file.readText().trim() }.getOrDefault("")
+    private fun published(): String? {
+        if (ownerUid(file) != 0 || file.parentFile?.let(ownerUid) != 0) return null
+        return runCatching { file.readText().trim() }.getOrNull()?.ifEmpty { null }
     }
 
     companion object {
         const val PROPERTY = "ro.hardware.power.board.mv"
         const val FILE = "/data/glassworks-pub/wall-base"
         const val STATUS = "sys.glassworks.wall_base.status"
-        const val AGENT_VERSION = "sys.glassworks.agent.version"
     }
 }

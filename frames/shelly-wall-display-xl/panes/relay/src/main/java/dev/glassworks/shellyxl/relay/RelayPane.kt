@@ -93,7 +93,7 @@ class RelayPane(
     /** The relays that have a control: in the lists, on the page and in Home Assistant. Never rename relay 1 there. */
     private data class Controls(val first: Boolean, val second: Boolean)
 
-    /** What the panel said about its base. Null only while its frame agent may still be starting ([REPORT_WAITS]). */
+    /** What the panel said about its base. Null while it hasn't, which [settleBaseLocked] asks about again for a while. */
     private var report: String? = if (relay2 == null) "" else baseReport()
     private var reportWaits = REPORT_WAITS
 
@@ -419,7 +419,7 @@ class RelayPane(
         /** How often the relay and LED nodes are read again, for a change nobody told the pane about. */
         const val POLL_MS = 5_000L
 
-        /** How many of those reads also ask for a base the frame agent hasn't told yet: two minutes, as after a restart. */
+        /** How many of those reads also ask for a base the panel hasn't told yet, as just after a restart: two minutes. */
         private const val REPORT_WAITS = 24
 
         private const val TAG = "Glassworks.Relay"

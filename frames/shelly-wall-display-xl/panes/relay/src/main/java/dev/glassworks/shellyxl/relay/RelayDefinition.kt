@@ -108,24 +108,28 @@ class RelayDefinition(
         val OFF_NOTE: String get() = T("relay.off_note")
         val OFF_NOTE_NO_BUTTONS: String get() = T("relay.off_note.no_buttons")
 
-        /** The base the panel found, and what follows from it where that isn't plain. Nothing to choose. */
+        /** The base the panel found, and what follows from it where that isn't plain: both read again on an open page. Nothing to choose. */
         private fun base(p: RelayPane): List<SettingsItem> {
+            val row = SettingsItem.Info({ T("relay.base") }, { baseName(p.wallBase) })
+            return if (baseNotes(p).isEmpty()) listOf(row) else listOf(row, SettingsItem.Note { baseNotes(p) })
+        }
+
+        private fun baseName(base: WallBase?) = when (base) {
+            WallBase.ONE -> T("relay.base.one")
+            WallBase.TWO -> T("relay.base.two")
+            WallBase.DIMMER -> T("relay.base.dimmer")
+            WallBase.NONE -> T("relay.base.none")
+            null -> T("relay.base.unknown")
+        }
+
+        private fun baseNotes(p: RelayPane): String {
             val base = p.wallBase
-            val notes = listOfNotNull(
+            return listOfNotNull(
                 T("relay.base.dimmer.note").takeIf { base == WallBase.DIMMER },
                 T("relay.base.unknown.note").takeIf { base == null },
                 T("relay.base.restart").takeIf { base == null || base == WallBase.NONE },
                 T("relay.base.held").takeIf { p.holdsControl },
-            )
-            val name = when (base) {
-                WallBase.ONE -> T("relay.base.one")
-                WallBase.TWO -> T("relay.base.two")
-                WallBase.DIMMER -> T("relay.base.dimmer")
-                WallBase.NONE -> T("relay.base.none")
-                null -> T("relay.base.unknown")
-            }
-            val row = SettingsItem.Info({ T("relay.base") }, { name })
-            return if (notes.isEmpty()) listOf(row) else listOf(row, SettingsItem.Note { notes.joinToString(" ") })
+            ).joinToString(" ")
         }
 
         private fun onOff(v: Boolean?, on: String, off: String, unknown: String) = when (v) {
