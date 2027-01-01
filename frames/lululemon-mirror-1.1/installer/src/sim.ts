@@ -12,8 +12,13 @@ export const simRecipe: typeof real = {
   fel: {
     ...real.fel,
     loader: [],
-    async checkChip() {
-      await wait(400);
+    async checkChip(dev) {
+      // one start that Kiln misses, and the next one caught: what the page shows while the person uses the switch
+      for (const heard of ['nothing', 'talking', 'started', 'talking'] as const) {
+        dev.heard?.(heard);
+        await wait(dev.heard ? 1500 : 100);
+      }
+      dev.heard?.(undefined);
       return `NXP i.MX8M Mini U-Boot OK (${MIRROR11_GPT_NAMES.length} GPT partitions verified, zero writes) (simulated)`;
     },
     async boot(_dev, _loader, onProgress) {
