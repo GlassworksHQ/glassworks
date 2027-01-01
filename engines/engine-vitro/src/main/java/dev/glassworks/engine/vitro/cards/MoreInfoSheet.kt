@@ -155,13 +155,18 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
     val isDismissed: Boolean get() = dismissed
 
     private val scrim = MoreInfoScrim(theme.vars, wide)
+    internal var onEnterEnd: (() -> Unit)? = null
     private var entering = false
         set(value) {
+            val was = field
             field = value
             historyView?.opening = value
+            if (was && !value) onEnterEnd?.invoke()
         }
+    internal val isEntering: Boolean get() = entering
     private var scrimAnimator: ValueAnimator? = null
     private var enterListener: ViewTreeObserver.OnPreDrawListener? = null
+    internal val enterMotion = SheetEnterMotion()
 
     /**
      * Refreshes "X minutes ago" while the sheet is open. It waits while the sheet isn't shown (the screen off, HA's
@@ -434,9 +439,8 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
         scrim.progress = 0
         val duration = scrim.durationMs
         if (wide) {
-            panel.alpha = 0f
-            panel.scaleX = ENTER_SCALE
-            panel.scaleY = ENTER_SCALE
+            // Non-zero alpha keeps panel visible to HWUI so its hardware layer uploads on frame 0.
+            panel.alpha = 0.004f; panel.scaleX = ENTER_SCALE; panel.scaleY = ENTER_SCALE
         } else {
             panel.translationY = SHEET_FALLBACK_DP * ctx.dp
         }
@@ -447,19 +451,19 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
                 if (enterListener === this) enterListener = null
                 if (dismissed) return true
                 if (!wide && panel.height > 0) panel.translationY = panel.height.toFloat()
-                // Record the panel once, then move or fade that layer until the entrance ends.
-                val anim = startSheetLayerAnim(panel, duration, scrim.enter) {
-                    // A drag cancels this animation. Hold the chart through the snap-back too.
-                    if (!swipeDragging) guarded("update") { entering = false }
+                enterMotion.schedule(panel) {
+                    if (dismissed || !isAttachedToWindow) return@schedule
+                    val anim = startSheetLayerAnim(panel, duration, scrim.enter) {
+                        if (!swipeDragging) guarded("update") { entering = false }
+                    }
+                    if (wide) anim.alpha(1f).scaleX(1f).scaleY(1f) else anim.translationY(0f)
+                    trace?.let { t ->
+                        t.entered(wide, (duration * AnimatorScale.reader(context)).toLong())
+                        anim.withEndAction { t.shown() }
+                    }
+                    anim.start()
+                    scrimAnimator = scrim.fadeTo(255)
                 }
-                if (wide) anim.alpha(1f).scaleX(1f).scaleY(1f) else anim.translationY(0f)
-                trace?.let { t ->
-                    // As the sheet runs it: Android's "Animator duration scale" (0 with "Remove animations").
-                    t.entered(wide, (duration * AnimatorScale.reader(context)).toLong())
-                    anim.withEndAction { t.shown() }
-                }
-                anim.start()
-                scrimAnimator = scrim.fadeTo(255)
                 return true
             }
         }
@@ -559,6 +563,7 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
     private fun cancelMotion() {
         enterListener?.let { panel.viewTreeObserver.removeOnPreDrawListener(it) }
         enterListener = null
+        enterMotion.cancel(panel)
         panel.animate().setListener(null)
         panel.animate().cancel()
         releaseSheetLayer(panel)

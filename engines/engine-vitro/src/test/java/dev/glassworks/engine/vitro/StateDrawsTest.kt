@@ -249,4 +249,27 @@ class StateDrawsTest {
         assertTrue(StateDraws.mayWait(LovelaceParser.parseCard(JSONObject("""{"type": "tile", "entity": "sensor.power"}"""))))
         assertFalse(StateDraws.mayWait(LovelaceParser.parseCard(JSONObject("""{"type": "tile", "entity": "sensor.power", "card_mod": {"style": "ha-card { color: red }"}}"""))))
     }
+
+    @Test
+    fun holdDefersAllRendersUntilReleaseOrSafetyCap() {
+        var held = true
+        draws.hold = { held }
+        change("sensor", waits = true)
+        change("switch", waits = false)
+        assertTrue("nothing renders while held", drawn.isEmpty())
+        assertFalse("frame() stays quiet while held", draws.frame())
+        draws.acted()
+        shadowOf(Looper.getMainLooper()).idle()
+        assertTrue("acted() does not flush while held", drawn.isEmpty())
+        held = false
+        draws.releaseHold()
+        assertEquals(listOf("sensor", "switch"), drawn.map { it.first })
+
+        drawn.clear()
+        held = true
+        change("fallback", waits = false)
+        assertTrue(drawn.isEmpty())
+        pass(StateDraws.HOLD_MAX_MS)
+        assertEquals(listOf("fallback"), drawn.map { it.first })
+    }
 }

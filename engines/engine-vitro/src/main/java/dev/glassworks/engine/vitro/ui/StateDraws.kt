@@ -56,12 +56,23 @@ internal class StateDraws(private val main: Handler, private val clock: () -> Lo
     /** Whether More Info or another sheet covers the page. Asked on any thread. */
     @Volatile var sheetOpen: () -> Boolean = { false }
 
+    /** Holds background dashboard draws briefly (e.g. while a modal's entrance animates over layered [VitroView.shell]). */
+    @Volatile var hold: () -> Boolean = { false }
+
     private val flush = Runnable { drawWaiting() }
 
     /** Runs [render] on the main thread: with the next ones when it [mayWait], else now, with all that waits. */
     fun draw(render: Runnable, mayWait: Boolean) {
         val now = clock()
         synchronized(lock) {
+            if (hold()) {
+                waiting += render
+                if (!posted) {
+                    posted = true
+                    main.postDelayed(flush, HOLD_MAX_MS)
+                }
+                return
+            }
             val quiet = now - lastDraw >= WINDOW_MS
             if (mayWait && !quiet && now >= togetherUntil && !answering(now) && !sheetOpen()) {
                 waiting += render
@@ -104,11 +115,19 @@ internal class StateDraws(private val main: Handler, private val clock: () -> Lo
     /** Someone did something here: its answer, and all else for a while, draws at once. */
     fun acted() {
         answersUntil = clock() + ANSWER_MS
-        if (synchronized(lock) { waiting.isNotEmpty() }) main.post(flush)
+        if (!hold() && synchronized(lock) { waiting.isNotEmpty() }) main.post(flush)
+    }
+
+    /** Main thread: releases a [hold] (e.g. when a modal's enter animation ends) and flushes any held renders. */
+    fun releaseHold() {
+        if (!hold() && synchronized(lock) { waiting.isNotEmpty() }) drawWaiting()
     }
 
     /** Main thread, before a frame is drawn: what waits goes with it. True when something did. */
-    fun frame(): Boolean = synchronized(lock) { waiting.isNotEmpty() }.also { if (it) drawWaiting() }
+    fun frame(): Boolean {
+        if (hold()) return false
+        return synchronized(lock) { waiting.isNotEmpty() }.also { if (it) drawWaiting() }
+    }
 
     /** Runs [then] on the main thread once every state that came before it is drawn (Clarity's clock). */
     fun afterDraw(then: Runnable) {
@@ -145,6 +164,9 @@ internal class StateDraws(private val main: Handler, private val clock: () -> Lo
 
         /** How long after a touch, a key or a service call everything draws at once. */
         const val ANSWER_MS = 5_000L
+
+        /** Safety cap on [hold] so held renders flush even if the caller never invokes [releaseHold]. */
+        const val HOLD_MAX_MS = 500L
 
         private const val NEVER = Long.MIN_VALUE / 2
 
