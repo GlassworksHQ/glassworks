@@ -95,13 +95,13 @@ internal fun VitroView.cacheCardAsLayer(
             !scrolls() || islandsIn(v).isNotEmpty() || LayerPool.hasLiveSurface(v) || layerPool.hasLayeredAncestor(v) -> false
             // Content that spills past the card, found as it laid out ([CardSurface.spillContent]).
             spillsPastCard(v) || movesInside(v) || layerPool.hasActiveMover(v) -> false
-            else -> layerPool.cardLayers == CardLayers.ALL || (layers != null && w > 0 && h > 0) || big
+            else -> layerPool.cardLayers == CardLayers.ALL || (layers != null && (preferLayer || budget.allowSmall && w > 0 && h > 0)) || big
         }
         // One that's refused waits for room; one that wants none gives its share back.
         if (!wants) budget.release(v)
         if (wants && budget.claim(v, w, h, LayerPool.cardLayerRank(layerPool.cardLayers, rank, big, preferLayer), place)) LAYER_TYPE_HARDWARE else LAYER_TYPE_NONE
     }
-    layerPool.watch(cardView, budget, want)
+    layerPool.watch(cardView, budget, place, want)
     if (layerPool.cardLayers == CardLayers.ALL) cardView.setLayerType(want(cardView, 0, 0), null)
     // Again when the card's size changes: a big card by its new size, and an island a card made later (an
     // auto-entities child, a conditional's) takes the card off its layer. A card whose size can't change (a fixed

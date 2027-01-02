@@ -116,6 +116,16 @@ class SectionsPreparationTest {
         fun frame(): Map<String, Rect> {
             layout()
             drawn.clear()
+            // Robolectric's ShadowView.setLayerType skips destroyDrawingCache() when a card leaves LAYER_TYPE_HARDWARE,
+            // leaving a stale software drawing cache that bypasses Block.onDraw on subsequent software Canvas frames.
+            for (card in made.values) {
+                card.destroyDrawingCache()
+                card.invalidate()
+                (card.parent as? View)?.let { p ->
+                    p.destroyDrawingCache()
+                    p.invalidate()
+                }
+            }
             owner.draw(Canvas(Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)))
             return drawn.distinct().filter { it in made }.associateWith { made.getValue(it).at(owner) }
         }
