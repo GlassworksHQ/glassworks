@@ -1,6 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
-import shardCatalog from "../../../../shards/catalog.json";
+import shardCatalog from "../../../../shards/catalog.json" with { type: "json" };
 
 /*
  * Which Markdown files in the repo the site publishes, at which URL, under which audience track.
