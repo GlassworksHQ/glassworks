@@ -67,6 +67,7 @@ class WordingTest {
     /** Somebody asks for a word while the new ones are just put in: whoever drew the old one still hears that it's another one. */
     @Test fun aWordAskedForInBetweenIsNotTakenForTheOldOne() {
         val old = listOf(open, "ui.card.cover.close_cover").associateWith { HaText.ui(it) }
+        val asks = CountDownLatch(1)
         val asked = CountDownLatch(1)
         // The change itself is the first to look at the new words. That one is as it was, and the other is asked for before it's looked at.
         val words = object : AbstractMap<String, String>() {
@@ -76,8 +77,12 @@ class WordingTest {
                 if (key !in old) return null
                 if (first == null) {
                     first = key
-                    thread { HaText.word(old.keys.single { it != key }); asked.countDown() }
-                    asked.await(300, TimeUnit.MILLISECONDS)
+                    val other = old.keys.single { it != key }
+                    val reader = thread { asks.countDown(); HaText.word(other); asked.countDown() }
+                    assertTrue(asks.await(5, TimeUnit.SECONDS))
+                    // It has its word, or waits for this change to be over.
+                    val late = System.nanoTime() + TimeUnit.SECONDS.toNanos(5)
+                    while (asked.count > 0 && reader.state != Thread.State.BLOCKED) { assertTrue("it never got there", System.nanoTime() < late); Thread.sleep(1) }
                 }
                 return if (key == first) old[key] else "Another word"
             }

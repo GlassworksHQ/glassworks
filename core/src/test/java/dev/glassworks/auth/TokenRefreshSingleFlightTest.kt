@@ -164,6 +164,35 @@ class TokenRefreshSingleFlightTest {
         }
     }
 
+    /** A forced request is under way and fails. Who only wanted a token has one that still works, and keeps it. */
+    @Test
+    fun aTokenThatStillWorksIsNotLostToAForcedRequestThatFails() {
+        val base = "http://192.0.2.10:8123"
+        prefs.setHaUrl(base, "manual")
+        HaAuth.storeSignIn(StoredAuth(base, "$base/", "rt-1"), "test", notify = false)
+        val forced = CountDownLatch(1)
+        val release = CountDownLatch(1)
+        val posts = AtomicInteger(0)
+        HaAuth.http = object : HttpPoster {
+            override fun postForm(url: String, body: String): Pair<Int, String> {
+                if (posts.incrementAndGet() == 1) return 200 to """{"access_token":"good-tok","expires_in":1800,"token_type":"Bearer"}"""
+                forced.countDown()
+                release.await(10, TimeUnit.SECONDS)
+                return 0 to ""
+            }
+
+            override fun get(url: String, maxBytes: Int) = 404 to ""
+        }
+        fun ask(force: Boolean) = LinkedBlockingQueue<HaAuth.Access>().also { q -> HaAuth.accessToken(force) { q.put(it) } }
+        assertEquals("good-tok", (ask(false).poll(5, TimeUnit.SECONDS) as? HaAuth.Access.Ok)?.accessToken)
+        val must = ask(true)
+        assertTrue("the forced one is under way", forced.await(5, TimeUnit.SECONDS))
+        val may = ask(false)
+        release.countDown()
+        assertTrue(must.poll(5, TimeUnit.SECONDS) is HaAuth.Access.Failed)
+        assertEquals("good-tok", (may.poll(5, TimeUnit.SECONDS) as? HaAuth.Access.Ok)?.accessToken)
+    }
+
     /** The panel gets another address while a request is under way: who asks from then on doesn't get the old address's token. */
     @Test
     fun nobodyJoinsARequestForAnAddressThePanelHasLeft() {

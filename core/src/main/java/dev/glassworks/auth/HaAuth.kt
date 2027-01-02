@@ -1178,8 +1178,10 @@ object HaAuth {
     private var manualRetryEnded: Long? = null
     /** The request that's under way. One that an earlier home left behind isn't this any more, and ends nothing here. */
     private var refreshing: Any? = null
-    /** Coalesces concurrent callers for the same home, sign-in epoch and address onto one live `/auth/token` POST. */
-    private class PendingRefresh(val home: String?, val epoch: Long, val auth: StoredAuth, val waiters: MutableList<(Access) -> Unit>)
+    /** Coalesces concurrent callers for the same home, sign-in epoch, address and network onto one live `/auth/token` POST. */
+    private class PendingRefresh(
+        val home: String?, val epoch: Long, val auth: StoredAuth, val net: HomeNetwork?, val waiters: MutableList<(Access) -> Unit>,
+    )
     private var inFlight: PendingRefresh? = null
 
     /** One continuous denial. A successful refresh ends it even if the same sign-in is denied again. */
@@ -1538,8 +1540,10 @@ object HaAuth {
             val target = asked ?: home()
             if (denial == null && active != null && stillHome(asked) && active.home == target &&
                 active.epoch == cache.generation() && (asked != null || active.epoch == requested) &&
-                // The panel has another address since: that token isn't for it.
-                active.auth.isFor(prefs.haBase)
+                // The panel has another address since, or the phone is on another network: that answer isn't for them.
+                active.auth.isFor(prefs.haBase) && stillOn(active.net) &&
+                // Who has a token that still works needs none of this, and keeps it should the request fail.
+                (force || cache.get() == null)
             ) {
                 active.waiters += done
                 true
@@ -1600,7 +1604,7 @@ object HaAuth {
                         else {
                             automatic = trigger
                             refreshing = mine
-                            flight = PendingRefresh(owner, epoch, a, mutableListOf(done)).also { inFlight = it }
+                            flight = PendingRefresh(owner, epoch, a, net, mutableListOf(done)).also { inFlight = it }
                             null
                         }
                     }

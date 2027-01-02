@@ -20,6 +20,7 @@ import dev.glassworks.engine.vitro.cards.WebIslandCardView
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.data.HaDashboardClient
 import dev.glassworks.engine.vitro.data.HaFrontend
+import dev.glassworks.engine.vitro.data.HaLocale
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.data.HaToken
 import dev.glassworks.engine.vitro.island.VitroIslandServer
@@ -194,8 +195,8 @@ class IslandSessionsTest {
         assertOnePagePerIsland(p)
     }
 
-    /** New words came during a swipe, so the view waits with them. An edit in that time builds it again: the web card's page has the old ones, and goes. */
-    @Test fun anEditWhileNewWordsWaitGivesTheWebCardANewPage() {
+    /** New words came during a swipe, so the view waits with them. Edits in that time build it again, and it's still not done with the words. */
+    @Test fun editsWhileNewWordsWaitLeaveThemForTheRebuildThatComes() {
         fun edit(title: String, ready: Int) {
             server.dashboardConfig = JSONObject(FakeHaServer.DASHBOARD_JSON.replace("\"title\": \"Living\"", "\"title\": \"$title\""))
             lovelaceUpdated()
@@ -213,9 +214,19 @@ class IslandSessionsTest {
 
             HaText.install("en", mapOf("ui.card.cover.open_cover" to "Another word"))
             edit("Garden", 3)
+            edit("Attic", 4)
+            var restyled = 0
+            vitroView(p).onRestyled = { restyled++ }
+            fun words() = vitroView(p).setLocale(HaLocale.current, HaLocale.timeZone().id, HaText.wording)
+            words() // the swipe is over ([onceStill])
+            idle()
             assertTrue("the page with the old words is closed", first.closed)
             assertEquals(2, islandPages().size)
             assertOnePagePerIsland(p)
+            assertEquals("a view beside this one hears of them", 1, restyled)
+            words()
+            idle()
+            assertEquals("and that's it", 1, restyled)
         } finally {
             HaText.reset()
         }

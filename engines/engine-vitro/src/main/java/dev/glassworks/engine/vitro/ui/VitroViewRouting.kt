@@ -64,14 +64,17 @@ internal fun VitroView.rebuildForTheme() {
     if (coverLiveIslandsForRebuild()) scheduler.deferRebuild(replace = false, run) else run()
 }
 
+/** In place of [dev.glassworks.engine.vitro.data.HaText.wording]: a page built while [VitroView.setLocale] is still to come. No count of words is ever this. */
+internal const val OTHER_WORDS = -1L
+
 /**
  * Drops the previous dashboard's views and builds [index], covering live islands one frame ahead when on screen. An island whose card is
- * in the new config the same as before keeps its page ([keepIslands]), but not with another language or other words than it has: the
- * rebuild for those may still wait for a finger to go ([onceStill]), and finds nothing to do after this one.
+ * in the new config the same as before keeps its page. New words may still wait for a finger to go ([onceStill]): only
+ * [VitroView.setLocale] is done with those, whatever builds the page meanwhile.
  */
-internal fun VitroView.rebuildDashboard(index: Int, keepIslands: Boolean = true) {
+internal fun VitroView.rebuildDashboard(index: Int) {
     val run = {
-        dropBuiltViews(keepIslands = keepIslands, keepShelf = true)
+        dropBuiltViews(keepIslands = true, keepShelf = true)
         header.clear()
         renderView(index, forceRebuild = true)
     }

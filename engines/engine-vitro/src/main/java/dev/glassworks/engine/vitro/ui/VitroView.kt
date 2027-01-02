@@ -680,7 +680,7 @@ class VitroView(
     /** The theme or the language changed: a view in use beside this one is built again too ([IdleBlock]). */
     internal var onRestyled: (() -> Unit)? = null
 
-    /** The language, formats and time zone the built views were drawn with. */
+    /** The language, formats, time zone and words the built views were drawn with; [OTHER_WORDS] while [setLocale] is still to come for some. */
     private var drawnLocale: Triple<FrontendLocale, String, Long>? = null
 
     /** How many times [setLocale] built the dashboard again (tests: a reconnect with nothing changed builds nothing). */
@@ -719,7 +719,8 @@ class VitroView(
     internal fun resetDashboardHeader(config: DashboardConfig) {
         moreInfoRequest++
         drawnConfig = session?.haConfig?.invoke()
-        drawnLocale = Triple(HaLocale.current, HaLocale.timeZone().id, HaText.wording)
+        val now = Triple(HaLocale.current, HaLocale.timeZone().id, HaText.wording)
+        drawnLocale = if (drawnLocale == null || drawnLocale == now) now else now.copy(third = OTHER_WORDS)
         scheduler.forgetWaits()
         islands.forgetVerdicts()
         if (dashboard !== config) {
@@ -734,9 +735,8 @@ class VitroView(
     }
 
     fun setDashboard(config: DashboardConfig, initialViewPath: String?) {
-        val sameWords = drawnLocale.let { it == null || it == Triple(HaLocale.current, HaLocale.timeZone().id, HaText.wording) }
         resetDashboardHeader(config)
-        rebuildDashboard(resolveViewIndex(config, initialViewPath), keepIslands = sameWords)
+        rebuildDashboard(resolveViewIndex(config, initialViewPath))
     }
 
     fun navigateToView(viewPath: String?, freshVisit: Boolean = false): Boolean {
