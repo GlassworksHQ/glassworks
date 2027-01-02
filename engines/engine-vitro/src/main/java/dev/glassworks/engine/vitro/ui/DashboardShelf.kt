@@ -47,7 +47,7 @@ internal class DashboardShelf(private val owner: VitroView) {
     internal data class Stamp(
         val locale: Triple<FrontendLocale, String, Long>, val userId: String?, val isAdmin: Boolean,
         val unitSystem: String?, val resources: List<LovelaceResource>, val bubbleModules: Boolean,
-        val viewportWidthPx: Int, val dark: Boolean, val userTheme: String?,
+        val viewportWidthPx: Int, val viewportHeightPx: Int, val dark: Boolean, val userTheme: String?,
         /** Written on cards as they're built: the home's currency and its name. */
         val home: Pair<String?, String?>,
     )
@@ -100,7 +100,9 @@ internal class DashboardShelf(private val owner: VitroView) {
     }
     fun evictIfExceedsBudget(incoming: Int) = evictIf { !it.followsAll && it.entities.size + incoming > MAX_DASHBOARD_ENTITIES }
     fun onIslandPagesGone(pages: Set<Page>) = evictIf { e -> pages.isNotEmpty() && e.roots.any { r -> owner.islandsIn(r).any { it.holds(pages) } } }
-    fun onViewportResized() = evictIf { it.stamp.viewportWidthPx != owner.viewport.widthPx }
+    fun onViewportResized() = evictIf {
+        it.stamp.viewportWidthPx != owner.viewport.widthPx || it.stamp.viewportHeightPx != owner.viewport.heightPx
+    }
     fun stopTimers() = owner.mainHandler.removeCallbacks(expireTask)
 
     fun clear() {
@@ -282,7 +284,7 @@ internal class DashboardShelf(private val owner: VitroView) {
     private fun currentStamp(userId: String?) = Stamp(
         Triple(HaLocale.current, HaLocale.timeZone().id, HaText.version), userId, owner.isAdminForBuild(),
         owner.session?.haConfig?.invoke()?.optJSONObject("unit_system")?.toString(), owner.resourcesList,
-        (owner.resourcesList as? LovelaceResourceList)?.bubbleModules == true, owner.viewport.widthPx,
+        (owner.resourcesList as? LovelaceResourceList)?.bubbleModules == true, owner.viewport.widthPx, owner.viewport.heightPx,
         owner.darkMode, owner.userThemeName,
         owner.session?.haConfig?.invoke().let { it?.text("currency") to it?.text("location_name") },
     )

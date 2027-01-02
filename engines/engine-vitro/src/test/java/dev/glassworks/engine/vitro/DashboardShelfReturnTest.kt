@@ -62,7 +62,7 @@ class DashboardShelfReturnTest {
     @Before fun setUp() {
         server.otherPanels = mapOf("light" to "light")
         server.dashboards = JSONArray(
-            listOf("dash-a", "dash-b", "dash-cams", "dash-web", "dash-web2", "dash-tall", "dash-alert")
+            listOf("dash-a", "dash-b", "dash-cams", "dash-web", "dash-web2", "dash-tall", "dash-alert", "dash-grid")
                 .map { JSONObject().put("url_path", it).put("title", it) },
         )
         server.dashboardConfigs = mapOf(
@@ -76,6 +76,11 @@ class DashboardShelfReturnTest {
             "dash-web2" to dash("""{"type":"custom:acme-card","entity":"light.a"},{"type":"tile","entity":"light.b"}"""),
             "dash-tall" to dash((1..60).joinToString(",") { """{"type":"tile","entity":"light.a","name":"$it"}""" }),
             "dash-alert" to dash("""{"type":"tile","entity":"light.a"}"""),
+            "dash-grid" to JSONObject(
+                """{"views":[{"title":"Main","path":"main","type":"custom:grid-layout",
+                    "layout":{"grid-template-columns":"1fr 1fr","mediaquery":{"(max-height: 500px)":{"grid-template-columns":"auto 1fr"}}},
+                    "cards":[{"type":"markdown","content":"Hi"}]}]}""",
+            ),
         )
         server.initialEntities = JSONObject()
             .put("light.a", entity("on")).put("light.b", entity("off")).put("camera.door", entity("idle"))
@@ -354,5 +359,35 @@ class DashboardShelfReturnTest {
         repeat(10) { idle(); Thread.sleep(10) }
         go("dash-b/main")
         await("dash-b as it is now") { names() == listOf("light.a") }
+    }
+
+    /** Vertical-only resize (same width, shorter height) evicts a shelved layout-card whose height mediaquery now falls back. */
+    @Test @Config(qualifiers = "w960dp-h700dp-mdpi")
+    fun verticalResizeEvictsShelvedLayoutCardWithHeightMediaQuery() {
+        val w = vv.viewport.widthPx
+        assertEquals(960, w)
+        assertTrue("tall viewport: ${vv.viewport.heightPx}", vv.viewport.heightPx > 500)
+        go("dash-grid/main")
+        val tree = vv.viewCache[0]!!
+        assertTrue("native at tall height", vv.dashboardShown)
+
+        // Same size: returns from shelf cleanly without refetching.
+        go("dash-b/main")
+        assertEquals("dash-grid", vv.shelf.held?.key?.dashboardPath)
+        go("dash-grid/main")
+        assertSame("unchanged height restores from shelf", tree, vv.viewCache[0])
+
+        // Shelve again, then shrink height only (width unchanged) past the (max-height: 500px) mediaquery.
+        go("dash-b/main")
+        assertEquals("dash-grid", vv.shelf.held?.key?.dashboardPath)
+        val opensBefore = fallback.opens.size
+        page.view.layoutParams = android.widget.FrameLayout.LayoutParams(w, 420)
+        page.view.requestLayout()
+        idle()
+        assertEquals("width stayed constant", w, vv.viewport.widthPx)
+        assertEquals("height shrunk vertically", 420, vv.viewport.heightPx)
+        assertNull("vertical resize evicted shelved dashboard", vv.shelf.held)
+        page.load("$base/dash-grid/main")
+        await("handed to HA frontend") { fallback.opens.size > opensBefore && !vv.dashboardShown }
     }
 }
