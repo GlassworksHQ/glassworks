@@ -76,7 +76,7 @@ const sheet = () => screen.getByRole('dialog');
 const dropAll = () => { for (const one of tickets()) drop(one.id); };
 const preview = () => document.querySelector('.report-parts');
 const body = () => document.querySelector('.report-preview pre')!.textContent.split('\n');
-const github = () => new URL(screen.getByText('Open it on GitHub').getAttribute('href')!);
+const github = () => new URL(screen.getByText('Open it on GitHub').getAttribute('href') ?? '');
 /** What the page before GitHub's form says goes into it, field by field. */
 const shownThere = () => [...document.querySelectorAll('.report-preview pre')].map((x) => x.textContent);
 const send = async () => { await click('Send private report'); await settle(() => screen.queryByText('We got your report')); };
@@ -620,7 +620,7 @@ describe('when it can’t be sent', () => {
     expect(screen.getByRole('heading', { name: 'Everyone can see this' })).toBeTruthy();
     // all that is in the address is on the page, character for character
     expect(shownThere()).toEqual([...github().searchParams].filter(([k]) => k !== 'template' && k !== 'title').map(([, v]) => v));
-    expect(sheet().textContent).toContain(github().searchParams.get('title')!);
+    expect(sheet().textContent).toContain(github().searchParams.get('title') ?? 'a title');
     expect(shownThere().join()).toContain('`adb`');
     expect(github().href).not.toContain('192.0.2.20');
     expect(screen.queryByRole('button', { name: 'Send private report' })).toBeNull();

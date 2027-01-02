@@ -131,7 +131,7 @@ export type HandOver = (panel: PanelShell, o?: { readonly credits?: StepCredits;
 
 /** [progress], whose mark says that Kiln writes to the device: what an earlier install left there is over with the first one. */
 const writesAt = (base: string, progress: DeviceProgress): DeviceProgress => ({
-  get: progress.get,
+  get: () => progress.get(),
   set: (mark) => {
     if (mark) registry.forgetAppInstall(base);
     progress.set(mark);
@@ -708,7 +708,7 @@ function ActiveDevicePage({ frame, demo: sim, base }: { frame: DeviceFrame; demo
     if (!d || !sim) return;
     if ((KEEP_DEMOS as readonly string[]).includes(d)) void keepDemo(sim, d as KeepDemo, false, demoHandOver).then(setDemo);
     else if (isImageDemo(d)) void imageDemo(sim, d as ImageDemo, false, {}, demoHandOver).then(setDemo);
-    else void appDemo(sim, d as AppDemo, false, demoHandOver).then((app) => setDemo({ app }));
+    else void appDemo(sim, d as AppDemo, false, demoHandOver).then((app) => { setDemo({ app }); });
     // eslint-disable-next-line react-hooks/exhaustive-deps -- the demo runs once, on the page's first sessions
   }, [start, sim]);
   const live = start.real ?? demo;

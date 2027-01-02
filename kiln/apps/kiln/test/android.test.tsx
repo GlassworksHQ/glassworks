@@ -324,7 +324,7 @@ describe('the screens', () => {
     const s = await show('done', 'You’re all set');
     // Undo connects again: that device answers as a Fire tablet
     const { d } = s as unknown as { d: UsbDeps };
-    const connect = d.connect;
+    const connect = d.connect.bind(d);
     d.connect = async () => {
       const device = await connect(), run = device.run.bind(device);
       return Object.assign(device, { run: async (cmd: string, signal?: AbortSignal) => (/query-activities/.test(cmd) ? { out: homes, code: homes ? 0 : 1 }

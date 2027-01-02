@@ -66,9 +66,10 @@ describe('local diagnosis', () => {
     const preview = diagnosisReport(session.standard.id, f.diagnosis!);
     // this page has no Gather, so it is the public one
     expect(dialog.getByRole('heading', { name: 'Everyone can see this' })).toBeTruthy();
-    const shown = dialog.getByText('What happened').nextElementSibling!.textContent;
+    const shown = dialog.getByText('What happened').nextElementSibling?.textContent ?? '';
     expect(shown.startsWith(preview.body)).toBe(true);
-    expect(shown.slice(preview.body.length).trim()).toMatch(/^(?:Where in Kiln: [^\n]+)?$/);
+    const rest = shown.slice(preview.body.length).trim();
+    expect(rest === '' || /^Where in Kiln: [^\n]+$/.test(rest), rest).toBe(true);
     expect(preview.body).toContain('v2 · 2048');
     expect(preview.body).toContain('before saving a backup');
     expect(preview.body).toContain('Two reads');

@@ -6,6 +6,7 @@ import { appDemo, type AppDemo } from '../src/device/demo';
 import { imageDemo, type ImageDemo } from '../src/device/imageDemo';
 import { imageSteps } from '../src/device/ImageScreens';
 import { KEEP_DEMOS, keepDemo, type KeepDemo } from '../src/device/keepDemo';
+import type { StandardSession } from '../src/standard/session';
 import { StandardWizard } from '../src/standard/StandardWizard';
 import { handTo, mirrorEntry, mirrorFrame } from './mirror-frame';
 
@@ -30,7 +31,7 @@ export async function showImage(d: ImageDemo | KeepDemo) {
 export async function showApp(d: AppDemo) {
   const h = handTo();
   const app = await appDemo(mirrorEntry, d, true, h.handOver);
-  const ss = h.standard();
+  const ss = h.standard() as StandardSession | undefined; // none when the demo stays in the app's own flow
   if (ss) render(<StandardWizard session={ss} base="/lululemon-mirror" before={appSteps(mirrorFrame)} home={{ connect: () => {}, fastboot: () => {} }} />);
   else render(<AppFlow session={app} />);
   await settle();

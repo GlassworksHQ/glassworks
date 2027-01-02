@@ -613,7 +613,7 @@ function Done({ s, session }: { s: UsbState; session: UsbSession }) {
           <span className="small">{t('usb.done.untested.body')} <ReportResult frame={dev.id} device={usbDevice(dev, s, 'done')} /></span>
         </div>
       )}
-      <SilentUpdates words={usbUpdates(dev, installed.silentUpdates, s.plan!.device.release || dev.androidName(s.plan!.device.sdk))} />
+      {s.plan && <SilentUpdates words={usbUpdates(dev, installed.silentUpdates, s.plan.device.release || dev.androidName(s.plan.device.sdk))} />}
       <ScreenLockBlock lock={installed.screenLock} words={dev.screenLock} />
       <Refusals grants={installed.grants} />
       {page ? <>

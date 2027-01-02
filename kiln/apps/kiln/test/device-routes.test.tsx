@@ -275,29 +275,34 @@ describe('an install of the app alone that left another home app on', () => {
     const page = await import('../src/device/DevicePage'), again = (await import('../src/wizard/registry')).registry;
     at(p);
     render(<page.DevicePage frame={mirrorFrame} demo={mirrorEntry} base={MIRROR_BASE} />);
-    await vi.waitFor(() => expect(again.get()?.standard).toBe(true));
+    await vi.waitFor(() => { expect(again.get()?.standard).toBe(true); });
     return again;
   };
   const open = (p = MIRROR_BASE) => { at(p); return render(<DevicePage frame={mirrorFrame} demo={mirrorEntry} base={MIRROR_BASE} />); };
-  const done = (r = registry) => r.get()!.session.store.state.done;
+  const sessionOf = (r = registry) => {
+    const now = r.get();
+    if (!now) throw new Error('no set-up on this page');
+    return now.session;
+  };
+  const done = (r = registry) => sessionOf(r).store.state.done;
 
   it('a reload in set-up keeps the way back, the app\'s steps and what is left; from Done on, no other set-up gets it', async () => {
     open();
     await act(async () => { pageHandOver(MIRROR_BASE)(device(), left); });
     const again = await reload(`${MIRROR_BASE}/set-up/wifi`);
-    const { session } = again.get()!;
+    const session = sessionOf(again);
     expect(session.canUndo).toBe(true);
     expect(session.goesOn).toBe(true); // it asks whether this is the same Mirror before anything is said of it
     act(() => { session.finish(); });
     expect(done(again)).toMatchObject({ homeLeft: { held: 'Mirror Kiosk' } });
     // a reload on Done goes to the app's first screen, where Undo is, not to the choice of a whole system
     const third = await reload(`${MIRROR_BASE}/done`);
-    expect(third.get()!.session.canUndo).toBe(true);
-    expect(third.get()!.session.appInstall).toBeUndefined();
+    expect(sessionOf(third).canUndo).toBe(true);
+    expect(sessionOf(third).appInstall).toBeUndefined();
     // the next set-up in this tab, perhaps of another Mirror
     const fourth = await reload(`${MIRROR_BASE}/set-up`);
-    expect(fourth.get()!.session.canUndo).toBe(false);
-    act(() => { fourth.get()!.session.finish(); });
+    expect(sessionOf(fourth).canUndo).toBe(false);
+    act(() => { sessionOf(fourth).finish(); });
     expect(done(fourth)?.homeLeft).toBeUndefined();
     for (const r of [again, third, fourth]) r.clear();
   });
@@ -346,7 +351,7 @@ describe('an install of the app alone that left another home app on', () => {
     history.replaceState(null, '', `${MIRROR_BASE}?apk=local&mode=app`);
     const shown = render(<DevicePage frame={mirrorFrame} demo={mirrorEntry} base={MIRROR_BASE} />);
     await act(async () => { pageHandOver(MIRROR_BASE)(device(), left); });
-    act(() => { registry.get()!.session.finish(); });
+    act(() => { sessionOf().finish(); });
     path.now = `${MIRROR_BASE}/done`;
     shown.rerender(<DevicePage frame={mirrorFrame} demo={mirrorEntry} base={MIRROR_BASE} />);
     const go = await screen.findByRole('button', { name: 'Install over fastboot' });
