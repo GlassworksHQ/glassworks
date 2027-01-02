@@ -39,7 +39,7 @@ internal class SectionSlices(
 }
 
 /** Numbers the cards of all sections as they come down the page: by their planned tops, side by side ones by the config. */
-private fun List<SectionSlices>.numberPlaces(): List<SectionSlices> = also {
+internal fun List<SectionSlices>.numberPlaces(): List<SectionSlices> = also {
     val order = flatMapIndexed { i, slices -> slices.queueAt.indices.map { k -> i to k } }.sortedBy { (i, k) -> this[i].queueAt[k] }
     for (slices in this) slices.places = IntArray(slices.queueAt.size)
     order.forEachIndexed { place, (i, k) -> this[i].places?.set(k, place) }
@@ -333,6 +333,7 @@ internal fun VitroView.populateSections(
     columnsFor: (Int) -> Int,
     prep: ArrayDeque<() -> Unit>?,
     extraSteps: List<Pair<Int, CardStep>>,
+    onCardBuilt: ((Int, Int, View) -> Unit)? = null,
     onReady: () -> Unit,
 ) {
     fun step(action: () -> Unit) {
@@ -369,7 +370,7 @@ internal fun VitroView.populateSections(
         val span = builtSpans[i]
         val inner = sectionGrid(ctx, span)
         step {
-            buildSection(sec, sectionCtx, span, offset, slices?.get(i), steps, existingGrid = inner)
+            buildSection(sec, sectionCtx, span, offset, slices?.get(i), steps, existingGrid = inner, onCardBuilt = onCardBuilt?.let { cb -> { k, v -> cb(i, k, v) } })
             var recheck: ((Boolean) -> Unit)? = null
             wrapConditions(
                 sec.visibility, inner, ctx,

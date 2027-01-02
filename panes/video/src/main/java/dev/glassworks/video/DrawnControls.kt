@@ -17,7 +17,7 @@ import android.view.accessibility.AccessibilityNodeProvider
 import android.widget.Button
 import android.widget.SeekBar
 import android.widget.TextView
-import dev.glassworks.platform.Platform
+import dev.glassworks.ui.offerProgress
 
 /**
  * The full-screen player's controls for a screen reader: [host] draws them itself, so each one is a virtual view with a
@@ -147,7 +147,7 @@ internal class DrawnControls(private val host: View, private val player: Player)
         info.isScrollable = true
         if (range.at > 0f) info.addAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_SCROLL_BACKWARD)
         if (range.at < range.max) info.addAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_SCROLL_FORWARD)
-        if (Platform.hasSetProgressAction) info.addAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_SET_PROGRESS)
+        info.offerProgress()
         return info
     }
 
