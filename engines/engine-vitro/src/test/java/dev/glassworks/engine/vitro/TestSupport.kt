@@ -1135,6 +1135,33 @@ class RecordingPage(activity: Activity, private val paintsTo: PageHost? = null, 
 }
 
 /**
+ * Run due messages through [ms] of virtual time. Robolectric's idle() drains everything due in one call,
+ * so an animation that keeps posting frames can hold it forever, even inside a timed wait. Check the
+ * real deadline between messages. Never advance to a timer beyond the requested interval.
+ */
+internal fun idleMainFor(ms: Long = 0, deadline: Long = System.nanoTime() + TimeUnit.SECONDS.toNanos(10)) {
+    val main = ShadowLooper.getShadowMainLooper()
+    val start = android.os.SystemClock.uptimeMillis()
+    val end = start + ms
+    var messages = 0
+    while (true) {
+        val now = android.os.SystemClock.uptimeMillis()
+        if (main.isIdle) {
+            if (now >= end) return
+            val next = main.nextScheduledTaskTime.toMillis()
+            val to = if (next in (now + 1)..end) next else end
+            org.robolectric.shadows.ShadowSystemClock.advanceBy(java.time.Duration.ofMillis(to - now))
+        } else {
+            if (System.nanoTime() >= deadline) {
+                fail("Main looper still busy after $messages messages and ${now - start} ms of virtual time (requested $ms ms). Check for a repeating animation or callback.")
+            }
+            main.runOneTask()
+            messages++
+        }
+    }
+}
+
+/**
  * GraphWork finishes a job in its main-thread callback. Let that callback run before Robolectric
  * discards this test's queue. Waiting for a message leaves the virtual minute timer alone.
  */
@@ -1149,7 +1176,7 @@ internal fun withGraphWork(test: () -> Unit) {
             val remaining = deadline - System.nanoTime()
             if (remaining <= 0) break
             main.poll(TimeUnit.NANOSECONDS.toMillis(remaining).coerceAtLeast(1))
-            main.idle()
+            idleMainFor(deadline = deadline)
         }
         assertTrue("Unfinished graph work at test teardown: ${GraphWork.pending.get()} jobs, $before before the test", GraphWork.pending.get() <= before)
     }
@@ -1173,7 +1200,7 @@ internal fun graphWorkLeft(): Int {
         getThrough(GraphWork.labels, 1, until)
         getThrough(ImagePool.executor, ImagePool.THREADS, until)
         if (main.isIdle) { graphJobsLost = GraphWork.pending.get(); break }
-        main.idle()
+        idleMainFor(deadline = until)
     }
     return GraphWork.pending.get()
 }
@@ -1202,7 +1229,7 @@ private fun getThrough(on: Executor, threads: Int, until: Long) {
 internal fun awaitGraphWork(before: Int, timeoutMs: Long = 30_000) {
     val until = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(timeoutMs)
     while (true) {
-        ShadowLooper.idleMainLooper()
+        idleMainFor(deadline = until)
         if (GraphWork.pending.get() <= before) return
         if (System.nanoTime() > until) fail("${GraphWork.pending.get()} graph jobs after ${timeoutMs} ms, $before before the test")
         Thread.sleep(2)
@@ -1224,7 +1251,7 @@ class GraphWorkDrainRule(private val failOnLeak: Boolean = false) : org.junit.ru
         fun drain() = awaitGraphWork(before, TimeUnit.NANOSECONDS.toMillis(deadline - System.nanoTime()).coerceAtLeast(0))
         do {
             drain()
-            ShadowLooper.getShadowMainLooper().idleFor(java.time.Duration.ofMillis(20))
+            idleMainFor(20, deadline)
             drain()
             if (ready()) return
             Thread.sleep(5)
@@ -1237,7 +1264,7 @@ class GraphWorkDrainRule(private val failOnLeak: Boolean = false) : org.junit.ru
     }
 
     override fun finished(description: org.junit.runner.Description) {
-        ShadowLooper.idleMainLooper()
+        idleMainFor()
         val leftover = GraphWork.pending.get() - before
         if (leftover > 0) {
             awaitGraphWork(before)
@@ -1257,10 +1284,10 @@ class GraphWorkDrainRule(private val failOnLeak: Boolean = false) : org.junit.ru
 fun awaitImageLoads(before: Int, timeoutMs: Long = 10_000) {
     val deadline = System.nanoTime() + timeoutMs * 1_000_000L
     while (dev.glassworks.engine.vitro.ui.VitroCardContext.pendingImageLoads.get() != before && System.nanoTime() < deadline) {
-        org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(20))
+        idleMainFor(20, deadline)
         Thread.sleep(5)
     }
-    org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
+    idleMainFor()
     org.junit.Assert.assertEquals(
         "every picture load this test started has finished (${dev.glassworks.engine.vitro.ui.ImageLoads.describe()})", before,
         dev.glassworks.engine.vitro.ui.VitroCardContext.pendingImageLoads.get(),
@@ -1287,7 +1314,7 @@ internal fun fontWorkLeft(): Int {
         getThrough(dev.glassworks.engine.vitro.fonts.WebFonts.executor, 1, until)
         getThrough(dev.glassworks.engine.vitro.fonts.WebFonts.checkExecutor, 1, until)
         if (main.isIdle) { fontJobsLost = count.get().coerceAtLeast(0); break }
-        main.idle()
+        idleMainFor(deadline = until)
     }
     return count.get()
 }
@@ -1302,7 +1329,7 @@ internal fun fontWorkLeft(): Int {
 internal fun awaitWebFontJobs(before: Int, timeoutMs: Long = 10_000) {
     val until = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(timeoutMs)
     while (true) {
-        ShadowLooper.idleMainLooper()
+        idleMainFor(deadline = until)
         if (dev.glassworks.engine.vitro.fonts.WebFonts.pending.get() <= before) return
         if (System.nanoTime() > until) {
             fail(
