@@ -292,7 +292,17 @@ class CoreSettings(
             DIM -> if (dimsToBlack()) settingsText("settings.sleep.blackLine") else settingsText("settings.sleep.dimLine")
             else -> settingsText("settings.sleep.noneLine")
         }
-        return SettingsItem.Choice(settingsText("settings.sleep.title"), value = ::sleepMode, options = { options }, cards = ::line) { id, done ->
+        fun confirm(id: String): SettingsItem.Confirm? {
+            if (id != OFF) return null
+            val action = settingsText("settings.sleep.off")
+            return when {
+                wakeBlocked() -> SettingsItem.Confirm(WAKE_BLOCKED_TITLE, wakeBlockedDetail(product), action)
+                screenLock() -> SettingsItem.Confirm(LOCK_TITLE, LOCK_TURNS_OFF, action)
+                !hardware.touch && !sensesApproach() -> SettingsItem.Confirm(WAKE_BLOCKED_TITLE, line(OFF), action)
+                else -> null
+            }
+        }
+        return SettingsItem.Choice(settingsText("settings.sleep.title"), value = ::sleepMode, options = { options }, cards = ::line, confirm = ::confirm) { id, done ->
             if (options.none { it.first == id }) return@Choice done(SettingsChange.PICK)
             if (id == NONE) {
                 prefs.screenMode = "always"

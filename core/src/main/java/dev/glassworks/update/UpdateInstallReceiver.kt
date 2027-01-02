@@ -39,8 +39,9 @@ open class UpdateInstallReceiver : BroadcastReceiver() {
                 }
                 Log.i(UpdateManager.TAG, "package installer asks for confirmation on the panel")
                 context.glassworks.updates?.onWaitingForTap()
+                context.glassworks.screen.wake(dev.glassworks.screen.ScreenReason.UPDATE)
                 try {
-                    context.startActivity(confirm.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                    context.startActivity(confirm.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), Platform.backgroundStartOptions())
                 } catch (e: Exception) {
                     context.glassworks.updates?.onSessionFailed("cannot show the confirmation (${e.javaClass.simpleName})")
                 }

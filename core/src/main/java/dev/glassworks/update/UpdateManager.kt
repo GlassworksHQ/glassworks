@@ -102,6 +102,7 @@ class UpdateManager(
     private var lastCheckProblem: String? = null
     private var netCallback: ConnectivityManager.NetworkCallback? = null
     @Volatile private var stopped = false
+    @Volatile private var activeSessionId = -1
 
     private val http = UpdateHttp.of(runtime.releases, runtime.build.versionName)
     private val downloads = ApkDownload(ctx, http, File(ctx.filesDir, UpdateHelper.PENDING_DIR))
@@ -332,6 +333,8 @@ class UpdateManager(
             val now = SystemClock.elapsedRealtime()
             model.expire(now)?.let { why ->
                 Log.w(TAG, "install $why")
+                activeSessionId = -1
+                cleanup()
                 onChange()
             }
             if (refreshSilent()) onChange()
@@ -524,6 +527,7 @@ class UpdateManager(
             return fail(a, it)
         }
         ApkDownload.commit(ctx, apk) { id ->
+            activeSessionId = id
             val flags = PendingIntent.FLAG_UPDATE_CURRENT or Platform.mutablePendingIntentFlag
             val pending = PendingIntent.getBroadcast(ctx, id, Intent(ctx, runtime.components.updateReceiver), flags)
             model.onInstalling(a, SystemClock.elapsedRealtime(), when {
@@ -549,6 +553,7 @@ class UpdateManager(
     internal fun onSessionFailed(message: String) = exec.execute {
         if (model.failActive("package installer: $message")) {
             Log.w(TAG, "package installer: $message")
+            activeSessionId = -1
             cleanup()
             onChange()
         }
@@ -610,10 +615,24 @@ class UpdateManager(
         }
     }
 
-    private fun cleanup() = downloads.cleanup()
+    private fun cleanup() {
+        abandonStaleSessions(ctx, keepSessionId = activeSessionId)
+        downloads.cleanup()
+    }
 
     companion object {
         const val TAG = "Glassworks.Update"
+
+        /** Abandons stale PackageInstaller sessions owned by this app, skipping [keepSessionId] while active or progressing. */
+        internal fun abandonStaleSessions(context: Context, keepSessionId: Int = -1) {
+            val installer = runCatching { context.packageManager.packageInstaller }.getOrNull() ?: return
+            for (s in runCatching { installer.mySessions }.getOrDefault(emptyList())) {
+                val busy = s.isActive || s.progress > 0f
+                if (s.sessionId == keepSessionId && busy) continue
+                if (s.appPackageName != null && s.appPackageName != context.packageName) continue
+                runCatching { installer.abandonSession(s.sessionId) }
+            }
+        }
 
         /** The channel saved in [KioskPrefs], read once per check (the prefs file is opened once, on first use). */
         private fun channelOf(context: Context): () -> UpdateChannel {
