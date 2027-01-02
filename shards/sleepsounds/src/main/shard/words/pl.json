@@ -1,4 +1,9 @@
 {
+  "sleep.sound.white": "Biały szum",
+  "sleep.sound.pink": "Różowy szum",
+  "sleep.sound.brown": "Brązowy szum",
+  "sleep.sound.rain": "Deszcz",
+  "sleep.sound.waves": "Fale",
   "sleep.status.playing": "Odtwarzanie: {sound}",
   "sleep.status.waiting": "Czekam na głośnik",
   "sleep.status.failed": "Panel nie mógł odtworzyć dźwięku"
