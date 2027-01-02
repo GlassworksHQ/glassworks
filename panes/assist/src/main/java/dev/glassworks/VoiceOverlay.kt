@@ -318,6 +318,7 @@ class VoiceOverlay(context: Context) : FrameLayout(context), CoversScreen {
         runCatching { kiosk?.unregisterListener(themeChanged) }; kiosk = null
         Choreographer.getInstance().removeFrameCallback(frame)
         looping = false
+        forgetPress()
         removeCallbacks(holdEnd)
         // No more frames: a fade ends here, or this would keep every touch and Back if it came into a window again.
         if (!active && visibility == View.VISIBLE) { vis.snap(0f); finishHide() }
@@ -354,6 +355,7 @@ class VoiceOverlay(context: Context) : FrameLayout(context), CoversScreen {
         val now = SystemClock.uptimeMillis()
         val st = next.state
         val fresh = next.seq != prev.seq
+        if (fresh || st != prev.state) forgetPress(question = st == "question")
         when {
             st == "wake" || st == "listening" -> {
                 if (fresh) cancelledRun = false
@@ -426,6 +428,7 @@ class VoiceOverlay(context: Context) : FrameLayout(context), CoversScreen {
     private fun show(now: Long) {
         if (active) return
         build()
+        forgetPress()
         active = true
         onShowingChanged?.invoke(true)
         isClickable = isTouch()
@@ -455,6 +458,7 @@ class VoiceOverlay(context: Context) : FrameLayout(context), CoversScreen {
     private fun hide() {
         removeCallbacks(holdEnd)
         if (!active) return
+        forgetPress()
         active = false
         isClickable = false
         onShowingChanged?.invoke(false)
@@ -471,6 +475,7 @@ class VoiceOverlay(context: Context) : FrameLayout(context), CoversScreen {
     private fun finishHide() {
         Choreographer.getInstance().removeFrameCallback(frame)
         looping = false
+        forgetPress()
         visibility = View.GONE
         stage.setPresence(0f)
         stage.clearTextOver()
@@ -513,7 +518,14 @@ class VoiceOverlay(context: Context) : FrameLayout(context), CoversScreen {
         return true
     }
 
-    private var keyDown = false
+    /** The key held down on what shows now, and nothing else: only its release presses. */
+    private var heldKey = KeyEvent.KEYCODE_UNKNOWN
+
+    /** Something else shows now, or nothing: a key or a finger that went down before doesn't answer it. */
+    private fun forgetPress(question: Boolean = false) {
+        heldKey = KeyEvent.KEYCODE_UNKNOWN
+        if (question) { isPressed = false; cancelPendingInputEvents() }
+    }
 
     /**
      * A keyboard or a remote, on a panel without touch too: OK presses it, Esc closes it. What would move about the dashboard under it
@@ -521,15 +533,15 @@ class VoiceOverlay(context: Context) : FrameLayout(context), CoversScreen {
      */
     override fun takesKey(event: KeyEvent): Boolean {
         if (visibility != View.VISIBLE) return false
-        val down = event.action == KeyEvent.ACTION_DOWN
+        val down = event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0
         when (event.keyCode) {
-            KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER, KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_SPACE -> {
-                // Only a press that began here: the overlay can come up while a key is down.
-                if (down && event.repeatCount == 0) keyDown = true
-                else if (!keyDown) return false
-                else if (!down) { keyDown = false; press() }
-            }
-            KeyEvent.KEYCODE_ESCAPE -> if (down && event.repeatCount == 0) back()
+            KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER, KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_SPACE ->
+                if (down) heldKey = event.keyCode
+                else if (event.action == KeyEvent.ACTION_UP && event.keyCode == heldKey) {
+                    forgetPress()
+                    if (!event.isCanceled) press()
+                }
+            KeyEvent.KEYCODE_ESCAPE -> if (down) back()
             KeyEvent.KEYCODE_TAB, KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT -> Unit
             else -> return false
         }

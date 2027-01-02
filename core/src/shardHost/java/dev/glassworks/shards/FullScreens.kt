@@ -64,6 +64,7 @@ class FullScreens(private val now: () -> Long = SystemClock::elapsedRealtime) {
             elevation = ELEVATION_DP * resources.displayMetrics.density
             setBackgroundColor(Color.BLACK)
             isClickable = true // what the shard's view leaves alone never reaches the dashboard under it
+            isFocusable = true // Android 6 and 7 don't conclude that from the line above
         }
         var made = false
         by.guard {

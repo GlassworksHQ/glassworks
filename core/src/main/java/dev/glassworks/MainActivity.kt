@@ -660,12 +660,14 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
         // Improv-aware from the start: KioskService (which registers the provider) starts after this.
         wifiStatus = ImprovWifiStatus(this) { wifiSetupUnlocked }
         root = object : android.widget.FrameLayout(this) {
-            /** What a screen reader finds here: nothing under a layer that has the screen to itself. */
             override fun addChildrenForAccessibility(out: ArrayList<View>) {
                 super.addChildrenForAccessibility(out)
-                val from = (overlays.mapNotNull { o -> o.view?.takeIf { (it as? CoversScreen)?.hidesBehind == true }?.z } +
-                    listOfNotNull(extensionLayer?.hidesBelow)).maxOrNull() ?: return
-                out.removeAll { it.z < from }
+                topLayer.keepReachable(out)
+            }
+
+            override fun addFocusables(views: ArrayList<View>?, direction: Int, focusableMode: Int) {
+                super.addFocusables(views, direction, focusableMode)
+                views?.let(topLayer::keepReachable)
             }
 
             override fun drawChild(canvas: android.graphics.Canvas, child: View, drawingTime: Long): Boolean {
@@ -2328,8 +2330,7 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
         if (handedOver) return super.dispatchKeyEvent(event)
         if (wifiSetupUnlocked) wifiSetupTouchedAt = SystemClock.elapsedRealtime()
         if (wakesByKey(event)) return true
-        // Assist is one large button: a keyboard or a remote presses it, and not what had the focus under it.
-        if (!setupShowing && !settingsShowing && !threadJoinOverlay.isShowing && (screenTaken() as? CoversScreen)?.takesKey(event) == true) return true
+        if (topLayer.takesKey(event, menu = setupShowing || settingsShowing || threadJoinOverlay.isShowing)) return true
         return super.dispatchKeyEvent(event)
     }
 
@@ -2343,6 +2344,9 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
     private fun screenTaken(): Any? =
         overlays.mapNotNull { o -> o.view?.takeIf { (it as? CoversScreen)?.coversScreen == true } }.maxByOrNull { it.z }
             ?: extensionLayer?.let { if (it.screensaverShowing) "screensaver" else if (it.coversScreen) "shard" else null }
+
+    /** What can be read, have the focus and hear a key while a layer has the screen to itself. */
+    private val topLayer by lazy { TopLayer(root, { overlays }, { extensionLayer }) }
 
     private val secondTap by lazy { SecondTap(this, ::screenTaken) }
 

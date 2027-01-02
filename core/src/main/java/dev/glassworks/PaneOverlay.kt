@@ -51,10 +51,10 @@ interface CoversScreen {
     /** It has the whole screen now. One that is only fading out has let go of it. Main thread. */
     val coversScreen: Boolean
 
-    /** Nothing under it can be used now, so a screen reader finds only this and what lies over it. Main thread. */
+    /** It takes every touch now, on its way out too. Nothing under it can be read, focused or hear a key then ([TopLayer]). Main thread. */
     val hidesBehind: Boolean get() = false
 
-    /** A key while it's the topmost one: true if it's for this layer, and nothing under it hears of it. Main thread. */
+    /** A key pressed while it's the topmost one, and its release: true if it's for this layer. Main thread. */
     fun takesKey(event: KeyEvent): Boolean = false
 }
 

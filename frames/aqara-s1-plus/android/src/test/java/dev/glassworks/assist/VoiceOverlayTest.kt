@@ -13,6 +13,7 @@ import android.os.Looper
 import android.os.SystemClock
 import android.provider.Settings
 import android.view.KeyEvent
+import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import android.view.accessibility.AccessibilityNodeInfo
@@ -711,7 +712,7 @@ class VoiceOverlayTest {
             if (touch) assertEquals("Cancel", clickLabel(voice))
             assertEquals("arrows move nothing under it", listOf(true, true), voice.key(KeyEvent.KEYCODE_DPAD_DOWN))
             assertEquals("the volume goes on", listOf(false, false), voice.key(KeyEvent.KEYCODE_VOLUME_UP))
-            assertEquals("a press that began before it came", listOf(false), voice.key(KeyEvent.KEYCODE_ENTER, KeyEvent.ACTION_UP))
+            voice.key(KeyEvent.KEYCODE_ENTER, KeyEvent.ACTION_UP) // pressed before it came
             assertEquals(0, cancelled)
             voice.key(KeyEvent.KEYCODE_DPAD_CENTER)
             assertEquals(1, cancelled)
@@ -733,6 +734,53 @@ class VoiceOverlayTest {
             assertEquals("Esc closes it", 2, cancelled)
             assertFalse(voice.coversScreen)
         }
+    }
+
+    /** The microphone opens only for a key or a finger that went down on the question that's asked now. */
+    @Test fun onlyAPressOnThisQuestionAnswersIt() {
+        val down = KeyEvent.ACTION_DOWN
+        val up = KeyEvent.ACTION_UP
+        val enter = KeyEvent.KEYCODE_ENTER
+        fun answers(before: String, between: (FrameLayout, VoiceOverlay, (String) -> Unit) -> Unit): Int {
+            val (root, voice) = stage()
+            var answered = 0
+            voice.onAnswer = { answered++ }
+            var seq = 0
+            val state = { s: String -> voice.update(VoiceUi(s, reply = "For how long?", seq = ++seq), enabled = true) }
+            state(before)
+            idle(400)
+            voice.key(enter, down)
+            between(root, voice, state)
+            voice.key(enter, up)
+            return answered
+        }
+        assertEquals("a real press", 1, answers("question") { _, _, _ -> })
+        assertEquals("closed, and open again", 0, answers("question") { _, _, state -> state("idle"); idle(1_000); state("question"); idle(400) })
+        assertEquals("open again while it was still fading", 0, answers("question") { _, _, state -> state("idle"); idle(50); state("question") })
+        assertEquals("turned off in between", 0, answers("question") { _, v, state -> v.update(VoiceUi("question", seq = 1), enabled = false); idle(50); state("question") })
+        assertEquals("taken out of the window and put back", 0, answers("question") { root, v, _ -> root.removeView(v); root.addView(v) })
+        assertEquals("it was still listening", 0, answers("listening") { _, _, state -> state("question") })
+        assertEquals("another question", 0, answers("question") { _, _, state -> state("question") })
+        assertEquals("canceled", 0, answers("question") { _, v, _ -> v.takesKey(KeyEvent(0, 0, up, enter, 0, 0, 0, 0, KeyEvent.FLAG_CANCELED)) })
+        @Suppress("DEPRECATION") val multiple = KeyEvent.ACTION_MULTIPLE
+        assertEquals("repeats are no release", 1, answers("question") { _, v, _ -> v.key(enter, multiple); v.takesKey(KeyEvent(0, 0, down, enter, 3)) })
+        assertEquals("of two keys the last one pressed", 0, answers("question") { _, v, _ -> v.key(KeyEvent.KEYCODE_SPACE, down) })
+        // A finger.
+        val (_, voice) = stage()
+        var answered = 0
+        voice.onAnswer = { answered++ }
+        fun touch(action: Int) { val at = SystemClock.uptimeMillis(); MotionEvent.obtain(at, at, action, 700f, 300f, 0).let { voice.dispatchTouchEvent(it); it.recycle() } }
+        voice.update(VoiceUi("listening", seq = 1), enabled = true)
+        idle(400)
+        touch(MotionEvent.ACTION_DOWN)
+        voice.update(VoiceUi("question", reply = "For how long?", seq = 2), enabled = true)
+        touch(MotionEvent.ACTION_UP)
+        idle(50)
+        assertEquals(0, answered)
+        touch(MotionEvent.ACTION_DOWN)
+        touch(MotionEvent.ACTION_UP)
+        idle(50)
+        assertEquals(1, answered)
     }
 
     /** What to do depends on what went wrong, and there's time to read it. */
