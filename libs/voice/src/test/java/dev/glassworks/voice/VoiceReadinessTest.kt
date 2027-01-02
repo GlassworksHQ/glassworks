@@ -189,6 +189,39 @@ class VoiceReadinessTest {
         assertEquals("a frame starts the count over", VoiceReadiness.Ready, e.readiness)
     }
 
+    /** The run that listened is over by the time the engine says what's wrong, also when it's known already. A reply plays on. */
+    @Test
+    fun aFailingMicrophoneEndsTheRunThatListensBeforeItSaysSo() {
+        val e = engine { Quiet }
+        eventually("ready") { e.readiness == VoiceReadiness.Ready }
+        val sent = CopyOnWriteArrayList<Int>()
+        val c = VoiceAssistantController(
+            send = { type, _ -> sent += type; true },
+            player = object : UrlPlayer {
+                override fun play(urls: List<String>, onDone: (Boolean) -> Unit) {}
+                override fun stop() {}
+            },
+            wakeWords = e, emit = {}, resolveUrl = { it },
+        )
+        e.controller = c
+        c.onSubscribe(true)
+        val said = CopyOnWriteArrayList<VoiceAssistantController.State>()
+        e.onError = { said += c.currentState }
+        assertTrue(c.startListening())
+        repeat(3) { e.micReadFailed(-3) }
+        assertEquals("over, and said once", listOf(VoiceAssistantController.State.IDLE), said.toList())
+        e.micReadFailed(-3)
+        assertEquals("nothing new", 1, said.size)
+        c.onEvent(dev.glassworks.esphome.VoiceEventType.RUN_END, emptyMap())
+        assertTrue(c.startListening())
+        e.micReadFailed(-3)
+        assertEquals("another run with the same dead microphone", 2, said.size)
+        assertEquals(VoiceAssistantController.State.IDLE, c.currentState)
+        c.onAnnounce("http://192.0.2.10/door.mp3", "Door", "", startConversation = false)
+        e.micReadFailed(-3)
+        assertEquals(VoiceAssistantController.State.ANNOUNCING, c.currentState)
+    }
+
     @Test
     fun aMutedMicrophoneForgetsItsFailedReads() {
         // A microphone that opens and waits for audio, so only the test reports failed reads.

@@ -611,31 +611,71 @@ class VoiceAssistantControllerTest {
         assertEquals("start_conversation still runs", State.STARTING, controller.currentState)
     }
 
+    /** Home Assistant takes the next answer for the announcement it just sent, whatever was cut off for it: there's one, at the end. */
     @Test
-    fun overlappingAnnouncementsAndInterruptedReplyEachSendOneFinishedAnswer() {
+    fun whatAnAnnouncementCutsOffSendsNoAnswerOfItsOwn() {
+        fun answers() = sent.filter { it.first == Msg.VOICE_ASSISTANT_ANNOUNCE_FINISHED }.map { it.second.bool(1) }
         controller.onSubscribe(true)
         controller.onAnnounce("http://ha/a1.mp3", "First", "", startConversation = false)
         val firstDone = pendingDone!!
         controller.onAnnounce("http://ha/a2.mp3", "Second", "", startConversation = false)
         val secondDone = pendingDone!!
-        // Interrupted player's callback fires late: must not send a second finished for First.
-        firstDone(false)
+        firstDone(false) // the player says so late
+        assertEquals("the second still plays", emptyList<Boolean>(), answers())
         secondDone(true)
+        assertEquals(listOf(true), answers())
+    }
 
-        val finished = sent.filter { it.first == Msg.VOICE_ASSISTANT_ANNOUNCE_FINISHED }.map { it.second.bool(1) }
-        assertEquals(listOf(false, true), finished)
+    /** A streamed reply plays while its run still goes on. */
+    @Test
+    fun aStreamedReplyCancelledBeforeItsRunEndsLeavesTheNextRunAlone() {
+        for (announced in listOf(false, true)) {
+            startRun()
+            controller.onEvent(VoiceEventType.TTS_END, mapOf("url" to "http://ha/reply.mp3")) // its RUN_END is still to come
+            if (announced) controller.onAnnounce("http://ha/door.mp3", "Door", "", startConversation = false)
+            controller.cancel()
+            assertTrue(controller.onWakeWord("Hey Jarvis"))
+            controller.onEvent(VoiceEventType.RUN_END, emptyMap())
+            assertEquals(State.STARTING, controller.currentState)
+            controller.onStartResponse(0, false)
+            assertEquals(State.STREAMING, controller.currentState)
+            controller.cancel()
+            controller.onEvent(VoiceEventType.RUN_END, emptyMap())
+        }
+    }
 
-        // Announcement interrupting a TTS reply also finishes the interrupted reply once.
-        sent.clear()
+    /** The microphone fails: a run that listens ends without an event of its own, and what Home Assistant works on or the panel says goes on. */
+    @Test
+    fun aLostMicrophoneEndsOnlyARunThatListens() {
+        startRun()
+        events.clear()
+        val stops = requests().count { !it.bool(1) }
+        assertTrue(controller.onMicrophoneLost())
+        assertEquals(State.IDLE, controller.currentState)
+        assertEquals("Home Assistant hears of it", stops + 1, requests().count { !it.bool(1) })
+        assertEquals("what's wrong comes from the engine", emptyList<VoiceEvent>(), events)
+        controller.onEvent(VoiceEventType.RUN_END, emptyMap())
+
+        startRun()
+        controller.onEvent(VoiceEventType.STT_VAD_END, emptyMap())
+        assertFalse(controller.onMicrophoneLost())
+        assertEquals(State.AWAITING, controller.currentState)
+        controller.onEvent(VoiceEventType.TTS_END, mapOf("url" to "http://ha/reply.mp3"))
+        assertFalse(controller.onMicrophoneLost())
+        assertEquals(State.RESPONDING, controller.currentState)
+    }
+
+    /** aioesphomeapi resolves the awaited announce with the first FINISHED that comes after its request. */
+    @Test
+    fun anAnnouncementOverAReplyIsNotReportedFinishedBeforeItPlayed() {
         startRun()
         controller.onEvent(VoiceEventType.TTS_END, mapOf("url" to "http://ha/reply.mp3"))
         assertEquals(State.RESPONDING, controller.currentState)
-        val replyDone = pendingDone!!
-        controller.onAnnounce("http://ha/a3.mp3", "Doorbell", "", startConversation = false)
-        val thirdDone = pendingDone!!
-        replyDone(false)
-        thirdDone(true)
-        val finished2 = sent.filter { it.first == Msg.VOICE_ASSISTANT_ANNOUNCE_FINISHED }.map { it.second.bool(1) }
-        assertEquals(listOf(false, true), finished2)
+        sent.clear()
+        controller.onAnnounce("http://ha/doorbell.mp3", "Doorbell", "", startConversation = false)
+        val done = pendingDone!!
+        assertEquals("answers while the announcement plays", 0, sent.count { it.first == Msg.VOICE_ASSISTANT_ANNOUNCE_FINISHED })
+        done(true)
+        assertEquals(listOf(true), sent.filter { it.first == Msg.VOICE_ASSISTANT_ANNOUNCE_FINISHED }.map { it.second.bool(1) })
     }
 }
