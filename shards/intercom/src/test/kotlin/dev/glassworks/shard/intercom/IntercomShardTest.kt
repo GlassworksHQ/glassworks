@@ -47,8 +47,9 @@ class IntercomShardTest {
         override fun refuse(id: String, clocksDisagree: Boolean) = 0.also { sipLog += "refuse $id ${if (clocksDisagree) "Clocks disagree" else "Forbidden"}" }
         override fun local(aor: String?) = 0.also { sipLog += "local $aor" }
         override fun dialPanel(uri: String, camera: Boolean, sign: (callId: String, fingerprint: String) -> String) = 0.also {
-            sipLog += "dialPanel $uri"
+            // The proof first: a test waits for the line in the log, and then reads it.
             lastProof = sign("call-out", "sha-256 AA")
+            sipLog += "dialPanel $uri"
         }
         override fun answer(id: String, header: String, camera: Boolean) = 0.also { sipLog += "answer $id with a proof" }
         override fun localFingerprint(id: String) = "sha-256 BB"
@@ -56,7 +57,7 @@ class IntercomShardTest {
         /** Where the shard's SIP MESSAGEs go: nowhere, unless a test wires another panel to it. */
         var messages: (String, String) -> Unit = { _, _ -> }
         var lastPassword: String? = null
-        var lastProof: String? = null
+        @Volatile var lastProof: String? = null
     }
 
     /** DNS-SD on this network, as a test sets it. */
