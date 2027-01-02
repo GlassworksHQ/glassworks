@@ -64,16 +64,17 @@ describe('local diagnosis', () => {
     const dialog = within(screen.getByRole('dialog'));
     expect(copied).not.toHaveBeenCalled();
     const preview = diagnosisReport(session.standard.id, f.diagnosis!);
-    expect(dialog.getByText(preview.title)).toBeTruthy();
-    const shown = document.querySelector('.report-preview pre')!.textContent;
-    expect(shown.startsWith(preview.body + '\n')).toBe(true);
-    expect(shown.slice(preview.body.length + 1)).toBe('Computer · Other system');
+    // this page has no Gather, so it is the public one
+    expect(dialog.getByRole('heading', { name: 'Everyone can see this' })).toBeTruthy();
+    const shown = dialog.getByText('What happened').nextElementSibling!.textContent;
+    expect(shown.startsWith(preview.body)).toBe(true);
+    expect(shown.slice(preview.body.length).trim()).toMatch(/^(?:Where in Kiln: [^\n]+)?$/);
     expect(preview.body).toContain('v2 · 2048');
     expect(preview.body).toContain('before saving a backup');
     expect(preview.body).toContain('Two reads');
     expect(preview.body).not.toMatch(/private|\.zip|\.img|4\.10|SHA|firmware/);
     fireEvent.click(dialog.getByRole('button', { name: 'Copy report' }));
-    expect(copied).toHaveBeenCalledWith(preview.title + '\n\n' + shown);
+    expect(copied).toHaveBeenCalledWith(expect.stringContaining(shown));
     expect(fetch).not.toHaveBeenCalled();
     expect(wizardDiagnostic(state)).toBeUndefined();
     session.close();

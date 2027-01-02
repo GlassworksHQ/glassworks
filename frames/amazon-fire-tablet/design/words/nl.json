@@ -62,7 +62,11 @@
     }
   },
   "onDevice": {
-    "title": "Vanaf de Fire-tablet"
+    "title": "Vanaf de Fire-tablet",
+    "needs": {
+      "generic": "Fire OS 7 (Android 9) of Fire OS 8 (Android 11)",
+      "either": "Fire HD 8 (vanaf 2020) en Fire HD 10 (vanaf 2019) draaien op Fire OS 7 of Fire OS 8. Sommige modellen gebruiken maar 32 bits, ook met een 64-bits chip. Download hieronder de juiste APK."
+    }
   },
   "frame": {
     "summary": "Betaalbare 8- en 10,1-inch Fire HD-tablets waarop Glassworks voor generiek Android draait via WebUSB ADB met omkeerbare Fire OS-aanpassingen."

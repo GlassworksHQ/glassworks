@@ -12,7 +12,7 @@
 import { UndoMeasurement } from '../report/undo';
 import type { PanelShell } from '@glassworks/adb';
 import { AdminKept, apkPackage, limitReads } from '@glassworks/app-adb';
-import { OwnFrameRefused, Refused, cap, type OwnFrame, type UsbApp, type UsbFrame, type UsbHand, type UsbIdentified, type UsbInstalled, type UsbPhase, type UsbGrant, type UsbPlan, type UsbSilentUpdates, type UsbUndoLeft } from '@glassworks/kiln-core';
+import { OwnFrameRefused, Refused, cap, type OwnFrame, type Said, type UsbApp, type UsbFrame, type UsbHand, type UsbIdentified, type UsbInstalled, type UsbPhase, type UsbGrant, type UsbPlan, type UsbSilentUpdates, type UsbUndoLeft } from '@glassworks/kiln-core';
 import { FRAMES } from '../frames/catalog';
 import { askAdb, nothingPicked } from './adbAsk';
 import { kilnText as t } from '../i18n/kiln';
@@ -77,6 +77,10 @@ export interface UsbState {
   /** Undo waits for someone to do this on the device */
   hand?: UsbHand;
   error?: string;
+  /** the error as it was thrown, when `error` says it in Kiln's own words: for the details */
+  raw?: string;
+  /** false: another APK file wouldn't help */
+  otherApk?: false;
   /** Undo stopped because nobody turned the app's device admin off */
   adminKept?: boolean;
   /** what the error was a stop of, for its private report */
@@ -454,7 +458,7 @@ export class UsbSession {
       stats.begin(this.frame.id, false, 'connect', 'connected');
       this.activeStats = stats;
     }
-    this.set({ screen: 'working', older: undefined, slow: undefined, phases: [], granted: undefined, result: undefined, error: undefined, adminKept: undefined, own: undefined });
+    this.set({ screen: 'working', older: undefined, slow: undefined, phases: [], granted: undefined, result: undefined, error: undefined, raw: undefined, otherApk: undefined, adminKept: undefined, own: undefined });
     try {
       const result = await run(stats, (next) => {
         stage = next;
@@ -494,7 +498,11 @@ export class UsbSession {
       } else if (!(e instanceof Refused)) this.release();
       this.log('Stopped');
       this.log('', (e as Error).message);
-      this.set({ screen: 'error', stopped, error: e instanceof Refused ? t('usb.refused.nothing', { why: e.why }, ['why']) : (e as Error).message, adminKept: e instanceof AdminKept, ...(e instanceof OwnFrameRefused ? { own: e.own } : {}) });
+      const { said } = e as { said?: Said };
+      const why = e instanceof Refused ? (said ? t(`usb.refused.why.${said.code}`, said.args) : e.why) : undefined;
+      this.set({ screen: 'error', stopped, error: why === undefined ? (e as Error).message : t('usb.refused.nothing', { why }, ['why']),
+        ...(said && { raw: (e as Error).message }), ...(said && !/^other(?!Page)/.test(said.code) && { otherApk: false }),
+         adminKept: e instanceof AdminKept, ...(e instanceof OwnFrameRefused ? { own: e.own } : {}) });
     } finally {
       if (this.activeStats === stats) this.activeStats = undefined;
     }

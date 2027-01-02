@@ -51,6 +51,7 @@ import { ReportResult } from '../report/ReportButtons';
 import { StarOnGitHub } from '../components/StarOnGitHub';
 import { usbDevice } from '../report/prefill';
 import { OnDevicePage } from './onDevice/OnDevicePage';
+import { usbUpdates } from './updates';
 import { UsbSession, usbMode, usbOpen, type Device, type UsbState } from './usbSession';
 import { isBetaRelease, type ApkFrom } from '../release/apk';
 import { cap, useLanguage, useText } from '../i18n/I18n';
@@ -612,7 +613,7 @@ function Done({ s, session }: { s: UsbState; session: UsbSession }) {
           <span className="small">{t('usb.done.untested.body')} <ReportResult frame={dev.id} device={usbDevice(dev, s, 'done')} /></span>
         </div>
       )}
-      <SilentUpdates words={dev.silent(installed.silentUpdates, s.plan!.device.release || dev.androidName(s.plan!.device.sdk))} />
+      <SilentUpdates words={usbUpdates(dev, installed.silentUpdates, s.plan!.device.release || dev.androidName(s.plan!.device.sdk))} />
       <ScreenLockBlock lock={installed.screenLock} words={dev.screenLock} />
       <Refusals grants={installed.grants} />
       {page ? <>
@@ -664,9 +665,9 @@ function Stopped({ s, session, base }: { s: UsbState; session: UsbSession; base?
   // the build for this Android couldn't be had here: the device's own browser may still get it
   const itself = s.older && !s.phases.length && s.release?.state !== 'ready' ? onDeviceHref(dev, base) : undefined;
   return (
-    <Problem title={s.flow === 'undo' ? t('app.failed.undo') : untouched ? t('usb.stopped.cant', { short: dev.short }) : t('image.error.title')}
+    <Problem title={s.flow === 'undo' ? t('app.failed.undo') : untouched ? t('usb.stopped.cant', { the: dev.the }) : t('image.error.title')}
       fix={untouched ? undefined : s.adminKept ? t('usb.admin.fix', { the: dev.the }) : t('usb.stopped.fix')}
-      details={<><pre className="raw">{s.error}</pre><pre className="rawlog">{[...s.log].reverse().join('\n') || t('log.empty')}</pre></>}>
+      details={<><pre className="raw">{s.raw ?? s.error}</pre><pre className="rawlog">{[...s.log].reverse().join('\n') || t('log.empty')}</pre></>}>
       {untouched && <p className="lede">{tx(s.error)}</p>}
       {itself && <Note tone="info" title={t('usb.older.title')} action={<Link className="btn ghost" href={itself}>{t('usb.older.go')}</Link>}>{t('usb.older.body')}</Note>}
       {repick && <ApkField s={s} session={session} />}
@@ -674,7 +675,7 @@ function Stopped({ s, session, base }: { s: UsbState; session: UsbSession; base?
       {s.flow === 'install' && <StoppedInstall frame={session.frame.id} log={s.log} stopped={s.stopped} device={usbDevice(dev, s, 'stopped')} />}
       <Foot back={null}>
         <span className="links">
-          {s.flow === 'install' && !s.release && !repick && <button type="button" className="btn ghost" onClick={() => setRepick(true)}>{t('usb.stopped.repick')}</button>}
+          {s.flow === 'install' && !s.release && !repick && s.otherApk !== false && <button type="button" className="btn ghost" onClick={() => { setRepick(true); }}>{t('usb.stopped.repick')}</button>}
         </span>
         <button type="button" className="btn ember" disabled={!!blocked} onClick={() => void session.connect()}>{t('common.tryAgain')}</button>
       </Foot>
@@ -713,7 +714,7 @@ export function Screens({ session, base }: { session: UsbSession; base?: string 
         </UplightStageFrame>
       )
       : <DeviceStage spec={usbSpec} frameId={stageFrameId} />;
-  const usbErr = s.error ?? s.connectError ?? s.findError;
+  const usbErr = s.raw ?? s.error ?? s.connectError ?? s.findError;
   const support = useInstallSupport(dev.id);
   if (chip?.kind === 'bad' || (support !== undefined && !support.canInstall)) {
     return <UsbReadingGuide dev={dev} base={base ?? ''} support={support} />;
@@ -754,7 +755,7 @@ const keptApp = (dev: UsbFrame, base: string): UsbApp => {
  */
 export function usbStandard(dev: UsbFrame, app: UsbApp, installed?: UsbInstalled, model?: string): StandardFrame {
   const release = installed ? installed.plan.device.release || dev.androidName(installed.plan.device.sdk) : '';
-  const read = dev.silent(installed?.silentUpdates, release), unread = dev.silent(undefined, release), words = read ?? unread;
+  const read = usbUpdates(dev, installed?.silentUpdates, release), unread = usbUpdates(dev, undefined, release), words = read ?? unread;
   return {
     id: dev.id, name: dev.name, short: dev.short, the: dev.the, app: app.name, appId: app,
     connect: { ...dev.connect, pick: model ?? dev.connect.pick },

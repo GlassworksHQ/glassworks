@@ -13,7 +13,11 @@
     }
   },
   "onDevice": {
-    "title": "Från surfplattan"
+    "title": "Från surfplattan",
+    "needs": {
+      "generic": "Android 8 eller nyare",
+      "either": "I nästa steg finns båda versionerna: en för Android 8 och nyare, en för Android 6 och 7. Webbläsaren säger inte vilken Android-version som körs här."
+    }
   },
   "device": {
     "name": "Android-enhet",

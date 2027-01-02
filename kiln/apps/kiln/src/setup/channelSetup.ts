@@ -1,6 +1,7 @@
 // The setup steps that run over the app's setup channel: Home Assistant (the address, sign-in on the
 // panel's own page) and the radio role. The same code whether the channel comes over USB (Kiln's wizard,
 // through adb) or the LAN (the panel's own page, #34): only `open` differs.
+import { DEFAULT_PANEL } from '@glassworks/frames/words';
 import { candidates, DEFAULT_DASHBOARD, type DashboardEngine, kilnSignInUrl, NoAnswer, NOT_PAIRED, NotSent, openSignInWindow, Refused, serverPart, validHaUrl, type SetupChannel, type SetupState, type WifiNetwork } from '@glassworks/setup-channel';
 import type { Setup, SetupOffers } from '../wizard/state';
 import { setupText as t } from '../i18n/setup';
@@ -8,6 +9,8 @@ import { panelSaid } from '../lan/panelSaid';
 import { radioPlan, type PanelApp } from './radioPlan';
 
 export interface ChannelSetupDeps {
+  /** How a sentence names the device. */
+  the?: string;
   /** Opens the app's setup channel, trying `tries` times while `wanted`; undefined when the panel has none (an older app). */
   open(tries: number, wanted: () => boolean): Promise<SetupChannel | undefined>;
   /** A line for the technical log: what the screen says in other words. */
@@ -370,7 +373,7 @@ export class ChannelSetup {
 
   /** The networks the panel sees, from a fresh scan. */
   async scanWifi(): Promise<void> {
-    const looking = { phase: 'wifi' as const, over: 'lan' as const, status: t('wifi.looking') };
+    const looking = { phase: 'wifi' as const, over: 'lan' as const, status: t('wifi.looking', { the: this.d.the ?? DEFAULT_PANEL }) };
     this.d.show(looking);
     let networks: WifiNetwork[] = [];
     try { networks = await this.request((x) => x.scanWifi()); } catch (e) {

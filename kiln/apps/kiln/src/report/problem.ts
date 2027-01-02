@@ -87,20 +87,23 @@ export function problemFieldsOf(raw: unknown): ProblemFields | undefined {
 const NONE = '_No response_';
 const val = (s: string) => (s ? escapeMarkdown(s) : NONE);
 
+/** What the bug form calls each field Kiln fills in, by the field's id there. */
+export const PROBLEM_FORM_LABELS = { area: 'Area', what: 'What happened', steps: 'Steps to reproduce', browser: 'Browser and OS (installer problems only)' } as const;
+
 /** The issue's title: Kiln and where it was. Plain text on GitHub; never the person's own words. */
 const titleOf = (f: ProblemFields) => `Kiln: ${f.where || 'a problem'}`.slice(0, 120);
 
 /** The issue a problem report opens: its title and body, from the cleaned fields only, in the bug form's layout. */
 export function problemIssueOf(f: ProblemFields): { title: string; body: string } {
   const sections: [string, string][] = [
-    ['Area', AREA],
-    ['What happened', val(f.what)],
+    [PROBLEM_FORM_LABELS.area, AREA],
+    [PROBLEM_FORM_LABELS.what, val(f.what)],
   ];
   if (f.diagnostic) sections.push(['Diagnostic summary', DIAGNOSTICS[f.diagnostic]]);
   sections.push(
-    ['Steps to reproduce', val(f.steps)],
+    [PROBLEM_FORM_LABELS.steps, val(f.steps)],
     ['Where in Kiln', val(f.where)],
-    ['Browser and OS (installer problems only)', val(f.browser)],
+    [PROBLEM_FORM_LABELS.browser, val(f.browser)],
   );
   const from = 'Sent from Kiln, without a GitHub account.';
   return { title: titleOf(f), body: `${sections.map(([h, v]) => `### ${h}\n\n${v}`).join('\n\n')}\n\n---\n\n_${from}_\n${contactBlock(f.contact)}` };
@@ -112,7 +115,7 @@ export function problemIssueOf(f: ProblemFields): { title: string; body: string 
  * happened" (the template has no field for it). The two answers are cut, as encoded, to keep the address under the
  * limit; `cut` says whether either lost anything.
  */
-export function problemGithubForm(raw: ProblemFields): { url: string; cut: boolean } {
+export function problemGithubForm(raw: ProblemFields, max = FORM_URL_MAX): { url: string; cut: boolean } {
   const f = cleanProblem(raw);
   const q = new URLSearchParams({ template: PROBLEM_TEMPLATE, title: titleOf(f), area: AREA });
   if (f.browser) q.set('browser', f.browser);
@@ -121,7 +124,7 @@ export function problemGithubForm(raw: ProblemFields): { url: string; cut: boole
   const suffix = context && f.what ? `\n\n${context}` : context;
   // Only the person's description can be shortened. Count the encoded suffix without a second "what=".
   const reserved = encoded('what', suffix) - encoded('what', '');
-  const left = FORM_URL_MAX - base.length;
+  const left = max - base.length;
   const need = (k: string, v: string) => (v ? encoded(k, v) + 1 : 0);
   const wBudget = Math.max(Math.floor(left / 2), left - need('steps', f.steps));
   const description = fit('what', f.what, wBudget - 1 - reserved);

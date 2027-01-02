@@ -26,7 +26,7 @@ import x from './screens.module.css';
 import { reportAvailability, ReportStop, StoppedAgain, useStop } from '../report/CheckDetails';
 import type { StartupScreen } from './diagnosis';
 import { BackButton, Foot, TroubleReport } from '../components/Nav';
-import { BrowserAsk, DriverNote, Hands, Instructions, Note, Progress, Usually, Wait, clock, type ProgressRow } from '../components/Kit';
+import { BrowserAsk, DriverNote, Hands, Instructions, Note, Progress, Usually, Wait, clock, noteLook, type ProgressRow } from '../components/Kit';
 import { WindowsUsb } from '../components/WindowsUsb';
 import { rich as frameRich } from '../device/rich';
 import { useLanguage, useText } from '../i18n/I18n';
@@ -34,7 +34,7 @@ import { useKilnT } from '../i18n/kiln';
 import { useSetupT } from '../i18n/setup';
 import { rich } from '../i18n/rich';
 import { upperFirst } from '../i18n/made';
-import { Installed } from './Installed';
+import { Installed, type HomeActions } from './Installed';
 import { PanelsToCompare } from '../components/WrongPanel';
 import { pickerHref } from './wrongChip';
 import {
@@ -189,7 +189,7 @@ export function Connect({ s, session, frame, base, onShowRecovery }: P & { base?
         </p>
         {!undo && s.releaseBeta && <p className="small">{t('release.beta')}</p>}
         {!hideManualInWaiting && note && (
-          <Note tone="info" title={note.title}>
+          <Note {...noteLook(note)} title={note.title}>
             {note.body}
             {note.link && <>{' '}<a className="link" href={note.link.href} target="_blank" rel="noopener">{note.link.text}</a></>}
           </Note>
@@ -247,7 +247,7 @@ export function Connect({ s, session, frame, base, onShowRecovery }: P & { base?
         </RadioGroup.Root>
       )}
       {note && (
-        <Note tone="info" title={note.title}>
+        <Note {...noteLook(note)} title={note.title}>
           {note.body}
           {note.link && <>{' '}<a className="link" href={note.link.href} target="_blank" rel="noopener">{note.link.text}</a></>}
         </Note>
@@ -279,12 +279,12 @@ export function Connect({ s, session, frame, base, onShowRecovery }: P & { base?
 
   return (
     <section className="card" aria-labelledby="h">
-      <h1 id="h">{t('connect.title')}</h1>
+      <h1 id="h">{t('connect.title', { the })}</h1>
       <p className="lede">{undo
         ? (wipes ? t('connect.undo.wipes') : t('connect.undo.keep'))
         : frame.recipe.fel.checkpoint ? t('connect.install.checkpoint')
         : frame.recipe.fel.writes ? t('connect.install.loader')
-        : !canProveOriginal(frame) ? t('connect.install.neutral')
+        : !canProveOriginal(frame) ? t('connect.install.neutral', { the })
         : t('connect.install')}</p>
       {!undo && s.releaseBeta && <p className="small">{t('release.beta')}</p>}
       {undo && s.undo.appsBack && (s.undo.removal
@@ -713,7 +713,7 @@ function SwitchOn({ s, heard, session, frame }: P & { heard: Heard }) {
           </ol>
         </div>
       )}
-      {note && <Note tone="info" title={note.title}>{note.body}</Note>}
+      {note && <Note {...noteLook(note)} title={note.title}>{note.body}</Note>}
       <div className={x.connectActs}>
         <button type="button" className="btn ghost" onClick={() => { session.stopWaiting(); }}>{t('connect.backToSteps')}</button>
       </div>
@@ -1150,7 +1150,8 @@ export function StorageCopy({ session, ahead = false }: { session: Session; ahea
  * 7 · Done: calm Uplight completion with cool sky-to-violet light on the panel stage. After an install it is the list of
  * what is left (Installed.tsx); after Undo, what is back.
  */
-export function Done({ s, session, frame, children, proveOriginal = true, radioSkipped }: SP & {
+export function Done({ s, session, frame, children, home, proveOriginal = true, radioSkipped }: SP & {
+  home?: HomeActions;
   children?: ReactNode;
   proveOriginal?: boolean;
   radioSkipped?: KilnFrame['undo']['controllerSkipped'];
@@ -1158,7 +1159,7 @@ export function Done({ s, session, frame, children, proveOriginal = true, radioS
   const t = useKilnT();
   const tx = useText();
   const d = s.done!;
-  if (s.flow === 'install') return <Installed s={s} session={session} frame={frame} proveOriginal={proveOriginal}>{children}</Installed>;
+  if (s.flow === 'install') return <Installed s={s} session={session} frame={frame} home={home} proveOriginal={proveOriginal}>{children}</Installed>;
   return (
     <section className="card" aria-labelledby="h">
       <p className={x.eyebrow}>
@@ -1820,7 +1821,7 @@ export function Failure({ s, session, help, frame, base }: { s: WizardState; ses
             </ol>
           )}
           {advice.wrongPanel && <PanelsToCompare ids={advice.wrongPanel.compare} />}
-          {helpNote && <Note tone="info" title={helpNote.title}>{helpNote.body}</Note>}
+          {helpNote && <Note {...noteLook(helpNote === adapterNote && adapterNote ? adapterNote : {})} title={helpNote.title}>{helpNote.body}</Note>}
         </>
       ) : (
         <p className="lede">{tx(f.body)}</p>
@@ -1909,7 +1910,8 @@ export function Failure({ s, session, help, frame, base }: { s: WizardState; ses
       )}
       {f.backup?.diagnostic && saved}
       <div className={`${x.footRow} ${x.failureFootRow}`}>
-        {!f.wrote && !f.loaderKept && !f.recoveryOpen && !f.bootCheckStop?.loaderKept && <BackButton go={{ href: '/' }} label={t('wrongFrame.chooseAnother')} />}
+        {/* not beside a main button that goes to the same page */}
+        {advice.primaryAction !== 'choose-panel' && !f.wrote && !f.loaderKept && !f.recoveryOpen && !f.bootCheckStop?.loaderKept && <BackButton go={{ href: '/' }} label={t('wrongFrame.chooseAnother')} />}
         {(advice.primaryAction !== 'review' || !f.diagnosis) && <TroubleReport />}
       </div>
     </section>

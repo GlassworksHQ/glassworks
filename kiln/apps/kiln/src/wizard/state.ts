@@ -243,6 +243,8 @@ export interface DoneState {
   updatesState?: string;
   /** Apps left on the device that may take the screen from ours, by package (AppResult). */
   otherLaunchers?: string[];
+  /** The home screen isn't Glassworks' yet. */
+  homeLeft?: HomeLeft;
   /** The newer version of the app the device had already, which stayed. */
   keptNewer?: string;
   /** Whether the app opens fast, once Kiln knows; none when the install started no such job (Android 6), or after a reload. */
@@ -262,8 +264,15 @@ export function doneHa(st: Pick<SetupState, 'ip' | 'online' | 'ha'>): DoneHa {
   return { ...(left ? { left } : {}), ...(added ? { added: true } : {}), signedIn, ...(url && validHaUrl(url) ? { url: `${new URL(url).origin}/config/integrations` } : {}) };
 }
 
-/** What an install's Done has left to do, in its order: a backup that is only in this browser, then Home Assistant. */
-export const stillLeft = (s: Pick<WizardState, 'done' | 'downloaded'>): ('backup' | 'ha')[] => [
+/** Why the home button doesn't open Glassworks. `held`: the app Android won't turn off for Kiln, by name; `opened`: the activity that opened instead. */
+export interface HomeLeft { held?: string; opened?: string }
+
+/** Set-up follows an install of the app alone: what it left undone, and whether Done was reached (`finished`). */
+export interface AppInstall { homeLeft?: HomeLeft; finished?: true }
+
+/** What an install's Done has left to do, in its order: the home screen, a backup that is only in this browser, then Home Assistant. */
+export const stillLeft = (s: Pick<WizardState, 'done' | 'downloaded'>): ('home' | 'backup' | 'ha')[] => [
+  ...(s.done?.homeLeft ? ['home' as const] : []),
   ...(s.done?.backup && `${s.downloaded}.zip` !== s.done.backup.name ? ['backup' as const] : []),
   ...(s.done?.ha?.left ? ['ha' as const] : []),
 ];

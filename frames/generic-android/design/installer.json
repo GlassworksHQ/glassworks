@@ -23,7 +23,7 @@
     "lines": { "generic": "generic-android", "legacy": "generic-android-legacy" },
     "needs": {
       "generic": "Android 8 or newer",
-      "either": "The browser doesn't say the Android version. Glassworks needs Android 8, or its legacy build on Android 6 and 7. The next step has both."
+      "either": "The next step has both builds: one for Android 8 and newer, one for Android 6 and 7. This browser doesn't say which Android this is."
     },
     "why": "Glassworks from the tablet's own browser, no computer (#403): the APK of the build that fits, from each line's newest release"
   },

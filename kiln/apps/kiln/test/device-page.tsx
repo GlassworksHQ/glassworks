@@ -1,7 +1,7 @@
 // The device page as a person sees a demo state: the install's own screens, or once the install handed the device over,
 // the standard flow's (StandardWizard) with what the install left to say on its Done. As DevicePage renders them.
 import { act, render } from '@testing-library/react';
-import { AppFlow, ImageFlow, LiveAppOutcome, LiveImageOutcome, appSteps } from '../src/device/DevicePage';
+import { AppFlow, ImageFlow, LiveImageOutcome, appSteps } from '../src/device/DevicePage';
 import { appDemo, type AppDemo } from '../src/device/demo';
 import { imageDemo, type ImageDemo } from '../src/device/imageDemo';
 import { imageSteps } from '../src/device/ImageScreens';
@@ -31,7 +31,7 @@ export async function showApp(d: AppDemo) {
   const h = handTo();
   const app = await appDemo(mirrorEntry, d, true, h.handOver);
   const ss = h.standard();
-  if (ss) render(<StandardWizard session={ss} base="/lululemon-mirror" before={appSteps(mirrorFrame)} outcome={<LiveAppOutcome app={app} />} />);
+  if (ss) render(<StandardWizard session={ss} base="/lululemon-mirror" before={appSteps(mirrorFrame)} home={{ connect: () => {}, fastboot: () => {} }} />);
   else render(<AppFlow session={app} />);
   await settle();
   return { app, standard: ss };
