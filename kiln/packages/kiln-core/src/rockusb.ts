@@ -11,7 +11,7 @@
 // - The installer link writes only the partitions the frame names, padded to the whole partition and read back whole,
 //   and Copy A only with bytes equal to Copy B (the stock loader back), read back with Copy B again.
 import {
-  CommandRefused, MalformedResetStatus, RockUsbDevice, SECTOR_SIZE, UnexpectedAnswer, UsbTimeoutError, downloadMaskromBoot, findPartition, isRockchip, openWebUsbRockUsb, parseGpt, rockUsbFilters,
+  CommandRefused, ControlStalled, MASKROM_REQ_DDR, MalformedResetStatus, RockUsbDevice, SECTOR_SIZE, UnexpectedAnswer, UsbTimeoutError, downloadMaskromBoot, findPartition, isMaskromDevice, isRockchip, openWebUsbRockUsb, parseGpt, rockUsbFilters,
   runsAndroid,
   type Gpt, type GptPartition, type RockUsbTransport,
 } from '@glassworks/rockusb';
@@ -87,11 +87,43 @@ export class LoaderNotStarted extends Error {
   override name = 'LoaderNotStarted';
 }
 
+/**
+ * The panel has another partition table than the frame's: nothing is read from its partitions or written. It may be another
+ * version of the panel, or another panel with the same chip, so the message names the chip and the whole table: partition
+ * names, starts and sizes, which are the same on every unit of a version.
+ */
+export class LayoutMismatch extends Error {
+  override name = 'LayoutMismatch';
+  constructor(why: string, readonly chip: string, readonly partitions: readonly GptPartition[]) {
+    super(`${why}; nothing was changed. Chip ${chip || 'unknown'}, partitions in hex sectors: ${shortTable(partitions)}`);
+  }
+
+  /** One partition a line, for a report. */
+  get table(): string {
+    return [`Chip ${this.chip || 'unknown'}. Partitions (name, start, sectors, size):`,
+      ...listed(this.partitions).map((p) => `${nameOf(p)} 0x${p.startLba.toString(16)} ${p.sectors} (${Math.round(p.bytes / 104857.6) / 10} MiB)`)].join('\n');
+  }
+}
+
+/** A table's names come from the panel: plain short words only, and no more of them than such a panel has. */
+const listed = (all: readonly GptPartition[]) => all.slice(0, 40);
+const nameOf = (p: GptPartition) => p.name.replace(/[^\w.-]/g, '').slice(0, 20) || 'unnamed';
+
+/** `4000 uboot+2000 trust+2000`: a start only where a partition doesn't follow the one before, so the whole table fits in an error's detail. */
+function shortTable(all: readonly GptPartition[]): string {
+  let next: number | undefined;
+  return listed(all).map((p) => {
+    const start = p.startLba === next ? '' : `${p.startLba.toString(16)} `;
+    next = p.startLba + p.sectors;
+    return `${start}${nameOf(p)}+${p.sectors.toString(16)}`;
+  }).join(' ');
+}
+
 function stoppedBy(e: unknown): LoaderStopWhy | undefined {
   if (e instanceof UsbTimeoutError) return 'silent';
   if (e instanceof CommandRefused) return 'refused';
   if (e instanceof UnexpectedAnswer) return 'garbled';
-  if (e instanceof DOMException || (e instanceof Error && /^USB (?:read|write) failed/.test(e.message))) return 'lost';
+  if (e instanceof DOMException || (e instanceof Error && /^USB (?:read|write|control write \(0x[\da-f]+\)) (?:failed|short)/.test(e.message))) return 'lost';
   return undefined;
 }
 
@@ -123,17 +155,21 @@ const equal = (a: Uint8Array, b: Uint8Array) => a.length === b.length && a.every
 const firstDiff = (a: Uint8Array, b: Uint8Array) => a.findIndex((x, i) => x !== b[i]);
 const mib = (n: number) => `${Math.round(n / 1048576)} MiB`;
 
-/** Throws unless the GPT has every partition the frame names, at exactly its start and size. Returns the line to log. */
-export function checkRockUsbLayout(gpt: Gpt, l: RockUsbLayout): string {
-  for (const [name, want] of Object.entries(l.parts)) {
+function checkParts(gpt: Gpt, parts: RockUsbLayout['parts'], chip: string): void {
+  for (const [name, want] of Object.entries(parts)) {
     const p = findPartition(gpt.partitions, name);
-    if (!p) throw new Error(`the partition table has no ${name}. This isn't the device Kiln expects; nothing was changed.`);
+    if (!p) throw new LayoutMismatch(`the partition table has no ${name}. This isn't the device Kiln expects`, chip, gpt.partitions);
     const badSize = want.minSectors ? p.sectors < want.sectors : p.sectors !== want.sectors;
     if (p.startLba !== want.startLba || badSize) {
       const exp = want.minSectors ? `at least ${want.sectors}` : `${want.sectors}`;
-      throw new Error(`${name} is at LBA 0x${p.startLba.toString(16)}, ${p.sectors} sectors, not 0x${want.startLba.toString(16)}, ${exp}. This isn't the layout Kiln expects; nothing was changed.`);
+      throw new LayoutMismatch(`${name} is at LBA 0x${p.startLba.toString(16)}, ${p.sectors} sectors, not 0x${want.startLba.toString(16)}, ${exp}. This isn't the layout Kiln expects`, chip, gpt.partitions);
     }
   }
+}
+
+/** Throws unless the GPT has every partition the frame names, at exactly its start and size. Returns the line to log. */
+export function checkRockUsbLayout(gpt: Gpt, l: RockUsbLayout, chip = ''): string {
+  checkParts(gpt, l.parts, chip);
   const loader = findPartition(gpt.partitions, l.loader.part);
   if (!loader || loader.bytes < 2 * l.loader.copyBytes) throw new Error(`the ${l.loader.part} partition can't hold two ${mib(l.loader.copyBytes)} copies; nothing was changed.`);
   return `partition layout OK (${Object.keys(l.parts).join(', ')})`;
@@ -225,7 +261,7 @@ async function readLoader(dev: RockUsbDevice, l: RockUsbLayout, make: MakeLoader
   const gptBytes = await dev.readLba(0, l.gptSectors);
   let gpt: Gpt;
   try { gpt = parseGpt(gptBytes); } catch (e) { throw new Error(`the partition table can't be read (${(e as Error).message}). Nothing was changed.`); }
-  checkRockUsbLayout(gpt, l);
+  checkRockUsbLayout(gpt, l, chip);
   const loader = findPartition(gpt.partitions, l.loader.part)!;
   const sectors = l.loader.copyBytes / SECTOR_SIZE;
   const copyA = await dev.readLba(loader.startLba, sectors);
@@ -416,35 +452,39 @@ export interface RockUsbDirectLayout {
   writable: readonly string[];
 }
 
-export function checkRockUsbDirectLayout(gpt: Gpt, l: RockUsbDirectLayout): string {
-  for (const [name, want] of Object.entries(l.parts)) {
-    const p = findPartition(gpt.partitions, name);
-    if (!p) throw new Error(`the partition table has no ${name}. This isn't the device Kiln expects; nothing was changed.`);
-    const badSize = want.minSectors ? p.sectors < want.sectors : p.sectors !== want.sectors;
-    if (p.startLba !== want.startLba || badSize) {
-      const exp = want.minSectors ? `at least ${want.sectors}` : `${want.sectors}`;
-      throw new Error(`${name} is at LBA 0x${p.startLba.toString(16)}, ${p.sectors} sectors, not 0x${want.startLba.toString(16)}, ${exp}. This isn't the layout Kiln expects; nothing was changed.`);
-    }
-  }
+export function checkRockUsbDirectLayout(gpt: Gpt, l: RockUsbDirectLayout, chip = ''): string {
+  checkParts(gpt, l.parts, chip);
   return `partition layout OK (${Object.keys(l.parts).join(', ')})`;
 }
 
 /** ResetDevice subcode 6: unmodified Rockchip usbplug writes 0x5242c301 (BOOT_LOADER) and reboots into stock U-Boot Loader. */
 export const USBPLUG_RESET_TO_LOADER = 6;
 
+/** Opens the panel again after usbplug took over its USB. `known`: one this browser may open already; `request`: the browser's list, in a click. */
+export interface MaskromReturn {
+  known(): Promise<RockUsbTransport | undefined>;
+  request(): Promise<RockUsbTransport>;
+}
+
+type AskToPick = <T>(kind: 'fastboot', action: () => Promise<T>, signal: AbortSignal) => Promise<T>;
+
 /**
  * Connect-step loader for MaskROM-entry Rockchip devices:
  * - In MaskROM (bcdUSB bit 0 == 0): uploads unmodified DDR + usbplug into RAM, waits for usbplug, and sends ResetDevice(6)
- *   to enter stock U-Boot Loader with zero flash writes.
+ *   to enter stock U-Boot Loader with zero flash writes. usbplug runs its own USB, so the panel may leave the bus as it
+ *   starts and come back as a new device, which Kiln opens again (`MaskromReturn`).
+ * - Where usbplug already runs (an earlier try stopped there): it looks like MaskROM but refuses the DDR stage, so the
+ *   upload is skipped.
  * - Already in stock U-Boot Loader (e.g. via `adb reboot loader` on Undo): verifies chip and GPT and proceeds directly.
  */
 export class RockUsbMaskromLoader implements LoaderDevice {
   log: (line: string) => void = () => {};
-  readonly dev: RockUsbDevice;
+  dev: RockUsbDevice;
 
   constructor(
-    readonly transport: RockUsbTransport,
+    public transport: RockUsbTransport,
     private readonly sleep: (ms: number) => Promise<void> = (ms) => new Promise((r) => setTimeout(r, ms)),
+    private readonly again?: MaskromReturn,
   ) {
     this.dev = new RockUsbDevice(transport);
   }
@@ -474,11 +514,11 @@ export class RockUsbMaskromLoader implements LoaderDevice {
     try { gpt = parseGpt(gptBytes); } catch (e) {
       throw new Error(`the partition table can't be read (${(e as Error).message}). Nothing was changed.`);
     }
-    checkRockUsbDirectLayout(gpt, l);
+    checkRockUsbDirectLayout(gpt, l, chip);
     return `chip ${chip}; already in stock U-Boot Loader (${gpt.partitions.length} partitions, layout OK)`;
   }
 
-  async handoff(ddr: Uint8Array, usbplug: Uint8Array, onProgress: (x: number) => void): Promise<void> {
+  async handoff(ddr: Uint8Array, usbplug: Uint8Array, onProgress: (x: number) => void, ask?: AskToPick): Promise<void> {
     try {
       if (!this.inMaskrom) {
         onProgress(1);
@@ -486,13 +526,12 @@ export class RockUsbMaskromLoader implements LoaderDevice {
         return;
       }
       onProgress(0);
-      await downloadMaskromBoot(this.transport, ddr, usbplug, {
-        sleep: this.sleep,
-        onProgress: (p) => { onProgress(0.8 * p); },
-      });
-      this.log('DDR and usbplug downloaded to RAM');
+      await reading(() => this.startUsbplug(ddr, usbplug, onProgress));
       await this.sleep(1_500);
-      await this.dev.testUnitReady();
+      try { await this.dev.testUnitReady(); } catch (e) {
+        if (!(e instanceof DOMException)) throw e;
+        if (!await this.reopen(e, ask)) return;
+      }
       onProgress(0.95);
       await this.dev.reset(USBPLUG_RESET_TO_LOADER);
       onProgress(1);
@@ -500,6 +539,47 @@ export class RockUsbMaskromLoader implements LoaderDevice {
     } finally {
       await this.dev.close().catch(() => {});
     }
+  }
+
+  private async startUsbplug(ddr: Uint8Array, usbplug: Uint8Array, onProgress: (x: number) => void): Promise<void> {
+    let sent = false;
+    try {
+      await downloadMaskromBoot(this.transport, ddr, usbplug, {
+        sleep: this.sleep,
+        onProgress: (p) => { sent = true; onProgress(0.8 * p); },
+      });
+      this.log('DDR and usbplug downloaded to RAM');
+    } catch (e) {
+      // the boot ROM takes this request; only its very first piece being refused says that usbplug answers already
+      if (sent || !(e instanceof ControlStalled) || e.index !== MASKROM_REQ_DDR) throw e;
+      try { await this.dev.testUnitReady(); } catch { throw e; }
+      this.log('usbplug already runs in RAM; not downloaded again');
+    }
+  }
+
+  /**
+   * usbplug left USB as it started: the panel it comes back as, without a click if this browser may open it, or else with
+   * one. False when that is a Loader already, which `RockUsbDirectInstaller.open` checks.
+   */
+  private async reopen(gone: unknown, ask?: AskToPick): Promise<boolean> {
+    const { again } = this;
+    if (!again) throw gone;
+    await this.dev.close().catch(() => {});
+    this.log('usbplug started and reconnects over USB');
+    let back: RockUsbTransport | undefined;
+    for (let i = 0; i < 3 && !back; i++) {
+      back = await again.known().catch(() => undefined);
+      if (!back) await this.sleep(1_000);
+    }
+    if (!back) {
+      if (!ask) throw gone;
+      back = await ask('fastboot', () => again.request(), new AbortController().signal);
+    }
+    this.transport = back;
+    this.dev = new RockUsbDevice(back);
+    if (!this.inMaskrom) return false;
+    await reading(() => this.dev.testUnitReady());
+    return true;
   }
 }
 
@@ -532,7 +612,7 @@ export class RockUsbDirectInstaller implements InstallerLink {
     try { gpt = parseGpt(gptBytes); } catch (e) {
       throw new Error(`the partition table can't be read (${(e as Error).message}). Nothing was changed.`);
     }
-    checkRockUsbDirectLayout(gpt, l);
+    checkRockUsbDirectLayout(gpt, l, chip);
     const probe = await dev.readLba(l.readWall.lba, l.readWall.sectors);
     if (probe.every((x) => x === l.readWall.fill)) {
       throw new LoaderNotStarted(`reads past LBA ${l.readWall.lba} came back filled (0x${l.readWall.fill.toString(16)}): stock U-Boot Loader is not running. Nothing was read or written.`);
@@ -597,7 +677,15 @@ export function webRockUsbMaskrom(l: RockUsbDirectLayout): FrameUsb {
     async requestLoader(beforeOpen?: () => Promise<void>) {
       const d = await pickLoader();
       await beforeOpen?.();
-      return openingUsb(d, async () => new RockUsbMaskromLoader(await openWebUsbRockUsb(d)));
+      const open = (x: USBDevice) => openingUsb(x, () => openWebUsbRockUsb(x));
+      return openingUsb(d, async () => new RockUsbMaskromLoader(await openWebUsbRockUsb(d), undefined, {
+        // the same USB ID, still without a Loader: never another panel that waits in its own
+        known: async () => {
+          const back = (await navigator.usb.getDevices()).find((x) => x !== d && x.productId === d.productId && isMaskromDevice(x));
+          return back && open(back);
+        },
+        request: async () => open(await pickLoader()),
+      }));
     },
     async knownInstaller() {
       const d = await knownLoader();

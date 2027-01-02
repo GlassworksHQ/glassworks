@@ -8,7 +8,7 @@
 // data and CSW framing lives in protocol.ts.
 
 import { rememberUsb } from '../../usbContext.ts';
-import { UnexpectedAnswer, UsbTimeoutError } from './errors.ts';
+import { ControlStalled, UnexpectedAnswer, UsbTimeoutError } from './errors.ts';
 
 /** The one thing the protocol needs of a device: move bytes over a bulk IN/OUT endpoint pair. */
 export interface RockUsbTransport {
@@ -237,6 +237,7 @@ export class WebUsbRockUsb implements RockUsbTransport {
       'control write',
       timeoutMs,
     );
+    if (r.status === 'stall') throw new ControlStalled(index);
     if (r.status !== 'ok') throw new Error(`USB control write (0x${index.toString(16)}) failed (${r.status})`);
     if (r.bytesWritten !== data.length) {
       throw new Error(`USB control write (0x${index.toString(16)}) short (${r.bytesWritten}/${data.length})`);

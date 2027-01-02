@@ -3,6 +3,7 @@ import { INSTALLERS } from '@glassworks/frames/catalog';
 import { AdbAuthTimeout, AdbBusy, type PanelShell } from '@glassworks/adb';
 import {
   AssetError,
+  LayoutMismatch,
   LoaderNotStarted,
   LoaderStopped,
   OwnFrameRefused,
@@ -125,6 +126,7 @@ function errorMessage(error: unknown, raw?: string): string {
 /** Maps a thrown error or plain error message into a closed-set install-stats error code. */
 export function classifyError(error?: unknown, raw?: string): string | undefined {
   if (error instanceof OwnFrameRefused) return 'wrongFrame';
+  if (error instanceof LayoutMismatch) return 'layout';
   if (error instanceof LoaderNotStarted) return 'loaderStart';
   if (error instanceof LoaderStopped) {
     return failureReason(error.maskromHint && error.why !== 'android' ? MASKROM_STOPS[error.why] : LOADER_STOPS[error.why]);
@@ -174,7 +176,7 @@ export function classifyError(error?: unknown, raw?: string): string | undefined
   }
   if (/saved loader does not match/i.test(msg)) return 'backupVerify';
   if (/the chip says |does not look like|ro\.board\.platform/i.test(msg)) return 'wrongPanel';
-  if (/partition table|not the layout Kiln expects|can\x27t hold two /i.test(msg)) return 'layout';
+  if (/partition table|(?:not|isn\x27t) the layout Kiln expects|can\x27t hold two /i.test(msg)) return 'layout';
   if (/release to install yet/i.test(msg)) return 'noRelease';
   if (/checksum|SHA-256|not in the manifest|didn\x27t match the published release/i.test(msg)) return 'assetMismatch';
   if (

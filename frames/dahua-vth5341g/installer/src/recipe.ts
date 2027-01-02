@@ -62,9 +62,9 @@ export function vthRecipe(o: VthRecipeOptions = {}): Recipe<AssetName, SetUpOpti
       loader: ['px30-ddr', 'px30-usbplug'],
       installAssets: ['magisk', 'vth-rc', 'vth-frame-sh', 'loader-sh', 'agent-lib-sh', 'vth-agent-sh', 'update-sh', 'firstboot-sh', 'xl-verify', 'bundle-keys'],
       brandingAssets: ['vth-bootanimation', 'vth-splash', 'vth-rro-hotspot-name', 'vth-rro-boot-strings'],
-      boot: (dev, [ddr, usbplug], onProgress) => {
+      boot: (dev, [ddr, usbplug], onProgress, ask) => {
         if (!ddr || !usbplug) throw new Error('Missing PX30 MaskROM RAM loader assets.');
-        return dev.handoff(ddr, usbplug, onProgress);
+        return dev.handoff(ddr, usbplug, onProgress, ask);
       },
       reconnectAskAfterMs: 15_000,
     },

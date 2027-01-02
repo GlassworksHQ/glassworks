@@ -13,6 +13,11 @@ export class UnexpectedAnswer extends RockUsbError {}
 /** The device understood the command and said no. */
 export class CommandRefused extends RockUsbError {}
 
+/** The device refused a vendor control transfer (a stall). A RAM loader that already runs does that to the boot ROM's requests. */
+export class ControlStalled extends Error {
+  constructor(readonly index: number) { super(`USB control write (0x${index.toString(16)}) failed (stall)`); }
+}
+
 /** The device didn't answer in time, or an earlier transfer already hadn't. */
 export class UsbTimeoutError extends Error {
   override name = 'UsbTimeoutError';

@@ -35,6 +35,7 @@ function subjectOf({ session, failure, screen, flow, log }: Props): Subject {
     frame: session.standard.id,
     about,
     failure,
+    ...(failure.partitions && { note: failure.partitions }),
     log,
     screen,
     source: flow === 'install' && reportsEnabled(session) ? session.reportEvidence : undefined,

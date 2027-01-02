@@ -6,7 +6,7 @@ import type { AdbKey, PanelShell } from '@glassworks/adb';
 import type { FelDevice } from '@glassworks/fel';
 import { backupFile, backupId, isBackupIdTaken, verifyStoredFile, type BackupFile, type BackupMeta, type BackupStore } from './backup';
 import type { BackupPlan, FlashStep, InstallerLink, LoaderDevice, PatchContext, Recipe } from './recipe';
-import { restartAfterVerification } from './rockusb';
+import { LayoutMismatch, restartAfterVerification } from './rockusb';
 import type { Heard } from './serial';
 import { PendingReset, StorageNotErased, WipeFailed, assertNoPendingReset, checkNoPendingReset, checkWipe, queueWipe, readBootMessage, type BootMessage } from './wipe';
 
@@ -327,22 +327,28 @@ export class InstallFlow<A extends string, O, R, D extends LoaderDevice = FelDev
 
   /**
    * Polls for an already-permitted device while, after `askAfterMs`, also asking the user to pick it.
-   * Whichever comes first wins; the other is called off.
+   * Whichever comes first wins; the other is called off. A panel with another partition table ends both: picking it again
+   * can't change that.
    */
   private async findOrAsk<T>(kind: AskKind, find: () => Promise<T | undefined>, request: () => Promise<T>, askAfterMs: number): Promise<T> {
     const stop = new AbortController();
+    let refuse: (e: LayoutMismatch) => void = () => {};
+    const refused = new Promise<never>((_, reject) => { refuse = reject; });
+    refused.catch(() => {}); // it may come after the other won
+    const unlessRefused = (e: unknown) => { if (e instanceof LayoutMismatch) refuse(e); };
     const poll = (async (): Promise<T> => {
       while (!stop.signal.aborted) {
-        const x = await find().catch(() => undefined);
+        const x = await find().catch((e: unknown) => { unlessRefused(e); return undefined; });
         if (x) return x;
         await this.sleep(1000);
       }
       return new Promise<T>(() => {}); // called off: never settles
     })();
-    const early = await Promise.race([poll, this.sleep(askAfterMs).then(() => undefined)]);
-    if (early) { stop.abort(); return early; }
     try {
-      return await Promise.race([poll, this.ui.ask(kind, request, stop.signal)]);
+      const early = await Promise.race([poll, refused, this.sleep(askAfterMs).then(() => undefined)]);
+      if (early) return early;
+      const pick = () => request().catch((e: unknown) => { unlessRefused(e); throw e; });
+      return await Promise.race([poll, refused, this.ui.ask(kind, pick, stop.signal)]);
     } finally {
       stop.abort();
     }
