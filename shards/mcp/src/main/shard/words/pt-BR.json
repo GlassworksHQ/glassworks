@@ -6,7 +6,6 @@
   "mcp.disconnect.title": "Apps conectados",
   "mcp.disconnect.detail": "Desconecta todos agora. Um app que você permitiu pode se conectar de novo.",
   "mcp.disconnect.label": "Desconectar todos",
-  "mcp.disconnect.done": "Todos os apps foram desconectados.",
   "mcp.securityHint": "Os apps entram pelo seu navegador. Para vê-los ou retirar o acesso, abra a página Gerenciar deste painel em um navegador e vá em Segurança.",
   "mcp.status.listening": "Pronto para apps de IA na porta {port}",
   "mcp.status.listeningSessions": "{count, plural, one {Porta {port} · 1 app conectado} other {Porta {port} · # apps conectados}}",

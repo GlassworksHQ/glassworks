@@ -6,7 +6,6 @@
   "mcp.disconnect.title": "Connected apps",
   "mcp.disconnect.detail": "Disconnects them now. An app you’ve allowed can connect again.",
   "mcp.disconnect.label": "Disconnect all",
-  "mcp.disconnect.done": "All apps are disconnected.",
   "mcp.securityHint": "Apps sign in through your browser. To see them or take their access away, open this panel’s Manage page in a browser and go to Security.",
   "mcp.status.listening": "Ready for AI apps on port {port}",
   "mcp.status.listeningSessions": "{count, plural, one {Port {port} · 1 app connected} other {Port {port} · # apps connected}}",

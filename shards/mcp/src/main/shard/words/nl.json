@@ -6,7 +6,6 @@
   "mcp.disconnect.title": "Verbonden apps",
   "mcp.disconnect.detail": "Verbreekt de verbinding nu. Een app die je hebt toegestaan, kan weer verbinden.",
   "mcp.disconnect.label": "Alles beëindigen",
-  "mcp.disconnect.done": "Alle apps zijn losgekoppeld.",
   "mcp.securityHint": "Apps melden zich aan via je browser. Wil je ze zien of hun toegang intrekken? Open de beheerpagina van dit paneel in een browser en ga naar Beveiliging.",
   "mcp.status.listening": "Klaar voor AI-apps op poort {port}",
   "mcp.status.listeningSessions": "{count, plural, one {Poort {port} · 1 app verbonden} other {Poort {port} · # apps verbonden}}",

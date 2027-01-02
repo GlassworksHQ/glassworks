@@ -6,7 +6,6 @@
   "mcp.disconnect.title": "Applis connectées",
   "mcp.disconnect.detail": "Les déconnecte maintenant. Une appli que tu as autorisée peut se reconnecter.",
   "mcp.disconnect.label": "Tout déconnecter",
-  "mcp.disconnect.done": "Toutes les applis sont déconnectées.",
   "mcp.securityHint": "Les applications se connectent via ton navigateur. Pour les voir ou leur retirer l’accès, ouvre la page Gestion de ce panneau dans un navigateur, puis Sécurité.",
   "mcp.status.listening": "Prêt pour les applis d’IA sur le port {port}",
   "mcp.status.listeningSessions": "{count, plural, one {Port {port} · 1 appli connectée} other {Port {port} · # applis connectées}}",

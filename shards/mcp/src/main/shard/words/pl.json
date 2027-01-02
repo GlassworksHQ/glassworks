@@ -6,7 +6,6 @@
   "mcp.disconnect.title": "Połączone aplikacje",
   "mcp.disconnect.detail": "Rozłącza je teraz. Aplikacja, na którą zezwolono, może połączyć się ponownie.",
   "mcp.disconnect.label": "Rozłącz wszystkich",
-  "mcp.disconnect.done": "Wszystkie aplikacje zostały rozłączone.",
   "mcp.securityHint": "Aplikacje logują się przez przeglądarkę. Aby je zobaczyć lub odebrać im dostęp, otwórz stronę zarządzania tego panelu w przeglądarce i przejdź do sekcji Bezpieczeństwo.",
   "mcp.status.listening": "Gotowe na aplikacje AI na porcie {port}",
   "mcp.status.listeningSessions": "{count, plural, one {Port {port} · 1 połączona aplikacja} few {Port {port} · # połączone aplikacje} many {Port {port} · # połączonych aplikacji} other {Port {port} · # połączonej aplikacji}}",

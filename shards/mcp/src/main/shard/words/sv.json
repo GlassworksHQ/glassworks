@@ -6,7 +6,6 @@
   "mcp.disconnect.title": "Anslutna appar",
   "mcp.disconnect.detail": "Kopplar från dem nu. En app du har tillåtit kan ansluta igen.",
   "mcp.disconnect.label": "Koppla från alla",
-  "mcp.disconnect.done": "Alla appar är frånkopplade.",
   "mcp.securityHint": "Appar loggar in via webbläsaren. Öppna panelens hanteringssida i en webbläsare och gå till Säkerhet för att se dem eller ta bort deras åtkomst.",
   "mcp.status.listening": "Redo för AI-appar på port {port}",
   "mcp.status.listeningSessions": "{count, plural, one {Port {port} · 1 app ansluten} other {Port {port} · # appar anslutna}}",

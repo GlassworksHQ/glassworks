@@ -81,6 +81,7 @@ class McpShardTest {
         shard.onEvent(ShardEvent.ButtonPressed(McpShard.KEY_DISCONNECT))
         assertEquals("0", context.diagnostics.current?.fields?.get("active_sessions"))
         assertFalse(disconnect())
+        assertTrue("the line says so", context.settings.current.any { it is Setting.Note && it.text == "mcp.sessions(count=0)" })
         assertEquals(404, pingStatusOn(port, token, sessionId))
 
         // Open a new session, then stop the shard: socket closes immediately and connections fail.
@@ -114,8 +115,11 @@ class McpShardTest {
         address = "192.0.2.30"
         addressChanged!!()
         assertTrue(shown(), "http://192.0.2.30:" in shown())
+        assertTrue("192.0.2.30" in shard.ownHosts())
         address = "192.0.2.31"
         addressChanged!!()
+        assertTrue("it answers there at once", "192.0.2.31" in shard.ownHosts())
+        assertFalse("192.0.2.30" in shard.ownHosts())
         assertTrue(shown(), "http://192.0.2.31:" in shown())
         val late = addressChanged!!
         shard.stop()

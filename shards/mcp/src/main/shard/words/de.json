@@ -6,7 +6,6 @@
   "mcp.disconnect.title": "Verbundene Apps",
   "mcp.disconnect.detail": "Trennt sie sofort. Eine App, die du erlaubt hast, kann sich wieder verbinden.",
   "mcp.disconnect.label": "Alle trennen",
-  "mcp.disconnect.done": "Alle Apps sind getrennt.",
   "mcp.securityHint": "Apps melden sich über deinen Browser an. Um sie zu sehen oder ihnen den Zugriff zu nehmen, öffne die Verwaltung dieses Panels im Browser und geh zu Sicherheit.",
   "mcp.status.listening": "Bereit für KI-Apps auf Port {port}",
   "mcp.status.listeningSessions": "{count, plural, one {Port {port} · 1 App verbunden} other {Port {port} · # Apps verbunden}}",

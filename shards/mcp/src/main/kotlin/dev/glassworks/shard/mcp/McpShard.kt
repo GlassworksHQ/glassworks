@@ -70,7 +70,11 @@ class McpShard internal constructor(
         cachedHostsAtMs = System.nanoTime() / 1_000_000L
         startListener()
         updateUi()
-        unwatch = watchAddresses(context.appContext) { updateUi() }
+        unwatch = watchAddresses(context.appContext) {
+            // The new address is one to answer at from now on, not only once the old list has aged.
+            cachedHosts = emptySet()
+            updateUi()
+        }
     }
 
     override fun stop() = synchronized(lifecycleLock) {
@@ -97,10 +101,8 @@ class McpShard internal constructor(
             }
             is ShardEvent.ButtonPressed -> {
                 if (event.key == KEY_DISCONNECT) {
-                    val proto = synchronized(lock) { protocol }
-                    proto?.clearSessions()
-                    shard.settings.finished(KEY_DISCONNECT, shard.words("mcp.disconnect.done"), ok = true)
-                    updateUi()
+                    // The line over the button says that nobody is connected, and the button goes: updateUi, by way of the protocol.
+                    synchronized(lock) { protocol }?.clearSessions()
                 }
             }
             is ShardEvent.LanguageChanged -> updateUi()
@@ -278,6 +280,7 @@ class McpShard internal constructor(
             out += node
             out += node + ".local"
         }
+        lanAddress()?.let { out += it }
         runCatching {
             for (iface in NetworkInterface.getNetworkInterfaces()?.toList().orEmpty()) {
                 for (addr in iface.inetAddresses.toList()) {
