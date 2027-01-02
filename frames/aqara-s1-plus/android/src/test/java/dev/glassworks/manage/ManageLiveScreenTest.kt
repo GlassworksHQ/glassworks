@@ -128,8 +128,8 @@ class ManageLiveScreenTest {
         assertTrue("asked again", f.userChecks.size > asked)
         assertNull(f.watcher)
         val drawn = f.asked.size
-        assertEquals(403, picture().status)
-        assertEquals(403, start().status)
+        assertEquals("signed out of Manage too", 401, picture().status)
+        assertEquals(401, start().status)
         assertEquals(drawn, f.asked.size)
     }
 

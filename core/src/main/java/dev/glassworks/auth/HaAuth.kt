@@ -529,6 +529,9 @@ object HaAuth {
         }
     })
 
+    /** What the Manage page has to end in Home Assistant before the app restarts ([ManagePage.beforeRestart]); then [done], on the main thread. */
+    fun beforeRestart(done: () -> Unit) = manage?.beforeRestart(done) ?: done()
+
     @Synchronized
     fun stopServer() {
         approval?.stop()

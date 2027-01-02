@@ -217,6 +217,8 @@ internal fun remoteWords(): JSONObject = JSONObject().apply {
     put("lost", manageText("manage.remote.lost"))
     put("signedOut", manageText("manage.remote.signedOut"))
     put("screen", manageText("manage.remote.screen"))
+    put("again", manageText("manage.remote.again"))
+    put("signIn", manageText("manage.signIn.continue"))
 }
 
 /** What the Overview's script says (overview.js). */
@@ -231,6 +233,7 @@ internal fun overviewWords(): JSONObject = JSONObject().apply {
     put("gone", manageText("manage.remote.gone"))
     put("signedOut", manageText("manage.remote.signedOut"))
     put("screen", manageText("manage.remote.screen"))
+    put("signIn", manageText("manage.signIn.continue"))
 }
 
 internal fun String.inPanelLanguage() =

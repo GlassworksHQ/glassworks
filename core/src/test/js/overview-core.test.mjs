@@ -26,7 +26,7 @@ function page(answers = [picture], start = { status: 200, watch: '7' }) {
   p.watch = watch({
     post, words,
     show: (b) => { p.shown = b; },
-    say: (state, text) => { p.state = state; p.said = text; },
+    say: (state, text, signIn) => { p.state = state; p.said = text; p.signIn = !!signIn; },
     later: (f, ms) => { p.timers.push({ f, ms }); return p.timers.length; },
     cancel: () => { p.timers = []; },
   });
@@ -200,3 +200,18 @@ for (const [status, problem, said] of [[410, 'x', 'ended'], [401, null, 'signed 
     assert.equal(p.timers.length, 0);
   });
 }
+
+test('Home Assistant has to say who it is first: the page can offer that, at the start and later', async () => {
+  const again = { status: 403, problem: 'Continue with Home Assistant', signIn: true };
+  const p = page([picture], again);
+  await p.watch.start();
+  assert.deepEqual([p.state, p.said, p.signIn], ['off', again.problem, true]);
+  const later = page([picture, again]);
+  await later.watch.start();
+  assert.equal(later.signIn, false);
+  await later.tick();
+  assert.deepEqual([later.state, later.said, later.signIn], ['off', again.problem, true]);
+  const over = page([{ status: 401, problem: "Alex isn't an administrator" }]);
+  await over.watch.start();
+  assert.deepEqual([over.said, over.signIn], ["Alex isn't an administrator", false], "the panel's own words for it");
+});

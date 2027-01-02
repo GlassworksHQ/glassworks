@@ -38,10 +38,14 @@ let touchProblem = null;
 let held = null;
 /** The same for touches. */
 let touchHeld = null;
+/** While set, Home Assistant has to say who this is first; and what the panel answers Continue with, as `[status, body]`. */
+let asks = false;
+let goes = [200, {}];
 const server = http.createServer(async (req, res) => {
   const path = new URL(req.url, 'http://x').pathname;
   const send = (status, body, type = 'application/json', more = {}) => { res.writeHead(status, { 'Content-Type': type, 'Cache-Control': 'no-store', ...more }); res.end(typeof body === 'string' || Buffer.isBuffer(body) ? body : JSON.stringify(body)); };
-  if (path === '/remote' && req.method === 'GET') return send(200, page, 'text/html; charset=utf-8', { 'Content-Security-Policy': csp });
+  if (path === '/login') return send(200, '<p>Home Assistant</p>', 'text/html');
+  if (path === '/remote' && req.method === 'GET') return send(200, page.replace('data-signin=""', 'data-signin="' + (asks ? '1' : '') + '"'), 'text/html; charset=utf-8', { 'Content-Security-Policy': csp });
   if (path.startsWith('/manage/font/')) return send(200, readFileSync(join(assets, 'inter.woff2')), 'font/woff2');
   if (path.startsWith('/manage/js/')) return send(200, readFileSync(join(assets, path.slice(11))), 'text/javascript');
   if (req.method !== 'POST') return send(404, 'no', 'text/plain');
@@ -50,6 +54,11 @@ const server = http.createServer(async (req, res) => {
   const f = new URLSearchParams(body);
   assert.equal(f.get('csrf'), csrf, path + ' carries the form token');
   const what = path.split('/').pop();
+  if (path === '/manage/ha') {
+    got.push('continue ' + f.get('next') + ' ' + f.get('go'));
+    return send(...goes);
+  }
+  if (asks) return send(403, { problem: 'Continue with Home Assistant to see this panel.', signIn: true });
   got.push([what, f.get('g') ?? f.get('k') ?? f.get('live') ?? ''].join(' ').trim());
   if (what === 'start') { control = true; return send(200, { ok: true }); }
   if (what === 'stop') { control = false; return send(200, { ok: true }); }
@@ -321,6 +330,30 @@ try {
   await js("document.querySelector('.rmb button:not([hidden])').focus()");
   await until("document.querySelector('.rms img')?.naturalWidth && !document.querySelector('.rms button')", 'the picture again');
   assert.equal(await focused(), 'Take control', "a focus that's elsewhere stays");
+
+  // The sign-in the panel kept is over while the page is open: Continue takes the buttons' place.
+  const words = () => js("[...document.querySelectorAll('#gw-remote button')].filter((b) => b.checkVisibility()).map((b) => b.textContent)");
+  asks = true;
+  await click('Take control');
+  await until("document.querySelector('.rmb p').textContent.startsWith('Continue with Home Assistant')", 'why it stops');
+  assert.deepEqual(await words(), ['Continue with Home Assistant']);
+  // Opened then: it starts with it, asks for nothing, and Home Assistant down is said right here.
+  got.length = 0;
+  await look(1440, 'dark');
+  await call('Page.navigate', { url: 'about:blank' });
+  await call('Page.navigate', { url: PAGE });
+  await until("document.querySelectorAll('#gw-remote button').length > 2", 'the page that starts with Continue');
+  assert.deepEqual(await words(), ['Continue with Home Assistant']);
+  assert.deepEqual(got, []);
+  await shot('07-continue');
+  goes = [503, { problem: "Can't reach Home Assistant. Try again in a moment." }];
+  await click('Continue with Home Assistant');
+  await until("document.querySelector('.rmb p').textContent.startsWith(\"Can't reach Home Assistant\")", 'Home Assistant down');
+  assert.deepEqual(await words(), ['Continue with Home Assistant'], 'to try again');
+  goes = [200, { url: PAGE.replace('/remote', '/login') }];
+  await click('Continue with Home Assistant');
+  await until("location.pathname === '/login'", "Home Assistant's login");
+  assert.deepEqual(got, ['continue /remote json', 'continue /remote json'], 'and back to this page');
   assert.deepEqual(refused, [], 'the CSP blocked nothing, and no script failed');
   console.log('ok');
 } finally {

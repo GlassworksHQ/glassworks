@@ -8,7 +8,7 @@
 // signed in, and copies settings from one panel to another. No panel sees another's requests. The token goes
 // only to a device Home Assistant lists as a Glassworks panel that answers as one first (readPanel).
 
-import { words, fill, panelKeep, authorizeUrl, base64url, copyOver, current, panelAccess, panelForget, panelsFrom, pair, picks, pkceChallenge, plan, readPanel, revokeAt, signedOutBy, storedFor, tokenRequest, usable } from './panels-core.js';
+import { words, fill, answers, bringBack, panelKeep, authorizeUrl, base64url, copyOver, current, panelAccess, panelForget, panelHolds, panelsFrom, pair, picks, pkceChallenge, plan, readPanel, revokeAt, signedOutBy, storedFor, tokenRequest, usable } from './panels-core.js';
 import { readHealth } from './panels-fleet.js';
 import { countText, h, head, pressing, redraw } from './panels-bits.js';
 import { cards } from './panels-cards.js';
@@ -55,6 +55,8 @@ function top(title = words.title, ...line) {
   if (say.textContent !== kids.map((x) => x.textContent ?? x).join('')) redraw(say, ...kids);
 }
 const clientId = location.origin + '/';
+/** What this page goes by at the panel, which counts the pages that have a token. A new one each time it goes, as it may come back. */
+let page = random(12);
 const KEY = 'gw-ha';
 const STATE = 'gw-ha-state';
 const VERIFIER = 'gw-ha-verifier';
@@ -115,13 +117,13 @@ function dropOthers() {
 const tokenCall = (form) => tokenRequest(ha, form);
 
 /**
- * A current access token, renewed from the refresh token a minute before it runs out; null when signed out,
- * also when a sign-out came while it was being renewed: the renewal then stores nothing (CodeRabbit on #534).
+ * A current access token, good for [needed] ms at least: renewed from the refresh token before it runs out; null when signed
+ * out, also when a sign-out came while it was being renewed: the renewal then stores nothing (CodeRabbit on #534).
  */
-async function token() {
+async function token(needed = 60_000) {
   const t = stored();
   if (!t) return null;
-  if (Date.now() < t.until - 60_000) return t.access;
+  if (Date.now() < t.until - needed) return t.access;
   if (t.viaPanel) return fromPanel();
   const mine = generation;
   let j;
@@ -158,8 +160,14 @@ function random(n) {
   return base64url(b);
 }
 
-/** To HA's login page, with a state and a PKCE verifier this tab keeps for the way back. */
-function signIn() {
+/** To HA's login page, with a state and a PKCE verifier this tab keeps for the way back. Not when that page wouldn't load. */
+async function signIn() {
+  const mine = generation;
+  if (!(await answers(ha))) {
+    if (mine === generation) say(listCard, words.heading, words.haUnavailable, h('button', { class: 'pill primary', type: 'button', onclick: signIn }, words.continue));
+    return;
+  }
+  if (mine !== generation) return;
   const state = random(18);
   const verifier = random(32);
   keep(STATE, state);
@@ -172,24 +180,112 @@ function signIn() {
 async function fromPanel() {
   const mine = generation;
   const was = stored();
-  const a = haSignIn ? await panelAccess(csrf) : null;
+  const a = haSignIn ? await panelAccess(csrf, undefined, undefined, page) : null;
   if (mine !== generation) return null;
   // An outage keeps the sign-in where it is: the page says so and tries again, rather than asking for a new one.
   if (a && a.outage) throw Object.assign(new Error(a.problem), { panel: true });
   if (a && a.manageEnded) {
+    endOwn(was, a.run);
     keep(KEY, null);
     throw Object.assign(new Error(a.problem), { panel: true, manageEnded: true });
   }
   if (a && a.stale) throw Object.assign(new Error(a.problem), { panel: true, stale: true });
-  if (!a) { keep(KEY, null); return null; }
+  if (!a || a.none) { endOwn(was, a?.run); keep(KEY, null); return null; }
   // A renewal keeps who signed in, for the list's header; stored() is already this HA and this session's, or null.
   const user = was && was.viaPanel ? was.user : undefined;
-  keep(KEY, JSON.stringify({ ha, session, viaPanel: true, user, access: a.access_token, until: Date.now() + a.expires_in * 1000 }));
+  keep(KEY, JSON.stringify({ ha, session, viaPanel: true, user, run: a.run, access: a.access_token, until: Date.now() + a.expires_in * 1000 }));
   return a.access_token;
 }
 
+/**
+ * The panel's app restarted ([run], its start now, isn't the one [t]'s token is from), so it forgot the sign-in that token
+ * is from, and couldn't be given it back: the token's last use is to end that sign-in in Home Assistant, which otherwise
+ * lists it for weeks. Nobody waits for it. In the same start, the panel has ended it itself.
+ */
+function endOwn(t, run) {
+  if (fromBefore(t, run) && Date.now() < t.until) endWith(t);
+}
+
+/** Whether [t] is a token this panel gave in an earlier start than [run]. */
+const fromBefore = (t, run) => !!(t?.viaPanel && t.run && run && t.run !== run);
+
+/** Ends the sign-in [t]'s token is from in Home Assistant, with that token: true once it's ended, or wasn't taken any more. */
+async function endWith(t) {
+  try {
+    const [all] = await ask(t.access, ['auth/refresh_tokens']);
+    const own = all.find((x) => x.is_current);
+    if (!own) return false;
+    await ask(t.access, [{ type: 'auth/delete_refresh_token', refresh_token_id: own.id }]);
+    return true;
+  } catch (e) {
+    return e.signIn === true;
+  }
+}
+
+/**
+ * This panel ([got], its answer to the token [access]) says Home Assistant no longer takes the token it gave this tab: its
+ * sign-in was ended meanwhile, as before a restart while this tab was in the background. Whatever the panel keeps now, the
+ * token goes, and the page starts anew: with the panel's newer sign-in, or with Continue. True when it did.
+ */
+async function letGoOfGone(got, access) {
+  const ours = () => stored()?.viaPanel && stored().access === access;
+  if (!got.self || !got.reach.gone || !ours()) return false;
+  const mine = generation;
+  const kept = await panelHolds(csrf);
+  if (kept == null || mine !== generation || !ours()) return false;
+  keep(KEY, null);
+  haSignIn = kept;
+  start();
+  return true;
+}
+
+/** The panel's app may have restarted while this page was open: it gets this tab's sign-in back then ([bringBack]). */
+async function keepAfterRestart() {
+  const t = stored();
+  if (!t?.viaPanel || Date.now() >= t.until) return false;
+  const mine = generation;
+  const got = await bringBack(csrf, t, (t.until - Date.now()) / 1000);
+  if (!got) return false;
+  if (got.gone) {
+    if (mine === generation && stored()?.access === t.access) keep(KEY, null);
+    return false;
+  }
+  // What the tab has by now, which may be newer than what it asked with.
+  const now = stored();
+  if (mine !== generation || now?.access !== t.access || now.run === got.run) return true;
+  // The panel ends one it was brought a little before its time (ManageServer.END_BEFORE_MS): the tab stops using it before that.
+  keep(KEY, JSON.stringify({ ...now, run: got.run, until: now.until - (got.brought ? 3 * 60_000 : 0) }));
+  return true;
+}
+
 /** Ends [t] where it lives: the panel's kept sign-in through the panel, the tab's own at Home Assistant. */
-const end = (t) => (t.viaPanel ? panelForget(csrf) : revokeAt(ha, t.refresh));
+const end = (t) => (t.viaPanel ? endAtPanel(t) : revokeAt(ha, t.refresh));
+
+/**
+ * As [panelForget]. A panel that restarted since can't end the sign-in the tab's token is from, only another it may keep by
+ * now: that token is all that's left of it, so the tab ends it itself.
+ */
+async function endAtPanel(t) {
+  const r = await panelForget(csrf);
+  if (!r.run) return r;
+  const ended = fromBefore(t, r.run) ? await endWith(t) : true;
+  return r.ended ? 'ended' : ended;
+}
+
+// The page shows, loaded or back from the browser's history, with a token it has already: the panel counts it in.
+addEventListener('pageshow', () => tellPanel('here'));
+
+// The page goes: once the last one with that token has, the panel needn't keep the sign-in over a restart. This may get there
+// after the first word of the page that takes its place, so it's only about this one, by its name.
+addEventListener('pagehide', () => {
+  tellPanel('away');
+  page = random(12);
+});
+
+function tellPanel(what) {
+  const t = stored();
+  if (t?.viaPanel) navigator.sendBeacon('/manage/ha/keep', new URLSearchParams({ csrf, page, [what]: t.access }));
+}
 
 async function signOut() {
   const t = stored();
@@ -243,7 +339,7 @@ function revokeFailed(t) {
     h('button', { class: 'pill', type: 'button', onclick: () => ending(t) }, words.retry));
 }
 
-/** Home Assistant's websocket: [types] asked in turn, their results in that order. */
+/** Home Assistant's websocket: [types] asked in turn, their results in that order. One with more to say than its type is the whole message. */
 function ask(access, types) {
   return new Promise((resolve, reject) => {
     const ws = new WebSocket(ha.replace(/^http/, 'ws') + '/api/websocket');
@@ -254,7 +350,7 @@ function ask(access, types) {
     ws.onmessage = (e) => {
       const m = JSON.parse(e.data);
       if (m.type === 'auth_required') ws.send(JSON.stringify({ type: 'auth', access_token: access }));
-      else if (m.type === 'auth_ok') types.forEach((type, i) => ws.send(JSON.stringify({ id: i + 1, type })));
+      else if (m.type === 'auth_ok') types.forEach((type, i) => ws.send(JSON.stringify({ id: i + 1, ...(typeof type === 'string' ? { type } : type) })));
       else if (m.type === 'auth_invalid') end(() => reject(Object.assign(new Error(words.denied), { signIn: true })));
       else if (m.type === 'result') {
         if (!m.success) return end(() => reject(new Error(fill(words.requestFailed, { reason: (m.error && m.error.message) || words.unknown }))));
@@ -336,13 +432,13 @@ function postIn(tab, origin, fields) {
   }
 }
 
-/** A token for what a person just asked for, or null: signed out meanwhile, or the page has said what's wrong. */
-async function askToken() {
+/** A token for what a person just asked for, good for [needed] ms, or null: signed out meanwhile, or the page has said what's wrong. */
+async function askToken(needed) {
   const mine = generation;
   let t = null;
   let problem = null;
   try {
-    t = await token();
+    t = await token(needed);
   } catch (e) {
     problem = e;
   }
@@ -389,6 +485,8 @@ async function again(p) {
   const t = await quietToken(stale);
   if (!t || stale()) return;
   const got = await readAll(p, t, stale);
+  if (await letGoOfGone(got, t)) return;
+  if (p.self && usable(got) && !stale()) keepAfterRestart();
   if (stale() || asks.get(p.origin) !== ask) return;
   const before = panels.find((x) => x.origin === p.origin);
   panels = panels.map((x) => (x.origin === p.origin ? got : x));
@@ -457,6 +555,9 @@ async function checkAll() {
     return h.health || h.old ? { ...p, ...h } : readAll(p, t, stale);
   }));
   if (stale()) return;
+  const self = now.find((p) => p.self);
+  if (self && await letGoOfGone(self, t) || stale()) return;
+  if (self && usable(self)) keepAfterRestart();
   // What a person did meanwhile read some of them anew: those stay as they are.
   const before = panels;
   panels = panels.map((p, i) => (p === asked[i] ? now[i] : p));
@@ -643,8 +744,12 @@ async function start() {
   looked.clear();
   if (!ha) return;
   dropOthers();
-  // This panel no longer keeps the sign-in (the app restarted, say): a token the tab has from it goes too, fresh or not.
-  if (!haSignIn && stored()?.viaPanel) keep(KEY, null);
+  // This panel no longer keeps the sign-in: it gets it back if its app restarted, else the tab's token from it goes too.
+  if (!haSignIn && stored()?.viaPanel) {
+    haSignIn = await keepAfterRestart();
+    if (mine !== generation) return;
+    if (!haSignIn) { endOwn(stored(), root.dataset.run); keep(KEY, null); }
+  }
   try {
     await finishSignIn();
   } catch (e) {
@@ -726,7 +831,7 @@ async function start() {
   await Promise.all(panels.map(async (p, i) => {
     const stale = () => mine !== generation;
     const got = await readPanel(p, access, undefined, undefined, undefined, undefined, stale);
-    if (stale()) return;
+    if (stale() || await letGoOfGone(got, access) || stale()) return;
     panels[i] = got;
     drawList(me.name);
     const health = await healthOf(got, access, stale);

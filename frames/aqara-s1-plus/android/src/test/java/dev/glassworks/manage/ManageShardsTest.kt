@@ -259,6 +259,40 @@ class ManageShardsTest {
         assertEquals(0L, read.get())
     }
 
+    /** An install that waits goes on after Continue, for the same person: the package needn't be uploaded again. */
+    @Test fun aWaitingInstallGoesOnAfterContinue() {
+        val b = admin()
+        val (body, type) = form(gwp())
+        b.upload(body, type, b.csrf())
+        val t = token(b.get("/shards").text())
+        f.monoMs += ManageServer.KEEP_MS
+        assertEquals(403, b.post(ManageShards.INSTALL, mapOf("csrf" to b.csrf(), "t" to t)).status)
+        b.signInWithHa(next = "/shards")
+        assertEquals("the same one", t, token(b.get("/shards").text()))
+        assertEquals("nothing installed by itself", emptySet<String>(), host.store.ids())
+        assertEquals(303, b.post(ManageShards.INSTALL, mapOf("csrf" to b.csrf(), "t" to t)).status)
+        assertEquals(setOf("hello"), host.store.ids())
+    }
+
+    @Test fun aWaitingInstallIsNobodyElses() {
+        val b = admin()
+        val (body, type) = form(gwp())
+        b.upload(body, type, b.csrf())
+        val t = token(b.get("/shards").text())
+        f.user = HaUser("Sam", isAdmin = true)
+        b.signInWithHa(next = "/shards")
+        assertFalse(b.get("/shards").text().contains(t))
+    }
+
+    @Test fun aLinkComesBackAfterContinueAndIsntFetchedByItself() {
+        val b = admin()
+        f.monoMs += ManageServer.KEEP_MS
+        assertEquals(403, b.post(ManageShards.LINK, mapOf("csrf" to b.csrf(), "url" to "https://example.com/hello.gwp")).status)
+        b.signInWithHa(next = "/shards")
+        assertTrue(b.get("/shards").text().contains("value=\"https://example.com/hello.gwp\""))
+        assertTrue(fetched.isEmpty())
+    }
+
     @Test fun aBrowserSignedInWithTheCodeSeesWhoCanInstallAndCantPost() {
         val x = fixture()
         val b = withCode(x)

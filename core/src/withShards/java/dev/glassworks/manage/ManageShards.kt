@@ -57,12 +57,17 @@ class ManageShards(
         onCheck()
     }
 
-    override fun content(session: String, viewer: ManagePages.Viewer, query: Map<String, String>): ManageExtensions.Content {
+    override fun content(session: String, viewer: ManagePages.Viewer, query: Map<String, String>, typed: Map<String, String>): ManageExtensions.Content {
         val waiting = waitingFor(session)
         return ManageExtensions.Content(
             lead(viewer.csrf, viewer.homeAssistant, waiting),
-            cards(viewer.csrf, viewer.homeAssistant, waiting, null, query),
+            cards(viewer.csrf, viewer.homeAssistant, waiting, null, query, typed),
         )
+    }
+
+    /** An install that waits goes on with its browser: what was uploaded needn't be sent again. */
+    override fun signedInAgain(was: String, now: String) = synchronized(pending) {
+        for (p in pending.values.filter { it.session == was }) pending[p.token] = Pending(p.token, p.staged, now, p.link, p.at)
     }
 
     override fun post(server: ManageServer, req: HttpRequest, session: Session, viewer: ManagePages.Viewer): HttpResponse =
@@ -314,7 +319,7 @@ class ManageShards(
      * newer version on their link, then Install a shard. [homeAssistant]: the browser signed in with Home Assistant;
      * one signed in with the code alone is told who can install. The markup is [HTML]'s; every word, the catalogs'.
      */
-    fun cards(csrf: String, homeAssistant: Boolean, waiting: Pending?, problem: String?, query: Map<String, String> = emptyMap()): String {
+    fun cards(csrf: String, homeAssistant: Boolean, waiting: Pending?, problem: String?, query: Map<String, String> = emptyMap(), typed: Map<String, String> = emptyMap()): String {
         val err = problem?.let { HTML.fill("error", "text" to it) }.orEmpty()
         // While an install waits, its screen is the page's first card ([lead]) and nothing else is offered.
         if (waiting != null && homeAssistant) return err
@@ -325,11 +330,11 @@ class ManageShards(
                 "button_html" to if (homeAssistant) button(UPDATE, csrf, mapOf("id" to id), manageText("manage.shards.update"), primary = true) else "")
         }
         val updateCard = if (rows.isEmpty()) "" else HTML.fill("updates", "title" to manageText("manage.shards.updates"), "rows_html" to rows.joinToString(""))
-        val marketplace = ManageMarketplace.cards(host, hosted, catalogs, hasHardware, csrf, homeAssistant, query, ::button)
+        val marketplace = ManageMarketplace.cards(host, hosted, catalogs, hasHardware, csrf, homeAssistant, query, typed[ManageExtensions.CATALOG].orEmpty(), ::button)
         val forms = if (!homeAssistant) HTML.fill("admin", "text" to manageText("manage.action.admin"))
         else HTML.fill("forms",
             "upload" to "$UPLOAD?csrf=$csrf", "file" to manageText("manage.shards.file"), "field" to FIELD, "uploadLabel" to manageText("manage.shards.upload"),
-            "linkAction" to LINK, "csrf" to csrf, "link" to manageText("manage.shards.link"), "max" to ShardLinks.MAX_LINK.toString(),
+            "linkAction" to LINK, "csrf" to csrf, "link" to manageText("manage.shards.link"), "typed" to typed[ManageExtensions.LINK].orEmpty(), "max" to ShardLinks.MAX_LINK.toString(),
             "fetch" to manageText("manage.shards.fetchIt"))
         return err + updateCard + marketplace + HTML.fill("install", "title" to manageText("manage.shards.install"), "trust" to ShardsPage.TRUST, "forms_html" to forms) +
             HTML.fill("style")

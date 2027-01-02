@@ -38,6 +38,8 @@ internal object ManageMarketplace {
         csrf: String,
         homeAssistant: Boolean,
         query: Map<String, String>,
+        /** A catalog's link typed before this browser had to sign in again. */
+        typed: String,
         button: (action: String, csrf: String, fields: Map<String, String>, label: String, primary: Boolean) -> String,
     ): String {
         if (hosted == null && catalogs == null) return ""
@@ -109,7 +111,7 @@ internal object ManageMarketplace {
             "rows_html" to rowsHtml,
         )
 
-        val catalogsCard = if (catalogs != null) renderCatalogs(catalogs, csrf, homeAssistant, button) else ""
+        val catalogsCard = if (catalogs != null) renderCatalogs(catalogs, csrf, homeAssistant, typed, button) else ""
         return marketCard + catalogsCard
     }
 
@@ -175,6 +177,7 @@ internal object ManageMarketplace {
         catalogs: CommunityCatalogs,
         csrf: String,
         homeAssistant: Boolean,
+        typed: String,
         button: (String, String, Map<String, String>, String, Boolean) -> String,
     ): String {
         val sources = catalogs.sources()
@@ -201,6 +204,7 @@ internal object ManageMarketplace {
                 "action" to ManageShards.CATALOG_ADD,
                 "csrf" to csrf,
                 "label" to manageText("manage.shards.catalog.url"),
+                "typed" to typed,
                 "max" to ShardLinks.MAX_LINK.toString(),
                 "submit" to manageText("manage.shards.catalog.add"),
             )

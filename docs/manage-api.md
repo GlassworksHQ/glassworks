@@ -152,7 +152,7 @@ Settings are listed in the order to set them in. In `appearance` the theme comes
 
 Every JSON error includes a stable `code` alongside the localized `problem` string so clients never parse translated UI copy:
 
-- **Auth:** `unauthorized` (no token, or a wrong `poll_token`), `token_refused` (Home Assistant didn't confirm the token, or the panel doesn't know this `gwc_...` token), `token_expired`, `token_revoked`, `not_admin`, `ha_admin_required`, `ha_not_configured`, `ha_address_changed`, `ha_busy`, `insufficient_scope`, `service_mismatch`, `rate_limited`
+- **Auth:** `unauthorized` (no token, or a wrong `poll_token`), `token_refused` (Home Assistant didn't confirm the token, with `"refused": true` when it turned the token away, so there's no point in sending it again; or the panel doesn't know this `gwc_...` token), `token_expired`, `token_revoked`, `not_admin`, `ha_admin_required`, `ha_not_configured`, `ha_address_changed`, `ha_busy`, `insufficient_scope`, `service_mismatch`, `rate_limited`
 - **Routing & storage:** `not_found`, `method_not_allowed`, `persistence_failed`
 - **Validation & policy:** `invalid_json`, `invalid_request`, `setting_missing`, `too_long`, `invalid_characters`, `not_available`, `invalid_number`, `invalid_color`, `invalid_decimal`, `invalid_boolean`, `out_of_range`, `invalid_option`, `invalid_time_range`, `unsupported_item`, `per_panel_protected`, `write_only_credential`, `physical_approval_required`, `local_only`, `confirmation_required`, `approval_expired`, `approval_mismatch`, `idempotency_conflict`, `apply_failed`
 - **Enrollment:** `enrollment_pending`, `enrollment_denied`, `enrollment_expired`, `client_not_found`, `invalid_client_name`, `invalid_scope`, `invalid_service`, `invalid_ttl`
