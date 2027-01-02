@@ -10,6 +10,7 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import dev.glassworks.s1.frame.TestFrames
 import dev.glassworks.setup.SetupEyes.texts
+import dev.glassworks.testing.EndsScreens
 import dev.glassworks.ui.Mockup
 import org.junit.Rule
 import dev.glassworks.ui.LightInPlace
@@ -21,6 +22,7 @@ import dev.glassworks.ui.LightInPlace
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = Application::class, qualifiers = "w960dp-h480dp-land-hdpi")
 class SetupHaOrderTest {
+    @get:Rule val screens = EndsScreens()
     @get:Rule val light = LightInPlace()
 
     /** Per case: the current step and its heading. */
@@ -51,6 +53,7 @@ class SetupHaOrderTest {
             val s = HaOrderCases.screen(a, f, i)
             assertEquals(name, step, SetupState.decide(HaOrderCases.inputs(i, f.input)).step)
             assertEquals("$name: ${texts(s)}", true, title in texts(s))
+            screens.end()
         }
     }
 
