@@ -266,6 +266,39 @@ class PhotoViewTest {
         assertTrue("${media.calls.size} in a minute", media.calls.size <= 12)
     }
 
+    @Test fun `an Immich that's gone is asked once a minute at most, with a photo still up`() {
+        var gone = false
+        val asked = java.util.concurrent.atomic.AtomicInteger()
+        val white = java.io.ByteArrayOutputStream().also {
+            Bitmap.createBitmap(144, 72, Bitmap.Config.ARGB_8888).apply { eraseColor(Color.WHITE) }.compress(Bitmap.CompressFormat.PNG, 100, it)
+        }.toByteArray()
+        fun body(b: ByteArray) = dev.glassworks.immich.ImmichHttp.Response(200, emptyMap(), java.io.ByteArrayInputStream(b))
+        val source = ImmichSource(http = { dev.glassworks.immich.ImmichHttp { r ->
+            asked.incrementAndGet()
+            // As when its name can't be looked up.
+            if (gone) throw java.net.UnknownHostException("photos.example.com")
+            if ("/search/metadata" in r.url) body("""{"assets":{"items":[{"id":"8b3e4c1a-5d0f-4e3a-9c99-3d4e5f607182","type":"IMAGE"}],"nextPage":null}}""".toByteArray()) else body(white)
+        } })
+        context.prefs.edit().putString(PhotoKeys.SOURCE, PhotoKeys.IMMICH).putString(PhotoKeys.IMMICH_URL, "https://photos.example.com")
+            .putString(PhotoKeys.IMMICH_ALBUM, "9d3e7b51-2c4a-4f6e-8b1d-0a1b2c3d4e5f").putFloat(PhotoKeys.INTERVAL, 10f).commit()
+        context.secrets.values[PhotoKeys.IMMICH_KEY] = "k3y"
+        val view = PhotoView(app, context, media, source, RoomLight(app) {}, online = { true })
+        lay(view)
+        loaded(view)
+        gone = true
+        asked.set(0)
+        fun pass(seconds: Long) { repeat((seconds / 5).toInt()) { main.idleFor(Duration.ofSeconds(5)); Thread.sleep(30) }; main.idle() }
+        pass(15)
+        assertEquals("the next slide finds it gone", 1, asked.get())
+        pass(50)
+        assertEquals("and leaves it alone for a minute", 1, asked.get())
+        pass(15)
+        assertEquals(2, asked.get())
+        assertEquals("the photo stays, and nothing is said over it", "", message(view).text.toString())
+        assertEquals(Color.WHITE, draw(view).getPixel(720, 5))
+        view.close()
+    }
+
     @Test fun `an album where nothing opens says so, and isn't read over and over`() {
         repeat(9) { media.add("", "Broken $it", "not a picture".toByteArray()) }
         val view = show(PhotoKeys.HA)

@@ -231,7 +231,9 @@ internal class PhotoView(
                 broken = 0
                 val clip = asset?.takeIf { image != null && it.video && it.id !in stills }
                 // With nothing to show, a minute's requests mustn't run out: an empty answer then would read as an empty folder.
-                if (clip != null) open(clip.id, url) else later(if (image == null && photo == null) 60 else 10)
+                // An Immich that can't be asked at all, its name not even looked up, has a minute too, with a photo up as well.
+                val rest = image == null && (photo == null || fromImmich && why?.skips != true)
+                if (clip != null) open(clip.id, url) else later(if (rest) 60 else 10)
             }
         }
     }
