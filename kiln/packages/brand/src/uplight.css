@@ -1,0 +1,280 @@
+/*
+ * Glassworks Uplight: one slit of light standing on an edge, with a wide soft glow on night
+ * and a 2 px accent line (no glow) in daylight (issue 4449). Uses only @glassworks/brand/tokens.css.
+ *
+ * Custom properties on .gw-lamp:
+ *   --h   0..1  what the lamp shows ("this is live, and this much"); default 1
+ *   --gw        glow width at full height (default 560px)
+ *   --gh        glow height at full height (default 220px)
+ *   --sl        slit width on dark (default 148px)
+ *   --u         soft falloff under the slit (default 28px)
+ */
+.gw-lamp {
+  --h: 1;
+  --gw: 560px;
+  --gh: 220px;
+  --sl: 148px;
+  --u: 28px;
+  --lamp-a: var(--sky);
+  --lamp-b: var(--violet);
+  --lamp-pa: color-mix(in srgb, var(--sky) 60%, var(--s-fg));
+  --lamp-pb: color-mix(in srgb, var(--violet) 55%, var(--s-fg));
+  --lamp-core: color-mix(in srgb, var(--s-fg) 94%, var(--sky));
+  --lamp-track: color-mix(in srgb, var(--fg) 14%, transparent);
+  --lamp-ease: cubic-bezier(0.16, 1, 0.3, 1);
+  position: absolute;
+  left: 50%;
+  bottom: 0;
+  width: 0;
+  height: 0;
+  pointer-events: none;
+}
+
+.gw-lamp-ember {
+  --lamp-a: color-mix(in srgb, var(--ember-a) 82%, var(--ember-b));
+  --lamp-b: color-mix(in srgb, var(--ember-a) 32%, var(--ember-b));
+  --lamp-pa: color-mix(in srgb, var(--ember-a) 72%, var(--s-fg));
+  --lamp-pb: color-mix(in srgb, var(--lamp-b) 52%, var(--s-fg));
+  --lamp-core: color-mix(in srgb, var(--s-fg) 95%, var(--ember-a));
+}
+
+/* Daylight default: no glow, just a 4 to 6% tint and a 2 px colored line whose length follows --h. */
+.gw-lamp::before {
+  content: "";
+  position: absolute;
+  left: calc(var(--gw) / -2);
+  bottom: calc(var(--u) * -1);
+  width: var(--gw);
+  height: calc(var(--gh) + var(--u));
+  transform-origin: 50% calc(100% - var(--u));
+  transform: scale(calc(0.36 + 0.64 * var(--h)));
+  opacity: 1;
+  -webkit-mask-image: linear-gradient(
+    var(--fg) calc(100% - var(--u)),
+    color-mix(in srgb, var(--fg) 40%, transparent) calc(100% - var(--u) * 0.68),
+    color-mix(in srgb, var(--fg) 12%, transparent) calc(100% - var(--u) * 0.36),
+    transparent
+  );
+  mask-image: linear-gradient(
+    var(--fg) calc(100% - var(--u)),
+    color-mix(in srgb, var(--fg) 40%, transparent) calc(100% - var(--u) * 0.68),
+    color-mix(in srgb, var(--fg) 12%, transparent) calc(100% - var(--u) * 0.36),
+    transparent
+  );
+  background: radial-gradient(
+    44% 84% at 50% calc(100% - var(--u)),
+    color-mix(in srgb, var(--lamp-a) 5.5%, transparent) 0%,
+    color-mix(in srgb, var(--lamp-b) 3.8%, transparent) 44%,
+    color-mix(in srgb, var(--lamp-b) 1%, transparent) 74%,
+    transparent 92%
+  );
+  transition: opacity 0.45s var(--lamp-ease), transform 0.5s var(--lamp-ease);
+}
+
+.gw-lamp::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  width: calc(var(--sl) * (0.28 + 0.72 * var(--h)));
+  height: 2px;
+  border-radius: 9px;
+  transform: translateX(-50%);
+  background: linear-gradient(
+    90deg,
+    color-mix(in srgb, var(--lamp-a) 84%, var(--fg)),
+    color-mix(in srgb, var(--lamp-b) 84%, var(--fg))
+  );
+  box-shadow: none;
+  transition: width 0.45s var(--lamp-ease), background 0.35s var(--lamp-ease), opacity 0.35s var(--lamp-ease);
+}
+
+.gw-lamp-off::before {
+  opacity: 0;
+  transform: scale(0.36);
+}
+
+.gw-lamp-off::after {
+  width: calc(var(--sl) * 0.28);
+  background: var(--lamp-track);
+  box-shadow: none;
+}
+
+/* Night (always-night panels, or dark web theme): wide soft wash + bright pale core slit. */
+.gw-lamp-night {
+  --lamp-track: color-mix(in srgb, var(--s-fg) 16%, transparent);
+}
+
+.gw-lamp-night::before {
+  opacity: calc(0.3 + 0.7 * var(--h));
+  background:
+    radial-gradient(12% 20% at 50% calc(100% - var(--u)),
+      color-mix(in srgb, var(--lamp-core) 64%, transparent) 0%,
+      color-mix(in srgb, var(--lamp-core) 58%, transparent) 12%,
+      color-mix(in srgb, var(--lamp-core) 44%, transparent) 26%,
+      color-mix(in srgb, var(--lamp-core) 26%, transparent) 44%,
+      color-mix(in srgb, var(--lamp-core) 11%, transparent) 62%,
+      color-mix(in srgb, var(--lamp-core) 2.5%, transparent) 80%,
+      transparent 96%),
+    radial-gradient(33% 58% at 47.5% calc(100% - var(--u)),
+      color-mix(in srgb, var(--lamp-a) 72%, transparent) 0%,
+      color-mix(in srgb, var(--lamp-a) 64%, transparent) 14%,
+      color-mix(in srgb, var(--lamp-a) 48%, transparent) 28%,
+      color-mix(in srgb, var(--lamp-a) 30%, transparent) 44%,
+      color-mix(in srgb, var(--lamp-a) 14%, transparent) 62%,
+      color-mix(in srgb, var(--lamp-a) 3.5%, transparent) 80%,
+      transparent 96%),
+    radial-gradient(43% 90% at 53% calc(100% - var(--u)),
+      color-mix(in srgb, var(--lamp-b) 42%, transparent) 0%,
+      color-mix(in srgb, var(--lamp-b) 36%, transparent) 14%,
+      color-mix(in srgb, var(--lamp-b) 26%, transparent) 30%,
+      color-mix(in srgb, var(--lamp-b) 14%, transparent) 48%,
+      color-mix(in srgb, var(--lamp-b) 6%, transparent) 68%,
+      color-mix(in srgb, var(--lamp-b) 1.5%, transparent) 84%,
+      transparent 96%);
+}
+
+.gw-lamp-night::after {
+  width: var(--sl);
+  height: 3.5px;
+  background: linear-gradient(90deg, var(--lamp-pa) 0%, var(--lamp-core) 34%, var(--lamp-core) 66%, var(--lamp-pb) 100%);
+  box-shadow:
+    0 0 8px 0 color-mix(in srgb, var(--lamp-core) 52%, transparent),
+    -10px 0 22px 1px color-mix(in srgb, var(--lamp-a) 64%, transparent),
+    10px 0 22px 1px color-mix(in srgb, var(--lamp-b) 46%, transparent);
+}
+
+.gw-lamp-night.gw-lamp-off::before {
+  opacity: 0;
+}
+
+.gw-lamp-night.gw-lamp-off::after {
+  width: var(--sl);
+  background: var(--lamp-track);
+  box-shadow: none;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .gw-lamp:not(.gw-lamp-day)::before {
+    opacity: calc(0.3 + 0.7 * var(--h));
+    background:
+      radial-gradient(12% 20% at 50% calc(100% - var(--u)),
+        color-mix(in srgb, var(--lamp-core) 64%, transparent) 0%,
+        color-mix(in srgb, var(--lamp-core) 58%, transparent) 12%,
+        color-mix(in srgb, var(--lamp-core) 44%, transparent) 26%,
+        color-mix(in srgb, var(--lamp-core) 26%, transparent) 44%,
+        color-mix(in srgb, var(--lamp-core) 11%, transparent) 62%,
+        color-mix(in srgb, var(--lamp-core) 2.5%, transparent) 80%,
+        transparent 96%),
+      radial-gradient(33% 58% at 47.5% calc(100% - var(--u)),
+        color-mix(in srgb, var(--lamp-a) 72%, transparent) 0%,
+        color-mix(in srgb, var(--lamp-a) 64%, transparent) 14%,
+        color-mix(in srgb, var(--lamp-a) 48%, transparent) 28%,
+        color-mix(in srgb, var(--lamp-a) 30%, transparent) 44%,
+        color-mix(in srgb, var(--lamp-a) 14%, transparent) 62%,
+        color-mix(in srgb, var(--lamp-a) 3.5%, transparent) 80%,
+        transparent 96%),
+      radial-gradient(43% 90% at 53% calc(100% - var(--u)),
+        color-mix(in srgb, var(--lamp-b) 42%, transparent) 0%,
+        color-mix(in srgb, var(--lamp-b) 36%, transparent) 14%,
+        color-mix(in srgb, var(--lamp-b) 26%, transparent) 30%,
+        color-mix(in srgb, var(--lamp-b) 14%, transparent) 48%,
+        color-mix(in srgb, var(--lamp-b) 6%, transparent) 68%,
+        color-mix(in srgb, var(--lamp-b) 1.5%, transparent) 84%,
+        transparent 96%);
+  }
+
+  :root:not([data-theme="light"]) .gw-lamp:not(.gw-lamp-day)::after {
+    width: var(--sl);
+    height: 3.5px;
+    background: linear-gradient(90deg, var(--lamp-pa) 0%, var(--lamp-core) 34%, var(--lamp-core) 66%, var(--lamp-pb) 100%);
+    box-shadow:
+      0 0 8px 0 color-mix(in srgb, var(--lamp-core) 52%, transparent),
+      -10px 0 22px 1px color-mix(in srgb, var(--lamp-a) 64%, transparent),
+      10px 0 22px 1px color-mix(in srgb, var(--lamp-b) 46%, transparent);
+  }
+
+  :root:not([data-theme="light"]) .gw-lamp.gw-lamp-off:not(.gw-lamp-day)::before {
+    opacity: 0;
+  }
+
+  :root:not([data-theme="light"]) .gw-lamp.gw-lamp-off:not(.gw-lamp-day)::after {
+    width: var(--sl);
+    background: var(--lamp-track);
+    box-shadow: none;
+  }
+}
+
+:root[data-theme="dark"] .gw-lamp:not(.gw-lamp-day)::before {
+  opacity: calc(0.3 + 0.7 * var(--h));
+  background:
+    radial-gradient(12% 20% at 50% calc(100% - var(--u)),
+      color-mix(in srgb, var(--lamp-core) 64%, transparent) 0%,
+      color-mix(in srgb, var(--lamp-core) 58%, transparent) 12%,
+      color-mix(in srgb, var(--lamp-core) 44%, transparent) 26%,
+      color-mix(in srgb, var(--lamp-core) 26%, transparent) 44%,
+      color-mix(in srgb, var(--lamp-core) 11%, transparent) 62%,
+      color-mix(in srgb, var(--lamp-core) 2.5%, transparent) 80%,
+      transparent 96%),
+    radial-gradient(33% 58% at 47.5% calc(100% - var(--u)),
+      color-mix(in srgb, var(--lamp-a) 72%, transparent) 0%,
+      color-mix(in srgb, var(--lamp-a) 64%, transparent) 14%,
+      color-mix(in srgb, var(--lamp-a) 48%, transparent) 28%,
+      color-mix(in srgb, var(--lamp-a) 30%, transparent) 44%,
+      color-mix(in srgb, var(--lamp-a) 14%, transparent) 62%,
+      color-mix(in srgb, var(--lamp-a) 3.5%, transparent) 80%,
+      transparent 96%),
+    radial-gradient(43% 90% at 53% calc(100% - var(--u)),
+      color-mix(in srgb, var(--lamp-b) 42%, transparent) 0%,
+      color-mix(in srgb, var(--lamp-b) 36%, transparent) 14%,
+      color-mix(in srgb, var(--lamp-b) 26%, transparent) 30%,
+      color-mix(in srgb, var(--lamp-b) 14%, transparent) 48%,
+      color-mix(in srgb, var(--lamp-b) 6%, transparent) 68%,
+      color-mix(in srgb, var(--lamp-b) 1.5%, transparent) 84%,
+      transparent 96%);
+}
+
+:root[data-theme="dark"] .gw-lamp:not(.gw-lamp-day)::after {
+  width: var(--sl);
+  height: 3.5px;
+  background: linear-gradient(90deg, var(--lamp-pa) 0%, var(--lamp-core) 34%, var(--lamp-core) 66%, var(--lamp-pb) 100%);
+  box-shadow:
+    0 0 8px 0 color-mix(in srgb, var(--lamp-core) 52%, transparent),
+    -10px 0 22px 1px color-mix(in srgb, var(--lamp-a) 64%, transparent),
+    10px 0 22px 1px color-mix(in srgb, var(--lamp-b) 46%, transparent);
+}
+
+:root[data-theme="dark"] .gw-lamp.gw-lamp-off:not(.gw-lamp-day)::before {
+  opacity: 0;
+}
+
+:root[data-theme="dark"] .gw-lamp.gw-lamp-off:not(.gw-lamp-day)::after {
+  width: var(--sl);
+  background: var(--lamp-track);
+  box-shadow: none;
+}
+
+/* Status dot: green, amber, and rose live here and nowhere else. */
+.gw-dot {
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  flex: none;
+  background: var(--green);
+}
+
+.gw-dot-work {
+  background: var(--amber);
+}
+
+.gw-dot-bad {
+  background: var(--rose);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .gw-lamp::before,
+  .gw-lamp::after {
+    transition: none;
+  }
+}

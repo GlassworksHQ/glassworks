@@ -8,6 +8,7 @@
   "exports": {
     ".": "./src/index.ts",
     "./tokens.css": "./src/tokens.css",
+    "./uplight.css": "./src/uplight.css",
     "./favicon-kiln.svg": "./src/favicon-kiln.svg",
     "./app-icon-kiln.svg": "./src/app-icon-kiln.svg",
     "./lockup-on-dark.svg": "./src/lockup-on-dark.svg"

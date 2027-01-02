@@ -71,6 +71,7 @@
 .h2 {
   font-size: clamp(26px, 3.4vw, 36px);
   line-height: 1.15;
+  scroll-margin-top: 88px;
 }
 
 /* mark */
@@ -486,6 +487,195 @@
   color: var(--ink-sky);
 }
 
+/* uplight */
+.upWrap {
+  display: grid;
+  gap: 14px;
+}
+
+.upBar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 14px;
+}
+
+.upSeg {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 2px;
+  padding: 3px;
+  border-radius: 999px;
+  border: 1px solid var(--edge);
+  background: var(--glass);
+}
+
+.upBtn {
+  appearance: none;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  font: 500 13px/1 var(--f-sans);
+  padding: 8px 13px;
+  border-radius: 999px;
+  cursor: pointer;
+}
+
+.upBtn:hover {
+  color: var(--fg);
+}
+
+.upBtnOn {
+  background: color-mix(in srgb, var(--fg) 13%, transparent);
+  color: var(--fg);
+}
+
+.upCode {
+  font-family: var(--f-mono);
+  font-size: 12px;
+  color: var(--faint);
+}
+
+.upStages {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+}
+
+.upStage {
+  position: relative;
+  overflow: hidden;
+  border-radius: var(--r-tile);
+  border: 1px solid var(--edge);
+  min-height: 252px;
+  padding: 18px 22px 46px;
+  display: grid;
+  grid-template-rows: auto 1fr;
+  gap: 18px;
+}
+
+.upNight {
+  background: var(--night);
+  color: var(--s-fg);
+  border-color: rgba(255, 255, 255, 0.08);
+}
+
+.upNight :global(.label),
+.upNight .upDetail {
+  color: var(--s-mu);
+}
+
+.upDay {
+  background: #eceef2;
+  color: #0c0e13;
+  border-color: rgba(16, 20, 32, 0.1);
+}
+
+.upDay :global(.label),
+.upDay .upDetail {
+  color: #4f525c;
+}
+
+.upHead {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.upBrand {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.upMark {
+  flex: none;
+}
+
+.upCenter {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  text-align: center;
+  gap: 6px;
+}
+
+.upValue {
+  font-size: clamp(40px, 5vw, 54px);
+  font-weight: 200;
+  letter-spacing: -0.03em;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+
+.upStatus {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+  font-weight: 500;
+}
+
+.upDetail {
+  font-size: 13px;
+}
+
+.upEdge {
+  position: absolute;
+  inset: 0 0 14px;
+  pointer-events: none;
+}
+
+.upEdge::after {
+  content: "";
+  position: absolute;
+  left: 22px;
+  right: 22px;
+  bottom: 0;
+  height: 1px;
+  background: currentColor;
+  opacity: 0.1;
+}
+
+.upLamp {
+  --gw: 440px;
+  --gh: 190px;
+  --sl: 144px;
+  --u: 22px;
+}
+
+.upTable {
+  overflow: hidden;
+}
+
+.upRow {
+  display: grid;
+  grid-template-columns: 170px minmax(0, 1fr);
+  gap: 16px;
+  padding: 15px 22px;
+  border-top: 1px solid var(--edge);
+  font-size: 14px;
+  color: var(--muted);
+}
+
+.upRow:first-child {
+  border-top: 0;
+}
+
+.upKey {
+  font-weight: 500;
+  color: var(--fg);
+}
+
+.note a {
+  color: var(--ink-sky);
+}
+
 /* glass */
 .recipe {
   margin: 0;
@@ -832,7 +1022,8 @@
 
 @media (max-width: 900px) {
   .demo,
-  .lockups {
+  .lockups,
+  .upStages {
     grid-template-columns: minmax(0, 1fr);
   }
 
@@ -874,7 +1065,8 @@
 }
 
 @media (max-width: 620px) {
-  .spec {
+  .spec,
+  .upRow {
     grid-template-columns: minmax(0, 1fr);
     gap: 8px;
     padding: 18px;
