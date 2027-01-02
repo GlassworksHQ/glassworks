@@ -1,9 +1,13 @@
 {
+  "play.shards.allow": "Autoriser",
+  "play.shards.allowAsk": "Autoriser {name} à utiliser : {uses} ?",
   "play.shards.description.gestures": "Des gestes tactiles qui préviennent Home Assistant, changent de vue ou démarrent Assist.",
   "play.shards.description.intercom": "Appels audio et vidéo entre panneaux, avec un bouton Home Assistant en option pour les appels du portier SIP.",
   "play.shards.description.mcp": "Serveur MCP local de diagnostic et de gestion du panneau via l’API Manage de Core, selon les autorisations accordées.",
   "play.shards.description.nowplaying": "Affiche en plein écran ce que joue un lecteur multimédia, avec pochette, commandes et paroles.",
   "play.shards.description.photos": "Tes photos et tes vidéos Immich comme écran de veille du panneau, avec une horloge et un mode nuit, ou juste une grande horloge.",
   "play.shards.from": "De Glassworks · intégré à cette app",
-  "play.shards.intro": "Ces shards sont inclus dans cette version de Glassworks de Google Play et mis à jour avec elle. Active-en un pour le démarrer."
+  "play.shards.intro": "Ces shards sont inclus dans cette version de Glassworks de Google Play et mis à jour avec elle. Active-en un pour le démarrer.",
+  "play.shards.more": "Cette version peut aussi utiliser : {uses}",
+  "play.shards.moreDetail": "{name} fonctionne sans. L’accès n’est donné que si tu l’autorises ici ou l’actives dans les paramètres de {name}."
 }

@@ -68,6 +68,19 @@ class ShardCameraClaimTest {
         assertTrue(camera.sinks.isEmpty())
     }
 
+    /** One built into the app that wants more since an update: it has the camera once the owner said yes, without a new start. */
+    @Test fun aDeclaringShardTakesItOnlyOnceTheOwnerAgreed() {
+        val camera = Camera()
+        var yes = false
+        val a = ShardCameraClaim { camera }.Handle("a", declared = true, allowed = { yes })
+        assertTrue("its settings don't say that the panel has none", a.isAvailable)
+        assertFalse(a.take())
+        assertTrue("nothing opened", camera.sinks.isEmpty())
+        yes = true
+        assertTrue(a.take())
+        a.release()
+    }
+
     @Test fun oneShardHoldsItAtATimeAndOthersHearEachChange() {
         val camera = Camera()
         val claim = ShardCameraClaim { camera }

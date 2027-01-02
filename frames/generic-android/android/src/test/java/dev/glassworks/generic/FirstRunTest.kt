@@ -228,6 +228,34 @@ class FirstRunTest {
         update()
     }
 
+    /** Used as a panel on 1.2.0, with an address it found by itself and no sign-in the app knows of: each of these is enough. */
+    @Test fun aPanelInUseBeforeTheUpdateIsNeverAsked() {
+        val kiosk = { KioskPrefs(app) }
+        val signs = mapOf<String, () -> Unit>(
+            "setup finished" to { kiosk().armCornerHint() },
+            "the way to its settings" to { kiosk().cornerHintDone() },
+            "a screen that turns off" to { kiosk().screenMode = "presence" },
+            "after a while" to { kiosk().idleOffSec = 300 },
+            "a screensaver" to { kiosk().screensaver = "photos" },
+            "full screen" to { kiosk().hideHeader = false },
+            "a theme" to { kiosk().overlayTheme = "glassworks/light" },
+            "a rotation" to { kiosk().screenRotation = dev.glassworks.screen.ScreenRotation.PORTRAIT },
+            "Vitro" to { kiosk().vitroEnabled = true },
+            "its Manage page" to { java.io.File(app.filesDir, "manage/sessions.json").apply { parentFile!!.mkdirs(); writeText("[]") } },
+        )
+        for ((what, used) in signs) {
+            ranBefore(null)
+            used()
+            assertFalse(what, tapIcon())
+            assertFalse("$what, nor later", tapIcon())
+            java.io.File(app.filesDir, "manage").deleteRecursively()
+        }
+        // What 1.2.0 writes by itself wherever it runs.
+        ranBefore(null)
+        kiosk().run { wifiSeen = true; deviceMac = "02:00:00:00:00:01"; checkCornerHint(setUpBefore = false); takeSetupUpAtRestart(); armLanSetup() }
+        assertTrue("an app that was only installed", tapIcon())
+    }
+
     @Test fun kilnsGrantIsEnough() {
         shadowOf(app).grantPermissions(Manifest.permission.WRITE_SECURE_SETTINGS) // opened by hand before Kiln got to starting it
         neverAsked(offered = true)

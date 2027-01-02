@@ -838,8 +838,9 @@ class PanelDevice(
         NumberEntity(
             "zoom", "Zoom", "mdi:magnify-plus-outline", disabledByDefault = true, min = 0f, max = 3f, step = 0.05f, mode = 1,
             get = { prefs.zoom },
-            set = { z ->
-                if (!KioskPrefs.zoomFits(z)) EspHomeLog.w("Zoom from Home Assistant not taken: $z isn't 0 or from ${KioskPrefs.ZOOM.start} to ${KioskPrefs.ZOOM.endInclusive}")
+            set = { sent ->
+                val z = KioskPrefs.zoomFrom(sent, prefs.zoom)
+                if (z == null) EspHomeLog.w("Zoom from Home Assistant not taken: $sent isn't 0 or from ${KioskPrefs.ZOOM.start} to ${KioskPrefs.ZOOM.endInclusive}")
                 else if (kotlin.math.abs(z - prefs.zoom) > 0.001f) toActivity { putExtra("zoom", z) }
             },
         ),

@@ -337,6 +337,7 @@
   "manage.panels.busy": "Beschäftigt",
   "manage.panels.canceled": "Anmeldung abgebrochen.",
   "manage.panels.cant": "{name} kann diesen Wert nicht übernehmen. Er wird nicht gesendet.",
+  "manage.panels.cantDim": "{name} kann den Bildschirm nicht dimmen. Was er bei Nichtbenutzung tut, bleibt deshalb unverändert.",
   "manage.panels.cantReach": "{name} ist nicht erreichbar.",
   "manage.panels.checking": "Das Panel prüft gerade andere Anmeldungen bei Home Assistant. Versuch es gleich noch mal.",
   "manage.panels.confirm": "Auch diese ändern",

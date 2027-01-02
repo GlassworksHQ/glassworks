@@ -78,6 +78,71 @@ class BuiltInShardsTest {
         assertTrue(state.enabledIds(sentinel()).isEmpty())
     }
 
+    private val intercom = BuiltInShards.named("intercom")!!
+    private fun sentinel(state: BuiltInShardsPage.State) = ShardSentinel(app.getSharedPreferences("test-sentinel-agreed", Context.MODE_PRIVATE),
+        { state.set(it, false) }, { 0L }, { 0L }, { null }, { 1 }, { null }, { null }, { 0L })
+
+    /** 1.2.0's Intercom had no camera. Turned on there, this version's gets it only after a yes, whatever Android allows. */
+    @Test fun anUpdateThatWantsMoreWaitsForTheOwner() {
+        val prefs = app.getSharedPreferences("test-builtin-agreed", Context.MODE_PRIVATE)
+        val own = app.getSharedPreferences("test-intercom-own", Context.MODE_PRIVATE)
+        fun state() = BuiltInShardsPage.State(prefs) { own }
+        prefs.edit().putBoolean("intercom", true).putBoolean("photos", true).commit() // all that 1.2.0 wrote
+        fun pane(): Boolean {
+            val b = intercom
+            return RunningShard(b.id, b.make(), javaClass.classLoader!!, null, b.name, b.uses) { state().agreed(b, it) }.may("camera")
+        }
+        assertEquals(setOf("intercom", "photos"), state().enabledIds(sentinel(state())))
+        assertEquals(listOf("camera"), state().waiting(intercom))
+        assertEquals("the rest is as it was", listOf(true, true, true, false), intercom.uses.map { state().agreed(intercom, it) })
+        assertEquals(emptyList<String>(), state().waiting(BuiltInShards.named("photos")!!))
+        assertFalse(pane())
+
+        own.edit().putBoolean("camera", true).commit()
+        assertTrue("its own switch is a yes", pane())
+        own.edit().putBoolean("camera", false).commit()
+        assertFalse("and off is a no again", pane())
+
+        var restarts = 0
+        fun group() = BuiltInShardsPage(state(), { sentinel(state()) }) { restarts++ }.section().items.filterIsInstance<SettingsItem.Group>().single { it.title.startsWith("Intercom") }
+        val ask = group().items.filterIsInstance<SettingsItem.Action>().single()
+        assertEquals("This version can also use: Camera", ask.title)
+        assertEquals("Let Intercom use: Camera?", ask.confirm!!.title)
+        ask.run { assertNull(it) }
+        assertEquals(1, restarts)
+        assertTrue(pane())
+        assertTrue("said once", group().items.none { it is SettingsItem.Action })
+    }
+
+    /** Turning one on shows all it uses. The crash sentinel turns shards off and on by itself: that's no yes. */
+    @Test fun onlyTheOwnerAgrees() {
+        val prefs = app.getSharedPreferences("test-builtin-owner", Context.MODE_PRIVATE)
+        val state = BuiltInShardsPage.State(prefs)
+        prefs.edit().putBoolean("intercom", true).commit()
+        state.enabledIds(sentinel(state))
+        state.set("intercom", false)
+        state.set("intercom", true)
+        assertEquals(listOf("camera"), state.waiting(intercom))
+        state.turn(intercom, false)
+        assertEquals(listOf("camera"), state.waiting(intercom))
+        state.turn(intercom, true)
+        assertEquals(emptyList<String>(), state.waiting(intercom))
+        val later = BuiltInShards.BuiltIn("intercom", "Intercom", "9.0.0", intercom.uses + "location", intercom.packagePrefix, emptyList(), make = intercom.make)
+        assertEquals("what a later version wants", listOf("location"), state.waiting(later))
+        state.forget("intercom")
+        assertFalse(state.on("intercom"))
+        assertTrue("a reset leaves nothing", prefs.all.isEmpty())
+    }
+
+    /** Its own switch is the one the shard has: a renamed key would leave the camera off for good. */
+    @Test fun theSwitchesAreTheShardsOwn() {
+        val source = RepoFiles.file("shards/intercom/src/main/kotlin/dev/glassworks/shard/intercom/IntercomShard.kt").readText()
+        for (b in BuiltInShards.ALL) for ((use, key) in b.switches) {
+            assertTrue(use in b.uses)
+            assertTrue("$use: $key", "const val CAMERA = \"$key\"" in source && "shard.prefs.getBoolean(CAMERA, false)" in source)
+        }
+    }
+
     @Test fun `with the page open, a status line's row comes with its first line and goes when the shard stops`() {
         val state = BuiltInShardsPage.State(app.getSharedPreferences("test-builtin-status", Context.MODE_PRIVATE)).apply { set("intercom", true) }
         val sentinel = ShardSentinel(app.getSharedPreferences("test-sentinel-status", Context.MODE_PRIVATE), { state.set(it, false) },

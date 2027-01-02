@@ -143,4 +143,20 @@ class SleepModeCopyTest {
         }
         assertTrue("nothing to change between the same", panel("presence", idle = 300).let { restore(off) }.isEmpty())
     }
+
+    /** As 1.2.0's own Manage page sends them, in either order. Home Assistant's Screen mode is what's saved. A screen that stays on hears no Never, which it shows already. */
+    @Test fun neverFromAnOlderPanelIsNoneForHomeAssistantToo() {
+        val never = CoreSettings.IDLE_KEY to "0"
+        for (wake in listOf(null, "on", "off")) for (target in listOf("presence", "dim")) {
+            val sent = listOfNotNull(never, wake?.let { CoreSettings.WAKE_KEY to it })
+            for (order in listOf(sent, sent.reversed())) {
+                panel(target)
+                for ((key, value) in order) assertEquals("$key onto $target", 200, requests.post("screen", key, value).status)
+                assertEquals("$order onto $target", "always" to "none", prefs.screenMode to does())
+            }
+        }
+        panel("always", idle = 0)
+        for ((key, value) in listOf(CoreSettings.IDLE_KEY to "300", CoreSettings.WAKE_KEY to "on")) requests.post("screen", key, value)
+        assertEquals("a time still takes it out of None", "presence" to "off", prefs.screenMode to does())
+    }
 }

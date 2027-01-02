@@ -51,13 +51,14 @@ class ShardCameraClaim(private val camera: () -> SharedCamera?) {
     }
 
     /**
-     * One shard's claim. [declared]: its manifest lists `camera`. [guard] runs the shard's analyzer as the shard's own
+     * One shard's claim. [declared]: its manifest lists `camera`. [allowed]: the owner agreed to that. [guard] runs the shard's analyzer as the shard's own
      * code, so what it throws stops the shard. [selfLost]: its frames stopped (true) or came back (false) while it holds
      * the camera.
      */
     inner class Handle(
         private val id: String,
         private val declared: Boolean,
+        private val allowed: () -> Boolean = { true },
         private val guard: (() -> Unit) -> Unit = { it() },
         private val selfLost: (Boolean) -> Unit = {},
     ) : ShardCamera {
@@ -83,6 +84,7 @@ class ShardCameraClaim(private val camera: () -> SharedCamera?) {
 
         @Suppress("TooGenericExceptionCaught") // whatever the camera's open throws, the claim mustn't stay taken
         override fun take(): Boolean {
+            if (!allowed()) return false
             val first = CountDownLatch(1)
             val mine: Long
             val waitMs: Long

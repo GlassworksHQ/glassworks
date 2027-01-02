@@ -183,7 +183,7 @@ open class AppManage(
         host = host,
         address = { prefs.haBase },
         setUp = ::setUp,
-        sessions = SessionStore(File(dir, "sessions.json"), pin = { runtime.pinLock(app).id }),
+        sessions = SessionStore(File(app.filesDir, SESSIONS_FILE), pin = { runtime.pinLock(app).id }),
         code = runtime.panelCode,
         signIn = HaSignIn(HaGatewayClient(tokens) { url -> WsHaSocket.connect(url) }, warn = { Log.w(TAG, it) }),
         log = log,

@@ -337,6 +337,7 @@
   "manage.panels.busy": "Upptagen",
   "manage.panels.canceled": "Inloggningen avbröts.",
   "manage.panels.cant": "{name} kan inte ta emot det här värdet. Det skickas inte.",
+  "manage.panels.cantDim": "{name} kan inte dimma skärmen, så det den gör när ingen använder den förblir som det är.",
   "manage.panels.cantReach": "Kan inte nå {name}.",
   "manage.panels.checking": "Den frågar Home Assistant om andra inloggningar. Försök igen om en stund.",
   "manage.panels.confirm": "Ändra dem också",

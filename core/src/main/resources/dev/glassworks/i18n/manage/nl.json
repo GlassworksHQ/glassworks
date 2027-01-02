@@ -337,6 +337,7 @@
   "manage.panels.busy": "Bezig",
   "manage.panels.canceled": "Aanmelden geannuleerd.",
   "manage.panels.cant": "{name} kan deze waarde niet aannemen. Hij wordt niet verstuurd.",
+  "manage.panels.cantDim": "{name} kan het scherm niet dimmen, dus wat het scherm doet als niemand het gebruikt blijft zoals het is.",
   "manage.panels.cantReach": "{name} is niet bereikbaar.",
   "manage.panels.checking": "Het vraagt Home Assistant nog naar andere aanmeldingen. Probeer het zo opnieuw.",
   "manage.panels.confirm": "Ook deze wijzigen",

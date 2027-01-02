@@ -528,7 +528,7 @@ function drawCopy(fromP, toP, result) {
   if (copyOpen) looked.add(both);
   const checks = result ? null : picks(looked.has(both) ? picked.get(both) : undefined, send);
   if (checks) picked.set(both, checks);
-  const grey = { missing: fill(words.unsupported, { name: toP.name }), with: fill(words.unsupported, { name: toP.name }), cant: fill(words.cant, { name: toP.name }), skip: words.skip, own: words.own };
+  const grey = { missing: fill(words.unsupported, { name: toP.name }), with: fill(words.unsupported, { name: toP.name }), cant: fill(words.cant, { name: toP.name }), cantDim: fill(words.cantDim, { name: toP.name }), skip: words.skip, own: words.own };
   const lines = rows.map((r) => {
     const done = result && result.get(r.section + '\n' + r.key);
     if (!send.includes(r)) return h('div', { class: 'row static quiet cp' }, h('div', {}, h('b', {}, r.label), h('span', {}, grey[r.state])));
