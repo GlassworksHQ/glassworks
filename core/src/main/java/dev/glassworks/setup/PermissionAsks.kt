@@ -18,8 +18,13 @@ class PermissionAsks(private val saved: SetupPrefs, private val startedAt: Long)
     /** What somebody said no to. */
     val refused: Set<String> get() = saved.refusedPermissions
 
-    /** Permissions Android has already answered a denial for, kept across pane toggles to spot a no for good. */
-    val askedBefore: Set<String> get() = saved.askedPermissions
+    /** Where Android's question was closed once already. */
+    val closedBefore: Set<String> get() = saved.closedPermissions
+
+    /** What an earlier version wrote down about location has been looked at ([StartupPermissions]). */
+    var locationLooked: Boolean
+        get() = saved.locationLooked
+        set(v) { saved.locationLooked = v }
 
     /** What was put off once, and when. */
     private val putOff: Map<String, Long> get() = saved.laterPermissions
@@ -47,21 +52,16 @@ class PermissionAsks(private val saved: SetupPrefs, private val startedAt: Long)
         if (once.isNotEmpty()) saved.laterPermissions = putOff + once.associateWith { now }
     }
 
-    /** Android answered a denial for these: remembered so a later silent auto-denial isn't mistaken for a first close. */
-    fun markAsked(permissions: Collection<String>) {
-        if (permissions.isNotEmpty() && !askedBefore.containsAll(permissions)) saved.askedPermissions = askedBefore + permissions
+    /** Android's question was closed for these, for the first time. */
+    fun closed(permissions: Collection<String>) {
+        if (!closedBefore.containsAll(permissions)) saved.closedPermissions = closedBefore + permissions
     }
 
-    /** Allowed now: forgets both any refusal and the prior-ask record (a later revoke in Settings starts fresh). */
-    fun granted(permissions: Collection<String>) {
-        forget(permissions)
-        if (askedBefore.any(permissions::contains)) saved.askedPermissions = askedBefore - permissions.toSet()
-    }
-
-    /** Nobody needs them for now: forgets any refusal or put-off, while keeping [askedBefore]. */
+    /** They're allowed, or nobody needs them for now: what was said about them is over. */
     fun forget(permissions: Collection<String>) {
         if (refused.any(permissions::contains)) saved.refusedPermissions = refused - permissions.toSet()
         if (putOff.keys.any(permissions::contains)) saved.laterPermissions = putOff - permissions.toSet()
+        if (closedBefore.any(permissions::contains)) saved.closedPermissions = closedBefore - permissions.toSet()
     }
 
     companion object { const val DAY_MS = 24 * 60 * 60 * 1000L }

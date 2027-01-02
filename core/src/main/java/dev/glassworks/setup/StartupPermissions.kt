@@ -8,8 +8,10 @@ import android.Manifest
 import android.app.Activity
 import android.content.SharedPreferences
 import android.content.pm.PackageManager
+import android.os.SystemClock
 import dev.glassworks.pane.PaneDefinition
 import dev.glassworks.pane.permissionsToAsk
+import dev.glassworks.platform.PermissionAnswer
 import dev.glassworks.platform.Platform
 
 /**
@@ -26,6 +28,7 @@ class StartupPermissions(
     /** What the app wants whatever panes are on: notifications, and what its shards use. */
     private val own: () -> List<String>,
     private val now: () -> Long = System::currentTimeMillis,
+    private val clock: () -> Long = SystemClock::elapsedRealtime,
 ) {
     private val asks = PermissionAsks(SetupPrefs(activity), startedAt = now())
 
@@ -42,6 +45,7 @@ class StartupPermissions(
 
     /** What Android knew a no to already as the open question came, and whether the card led to it. */
     private var noBefore = emptySet<String>()
+    private var askedAt = 0L
     private var explained = false
 
     /** A first setup begins: what it needs is explained once it's over. */
@@ -54,14 +58,37 @@ class StartupPermissions(
         if (permission in allowed) return true
         // Fine location already satisfies coarse: panels that had FINE granted before won't get a new prompt for COARSE.
         val ok = activity.checkSelfPermission(permission) == PackageManager.PERMISSION_GRANTED ||
-            (permission == Manifest.permission.ACCESS_COARSE_LOCATION &&
-                activity.checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED)
-        if (ok) { allowed += permission; asks.granted(listOf(permission)) }
+            (permission == COARSE && activity.checkSelfPermission(FINE) == PackageManager.PERMISSION_GRANTED)
+        if (ok) { allowed += permission; asks.forget(listOf(permission)) }
         return ok
     }
 
     private fun missing(): List<String> {
-        return panes().permissionsToAsk(touch = touch(), declared = declared, app = own(), granted = ::granted) - answered - asks.refused - asks.waiting
+        val panes = panes()
+        if (!asks.locationLooked) lookAtLocation(panes)
+        return (panes.permissionsToAsk(touch = touch(), declared = declared, app = own(), granted = ::granted) - answered - asks.refused - asks.waiting).paired(panes)
+    }
+
+    /**
+     * Approximate location only goes along with precise, for whom that is about: alone it helps none of them, so without precise
+     * in this list (somebody said no, or not now) it isn't asked for either.
+     */
+    private fun List<String>.paired(panes: List<PaneDefinition> = panes()): List<String> =
+        if (FINE in this || COARSE !in this || FINE !in declared || granted(FINE) || FINE !in panes.flatMap { it.permissions } + own()) this else this - COARSE
+
+    /**
+     * An earlier version asked Android 12 and newer for precise location alone, and many said no without a question: what was
+     * written down for that is no answer. Taken back once per install, and not after a person's no: Android says a reason would
+     * help after the first, and shows nothing anymore after the second. (Some do ask about precise alone, as Google's Android 14
+     * and 15 do, so the version doesn't tell.) Nor where somebody said no, or not now, to something else of the pane that wants
+     * it: location alone wouldn't help it.
+     */
+    private fun lookAtLocation(panes: List<PaneDefinition>) {
+        asks.locationLooked = true
+        val said = asks.refused + asks.again + asks.waiting
+        if (!Platform.preciseLocationNeedsApproximate || FINE !in said || COARSE in said) return
+        if (granted(FINE) || granted(COARSE) || activity.shouldShowRequestPermissionRationale(FINE)) return
+        if (panes.any { FINE in it.permissions && (it.permissions - FINE).none(said::contains) }) asks.forget(listOf(FINE))
     }
 
     /**
@@ -78,7 +105,7 @@ class StartupPermissions(
     fun toExplain(): List<String> {
         if (asking) return emptyList()
         val open = missing()
-        if (!asks.explains) return open.filter(asks.again::contains)
+        if (!asks.explains) return open.filter(asks.again::contains).paired()
         if (open.isEmpty()) asks.explains = false // all answered: from now on as on any panel
         return open
     }
@@ -86,7 +113,7 @@ class StartupPermissions(
     /** Asks for what needs no word first. */
     fun askPlain() {
         if (asking || asks.explains) return
-        (missing() - asks.again).takeIf { it.isNotEmpty() }?.let { ask(it, explained = false) }
+        (missing() - asks.again).paired().takeIf { it.isNotEmpty() }?.let { ask(it, explained = false) }
     }
 
     /** Continue on the card. */
@@ -95,12 +122,10 @@ class StartupPermissions(
     private fun ask(permissions: List<String>, explained: Boolean) {
         asking = true
         this.explained = explained
-        // Android 12+ ignores a request for FINE location without COARSE beside it (e.g. if COARSE is already granted).
-        val toAsk = if (Manifest.permission.ACCESS_FINE_LOCATION in permissions &&
-            Manifest.permission.ACCESS_COARSE_LOCATION !in permissions &&
-            Manifest.permission.ACCESS_COARSE_LOCATION in declared
-        ) permissions + Manifest.permission.ACCESS_COARSE_LOCATION else permissions
+        // Also where approximate location is allowed already.
+        val toAsk = if (Platform.preciseLocationNeedsApproximate && FINE in permissions && COARSE !in permissions && COARSE in declared) permissions + COARSE else permissions
         noBefore = toAsk.filter(activity::shouldShowRequestPermissionRationale).toSet()
+        askedAt = clock()
         activity.requestPermissions(toAsk.toTypedArray(), requestCode)
     }
 
@@ -111,10 +136,9 @@ class StartupPermissions(
     }
 
     /**
-     * Android's answer. A newer Android's question also closes with Back or a tap beside it, and that comes back as a denial
-     * too (GrantPermissionsActivity's CANCELED, in Android 12 and 14), with nothing recorded: only a real no makes Android say
-     * that a reason would help, after the first one. The second it takes for good and says so no more; where it still does, the
-     * question was closed ([dev.glassworks.platform.PlatformApi.secondNoIsForGood]). On Android 6 to 9 Back is a no to Android as well.
+     * Android's answer. A denial is somebody's no, a question that was closed, or none that was shown ([PermissionAnswer]). A no
+     * lasts, and so does one that Android no longer asks about: another start would only repeat it. Closed once says nothing.
+     * Closed a second time it's a no, as putting it off twice on the card is: else it would come at every start.
      */
     fun result(permissions: Array<out String>, results: IntArray) {
         asking = false
@@ -123,18 +147,14 @@ class StartupPermissions(
         val grantedNow = said.filter { it.second == PackageManager.PERMISSION_GRANTED }.map { it.first }
         if (grantedNow.isNotEmpty()) {
             allowed += grantedNow
-            asks.granted(grantedNow)
+            asks.forget(grantedNow)
         }
         val denied = said.filter { it.second != PackageManager.PERMISSION_GRANTED }.map { it.first }
-        val (no, closed) = denied.partition {
-            val reasonHelps = activity.shouldShowRequestPermissionRationale(it)
-            when {
-                it in noBefore -> !reasonHelps || !Platform.secondNoIsForGood
-                reasonHelps -> true
-                else -> it in asks.askedBefore
-            }
+        val took = clock() - askedAt
+        val (closed, no) = denied.partition {
+            PermissionAnswer.of(it in noBefore, activity.shouldShowRequestPermissionRationale(it), took) == PermissionAnswer.CLOSED && it !in asks.closedBefore
         }
-        asks.markAsked(denied)
+        asks.closed(closed)
         asks.refuse(no)
         if (explained) asks.later(closed, now())
     }
@@ -162,5 +182,10 @@ class StartupPermissions(
     fun unwatch() {
         files.forEach { it.unregisterOnSharedPreferenceChangeListener(switched) }
         files.clear()
+    }
+
+    private companion object {
+        const val FINE = Manifest.permission.ACCESS_FINE_LOCATION
+        const val COARSE = Manifest.permission.ACCESS_COARSE_LOCATION
     }
 }

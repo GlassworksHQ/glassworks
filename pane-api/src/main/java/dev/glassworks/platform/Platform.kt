@@ -380,6 +380,9 @@ open class PlatformApi(
     /** `WindowInsetsController` and `setDecorFitsSystemWindows` exist (Android 11). */
     val hasWindowInsetsController: Boolean get() = apiLevel >= 30
 
+    /** Precise location is only asked about together with approximate location: alone, Android may deny it without a question (Android 12). */
+    val preciseLocationNeedsApproximate: Boolean get() = apiLevel >= 31
+
     /** Android takes the second no to a runtime permission for good, without "Don't ask again" (Android 11). */
     val secondNoIsForGood: Boolean get() = apiLevel >= 30
 

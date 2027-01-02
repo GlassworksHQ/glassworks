@@ -76,6 +76,7 @@ class PlatformTest {
         Triple("hasSoftApConfiguration", 30) { it.hasSoftApConfiguration },
         Triple("hasDockPowerSource", 33) { it.hasDockPowerSource },
         Triple("secondNoIsForGood", 30) { it.secondNoIsForGood },
+        Triple("preciseLocationNeedsApproximate", 31) { it.preciseLocationNeedsApproximate },
     )
 
     @Test
