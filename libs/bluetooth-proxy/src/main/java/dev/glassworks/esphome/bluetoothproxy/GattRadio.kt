@@ -9,6 +9,12 @@ fun interface GattRadio {
      * permission). The link then reports through [listener], on any thread.
      */
     fun connect(address: Long, listener: GattLink.Listener): GattLink?
+
+    /**
+     * Watches for Bluetooth turning off and calls [onOff] on any thread, so active links are dropped
+     * even when Android delivers no disconnect callbacks. Close the returned handle to stop watching.
+     */
+    fun watchAdapterOff(onOff: () -> Unit): AutoCloseable = AutoCloseable {}
 }
 
 /**

@@ -81,6 +81,10 @@ class BluetoothConnectionEngine internal constructor(
 
     @Volatile private var free = GattEvent.ConnectionsFree(limit, limit, emptyList())
 
+    private val adapterWatch: AutoCloseable = radio.watchAdapterOff {
+        loop.execute { if (!closed) closeAll() }
+    }
+
     /** Links in use now, for a settings page. */
     val inUse: Int get() = free.limit - free.free
 
@@ -97,6 +101,7 @@ class BluetoothConnectionEngine internal constructor(
     /** Closes every link for good and takes the engine out of its server. */
     fun close() {
         detach(this)
+        try { adapterWatch.close() } catch (_: Exception) {}
         loop.execute {
             closeAll()
             closed = true
@@ -171,6 +176,8 @@ class BluetoothConnectionEngine internal constructor(
         }
         if (link.state == State.CLOSING) return
         link.state = State.CLOSING
+        link.queue.clear()
+        link.inFlight = null
         link.gatt?.disconnect()
         link.arm(timeouts.disconnectMs) { drop(link, 0) }
     }
@@ -239,6 +246,7 @@ class BluetoothConnectionEngine internal constructor(
     }
 
     private inline fun done(link: Link, handle: Int, status: Int, ok: () -> GattEvent) {
+        if (link.state != State.READY) return
         val op = link.inFlight ?: return
         if (op.handle != handle) return
         link.inFlight = null
