@@ -378,6 +378,22 @@ class ScriptProcessTest {
         assertEquals(mapOf("sum" to "200"), next())
     }
 
+    /** A processor that has slowed down, or a process that has just started: the same script takes many times as long once. */
+    @Test fun `a script that runs out of time once gets more, and one that never ends is over`() {
+        val work = "let n = 0; for (let i = 0; i < 400000; i++) n += i % 7; return states['light.a'].state + (n > 0)"
+        val link = Link()
+        start(link, ScriptLimits(runMs = 2, slowMs = 3_000, hangMs = 20_000))
+        add("heavy", work); add("light", "return states['light.b'].state")
+        assertEquals(mapOf("heavy" to "ontrue", "light" to "off"), next(2))
+        change("light.a", "1")
+        assertEquals("and goes on with every change", mapOf("heavy" to "1true"), next())
+        assertEquals(1, link.opened.get())
+        scripts.close()
+        start(Link(), ScriptLimits(runMs = 5, slowMs = 50, hangMs = 20_000))
+        add("endless", "for (;;);"); add("light", "return states['light.b'].state")
+        assertEquals(mapOf("endless" to "TIME", "light" to "off"), next(2))
+    }
+
     @Test fun `any number of bad scripts ends only themselves`() {
         lateinit var link: Link
         link = Link { if ("crash" in it) { link.stop(); throw DeadObjectException() } }

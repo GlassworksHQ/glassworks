@@ -38,7 +38,7 @@ and returns an object whose methods run other people's scripts. Each card is a *
 |---|---|---|
 | `OK` | It has an answer | It runs again when a state it read changes |
 | `LEFT` | It asked for the page, `Intl`, a withheld attribute, or anything else a browser has and this hasn't | The unit is over: show the card in a browser |
-| `TIME` | Over 50 ms of processor time | Over |
+| `TIME` | Over 50 ms of processor time, and then over 400 ms by itself: a slow moment is no fault of the script's | Over |
 | `MEMORY` | The engine reached 16 MB with it, and again alone in a new process, or for the third time in 10 minutes | Over. The others run in a new process |
 | `CRASHED` | It hung: 0.5 s of processor time past its own, or 15 s by the clock alone. Or the process stopped twice in a row while it ran alone, or doesn't start | Over |
 

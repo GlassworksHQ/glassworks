@@ -15,7 +15,7 @@ enum class Ending {
     /** It asked for something only a browser's page has. */
     LEFT,
 
-    /** Over its time. */
+    /** Over its time, the second time too ([ScriptLimits.slowMs]). */
     TIME,
 
     /** Over the engine's memory, in an engine of its own. */

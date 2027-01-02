@@ -37,8 +37,13 @@ interface ScriptLink {
 
 /** What [ScriptProcess] allows. */
 class ScriptLimits(
-    /** Of processor time for a run that doesn't name its own. */
+    /** Of processor time for a run. Plenty for a card's scripts where the processor is at its usual speed. */
     val runMs: Int = 50,
+    /**
+     * And for a unit that needed more once. It runs again by itself: in a process that has just started, or on a processor that has slowed down,
+     * a script takes many times what it usually does, and would be over for good.
+     */
+    val slowMs: Int = 400,
     /** Most the engine holds. */
     val memory: Long = 16L shl 20,
     /**
@@ -62,6 +67,9 @@ class ScriptUnit internal constructor(
     internal val args: () -> ByteArray,
     internal val answered: (Answer) -> Unit,
 ) {
+    /** It needed more than [ScriptLimits.runMs] once. */
+    internal var slow = false
+
     /** How often the process ended while it ran alone, since it last ran well. */
     internal var crashes = 0
 
@@ -112,7 +120,7 @@ class ScriptProcess(private val link: ScriptLink, private val home: ScriptHome, 
     private val stale = LinkedHashSet<String>()
     private val losses = ArrayDeque<Long>()
 
-    /** Ran in a call the process stopped in: each runs by itself next, which tells whose fault it is. */
+    /** Ran in a call the process stopped in, or out of time: each runs by itself next, which tells whose fault it is. */
     private val suspects = HashSet<ScriptUnit>()
     private var nextReader = 1
 
@@ -133,6 +141,9 @@ class ScriptProcess(private val link: ScriptLink, private val home: ScriptHome, 
     /** What a unit has read, in any process. */
     private val watched: MutableSet<String> = ConcurrentHashMap.newKeySet()
     @Volatile private var calling = false
+
+    /** What each unit of the call under way may take, by its place. */
+    @Volatile private var allowed: List<Int> = emptyList()
 
     /** The place in the call under way of the unit that hangs, or -1. */
     @Volatile private var hung = -1
@@ -263,6 +274,7 @@ class ScriptProcess(private val link: ScriptLink, private val home: ScriptHome, 
         }
         if (batch.isEmpty()) return false
         waiting -= batch.toSet()
+        allowed = batch.map { if (it.slow) limits.slowMs else limits.runMs }
         val fresh = !used
         used = true
         val ran = call(Wire.RUN, {
@@ -270,7 +282,7 @@ class ScriptProcess(private val link: ScriptLink, private val home: ScriptHome, 
             for ((i, unit) in batch.withIndex()) {
                 writeInt(unit.reader)
                 writeByteArray(unit.space.toByteArray()); writeByteArray(args[i].takeUnless { has(unit, it) })
-                writeInt(limits.runMs)
+                writeInt(allowed[i])
             }
             write(states)
         }) {
@@ -296,6 +308,12 @@ class ScriptProcess(private val link: ScriptLink, private val home: ScriptHome, 
             }
             unit.crashes = 0
             unit.lossesAt.clear()
+            if (answer.ending == Ending.TIME && !unit.slow) {
+                unit.slow = true
+                suspects += unit
+                waiting += unit
+                continue
+            }
             unit.full = false
             for (id in answer.reads) if (unit.reads.add(id)) { watched += id; readers.getOrPut(id) { LinkedHashSet() } += unit }
             answered(unit, if (none.isEmpty()) answer else Answer(answer.ending, answer.text, answer.reads, unit.reads.filterTo(HashSet()) { it in none }))
@@ -451,7 +469,7 @@ class ScriptProcess(private val link: ScriptLink, private val home: ScriptHome, 
         try {
             if (!at.transact(Wire.NOW, data, reply, 0)) return
             val place = reply.readInt()
-            if (place < 0 || reply.readInt() <= limits.runMs + limits.stuckMs || !calling) return
+            if (place < 0 || reply.readInt() <= (allowed.getOrNull(place) ?: limits.slowMs) + limits.stuckMs || !calling) return
             hung = place
             link.kill()
         } catch (_: android.os.RemoteException) {
