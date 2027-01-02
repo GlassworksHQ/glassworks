@@ -18,8 +18,8 @@ import android.view.ViewGroup
  * - in the frame after one that had no time to spare: always with [READY_SCREENS] of finished cards below what's seen, else
  *   [SKIPS_MAX] times in a row;
  * - for a big card that can't be made in parts (a graph, a map), until the page stands: small ones go past it.
- * None is left out once the end of the finished cards is about to come into view. Once the place of one that isn't made is in view,
- * it's the next one, and the page builds as fast as one that stands: a rough frame is better than an empty spot.
+ * None is left out once the end of the finished cards is about to come into view. Once [EMPTY_DP] of the place of one that isn't made
+ * are in view, it's the next one, and the page builds as fast as one that stands: a rough frame is better than an empty spot.
  *
  * It ends by itself: a finger that rests, or a page that stands still, for [STILL_MS] gets the rest at full pace, and after
  * [WAIT_MAX] of them no step is left out for what's ready or for a card's size. Main thread only.
@@ -96,9 +96,18 @@ internal class HandPace(private val page: VitroView) {
         return true
     }
 
+    private fun emptyInView(b: SlicedBuild, scroll: ViewGroup) = ahead(b, scroll) <= -EMPTY_DP * page.resources.displayMetrics.density
+
+    /** Nobody has moved the page for a while, no finger is on it, and no card's place in view is empty. */
+    val quiet: Boolean get() {
+        if (page.session?.stateDraws?.fingerOn == true || movedAt != NEVER && SystemClock.uptimeMillis() - movedAt < QUIET_MS) return false
+        val b = page.scheduler.building?.takeIf { it.foreground } ?: return true
+        return page.currentScroll()?.let { emptyInView(b, it) } != true
+    }
+
     /** Whether a card's place is in view and empty. The highest one is made next, but for one of a row that comes in one go. */
     private fun emptyOneFirst(b: SlicedBuild, scroll: ViewGroup): Boolean {
-        if (ahead(b, scroll) >= 0) return false
+        if (!emptyInView(b, scroll)) return false
         val steps = b.steps
         val at = highest(b, scroll)
         if (at > 0 && !steps[at].joinsNext && !steps[at - 1].joinsNext) steps.addFirst(steps.removeAt(at))
@@ -153,13 +162,19 @@ internal class HandPace(private val page: VitroView) {
         /** This part of a screen from the end of what's ready, no step is left out. */
         const val NEAR_PART = 4
 
+        /** So much of an empty place is seen as one: less is hardly more than the space between two cards. */
+        const val EMPTY_DP = 48
+
+        /** Long enough that it isn't a frame that took its time under a moving finger. */
+        const val QUIET_MS = 300L
+
         /** The steps come down the page: the first ones have the highest places, a column each. */
         private const val LOOK_AT = 12
         private const val NEVER = Long.MIN_VALUE
     }
 }
 
-/** Runs [task] once nobody moves the page, or after a good 5 s of it: what builds the whole page again would stop it under the finger. */
+/** Runs [task] once the page is [HandPace.quiet], or after a good 5 s: what builds the whole page again would stop it under the finger. */
 internal fun VitroView.onceStill(tries: Int = 40, task: () -> Unit) {
-    if (tries == 0 || !scheduler.hand.moving) task() else postDelayed({ onceStill(tries - 1, task) }, HandPace.STILL_MS)
+    if (tries == 0 || scheduler.hand.quiet) task() else postDelayed({ onceStill(tries - 1, task) }, HandPace.STILL_MS)
 }

@@ -18,6 +18,7 @@ import dev.glassworks.engine.vitro.data.HaDisplay
 import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.ui.HandPace
 import dev.glassworks.engine.vitro.ui.VitroView
+import dev.glassworks.engine.vitro.ui.onceStill
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.After
@@ -272,6 +273,27 @@ class HandPaceTest {
         vv.navigateToView(null)
         finish()
         assertEquals("all of them", 24, texts().count { it.startsWith("List ") })
+    }
+
+    /** What builds the whole page again waits for the finger to go and the page to rest, also when a frame of the swipe takes long. */
+    @Test fun whatRebuildsThePageWaitsUntilItRests() {
+        open(List(160) { tile(it) })
+        var ran = 0
+        vv.onceStill { ran++ }
+        assertEquals("nobody touched it", 1, ran)
+        down()
+        move(0f, -20f)
+        vv.onceStill { ran++ }
+        // A finger that's on the page, in frames that take longer than a page needs to stand still.
+        repeat(4) { pass(HandPace.STILL_MS + 30); move(0f, -20f * it) }
+        pass(600)
+        assertEquals("the finger is still on it", 1, ran)
+        touch(MotionEvent.ACTION_UP, 640f, 560f)
+        pass(HandPace.QUIET_MS - 50)
+        assertEquals("it just left", 1, ran)
+        pass(400)
+        assertEquals(2, ran)
+        finish()
     }
 
     /** TalkBack, a wheel or a key scrolls without a finger. */
