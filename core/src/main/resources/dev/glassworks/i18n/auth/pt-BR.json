@@ -97,6 +97,7 @@
   "auth.blueprints.unexpected": "O Home Assistant respondeu algo que o painel não esperava.",
   "auth.blueprints.not_http": "O endereço do Home Assistant do painel não é um endereço http(s).",
   "auth.store.cant_store": "O painel não pode armazenar o login agora",
+  "auth.sign_out.left": "O painel saiu da conta, mas o Home Assistant não confirmou. Remova o login também lá: seu perfil → Segurança → Tokens de atualização.",
   "auth.store.cant_remove": "O login não pode ser removido agora",
   "auth.store.cant_store_pending": "Não é possível salvar os logins pendentes agora",
   "auth.thread.no_address": "O endereço do Home Assistant ainda não é conhecido",

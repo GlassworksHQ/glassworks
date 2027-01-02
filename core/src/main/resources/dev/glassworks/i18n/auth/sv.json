@@ -97,6 +97,7 @@
   "auth.blueprints.unexpected": "Home Assistant svarade med något som panelen inte väntade sig.",
   "auth.blueprints.not_http": "Panelens Home Assistant-adress är inte en http(s)-adress.",
   "auth.store.cant_store": "Panelen kan inte spara inloggningen just nu",
+  "auth.sign_out.left": "Panelen är utloggad, men Home Assistant har inte bekräftat det. Ta bort inloggningen även där: din profil → Säkerhet → Uppdateringstokens.",
   "auth.store.cant_remove": "Inloggningen kan inte tas bort just nu",
   "auth.store.cant_store_pending": "De väntande inloggningarna kan inte sparas just nu",
   "auth.thread.no_address": "Home Assistants adress är inte känd än",

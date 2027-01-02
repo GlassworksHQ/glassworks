@@ -97,6 +97,7 @@
   "auth.blueprints.unexpected": "Il pannello ha ricevuto una risposta inattesa da Home Assistant.",
   "auth.blueprints.not_http": "L’indirizzo Home Assistant del pannello non è un indirizzo http(s).",
   "auth.store.cant_store": "Il pannello non può salvare l’accesso in questo momento",
+  "auth.sign_out.left": "Il pannello è disconnesso, ma Home Assistant non lo ha confermato. Rimuovi l'accesso anche lì: il tuo profilo → Sicurezza → Aggiorna i token.",
   "auth.store.cant_remove": "L’accesso non può essere rimosso adesso",
   "auth.store.cant_store_pending": "I tentativi di accesso in sospeso non possono essere salvati adesso",
   "auth.thread.no_address": "L’indirizzo di Home Assistant non è ancora noto",

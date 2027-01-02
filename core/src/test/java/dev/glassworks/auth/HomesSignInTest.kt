@@ -1550,7 +1550,7 @@ class HomesSignInTest {
     }
 
     /** [behind] happens while the auth thread is busy, after someone signed out of the panel. */
-    private fun queuedPanelSignOut(tap: ((Boolean) -> Unit) -> Unit = { HaAuth.signOut("queued", it) }, behind: () -> Unit): Boolean? {
+    private fun queuedPanelSignOut(tap: ((Boolean) -> Unit) -> Unit = { HaAuth.signOut("queued", done = it) }, behind: () -> Unit): Boolean? {
         x.slow = "x-one"
         val busy = ask(force = true)
         assertTrue(x.waiting.await(10, TimeUnit.SECONDS))
@@ -1581,7 +1581,7 @@ class HomesSignInTest {
         // Between the sign-in's number and its page, when the lock is free there.
         val done = queuedPanelSignOut(tap = { answer ->
             val look = runCatching {
-                atALook({ "getHomeSpace" in it && !Thread.holdsLock(homeLock) }, ::replace) { HaAuth.signOut("queued", answer) }
+                atALook({ "getHomeSpace" in it && !Thread.holdsLock(homeLock) }, ::replace) { HaAuth.signOut("queued", done = answer) }
             }
             if (!replaced.get()) assertTrue(look.exceptionOrNull().toString(), look.exceptionOrNull() is AssertionError)
         }) {

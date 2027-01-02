@@ -1407,8 +1407,8 @@ object HaAuth {
     /** Off the auth thread, where a request to a home that's out of reach may hold everything up: someone tapped, and waits. */
     private fun apart(block: () -> Unit) = Thread(block, "ha-home").apply { isDaemon = true }.start()
 
-    private fun revoke(auth: StoredAuth, reason: String) =
-        AuthLog.i("Signed out ($reason); revoke ${if (tokens.revoke(auth)) "confirmed" else "not confirmed"}")
+    private fun revoke(auth: StoredAuth, reason: String): Boolean =
+        tokens.revoke(auth).also { AuthLog.i("Signed out ($reason); revoke ${if (it) "confirmed" else "not confirmed"}") }
 
     private fun notRevoked(reason: String) = AuthLog.i("Signed out ($reason); Home Assistant moved, so no revoke sent")
 
@@ -1806,9 +1806,10 @@ object HaAuth {
 
     /**
      * Revokes the refresh token at HA (best effort) and deletes it. [done] on the auth thread, with false
-     * when the token couldn't be deleted (the key store is down: it stays, and signs in again once it's back).
+     * when the token couldn't be deleted (the key store is down: it stays, and signs in again once it's back). Before it
+     * [leftThere], on a panel, when Home Assistant didn't confirm: out of reach, or moved. The sign-in ends here all the same.
      */
-    fun signOut(reason: String, done: (signedOut: Boolean) -> Unit = {}) {
+    fun signOut(reason: String, leftThere: () -> Unit = {}, done: (signedOut: Boolean) -> Unit = {}) {
         val home = home()
         if (home != null) return signOutOf(home, reason, done)
         val (requestedEpoch, requestedContext) = synchronized(homeLock) { cache.generation() to webContext(prefs.homeSpace) }
@@ -1833,8 +1834,8 @@ object HaAuth {
             when {
                 auth == null -> Unit
                 // Revoking sends the token: never to an address that isn't the sign-in's own.
-                !auth.isFor(prefs.haBase) -> notRevoked(reason)
-                else -> revoke(auth, reason)
+                !auth.isFor(prefs.haBase) -> { notRevoked(reason); leftThere() }
+                !revoke(auth, reason) -> leftThere()
             }
             // Pocket gave the panel this sign-in: someone who signs out here is signed out there too. That one goes first:
             // if the app ends in between, or it can't be deleted, the panel's is still there to sign out of again.
