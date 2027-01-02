@@ -40,6 +40,7 @@ import kotlin.math.max
 import kotlin.math.roundToInt
 import dev.glassworks.engine.vitro.ui.HaGridSize
 import dev.glassworks.engine.vitro.ui.pageRtl
+import dev.glassworks.engine.vitro.ui.withNoSurfaceCss
 
 /**
  * HA's `clock` card (digital style), built from the same DOM and styles as `hui-clock-card` and
@@ -122,11 +123,18 @@ class ClockCardView(ctx: VitroCardContext, private val config: CardConfig) : Car
         ctx.main.postDelayed(tick, delay)
     }
 
+    // hui-clock-card.ts:141: `.no-background` beats plain `ha-card`, yields to `ha-card.no-background` and `!important`.
+    override fun withOwnCss(style: String?): String? = if (noBackground) withNoSurfaceCss(style) else style
+
     init {
         // hui-clock-card's ha-card has no `overflow: hidden`, and `.clock-container` centers the digits with
         // `justify-content: center`: a large clock in a narrow column spills past both edges of the card and shows there
         // (hui-clock-card.ts's styles, hui-clock-card-digital.ts's `.clock-container`).
         contentSpills = true
+        if (noBackground) {
+            dropSurface()
+            elevation = 0f
+        }
         addView(wrapper, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
         cardCss = ThemeResolver.cardStyle(raw, ctx.theme.vars)?.takeIf { "{{" !in it && "{%" !in it }
         build()
@@ -136,23 +144,13 @@ class ClockCardView(ctx: VitroCardContext, private val config: CardConfig) : Car
     override fun clearDefaultInnerPadding() = Unit
 
     override fun onCardModApplied(mod: dev.glassworks.engine.vitro.theme.CardModStyle) {
-        dropBackground()
         if (activeCardCss != cardCss) {
             cardCss = activeCardCss
             build()
         }
     }
 
-    // HA's `.no-background` (a class) outranks card-mod's `ha-card { background: … }`.
-    private fun dropBackground() {
-        if (noBackground) {
-            dropSurface()
-            elevation = 0f
-        }
-    }
-
     private fun build() {
-        dropBackground()
         wrapper.removeAllViews()
         val vars = ctx.theme.vars
         val sizeClass = size?.let { " size-$it" } ?: ""

@@ -29,6 +29,7 @@ import dev.glassworks.engine.vitro.ui.HoldsStill
 import dev.glassworks.engine.vitro.ui.SlowTicker
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.styleVars
+import dev.glassworks.engine.vitro.ui.withNoSurfaceCss
 import org.json.JSONObject
 import java.util.Date
 import java.util.GregorianCalendar
@@ -117,8 +118,15 @@ class AnalogClockCardView(ctx: VitroCardContext, private val config: CardConfig)
         }
     }
 
+    // hui-clock-card.ts:141: `.no-background` beats plain `ha-card`, yields to `ha-card.no-background` and `!important`.
+    override fun withOwnCss(style: String?): String? = if (noBackground) withNoSurfaceCss(style) else style
+
     init {
         contentSpills = true
+        if (noBackground) {
+            dropSurface()
+            elevation = 0f
+        }
         importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_YES
         addView(wrapper, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
         cardCss = ThemeResolver.cardStyle(raw, ctx.theme.vars)?.takeIf { "{{" !in it && "{%" !in it }
@@ -128,7 +136,6 @@ class AnalogClockCardView(ctx: VitroCardContext, private val config: CardConfig)
     override fun clearDefaultInnerPadding() = Unit
 
     override fun onCardModApplied(mod: dev.glassworks.engine.vitro.theme.CardModStyle) {
-        dropBackground()
         cardModApplied = true
         if (activeCardCss != cardCss || mod.customProperties != appliedCardVars) {
             cardCss = activeCardCss
@@ -136,16 +143,8 @@ class AnalogClockCardView(ctx: VitroCardContext, private val config: CardConfig)
         }
     }
 
-    private fun dropBackground() {
-        if (noBackground) {
-            dropSurface()
-            elevation = 0f
-        }
-    }
-
     private fun build() {
         buildCount++
-        dropBackground()
         secondHand?.stopMotion()
         wrapper.removeAllViews()
         val baseVars = ctx.styleVars()

@@ -969,11 +969,15 @@ class CompatCheckerTest {
         val mod = ThemeResolver.parseCardMod("ha-card { position: fixed !important; opacity: 0.5 !important } ha-card { position: static; opacity: 0.8 }")
         assertTrue(mod.positionFixed)
         assertEquals(0.5f, mod.opacity!!, 0.001f)
-        // Inside Markdown, Vitro keeps the value but not the priority: a note.
+        // Markdown and clock sheets honor `!important` too (`MdCascade`), so no gap note is emitted.
         val v = assertNative(
             """{"type": "markdown", "content": "## Hi", "card_mod": {"style": {"ha-markdown$": ${style("h2 { font-size: 34px !important }")}}}}""",
         )
-        assertTrue(v.notes.toString(), v.notes.any { "!important" in it })
+        assertTrue(v.notes.toString(), v.notes.none { "!important" in it })
+        val clock = assertNative(
+            """{"type": "clock", "no_background": true, "card_mod": {"style": {".": ${style("ha-card { background: red !important }")}, "hui-clock-card-digital$": ${style(".time-parts { font-size: 40px !important }")}}}}""",
+        )
+        assertTrue(clock.notes.toString(), clock.notes.none { "!important" in it })
     }
 
     @Test

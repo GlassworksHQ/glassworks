@@ -197,9 +197,9 @@ internal object CardModClasses {
     }
 
     fun select(theme: String?, local: String?, mod: JSONObject?, card: JSONObject?, sheet: ThemeCardSheet? = null): String? {
-        // Plain theme declarations still compete with matched rules, including !important.
+        // Plain theme declarations still compete with matched rules and cards' own resets, including !important.
         if (theme?.let(::hasClassTest) != true && local?.let(::hasClassTest) != true &&
-            (local == null || theme?.contains('!') != true)) return sheet?.withProperties(local) ?: local
+            theme?.contains('!') != true) return sheet?.withProperties(local) ?: local
         val result = collect(theme, local, mod, card)
         // An empty local result resets styles from a previous template render.
         return result.takeUnless { local == null && it.isEmpty() }

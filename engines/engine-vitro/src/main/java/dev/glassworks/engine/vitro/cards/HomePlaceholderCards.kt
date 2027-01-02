@@ -29,6 +29,7 @@ import dev.glassworks.ui.Inter
 import dev.glassworks.engine.vitro.ui.FollowsViewport
 import dev.glassworks.engine.vitro.ui.viewport
 import dev.glassworks.engine.vitro.ui.cssRow
+import dev.glassworks.engine.vitro.ui.withNoSurfaceCss
 
 /**
  * HA 2026's `empty-state` card (`hui-empty-state-card.ts`), what HA's Home dashboard shows a home with nothing set up
@@ -47,10 +48,15 @@ class EmptyStateCardView(ctx: VitroCardContext, private val config: CardConfig) 
     override val exactHeightPx: Float
         get() = paddingTop + paddingBottom + column.exactColumnPx { (it as? TextView)?.let { tv -> tv.exactTextPx(LINE * tv.textSize) } }
 
+    private val placeholder = truthy(config.source.opt("placeholder")) && HaRelease.has(HaChange.EMPTY_STATE_PLACEHOLDER, ctx.haConfig())
+    private val contentOnly = raw.optBoolean("content_only", false)
+
+    // hui-empty-state-card.ts:156: `.content-only` beats plain `ha-card`, yields to `ha-card.content-only` and `!important`.
+    override fun withOwnCss(style: String?): String? = if (contentOnly && !placeholder) withNoSurfaceCss(style) else style
+
     init {
         // The pinned December ha-reads.json strips January's new key from raw. Read the original until the pin moves.
-        val placeholder = truthy(config.source.opt("placeholder")) && HaRelease.has(HaChange.EMPTY_STATE_PLACEHOLDER, ctx.haConfig())
-        if (placeholder || raw.optBoolean("content_only", false)) {
+        if (placeholder || contentOnly) {
             dropSurface()
             elevation = 0f
         }

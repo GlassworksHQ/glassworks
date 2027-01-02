@@ -2262,10 +2262,6 @@ function checkSheet(card: Obj, type: string, key: string, rawCss: string, sheet:
   }
   const shownKey = redactAttributeValues(key);
   for (const { decls, verdicts } of rules) {
-    // card-mod keeps `!important`; the cascade inside Markdown and the clock doesn't honor it yet.
-    if (sheet !== "card" && sheet !== "stack" && decls.some((d) => d.important) && verdicts.some((v) => v.kind === "honored")) {
-      notes.add(gap("!important", `card_mod \`${key}\` \`!important\``));
-    }
     for (const v of verdicts) {
       if (v.kind === "unsupported") reasons.add(`card_mod \`${shownKey}\` selector \`${redactAttributeValues(v.selector)}\`: ${v.why}`);
       else if (v.kind === "unchecked") notes.add(gap("templated selector", `card_mod \`${shownKey}\` \`${redactAttributeValues(v.selector)}\``));

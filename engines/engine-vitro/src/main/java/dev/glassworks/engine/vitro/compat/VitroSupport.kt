@@ -27,9 +27,8 @@ package dev.glassworks.engine.vitro.compat
  * What HA itself drops (declarations outside a rule, tags outside its sanitizer) is dropped by Vitro too: that *is*
  * parity, so it never counts against a card.
  *
- * `!important` is kept by card-mod and wins in HA. On the card itself Vitro honors it among the card's own card_mod
- * declarations. In Markdown and clock sheets Vitro strips the flag and keeps the value at normal precedence, so where
- * an `!important` card-mod rule beats HA's own styles in HA, HA's rule can win in Vitro. The checker notes it.
+ * `!important` is kept by card-mod and wins in HA. Vitro honors it across the card's own `card_mod` declarations,
+ * over cards' own optional-surface and container resets, and inside Markdown and clock shadow sheets (`MdCascade`).
  *
  * When a renderer learns something new, add it here or to `native-options.json`, and the README's "What Vitro draws
  * natively" table with it.
@@ -605,7 +604,6 @@ object VitroSupport {
      * either the difference only shows in rare content, or an island couldn't do better.
      */
     val KNOWN_GAP_PROPERTIES: Map<String, String> = mapOf(
-        "!important" to "Vitro keeps the value at normal precedence here, so HA's own rule can win where card-mod's wins in HA",
         "backdrop-filter" to "Vitro doesn't blur what's behind a card; an island can't blur native views either",
         "-webkit-backdrop-filter" to "Vitro doesn't blur what's behind a card; an island can't blur native views either",
         "text-overflow" to "no ellipsis yet; it only shows when the text doesn't fit",

@@ -37,6 +37,7 @@ import dev.glassworks.engine.vitro.ui.displayWidthPx
 import dev.glassworks.engine.vitro.ui.pageRtl
 import dev.glassworks.engine.vitro.ui.runGuarded
 import dev.glassworks.engine.vitro.ui.setGuardedClickListener
+import dev.glassworks.engine.vitro.ui.withNoSurfaceCss
 import dev.glassworks.i18n.Catalog
 import org.json.JSONObject
 import kotlin.math.max
@@ -138,6 +139,9 @@ class MiniMediaPlayerCardView(ctx: VitroCardContext, private val config: CardCon
 
     /** `ha-card.--responsive` (main.ts:225): narrow, or no icon. */
     private val responsive: Boolean get() = narrow || c.hide("icon")
+
+    // style.ts:77,89: `ha-card` transparent fill + `ha-card.--group` border/shadow reset yield to `!important`.
+    override fun withOwnCss(style: String?): String? = if (c.group) withNoSurfaceCss(style, classOnly = false) else style
 
     init {
         if (c.group) dropSurface()

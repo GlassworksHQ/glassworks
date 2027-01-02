@@ -907,7 +907,6 @@
     ]
   },
   "knownGaps": {
-    "!important": "Vitro keeps the value at normal precedence here, so HA's own rule can win where card-mod's wins in HA",
     "backdrop-filter": "Vitro doesn't blur what's behind a card; an island can't blur native views either",
     "-webkit-backdrop-filter": "Vitro doesn't blur what's behind a card; an island can't blur native views either",
     "text-overflow": "no ellipsis yet; it only shows when the text doesn't fit",

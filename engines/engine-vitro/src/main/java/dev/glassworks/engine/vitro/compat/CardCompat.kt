@@ -468,10 +468,6 @@ object CardCompat {
         }
         for ((_, important, verdicts) in rules) {
             val decls = important.map { it.first to it.second }
-            // Card-mod keeps `!important`; the cascade inside Markdown and the clock doesn't honor it yet.
-            if (sheet != Sheet.CARD && sheet != Sheet.STACK && important.any { it.third } && verdicts.any { it is Sel.Honored }) {
-                notes += gap("!important", "card_mod `$key` `!important`")
-            }
             // Attribute values left out of what is reported (and logged): one can hold a signed URL or a name.
             verdicts.filterIsInstance<Sel.Unsupported>().forEach { reasons += "card_mod `${redactAttributeValues(key)}` selector `${redactAttributeValues(it.selector)}`: ${it.why}" }
             verdicts.filterIsInstance<Sel.Absent>().forEach { notes += MushroomParts.note(redactAttributeValues(key), "`${redactAttributeValues(it.selector)}`") }

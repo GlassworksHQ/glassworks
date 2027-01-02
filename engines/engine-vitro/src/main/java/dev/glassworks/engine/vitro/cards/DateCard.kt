@@ -26,6 +26,7 @@ import java.util.Locale
 import java.util.TimeZone
 import kotlin.math.max
 import dev.glassworks.engine.vitro.ui.HaGridSize
+import dev.glassworks.engine.vitro.ui.withNoSurfaceCss
 
 /**
  * HA 2026's `date` card (`hui-date-card`): today's date, centered, with an optional title over it. The default is the
@@ -45,8 +46,13 @@ class DateCardView(ctx: VitroCardContext, private val config: CardConfig) : Card
     /** The text changes at midnight; while the card waits ([paused]) it's left, and a midnight passed meanwhile shows on resume. */
     private val midnight = PausableTimer(ctx.main) { tick() }
 
+    private val noBackground = raw.optBoolean("no_background", false)
+
+    // hui-date-card.ts:239: `.no-background` beats plain `ha-card`, yields to `ha-card.no-background` and `!important`.
+    override fun withOwnCss(style: String?): String? = if (noBackground) withNoSurfaceCss(style) else style
+
     init {
-        if (raw.optBoolean("no_background", false)) {
+        if (noBackground) {
             dropSurface()
             elevation = 0f
         }

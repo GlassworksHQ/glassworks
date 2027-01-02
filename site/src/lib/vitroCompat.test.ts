@@ -1147,6 +1147,8 @@ describe("auditDashboard routes cards as the engine's CompatCheckerTest does", (
     expect(native(style("ha-card { backdrop-filter: blur(12px); }")).join(" ")).toContain("backdrop-filter");
     // What HA drops, benign properties and interaction states aren't notes at all.
     expect(native(style("background: red; ha-card { background: none !important; border-radius: 12px !important }"))).toEqual([]);
+    expect(native({ type: "markdown", content: "## Hi", card_mod: { style: { "ha-markdown$": "h2 { font-size: 34px !important }" } } })).toEqual([]);
+    expect(native({ type: "clock", no_background: true, card_mod: { style: { "hui-clock-card-digital$": ".time-parts { font-size: 40px !important }" } } })).toEqual([]);
     expect(
       native(
         style(
