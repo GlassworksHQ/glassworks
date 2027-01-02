@@ -94,6 +94,12 @@ interface PanelExtensions {
      */
     fun attach(root: FrameLayout, covered: () -> Boolean, hideMenu: () -> Unit = {}, page: Page? = null, idleCovered: () -> Boolean = covered): Layer
 
+    /**
+     * What the extensions' layer needs of the notifications, which lie over it: [card], the room for a small card of a shard's that
+     * mustn't go unseen (px, null for none), and [corner], the top corner for the close button of a shard's own screen. Main thread.
+     */
+    fun onRoom(tell: ((card: android.util.Size?, corner: Boolean) -> Unit)?) {}
+
     /** Android permissions the running extensions need, asked for with the panes' (`permissionsToAsk`). None by default. */
     fun permissions(): List<String> = emptyList()
 
@@ -136,6 +142,15 @@ interface PanelExtensions {
 
         /** A shard's card that can't wait (a call) is on the screen, also a small one. */
         val urgentShowing: Boolean get() = false
+
+        /** What lies lower than this (`z`, px) is hidden behind a call or a shard's own screen; null while neither shows. */
+        val hidesBelow: Float? get() = null
+
+        /** A shard's card lies over the settings menu, as it's about what somebody tapped there: Back closes it first. */
+        val overMenu: Boolean get() = false
+
+        /** The settings menu opened, or is gone. */
+        fun menuShowing(showing: Boolean) {}
 
         /** A button in the dashboard view over the screensaver is here, in the window's px. */
         fun takesTapOverIdle(x: Float, y: Float): Boolean = false

@@ -660,6 +660,14 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
         // Improv-aware from the start: KioskService (which registers the provider) starts after this.
         wifiStatus = ImprovWifiStatus(this) { wifiSetupUnlocked }
         root = object : android.widget.FrameLayout(this) {
+            /** What a screen reader finds here: nothing under a layer that has the screen to itself. */
+            override fun addChildrenForAccessibility(out: ArrayList<View>) {
+                super.addChildrenForAccessibility(out)
+                val from = (overlays.mapNotNull { o -> o.view?.takeIf { (it as? CoversScreen)?.hidesBehind == true }?.z } +
+                    listOfNotNull(extensionLayer?.hidesBelow)).maxOrNull() ?: return
+                out.removeAll { it.z < from }
+            }
+
             override fun drawChild(canvas: android.graphics.Canvas, child: View, drawingTime: Long): Boolean {
                 val menu = settingsOverlay
                 if (menu != null && menu.isOpaqueCover &&
@@ -2319,7 +2327,10 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
     override fun dispatchKeyEvent(event: android.view.KeyEvent): Boolean {
         if (handedOver) return super.dispatchKeyEvent(event)
         if (wifiSetupUnlocked) wifiSetupTouchedAt = SystemClock.elapsedRealtime()
-        return wakesByKey(event) || super.dispatchKeyEvent(event)
+        if (wakesByKey(event)) return true
+        // Assist is one large button: a keyboard or a remote presses it, and not what had the focus under it.
+        if (!setupShowing && !settingsShowing && !threadJoinOverlay.isShowing && (screenTaken() as? CoversScreen)?.takesKey(event) == true) return true
+        return super.dispatchKeyEvent(event)
     }
 
     /** Every touch and key that gets as far as the page. */
@@ -2491,6 +2502,7 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
             if (showing) root.hideKeyboard()
             behind.settings = showing
             cover.settings = showing
+            extensionLayer?.menuShowing(showing)
         }
     }.also { menu ->
         settingsOverlay = menu
@@ -2723,6 +2735,7 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
     @Deprecated("Deprecated in Java")
     override fun onBackPressed() {
         // The topmost layer only. Give pane layers and setup first refusal before the shard layer.
+        if (settingsShowing && extensionLayer?.let { it.overMenu && it.back() } == true) return
         settingsOverlay?.takeIf { it.isShowing }?.let { it.back(); return }
         if (backLayers().any { it.back() }) return
         if (setupOverlay?.back() == true) return
