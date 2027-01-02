@@ -94,6 +94,9 @@ of one core.
 color, so neither is ever ahead of the other. Where a number decides more than that (a gauge's severity, a condition), the
 card doesn't wait at all.
 
+**As More Info comes in**, numbers do wait for it, at most 500 ms: each draw would paint the whole page behind it again.
+Whatever switches still shows at once.
+
 **What a person sees:** when many sensors report at once, a number can show up to about a quarter of a second later than
 before. Everything that switches still shows at once.
 

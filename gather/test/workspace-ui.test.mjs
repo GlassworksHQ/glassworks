@@ -1087,6 +1087,8 @@ test('the inbox says above its list when answers by email can’t be read', asyn
     [{ since, lost: 3, last }, before],
     [{ since: null, lost: 1, last }, before, now],
     [{ above: 2, aboveLast: last }, /^2 answers by email came when Resend’s quota was used up, the last one on .*Jan 5, 2027.*doesn’t let us read them\. That may take a bigger plan/, now],
+    [{ dropped: { checks: 2, sender: 1 } }, /^3 answers by email were dropped in the last 30 days: 2 didn’t pass the sender checks, 1 from an address other than the one we wrote to\.$/],
+    [{ dropped: { later: 1 } }, /^1 answer by email was dropped in the last 30 days: 1 for another reason\.$/],
   ]) {
     const state = server();
     state.unread = unread;
