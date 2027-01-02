@@ -271,6 +271,10 @@ line, both ways:
   with Vitro on or on the legacy engine, when the dashboard's host or origin changes). The panel's setup screen moves on by itself.
 - `ha.set_dashboard` with `dashboard` (a label from `ha.dashboards`): resolves the Lovelace dashboard URL on the panel's existing Home Assistant host, saves it, and reloads the dashboard in place. An optional `engine` changes the display mode. Older clients leave the current mode alone.
 - `shards.install` takes an array of official catalog `ids` over USB. The panel verifies each package before installing and enabling it. Engine changes and newly enabled shards share one app restart after the channel closes.
+- `panes.change` with `on` and `off` (pane ids, comma-separated): the Panes step's Continue, with only what was changed. Every
+  other pane stays as it is. Its first version, `panes.set`, has only `on` and turns every other pane off. Kiln sends that
+  to an app that doesn't know `panes.change`, with every pane as it is now and the radio among them unless somebody turned
+  it off: `on` asks nothing of the radio. A radio role that waits for its frame's agent shows as on.
 - `radio.set_mode` (first name `set_radio`) with `mode`: through `RadioController.request`, like the
   radio card on the panel's Panes step. Only the ids in `radio.options` (the radio step's options, `RadioStep.OPTIONS`)
   are accepted. Any other id, also a `RadioMode` id the step doesn't offer, is `ok:false` with
@@ -278,8 +282,10 @@ line, both ways:
   the panel's radio step answered (`setup_radio_done`); a refusal or error is `ok:false` with
   RadioController's reason (e.g. the missing root helper). The mode in effect already, running or on its
   way (`RadioStep.classify` OK or applying), only marks the step answered: no request, no helper
-  restart, the same rule as the Panes card. Kiln sends it for a fresh panel kept on Off, when
-  `radio.answered` is false.
+  restart, the same rule as the Panes card.
+- `radio.answer`, no arguments: "Not now". Marks the radio step answered, closes what's open of it on the panel, and asks
+  nothing of the radio. An older app answers "Unknown request" and is sent nothing more: its own screen asks once more.
+  Its "off, not answered" can also be a role still on its way, which `set_radio` with `off` would end.
 - `radio.set_allow` (first name `set_radio_allow`) with `allow`: who may reach the radio's TCP
   services, as the `Radio allowed clients` entity ([radio.md](../frames/aqara-s1-plus/docs/radio.md)).
 - `radio.thread_join`, no arguments (#166): starts *Join Home Assistant's Thread network*, the same
@@ -746,14 +752,19 @@ one small interface (`SetupScene`); how those look is `SetupOverlay`'s. All wait
    it**; the cards are locked while it applies. Then each pane that is on has its own steps under
    Panes (`PaneDefinition.setupSteps`, each with a `title` for its row and a `screen` for the card).
    A pane with steps but no card is left out, with an error in the `Glassworks` log.
-   **Radio**: "Got smart lights or sensors?" has three answers on top of the four modes (`radio/ui/RadioAnswers.kt`):
-   "Join the network you have" (Thread repeater), "Connect new devices here" (Zigbee coordinator) and "Not now". Joining is
-   recommended where Home Assistant has a preferred Thread network, and isn't offered where it has none; otherwise "Not now"
-   is. Setup asks for that as soon as the panel is signed in (`HaThreadClient.hasPreferred`, which never asks for the
-   network's dataset); an account that isn't an administrator can't see it. The other two modes are chosen in Settings, and
-   one that is on already is shown by its name. All four names are under More.
+   **Radio**: "Got smart lights or sensors?" has three choices on top of the radio's modes (`radio/ui/RadioAnswers.kt`), the
+   same ones as Kiln and in the same words: "Join the network you have" (Zigbee or Thread repeater), "Connect new devices
+   here" (Zigbee coordinator or Thread border router) and "Not now". Zigbee or Thread is asked inside the choice that's
+   picked (`RadioTechChoice`), with one line that says what it makes of the panel; Continue waits for it. Nothing is
+   recommended, and nothing reaches the radio before Continue. A fresh panel opens on "Not now", and one whose radio has a
+   role on that role. "Not now" never asks
+   anything of the radio: it answers the step and leaves the radio as it is. After a try that failed, **Turn off** stands beside
+   **Try again**; a role that stays broken is shown in Settings. A request the radio didn't take in time is given up.
+   Joining a Thread network isn't offered where Home Assistant has none; joining a Zigbee network still is. Setup asks for
+   that as soon as the panel is signed in (`HaThreadClient.hasPreferred`, which never asks for the network's dataset); an
+   account that isn't an administrator can't see it. All four modes' names are under More.
    Continue applies it through the same request as the installer's `radio.set_mode`, within 30 s. Then the mode's follow-up card,
-   the one Settings → Radio shows: the ZHA serial path, the QR codes, or the Thread join, which starts by itself after "Join the network you have" if the radio says it has no network. The
+   the one Settings → Radio shows: the ZHA serial path, the QR codes, or the Thread join, which starts by itself after "Join the network you have" with Thread if the radio says it has no network. The
    step stays until its Continue. Answering persists `setup_radio_done` (so does a mode set from the
    web installer over the setup channel). A panel set up before the radio step existed has it marked
    done once at the first start of the new build (`RadioDefinition`'s one-time check: a known HA,

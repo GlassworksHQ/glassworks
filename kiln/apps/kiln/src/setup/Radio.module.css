@@ -216,6 +216,22 @@
   position: absolute;
 }
 
+.plain,
+.exact {
+  display: block;
+}
+
+.plain {
+  color: var(--fg);
+}
+
+.exact {
+  margin-top: 4px;
+  color: var(--muted);
+  font-size: 12.5px;
+  overflow-wrap: anywhere;
+}
+
 /* High contrast takes the fills away, so the chosen ones get the system's own. */
 @media (forced-colors: active) {
   .card[data-selected] {

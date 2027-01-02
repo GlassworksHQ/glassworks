@@ -344,38 +344,37 @@ class RadioDefinitionTest {
         assertEquals("Off ran after the queued role", RadioMode.OFF, c.mode)
     }
 
-    /** A radio with a helper that stalls on its next read while [stalls], and what it was asked to become. */
+    /** A radio that can be busy with something else, and what it was asked to become. */
     private inner class Slow {
         val base = TestInit(helper = true).apply {
             props[RadioHelper.PROP_MODE] = RadioMode.ZIGBEE_TCP.id
             props[RadioHelper.PROP_STATUS] = "ok zigbee_tcp: running"
         }
-        @Volatile var stalls: java.util.concurrent.CountDownLatch? = null
-        private val props = object : SysProps by base { override fun get(name: String): String { stalls?.await(20, java.util.concurrent.TimeUnit.SECONDS); return base.get(name) } }
+        fun busyUntil(gate: java.util.concurrent.CountDownLatch) = c.afterPending { gate.await(20, java.util.concurrent.TimeUnit.SECONDS) }
         val changes = java.util.concurrent.CopyOnWriteArrayList<String>()
-        val c = RadioController(S1Agent(props), load = { panePrefs.radio.mode }, store = { panePrefs.radio.mode = it }, inline = false, log = { if (it.startsWith("mode ")) changes += it }, filesDir = tmp.root)
+        val c = RadioController(S1Agent(base), load = { panePrefs.radio.mode }, store = { panePrefs.radio.mode = it }, inline = false, log = { if (it.startsWith("mode ")) changes += it }, filesDir = tmp.root)
         val d = radioDefinition(app, TestReadout(c, prefs)).apply { acceptMs = 300 }
         fun settled() { val end = System.nanoTime() + 10_000_000_000L; while (c.requestPending) { assertTrue(System.nanoTime() < end); Thread.sleep(10) } }
         fun starts() = base.restarts.count { it == RadioHelper.SERVICE }
     }
 
-    /** "It didn't answer" was only true so far: the radio may still take the mode. Another Continue waits for that, and asks for nothing again. */
+    /** "It didn't answer": that one is given up. Another Continue asks once more, and the radio changes once. */
     @Test
     fun aSecondContinueWaitsForTheFirstOne() {
         panePrefs.radio.mode = RadioMode.OFF.id
         val s = Slow()
         val gate = java.util.concurrent.CountDownLatch(1)
-        s.stalls = gate
+        s.busyUntil(gate)
         assertEquals("Try again in a moment. The radio didn't answer in time.", s.d.setFromSetup(RadioMode.ZIGBEE_TCP))
         s.d.acceptMs = 10_000
         var second: String? = "not yet"
         val t = Thread { second = s.d.setFromSetup(RadioMode.ZIGBEE_TCP) }.apply { start() }
         Thread.sleep(200)
-        s.stalls = null; gate.countDown()
+        gate.countDown()
         t.join(20_000)
-        assertNull("it has the first one's answer", second)
+        assertNull(second)
         s.settled()
-        assertEquals("one request for both: ${s.changes}", 1, s.starts())
+        assertEquals("once: ${s.changes}", 1, s.starts())
         // Back and forth with nothing changed: it stays as it is.
         s.d.stepDone = false
         assertNull(s.d.setFromSetup(RadioMode.ZIGBEE_TCP))
@@ -384,24 +383,22 @@ class RadioDefinitionTest {
         assertEquals("nothing is started again", 1, s.starts())
     }
 
-    /** Somebody thinks better of it while the radio still takes the first answer: theirs goes after it, never beside it. */
+    /** What somebody was told didn't work never happens later, by itself. */
     @Test
-    fun anotherAnswerGoesAfterTheFirstOneNeverBesideIt() {
+    fun whatTimedOutChangesNothingLater() {
         panePrefs.radio.mode = RadioMode.OFF.id
         val s = Slow()
         val gate = java.util.concurrent.CountDownLatch(1)
-        s.stalls = gate
+        s.busyUntil(gate)
         assertEquals("Try again in a moment. The radio didn't answer in time.", s.d.setFromSetup(RadioMode.ZIGBEE_TCP))
         assertEquals("nor for this one", "Try again in a moment. The radio didn't answer in time.", s.d.setFromSetup(RadioMode.OFF))
-        s.stalls = null; gate.countDown()
+        gate.countDown()
         s.settled()
-        assertEquals("what nobody took was never sent: nothing changes by itself later", RadioMode.ZIGBEE_TCP, s.c.mode)
-        s.base.props[RadioHelper.PROP_MODE] = RadioMode.OFF.id
-        s.base.props[RadioHelper.PROP_STATUS] = "ok off: radio idle"
-        assertNull(s.d.setFromSetup(RadioMode.OFF))
-        s.settled()
+        assertEquals("nothing changes by itself later", emptyList<String>(), s.changes)
         assertEquals(RadioMode.OFF, s.c.mode)
-        assertEquals("one after the other: ${s.changes}", 2, s.changes.size)
+        s.d.acceptMs = 10_000
+        assertNull(s.d.setFromSetup(RadioMode.ZIGBEE_TCP))
+        assertEquals(1, s.changes.size)
     }
 
     @Test

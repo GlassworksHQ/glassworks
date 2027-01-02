@@ -31,8 +31,8 @@ class PanesStep(
     private val beforePublish: () -> Unit = {},
 ) {
 
-    /** What Continue applied, by card: the panes that are on from then on. Null: not answered in this process. */
-    @Volatile private var applied: BooleanArray? = null
+    /** What Continue applied, by card, null for one nobody touched. No array: not answered in this process. */
+    @Volatile private var applied: Array<Boolean?>? = null
 
     private val lock = Any()
     private var applying = false
@@ -63,13 +63,21 @@ class PanesStep(
      * else why not, in words.
      */
     fun set(on: Set<String>, budgetMs: Long = BUDGET_MS): String? {
-        val unknown = on - panes.map { it.id }.toSet()
-        if (unknown.isNotEmpty()) return "This panel has no pane ${unknown.joinToString { "'$it'" }}."
+        unknown(on)?.let { return it }
         return apply(BooleanArray(panes.size) { panes[it].id in on }, budgetMs)
     }
 
+    private fun unknown(ids: Set<String>): String? = (ids - panes.map { it.id }.toSet()).takeIf { it.isNotEmpty() }
+        ?.let { "This panel has no pane ${it.joinToString { id -> "'$id'" }}." }
+
+    /** `panes.change`: Continue with only the cards in [on] and [off] applied. Every other pane stays as it is, whatever it does. */
+    fun change(on: Set<String>, off: Set<String>, budgetMs: Long = BUDGET_MS): String? {
+        unknown(on + off)?.let { return it }
+        return attempt(BooleanArray(panes.size) { panes[it].id in on }, budgetMs, BooleanArray(panes.size) { panes[it].id in on + off }).problem
+    }
+
     /**
-     * Continue: applies every card, each on its own thread, within [budgetMs] in all. Blocks; never on the main thread.
+     * Continue: applies every card, or those that [changed], each on its own thread, within [budgetMs] in all. Blocks; never on the main thread.
      * When each applied, the step is answered ([chosen]). Else every problem, one a line, and the step is unanswered
      * again: some switches may have changed, so an earlier answer no longer says what is on.
      * One Continue at a time: a second, from the screen or the channel, is refused while one applies. A card that didn't
@@ -78,20 +86,22 @@ class PanesStep(
     fun apply(wanted: BooleanArray, budgetMs: Long = BUDGET_MS): String? = attempt(wanted, budgetMs).problem
 
     /** [apply], with which answer it saw: the panel's screen shows its refusal only until another answer comes. */
-    fun attempt(wanted: BooleanArray, budgetMs: Long = BUDGET_MS): Outcome {
+    fun attempt(wanted: BooleanArray, budgetMs: Long = BUDGET_MS, changed: BooleanArray? = null): Outcome {
         require(wanted.size == panes.size) { "one answer per card" }
         synchronized(lock) {
             if (applying) return Outcome(BUSY, answers)
             applying = true
         }
+        val cards = panes.indices.filter { changed?.get(it) != false }
         // One count per card's worker, plus this caller until it has published `applied` (CodeRabbit on #699).
-        val left = AtomicInteger(panes.size + 1)
+        val left = AtomicInteger(cards.size + 1)
         val finish = { synchronized(lock) { if (left.decrementAndGet() == 0) applying = false } }
         var published = false
         try {
             val results = arrayOfNulls<String>(panes.size)
-            val done = Array(panes.size) { CountDownLatch(1) }
-            panes.forEachIndexed { i, p ->
+            val done = Array(panes.size) { CountDownLatch(if (it in cards) 1 else 0) }
+            for (i in cards) {
+                val p = panes[i]
                 val work = Runnable {
                     try {
                         results[i] = runCatching { p.choice.apply(wanted[i]) }.getOrElse { it.message ?: "failed" }
@@ -125,7 +135,8 @@ class PanesStep(
             // The outcome and this caller's release in one step: a Continue refused BUSY sees the guard held with the
             // earlier answer, or the new answer with the guard free (CodeRabbit on #699). A card still running holds it on.
             return synchronized(lock) {
-                applied = if (problems.isEmpty()) wanted.copyOf() else null
+                val before = applied
+                applied = if (problems.isEmpty()) Array(panes.size) { if (it in cards) wanted[it] else before?.get(it) } else null
                 answers++
                 published = true
                 if (left.decrementAndGet() == 0) applying = false

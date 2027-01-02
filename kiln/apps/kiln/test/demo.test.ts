@@ -79,7 +79,7 @@ describe('the simulated panel', () => {
     expect(st().setup.phase).toBe('ha');
     await s.saveHa('http://homeassistant.local:8123');
     expect(st().setup.phase).toBe('radio');
-    await s.applyRadio('off');
+    await s.answerRadio();
     expect(st().screen).toBe('done');
     expect(st().done?.backup?.name).toMatch(/^s1-backup-\d{8}-\d{6}\.zip$/);
   }, 60_000);

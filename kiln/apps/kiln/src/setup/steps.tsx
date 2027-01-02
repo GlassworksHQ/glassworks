@@ -2,7 +2,7 @@
 // Assistant. Kiln's wizard shows them over USB, the panel's own page over the LAN or the panel's setup
 // hotspot (#34, issue 197); `steps` is the wizard's Session or the page's controller.
 import { DEFAULT_PANEL } from '@glassworks/frames/words';
-import { validHaUrl } from '@glassworks/setup-channel';
+import { type PaneCard, validHaUrl } from '@glassworks/setup-channel';
 import * as Collapsible from '@radix-ui/react-collapsible';
 import * as RadioGroup from '@radix-ui/react-radio-group';
 import { useEffect, useId, useState } from 'react';
@@ -256,10 +256,11 @@ function PaneIcon({ svg }: { svg?: string }) {
  * own (the radio) comes next.
  */
 export function Panes({ busy, steps, setup, icons }: StepProps<'panes'> & { icons?: (id: string) => string | undefined }) {
-  // the person's switches survive the screen going (pairing again on the panel's page): kept by the steps, for the cards
-  // the app still offers; the others start as the app says
-  const [on, setOn] = useState<Record<string, boolean>>(() => Object.fromEntries(setup.panes.map((p) => [p.id, steps.panesDraft?.[p.id] ?? p.on])));
-  const set = (next: Record<string, boolean>) => { setOn(next); steps.panesDraft = next; };
+  // What the person set survives the screen going (pairing again on the panel's page): kept by the steps. Everything else is
+  // as the app says, and only what's different from that is sent.
+  const [set, setSet] = useState<Record<string, boolean>>(() => steps.panesDraft ?? {});
+  const on = (p: PaneCard) => set[p.id] ?? p.on;
+  const flip = (p: PaneCard, to: boolean) => { const next = { ...set, [p.id]: to }; setSet(next); steps.panesDraft = next; };
   const t = useSetupT();
   const tx = useText();
   return (
@@ -269,11 +270,11 @@ export function Panes({ busy, steps, setup, icons }: StepProps<'panes'> & { icon
       <ul className="panes" aria-label={t('panes.label')}>
         {setup.panes.map((p) => (
           <li key={p.id}>
-            <label className={on[p.id] ? 'pn on' : 'pn'}>
+            <label className={on(p) ? 'pn on' : 'pn'}>
               <PaneIcon svg={icons?.(p.id)} />
               <span className="t"><span>{p.title}</span><small>{p.detail}</small></span>
-              <input type="checkbox" role="switch" className="sw" checked={!!on[p.id]} disabled={setup.busy}
-                onChange={(e) => set({ ...on, [p.id]: e.target.checked })} />
+              <input type="checkbox" role="switch" className="sw" checked={on(p)} disabled={setup.busy}
+                onChange={(e) => flip(p, e.target.checked)} />
             </label>
           </li>
         ))}
@@ -283,7 +284,7 @@ export function Panes({ busy, steps, setup, icons }: StepProps<'panes'> & { icon
       <Foot>
         <span />
         <button type="button" className="btn ember" disabled={setup.busy || busy}
-          onClick={() => void steps.click('panes', () => steps.applyPanes(setup.panes.filter((p) => on[p.id]).map((p) => p.id)))}>{t('common.continue')}</button>
+          onClick={() => void steps.click('panes', () => steps.applyPanes(Object.fromEntries(setup.panes.filter((p) => on(p) !== p.on).map((p) => [p.id, on(p)]))))}>{t('common.continue')}</button>
       </Foot>
     </section>
   );
@@ -386,24 +387,39 @@ export function Radio({ busy, steps, setup }: StepProps<'radio'>) {
   const offeredIds = new Set(setup.radio.options.map((o) => o.id));
   const cards = RADIO_CARDS.filter((c) => c.id === 'off' || offeredProtocols(c, offeredIds).length > 0);
   const now = panelPick(setup.radio.mode, offeredIds);
-  const [pick, setPick] = useState(now);
+  // Without the radio's agent Not now is the one answer there is, whatever role the panel has stored.
+  const [pick, setPick] = useState<RadioPick>(setup.radio.helper ? now : { card: 'off' });
+  // Another pick after a failure is a fresh question: nothing is left to try again.
+  const [fresh, setFresh] = useState(false);
+  const failed = fresh || setup.busy || !setup.radio.helper ? undefined : setup.failed;
 
   const activeCard = cards.find((c) => c.id === pick.card);
   const resolvedMode = activeCard?.id === 'off' ? 'off' : pick.protocol && activeCard?.modes?.[pick.protocol];
   const needsProtocol = !!activeCard && !resolvedMode;
+  const possible = setup.radio.helper || resolvedMode === 'off';
 
   const chooseCard = (next: string) => {
     const spec = cards.find((c) => c.id === next);
     if (!spec) return;
+    setFresh(true);
     // Back on the card of the panel's own mode: its half is chosen again. Else two protocols wait for a pick, and one is the answer.
     if (spec.id === now.card) { setPick(now); return; }
     const protos = offeredProtocols(spec, offeredIds);
     setPick({ card: spec.id, protocol: protos.length === 1 ? protos[0] : undefined });
   };
 
-  const said = setup.error ?? (!setup.radio.helper || setup.busy ? setup.note : undefined);
-  // A way on that changes nothing. Continue is one while the panel's own mode is chosen and works, so Skip shows only when it isn't.
-  const canSkip = !!setup.error || !now.card || (!setup.radio.helper && now.card !== 'off');
+  const error = fresh && setup.failed ? undefined : setup.error;
+  // A raw status ("error …: cpcd socket missing") tells nobody what to do: it stands small under a sentence that does, for
+  // whoever helps. Any other refusal is a sentence already.
+  const raw = error && setup.failed && /^\s*error\b/.test(error) ? (setup.failed === 'off' ? t('radio.failed.off') : t('radio.failed.start')) : undefined;
+  const said = error ?? (!setup.radio.helper || setup.busy ? setup.note : undefined);
+  const ask = (mode: string) => { setFresh(false); void steps.click('radio', () => steps.applyRadio(mode)); };
+  const goOn = () => {
+    if (failed) ask(failed);
+    // "Not now" asks nothing of the radio, whatever it does.
+    else if (resolvedMode === 'off') void steps.click('radio', () => steps.answerRadio());
+    else if (resolvedMode) ask(resolvedMode);
+  };
 
   return (
     <section className="card" aria-labelledby="h">
@@ -447,7 +463,7 @@ export function Radio({ busy, steps, setup }: StepProps<'radio'>) {
                       <RadioGroup.Root
                         className={r.halves}
                         value={pick.protocol ?? ''}
-                        onValueChange={(v) => { setPick({ card: c.id, protocol: v as RadioProtocol }); }}
+                        onValueChange={(v) => { setFresh(true); setPick({ card: c.id, protocol: v as RadioProtocol }); }}
                         aria-label={t('radio.protocol.label')}
                         aria-describedby={needsProtocol ? pickHintId : undefined}
                         disabled={setup.busy || disabled}
@@ -469,18 +485,20 @@ export function Radio({ busy, steps, setup }: StepProps<'radio'>) {
         })}
       </RadioGroup.Root>
       {/* always there, so a screen reader hears what comes into it; empty it takes no room */}
-      <p className={`status ${setup.error ? 'err ' : ''}${r.said}`} role="status">{said && tx(said)}</p>
+      <p className={`status ${error ? 'err ' : ''}${r.said}`} role="status">
+        {raw ? <span><span className={r.plain}>{raw}</span><span className={r.exact}>{error}</span></span> : said && tx(said)}
+      </p>
       <Foot>
-        {canSkip && <button type="button" className="btn ghost" disabled={setup.busy || busy} onClick={() => void steps.click('finish', () => steps.finish())}>{t('radio.skip')}</button>}
+        {failed && failed !== 'off' && <button type="button" className="btn ghost" disabled={busy} onClick={() => ask('off')}>{t('radio.turnOff')}</button>}
         {needsProtocol && <span id={pickHintId} className="small foot-why">{t('radio.pickProtocol')}</span>}
         <button
           type="button"
           className="btn ember"
-          disabled={setup.busy || busy || !resolvedMode}
+          disabled={setup.busy || busy || !possible || !(failed ?? resolvedMode)}
           aria-describedby={needsProtocol ? pickHintId : undefined}
-          onClick={() => { if (resolvedMode) void steps.click('radio', () => steps.applyRadio(resolvedMode)); }}
+          onClick={goOn}
         >
-          {activeCard?.id === 'off' ? t('common.finish') : t('common.continue')}
+          {failed ? t('common.tryAgain') : activeCard?.id === 'off' ? t('common.finish') : t('common.continue')}
         </button>
       </Foot>
     </section>

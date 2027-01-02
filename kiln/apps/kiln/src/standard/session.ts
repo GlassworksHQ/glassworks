@@ -668,9 +668,10 @@ export class StandardSession implements SetupSteps, WifiSteps {
   skipHa(url: string): Promise<void> { return this.setUp.skipHa(url); }
   installShards(ids: readonly string[]): Promise<void> { return this.steps.installShards(ids); }
   panes(): Promise<void> { return this.setUp.panes(); }
-  applyPanes(on: readonly string[]): Promise<void> { return this.setUp.applyPanes(on); }
+  applyPanes(changed: Readonly<Record<string, boolean>>): Promise<void> { return this.setUp.applyPanes(changed); }
   radio(): Promise<void> { return this.setUp.radio(); }
   applyRadio(mode: string): Promise<void> { return this.setUp.applyRadio(mode); }
+  answerRadio(): Promise<void> { return this.setUp.answerRadio(); }
 
   /** Apps the App step found that may take the screen from ours, for Done (AppResult). */
   private otherLaunchers?: string[];

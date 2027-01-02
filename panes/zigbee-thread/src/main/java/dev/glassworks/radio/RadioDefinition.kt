@@ -120,7 +120,6 @@ class RadioDefinition(
     override val requires = setOf(Capability.SILABS_RADIO)
 
     private val hasThread: Boolean get() = RadioMode.THREAD in supportedModes || RadioMode.THREAD_ROUTER in supportedModes
-    /** The panel's name for the radio: Thread only where this frame offers a Thread role. */
     /** Its name in setup, where nothing else says what the radio is. */
     private val radioHeading: String get() = if (hasThread) radioText("radio.heading") else radioText("radio.headingZigbee")
 
@@ -160,7 +159,7 @@ class RadioDefinition(
         }
 
     /** The choice that asked to join, while the open card is waiting for the radio's first answer. */
-    internal var joinDue: Int? = null
+    @Volatile internal var joinDue: Int? = null
 
     /**
      * Settings' switch turned on while the radio is off: the picker shows, and the radio stays off until a
@@ -181,6 +180,80 @@ class RadioDefinition(
      * 2 s setup tick read the step as done mid-apply and showed Done over a failure (verifier 4bc205dc).
      */
     @Volatile var answering = false
+
+    /** The role the radio has, or had and takes again: until the frame's agent answers, or offers it, Off stands in for the stored one. */
+    internal fun role(): RadioMode = readout.mode().takeIf { it != RadioMode.OFF } ?: RadioMode.parse(prefs.mode)
+
+    /** Whether anybody still waits for a request. The radio [take]s it before it does anything with it; given up before that, it never will. */
+    internal class Wanted {
+        private val state = java.util.concurrent.atomic.AtomicInteger(OPEN)
+        fun take() = state.compareAndSet(OPEN, TAKEN)
+        /** False when the radio has it already: then what it does is the answer. */
+        fun giveUp() = state.compareAndSet(OPEN, GONE)
+        val gone: Boolean get() = state.get() == GONE
+        private companion object { const val OPEN = 0; const val TAKEN = 1; const val GONE = 2 }
+    }
+
+    /** Setup's request for a mode, from a tap until a screen shows how it went. Activities come and go meanwhile. */
+    internal inner class Attempt(val mode: RadioMode) {
+        val wanted = Wanted()
+        private val since = SystemClock.elapsedRealtime()
+        @Volatile private var ended = false
+        @Volatile var problem: String? = null
+            private set
+
+        fun start() = apply {
+            Thread({
+                val why = try { synchronized(turn) { if (wanted.gone) null else keepOrSet(mode.id, SETUP, panel = true, wanted) } } catch (e: Exception) { Log.w(TAG, "setup's radio request failed", e); RadioSetupScreen.DIDNT_ANSWER }
+                end(why)
+            }, "s1-setup-radio").apply { isDaemon = true }.start()
+        }
+
+        @Synchronized private fun end(why: String?) { if (!ended) { problem = why; ended = true } }
+
+        /** There's an answer, or none came in time. Then none will. Main thread. */
+        fun over(): Boolean {
+            if (!ended && SystemClock.elapsedRealtime() - since >= RadioSetupScreen.BUDGET_MS && wanted.giveUp()) end(RadioSetupScreen.DIDNT_ANSWER)
+            return ended
+        }
+    }
+
+    /** One of setup's requests at a time. */
+    private val turn = Any()
+
+    @Volatile internal var attempt: Attempt? = null
+        private set
+
+    /** The last one, when it failed: on screen until something else is picked or asked for, also on a new screen. */
+    @Volatile internal var failed: Attempt? = null
+
+    /** What's open of the step changes in one go: Kiln may answer it at any moment. */
+    private val open = Any()
+
+    /** Setup asks the radio for [mode]. */
+    internal fun begin(mode: RadioMode): Attempt = synchronized(open) {
+        answering = true // held from here until the follow-up's Continue, also through a failure
+        attempt?.wanted?.giveUp()
+        failed = null
+        Attempt(mode).also { attempt = it }.start()
+    }
+
+    /** A screen shows how [a] went: it failed, or its card is open now. Nothing when the step was answered meanwhile. */
+    internal fun shown(a: Attempt) = synchronized(open) {
+        if (attempt !== a) return@synchronized
+        attempt = null
+        if (a.problem != null) failed = a
+        else if (a.mode != RadioMode.OFF) { followUpOpen = true; joinDue = choice.takeIf { a.mode == RadioMode.THREAD_ROUTER } }
+    }
+
+    /** The step is answered, here or in Kiln: nothing is open anymore. Any thread. */
+    internal fun answered() = synchronized(open) {
+        attempt?.wanted?.giveUp()
+        attempt = null
+        failed = null
+        answering = false
+        followUpOpen = false
+    }
 
     /** Whether Home Assistant has a Thread network, as far as setup knows. Null until it has asked. */
     @Volatile internal var threadKnown: ThreadKnown? = null
@@ -210,6 +283,8 @@ class RadioDefinition(
 
         override val ops = mapOf(
             "set_mode" to SetupOp { setMode(it.optString("mode", "")) },
+            // "Not now" in Kiln: as on the panel, it asks nothing of the radio.
+            "answer" to SetupOp { stepDone = true; answered(); null },
             "set_allow" to SetupOp { setAllow(it.optString("allow", "")) },
             "thread_join" to SetupOp { joinThread() },
         )
@@ -230,9 +305,9 @@ class RadioDefinition(
     override val setupChoice get() = PaneChoice(
         titleProvider = { radioHeading },
         detail = radioText("radio.devices"),
-        on = { readout.mode() != RadioMode.OFF },
+        on = { role() != RadioMode.OFF }, // one that waits for its agent too
         // Off on Panes also lets go of the radio's own step, half answered or not.
-        apply = { on -> if (on) null else { answering = false; followUpOpen = false; setFromSetup(RadioMode.OFF) } },
+        apply = { on -> if (on) null else { answered(); setFromSetup(RadioMode.OFF) } },
         icon = "mdi:zigbee",
         asksItself = true,
     )
@@ -242,7 +317,7 @@ class RadioDefinition(
      * walking back through setup never takes a network down. One that failed or was refused (the controller stores it
      * before applying) asks again. Public for tests.
      */
-    fun setFromSetup(mode: RadioMode): String? = keepOrSet(mode.id, "setup screen", panel = true, inTurn = true)
+    fun setFromSetup(mode: RadioMode): String? = keepOrSet(mode.id, SETUP, panel = true)
 
     /**
      * A request for the mode in effect, from any [source], would restart the helper for nothing: it only answers the
@@ -250,13 +325,13 @@ class RadioDefinition(
      * this one goes after it (as the settings switch's Off does). Nor for a role whose helper has stopped: its last
      * status may still say it's fine.
      */
-    private fun keepOrSet(id: String, source: String, panel: Boolean, inTurn: Boolean = false): String? {
+    private fun keepOrSet(id: String, source: String, panel: Boolean, wanted: Wanted = Wanted()): String? {
         val r = readout.controller()
         val mode = readout.mode()
         if (r != null && !r.modeChangePending && mode.id == id && (mode == RadioMode.OFF || !r.helperStopped()) &&
             RadioStep.classify(mode, true, r.statusText()) in setOf(RadioStep.Result.OK, RadioStep.Result.APPLYING)
-        ) { stepDone = true; return null }
-        return setModeFrom(id, source, panel, inTurn)
+        ) return if (wanted.take()) { stepDone = true; null } else radioText("radio.late")
+        return setModeFrom(id, source, panel, wanted)
     }
 
     // ------------------------------------------------------------------ setup channel
@@ -280,7 +355,7 @@ class RadioDefinition(
         val r = readout.controller()
         val mode = readout.mode()
         return channelJson(
-            mode = mode.id,
+            mode = role().id, // also one that waits for its agent
             status = r?.statusText() ?: "The radio controller isn't running yet",
             helper = helperInstalled(),
             allowed = r?.allowedNow(),
@@ -299,56 +374,36 @@ class RadioDefinition(
      * marks the step answered on success. The mode in effect already only answers the step ([keepOrSet]):
      * Kiln sends it for a fresh panel kept on Off.
      */
-    internal fun setMode(id: String): String? = keepOrSet(id, "the installer", panel = false)
-
-    /** A mode the radio was asked for. It may take or refuse it long after somebody was told that it didn't answer. */
-    private class Ask(val radio: RadioController, val mode: RadioMode) {
-        val handled = CountDownLatch(1)
-        @Volatile var accepted = false
-        /** Still to be taken: not once another controller runs, nor when this one dropped it. */
-        fun open(now: RadioController) = handled.count > 0 && radio === now && radio.requestPending
-    }
-
-    private val asking = Any()
-    private var asked: Ask? = null
+    internal fun setMode(id: String): String? = keepOrSet(id, "the installer", panel = false).also { if (it == null) answered() }
 
     /** How long setup waits for the radio to take a mode (public for tests, which shorten it). */
     var acceptMs = RADIO_ACCEPT_MS
 
     /**
-     * Asks [r] for [mode]. [inTurn]: never while it still has another one to take. The same one again then only waits on, and
-     * a different one goes after it. The one that was taken or refused, or null when that hasn't happened by [until]; one
-     * that had to wait for another until then was never sent.
+     * [setMode], saying in the log where the request came from ([source]). Requests run in the order they were made, and one
+     * the radio hasn't taken in time is given up: whoever was told that it didn't answer finds nothing changed later.
      */
-    private fun ask(r: RadioController, mode: RadioMode, source: String, inTurn: Boolean, until: Long): Ask? {
-        fun Ask.wait() = handled.await((until - SystemClock.elapsedRealtime()).coerceAtLeast(0L), TimeUnit.MILLISECONDS)
-        while (true) {
-            var before: Ask? = null
-            val mine = synchronized(asking) {
-                before = asked?.takeIf { inTurn && it.open(r) }
-                before?.takeIf { it.mode == mode } ?: if (before != null) null else Ask(r, mode).also { a ->
-                    Log.i(TAG, "radio mode ${mode.label} from $source")
-                    choices.incrementAndGet()
-                    r.request(mode.label, "installer") { ok -> a.accepted = ok; a.handled.countDown() }
-                    asked = a
-                }
-            }
-            if (mine != null) return mine.takeIf { it.wait() }
-            if (!before!!.wait()) return null
-        }
-    }
-
-    /** [setMode], saying in the log where the request came from ([source]). [inTurn]: never while the radio still has an earlier one to take ([ask]). */
-    internal fun setModeFrom(id: String, source: String, panel: Boolean = true, inTurn: Boolean = false): String? {
+    internal fun setModeFrom(id: String, source: String, panel: Boolean = true, wanted: Wanted = Wanted()): String? {
         val mode = RadioMode.fromId(id)?.takeIf { m -> m in supportedModes && RadioStep.OPTIONS.any { it.mode == m } }
             ?: return if (panel) radioText("radio.unknownMode", "id" to id) else "Unknown radio mode '$id'."
         val r = readout.controller() ?: return if (panel) radioText("radio.notRunning") else CHANNEL_NOT_RUNNING
-        val ask = ask(r, mode, source, inTurn, SystemClock.elapsedRealtime() + acceptMs) ?: return if (panel) radioText("radio.late") else "The radio didn't answer in time."
+        val late = if (panel) radioText("radio.late") else "The radio didn't answer in time."
+        if (wanted.gone) return late
+        Log.i(TAG, "radio mode ${mode.label} from $source")
+        choices.incrementAndGet()
+        val handled = CountDownLatch(1)
+        val accepted = java.util.concurrent.atomic.AtomicBoolean()
+        r.request(mode.label, "installer", take = wanted::take) { ok -> accepted.set(ok); handled.countDown() }
+        if (!handled.await(acceptMs, TimeUnit.MILLISECONDS) && wanted.giveUp()) return late
         fun problem(status: String) = if (panel) RadioFollowUp.refusedText(status) else status
-        if (!ask.accepted) return problem(r.statusText())
         val until = SystemClock.elapsedRealtime() + RADIO_FOLLOW_MS
+        // It has it, and may take a while with it: no answer by then is one that's still applying.
+        val through = handled.await(RADIO_FOLLOW_MS, TimeUnit.MILLISECONDS)
+        if (through && !accepted.get()) return if (wanted.gone) late else problem(r.statusText())
         while (true) {
             val status = r.statusText()
+            // Somebody else's came after it: this one isn't on. The status may still speak of it.
+            if (through && r.mode != mode) return if (r.mode == RadioMode.OFF) radioText("radio.offTitle") else radioText("radio.active", "mode" to RadioStep.shortName(r.mode))
             when (RadioStep.classify(mode, true, status)) {
                 RadioStep.Result.OK -> break
                 RadioStep.Result.REFUSED, RadioStep.Result.ERROR -> return problem(status)
@@ -607,6 +662,7 @@ class RadioDefinition(
         }
 
         private const val TAG = "Glassworks.SetupChannel"
+        private const val SETUP = "setup screen"
         private const val MAIN_TAG = "Glassworks"
         internal const val NATIVE_KEY = "radio"
         internal val NOT_RUNNING: String get() = radioText("radio.startingUp")

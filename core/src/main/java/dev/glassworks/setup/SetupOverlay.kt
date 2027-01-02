@@ -490,7 +490,7 @@ class SetupOverlay(
         val at = wordsAt(free / dp, ends)
         words.size = if (ends) 1f else shape.scale
         words.under = shape.over || ends
-        column.fromTop = ends || (shape.over && (at == shape.words || letters >= StageShape.LARGE_LETTERS))
+        column.fromTop = ends || (shape.over && (at == shape.words || at == shape.wordsFull || letters >= StageShape.LARGE_LETTERS))
         column.centered = ends
         // Keep four rows of choices above Continue when the shard notice takes a second line.
         val notice = shown() == SetupFlow.PANES && fine.visibility == VISIBLE
@@ -535,8 +535,13 @@ class SetupOverlay(
         keyboard -> shape.words.let { StageShape.Box(it.x, KEYBOARD_EDGE, it.width, h - 2 * KEYBOARD_EDGE) }
         bare -> StageShape.Box(22f, 14f, shape.width - 44f, h - 28f)
         held != null -> shape.wordsHeld
+        full -> shape.wordsFull
         else -> shape.words
     }
+
+    /** The step's choices fill a square screen ([SetupCard.fillsCard]): the stack makes room for them. */
+    private val full get() = fills && shape.small != null && held == null
+    private var fills = false
 
     /** With large letters on a small upright or square screen, a drawing that only repeats the words makes room for them. */
     private val bare get() = shape.over && shape.height < 600f && resources.configuration.fontScale >= StageShape.LARGE_LETTERS && held.let { it is SetupStage.Held.Phone || it is SetupStage.Held.Dashboard }
@@ -1417,7 +1422,7 @@ class SetupOverlay(
         previewChip.visibility = if (m.preview || m.closable) View.VISIBLE else View.GONE
         back.contentDescription = T("onboarding.back")
         // Not while the step does what its button asked for: it goes on by itself, and would take whoever left it along.
-        val works = primary in used && !primary.isEnabled
+        val works = primary in used && primary.waits
         showArrow(input == Input.TOUCH && moment != Moment.HELLO && moment != Moment.ADDED && !covered && m.step != SetupFlow.DONE && !works && (wifiBack || searchBack || inStep != null || previous() != null))
         bindStage(m)
     }
@@ -1536,10 +1541,11 @@ class SetupOverlay(
                 m.step == SetupFlow.DONE -> SetupStage.Camera.END
                 keyboard || bare -> SetupStage.Camera.KEYBOARD
                 moment == Moment.HELLO || (moment == Moment.FOUND && !(searchDrawn && search.asks)) -> SetupStage.Camera.BIG
+                full -> SetupStage.Camera.SMALL
                 else -> SetupStage.Camera.REST
             },
             names = listOf(if (plates > 0) homeName(m) else "", person.orEmpty()),
-            linked = radio?.let { picked[it] ?: choices[it].on() }?.takeUnless { shape.over && shapedFor[2] >= StageShape.LARGE_LETTERS },
+            linked = radio?.let { picked[it] ?: choices[it].on() }?.takeUnless { full || shape.over && shapedFor[2] >= StageShape.LARGE_LETTERS },
             trouble = low,
         ))
     }
@@ -1564,12 +1570,12 @@ class SetupOverlay(
         val spareBefore = spare
         val inSightBefore = inSight
         val signBefore = sign
-        held = null; seeks = false; trouble = false; low = false; spare = null; inSight = null; sign = null
+        val filled = fills; fills = false; held = null; seeks = false; trouble = false; low = false; spare = null; inSight = null; sign = null
         val waited = primary.waits
         drawStep(m, entered = stepChanged || shown() != before)
         if (trouble != dotted(cardTitle)) cardTitle.text = cardTitle.text.toString().let { if (trouble) RoseDot.before(it, g.dp) else it }
         // The words' place depends on it.
-        if ((held == null) != (heldBefore == null) || held?.javaClass != heldBefore?.javaClass || spare !== spareBefore || inSight !== inSightBefore || sign !== signBefore) words.requestLayout()
+        if (fills != filled || (held == null) != (heldBefore == null) || held?.javaClass != heldBefore?.javaClass || spare !== spareBefore || inSight !== inSightBefore || sign !== signBefore) words.requestLayout()
         for (v in shared) {
             val on = v in used
             if (!on && v in buttons) v.setOnClickListener(null)
@@ -2031,6 +2037,9 @@ class SetupOverlay(
      */
     private inner class PanesView {
         private val on = BooleanArray(choices.size)
+
+        /** How they were when they were read: only what's different is applied. */
+        private val was = BooleanArray(choices.size)
         /**
          * A preview's Continue, kept apart: a preview never changes the live answer (verifier 4bc205dc:
          * it marked the live Panes step chosen). Cleared when the screen hides.
@@ -2114,8 +2123,9 @@ class SetupOverlay(
         fun load() {
             loaded = true
             fillExtras()
-            choices.indices.forEach { on[it] = choices[it].asksItself || wanted(it) }
+            choices.indices.forEach { on[it] = choices[it].asksItself || wanted(it); was[it] = on[it] }
             problem = null
+            failed = emptyList()
             sync()
         }
 
@@ -2131,7 +2141,7 @@ class SetupOverlay(
             extras.forEach { (o, t) -> question.picked(o, model?.preview == true).let { if (t.on != it) t.on = it } }
         }
 
-        /** Continue: every card, each on its own thread, within [BUDGET_MS] in all; then on, or every problem. */
+        /** Continue: every card that was changed, each on its own thread, within [BUDGET_MS] in all; then on, or every problem. */
         fun apply(preview: Boolean) {
             if (applying) return
             if (!loaded) { load(); redraw(); return }
@@ -2140,11 +2150,14 @@ class SetupOverlay(
             problem = null
             // One that asks on a step of its own has no tile here: it is never turned off from here either.
             val wanted = BooleanArray(on.size) { on[it] || choices[it].asksItself }
+            // Nobody knows what one that didn't start is now: it's applied again.
+            val changed = BooleanArray(on.size) { on[it] != was[it] || it in failed || choices[it].asksItself }
             redraw()
-            question.answer(wanted, panesBudgetMs) { o ->
+            question.answer(wanted, panesBudgetMs, changed) { o ->
                 applying = false
                 problem = o.problem
                 failed = o.failed
+                if (o.problem != null) choices.indices.forEach { was[it] = choices[it].asksItself || choices[it].on() }
                 problemAt = o.answer
                 // Gone back to from a later step: on with that one, as after every other step ([Host.next]).
                 if (o.problem == null) { viewing = null; onPanesDone?.invoke() } else redraw()
@@ -2210,6 +2223,8 @@ class SetupOverlay(
             if (enabled) primary.shows(text, onClick) else waitsFor(text)
         }
 
+        override fun notYet(text: String) { primary.shows(text) {}; primary.isEnabled = false }
+
         override fun secondary(text: String?, onClick: () -> Unit) {
             if (text == null) { used -= plainLeft; return }
             plainLeft.shows(text, onClick)
@@ -2217,6 +2232,8 @@ class SetupOverlay(
 
         override fun more(title: String, items: List<Pair<String, String>>) =
             quiet.shows(T("onboarding.more")) { more.show(title, items.map { (lead, text) -> SetupMore.Item(lead, text) }) }
+
+        override fun fillsCard() { fills = true }
 
         override fun tightButtons() = Unit // the words and the buttons share the room there is ([SetupColumn])
     }

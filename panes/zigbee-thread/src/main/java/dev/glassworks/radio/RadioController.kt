@@ -642,12 +642,12 @@ class RadioController(
      * From the `Radio mode` select (and the setup screen's radio step). Unknown labels are ignored;
      * unavailable modes are refused. [done] runs on the radio thread once the request was handled:
      * true = accepted and applied (see [statusText] for how it went), false = refused/unknown, with
-     * the reason in [statusText].
+     * the reason in [statusText]. [take] is asked before anything is done with it: false when nobody waits for this one anymore.
      */
-    fun request(label: String, why: String = "select", cancelBackupFor: RadioMode? = null, done: ((Boolean) -> Unit)? = null) {
+    fun request(label: String, why: String = "select", cancelBackupFor: RadioMode? = null, take: () -> Boolean = { true }, done: ((Boolean) -> Unit)? = null) {
         pendingRequests.incrementAndGet()
         try {
-            post { try { requestNow(label, why, cancelBackupFor, done) } finally { pendingRequests.decrementAndGet() } }
+            post { try { requestNow(label, why, cancelBackupFor, take, done) } finally { pendingRequests.decrementAndGet() } }
         } catch (t: Throwable) {
             pendingRequests.decrementAndGet() // never queued (the radio thread was stopped): nothing pending
             throw t
@@ -664,7 +664,7 @@ class RadioController(
     internal val modeChangePending: Boolean get() = requestPending || mode != desiredMode
     private val pendingRequests = java.util.concurrent.atomic.AtomicInteger()
 
-    private fun requestNow(label: String, why: String, cancelBackupFor: RadioMode?, done: ((Boolean) -> Unit)?) {
+    private fun requestNow(label: String, why: String, cancelBackupFor: RadioMode?, take: () -> Boolean, done: ((Boolean) -> Unit)?) {
         val m = RadioMode.fromLabel(label) ?: run {
             log("unknown radio mode '$label'")
             done?.invoke(false)
@@ -675,6 +675,7 @@ class RadioController(
             done?.invoke(false)
             return
         }
+        if (!take()) { log("'${m.label}' ($why) was given up"); done?.invoke(false); return }
         if (firmware.flashing()) {
             status = "a radio firmware update is running; ${m.label} can be chosen when it's done. Still in ${mode.label}."
             log("refused '${m.label}': firmware flash in progress")

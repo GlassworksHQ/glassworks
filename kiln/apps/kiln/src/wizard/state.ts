@@ -61,7 +61,7 @@ export type Setup =
   | { phase: 'shards'; shards: NonNullable<SetupState['shards']>; error?: string; busy?: boolean }
   /** The Panes step: a switch per card the app offers (`SetupState.panes`), as the person set them. */
   | { phase: 'panes'; panes: NonNullable<SetupState['panes']>; error?: string; busy?: boolean }
-  | { phase: 'radio'; radio: SetupState['radio']; note: string; error?: string; busy?: boolean }
+  | { phase: 'radio'; radio: SetupState['radio']; note: string; error?: string; busy?: boolean; /** The mode the panel was asked for and says it couldn't take. */ failed?: string }
   | { phase: 'radio-next'; plan: RadioPlan };
 
 export interface RadioStep {

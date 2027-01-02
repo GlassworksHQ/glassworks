@@ -48,6 +48,9 @@ class ChoiceTile(context: Context, icon: LineIcon, private val wide: Boolean, pr
 
     var onTap: (() -> Unit)? = null
 
+    /** What's picked in the view under its line ([under]), said with its own words. */
+    var also: String? = null
+
     init {
         orientation = HORIZONTAL
         gravity = Gravity.CENTER_VERTICAL
@@ -61,11 +64,14 @@ class ChoiceTile(context: Context, icon: LineIcon, private val wide: Boolean, pr
         setOnClickListener { onTap?.invoke() }
     }
 
-    /** Nine to a screen are a little lower ([tight]). */
+    /** Nine to a screen are a little lower ([tight]), and wide ones with more to come under their line. */
     fun room(tight: Boolean) {
-        minimumHeight = g.px(if (wide) 76f else if (tight) 56f else 62f)
-        val v = g.px(if (wide) 12f else if (tight) 6f else 9f)
-        setPadding(g.px(if (wide) 16f else 14f), v, g.px(if (wide) 16f else 12f), v)
+        minimumHeight = g.px(if (wide) (if (tight) 54f else 76f) else if (tight) 56f else 62f)
+        val v = g.px(if (wide) (if (tight) 8f else 12f) else if (tight) 6f else 9f)
+        // Where setup's words are drawn smaller, the line's own edge would cut the tails of its letters.
+        val tails = if (wide && tight) g.px(3f) else 0
+        line.setPadding(0, 0, 0, tails)
+        setPadding(g.px(if (wide) 16f else 14f), v, g.px(if (wide) 16f else 12f), v - tails)
     }
 
     private fun <T : View> T.silent() = apply { importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO }
@@ -125,7 +131,7 @@ class ChoiceTile(context: Context, icon: LineIcon, private val wide: Boolean, pr
 
     override fun onInitializeAccessibilityNodeInfo(info: AccessibilityNodeInfo) {
         super.onInitializeAccessibilityNodeInfo(info)
-        info.text = listOf(name, badge, line, word).filter { it.text.isNotEmpty() }.joinToString(", ") { it.text }
+        info.text = (listOf(name, badge, line, word).map { it.text } + also.orEmpty()).filter { it.isNotEmpty() }.joinToString(", ")
         info.className = when (role) {
             Role.SWITCH -> "android.widget.Switch"
             Role.ONE_OF -> "android.widget.RadioButton"

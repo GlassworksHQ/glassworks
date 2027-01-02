@@ -29,17 +29,23 @@ function lanPanel(o: { noRadio?: boolean } = {}) {
     paired: false,
     /** The next write fails as a dropped connection would (no answer at all). */
     failNext: false,
+    /** No answer to anything from now on. */
+    gone: false,
+    /** Why it says no to a radio mode. */
+    refuses: undefined as string | undefined,
     asked: [] as string[],
     stream: {
       onData: (f: (c: Uint8Array) => void) => { cb = f; },
       close: async () => {},
       write: async (d: Uint8Array) => {
+        if (self.gone) throw new Error('the connection dropped');
         if (self.failNext) { self.failNext = false; throw new Error('the connection dropped'); }
         for (const line of new TextDecoder().decode(d).split('\n').filter(Boolean)) {
           const m = JSON.parse(line);
           self.asked.push(m.op);
           let reply: object;
           if (m.op !== 'state' && !self.paired) reply = { id: m.id, ok: false, error: NOT_PAIRED };
+          else if (m.op === 'set_radio' && self.refuses) reply = { id: m.id, ok: false, error: self.refuses };
           else {
             if (m.op === 'set_ha') st.ha.url = m.url;
             if (m.op === 'set_radio') st.radio.mode = m.mode;
@@ -53,14 +59,14 @@ function lanPanel(o: { noRadio?: boolean } = {}) {
   return self;
 }
 
-function controller(panel: ReturnType<typeof lanPanel>) {
+function controller(panel: ReturnType<typeof lanPanel>, done = () => {}) {
   let phase: Setup = { phase: 'waiting', note: '' };
   const steps = new ChannelSetup({
     open: async () => { const c = new SetupChannel(panel.stream); await c.getState(); return c; },
     phase: () => phase,
     show: (s) => { phase = s; },
     here: () => true,
-    done: () => {},
+    done,
     unreachable: (e) => { throw e; },
     app: async () => undefined,
   });
@@ -145,6 +151,80 @@ describe('the setup steps over the LAN', () => {
     c.steps.close();
   });
 
+  it('a role somebody else changed meanwhile is shown, never asked back; a role that works is only answered', async () => {
+    const panel = lanPanel();
+    panel.paired = true;
+    const c = controller(panel);
+    await c.steps.homeAssistant();
+    await c.steps.saveHa('');
+    const channel = (c.steps as unknown as { channel: SetupChannel }).channel;
+    const radio = (mode: string, label: string) => ({ ...panelState.radio, mode, status: `ok ${label}`, answered: false, options: [{ id: mode, label, detail: '' }] });
+    // The page shows Off, and Home Assistant picks a role: a press on what the page showed isn't a wish for Off.
+    channel.state!.radio = radio('thread', 'Thread border router');
+    await c.steps.applyRadio('off');
+    expect(panel.asked).not.toContain('set_radio');
+    expect(c.phase()).toMatchObject({ phase: 'radio', radio: { mode: 'thread' } });
+    channel.state!.radio = radio('thread', 'Thread border router');
+    await c.steps.applyRadio('thread');
+    expect(panel.asked).not.toContain('set_radio');
+    expect(panel.asked).toContain('radio.answer');
+    c.steps.close();
+  });
+
+  it('Not now only answers the step: nothing is asked of the radio, whatever it does', async () => {
+    for (const [mode, status] of [['off', 'Off'], ['thread', 'ok Thread border router'], ['thread', 'error thread: otbr-agent stopped']] as const) {
+      const panel = lanPanel();
+      panel.paired = true;
+      let done = 0;
+      const c = controller(panel, () => { done++; });
+      await c.steps.homeAssistant();
+      await c.steps.saveHa('');
+      (c.steps as unknown as { channel: SetupChannel }).channel.state!.radio = { ...panelState.radio, mode, status, answered: false };
+      await c.steps.answerRadio();
+      expect(panel.asked.slice(-1)).toEqual(['radio.answer']);
+      expect(panel.asked).not.toContain('set_radio');
+      expect(done).toBe(1);
+      c.steps.close();
+    }
+  });
+
+  it('Not now goes on without the panel too, and only asks to pair again', async () => {
+    const panel = lanPanel();
+    panel.paired = true;
+    let done = 0;
+    const c = controller(panel, () => { done++; });
+    await c.steps.homeAssistant();
+    await c.steps.saveHa('');
+    panel.paired = false;
+    await c.steps.answerRadio();
+    expect(c.phase()).toMatchObject({ phase: 'radio', busy: false, error: NOT_PAIRED });
+    expect(done).toBe(0);
+    panel.gone = true;
+    await c.steps.answerRadio();
+    expect(done).toBe(1);
+    c.steps.close();
+  });
+
+  it('says what the panel refused, so that it can be tried again or turned off; a lost connection or the code is no failure', async () => {
+    const panel = lanPanel();
+    panel.paired = true;
+    const c = controller(panel);
+    await c.steps.homeAssistant();
+    await c.steps.saveHa('');
+    panel.refuses = 'error zigbee_tcp: cpcd socket missing';
+    await c.steps.applyRadio('zigbee_tcp');
+    expect(c.phase()).toMatchObject({ phase: 'radio', busy: false, failed: 'zigbee_tcp', error: expect.stringContaining('cpcd') });
+    panel.refuses = undefined;
+    panel.paired = false;
+    await c.steps.applyRadio('zigbee_tcp');
+    expect(c.phase()).toMatchObject({ error: NOT_PAIRED, failed: undefined });
+    panel.paired = true;
+    panel.failNext = true;
+    await c.steps.applyRadio('zigbee_tcp');
+    expect(c.phase()).toMatchObject({ phase: 'radio', failed: undefined, error: expect.any(String) });
+    c.steps.close();
+  });
+
   it('a close while the channel is still opening keeps nothing open and shows nothing', async () => {
     const panel = lanPanel();
     let phase: Setup = { phase: 'waiting', note: '' };
@@ -189,11 +269,11 @@ describe('the setup steps over the LAN', () => {
 
     const on = (name: RegExp) => screen.getByRole<HTMLInputElement>('switch', { name }).checked;
     fireEvent.click(screen.getByRole('switch', { name: /Voice/ }));
-    p.unsent.set('panes.set', () => { p.st.panes![0]!.on = true; }); // switched on in Home Assistant meanwhile
+    p.unsent.set('panes.change', () => { p.st.panes![0]!.on = true; }); // switched on in Home Assistant meanwhile
     await press();
     expect(screen.getByRole('alert').textContent).toMatch(/what the panel has now/);
     expect([on(/Radio/), on(/Voice/)]).toEqual([true, false]);
-    expect(p.asked).not.toContain('panes.set');
+    expect(p.asked).not.toContain('panes.change');
     await act(() => page.finish());
   });
 
@@ -225,7 +305,7 @@ describe('the setup steps over the LAN', () => {
 
   it('the next steps\' Finish waits while a button\'s work runs', () => {
     const finished: string[] = [];
-    const steps: SetupSteps = { click: async () => {}, signIn: () => {}, saveHa: async () => {}, skipHa: async () => {}, panes: async () => {}, applyPanes: async () => {}, radio: async () => {}, applyRadio: async () => {}, finish: () => { finished.push('finish'); } };
+    const steps: SetupSteps = { click: async () => {}, signIn: () => {}, saveHa: async () => {}, skipHa: async () => {}, panes: async () => {}, applyPanes: async () => {}, radio: async () => {}, applyRadio: async () => {}, answerRadio: async () => {}, finish: () => { finished.push('finish'); } };
     const plan = { title: 'Use the radio in Home Assistant', lead: '', steps: [] };
     const { rerender } = render(<RadioNext busy steps={steps} setup={{ phase: 'radio-next', plan }} />);
     const finish = screen.getByRole('button', { name: 'Finish' });
@@ -244,7 +324,7 @@ describe('the setup steps over the LAN', () => {
       copied.push(`${cmd}:${document.querySelector('textarea')?.value ?? ''}`);
       return true;
     }) as typeof document.execCommand;
-    const steps: SetupSteps = { click: async () => {}, signIn: () => {}, saveHa: async () => {}, skipHa: async () => {}, panes: async () => {}, applyPanes: async () => {}, radio: async () => {}, applyRadio: async () => {}, finish: () => {} };
+    const steps: SetupSteps = { click: async () => {}, signIn: () => {}, saveHa: async () => {}, skipHa: async () => {}, panes: async () => {}, applyPanes: async () => {}, radio: async () => {}, applyRadio: async () => {}, answerRadio: async () => {}, finish: () => {} };
     const plan = { title: 'Use the radio in Home Assistant', lead: '', steps: [{ title: 'Add the radio', body: '', kv: [['Serial path', 'socket://192.0.2.10:6638', true]] as [string, string, boolean][] }] };
     render(<RadioNext busy={false} steps={steps} setup={{ phase: 'radio-next', plan }} />);
     fireEvent.click(screen.getByRole('button', { name: 'Copy' }));
@@ -258,7 +338,7 @@ describe('the setup steps over the LAN', () => {
       click: async (name, run) => { calls.push(name); await run(); },
       signIn: (u) => { calls.push(`signIn ${u}`); }, saveHa: async (u) => { calls.push(`saveHa ${u}`); },
       skipHa: async (u) => { calls.push(`skipHa ${u}`); }, panes: async () => {}, applyPanes: async () => {}, radio: async () => {},
-      applyRadio: async (m) => { calls.push(`applyRadio ${m}`); }, finish: () => {},
+      applyRadio: async (m) => { calls.push(`applyRadio ${m}`); }, answerRadio: async () => { calls.push('answerRadio'); }, finish: () => {},
     };
     const { unmount } = render(<HomeAssistant busy={false} steps={steps} setup={{ phase: 'ha', ha: panelState.ha }} />);
     fireEvent.click(screen.getByRole('button', { name: 'Sign in' }));
@@ -267,7 +347,7 @@ describe('the setup steps over the LAN', () => {
     unmount();
     render(<Radio busy={false} steps={steps} setup={{ phase: 'radio', radio: panelState.radio, note: '' }} />);
     act(() => { fireEvent.click(screen.getByRole('button', { name: 'Finish' })); });
-    expect(calls.at(-1)).toBe('applyRadio off');
+    expect(calls.at(-1)).toBe('answerRadio');
   });
 
   it('HomeAssistant shows a Dashboard select once signed in with custom dashboards and submits it on Continue', async () => {
@@ -281,6 +361,7 @@ describe('the setup steps over the LAN', () => {
       applyPanes: async () => {},
       radio: async () => {},
       applyRadio: async () => {},
+      answerRadio: async () => {},
       finish: () => {},
     };
     const { rerender } = render(
@@ -310,13 +391,49 @@ describe('the setup steps over the LAN', () => {
 describe('the Panes step\'s switches', () => {
   it('are kept by the steps, so a screen that goes and comes back (pairing again) shows what the person set', () => {
     const steps = { click: async (_n: string, run: () => Promise<void> | void) => { await run(); }, signIn: () => {}, saveHa: async () => {}, skipHa: async () => {},
-      panes: async () => {}, applyPanes: async () => {}, radio: async () => {}, applyRadio: async () => {}, finish: () => {} } as SetupSteps;
+      panes: async () => {}, applyPanes: async () => {}, radio: async () => {}, applyRadio: async () => {}, answerRadio: async () => {}, finish: () => {} } as SetupSteps;
     const setup = { phase: 'panes' as const, panes: [{ id: 'assist', title: 'Voice', detail: 'Assist and timers', on: true }, { id: 'notifications', title: 'Notifications', detail: 'On-screen alerts', on: false }] };
     const first = render(<Panes busy={false} steps={steps} setup={setup} />);
     fireEvent.click(screen.getByRole('switch', { name: /Voice/ }));
-    expect(steps.panesDraft).toEqual({ assist: false, notifications: false });
+    expect(steps.panesDraft).toEqual({ assist: false });
     first.unmount();
     render(<Panes busy={false} steps={steps} setup={setup} />);
     expect((screen.getByRole('switch', { name: /Voice/ }) as HTMLInputElement).checked).toBe(false);
+  });
+
+  it('only those that were changed are sent: on, off, neither, and back again', () => {
+    const sent: Record<string, boolean>[] = [];
+    const steps = { click: async (_n: string, run: () => Promise<void> | void) => { await run(); }, applyPanes: async (c: Record<string, boolean>) => { sent.push(c); } } as unknown as SetupSteps;
+    const panes = [{ id: 'assist', title: 'Voice', detail: '', on: true }, { id: 'radio', title: 'Zigbee / Thread radio', detail: '', on: false }];
+    render(<Panes busy={false} steps={steps} setup={{ phase: 'panes', panes }} />);
+    const go = () => { fireEvent.click(screen.getByRole('button', { name: 'Continue' })); };
+    const flip = (name: RegExp) => { fireEvent.click(screen.getByRole('switch', { name })); };
+    go();
+    flip(/radio/); go();
+    flip(/radio/); go();
+    flip(/Voice/); go();
+    expect(sent).toEqual([{}, { radio: true }, {}, { assist: false }]);
+  });
+
+  it.each([
+    ['left off: the radio is left alone, and the panel isn\'t left to ask', false, {}, ['panes.change', 'radio.answer'], 'done'],
+    ['left on (also a role that waits for its agent): its step follows', true, {}, ['panes.change'], 'radio'],
+    ['turned on', false, { radio: true }, ['panes.change'], 'radio'],
+    ['turned off', true, { radio: false }, ['panes.change'], 'done'],
+  ] as const)('the radio card %s', async (_what, on, changed, asks, then) => {
+    const p = fakePanel({ online: true });
+    p.st.ha = { signedIn: true, url: 'http://homeassistant.local:8123' };
+    p.st.panes = [{ id: 'radio', title: 'Radio', detail: '', on }];
+    const page = new LanSession(p);
+    await page.start();
+    await page.showCode();
+    await page.enterCode(CODE);
+    await page.panes();
+    p.asked.length = 0;
+    await page.applyPanes(changed);
+    expect(p.asked.filter((x) => x !== 'state')).toEqual(asks);
+    if (then === 'radio') expect(page.state.view).toMatchObject({ at: 'setup', setup: { phase: 'radio' } });
+    else await vi.waitFor(() => expect(page.state.view).toMatchObject({ at: 'done' }));
+    await page.finish();
   });
 });

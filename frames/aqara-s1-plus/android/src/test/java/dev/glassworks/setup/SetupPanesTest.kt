@@ -114,13 +114,13 @@ class SetupPanesTest {
     }
 
     @Test
-    fun panesOnlyChoosesAndContinueAppliesEveryCard() {
+    fun panesOnlyChoosesAndContinueAppliesWhatWasChanged() {
         val s = overlay()
         assertEquals(null, shown(s, "Zigbee coordinator")) // no mode here: the radio's own step asks it
         assertFalse(s.wanted("radio"))
         all(s, ChoiceTile::class.java)[1].performClick() // the radio on
         assertTrue(continueAndWait(s))
-        assertEquals(setOf("voice true", "radio true"), applied.toSet()) // each card on its own thread: any order
+        assertEquals(listOf("radio true"), applied)
         assertTrue(s.panesChosen)
         assertTrue(s.wanted("radio")) // its step now sits under Panes
     }
@@ -144,7 +144,43 @@ class SetupPanesTest {
         val s = overlay()
         all(s, ChoiceTile::class.java)[0].performClick()
         assertTrue(continueAndWait(s))
-        assertEquals(setOf("voice false", "radio false"), applied.toSet()) // any order
+        assertEquals(listOf("voice false"), applied)
+    }
+
+    /** It may have been turned in Home Assistant since the step was read: Continue doesn't turn it back. */
+    @Test
+    fun whatNobodyChangedIsLeftAlone() {
+        val s = overlay()
+        all(s, ChoiceTile::class.java)[1].performClick()
+        all(s, ChoiceTile::class.java)[1].performClick() // on and off again
+        voice = false
+        assertTrue(continueAndWait(s))
+        assertEquals(emptyList<String>(), applied)
+        assertTrue("an answer all the same", s.panesChosen)
+    }
+
+    /** After a refusal: what didn't start is applied again, also when it's given up; what worked isn't. */
+    @Test
+    fun anotherTryAppliesOnlyWhatDidNotStart() {
+        for (again in listOf("Try again", "Go on without it")) {
+            applied.clear()
+            voice = true
+            var refuse = true
+            val s = overlay(listOf(
+                SetupPane(PaneChoice("Voice", "Assist and timers", on = { voice }, apply = { on -> applied += "voice $on"; voice = on; null }), emptyList()),
+                SetupPane(PaneChoice("Music", "A Sendspin speaker", on = { false }, apply = { on -> applied += "music $on"; "the player didn't start".takeIf { refuse } }), emptyList()),
+            ))
+            var done = false
+            s.onPanesDone = { done = true }
+            all(s, ChoiceTile::class.java).forEach { it.performClick() }
+            shown(s, "Continue")!!.performClick()
+            waitFor("refused") { shown(s, "Music: the player didn't start") != null }
+            applied.clear()
+            refuse = false
+            shown(s, again)!!.performClick()
+            waitFor("done") { done }
+            assertEquals(again, listOf("music ${again == "Try again"}"), applied)
+        }
     }
 
     @Test @Config(qualifiers = Mockup.PORTRAIT) @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -154,12 +190,13 @@ class SetupPanesTest {
     fun everyProblemShowsAndTheStepHolds() {
         Mockup.interFromSources()
         val failing = listOf(
-            SetupPane(PaneChoice("Music", "A Sendspin speaker", on = { true }, apply = { "the player didn't start" }), emptyList()),
-            SetupPane(PaneChoice("Voice", "Assist and timers", on = { true }, apply = { "the microphone is busy" }), emptyList()),
+            SetupPane(PaneChoice("Music", "A Sendspin speaker", on = { false }, apply = { "the player didn't start" }), emptyList()),
+            SetupPane(PaneChoice("Voice", "Assist and timers", on = { false }, apply = { "the microphone is busy" }), emptyList()),
         )
         val s = overlay(failing)
         var called = false
         s.onPanesDone = { called = true }
+        all(s, ChoiceTile::class.java).forEach { it.performClick() }
         shown(s, "Continue")!!.performClick()
         waitFor("refused") { shown(s, "Music: the player didn't start\nVoice: the microphone is busy") != null }
         assertFalse(called)
@@ -170,9 +207,10 @@ class SetupPanesTest {
     @Test
     fun aCardThatDoesntAnswerIsNamed() {
         val stuck = CountDownLatch(1)
-        val slow = listOf(SetupPane(PaneChoice("Music", "A Sendspin speaker", on = { true }, apply = { stuck.await(10, TimeUnit.SECONDS); null }), emptyList()))
+        val slow = listOf(SetupPane(PaneChoice("Music", "A Sendspin speaker", on = { false }, apply = { stuck.await(10, TimeUnit.SECONDS); null }), emptyList()))
         val s = overlay(slow)
         s.panesBudgetMs = 300
+        all(s, ChoiceTile::class.java)[0].performClick()
         shown(s, "Continue")!!.performClick()
         waitFor("named") { shown(s, "Music didn't start. Everything else is on. Try again, or go on without it.") != null }
         assertTrue(s.holdsPanes) // there is a way out: try again, or turn it off
@@ -183,8 +221,9 @@ class SetupPanesTest {
     @Test
     fun cardsAreLockedWhileContinueApplies() {
         val release = CountDownLatch(1)
-        var music = true
+        var music = false
         val s = overlay(listOf(SetupPane(PaneChoice("Music", "A Sendspin speaker", on = { music }, apply = { on -> release.await(5, TimeUnit.SECONDS); music = on; null }), emptyList())))
+        all(s, ChoiceTile::class.java)[0].performClick()
         shown(s, "Continue")!!.performClick()
         waitFor("applying") { s.holdsPanes }
         val t = all(s, ChoiceTile::class.java)[0]
@@ -199,13 +238,14 @@ class SetupPanesTest {
     fun kilnsAnswerClearsTheScreensEarlierRefusal() {
         // CodeRabbit on #699: the panel's refused Continue, then Kiln's panes.set goes through: the step no longer holds.
         var refuse = true
-        val ps = listOf(SetupPane(PaneChoice("Music", "A Sendspin speaker", on = { true }, apply = { if (refuse) "the player didn't start" else null }), emptyList(), "sendspin"))
+        val ps = listOf(SetupPane(PaneChoice("Music", "A Sendspin speaker", on = { false }, apply = { if (refuse) "the player didn't start" else null }), emptyList(), "sendspin"))
         val shared = PanesStep(ps)
         val a = Mockup.activity()
         val s = SetupOverlay(a, TestFrames.s1(), ps, panesStep = shared)
         a.setContentView(s, ViewGroup.LayoutParams(-1, -1))
         s.render(model(SetupFlow.PANES))
         Mockup.idle()
+        all(s, ChoiceTile::class.java)[0].performClick()
         shown(s, "Continue")!!.performClick()
         waitFor("refused") { shown(s, "Music: the player didn't start") != null }
         assertTrue(s.holdsPanes)
@@ -249,11 +289,11 @@ class SetupPanesTest {
         var refuse = true
         val s = overlay(listOf(
             SetupPane(PaneChoice("Voice", "Assist and timers", on = { voice }, apply = { on -> voice = on; null }), emptyList()),
-            SetupPane(PaneChoice("Music", "A Sendspin speaker", on = { true }, apply = { if (refuse) "the player didn't start" else null }), emptyList()),
+            SetupPane(PaneChoice("Music", "A Sendspin speaker", on = { false }, apply = { if (refuse) "the player didn't start" else null }), emptyList()),
         ))
         var done = false
         s.onPanesDone = { done = true }
-        all(s, ChoiceTile::class.java)[0].performClick() // voice off
+        all(s, ChoiceTile::class.java).forEach { it.performClick() } // voice off, music on
         shown(s, "Continue")!!.performClick()
         waitFor("refused") { shown(s, "Music: the player didn't start") != null }
         assertTrue(s.holdsPanes)
@@ -357,7 +397,7 @@ class SetupPanesTest {
         val s = overlay(listOf(panes[0], asks))
         assertEquals(listOf("Voice"), SetupEyes.tiles(s).map { it.name.text.toString() })
         assertTrue(continueAndWait(s))
-        assertEquals(setOf("voice true", "radio true"), applied.toSet())
+        assertEquals(listOf("radio true"), applied)
         assertTrue(s.wanted("radio"))
     }
 }

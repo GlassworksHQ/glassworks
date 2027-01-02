@@ -68,13 +68,13 @@ internal object RadioPages {
      * [letters] is the size of the letters as Android has it, and [readout] what a test may change afterward.
      */
     fun show(on: Screen, language: String, page: Page, ip: String = "192.0.2.10", first: Boolean = false, letters: Float = 1f,
-             timeout: Boolean = false, readout: FixedReadout = if (page == Page.QUESTION) FixedReadout(null, mode = RadioMode.OFF, haBase = HA, panelIp = ip) else FixedReadout(facts(page, ip))): SetupOverlay {
+             timeout: Boolean = false, known: dev.glassworks.auth.ThreadKnown = dev.glassworks.auth.ThreadKnown.THERE, readout: FixedReadout = if (page == Page.QUESTION) FixedReadout(null, mode = RadioMode.OFF, haBase = HA, panelIp = ip) else FixedReadout(facts(page, ip))): SetupOverlay {
         val (wide, high) = on.dp
         RuntimeEnvironment.setQualifiers("w${wide}dp-h${high}dp-${if (on.w > on.h) "land" else "port"}-${on.dpi}dpi")
         RuntimeEnvironment.setFontScale(letters)
         Language.setProfile(language)
         val a = Mockup.activity()
-        val radio = radioDefinition(a, readout, dev.glassworks.auth.ThreadKnown.THERE).apply { followUpOpen = page != Page.QUESTION }
+        val radio = radioDefinition(a, readout, known).apply { followUpOpen = page != Page.QUESTION }
         // A timeout keeps the question open. Show it without waiting for the radio thread.
         val step = if (!timeout) radio.step else object : SetupStep by radio.step {
             override fun screen(context: Context, host: SetupHost): SetupScreen {

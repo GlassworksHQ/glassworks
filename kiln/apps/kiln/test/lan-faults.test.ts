@@ -18,7 +18,7 @@ async function record() {
 
 const clean = await record();
 it('LAN setup saves each choice once and ends pairing before Done', () => {
-  expect(clean.saves).toEqual(['wifi.join', 'set_ha', 'sign-in', 'ha.set_dashboard', 'panes.set', 'set_radio', 'done']);
+  expect(clean.saves).toEqual(['wifi.join', 'set_ha', 'sign-in', 'ha.set_dashboard', 'panes.change', 'set_radio', 'done']);
 });
 
 async function replay(cut: Cut) {
@@ -32,7 +32,7 @@ async function replay(cut: Cut) {
   }
   // Panes and the radio: the person presses again. The dashboard is there already by then.
   const lost = clean.trace[cut.at - 1]!.split(' / ')[1]!;
-  expect(run.saves).toEqual(clean.saves.flatMap(op => op === lost && ['panes.set', 'set_radio'].includes(op) ? [op, op] : [op]));
+  expect(run.saves).toEqual(clean.saves.flatMap(op => op === lost && ['panes.change', 'set_radio'].includes(op) ? [op, op] : [op]));
 }
 
 for (const [i, step] of clean.trace.entries()) {
@@ -155,7 +155,7 @@ it.each([
   expect(page.state.view).toMatchObject({ at: 'setup', setup: { phase: 'radio' } });
 });
 
-for (const op of ['set_ha', 'ha.set_dashboard', 'panes.set', 'set_radio']) {
+for (const op of ['set_ha', 'ha.set_dashboard', 'panes.change', 'set_radio']) {
   for (const conflict of [false, true]) {
     it(`#5289 ${op} after timeout with ${conflict ? 'a competing change' : 'the old value'} is never sent again by itself`, async () => {
       const p = fakePanel({ online: true });
@@ -165,7 +165,7 @@ for (const op of ['set_ha', 'ha.set_dashboard', 'panes.set', 'set_radio']) {
       const before = structuredClone(p.st);
       const page = new LanSession(p);
       await page.start();
-      if (op === 'panes.set') await page.panes();
+      if (op === 'panes.change') await page.panes();
       if (op === 'set_radio') await page.radio();
       p.deliver = request => {
         if (request !== op) return true;
@@ -175,14 +175,14 @@ for (const op of ['set_ha', 'ha.set_dashboard', 'panes.set', 'set_radio']) {
         if (conflict) {
           if (op === 'set_ha') p.st.ha.url = 'http://homeassistant.local:8124'; // same host, different origin
           if (op === 'ha.set_dashboard') p.st.ha.engine = 'vitro';
-          if (op === 'panes.set') p.st.panes![1]!.on = true;
+          if (op === 'panes.change') p.st.panes![1]!.on = true;
           if (op === 'set_radio') p.st.radio.mode = 'thread';
         }
         return false;
       };
       const work = op === 'set_ha' ? page.saveHa('http://homeassistant.local:8123')
         : op === 'ha.set_dashboard' ? page.saveHa(address, 'Room', 'browser')
-        : op === 'panes.set' ? page.applyPanes(['assist']) : page.applyRadio('zigbee_tcp');
+        : op === 'panes.change' ? page.applyPanes({ assist: true }) : page.applyRadio('zigbee_tcp');
       await vi.advanceTimersByTimeAsync(36_000);
       await work;
       expect(p.asked.filter(name => name === op)).toHaveLength(1);

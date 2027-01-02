@@ -420,8 +420,9 @@ export class AdbSetUp implements SetupSteps, WifiSteps {
   saveHa(url: string, dashboard?: string, engine?: DashboardEngine): Promise<void> { return this.steps.saveHa(url, dashboard, engine); }
   skipHa(url: string): Promise<void> { return this.steps.skipHa(url); }
   panes(): Promise<void> { return this.steps.panes(); }
-  applyPanes(on: readonly string[]): Promise<void> { return this.steps.applyPanes(on); }
+  applyPanes(changed: Readonly<Record<string, boolean>>): Promise<void> { return this.steps.applyPanes(changed); }
   radio(): Promise<void> { return this.steps.radio(); }
   applyRadio(mode: string): Promise<void> { return this.steps.applyRadio(mode); }
+  answerRadio(): Promise<void> { return this.steps.answerRadio(); }
   finish(): void { this.d.done(); }
 }
