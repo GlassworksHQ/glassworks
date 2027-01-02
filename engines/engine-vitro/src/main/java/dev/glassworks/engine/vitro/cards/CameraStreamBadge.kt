@@ -34,6 +34,7 @@ import dev.glassworks.engine.vitro.ui.VitroAccess
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.platform.Platform
 import dev.glassworks.ui.Inter
+import org.json.JSONObject
 
 internal val CameraStreamKind.protocol: String get() = when (this) {
     CameraStreamKind.WEB_RTC -> "WebRTC"
@@ -137,12 +138,10 @@ internal class CameraStreamBadge(
     }
     private val dot = View(context)
     private val label = caption()
-    /** Before 2026.12: the faster protocol loading behind this one, after a spinner ([upgradeText] makes it). */
-    private var upgrade: LinearLayout? = null
-    private var next: TextView? = null
     private var pulse: ObjectAnimator? = null
     private var dialog: Dialog? = null
     private var status = CameraStatus()
+    private var streamState: Boolean = HaRelease.has(HaChange.CAMERA_STREAM_STATE, ctx.haConfig())
 
     /** Whether the stream it shows plays: not connecting, unavailable or disconnected, on every release's badge. */
     internal val live: Boolean get() = status.connection == "live"
@@ -167,9 +166,8 @@ internal class CameraStreamBadge(
         setPadding(inset, 0, inset, 0)
         addView(dot, LayoutParams(ctx.px(8f), ctx.px(8f)))
         addView(label, spaced())
-        isFocusable = true
         setOnGuardedClick {
-            if (dialog?.isShowing != true && OpenWindows.canOpen(ctx.context, this)) {
+            if (streamState && dialog?.isShowing != true && OpenWindows.canOpen(ctx.context, this)) {
                 dialog = CameraStreamInfo(ctx, status, supported()).show().also { d ->
                     OpenWindows.add(OpenWindows.Window(ctx.context, this, dialog = d, close = {}))
                 }
@@ -177,10 +175,43 @@ internal class CameraStreamBadge(
             }
         }
         onFocusChangeListener = OnFocusChangeListener { _, focused ->
-            if (focused) reveal()
+            if (streamState && focused) reveal()
             updateOutline()
         }
-        render()
+        applyRelease(initial = true)
+    }
+
+    /**
+     * Re-evaluates [HaChange.CAMERA_STREAM_STATE] when Home Assistant's config arrives or changes while More Info is
+     * open, without restarting the running stream.
+     */
+    fun onReleaseChanged(config: JSONObject = ctx.haConfig()) {
+        val now = HaRelease.has(HaChange.CAMERA_STREAM_STATE, config)
+        if (now == streamState) {
+            if (streamState) render()
+            return
+        }
+        streamState = now
+        applyRelease(initial = false)
+    }
+
+    private fun applyRelease(initial: Boolean) {
+        if (!streamState) {
+            dialog?.dismiss()
+            dialog = null
+            (parent as? ViewGroup)?.overlay?.remove(outline)
+            clearFocus()
+            visibility = GONE
+            isFocusable = false
+            isClickable = false
+            updatePulse()
+        } else {
+            visibility = VISIBLE
+            isFocusable = true
+            isClickable = true
+            render()
+            if (!initial) reveal()
+        }
     }
 
     override fun onDraw(canvas: Canvas) {
@@ -235,11 +266,10 @@ internal class CameraStreamBadge(
     }
 
     /**
-     * 2026.12's badge (HaChange.CAMERA_STREAM_STATE): whether the stream is live. An older Home Assistant draws
-     * 20261125.1's, which names the protocol in use and the faster one loading behind it.
+     * 2026.12's `ha-camera-player` (HaChange.CAMERA_STREAM_STATE): stream badge, connection details dialog and zoom.
+     * HA 2026.11 (`more-info-camera.ts`, frontend 20261028.8) mounted `<ha-camera-stream controls>` directly with none
+     * of those, so the badge stays gone on older releases while still tracking [live] and the controls timer.
      */
-    private val streamState: Boolean get() = HaRelease.has(HaChange.CAMERA_STREAM_STATE, ctx.haConfig())
-
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         super.onMeasure(widthMeasureSpec, MeasureSpec.makeMeasureSpec(ctx.px(28f), MeasureSpec.EXACTLY))
     }
@@ -270,8 +300,7 @@ internal class CameraStreamBadge(
     }
 
     private fun render() {
-        if (!streamState) return renderProtocol()
-        upgrade?.visibility = GONE
+        if (!streamState) return
         val connection = status.connection
         label.text = when (connection) {
             "disconnected" -> HaText.ui("ui.components.camera-player.disconnected")
@@ -290,45 +319,6 @@ internal class CameraStreamBadge(
             })
         }
         updatePulse()
-    }
-
-    /**
-     * 20261125.1's badge, which 2026.11 and older draw: the protocol in use (or "Connecting") and, while a faster one
-     * loads, that one after a spinner. Its accessible name is the label: 2026.11's sentences for it (`stream_info*`) are
-     * gone from the pinned frontend's strings.
-     */
-    private fun renderProtocol() {
-        val name = status.type?.protocol
-        val faster = status.upgrading?.protocol
-        val connecting = status.connecting || name == null
-        label.text = if (connecting) HaText.ui("ui.components.camera-player.connecting") else name
-        if (faster != null) upgradeText().text = faster
-        upgrade?.visibility = if (faster == null) GONE else VISIBLE
-        contentDescription = label.text
-        dot.background = GradientDrawable().apply {
-            shape = GradientDrawable.OVAL
-            setColor(if (connecting) 0xccffffff.toInt()
-                else ctx.theme.color("ha-color-green-60"))
-        }
-        updatePulse()
-    }
-
-    /** The upgrade's row (a hairline, a spinner and the protocol), made the first time an upgrade shows. */
-    private fun upgradeText(): TextView {
-        next?.let { return it }
-        val row = LinearLayout(context).apply {
-            gravity = Gravity.CENTER_VERTICAL
-            alpha = .7f
-            addView(View(context).apply { setBackgroundColor(0x4dffffff) }, border, ctx.px(14f))
-            addView(HaSpinner(ctx, 10f, small = true).apply { color = Color.WHITE },
-                LayoutParams(ctx.px(10f), ctx.px(10f)).apply { marginStart = ctx.px(4f) })
-        }
-        val text = caption()
-        row.addView(text, spaced())
-        addView(row, spaced())
-        upgrade = row
-        next = text
-        return text
     }
 
     fun toggle() {
@@ -369,13 +359,12 @@ internal class CameraStreamBadge(
 
     private fun updateVisibility() {
         onControls(controls)
-        // Before 2026.12 an upgrade loading behind the stream also keeps it.
-        val kept = if (streamState) status.pinned else status.connecting || status.upgrading != null
-        fadeControl(this, controls || kept, now = captureHold)
+        if (!streamState) return
+        fadeControl(this, controls || status.pinned, now = captureHold)
     }
 
     private fun updatePulse() {
-        if (status.connecting && isAttachedToWindow && windowVisibility == VISIBLE && AnimatorScale.animating(context)) {
+        if (streamState && status.connecting && isAttachedToWindow && windowVisibility == VISIBLE && AnimatorScale.animating(context)) {
             if (pulse == null) pulse = ObjectAnimator.ofFloat(dot, View.ALPHA, 1f, .3f).apply {
                 duration = 600L
                 repeatMode = ValueAnimator.REVERSE

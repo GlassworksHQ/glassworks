@@ -254,20 +254,16 @@ class SetupRestartRecreateTest {
         val field = dev.glassworks.MainActivity::class.java.getDeclaredField("setupOverlay").apply { isAccessible = true }
         val activity = h.activity
         val cm = h.app.getSystemService(ConnectivityManager::class.java)
-        var open = true
-        try {
+        h.use {
             // Signed in, or Sign in would ask at once.
             h.signIn("http://192.0.2.10:8123")
             h.advance(100)
             assertEquals("set up: no setup screen", null, field.get(activity))
             dev.glassworks.KioskPrefs(h.app).urlSetting = "" // from here every look at setup wants the screen
             shadowOf(cm).networkCallbacks.toList().forEach { it.onAvailable(checkNotNull(cm.activeNetwork)) }
-            open = false
             h.controller.pause().stop().destroy()
             h.idle()
             assertEquals("none on a destroyed activity", null, field.get(activity))
-        } finally {
-            if (open) h.close() else GeckoPinHarness.haAuthPrefs()?.auth = null
         }
     }
 

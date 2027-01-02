@@ -47,11 +47,13 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import org.robolectric.shadows.ShadowDialog
 import org.robolectric.shadows.ShadowLooper
+import org.junit.Rule
 
 /** What a reader sees of an opened logbook entry ([LogbookDetailDialog]), and where its taps go (#3989). */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = Application::class, qualifiers = "w1280dp-h800dp")
 class LogbookDetailDialogTest {
+    @get:Rule val graphWork = GraphWorkDrainRule()
     private class Call(val message: JSONObject, val done: (Boolean, Any?, JSONObject?) -> Unit)
 
     private val activity: Activity by lazy { Robolectric.buildActivity(Activity::class.java).setup().get() }

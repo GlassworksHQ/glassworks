@@ -32,6 +32,7 @@ import dev.glassworks.engine.vitro.compat.CompatChecker
 import dev.glassworks.engine.vitro.ui.HaGridSize
 import dev.glassworks.engine.vitro.model.text
 import dev.glassworks.engine.vitro.model.truthyText
+import dev.glassworks.engine.vitro.ui.withNoSurfaceCss
 
 /** The config checks of HA's small cards' `setConfig`: the error HA's card shows instead, or null when it builds. */
 object SmallCardConfigs {
@@ -152,8 +153,14 @@ class IframeCardView(
     internal val html: String
         get() = islandHtml(url, sandboxOf(raw), raw.nullishText("allow") ?: "fullscreen", surfaceColor)
 
+    private val hideBackground = raw.optBoolean("hide_background", false)
+
+    // hui-iframe-card.ts:150: `ha-card.hide-background` beats plain and single-class rules, yields to `!important`.
+    override fun withOwnCss(style: String?): String? =
+        if (!fillViewport && hideBackground) withNoSurfaceCss(style, classOnly = false) else style
+
     init {
-        if (fillViewport || raw.optBoolean("hide_background", false)) {
+        if (fillViewport || hideBackground) {
             dropSurface()
             elevation = 0f
         }

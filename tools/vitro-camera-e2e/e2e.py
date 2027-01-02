@@ -76,8 +76,12 @@ WEBRTC_LINGER_S = 30
 # Singleton shared threads: at most one may stay after close; two or more is still a leak.
 # - "vitro-snapshot-": ImageFetch.kt's single-thread disconnect executor ("vitro-snapshot-close", cut to 15 chars
 #   by Android), started on the first cancelled request.
+# - "OkHttp Connecti" and "Okio Watchdog": Android's own HttpURLConnection. A process has one pool, which keeps an idle
+#   connection for the next request for 5 minutes ("OkHttp ConnectionPool" waits for that), and one watchdog for every
+#   timeout. Whatever reads over HTTP first starts them: HA's start page on a cold start, the camera's still on a warm one,
+#   which takes HA's words from its cache and has read nothing by the baseline. A second pool is a client of somebody's own.
 SHARED_THREADS = re.compile(r"^(vitro-img|ExoPlayer:Backg|HwBinder[:_]|Binder[:_]|ConnectivityMan|ConnectivityThr)")
-SINGLE_SHARED_THREADS = frozenset({"vitro-snapshot-"})
+SINGLE_SHARED_THREADS = frozenset({"vitro-snapshot-", "OkHttp Connecti", "Okio Watchdog"})
 
 
 class Fail(AssertionError):

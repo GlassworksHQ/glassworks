@@ -415,7 +415,8 @@ class Silent(unittest.TestCase):
 
 
 class Threads(unittest.TestCase):
-    """leaked_threads: shared pools are fine, one vitro-snapshot- is fine, two or any other stream thread is a leak."""
+    """leaked_threads: shared pools are fine, one of each SINGLE_SHARED_THREADS is fine, two or any other stream
+    thread is a leak."""
 
     def test_one_snapshot_close_thread_is_shared(self):
         self.assertEqual(
@@ -444,6 +445,20 @@ class Threads(unittest.TestCase):
             ),
             ["vitro-snapshot-"],
         )
+
+    def test_androids_one_http_pool_is_shared(self):
+        """A warm start reads nothing over HTTP before the camera does; a cold one has the pool in its baseline."""
+        pool = ["OkHttp Connecti", "Okio Watchdog"]
+        for baseline in (["main"], ["main"] + pool):
+            self.assertEqual(e2e.leaked_threads(baseline, ["main", "x_mjpeg"] + pool, ["main"] + pool), [])
+            self.assertEqual(e2e.leaked_threads(baseline, ["main", "x_mjpeg"] + pool, ["main", "x_mjpeg"] + pool), ["x_mjpeg"])
+
+    def test_a_second_http_pool_is_a_leak(self):
+        pool = ["OkHttp Connecti", "Okio Watchdog"]
+        for baseline in (["main"], ["main"] + pool):
+            self.assertEqual(e2e.leaked_threads(baseline, ["main"] + pool * 2, ["main"] + pool * 2), pool)
+        # Any other thread of a client of its own, whose names say so.
+        self.assertEqual(e2e.leaked_threads(["main"], ["main", "OkHttp http://1"], ["main", "OkHttp http://1"]), ["OkHttp http://1"])
 
     def test_another_stream_thread_is_a_leak(self):
         self.assertEqual(

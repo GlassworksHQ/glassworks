@@ -14,6 +14,8 @@ internal class CameraPictureGesture(
     private val density: Float,
     private val zoom: CameraZoom,
     private val tap: () -> Unit,
+    /** False before 2026.12 (`HaChange.CAMERA_STREAM_STATE`): taps toggle controls without pinch, pan or double-tap zoom. */
+    private val canZoom: () -> Boolean = { true },
     /** The zoom has changed: under a finger that's still there (true), or at once by two taps. */
     private val redraw: (held: Boolean) -> Unit,
 ) {
@@ -40,10 +42,11 @@ internal class CameraPictureGesture(
             MotionEvent.ACTION_POINTER_DOWN -> {
                 multi = true
                 lastTap = -1L
-                if (count == 2) pair(event, false)
+                if (canZoom() && count == 2) pair(event, false)
             }
             MotionEvent.ACTION_MOVE -> {
-                if (count == 2) pair(event, true)
+                if (!canZoom()) Unit
+                else if (count == 2) pair(event, true)
                 else if (count == 1 && zoom.scale > 1f) {
                     zoom.pan(event.x - x, event.y - y)
                     x = event.x
@@ -65,11 +68,12 @@ internal class CameraPictureGesture(
                         hypot(event.x - tapX, event.y - tapY) < 10 * density
                     // HA's pointer-up toggles on both taps before the double-click zooms.
                     tap()
-                    if (again) {
+                    val zoomable = canZoom()
+                    if (zoomable && again) {
                         zoom.zoomAt(if (zoom.scale > 1f) 1f else 2f, event.x, event.y)
                         redraw(false)
                         lastTap = -1L
-                    } else {
+                    } else if (zoomable) {
                         lastTap = event.eventTime
                         tapX = event.x
                         tapY = event.y

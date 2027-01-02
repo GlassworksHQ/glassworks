@@ -618,6 +618,219 @@ class PictureImageElementTest {
     }
 
     @Test
+    fun animatedWebpResumesAfterRunningLowMemoryTrim() {
+        val card = buildCard(
+            """{"type":"image","image":"$loop","style":{"left":"50%","top":"50%","width":"40px"}}""",
+        )
+        val floor = all(card).first { it.javaClass.simpleName == "FloorplanLayout" } as ViewGroup
+        val element = floor.getChildAt(1)
+        val image = all(element).filterIsInstance<ImageView>().single()
+        try {
+            await("animated WebP starts") { image.drawable is Animatable }
+            VitroImageCache.trim(ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW)
+            idleMainLooper()
+            assertTrue("low memory stops decoder and shows first frame", image.drawable is BitmapDrawable)
+
+            // Re-showing the element reloads once and animates again instead of staying frozen on frame 1.
+            card.setViewHidden(true)
+            card.setViewHidden(false)
+            await("existing element animates again after low memory") { image.drawable is Animatable }
+
+            // A newly built card for the same URL after RUNNING_LOW also animates (not stuck on a sourceless cache hit).
+            VitroImageCache.trim(ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW)
+            idleMainLooper()
+            val rebuilt = buildCard(
+                """{"type":"image","image":"$loop","style":{"left":"50%","top":"50%","width":"40px"}}""",
+            )
+            val rebuiltImage = all(rebuilt).filterIsInstance<ImageView>().last()
+            await("rebuilt element animates after low memory") { rebuiltImage.drawable is Animatable }
+        } finally {
+            VitroImageCache.clear()
+        }
+    }
+
+    /** A floor plan on the wall that nobody scrolls, covers or leaves: nothing but the card itself can start it again. */
+    @Test
+    fun aVisibleAnimatedWebpPlaysAgainByItselfAfterLowMemory() {
+        val card = buildCard("""{"type":"image","image":"$loop","style":{"left":"50%","top":"50%","width":"40px"}}""")
+        val floor = all(card).first { it.javaClass.simpleName == "FloorplanLayout" } as ViewGroup
+        val image = all(floor.getChildAt(1)).filterIsInstance<ImageView>().single()
+        try {
+            await("animated WebP starts") { image.drawable is Animatable }
+            VitroImageCache.trim(ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW)
+            idleMainLooper()
+            assertTrue("its decoder is let go of", image.drawable is BitmapDrawable)
+            org.robolectric.shadows.ShadowLooper.idleMainLooper(AnimatedWebp.RELOAD_MS, java.util.concurrent.TimeUnit.MILLISECONDS)
+            await("it plays again") { image.drawable is Animatable }
+        } finally {
+            VitroImageCache.clear()
+        }
+    }
+
+    private fun pushOutOfTheStore() {
+        val bytes = Base64.decode(loop.substringAfter(','), Base64.NO_WRAP)
+        repeat(5) { AnimatedWebp.remember(Bitmap.createBitmap(256, 256, Bitmap.Config.ARGB_8888), bytes, bytes.size, 4, 4) }
+    }
+
+    /** Its first frame is in the cache for longer than the small store has its bytes: alone it would be a still picture for good. */
+    @Test
+    fun aFirstFrameWithoutItsAnimationIsNoCacheHit() {
+        val bytes = Base64.decode(loop.substringAfter(','), Base64.NO_WRAP)
+        val key = VitroImageCache.accessKey("http://homeassistant.local/local/fan.webp", false)
+        val first = Bitmap.createBitmap(4, 4, Bitmap.Config.ARGB_8888)
+        try {
+            AnimatedWebp.remember(first, bytes, bytes.size, 4, 4)
+            VitroImageCache.putBitmap(key, first, VitroImageCache.generation)
+            assertEquals(first, VitroImageCache.forRequest(key, key, key, null))
+            pushOutOfTheStore()
+            assertNull(VitroImageCache.forRequest(key, key, key, null))
+            VitroImageCache.trim(ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW)
+            assertNull("nor after low memory", VitroImageCache.forRequest(key, key, key, null))
+            val still = Bitmap.createBitmap(4, 4, Bitmap.Config.ARGB_8888)
+            VitroImageCache.putBitmap(key, still, VitroImageCache.generation)
+            assertEquals("any other picture is", still, VitroImageCache.forRequest(key, key, key, null))
+        } finally {
+            VitroImageCache.clear()
+        }
+    }
+
+    @Test
+    fun anAnimatedWebpOutlivesItsPlaceInTheStore() {
+        store.putLocal(EntityState("fan.den", "on", mapOf("percentage" to 30)))
+        val card = buildCard("""{"type":"image","entity":"fan.den","image":"$loop","style":{"left":"50%","top":"50%","width":"40px"}}""")
+        val floor = all(card).first { it.javaClass.simpleName == "FloorplanLayout" } as ViewGroup
+        val image = all(floor.getChildAt(1)).filterIsInstance<ImageView>().single()
+        try {
+            await("plays") { image.drawable is Animatable }
+            val playing = image.drawable
+            pushOutOfTheStore()
+            store.putLocal(EntityState("fan.den", "on", mapOf("percentage" to 60)))
+            idleMainLooper()
+            assertTrue("it goes on undisturbed", image.drawable === playing)
+            card.setViewHidden(true)
+            card.setViewHidden(false)
+            await("plays again after a pause") { image.drawable is Animatable }
+            pushOutOfTheStore()
+            VitroImageCache.trim(ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW)
+            org.robolectric.shadows.ShadowLooper.idleMainLooper(AnimatedWebp.RELOAD_MS, java.util.concurrent.TimeUnit.MILLISECONDS)
+            await("and after low memory") { image.drawable is Animatable }
+        } finally {
+            VitroImageCache.clear()
+        }
+    }
+
+    /** Its entity goes off, which grays it out, and on again while its bytes are gone. */
+    private fun turnedOffAndOnWithoutItsBytes(lose: () -> Unit) {
+        store.putLocal(EntityState("fan.den", "on", emptyMap()))
+        val card = buildCard("""{"type":"image","entity":"fan.den","image":"$loop","style":{"left":"50%","top":"50%","width":"40px"}}""")
+        val floor = all(card).first { it.javaClass.simpleName == "FloorplanLayout" } as ViewGroup
+        val image = all(floor.getChildAt(1)).filterIsInstance<ImageView>().single()
+        try {
+            await("plays") { image.drawable is Animatable }
+            lose()
+            store.putLocal(EntityState("fan.den", "off", emptyMap()))
+            idleMainLooper()
+            assertNotNull("gray", image.colorFilter)
+            store.putLocal(EntityState("fan.den", "on", emptyMap()))
+            idleMainLooper()
+            assertNull(image.colorFilter)
+            await("plays again by itself") { image.drawable is Animatable }
+            store.putLocal(EntityState("fan.den", "off", emptyMap()))
+            await("and in gray") { image.drawable is Animatable && image.colorFilter != null }
+        } finally {
+            VitroImageCache.clear()
+        }
+    }
+
+    @Test fun anAnimatedWebpPlaysOnWhenItsEntityTurnsOffAndOnAfterItsBytesAreGone() = turnedOffAndOnWithoutItsBytes { pushOutOfTheStore() }
+    @Test fun anAnimatedWebpPlaysOnWhenItsEntityTurnsOffAndOnAfterLowMemory() =
+        turnedOffAndOnWithoutItsBytes { VitroImageCache.trim(ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW) }
+
+    /** Home Assistant is away as the bytes are asked for again: the picture stands still, and plays once it can be had. */
+    @Test
+    fun anAnimatedWebpThatCantBeLoadedAgainStaysInPlace() {
+        val bytes = Base64.decode(loop.substringAfter(','), Base64.NO_WRAP)
+        val there = java.util.concurrent.atomic.AtomicBoolean(true)
+        val asked = java.util.concurrent.atomic.AtomicInteger()
+        val server = com.sun.net.httpserver.HttpServer.create(java.net.InetSocketAddress("127.0.0.1", 0), 0).apply {
+            createContext("/fan.webp") { call ->
+                asked.incrementAndGet()
+                if (there.get()) {
+                    call.responseHeaders.add("Content-Type", "image/webp")
+                    call.sendResponseHeaders(200, bytes.size.toLong())
+                    call.responseBody.use { it.write(bytes) }
+                } else call.sendResponseHeaders(503, -1)
+                call.close()
+            }
+            start()
+        }
+        try {
+            val url = "http://127.0.0.1:${server.address.port}/fan.webp"
+            val card = buildCard("""{"type":"image","image":"$url","style":{"left":"50%","top":"50%","width":"40px"}}""")
+            val floor = all(card).first { it.javaClass.simpleName == "FloorplanLayout" } as ViewGroup
+            val image = all(floor.getChildAt(1)).filterIsInstance<ImageView>().first()
+            await("plays") { image.drawable is Animatable }
+            there.set(false)
+            val before = asked.get()
+            VitroImageCache.trim(ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW)
+            org.robolectric.shadows.ShadowLooper.idleMainLooper(AnimatedWebp.RELOAD_MS, java.util.concurrent.TimeUnit.MILLISECONDS)
+            await("asked for") { asked.get() > before }
+            repeat(40) { idleMainLooper(); Thread.sleep(5) }
+            assertTrue("it stands still: ${image.drawable}", image.drawable is BitmapDrawable && image.isShown)
+            there.set(true)
+            card.setViewHidden(true)
+            card.setViewHidden(false)
+            await("plays again") { image.drawable is Animatable }
+        } finally {
+            server.stop(0)
+            VitroImageCache.clear()
+        }
+    }
+
+    /**
+     * More animated pictures on screen than play at a time, and the memory runs low or another person signs in: [VitroImageCache]
+     * holds its lock then, and the loader's own comes before it. A load begun in there waits for ever for a download that's ending.
+     */
+    @Test
+    fun noPictureIsLoadedWhileTheCacheLetsGoOfThem() {
+        val bytes = Base64.decode(loop.substringAfter(','), Base64.NO_WRAP)
+        val main = Handler(Looper.getMainLooper())
+        for ((again, letGo) in listOf<Pair<Boolean, () -> Unit>>(
+            true to { VitroImageCache.trim(ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW) }, false to { VitroImageCache.clear() },
+        )) {
+            var inside = false
+            var inLock = 0
+            var loaded = 0
+            val players = List(20) {
+                val first = Bitmap.createBitmap(4, 4, Bitmap.Config.ARGB_8888)
+                AnimatedWebp.remember(first, bytes, bytes.size, 4, 4)
+                AnimatedWebp.forImage(ImageView(activity).apply { setImageBitmap(first) }, first, main) { if (inside) inLock++ else loaded++ }!!
+            }
+            try {
+                players.forEach { it.show(true) }
+                inside = true
+                letGo()
+                inside = false
+                assertEquals("begun under the cache's lock", 0, inLock)
+                idleMainLooper()
+                assertEquals("not right after it either", 0, loaded)
+                org.robolectric.shadows.ShadowLooper.idleMainLooper(AnimatedWebp.RELOAD_MS, java.util.concurrent.TimeUnit.MILLISECONDS)
+                assertEquals("each one once, if it's to come back", if (again) 20 else 0, loaded)
+                // Shown again without its bytes, it asks by itself: after the call, and no second time.
+                inside = true
+                players.forEach { it.show(true) }
+                inside = false
+                assertEquals(0, inLock)
+                idleMainLooper()
+                assertEquals(20, loaded)
+            } finally {
+                players.forEach { it.show(false) }
+                VitroImageCache.clear()
+            }
+        }
+    }
+
+    @Test
     fun failedStateImageLoadClearsPreviousPicture() {
         val green = pngDataUri(16, 16, Color.GREEN)
         store.putLocal(EntityState("light.a", "on", mapOf("friendly_name" to "A")))

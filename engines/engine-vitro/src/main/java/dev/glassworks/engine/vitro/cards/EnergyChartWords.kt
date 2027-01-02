@@ -93,7 +93,12 @@ internal class EnergyChartWords(
         val others = sorted.drop(MOST)
         val first = others[0]
         val sum = EnergyPoint(first.point.x, others.fold(0.0) { v, o -> v + o.point.y }, first.point.start)
-        return sorted.take(MOST) + At(first.series, sum, HaText.ui("ui.panel.lovelace.cards.energy.energy_devices_detail_graph.other_devices", "count" to others.size), known = false) + rest
+        val label = HaText.ui("ui.panel.lovelace.cards.energy.energy_devices_detail_graph.other_devices", "count" to others.size).ifEmpty {
+            val base = HaText.ui("ui.panel.lovelace.strategy.climate.other_devices")
+                .ifEmpty { HaText.ui("ui.panel.lovelace.cards.energy.energy_devices_detail_graph.other") }
+            if (base.isEmpty()) "" else "$base (${HaFormat.formatNumber(others.size.toDouble(), locale)})"
+        }
+        return sorted.take(MOST) + At(first.series, sum, label, known = false) + rest
     }
 
     private fun area(series: String): String? = areaName(EnergyDeviceGraphs.statistic(series))

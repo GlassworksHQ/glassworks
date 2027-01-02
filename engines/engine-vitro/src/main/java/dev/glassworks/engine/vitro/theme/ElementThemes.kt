@@ -66,7 +66,7 @@ internal object ElementThemes {
     fun resolve(
         parent: ResolvedTheme, name: String, local: Map<String, String>, around: Map<String, String>,
         background: String? = null, image: JSONObject? = null, hostText: Int = parent.primaryTextColor,
-        hostFontPx: Float? = null,
+        hostFontPx: Float? = null, mediaAnswer: ((String) -> Boolean?)? = null,
     ): ResolvedTheme {
         if (local.isEmpty() && background == null && image == null) return parent
         val inherited = CssVariables(parent.elementInputs, around)
@@ -77,7 +77,8 @@ internal object ElementThemes {
         val resolved = scope.toMutableMap()
         // card-mod looks up the raw stylesheet by the selected name. Only its ordinary variables
         // inherit computed values. Selecting a theme with no sheet clears the old one.
-        val sheet = if ("card-mod-theme" in own) own["card-mod-card"] else parent.themeDeclared["card-mod-card"]
+        val rawSheet = if ("card-mod-theme" in own) own["card-mod-card"] else parent.themeDeclared["card-mod-card"]
+        val sheet = if (mediaAnswer != null && "card-mod-theme" in own && rawSheet != null) CssMedia.resolveTheme(rawSheet, mediaAnswer) else rawSheet
         val declared = parent.themeDeclared.mapValuesTo(mutableMapOf()) { parent.vars[it.key] ?: "initial" }
         declared.putAll(around)
         declared.putAll(own)

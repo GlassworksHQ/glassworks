@@ -112,6 +112,8 @@
   "settings.labs.shown": "Teraz na ekranie",
   "settings.labs.title": "Szczegóły Vitro",
   "settings.labs.views": "Każdy widok",
+  "settings.labs.subview": "Widok podrzędny",
+  "settings.labs.hidden": "Ukryty",
   "settings.labs.vitro": "Vitro (Beta)",
   "settings.labs.waiting": "Gdy Vitro pokaże widok, zobaczysz tu, jak go rysuje.",
   "settings.log.title": "Log",

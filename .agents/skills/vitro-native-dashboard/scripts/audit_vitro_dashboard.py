@@ -25,7 +25,7 @@ from pathlib import Path
 
 # HA's card types Vitro has no renderer for. Any other type without `custom:` is unknown to HA too, which draws its error
 # card, and so does Vitro (VitroSupport.isUnknownBuiltIn).
-CARD_ROWS = {"custom:mushroom-template-card"}  # custom cards Vitro draws as an entities row
+CARD_ROWS = {"custom:mushroom-template-card", "custom:mini-graph-card"}  # custom cards Vitro draws as an entities row
 HA_ONLY_CARD_TYPES = {"error", "map", "recovery-mode"}
 
 NATIVE_CORE_TYPES = {

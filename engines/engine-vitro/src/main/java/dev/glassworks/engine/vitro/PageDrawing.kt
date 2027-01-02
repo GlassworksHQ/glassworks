@@ -88,7 +88,8 @@ internal class PageDrawing(
         val view = vitroView
         // Labs asks later, on a thread of its own, so with themes of its own.
         val (catalog, dark, profile) = Triple(view.themeCatalog, view.darkMode, view.userThemeName)
-        val checks by lazy { DashboardThemes(catalog, dark, profile).let { own -> view.viewChecks { own } } }
+        val env = view.viewport.mediaEnv()
+        val checks by lazy { DashboardThemes(catalog, dark, profile, env).let { own -> view.viewChecks { own } } }
         drawing = VitroDrawing.of(
             front ?: nativeDrawn, index, dashboard, user(), IslandScripts.of(view.resourcesList), view.islandBudget,
             runCatching { view.haOrigin() }.getOrNull(),

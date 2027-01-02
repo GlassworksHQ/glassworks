@@ -144,7 +144,8 @@ object S1Settings {
             },
             setByRoom = { runtime.screen.brightness >= 0f },
             wifi = { dev.glassworks.platform.NetworkUp.now(context) }.let { connected ->
-                WifiSettings.withSignal(WifiSettings.items(runtime.wifiChange, connected, openWifiSetup), connected,
+                val hasWifi = context.applicationContext.getSystemService(android.net.wifi.WifiManager::class.java) != null
+                WifiSettings.withSignal(WifiSettings.items(runtime.wifiChange, connected, openWifiSetup.takeIf { hasWifi }), connected,
                     wired = { NetworkLamp.wired(context) }, link = { runCatching { dev.glassworks.platform.WifiLink.of(context) }.getOrNull() })
             },
             discovery = runtime::discovery,

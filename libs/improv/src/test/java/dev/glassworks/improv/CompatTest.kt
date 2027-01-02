@@ -41,4 +41,12 @@ class CompatTest {
         assertEquals(false, CompatApi(23).hasBootCount)
         assertEquals(true, CompatApi(24).hasBootCount)
     }
+
+    @Test fun bluetoothRuntimePermissionsStartAtAndroid12() {
+        assertEquals(emptyList<String>(), CompatApi(30).bluetoothRuntimePermissions)
+        assertEquals(
+            listOf("android.permission.BLUETOOTH_ADVERTISE", "android.permission.BLUETOOTH_CONNECT"),
+            CompatApi(31).bluetoothRuntimePermissions,
+        )
+    }
 }

@@ -40,6 +40,7 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowLooper
 import java.time.Duration
+import org.junit.Rule
 
 /**
  * The timers #1520's paused cards left running stop too while nobody can see the dashboard: custom:button-card's
@@ -51,6 +52,7 @@ import java.time.Duration
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = Application::class)
 class HiddenTimersTest {
+    @get:Rule val graphWork = GraphWorkDrainRule()
     private val activity: Activity by lazy { Robolectric.buildActivity(Activity::class.java).setup().get() }
     private var now = NOW
 

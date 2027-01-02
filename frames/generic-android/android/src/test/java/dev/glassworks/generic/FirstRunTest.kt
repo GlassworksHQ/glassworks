@@ -37,6 +37,7 @@ import dev.glassworks.settings.KioskSettingsOverlay
 import dev.glassworks.settings.S1Settings
 import dev.glassworks.setup.SetupPrefs
 import dev.glassworks.testing.RepoFiles
+import dev.glassworks.ui.Uplight
 import dev.glassworks.web.HaPageStorage
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -73,9 +74,11 @@ class FirstRunTest {
     private val app get() = RuntimeEnvironment.getApplication() as GenericApp
     private val base = "http://192.0.2.10:8123"
     private val handler = Thread.getDefaultUncaughtExceptionHandler()
+    private val bakeOn = Uplight.bakeOn
     private val open = ArrayList<ActivityController<*>>()
 
     @Before fun aPhoneWithAFreshInstall() {
+        Uplight.bakeOn = { it.run() }
         ShadowChoreographer.setPaused(true)
         ShadowChoreographer.setFrameDelay(Duration.ofMillis(16))
         GeckoShadows.reset()
@@ -95,6 +98,7 @@ class FirstRunTest {
         KioskPrefs(app).auth = null
         Thread.setDefaultUncaughtExceptionHandler(handler)
         CameraStreamFactories.unregister(CameraStreamKind.WEB_RTC)
+        Uplight.bakeOn = bakeOn
     }
 
     /** Frame by frame: what draws for as long as it's there would never let Robolectric's own clock past it. */

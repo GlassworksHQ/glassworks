@@ -83,6 +83,7 @@ class PlatformTest {
         Triple("hasSoftApConfiguration", 30) { it.hasSoftApConfiguration },
         Triple("hasDockPowerSource", 33) { it.hasDockPowerSource },
         Triple("secondNoIsForGood", 30) { it.secondNoIsForGood },
+        Triple("preciseLocationNeedsApproximate", 31) { it.preciseLocationNeedsApproximate },
     )
 
     @Test
@@ -208,6 +209,23 @@ class PlatformOnDeviceTest {
         Platform.noContentCapture(leaf)
         assertEquals(android.view.View.IMPORTANT_FOR_CONTENT_CAPTURE_NO_EXCLUDE_DESCENDANTS, group.importantForContentCapture)
         assertEquals(android.view.View.IMPORTANT_FOR_CONTENT_CAPTURE_NO, leaf.importantForContentCapture)
+    }
+
+    @Test
+    fun `barsAndKeyboard includes display cutouts on Android 9 and 10`() {
+        val app = RuntimeEnvironment.getApplication()
+        val view = android.view.View(app)
+        val cutout = android.view.DisplayCutout(
+            android.graphics.Insets.of(80, 0, 0, 0),
+            android.graphics.Rect(0, 200, 80, 320),
+            null,
+            null,
+            null,
+        )
+        val insets = android.view.WindowInsets.Builder().setDisplayCutout(cutout).build()
+        val got = PlatformApi(29).barsAndKeyboard(insets, view)
+        assertEquals(80, got[0])
+        assertEquals(0, got[4])
     }
 }
 

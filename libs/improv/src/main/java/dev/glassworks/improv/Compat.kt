@@ -1,5 +1,7 @@
 package dev.glassworks.improv
 
+import android.Manifest
+import android.annotation.SuppressLint
 import android.os.Build
 import androidx.annotation.ChecksSdkIntAtLeast
 
@@ -10,6 +12,12 @@ import androidx.annotation.ChecksSdkIntAtLeast
  * `@ChecksSdkIntAtLeast` lets lint (NewApi) treat each check as a version guard.
  */
 internal val Compat = CompatApi(Build.VERSION.SDK_INT)
+
+/**
+ * The runtime permissions [ImprovBleServer] needs on this device (`BLUETOOTH_ADVERTISE` and
+ * `BLUETOOTH_CONNECT` on Android 12+; empty below, where Bluetooth is install-time).
+ */
+public val improvBluetoothPermissions: List<String> get() = Compat.bluetoothRuntimePermissions
 
 /** The capabilities for one API [level]; [Compat] is the running device's. Tests pass a level. */
 internal class CompatApi(private val level: Int) {
@@ -52,6 +60,12 @@ internal class CompatApi(private val level: Int) {
     /** `BLUETOOTH_ADVERTISE` and `BLUETOOTH_CONNECT` are runtime permissions (Android 12). */
     @get:ChecksSdkIntAtLeast(api = 31)
     val hasBluetoothRuntimePermissions: Boolean get() = level >= 31
+
+    /** The runtime permissions [ImprovBleServer] needs at this API [level]. */
+    @get:SuppressLint("InlinedApi")
+    val bluetoothRuntimePermissions: List<String> get() = if (hasBluetoothRuntimePermissions) {
+        listOf(Manifest.permission.BLUETOOTH_ADVERTISE, Manifest.permission.BLUETOOTH_CONNECT)
+    } else emptyList()
 
     /** An app may turn Bluetooth on with `BluetoothAdapter.enable()`. From Android 13 the call does nothing. */
     val appsCanEnableBluetooth: Boolean get() = level < 33

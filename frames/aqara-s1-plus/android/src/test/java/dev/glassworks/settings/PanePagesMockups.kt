@@ -13,6 +13,8 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import dev.glassworks.s1.frame.TimeZoneView
 import dev.glassworks.ui.Mockup
+import org.junit.Rule
+import dev.glassworks.ui.LightInPlace
 
 /**
  * Every pane's settings page (#212) at the panel's size, from the S1's own definitions and running panes.
@@ -23,6 +25,7 @@ import dev.glassworks.ui.Mockup
 @Config(sdk = [34], application = Application::class, qualifiers = "w960dp-h480dp-land-hdpi")
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class PanePagesMockups {
+    @get:Rule val light = LightInPlace()
     private val app = RuntimeEnvironment.getApplication()
 
     @Before fun interFromSources() = Mockup.interFromSources()

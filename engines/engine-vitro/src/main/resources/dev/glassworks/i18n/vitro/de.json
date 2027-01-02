@@ -87,5 +87,6 @@
   "vitro.mini_graph.paint": "Verwende eine CSS-Farbe oder eine Designvariable. Für diese Farbe in mini-graph-card braucht Vitro die Webansicht.",
   "vitro.time.hour": "Stunde",
   "vitro.time.minute": "Minute",
-  "vitro.time.period": "AM oder PM"
+  "vitro.time.period": "AM oder PM",
+  "vitro.filter.partly_selected": "Teilweise ausgewählt"
 }

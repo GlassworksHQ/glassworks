@@ -22,6 +22,8 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import dev.glassworks.ui.Mockup
 import java.util.concurrent.atomic.AtomicInteger
+import org.junit.Rule
+import dev.glassworks.ui.LightInPlace
 
 /**
  * A pane's Blueprints card on both surfaces: on the panel, Add and Create automation open Home
@@ -32,6 +34,7 @@ import java.util.concurrent.atomic.AtomicInteger
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = Application::class, qualifiers = "w960dp-h480dp-land-hdpi")
 class BlueprintCardTest {
+    @get:Rule val light = LightInPlace()
     private val ha = "http://homeassistant.local:8123"
     private val doorbell = Blueprint("notifications", "panes/notifications/blueprints/doorbell-panels.yaml", "Doorbell on Glassworks panels", "Rings the panels.")
     private val ask = Blueprint("notifications", "panes/notifications/blueprints/ask-panels.yaml", "Ask on the panels", "A question with buttons.")

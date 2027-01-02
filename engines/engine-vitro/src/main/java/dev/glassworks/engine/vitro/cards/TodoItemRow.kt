@@ -64,7 +64,7 @@ internal fun todoDueMs(raw: String?): Long? {
     return if ('T' !in raw) {
         val parts = raw.split('-').mapNotNull { it.toIntOrNull() }
         if (parts.size < 3) return null
-        Calendar.getInstance(tz).apply {
+        java.util.GregorianCalendar(tz).apply {
             clear()
             set(parts[0], parts[1] - 1, parts[2], 23, 59, 59)
             set(Calendar.MILLISECOND, 999)
@@ -77,7 +77,7 @@ internal fun todoDueMs(raw: String?): Long? {
 /** Whether [item] is due on a date, and that date is today. */
 internal fun todoDueToday(item: TodoItem, now: Long): Boolean {
     val dueMs = todoDueMs(item.due) ?: return false
-    return 'T' !in item.due.orEmpty() && Calendar.getInstance(HaLocale.deviceTimeZone()).run {
+    return 'T' !in item.due.orEmpty() && java.util.GregorianCalendar(HaLocale.deviceTimeZone()).run {
         timeInMillis = now
         val d = get(Calendar.YEAR) * 400 + get(Calendar.DAY_OF_YEAR)
         timeInMillis = dueMs

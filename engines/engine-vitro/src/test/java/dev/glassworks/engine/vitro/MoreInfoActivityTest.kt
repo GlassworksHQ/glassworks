@@ -40,6 +40,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import org.robolectric.shadows.ShadowLooper
+import org.junit.Rule
 
 /**
  * HA's Activity section in Vitro's More Info sheet (`ha-more-info-logbook`, frontend 20261125.1): where it shows, the
@@ -49,6 +50,7 @@ import org.robolectric.shadows.ShadowLooper
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = Application::class)
 class MoreInfoActivityTest {
+    @get:Rule val graphWork = GraphWorkDrainRule()
     private val activity: Activity by lazy { Robolectric.buildActivity(Activity::class.java).setup().get() }
 
     /** 2026-11-12 10:08 in Chicago, as the parity harness's fixed instant. */

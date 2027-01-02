@@ -24,11 +24,13 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import org.junit.Rule
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = Application::class, qualifiers = Mockup.LANDSCAPE)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class MessageMockups {
+    @get:Rule val light = LightInPlace()
     private fun scale(value: Float) {
         Settings.Global.putFloat(RuntimeEnvironment.getApplication().contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, value)
     }

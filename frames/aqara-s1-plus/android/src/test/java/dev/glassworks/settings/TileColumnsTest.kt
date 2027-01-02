@@ -14,6 +14,8 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.junit.Rule
+import dev.glassworks.ui.LightInPlace
 
 /**
  * A pane page's tiles: as many to a row as the pane asks where they fit (the S1, a tablet either way), fewer where
@@ -22,6 +24,7 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = Application::class)
 class TileColumnsTest {
+    @get:Rule val light = LightInPlace()
 
     /** A three-to-a-row page of five tiles, open. */
     private fun page(): KioskSettingsOverlay {

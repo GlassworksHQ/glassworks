@@ -30,6 +30,8 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import org.junit.Rule
+import dev.glassworks.ui.LightInPlace
 
 /**
  * Another Home Assistant on the network: its row on the panel and on Manage (render the HTML), the question, and the
@@ -40,6 +42,7 @@ import org.robolectric.annotation.GraphicsMode
 @Config(sdk = [34], application = Application::class, qualifiers = "w960dp-h480dp-land-hdpi")
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class OtherHomeMockups {
+    @get:Rule val light = LightInPlace()
     @Before fun setUp() { Mockup.interFromSources(); FakeAndroidKeyStore.install() }
 
     @After fun tearDown() = FakeAndroidKeyStore.uninstall()

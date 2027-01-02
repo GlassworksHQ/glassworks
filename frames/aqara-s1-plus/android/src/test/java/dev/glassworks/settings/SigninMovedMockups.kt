@@ -16,6 +16,8 @@ import dev.glassworks.radio.FixedReadout
 import dev.glassworks.radio.radioDefinition
 import dev.glassworks.ui.Mockup
 import java.io.File
+import org.junit.Rule
+import dev.glassworks.ui.LightInPlace
 
 /**
  * #467: what Manage's Overview and the settings menu's Dashboard page show for a panel whose Home Assistant moved,
@@ -28,6 +30,7 @@ import java.io.File
 @Config(sdk = [34], application = Application::class, qualifiers = "w960dp-h480dp-land-hdpi")
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class SigninMovedMockups {
+    @get:Rule val light = LightInPlace()
     @Before fun interFromSources() = Mockup.interFromSources()
 
     private fun dashboardPage(name: String, account: String?) {

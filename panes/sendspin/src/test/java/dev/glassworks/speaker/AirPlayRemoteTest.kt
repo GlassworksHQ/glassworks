@@ -231,4 +231,13 @@ class AirPlayRemoteTest {
         assertTrue(nsd.stopped)
         assertNull("another sender's remote only", AirPlayRemote.lookup(FakeNsd(listOf("iTunes_Ctrl_FFFF"), emptyList()), remote, findMs = 200))
     }
+
+    @Test fun mdnsReturnsNullWithoutNsdService() {
+        val base = org.robolectric.RuntimeEnvironment.getApplication()
+        val ctx = object : android.content.ContextWrapper(base) {
+            override fun getSystemService(name: String): Any? =
+                if (name == android.content.Context.NSD_SERVICE) null else super.getSystemService(name)
+        }
+        assertNull(AirPlayRemote.mdns(ctx)(remote))
+    }
 }

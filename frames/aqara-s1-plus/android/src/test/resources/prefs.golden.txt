@@ -170,6 +170,7 @@ sendspin|pairing_psk|String|null
 sendspin|records|String|null
 sendspin|volume|Int|60
 setup|adding_began|Boolean|false
+setup|closed_permissions|StringSet|null
 setup|dashboard_answered|Boolean|false
 setup|display_chosen|String|null
 setup|explains_permissions|Boolean|false
@@ -177,6 +178,7 @@ setup|extras_answered|Boolean|false
 setup|extras_outcome|String|null
 setup|first_run|String|null
 setup|later_permissions|StringSet|null
+setup|location_looked|Boolean|false
 setup|opening|String|null
 setup|refused_permissions|StringSet|null
 setup|signed_in_once|Boolean|false

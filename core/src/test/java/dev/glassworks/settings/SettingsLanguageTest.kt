@@ -15,10 +15,12 @@ import dev.glassworks.pane.SettingsPlace
 import dev.glassworks.pane.SettingsSection
 import dev.glassworks.screen.ScreenHardware
 import dev.glassworks.screen.ScreenRotation
+import dev.glassworks.ui.Uplight
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.*
+import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -28,7 +30,9 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
 class SettingsLanguageTest {
-    @After fun reset() = Language.reset()
+    private val bakeOn = Uplight.bakeOn
+    @Before fun lightInPlace() { Uplight.bakeOn = { it.run() } }
+    @After fun reset() { Language.reset(); Uplight.bakeOn = bakeOn }
 
     @Test fun openMenuKeepsTheSelectedPageAndUpdatesRetainedControls() {
         Language.setProfile("en")

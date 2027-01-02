@@ -628,8 +628,11 @@ class LovelaceModelTest {
         assertTrue(VisibilityCondition.Screen("screen and (max-width: 767.5px)").evaluate(states(), widthDp = 600))
         // HA's `media_query ? matchMedia(…).matches : false`: an empty query hides.
         assertFalse(VisibilityCondition.Screen("").evaluate(states(), widthDp = 320))
+        // `prefers-color-scheme` follows the system scheme the live path passes; unknown features still hide the card.
+        assertTrue(VisibilityCondition.Screen("(prefers-color-scheme: dark)").evaluate(states(), widthDp = 320, prefersDark = true))
+        assertFalse(VisibilityCondition.Screen("(prefers-color-scheme: dark)").evaluate(states(), widthDp = 320, prefersDark = false))
         // A query Vitro can't evaluate whole (other features, an unknown height) hides the card rather than ignoring the rest.
-        assertFalse(VisibilityCondition.Screen("(prefers-color-scheme: dark)").evaluate(states(), widthDp = 320))
+        assertFalse(VisibilityCondition.Screen("(prefers-contrast: more)").evaluate(states(), widthDp = 320, prefersDark = true))
         assertFalse(VisibilityCondition.Screen("(min-width: 100px) and (orientation: portrait)").evaluate(states(), widthDp = 1024))
         assertTrue(VisibilityCondition.Screen("(max-width: 100px), (min-width: 200px)").evaluate(states(), widthDp = 1024))
         // ...also under `not`: not knowing is never permission to show.

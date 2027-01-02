@@ -97,5 +97,6 @@
   "camera.setup.use.presenceDetail": "Tänder skärmen när du kommer. Ingen bild lämnar panelen.",
   "camera.setup.use.camera": "Märka personer och ta bilder",
   "camera.setup.use.cameraDetail": "Home Assistant kan också visa vad kameran ser. Livevideo är av tills du slår på den.",
-  "camera.setup.recommended": "Rekommenderas"
+  "camera.setup.recommended": "Rekommenderas",
+  "camera.setup.openSettings": "Öppna inställningar"
 }

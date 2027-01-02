@@ -240,6 +240,8 @@ sealed class VisibilityCondition {
         val viewColumns: Int?,
         val by: By,
         val january: Boolean,
+        val hover: () -> Boolean? = { null },
+        val dark: () -> Boolean? = { null },
         clock: () -> Pair<Int, Int>,
     ) {
         /** The seconds from midnight and the weekday, read once and only for a `time` condition. */
@@ -262,7 +264,9 @@ sealed class VisibilityCondition {
         heightDp: Int? = null,
         by: By = By.PAGE,
         january: Boolean = false,
-    ): Boolean = holds(this, Now(lookup, widthDp.toFloat(), heightDp?.toFloat(), userId, viewColumns, by, january && by != By.BUBBLE) {
+        canHover: Boolean? = null,
+        prefersDark: Boolean? = null,
+    ): Boolean = holds(this, Now(lookup, widthDp.toFloat(), heightDp?.toFloat(), userId, viewColumns, by, january && by != By.BUBBLE, { canHover }, { prefersDark }) {
         val now = calendarAt(VitroClock.now())
         (nowSeconds ?: secondsOf(now)) to (weekday ?: now.get(Calendar.DAY_OF_WEEK))
     }, anErrorHides = false)
@@ -278,7 +282,7 @@ sealed class VisibilityCondition {
         else -> when (this) {
             is State -> if (now.by == By.BUBBLE) byBubble(now.lookup) else byPage(now.lookup)
             is NumericState -> byPage(now.lookup, now.january)
-            is Screen -> evaluateMediaQuery(mediaQuery, now.widthDp, now.heightDp)
+            is Screen -> MediaQuery.evaluate(mediaQuery, now.widthDp, now.heightDp, now.hover, now.dark)
             // Bubble Card never lays out a view's columns, so there it always holds.
             is ViewColumns -> now.by == By.BUBBLE || now.viewColumns == null || now.viewColumns == 0 ||
                 ((min == null || now.viewColumns >= min) && (max == null || now.viewColumns <= max))
@@ -479,11 +483,15 @@ sealed class VisibilityCondition {
             anErrorHides: Boolean = false,
             aStrayHides: Boolean = false,
             january: Boolean = false,
+            canHover: Boolean? = null,
+            prefersDark: Boolean? = null,
+            hover: () -> Boolean? = { canHover },
+            dark: () -> Boolean? = { prefersDark },
         ): Boolean {
             val strays = conditions.any { it.strays }
             if (strays && aStrayHides) return false
 
-            val now = Now(lookup, widthDp, heightDp, userId, viewColumns, by, january && by != By.BUBBLE) { calendarAt(nowMs).let { secondsOf(it) to it.get(Calendar.DAY_OF_WEEK) } }
+            val now = Now(lookup, widthDp, heightDp, userId, viewColumns, by, january && by != By.BUBBLE, hover, dark) { calendarAt(nowMs).let { secondsOf(it) to it.get(Calendar.DAY_OF_WEEK) } }
             return (if (strays) conditions.mapNotNull { it.withoutStrays() } else conditions).all { holds(it, now, anErrorHides) }
         }
 
@@ -496,10 +504,6 @@ sealed class VisibilityCondition {
         private fun secondsOf(c: Calendar): Int =
             c.get(Calendar.HOUR_OF_DAY) * 3_600 + c.get(Calendar.MINUTE) * 60 + c.get(Calendar.SECOND)
 
-        /** `(min-width: Npx)`, `(max-height: Npx)` and the like. */
-        private val SIZE_FEATURE = Regex("""^\(\s*(min|max)-(width|height)\s*:\s*(\d+(?:\.\d+)?)px\s*\)$""")
-        private val ORIENTATION_FEATURE = Regex("""^\(\s*orientation\s*:\s*(portrait|landscape)\s*\)$""")
-        private val MEDIA_AND = Regex("""\s+and\s+""")
         private val HHMM = Regex("""^\s*(\d{1,2}):(\d{2})(?::(\d{2}))?\s*$""")
 
         fun currentLocalSeconds(): Int = secondsOf(calendarAt(VitroClock.now()))
@@ -533,36 +537,17 @@ sealed class VisibilityCondition {
         fun currentLocalWeekday(): Int = calendarAt(VitroClock.now()).get(Calendar.DAY_OF_WEEK)
 
         /**
-         * A media query in a window [widthDp] by [heightDp] CSS px: `min-` and `max-` `width` and `height` in px and the
-         * `orientation`, joined with `and` (optionally after `screen and` / `all and`), and a list of those joined with commas,
-         * where one is enough (HA's own editor writes one for two sizes that don't touch). Anything else is null: Vitro can't
-         * tell, and the card stays hidden; `native-options.json`'s `mediaQuery` sends such a card to HA's own page. An
-         * empty query is false, as in HA.
+         * A media query in a window [widthDp] by [heightDp] CSS px ([MediaQuery]). Anything Vitro can't read is null:
+         * the card stays hidden and `native-options.json`'s `mediaQuery` sends it to HA's own page. An empty query is
+         * false, as in HA.
          */
-        internal fun evaluateMediaQuery(q: String, widthDp: Float, heightDp: Float?): Boolean? {
-            if (q.isEmpty()) return false
-            val each = q.lowercase(Locale.ROOT).split(',').map { evaluateOneQuery(it.trim(), widthDp, heightDp) }
-            return if (null in each) null else true in each
-        }
-
-        private fun evaluateOneQuery(query: String, widthDp: Float, heightDp: Float?): Boolean? {
-            val parts = query.split(MEDIA_AND).toMutableList()
-            if (parts.first() == "screen" || parts.first() == "all") parts.removeAt(0)
-            if (parts.isEmpty()) return null
-            var ok = true
-            for (part in parts) {
-                val size = SIZE_FEATURE.matchEntire(part)
-                ok = ok and if (size != null) {
-                    val (side, axis, px) = size.destructured
-                    val at = if (axis == "width") widthDp else heightDp ?: return null
-                    if (side == "min") at >= px.toFloat() else at <= px.toFloat()
-                } else {
-                    val wanted = ORIENTATION_FEATURE.matchEntire(part)?.groupValues?.get(1) ?: return null
-                    wanted == if ((heightDp ?: return null) >= widthDp) "portrait" else "landscape"
-                }
-            }
-            return ok
-        }
+        internal fun evaluateMediaQuery(
+            q: String,
+            widthDp: Float,
+            heightDp: Float?,
+            canHover: Boolean? = null,
+            prefersDark: Boolean? = null,
+        ): Boolean? = MediaQuery.evaluate(q, widthDp, heightDp, canHover, prefersDark)
 
         /** `HH:MM` or `HH:MM:SS` as seconds from midnight, or null when it isn't one. `24:00` and later run on into the next day, as in HA. */
         fun parseTimeOfDay(raw: String): Int? {

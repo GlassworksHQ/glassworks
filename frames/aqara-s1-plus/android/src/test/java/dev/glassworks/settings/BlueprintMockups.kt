@@ -30,6 +30,8 @@ import dev.glassworks.radio.FixedReadout
 import dev.glassworks.radio.radioDefinition
 import dev.glassworks.ui.Mockup
 import java.io.File
+import org.junit.Rule
+import dev.glassworks.ui.LightInPlace
 
 /**
  * Mock-ups of the panes' Blueprints cards, from the app's real list ([Blueprint.ASSET]): the S1's
@@ -43,6 +45,7 @@ import java.io.File
 @Config(sdk = [34], application = Application::class, qualifiers = "w960dp-h480dp-land-hdpi")
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class BlueprintMockups {
+    @get:Rule val light = LightInPlace()
     private val app = RuntimeEnvironment.getApplication()
     private val ha = "http://homeassistant.local:8123"
     private val catalog = Blueprint.parse(File(RepoFiles.root, "core/src/main/assets/${Blueprint.ASSET}").readText()).groupBy { it.pane }

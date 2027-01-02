@@ -29,6 +29,8 @@ import dev.glassworks.settings.MenuFixture
 import dev.glassworks.ui.Mockup
 import java.io.File
 import java.time.Duration
+import org.junit.Rule
+import dev.glassworks.ui.LightInPlace
 
 /**
  * Mock-ups of the radio views: the real KioskSettingsOverlay / SetupOverlay rendered by Robolectric's
@@ -40,6 +42,7 @@ import java.time.Duration
 @Config(sdk = [34], application = Application::class, qualifiers = "w960dp-h480dp-land-hdpi")
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class RadioMockups {
+    @get:Rule val light = LightInPlace()
 
     private val dir = System.getProperty("s1.mockupDir")
 

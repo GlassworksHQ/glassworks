@@ -112,6 +112,8 @@
   "settings.labs.shown": "On screen now",
   "settings.labs.title": "Vitro details",
   "settings.labs.views": "Each view",
+  "settings.labs.subview": "Subview",
+  "settings.labs.hidden": "Hidden",
   "settings.labs.vitro": "Vitro (Beta)",
   "settings.labs.waiting": "Once Vitro shows a view, this says how it draws it.",
   "settings.log.title": "Log",

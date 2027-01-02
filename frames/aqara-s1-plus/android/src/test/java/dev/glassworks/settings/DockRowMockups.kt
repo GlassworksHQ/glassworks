@@ -31,6 +31,8 @@ import org.robolectric.annotation.GraphicsMode
 import org.robolectric.shadows.ShadowBuild
 import dev.glassworks.s1.KioskApp
 import dev.glassworks.s1.manage.S1Manage
+import org.junit.Rule
+import dev.glassworks.ui.LightInPlace
 
 /**
  * The Pixel Tablet's Device page with its dock row (maintainer, 2026-11-18), on the panel at the tablet's 1280x800
@@ -42,6 +44,7 @@ import dev.glassworks.s1.manage.S1Manage
 @Config(sdk = [34], application = Application::class, qualifiers = "w1280dp-h800dp-land-mdpi")
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class DockRowMockups {
+    @get:Rule val light = LightInPlace()
     private val app = RuntimeEnvironment.getApplication()
     private val prefs = KioskPrefs(app)
     private val devices = ArrayList<PanelDevice>()

@@ -101,7 +101,7 @@ class WebContextsTest {
         val copies = app.getSharedPreferences("ha_page_storage", 0)
         val old = WebContexts.current(app, "")
         val resume = CountDownLatch(1)
-        val paused = pageWriter.submit<Boolean> { resume.await(10, TimeUnit.SECONDS) }
+        val paused = pageWriter.submit<Boolean> { resume.await(60, TimeUnit.SECONDS) } // the finally lets it go, however slow the run
         try {
             HaPageStorage.putLater(app, origin, """{"tab":"late"}""")
             rotate("")

@@ -133,10 +133,22 @@ class VisibilityByCoreTest {
         assertEquals("a square is portrait", true, at("(orientation: portrait)", 480, 480))
         assertEquals(true, at("SCREEN and (min-height: 480px) and (Orientation: portrait)", 480, 480))
         assertEquals(false, at("(max-height: 479.5px)", 480, 480))
-        for (unread in listOf("(prefers-color-scheme: dark)", "(min-width: 100px), print", "not all and (min-width: 1px)", "(min-width: 10em)", "(min-width: 1px),", "screen")) {
+        for (unread in listOf("(prefers-contrast: more)", "(pointer: coarse)", "(min-width: 100px), print", "not all and (min-width: 1px)", "(400px < width > 200px)", "(min-width: 600)", "(min-width: 1px),", "screen")) {
             assertEquals(unread, null, at(unread, 480, 480))
             assertEquals("not $unread", false, shows("""{"condition": "not", "conditions": [{"condition": "screen", "media_query": "$unread"}]}"""))
         }
+        assertEquals(true, at("(width >= 480px)", 480, 480))
+        assertEquals(false, at("(width > 480px)", 480, 480))
+        assertEquals(true, at("(400px <= width <= 800px)", 480, 480))
+        assertEquals(true, at("(800px >= width > 400px)", 480, 480))
+        assertEquals("em is 16px initial font size", true, at("(min-width: 30em)", 480, 480))
+        assertEquals(false, at("(min-width: 31rem)", 480, 480))
+        assertEquals(true, at("only screen and (width > 0)", 480, 480))
+        assertEquals(true, VisibilityCondition.evaluateMediaQuery("(hover: none)", 480f, 480f, canHover = false))
+        assertEquals(false, VisibilityCondition.evaluateMediaQuery("(hover: hover)", 480f, 480f, canHover = false))
+        assertEquals(true, VisibilityCondition.evaluateMediaQuery("(hover)", 480f, 480f, canHover = true))
+        assertEquals(true, VisibilityCondition.evaluateMediaQuery("(prefers-color-scheme: dark)", 480f, 480f, prefersDark = true))
+        assertEquals(false, VisibilityCondition.evaluateMediaQuery("(prefers-color-scheme: light)", 480f, 480f, prefersDark = true))
         both("""{"condition": "screen", "media_query": ""}""", false)
     }
 

@@ -37,6 +37,7 @@ import dev.glassworks.engine.vitro.ui.displayWidthPx
 import dev.glassworks.engine.vitro.ui.pageRtl
 import dev.glassworks.engine.vitro.ui.runGuarded
 import dev.glassworks.engine.vitro.ui.setGuardedClickListener
+import dev.glassworks.engine.vitro.ui.withNoSurfaceCss
 import dev.glassworks.i18n.Catalog
 import org.json.JSONObject
 import kotlin.math.max
@@ -138,6 +139,9 @@ class MiniMediaPlayerCardView(ctx: VitroCardContext, private val config: CardCon
 
     /** `ha-card.--responsive` (main.ts:225): narrow, or no icon. */
     private val responsive: Boolean get() = narrow || c.hide("icon")
+
+    // style.ts:77,89: `ha-card` transparent fill + `ha-card.--group` border/shadow reset yield to `!important`.
+    override fun withOwnCss(style: String?): String? = if (c.group) withNoSurfaceCss(style, classOnly = false) else style
 
     init {
         if (c.group) dropSurface()
@@ -421,7 +425,7 @@ class MiniMediaPlayerCardView(ctx: VitroCardContext, private val config: CardCon
         if (sliderShown) {
             slider.track = if (onArt) themeColor("mini-media-player-overlay-color") ?: Color.argb(0xBF, 255, 255, 255) else sliderTrack
             slider.indicator = if (onArt) accent else themeColor("primary-color") ?: ctx.theme.primaryColor
-            slider.bind(c.minVolume, c.maxVolume, c.volumeStep?.takeIf { it != 0.0 } ?: 1.0, p.vol * 100.0, p.muted, haUi("ui.card.media_player.volume", "Volume"))
+            slider.bind(c.minVolume, c.maxVolume, c.volumeStep?.takeIf { it != 0.0 } ?: 1.0, p.vol * 100.0, p.muted, mediaVolumeLabel().ifEmpty { "Volume" })
         }
         val levelShown = controls?.volume?.contains(MmpControl.LEVEL) == true
         levelView.visibility = if (levelShown) VISIBLE else GONE

@@ -180,4 +180,16 @@ class TimerBoardTest {
             assertEquals(1, calls.get())
         }
     }
+
+    @Test
+    fun formatFollowsAppLanguageUnderArabicDefaultLocale() {
+        val prev = java.util.Locale.getDefault()
+        try {
+            java.util.Locale.setDefault(java.util.Locale.forLanguageTag("ar-EG"))
+            assertEquals("1:05", TimerBoard.format(65))
+            assertEquals("1:01:05", TimerBoard.format(3665))
+        } finally {
+            java.util.Locale.setDefault(prev)
+        }
+    }
 }

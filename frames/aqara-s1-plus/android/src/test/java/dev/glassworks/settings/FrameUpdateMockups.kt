@@ -33,6 +33,8 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import org.robolectric.shadows.ShadowSystemProperties
+import org.junit.Rule
+import dev.glassworks.ui.LightInPlace
 
 /**
  * The S1's Device page with its frame rows (#139), on the panel at 1440x720 and as the Manage page's HTML: a frame
@@ -45,6 +47,7 @@ import org.robolectric.shadows.ShadowSystemProperties
 @Config(sdk = [34], application = FrameUpdateMockups.App::class, qualifiers = "w960dp-h480dp-land-hdpi")
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class FrameUpdateMockups {
+    @get:Rule val light = LightInPlace()
     /** The app the rows find the update manager through, as KioskApp is on the panel. */
     class App : Application(), GlassworksApp {
         lateinit var runtime: Glassworks

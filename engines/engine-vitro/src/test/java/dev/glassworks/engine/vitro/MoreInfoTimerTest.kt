@@ -495,6 +495,209 @@ class MoreInfoTimerTest {
         assertEquals(listOf(0L, 5L, 0L), listOf(d.getLong("hours"), d.getLong("minutes"), d.getLong("seconds")))
     }
 
+    private fun tapDialog(dialog: android.app.Dialog, x: Float, y: Float) {
+        val t = android.os.SystemClock.uptimeMillis()
+        for (action in listOf(android.view.MotionEvent.ACTION_DOWN, android.view.MotionEvent.ACTION_UP)) {
+            val e = android.view.MotionEvent.obtain(t, t, action, x, y, 0)
+            dialog.window!!.callback.dispatchTouchEvent(e)
+            e.recycle()
+        }
+        looper.idle()
+    }
+
+    private fun pointInDialog(decor: View, target: View, dx: Float = target.width / 2f, dy: Float = target.height / 2f): Pair<Float, Float> {
+        val a = IntArray(2).also(target::getLocationInWindow)
+        val b = IntArray(2).also(decor::getLocationInWindow)
+        return (a[0] - b[0] + dx) to (a[1] - b[1] + dy)
+    }
+
+    private fun verifyDurationDialogTaps(expectedDensity: Float) {
+        val dp = activity.resources.displayMetrics.density
+        assertEquals(expectedDensity, dp, 0.001f)
+        dev.glassworks.engine.vitro.cards.TimerListCreateDialog.show(ctx(), "timer_list.kitchen")
+        looper.idle()
+        val dialog = dev.glassworks.engine.vitro.cards.TimerListCreateDialog.lastShown!!
+        val content = dev.glassworks.engine.vitro.cards.TimerListCreateDialog.lastView!!
+        try {
+            val decor = dialog.window!!.decorView
+            val w = (960 * dp).toInt()
+            val h = (600 * dp).toInt()
+            decor.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(h, View.MeasureSpec.EXACTLY))
+            decor.layout(0, 0, w, h)
+            looper.idle()
+
+            val field = content.field
+            val inputs = all(field).filterIsInstance<EditText>()
+            val labels = all(field).filterIsInstance<TextView>().filter { it.text.toString().endsWith("*") }
+            val seps = all(field).filterIsInstance<TextView>().filter { it.text.toString() == ":" }
+            assertEquals(3, inputs.size)
+            assertEquals(3, labels.size)
+            assertEquals(2, seps.size)
+
+            val imm = activity.getSystemService(android.content.Context.INPUT_METHOD_SERVICE) as android.view.inputmethod.InputMethodManager
+            assertTrue(inputs[0].requestFocus())
+            imm.showSoftInput(inputs[0], 0)
+            inputs[0].setText("2")
+            looper.idle()
+            assertTrue(inputs[0].isFocused)
+            assertTrue(shadowOf(imm).isSoftInputVisible)
+            assertFalse(content.changed)
+
+            // 1) Tap hh* label: stays focused, keyboard open, value not committed early.
+            pointInDialog(decor, labels[0]).let { (x, y) -> tapDialog(dialog, x, y) }
+            assertTrue("hh label keeps focus", inputs[0].isFocused)
+            assertTrue("hh label keeps keyboard", shadowOf(imm).isSoftInputVisible)
+            assertEquals(listOf("2", "05", "00"), field.values())
+            assertFalse("hh label does not commit early", content.changed)
+
+            // 2) Tap hh top-left and bottom padding inside box 0: stays focused, keyboard open.
+            for ((dx, dy) in listOf(4f * dp to 4f * dp, 20f * dp to 52f * dp)) {
+                pointInDialog(decor, field, dx, dy).let { (x, y) -> tapDialog(dialog, x, y) }
+                assertTrue("hh padding ($dx,$dy) keeps focus", inputs[0].isFocused)
+                assertTrue("hh padding ($dx,$dy) keeps keyboard", shadowOf(imm).isSoftInputVisible)
+                assertEquals(listOf("2", "05", "00"), field.values())
+                assertFalse("hh padding ($dx,$dy) does not commit early", content.changed)
+            }
+
+            // 3) Tap 4 dp colon gap between hh and mm boxes: stays focused, keyboard open.
+            pointInDialog(decor, seps[0]).let { (x, y) -> tapDialog(dialog, x, y) }
+            assertTrue("first gap keeps focus", inputs[0].isFocused)
+            assertTrue("first gap keeps keyboard", shadowOf(imm).isSoftInputVisible)
+            assertEquals(listOf("2", "05", "00"), field.values())
+            assertFalse("first gap does not commit early", content.changed)
+
+            // 4) Tap mm* label: moves focus to mm, commits hh, keeps keyboard open.
+            pointInDialog(decor, labels[1]).let { (x, y) -> tapDialog(dialog, x, y) }
+            assertTrue("mm label focuses mm", inputs[1].isFocused)
+            assertTrue("mm label keeps keyboard", shadowOf(imm).isSoftInputVisible)
+            assertTrue("leaving hh committed", content.changed)
+            assertEquals(listOf("2", "05", "00"), field.values())
+
+            // Type un-normalized 90 minutes into mm; test mm padding + second colon gap.
+            inputs[1].setText("90")
+            looper.idle()
+            pointInDialog(decor, field, dx = field.width / 2f, dy = 4f * dp).let { (x, y) -> tapDialog(dialog, x, y) }
+            assertTrue("mm top padding keeps focus", inputs[1].isFocused)
+            assertTrue("mm top padding keeps keyboard", shadowOf(imm).isSoftInputVisible)
+            assertEquals(listOf("2", "90", "00"), field.values())
+
+            pointInDialog(decor, seps[1]).let { (x, y) -> tapDialog(dialog, x, y) }
+            assertTrue("second gap keeps focus", inputs[1].isFocused)
+            assertTrue("second gap keeps keyboard", shadowOf(imm).isSoftInputVisible)
+            assertEquals(listOf("2", "90", "00"), field.values())
+
+            // 5) Tap ss* label: moves focus to ss, normalizes 2h 90m -> 3h 30m, keeps keyboard open.
+            pointInDialog(decor, labels[2]).let { (x, y) -> tapDialog(dialog, x, y) }
+            assertTrue("ss label focuses ss", inputs[2].isFocused)
+            assertTrue("ss label keeps keyboard", shadowOf(imm).isSoftInputVisible)
+            assertEquals(listOf("3", "30", "00"), field.values())
+
+            // Type un-normalized 75 seconds; test ss right padding.
+            inputs[2].setText("75")
+            looper.idle()
+            pointInDialog(decor, field, dx = field.width - 4f * dp, dy = field.height / 2f).let { (x, y) -> tapDialog(dialog, x, y) }
+            assertTrue("ss right padding keeps focus", inputs[2].isFocused)
+            assertTrue("ss right padding keeps keyboard", shadowOf(imm).isSoftInputVisible)
+            assertEquals(listOf("3", "30", "75"), field.values())
+
+            // 6) Tap truly outside TimerDurationField (dialog header title area): blurs, hides keyboard, normalizes 3:30:75 -> 3:31:15.
+            val title = all(content).filterIsInstance<TextView>().first { it.text.toString() == "Add timer" }
+            pointInDialog(decor, title).let { (x, y) -> tapDialog(dialog, x, y) }
+            assertTrue("outside tap clears focus", inputs.none { it.isFocused })
+            assertFalse("outside tap hides keyboard", shadowOf(imm).isSoftInputVisible)
+            assertEquals(listOf("3", "31", "15"), field.values())
+        } finally {
+            dialog.dismiss()
+        }
+    }
+
+    @Test @Config(qualifiers = "w960dp-h600dp-mdpi")
+    fun durationDialogTapsAt1x() = verifyDurationDialogTaps(1f)
+
+    @Test @Config(qualifiers = "w960dp-h600dp-hdpi")
+    fun durationDialogTapsAt15x() = verifyDurationDialogTaps(1.5f)
+
+    @Test @Config(qualifiers = "w960dp-h600dp-420dpi")
+    fun durationDialogTapsAt2625x() = verifyDurationDialogTaps(2.625f)
+
+    private fun renderDurationFieldHashes(expectedDensity: Float): String {
+        val dp = activity.resources.displayMetrics.density
+        assertEquals(expectedDensity, dp, 0.001f)
+        val originalLocale = HaLocale.current
+        val md = java.security.MessageDigest.getInstance("SHA-256")
+        val out = LinkedHashMap<String, String>()
+        try {
+            for ((scaleName, scaleVal) in listOf("1.0" to "1", "1.5" to "1.5")) {
+                val theme = ThemeResolver.resolve(
+                    ThemeCatalog(themes = mapOf("s" to ThemeCatalog.ThemeDefinition(base = mapOf("ha-font-size-scale" to scaleVal)))),
+                    dark = true,
+                    overrideTheme = "s",
+                )
+                for (lang in listOf("en", "he")) {
+                    HaLocale.set(originalLocale.copy(language = lang), notify = false)
+                    for (focusedIdx in listOf(-1, 1)) {
+                        val c = VitroCardContext(
+                            context = activity, haBase = FakeHaServer.BASE, store = store,
+                            theme = theme, resources = emptyList(), accessToken = { FakeHaServer.TOKEN },
+                            callService = { _, _, _, _ -> }, callWs = { _, _ -> }, navigate = {}, openMoreInfo = {},
+                            fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, _ -> {} },
+                        )
+                        val field = dev.glassworks.engine.vitro.cards.TimerDurationField(c)
+                        field.layoutDirection = if (lang == "he") View.LAYOUT_DIRECTION_RTL else View.LAYOUT_DIRECTION_LTR
+                        field.bind(JSONObject().put("hours", 12).put("minutes", 34).put("seconds", 56))
+                        val host = android.widget.FrameLayout(activity).apply { addView(field, c.px(272f), c.px(56f)) }
+                        activity.setContentView(host)
+                        val inputs = all(field).filterIsInstance<EditText>()
+                        inputs.forEach { it.isCursorVisible = false }
+                        if (focusedIdx >= 0) assertTrue(inputs[focusedIdx].requestFocusFromTouch())
+                        val fw = c.px(272f)
+                        val fh = c.px(56f)
+                        field.measure(View.MeasureSpec.makeMeasureSpec(fw, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(fh, View.MeasureSpec.EXACTLY))
+                        field.layout(0, 0, fw, fh)
+                        val bmp = Bitmap.createBitmap(fw, fh, Bitmap.Config.ARGB_8888)
+                        field.draw(Canvas(bmp))
+                        val px = IntArray(fw * fh)
+                        bmp.getPixels(px, 0, fw, 0, 0, fw, fh)
+                        bmp.recycle()
+                        md.reset()
+                        val buf = java.nio.ByteBuffer.allocate(px.size * 4)
+                        buf.asIntBuffer().put(px)
+                        val hex = md.digest(buf.array()).joinToString("") { "%02x".format(it) }.take(16)
+                        out["$scaleName/$lang/$focusedIdx"] = hex
+                    }
+                }
+            }
+        } finally {
+            HaLocale.set(originalLocale, notify = false)
+        }
+        return out.entries.joinToString(",") { "${it.key}=${it.value}" }
+    }
+
+    /** Pixel-by-pixel SHA-256 baseline recorded from main (d45076a165) across normal/large text and LTR/RTL. */
+    @Test @Config(qualifiers = "w960dp-h600dp-mdpi")
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun durationFieldPixelParityAt1x() = assertEquals(
+        "1.0/en/-1=c0a10579bcf8d71a,1.0/en/1=2bdd7785fd4ac4ce,1.0/he/-1=c0a10579bcf8d71a,1.0/he/1=2bdd7785fd4ac4ce," +
+            "1.5/en/-1=8c1479912cd898d7,1.5/en/1=57d1318b1de710b6,1.5/he/-1=8c1479912cd898d7,1.5/he/1=57d1318b1de710b6",
+        renderDurationFieldHashes(1f),
+    )
+
+    @Test @Config(qualifiers = "w960dp-h600dp-hdpi")
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun durationFieldPixelParityAt15x() = assertEquals(
+        "1.0/en/-1=95cf09822bce2eda,1.0/en/1=8b77d5a7f74cb643,1.0/he/-1=95cf09822bce2eda,1.0/he/1=8b77d5a7f74cb643," +
+            "1.5/en/-1=a5956ca8722e3c33,1.5/en/1=349a4e6c278183db,1.5/he/-1=a5956ca8722e3c33,1.5/he/1=349a4e6c278183db",
+        renderDurationFieldHashes(1.5f),
+    )
+
+    @Test @Config(qualifiers = "w960dp-h600dp-420dpi")
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun durationFieldPixelParityAt2625x() = assertEquals(
+        "1.0/en/-1=72af3fd0c4379176,1.0/en/1=2dffdb4a39d8f2f4,1.0/he/-1=72af3fd0c4379176,1.0/he/1=2dffdb4a39d8f2f4," +
+            "1.5/en/-1=f45e1d0e8cfcf978,1.5/en/1=8c7137a9aded807e,1.5/he/-1=f45e1d0e8cfcf978,1.5/he/1=8c7137a9aded807e",
+        renderDurationFieldHashes(2.625f),
+    )
+
     private companion object {
         const val ID = "timer.pasta"
     }

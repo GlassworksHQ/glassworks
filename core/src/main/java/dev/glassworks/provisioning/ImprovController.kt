@@ -526,7 +526,7 @@ object ImprovController {
     private fun inline(): Boolean = runCatching { inlineHost?.showsImprovInline() == true }.getOrDefault(false)
 
     private fun releaseDeviceOwner() {
-        val dpm = app.getSystemService(DevicePolicyManager::class.java)
+        val dpm = app.getSystemService(DevicePolicyManager::class.java) ?: return
         if (!dpm.isDeviceOwnerApp(app.packageName)) {
             Log.i(TAG, "release_device_owner: not device owner; nothing to do")
             return
@@ -696,7 +696,7 @@ object ImprovController {
     }
 
     private fun hasNetwork(): Boolean = runCatching {
-        app.getSystemService(ConnectivityManager::class.java).activeNetwork != null
+        app.getSystemService(ConnectivityManager::class.java)?.activeNetwork != null
     }.getOrDefault(false)
 
     /** Auto mode: if a network shows up by other means, report PROVISIONED and stop (like ESPHome). */
@@ -792,7 +792,7 @@ object ImprovController {
                 val left = ((s.authorizedUntil - SystemClock.elapsedRealtime()).coerceAtLeast(0) + 999) / 1000
                 val fail = failure
                 ImprovOverlay.Model(
-                    label = T("provisioning.improv.allowed_for", "time" to "${left / 60}:${"%02d".format(left % 60)}"),
+                    label = T("provisioning.improv.allowed_for", "time" to String.format(Language.locale, "%d:%02d", left / 60, left % 60)),
                     title = if (fail != null) T("provisioning.improv.failed", "network" to connectingSsid) else T("provisioning.improv.ready"),
                     body = if (fail != null) WifiStep.failureText(fail, failureRestored)
                         else if (!wifi.legacyApiAllowed) T("provisioning.improv.ready.body_approve") else T("provisioning.improv.ready.body"),

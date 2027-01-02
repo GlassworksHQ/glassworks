@@ -86,19 +86,42 @@ object HaLocale {
 
     /**
      * The device's zone changed (`ACTION_TIMEZONE_CHANGED`, its new zone's [id] when the broadcast names it): the zone
-     * kept is that one, or the device's default read afresh at the next use.
+     * kept is that one, or the device's default read afresh at the next use. Notifies listeners when the effective zone
+     * changed (i.e. `time_zone` is `local` or HA's server zone is unknown).
      */
     fun deviceZoneChanged(id: String?) {
-        val zone = id?.takeIf { it.isNotBlank() }?.let { TimeZone.getTimeZone(it) }
-        zoneLock.locked { deviceZone = zone }
+        val next = id?.takeIf { it.isNotBlank() }?.let { TimeZone.getTimeZone(it) }
+        val changed = zoneLock.locked {
+            val prev = deviceZone?.id
+            deviceZone = next
+            val after = (next ?: TimeZone.getDefault()).id
+            if (prev != null) prev != after else next != null
+        }
+        if (!changed) return
+        val notify = lock.locked {
+            version++
+            current.timeZone == "local" || serverTimeZone == null
+        }
+        clockChanged()
+        if (notify) notifyListeners()
     }
+
+    private val clockWatchers = CopyOnWriteArrayList<() -> Unit>()
+
+    /** [set] hears that the panel's clock or its zone was set, whatever zone the user's times are in, until the handle is called. */
+    internal fun watchClock(set: () -> Unit): () -> Unit {
+        clockWatchers += set
+        return { clockWatchers -= set }
+    }
+
+    internal fun clockChanged() = clockWatchers.forEach { runCatching { it() } }
 
     /** The application the zone receiver is registered with ([watchDeviceZone]). */
     private var zoneWatchedBy: java.lang.ref.WeakReference<android.content.Context>? = null
 
     /**
-     * Hears the device's zone change from now on, for the process: once per application (a process has one; tests
-     * make a new one per test, and a receiver on an earlier one would hear nothing). Main thread.
+     * Hears the device's zone change, and its clock being set, from now on, for the process: once per application (a process
+     * has one; tests make a new one per test, and a receiver on an earlier one would hear nothing). Main thread.
      */
     fun watchDeviceZone(context: android.content.Context) {
         val app = context.applicationContext ?: context
@@ -106,10 +129,12 @@ object HaLocale {
         zoneWatchedBy = java.lang.ref.WeakReference(app)
         val receiver = object : android.content.BroadcastReceiver() {
             override fun onReceive(c: android.content.Context?, intent: android.content.Intent?) {
+                if (intent?.action == android.content.Intent.ACTION_TIME_CHANGED) return clockChanged()
                 deviceZoneChanged(intent?.getStringExtra(android.content.Intent.EXTRA_TIMEZONE))
             }
         }
         val filter = android.content.IntentFilter(android.content.Intent.ACTION_TIMEZONE_CHANGED)
+        filter.addAction(android.content.Intent.ACTION_TIME_CHANGED)
         // A protected system broadcast: Android 14's exported flag isn't needed for a receiver that hears only those
         // (as ScreenPolicy's screen on and off).
         app.registerReceiver(receiver, filter)

@@ -23,6 +23,7 @@ import dev.glassworks.engine.vitro.cards.StatisticsGraphCardView
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.data.HaLocale
+import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.energy.EnergyRanges
 import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
@@ -42,6 +43,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.After
 import org.junit.Before
+import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
@@ -58,6 +60,7 @@ import java.util.concurrent.TimeUnit
 @Config(sdk = [34], application = Application::class, qualifiers = "w1080dp-h900dp-hdpi")
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class EnergyDateSelectionTest {
+    @get:Rule val graphWork = GraphWorkDrainRule()
     private val activity: Activity by lazy { Robolectric.buildActivity(Activity::class.java).setup().get() }
     private val now = Instant.parse("2026-11-12T16:08:00Z").toEpochMilli()
 
@@ -719,6 +722,34 @@ class EnergyDateSelectionTest {
         assertEquals(false, EnergyChoices(ctx).combine("energy_d"))
     }
 
+    /** HA 2026.11 has no `combine_sources` option or translation (`HaChange.ENERGY_PANEL_COMBINE`). */
+    @Test
+    fun combineSourcesMenuIsHiddenBefore2026_12() {
+        grids = listOf("sensor.in", "sensor.night")
+        val oldCtx = VitroCardContext(
+            context = panel, haBase = FakeHaServer.BASE, store = EntityStore().apply { putLocal(EntityState("light.a", "on", emptyMap())) },
+            theme = ThemeResolver.resolve(ThemeCatalog(), true), resources = emptyList(),
+            haConfig = { JSONObject().put("version", "2026.11.3").put("time_zone", "America/Chicago").put("location_name", "Home") },
+            accessToken = { FakeHaServer.TOKEN }, callService = { _, _, _, _ -> }, navigate = {}, openMoreInfo = {},
+            fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, _ -> {} }, callWs = ::answer, now = { now }, pageStorage = { webStorage },
+        )
+        val raw = JSONObject(javaClass.getResource("locale/strings-en.json")!!.readText())
+        val map = HashMap<String, String>()
+        for (k in raw.keys()) if (k != "ui.panel.lovelace.components.energy_period_selector.combine_sources") map[k] = raw.getString(k)
+        try {
+            HaText.useClasspathEnglish = false
+            HaText.install("en", map)
+            val card = EnergyDateSelectionCardView(oldCtx, LovelaceParser.parseCard(JSONObject("{type:'energy-date-selection',show_combine_sources:true,collection_key:'energy_old'}")))
+            show(card)
+            val items = texts(menu(card))
+            assertTrue("no Combine sources on 2026.11: $items", "Combine sources" !in items)
+            assertTrue("no empty menu label on 2026.11: $items", items.isNotEmpty() && items.all { it.isNotBlank() })
+        } finally {
+            HaText.useClasspathEnglish = true
+            HaText.reset()
+        }
+    }
+
     /** The home summary makes the energy collection first and knows of no choice: a picker's saved one counts all the same (#3625 review). */
     @Test
     fun aSavedChoiceCountsForACollectionMadeWithoutIt() {
@@ -790,7 +821,7 @@ class EnergyDateSelectionTest {
         graphAnswer = JSONObject().put("sensor.in", JSONArray().put(row("2026-11-12T12:00:00Z")).put(row("2026-11-12T13:00:00Z")))
         val card = StatisticsGraphCardView(ctx, LovelaceParser.parseCard(JSONObject("{type:'statistics-graph',entities:['sensor.in'],energy_date_selection:true}")))
         // The chart is worked out on a thread of its own.
-        fun settle() = repeat(20) { idle(); Thread.sleep(10) }
+        fun settle() { idle(); awaitGraphWork(graphWork.before); idle() }
         show(card)
         settle()
         // A new one after the words: with the old one goes its zoom.

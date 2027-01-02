@@ -141,9 +141,9 @@ class ManageLog(
 
         private fun threadtimeMs(month: Int, day: Int, hour: Int, minute: Int, second: Int, ms: Int, now: Long, zone: TimeZone): Long? {
             if (month !in 1..12 || day !in 1..31 || hour !in 0..23 || minute !in 0..59 || second !in 0..59) return null
-            val year = Calendar.getInstance(zone).apply { timeInMillis = now }.get(Calendar.YEAR)
+            val year = java.util.GregorianCalendar(zone).apply { timeInMillis = now }.get(Calendar.YEAR)
             fun at(y: Int): Long? {
-                val cal = Calendar.getInstance(zone).apply {
+                val cal = java.util.GregorianCalendar(zone).apply {
                     clear()
                     set(y, month - 1, day, hour, minute, second)
                     set(Calendar.MILLISECOND, ms)

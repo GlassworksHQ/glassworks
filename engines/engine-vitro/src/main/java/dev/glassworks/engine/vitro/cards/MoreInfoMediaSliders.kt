@@ -171,7 +171,7 @@ internal class MediaSlider(
 
     init {
         layoutDirection = LAYOUT_DIRECTION_LTR
-        contentDescription = HaText.ui(if (volume) "ui.card.media_player.volume" else "ui.card.media_player.track_position")
+        contentDescription = if (volume) mediaVolumeLabel() else HaText.ui("ui.card.media_player.track_position")
         thumb = null
         background = null
         // Web Awesome centers the thumb on the track endpoint. Reserve its overhang inside

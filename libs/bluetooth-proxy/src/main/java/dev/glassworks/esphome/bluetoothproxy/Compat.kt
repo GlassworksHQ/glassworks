@@ -50,6 +50,14 @@ internal class CompatApi(private val level: Int) {
     @get:SuppressLint("InlinedApi") // a string constant, asked for only on Android 12+
     val connectPermissions: List<String> get() = if (level >= 31) listOf(Manifest.permission.BLUETOOTH_CONNECT) else emptyList()
 
-    /** Everything the proxy asks for at runtime: [scanPermissions] and [connectPermissions]. */
-    val runtimePermissions: Set<String> get() = (scanPermissions + connectPermissions).toSet()
+    /**
+     * Everything the proxy asks for at runtime: [scanPermissions] and [connectPermissions], plus
+     * `ACCESS_COARSE_LOCATION` beside `ACCESS_FINE_LOCATION` on Android 12+ (Android 12 ignores a
+     * runtime request for FINE alone without COARSE).
+     */
+    val runtimePermissions: Set<String> get() = buildSet {
+        addAll(scanPermissions)
+        if (level >= 31) add(Manifest.permission.ACCESS_COARSE_LOCATION)
+        addAll(connectPermissions)
+    }
 }

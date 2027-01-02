@@ -77,15 +77,18 @@ public class WifiProvisioner(
         }
     }
 
-    private val wm = ctx.applicationContext.getSystemService(Context.WIFI_SERVICE) as WifiManager
-    private val cm = ctx.getSystemService(ConnectivityManager::class.java)
-    private val dpm = ctx.getSystemService(DevicePolicyManager::class.java)
+    private val wm: WifiManager? = ctx.applicationContext.getSystemService(Context.WIFI_SERVICE) as? WifiManager
+    private val cm: ConnectivityManager? = ctx.getSystemService(ConnectivityManager::class.java)
+    private val dpm: DevicePolicyManager? = ctx.getSystemService(DevicePolicyManager::class.java)
     private var job: Attempt? = null
+
+    /** True when Android provides a [WifiManager] (false on Ethernet-only devices without Wi-Fi). */
+    internal val hasWifi: Boolean get() = wm != null
 
     /** Progress text for the overlay (e.g. "approve the notification"). */
     public var onProgress: ((String) -> Unit)? = null
 
-    internal val isDeviceOwner: Boolean get() = runCatching { dpm.isDeviceOwnerApp(ctx.packageName) }.getOrDefault(false)
+    internal val isDeviceOwner: Boolean get() = runCatching { dpm?.isDeviceOwnerApp(ctx.packageName) == true }.getOrDefault(false)
 
     internal val canDrawOverlays: Boolean get() = Settings.canDrawOverlays(ctx)
 
@@ -102,7 +105,7 @@ public class WifiProvisioner(
     internal val locationEnabled: Boolean
         get() = runCatching {
             if (Compat.hasIsLocationEnabled) {
-                ctx.getSystemService(LocationManager::class.java).isLocationEnabled
+                ctx.getSystemService(LocationManager::class.java)?.isLocationEnabled == true
             } else {
                 @Suppress("DEPRECATION")
                 Settings.Secure.getInt(ctx.contentResolver, Settings.Secure.LOCATION_MODE, Settings.Secure.LOCATION_MODE_OFF) !=
@@ -118,7 +121,7 @@ public class WifiProvisioner(
 
     /** One line on the provisioner's access (device owner, overlays, location, Wi-Fi), for logs. */
     public fun status(): String = "deviceOwner=$isDeviceOwner saw=$canDrawOverlays legacyApi=$legacyApiAllowed " +
-        "fineLocation=$hasLocationPermission locationOn=$locationEnabled wifiOn=${wm.isWifiEnabled}"
+        "fineLocation=$hasLocationPermission locationOn=$locationEnabled wifiOn=${wm?.isWifiEnabled == true}"
 
     /**
      * A saved network the device is on, for [onNetwork] and [goBack].
@@ -181,18 +184,19 @@ public class WifiProvisioner(
     public fun onNetwork(): OnNetwork? {
         ensureLocationIfDeviceOwner()
         if (!hasLocationAccess || !wifiNetworkUp()) return null
-        val i = runCatching { wm.connectionInfo }.getOrNull() ?: return null
+        val wifi = wm ?: return null
+        val i = runCatching { wifi.connectionInfo }.getOrNull() ?: return null
         if (i.supplicantState != SupplicantState.COMPLETED || i.networkId == -1 || i.ipAddress == 0) return null
         val name = WifiSecurityRules.unquote(i.ssid)?.takeIf { it.isNotEmpty() && it != UNKNOWN_SSID } ?: return null
         return OnNetwork(name, i.networkId, listed()?.firstOrNull { it.networkId == i.networkId }?.let(::securityOf))
     }
 
     /** The device's Wi-Fi is up: its switch is on, and its client isn't parked while the device is an access point. */
-    public val isWifiOn: Boolean get() = runCatching { wm.isWifiEnabled }.getOrDefault(false)
+    public val isWifiOn: Boolean get() = runCatching { wm?.isWifiEnabled == true }.getOrDefault(false)
 
     /** The saved networks, or null when Android doesn't give them. */
     @Suppress("DEPRECATION")
-    private fun listed(): List<WifiConfiguration>? = runCatching { wm.configuredNetworks }.getOrNull()
+    private fun listed(): List<WifiConfiguration>? = wm?.let { runCatching { it.configuredNetworks }.getOrNull() }
 
     @Suppress("DEPRECATION")
     private fun named(c: WifiConfiguration, name: String) = WifiSecurityRules.unquote(c.SSID) == name
@@ -243,12 +247,15 @@ public class WifiProvisioner(
             .let { (new, old) -> new.map { it.key } to old.map { it.key } }
 
     /** Forgets what a join saved as [b]'s network. False when Android refused. */
-    private fun forgetNew(b: Before, saved: List<WifiConfiguration>): Boolean = split(b, saved).first.map { id ->
-        val removed = runCatching { wm.removeNetwork(id) }.getOrDefault(false)
-        Log.i(TAG, "forget the network the change saved ($id) -> $removed")
-        if (removed && Compat.mustSaveNetworks) saveGate.removed(id)
-        removed
-    }.all { it }
+    private fun forgetNew(b: Before, saved: List<WifiConfiguration>): Boolean {
+        val wifi = wm ?: return false
+        return split(b, saved).first.map { id ->
+            val removed = runCatching { wifi.removeNetwork(id) }.getOrDefault(false)
+            Log.i(TAG, "forget the network the change saved ($id) -> $removed")
+            if (removed && Compat.mustSaveNetworks) saveGate.removed(id)
+            removed
+        }.all { it }
+    }
 
     /**
      * Takes the device from [before]'s network, which a [connect] joined, back to the saved network [to]. [before]'s
@@ -260,6 +267,7 @@ public class WifiProvisioner(
      */
     public fun goBack(to: OnNetwork, before: Before, cb: (Outcome) -> Unit) {
         cancel()
+        if (wm == null) return cb(Outcome.Failed(WIFI_OFF, null))
         Selecting(to, before, cb).also { selecting = it }.run()
     }
 
@@ -269,6 +277,7 @@ public class WifiProvisioner(
      */
     public fun useSaved(to: OnNetwork, cb: (Outcome) -> Unit) {
         cancel()
+        if (wm == null) return cb(Outcome.Failed(WIFI_OFF, null))
         Selecting(to, null, cb).also { selecting = it }.run()
     }
 
@@ -280,6 +289,7 @@ public class WifiProvisioner(
      */
     @Suppress("DEPRECATION")
     public fun settle(before: Before, stays: Boolean): Boolean {
+        val wifi = wm ?: return false
         val saved = listed()
         if (!isWifiOn || saved.isNullOrEmpty()) return false
         var ok = true
@@ -289,12 +299,12 @@ public class WifiProvisioner(
             // prefers the network that was selected last for hours, and only switching it off ends that. Not counted:
             // Android refuses both for a network another app saved.
             for (id in split(before, saved).second) {
-                runCatching { wm.disableNetwork(id) }
-                if (before.name !in before.off) runCatching { wm.enableNetwork(id, false) }
+                runCatching { wifi.disableNetwork(id) }
+                if (before.name !in before.off) runCatching { wifi.enableNetwork(id, false) }
             }
         } else {
             // A way back that ended on this network after all had switched it off.
-            for (c in saved) if (named(c, before.name)) runCatching { wm.enableNetwork(c.networkId, false) }
+            for (c in saved) if (named(c, before.name)) runCatching { wifi.enableNetwork(c.networkId, false) }
         }
         if (Compat.mustSaveNetworks) {
             switchOthersOn(before, saved)
@@ -341,10 +351,11 @@ public class WifiProvisioner(
      */
     @Suppress("DEPRECATION")
     public fun forget(name: String): Forgot {
+        val wifi = wm ?: return Forgot.UNKNOWN
         if (job != null || selecting != null) return Forgot.BUSY
         val (here, saved) = hereAndSaved() ?: return Forgot.UNKNOWN
         if (here.name == name) return Forgot.IN_USE
-        val removed = saved.filter { named(it, name) }.map { it.networkId }.distinct().map { it to runCatching { wm.removeNetwork(it) }.getOrDefault(false) }
+        val removed = saved.filter { named(it, name) }.map { it.networkId }.distinct().map { it to runCatching { wifi.removeNetwork(it) }.getOrDefault(false) }
         if (Compat.mustSaveNetworks) for ((id, ok) in removed) if (ok) saveGate.removed(id)
         val kept = !Compat.mustSaveNetworks || removed.isEmpty() || saveNetworks(here.netId)
         val result = when {
@@ -367,9 +378,10 @@ public class WifiProvisioner(
     /** Android 7 and earlier: selecting a network switched every other one off. Those that were on, but [b]'s. */
     @Suppress("DEPRECATION")
     private fun switchOthersOn(b: Before, saved: List<WifiConfiguration>) {
+        val wifi = wm ?: return
         for (c in saved) {
             val name = WifiSecurityRules.unquote(c.SSID)
-            if (name != b.name && name !in b.off) runCatching { wm.enableNetwork(c.networkId, false) }
+            if (name != b.name && name !in b.off) runCatching { wifi.enableNetwork(c.networkId, false) }
         }
     }
 
@@ -392,10 +404,10 @@ public class WifiProvisioner(
                 val on = onNetwork()
                 if (on != null && (on.netId in ids || (ids.isEmpty() && on.name == to.name))) {
                     Log.i(TAG, "select: on network ${on.netId}")
-                    return finish(Outcome.Connected(to.name, WifiSecurityRules.ipv4(wm.connectionInfo?.ipAddress ?: 0), if (tries == 0) "already-connected" else "selected"))
+                    return finish(Outcome.Connected(to.name, WifiSecurityRules.ipv4(wm?.connectionInfo?.ipAddress ?: 0), if (tries == 0) "already-connected" else "selected"))
                 }
                 if (leave != null && (tries == 0 || on?.name == leave.name)) {
-                    for (c in saved) if (named(c, leave.name)) runCatching { wm.disableNetwork(c.networkId) }
+                    for (c in saved) if (named(c, leave.name)) runCatching { wm?.disableNetwork(c.networkId) }
                 }
                 // Asked again only when it can help: Android is on another network, or there is another entry to try.
                 // Asking over and over would cut a join that is under way.
@@ -410,11 +422,12 @@ public class WifiProvisioner(
         }
 
         private fun select(ids: List<Int>, saved: List<WifiConfiguration>, now: Long) {
+            val wifi = wm ?: return
             // An empty list while Wi-Fi is up may only be late: the id it had, after a while.
             val id = if (ids.isNotEmpty()) ids[tries % ids.size]
                 else to.netId.takeIf { it >= 0 && saved.isEmpty() && now - since >= RESELECT_MS } ?: return
-            val selected = runCatching { wm.enableNetwork(id, true) }.getOrDefault(false)
-            runCatching { wm.reconnect() }
+            val selected = runCatching { wifi.enableNetwork(id, true) }.getOrDefault(false)
+            runCatching { wifi.reconnect() }
             Log.i(TAG, "select network $id (try ${tries + 1}) -> $selected")
             tries++
             selectedAt = now
@@ -433,14 +446,15 @@ public class WifiProvisioner(
 
     /** A device owner can grant itself the location permission (needed for SSIDs and scans). */
     internal fun ensureLocationIfDeviceOwner() {
+        val policy = dpm ?: return
         if (hasLocationPermission || !isDeviceOwner) return
-        val admin = admin ?: dpm.activeAdmins?.firstOrNull { it.packageName == ctx.packageName } ?: run {
+        val admin = admin ?: policy.activeAdmins?.firstOrNull { it.packageName == ctx.packageName } ?: run {
             Log.w(TAG, "device owner but no active admin component found; cannot grant location")
             return
         }
         for (p in listOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION)) {
             val ok = runCatching {
-                dpm.setPermissionGrantState(admin, ctx.packageName, p, DevicePolicyManager.PERMISSION_GRANT_STATE_GRANTED)
+                policy.setPermissionGrantState(admin, ctx.packageName, p, DevicePolicyManager.PERMISSION_GRANT_STATE_GRANTED)
             }.getOrElse { Log.w(TAG, "setPermissionGrantState($p) failed", it); false }
             Log.i(TAG, "device owner: grant $p -> $ok")
         }
@@ -448,19 +462,21 @@ public class WifiProvisioner(
 
     /** Asks Wi-Fi for a new scan. False when it was refused (e.g. throttled): the cached results are all there is. */
     public fun requestScan(): Boolean {
+        val wifi = wm ?: return false
         @Suppress("DEPRECATION")
-        return runCatching { wm.startScan() }.getOrDefault(false)
+        return runCatching { wifi.startScan() }.getOrDefault(false)
     }
 
     /** Cached scan results as Improv triples; empty without location access. */
     public fun scan(): List<ScannedNetwork> {
+        val wifi = wm ?: return emptyList()
         ensureLocationIfDeviceOwner()
         if (!hasLocationAccess) {
             Log.w(TAG, "scan: no location access (${status()}); returning no networks")
             return emptyList()
         }
         return runCatching {
-            wm.scanResults.filter { !it.SSID.isNullOrEmpty() }
+            wifi.scanResults.filter { !it.SSID.isNullOrEmpty() }
                 .map { ScannedNetwork(it.SSID, it.level, WifiSecurityRules.improvAuth(it.capabilities ?: "")) }
         }.getOrElse { Log.w(TAG, "getScanResults failed", it); emptyList() }
     }
@@ -470,6 +486,7 @@ public class WifiProvisioner(
      * arrive (SCAN_RESULTS_AVAILABLE) or after [timeoutMs], whichever is first. Main thread.
      */
     public fun scanFresh(timeoutMs: Long, cb: (List<ScannedNetwork>) -> Unit) {
+        val wifi = wm ?: return cb(emptyList())
         var finished = false
         lateinit var receiver: BroadcastReceiver
         val finish = Runnable {
@@ -486,10 +503,10 @@ public class WifiProvisioner(
         }
         runCatching { ctx.registerReceiver(receiver, IntentFilter(WifiManager.SCAN_RESULTS_AVAILABLE_ACTION)) }
         main.postDelayed(finish, timeoutMs)
-        if (!wm.isWifiEnabled) {
+        if (!wifi.isWifiEnabled) {
             val switchOn = wifiSwitchOn(ctx) // the client comes back by itself (see connect)
             @Suppress("DEPRECATION")
-            val ok = switchOn || runCatching { wm.setWifiEnabled(true) }.getOrDefault(false)
+            val ok = switchOn || runCatching { wifi.setWifiEnabled(true) }.getOrDefault(false)
             Log.i(TAG, if (switchOn) "scan: Wi-Fi client is down with the switch on: waiting for it" else "scan: Wi-Fi is off: setWifiEnabled(true) -> $ok")
             // Wi-Fi scans by itself once it is on; ask again shortly in case it doesn't.
             if (ok) main.postDelayed({ if (!finished) requestScan() }, 3_000L)
@@ -522,8 +539,9 @@ public class WifiProvisioner(
 
         override fun run() {
             if (preparing !== this) return
+            val wifi = wm ?: return finishPreparing(this, Outcome.Failed(WIFI_WONT_TURN_ON, null))
             val now = SystemClock.elapsedRealtime()
-            if (!wm.isWifiEnabled) {
+            if (!wifi.isWifiEnabled) {
                 if (now > enableDeadline) {
                     return finishPreparing(this, Outcome.Failed(if (waitingForClient) RADIO_DIDNT_COME_BACK else WIFI_WONT_TURN_ON, null))
                 }
@@ -536,7 +554,7 @@ public class WifiProvisioner(
                 scanDeadline = now + FIRST_SCAN_WAIT_MS
                 requestScan()
             }
-            val seen = hasLocationAccess && runCatching { wm.scanResults.any { it.SSID == ssid } }.getOrDefault(false)
+            val seen = hasLocationAccess && runCatching { wifi.scanResults.any { it.SSID == ssid } }.getOrDefault(false)
             if (!seen && now < scanDeadline) {
                 main.postDelayed(this, 500)
                 return
@@ -567,13 +585,14 @@ public class WifiProvisioner(
         selecting?.finish(Outcome.Failed("superseded", null))
         preparing?.let { finishPreparing(it, Outcome.Failed("superseded", null)) }
         job?.finish(Outcome.Failed("superseded", null))
-        if (!wm.isWifiEnabled) {
+        val wifi = wm ?: return cb(Outcome.Failed(WIFI_WONT_TURN_ON, null))
+        if (!wifi.isWifiEnabled) {
             // The user's switch is on, but the client is down: Android brings it back by itself (e.g. a few seconds
             // after our setup hotspot stops on a device without STA+AP). Wait for it; asking to turn it on is refused
             // from Android 10 and would fail the join at once (#418 S1 retest 3, 2026-11-17).
             val switchOn = wifiSwitchOn(ctx)
             @Suppress("DEPRECATION")
-            val ok = switchOn || runCatching { wm.setWifiEnabled(true) }.getOrDefault(false)
+            val ok = switchOn || runCatching { wifi.setWifiEnabled(true) }.getOrDefault(false)
             Log.i(TAG, if (switchOn) "Wi-Fi client is down with the switch on: waiting for it" else "Wi-Fi is off: setWifiEnabled(true) -> $ok")
             if (!ok) return cb(Outcome.Failed(WIFI_WONT_TURN_ON, null))
             onProgress?.invoke(if (switchOn) WAITING_FOR_WIFI else TURNING_WIFI_ON)
@@ -597,12 +616,13 @@ public class WifiProvisioner(
      */
     @Suppress("DEPRECATION")
     private fun saveNetworks(joined: Int?): Boolean {
+        val wifi = wm ?: return false
         if (!saveGate.maySave(joined)) {
             Log.w(TAG, "not saving Wi-Fi networks: a failed attempt may have changed a saved network's password, which a restart puts back")
             return false
         }
         for (attempt in 1..2) {
-            val saved = runCatching { wm.saveConfiguration() }.getOrElse { false }
+            val saved = runCatching { wifi.saveConfiguration() }.getOrElse { false }
             Log.i(TAG, "saveConfiguration (try $attempt) -> $saved")
             if (saved) return true
         }
@@ -612,12 +632,13 @@ public class WifiProvisioner(
 
     /** [interrupts]: this join cut another one, or a way back, short: Android may still name the network it is leaving. */
     private fun connectNow(ssid: String, password: String, hidden: Boolean?, interrupts: Boolean, cb: (Outcome) -> Unit) {
+        val wifi = wm ?: return cb(Outcome.Failed(WIFI_OFF, null))
         ensureLocationIfDeviceOwner()
         Log.i(TAG, "connect to the chosen network; ${status()}")
-        if (!wm.isWifiEnabled) return cb(Outcome.Failed(WIFI_OFF, null))
+        if (!wifi.isWifiEnabled) return cb(Outcome.Failed(WIFI_OFF, null))
 
         val loc = hasLocationAccess
-        val info = wm.connectionInfo
+        val info = wifi.connectionInfo
         val wifiUpAtStart = wifiNetworkUp() && info?.supplicantState == SupplicantState.COMPLETED
         val prevNetId = if (loc) info?.networkId ?: -1 else -1
         val prevSsid = if (loc) WifiSecurityRules.unquote(info?.ssid) else null
@@ -635,12 +656,12 @@ public class WifiProvisioner(
             return cb(Outcome.Failed(NO_LOCATION, null))
         }
 
-        val scan = if (loc) runCatching { wm.scanResults.filter { it.SSID == ssid }.maxByOrNull { it.level } }.getOrNull() else null
+        val scan = if (loc) runCatching { wifi.scanResults.filter { it.SSID == ssid }.maxByOrNull { it.level } }.getOrNull() else null
         val security = WifiSecurityRules.choose(scan?.capabilities, password)
         WifiSecurityRules.validate(security, password)?.let { return cb(Outcome.Failed(it, null)) }
         Log.i(TAG, "security=$security inScan=${scan != null} prevNetId=$prevNetId onAnother=${prevSsid != null} wifiUpAtStart=$wifiUpAtStart")
 
-        val attempt = Attempt(ssid, loc, wifiUpAtStart, prevNetId, prevSsid, cb)
+        val attempt = Attempt(wifi, ssid, loc, wifiUpAtStart, prevNetId, prevSsid, cb)
         job = attempt
         val isHidden = hidden ?: (scan == null)
         if (legacyApiAllowed && attempt.startLegacy(security, password, hidden = isHidden)) return
@@ -666,12 +687,14 @@ public class WifiProvisioner(
     }
 
     private fun wifiNetworkUp(): Boolean = runCatching {
+        val manager = cm ?: return false
         @Suppress("DEPRECATION")
-        cm.allNetworks.any { n -> cm.getNetworkCapabilities(n)?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) == true }
+        manager.allNetworks.any { n -> manager.getNetworkCapabilities(n)?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) == true }
     }.getOrDefault(false)
 
     @Suppress("DEPRECATION")
     private inner class Attempt(
+        private val wm: WifiManager,
         val ssid: String,
         val loc: Boolean,
         val wifiUpAtStart: Boolean,

@@ -20,11 +20,14 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
+import org.junit.Rule
+import dev.glassworks.ui.LightInPlace
 
 /** On an S1 Plus the keyboard takes 400 of the screen's 720 px, and used to hide the password field and Join (2026-12-25). */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [29], qualifiers = "w960dp-h480dp-land-hdpi")
 class SheetAboveKeyboardTest {
+    @get:Rule val light = LightInPlace()
     private val app = RuntimeEnvironment.getApplication()
 
     private fun menu(w: Int = Mockup.W, h: Int = Mockup.H): KioskSettingsOverlay {

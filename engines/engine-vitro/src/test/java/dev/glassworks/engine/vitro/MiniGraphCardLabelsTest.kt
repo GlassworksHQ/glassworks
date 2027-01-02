@@ -27,6 +27,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import org.robolectric.shadows.ShadowLooper
+import org.junit.Rule
 
 /**
  * mini-graph-card's bound labels (`.graph__labels`, style.js:317-341): a column of two chips as tall as the graph,
@@ -39,6 +40,7 @@ import org.robolectric.shadows.ShadowLooper
 // Real text measuring: the layout follows each text's width.
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class MiniGraphCardLabelsTest {
+    @get:Rule val graphWork = GraphWorkDrainRule()
     private fun card(activity: Activity): MiniGraphCardView {
         val now = 1_794_499_680_000L
         fun series(lo: Double, hi: Double) = (0..24).map { HistoryPoint((now - (24 - it) * 3_600_000L) / 1000.0, lo + (hi - lo) * (it % 5) / 4.0) }

@@ -234,6 +234,8 @@ object HaAuth {
         /** Somebody signed out, rather than the sign-in having run out. */
         val deliberate: Boolean = false,
         val notSaved: Boolean = false,
+        /** Whose [old] was when another took its place ([KioskPrefs.signInsHome]). */
+        val oldHome: String? = null,
     )
 
     /**
@@ -267,6 +269,7 @@ object HaAuth {
             val replacing = beforeToken != null && beforeToken != next.refreshToken
             // Manage and the page's "Use another account" both come here. Neither credential
             // carries a user id, so a new refresh token may belong to another person.
+            val oldHome = target.signInsHome() // before the next one is stored, which is the present one's
             if (write && !restored) target.storeAuth(next, retire = had && prev?.refreshToken != next.refreshToken)
             if (!restored || replacing) {
                 target.dashboardsJson = ""
@@ -283,7 +286,7 @@ object HaAuth {
                 else -> cache.drop()
             }
             knownRefreshToken = next.refreshToken
-            return AuthChange(prev, next, cache.generation(), beforeToken, true, wasRefused, wasDenied, changed = true, cleared = true)
+            return AuthChange(prev, next, cache.generation(), beforeToken, true, wasRefused, wasDenied, changed = true, cleared = true, oldHome = oldHome)
         }
         // First: screens read these without the lock, and must not find them beside a sign-in that's gone.
         val refusedBefore = refused
@@ -687,18 +690,22 @@ object HaAuth {
         afterAuthChange(change)
         AuthLog.i("Refresh token stored")
         dev.glassworks.setup.SetupSignals.onPhone(null)
-        revokeReplaced(change.old, auth, prefs.haBase)
+        revokeReplaced(change, auth, prefs.haBase)
         if (home() == null) askPerson(auth, Access.Ok(first.accessToken, first.expiresIn, change.epoch, auth.haBase))
         fetchDashboards(auth, Access.Ok(first.accessToken, first.expiresIn, change.epoch, auth.haBase), waitMs = SIGNIN_DASHBOARDS_WAIT_MS, home())
     }
 
     /**
      * A wall panel's sign-in that [next] replaced (maybe another user's) is revoked, best effort: Home Assistant then
-     * closes every connection still authenticated with it, so none runs on as the old user.
+     * closes every connection still authenticated with it, so none runs on as the old user. Only its own one hears of it ([isAtHome]).
      */
-    private fun revokeReplaced(old: StoredAuth?, next: StoredAuth, base: String?) {
-        if (old == null || !old.revokeWhenReplacedBy(next, base)) return
-        onAuthThread { AuthLog.i("Replaced sign-in revoke ${if (tokens.revoke(old)) "confirmed" else "not confirmed"}") }
+    private fun revokeReplaced(change: AuthChange, next: StoredAuth, base: String?) {
+        val old = change.old ?: return
+        if (!old.revokeWhenReplacedBy(next, base)) return
+        onAuthThread {
+            if (isAtHome(old, change.oldHome)) AuthLog.i("Replaced sign-in revoke ${if (tokens.revoke(old)) "confirmed" else "not confirmed"}")
+            else notRevoked("sign-in-replaced")
+        }
     }
 
     /**
@@ -733,7 +740,7 @@ object HaAuth {
         if (change == null) return
         afterAuthChange(change, notify = notify)
         AuthLog.i("$how${signedInBase?.takeIf { !inPocket }?.let { " for $it" } ?: ""}")
-        if (target.homes == null) revokeReplaced(change.old, auth, target.haBase)
+        if (target.homes == null) revokeReplaced(change, auth, target.haBase)
         if (notify) {
             ensureDashboards()
             ensureHomeName()
@@ -1963,9 +1970,12 @@ object HaAuth {
     /** Asks Home Assistant to end [auth]; false when it didn't confirm. Its token goes to no address but its own, and to no other Home Assistant there. */
     private fun end(auth: StoredAuth, reason: String): Boolean {
         val kept = prefs.endingSignIns()?.firstOrNull { it.auth == auth }
-        if (!auth.isFor(prefs.haBase) || prefs.placeEnded || kept?.haId.let { it != null && it != prefs.haUrlId }) { notRevoked(reason); return false }
+        if (!isAtHome(auth, kept?.haId)) { notRevoked(reason); return false }
         return revoke(auth, reason)
     }
+
+    /** The panel is where [auth] is from, and nobody knows of another Home Assistant there than [haId], null for one nobody knew. */
+    private fun isAtHome(auth: StoredAuth, haId: String?) = auth.isFor(prefs.haBase) && !prefs.placeEnded && (haId == null || haId == prefs.haUrlId)
 
     /** Nothing more is tried for [auth], unless its home in Pocket has to let go of it yet. */
     private fun settleLocked(auth: StoredAuth) {
