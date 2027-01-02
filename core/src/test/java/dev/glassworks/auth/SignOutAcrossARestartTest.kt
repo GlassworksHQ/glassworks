@@ -194,11 +194,32 @@ class SignOutAcrossARestartTest {
         status = -1
         HaAuth.finishSignOuts()
         until("asked") { revoked.size == 2 }
+        until("nobody answered") { (field("inHand").get(HaAuth) as Set<*>).isEmpty() }
         assertTrue(HaAuth.signOutUnfinished)
         tick(1_000)
         status = 200
         tick()
         until("and now it's done") { ending().isEmpty() && !HaAuth.signOutUnfinished }
+        assertEquals(3, revoked.size)
+    }
+
+    /** The next try is due while the one before still waits for its answer: that one may fail. */
+    @Test fun aTryThatIsStillWaitingIsNotTheLastOne() {
+        cutWhileWaiting()
+        status = -1
+        val first = CountDownLatch(1)
+        gate = first
+        HaAuth.finishSignOuts()
+        until("asked") { revoked.size == 2 }
+        repeat(3) { tick() }
+        assertEquals("one at a time", 2, revoked.size)
+        gate = CountDownLatch(0)
+        first.countDown()
+        until("it failed") { (field("inHand").get(HaAuth) as Set<*>).isEmpty() }
+        assertEquals(listOf("made-up-1"), ending())
+        status = 200
+        tick(5_000)
+        until("asked again, and done") { ending().isEmpty() && !HaAuth.signOutUnfinished }
         assertEquals(3, revoked.size)
     }
 

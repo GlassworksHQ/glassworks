@@ -180,8 +180,8 @@ object S1Settings {
         signingOuts.incrementAndGet()
         val before = HaAuth.signIns
         HaAuth.signOut("panel-settings", leftThere = { left = true }) { ok ->
-            signingOuts.decrementAndGet()
             if (ok && left) signInLeftAt = HaAuth.signIns
+            signingOuts.decrementAndGet() // after that: the row has one or the other to say
             val toDo = ok && (signInLeftAt == HaAuth.signIns || HaAuth.signOutUnfinished) // also from the press before this one
             done(if (!ok) authText("auth.store.cant_remove").takeIf { HaAuth.signIns == before } /* else somebody has signed in since */ else if (toDo && signedOut != null) authText("auth.sign_out.left") else null)
             if (ok && !toDo && signedOut != null) Handler(Looper.getMainLooper()).post(signedOut)

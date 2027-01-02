@@ -1916,9 +1916,10 @@ object HaAuth {
         if (!::prefs.isInitialized || clock() < finishAt || home() != null) return
         val left = synchronized(homeLock) {
             val all = prefs.endingSignIns() ?: return // the key store is out
+            if (all.isEmpty()) { finishAt = Long.MAX_VALUE; return }
             all.map { it.auth }.filter { it.refreshToken !in inHand }.onEach { inHand += it.refreshToken }
         }
-        if (left.isEmpty()) { finishAt = Long.MAX_VALUE; return }
+        if (left.isEmpty()) return // all of them are still being asked about, and that can fail
         finishAt = clock() + FINISH_AGAIN_MS
         unfinished = true
         val last = ++finishTries >= FINISH_TRIES

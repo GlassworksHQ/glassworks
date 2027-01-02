@@ -17,6 +17,7 @@ import dev.glassworks.pane.SettingsItem
 import dev.glassworks.platform.AppBuild
 import dev.glassworks.s1.KioskApp
 import dev.glassworks.s1.frame.AqaraS1Plus
+import dev.glassworks.testing.AuthThread
 import dev.glassworks.testing.FakeAndroidKeyStore
 import dev.glassworks.ui.Mockup
 import java.net.InetAddress
@@ -52,7 +53,13 @@ class SignOutRowTest {
 
     private val base get() = "http://127.0.0.1:${ha.address.port}"
 
+    /** What the settings keep of a sign-out for the whole process. */
+    private fun kept(name: String) = S1Settings::class.java.getDeclaredField(name).apply { isAccessible = true }
+    private val waiting get() = kept("signingOuts").get(S1Settings) as AtomicInteger
+
     @Before fun setUp() {
+        AuthThread.renew()
+        waiting.set(0)
         FakeAndroidKeyStore.install()
         ha = HttpServer.create(InetSocketAddress(InetAddress.getLoopbackAddress(), 0), 0).apply {
             createContext("/auth/revoke") { x ->
@@ -70,6 +77,9 @@ class SignOutRowTest {
     }
 
     @After fun tearDown() {
+        // An answer that comes late would be the next test's.
+        until("every sign-out is answered") { waiting.get() == 0 }
+        kept("signInLeftAt").setInt(S1Settings, -1)
         HaAuth.removePersonListener(listener)
         runCatching { prefs.auth = null }
         ha.stop(0)
@@ -237,7 +247,8 @@ class SignOutRowTest {
             o.previewSection("screen"); Mockup.idle()
             o.previewSection("dashboard"); Mockup.idle(); Mockup.layout(o)
             assertFalse("drawn again", button(o, "Sign out").single().isEnabled)
-        } finally { gate.countDown(); until("out") { !HaAuth.signedIn } }
+        } finally { gate.countDown() }
+        until("answered: ${words(o)}") { words(o).any { "Refresh tokens" in it } }
         // One that couldn't be done can be pressed again.
         signIn()
         HaAuth.signInStored("Signed in again")
