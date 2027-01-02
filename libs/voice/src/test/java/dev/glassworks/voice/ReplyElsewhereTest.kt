@@ -93,7 +93,7 @@ class ReplyElsewhereTest {
 
     private fun next(): String {
         assertTrue(controller.onWakeWord("Hey Jarvis"))
-        return requests().last().string(2).also { controller.cancel() }
+        return requests().last().string(2).also { controller.cancel(); controller.onEvent(VoiceEventType.RUN_END, emptyMap()) }
     }
 
     /** Somebody else has the device: what was said before isn't theirs, whatever the last run was doing just then. */

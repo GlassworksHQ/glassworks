@@ -719,7 +719,8 @@ public class VoiceAssistantController(
 
     /**
      * Somebody else has the device now: the next run is the first of a new conversation, and a question that waits for its
-     * answer is over. What plays or listens goes on to its end, without a follow-up.
+     * answer is over. What plays or listens goes on to its end, and a reply has no follow-up. An announcement that asks for an
+     * answer still gets one: that question is the home's.
      */
     public fun newConversation() {
         locked {
