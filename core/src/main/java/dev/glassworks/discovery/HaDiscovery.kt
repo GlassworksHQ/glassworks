@@ -273,14 +273,15 @@ class HaDiscovery(
     fun useOther(chosen: Other, allowed: (url: String) -> String?, also: (url: String) -> (SharedPreferences.Editor) -> Unit, gone: () -> String, done: (String?) -> Unit) {
         val ran = runCatching {
             exec.execute {
-                val url = if (other === chosen && prefs.haUrlSource != SOURCE_MANUAL) (listOf(chosen.url) + chosen.service.urls).distinct().firstOrNull { prefs.wouldUse(it) && probe(it) } else null
+                val url = if (other === chosen && prefs.haUrlSource != SOURCE_MANUAL) (listOf(chosen.url) + chosen.service.urls).distinct().firstOrNull { prefs.mayOffer(it) && probe(it) } else null
                 if (url == null) {
                     if (other === chosen) other = null
                     return@execute done(gone())
                 }
                 allowed(url)?.let { return@execute done(it) }
                 val leaves = moves.chosen(url)
-                val changed = store(url, SOURCE_MDNS, chosen.service.id, chosen = true) { also(url)(it); leaves(it) }
+                val unpick = prefs.withoutPicked()
+                val changed = store(url, SOURCE_MDNS, chosen.service.id, chosen = true) { also(url)(it); leaves(it); unpick(it) }
                 done(null)
                 if (changed) exec.schedule({ onChanged(url, SOURCE_MDNS) }, ANSWER_MS, TimeUnit.MILLISECONDS)
             }

@@ -507,6 +507,7 @@ class PanelDevice(
             val url = DashboardOptions.urlFor(option, prefs.urlSetting, prefs.settingBase, prefs.haUrl, appliedDashboards)
             if (url != null) {
                 EspHomeLog.i("Dashboard select: '$option'")
+                prefs.pickDashboard(url)
                 toActivity { putExtra("url", url) } // saves the setting and reloads
             }
         },

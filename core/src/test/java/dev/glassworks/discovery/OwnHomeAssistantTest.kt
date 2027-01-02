@@ -463,6 +463,41 @@ class OwnHomeAssistantTest {
         return answer.poll(10, TimeUnit.SECONDS)!!.orElse(null)
     }
 
+    /** A dashboard picked in setup is the found address with a path: that isn't somebody's typed address. */
+    @Test fun aPickedDashboardStillOffersTheOtherOneAndGoesWithTheOld() {
+        settled()
+        prefs.pickDashboard("$HOME/wall-board")
+        prefs.pickDashboard("$HOME/kitchen")
+        d.onService(test)
+        assertNull(run(row()!!))
+        assertEquals(TEST, prefs.haBase)
+        assertTrue("its dashboard isn't there", prefs.isAutoUrl)
+        assertEquals(TEST, used.poll(5, TimeUnit.SECONDS))
+    }
+
+    /** Somebody typed the address, and picked another dashboard of it later: it's still the one they typed. */
+    @Test fun aDashboardPickedAtATypedAddressOffersNothing() {
+        settled()
+        d.onService(test)
+        prefs.urlSetting = "$HOME/wall-board"
+        prefs.pickDashboard("$HOME/kitchen")
+        assertNull(row())
+    }
+
+    @Test fun theOneThePanelUsesIsNotOffered() {
+        settled()
+        d.onService(test)
+        prefs.urlSetting = "$TEST/wall-board"
+        assertNull(row())
+    }
+
+    @Test fun anAddressTypedForAnotherOneOffersNothing() {
+        settled()
+        prefs.urlSetting = "http://192.0.2.99:8123/wall-board"
+        d.onService(test)
+        assertNull(row())
+    }
+
     @Test fun theRowAsksAndThenSwitches() {
         settled()
         assertNull("nothing to offer", row())

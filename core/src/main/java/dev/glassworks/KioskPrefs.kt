@@ -221,6 +221,24 @@ class KioskPrefs(
     fun wouldUse(url: String): Boolean = dev.glassworks.auth.FrontendUrls.sameOrigin(baseOf(urlSetting, url), url)
 
     /**
+     * Saves [url] for a dashboard somebody picked from Home Assistant's list. Its address is the one discovery found, unless
+     * somebody had typed one: that stays theirs, whichever dashboard of it opens.
+     */
+    fun pickDashboard(url: String) {
+        if (homes == null) sp.edit().putString(KEY_PICKED, url.takeIf { isAutoUrl || picksAtFound }).commit()
+        urlSetting = url
+    }
+
+    /** The dashboard set was picked from the list of the Home Assistant that discovery found ([pickDashboard]). */
+    private val picksAtFound: Boolean get() = !isAutoUrl && sp.getString(KEY_PICKED, null) == urlSetting && haUrlSource == dev.glassworks.discovery.HaDiscovery.SOURCE_MDNS && dev.glassworks.auth.FrontendUrls.sameOrigin(urlSetting, haUrl)
+
+    /** Whether another Home Assistant at [url] is one to offer: the panel would use it, or has only picked a dashboard of the one it found. */
+    fun mayOffer(url: String): Boolean = !dev.glassworks.auth.FrontendUrls.sameOrigin(haBase, url) && (picksAtFound || wouldUse(url))
+
+    /** What goes into the save of another Home Assistant's found address: a dashboard picked at the one before isn't there. */
+    fun withoutPicked(): (SharedPreferences.Editor) -> Unit = if (picksAtFound) { e -> e.putString(KEY_URL, AUTO) } else { _ -> }
+
+    /**
      * The address to ask whether Home Assistant is in reach, for a Wi-Fi change (#660): as [haBase], but a set address
      * that java.net.URI reads no host from (`home_assistant`) as Android's Uri reads it. "" when one is set and nothing
      * reads it: that isn't "no address yet", which null is.
@@ -1142,6 +1160,7 @@ class KioskPrefs(
         const val KEY_SCREEN_ROTATION = "screen_rotation"
         const val KEY_HA_SEEN = "ha_seen"
         const val KEY_LEFT_HOME = "left_home"
+        private const val KEY_PICKED = "dashboard_picked"
         const val KEY_PLACE_ENDED = "place_ended"
         private val LEFT_HOME = listOf(KEY_LEFT_HOME, "left_home_name", "left_home_id")
         const val KEY_WIFI_SEEN = "wifi_seen"

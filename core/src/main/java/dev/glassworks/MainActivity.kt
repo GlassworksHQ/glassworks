@@ -2900,7 +2900,7 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
                 if (hasNetwork()) {
                     offlineShown = false
                     showLoadingScreen(LoadingOverlay.State.Unreachable(dashboardHost(), SystemClock.elapsedRealtime() + RETRY_MS,
-                        other = glassworks.discovery?.other?.let { prefs.wouldUse(it.url) } == true))
+                        other = glassworks.discovery?.other?.let { prefs.mayOffer(it.url) } == true))
                     offlineRelays.pageFailed()
                     if (prefs.loadsFoundAddress) glassworks.discovery?.findAgain() // DHCP may have moved Home Assistant (#449)
                 } else {

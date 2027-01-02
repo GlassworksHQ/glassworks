@@ -76,7 +76,7 @@ internal class SetupDashboard(
         if (url == null && label != current && !(engine == null && label == DashboardOptions.CUSTOM)) {
             return Result(error = T("onboarding.dashboard.select"))
         }
-        if (url != null) prefs.urlSetting = url
+        if (url != null) prefs.pickDashboard(url)
         val changed = engine != null && (engine == DisplayEngine.VITRO) != prefs.vitroEnabled
         if (changed) prefs.vitroEnabled = engine == DisplayEngine.VITRO
         if (!setup.dashboardAnswered) setup.dashboardAnswered = true

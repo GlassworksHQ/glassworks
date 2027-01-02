@@ -606,7 +606,7 @@ class CoreSettings(
      */
     private fun otherHome(): SettingsItem? {
         val d = discovery() ?: return null
-        val o = d.other?.takeIf { prefs.wouldUse(it.url) } ?: return null
+        val o = d.other?.takeIf { prefs.mayOffer(it.url) } ?: return null
         val host = hostOf(o.url, beside = prefs.haUrl)
         return SettingsItem.Action(
             title = settingsText("settings.dashboard.other"),
@@ -741,7 +741,7 @@ class CoreSettings(
             if (option == DashboardOptions.CUSTOM || option == cur) return@Choice done(null)
             val url = DashboardOptions.urlFor(option, prefs.urlSetting, prefs.settingBase, prefs.haUrl, list)
                 ?: return@Choice done(settingsText("settings.dashboard.unknown"))
-            prefs.urlSetting = url
+            prefs.pickDashboard(url)
             live.dashboard(url)
             done(null)
         }
