@@ -256,6 +256,16 @@ class GesturesShardTest {
         }
     }
 
+    @Test fun `what a gesture asks for stands right under it, top left's too`() {
+        context.runShard(GesturesShard()) { shard ->
+            context.settingChanged(shard, "top_left_hold", "view")
+            val rows = context.settings.current
+            val at = rows.indexOfFirst { it is Setting.Choice && it.key == "top_left_hold" }
+            assertEquals(Choices.viewKey("top_left_hold"), (rows[at + 1] as Setting.Text).key)
+            assertEquals("gestures.topLeft", (rows[at + 2] as Setting.Note).text)
+        }
+    }
+
     @Test fun `a gesture that can't do its thing says why on the screen and on its page, until one works`() {
         context.runShard(GesturesShard()) { shard ->
             fun notes() = context.settings.current.filterIsInstance<Setting.Note>().map { it.text }
@@ -268,10 +278,27 @@ class GesturesShardTest {
             assertTrue("gestures.noViews" in notes())
             context.settingChanged(shard, Choices.VIEWS, listOf("/lovelace/a", "/lovelace/b"))
             assertFalse("settled", "gestures.noViews" in notes())
+            assertNull("the card goes with it", context.overlays.current)
+            assertNull("and the status", context.status.current)
+            // A problem, and then a gesture that works.
+            context.panel.allowed = false
             context.gestureMade(shard, left)
-            assertEquals("nothing to say", 1, context.overlays.shown.size)
+            assertTrue(context.overlays.current != null && context.status.current != null)
+            context.panel.allowed = true
+            context.gestureMade(shard, left)
+            assertNull(context.overlays.current)
+            assertNull(context.status.current)
+            // Not in the old language either.
+            context.panel.allowed = false
+            context.gestureMade(shard, left)
+            context.languageChanged(shard, "de")
+            assertNull(context.overlays.current)
+            assertNull(context.status.current)
+            context.panel.allowed = true
+            val cards = context.overlays.shown.size
+            context.gestureMade(shard, left)
             context.gestureMade(shard, TouchGesture.FingerHold(2))
-            assertEquals("nor for one that only tells Home Assistant", 1, context.overlays.shown.size)
+            assertEquals("nothing to say, nor for one that only tells Home Assistant", cards, context.overlays.shown.size)
         }
     }
 

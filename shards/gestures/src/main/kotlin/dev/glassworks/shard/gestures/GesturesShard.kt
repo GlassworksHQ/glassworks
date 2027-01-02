@@ -84,7 +84,7 @@ class GesturesShard : Shard {
         }
         // Whoever made the gesture sees at once why nothing happened. The owner also finds it on the Shards page and on
         // top of this page, until a gesture works.
-        if (problem == null) shard.status.clear() else {
+        if (problem == null) settled() else {
             shard.status.show(problem, ShardStatus.State.PROBLEM)
             card = shard.overlays.showText(shard.words("gestures.name.$id"), problem, OverlayOptions(timeoutMs = PROBLEM_MS))
         }
@@ -92,6 +92,13 @@ class GesturesShard : Shard {
             lastProblem = problem
             settings()
         }
+    }
+
+    /** Nothing is wrong any more: the card and the status say so at once, too. */
+    private fun settled() {
+        card?.dismiss()
+        card = null
+        shard.status.clear()
     }
 
     /** Says why the last gesture did nothing, for a moment. */
@@ -138,6 +145,7 @@ class GesturesShard : Shard {
         }
         if (PanelEventKind.VIEW !in kinds) { view = null; asked.clear() }
         // Said about the settings as they were, and in another language maybe.
+        if (lastProblem != null) settled()
         lastProblem = null
         shard.panel.listen(kinds)
         settings()
@@ -164,7 +172,6 @@ class GesturesShard : Shard {
                 }
                 add(Setting.Choice(id, words("gestures.name.$id"), "", Does.entries.map { Setting.Option(it.value, words("gestures.does.${it.value}")) },
                     Does.EVENT.value, SettingEntity.NONE))
-                if (id == "top_left_hold") add(Setting.Note(words("gestures.topLeft")))
                 if (choices.does(id) == Does.VIEW) {
                     add(Setting.Text(Choices.viewKey(id), words("gestures.view"), words("gestures.viewHint"), "", SettingEntity.NONE))
                 }
@@ -172,6 +179,8 @@ class GesturesShard : Shard {
                     views = false
                     add(Setting.TextList(Choices.VIEWS, words("gestures.views"), words("gestures.viewsHint"), emptyList(), MAX_VIEWS))
                 }
+                // After the gesture's own fields, which belong right under it.
+                if (id == "top_left_hold") add(Setting.Note(words("gestures.topLeft")))
             }
         })
     }
