@@ -319,6 +319,19 @@ class HomeMovesTest {
         assertKept("nobody answered")
     }
 
+    /** What the sign-in page says: a new address of the same one, or the one somebody chose. */
+    @Test fun sinceTheSignInTheAddressIsTheSameOnesOrNot() {
+        added()
+        d.onService(home.copy(urls = listOf(HOME, MOVED)))
+        d.onService(other)
+        prefs.urlSetting = MOVED
+        assertEquals(HomeMove.SAME, d.moves.since(HOME))
+        prefs.urlSetting = OTHER
+        assertEquals(HomeMove.ANOTHER, d.moves.since(HOME))
+        prefs.urlSetting = "http://192.0.2.99:8123"
+        assertEquals(HomeMove.UNKNOWN, d.moves.since(HOME))
+    }
+
     // ----
 
     private fun setUpAgain() { tearDown(); setUp() }

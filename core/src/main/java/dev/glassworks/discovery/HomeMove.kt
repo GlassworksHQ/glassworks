@@ -70,6 +70,9 @@ class HomeMoves(private val prefs: KioskPrefs) {
     /** The id of the Home Assistant at [url], null while the panel hasn't heard it. */
     private fun idAt(url: String): String? = prefs.haUrlId?.takeIf { sameOrigin(prefs.haUrl, url) } ?: at(url)?.id
 
+    /** From [from], where the sign-in is for, to the address the panel has now: nobody is known to have moved unless both are the same one. */
+    fun since(from: String): HomeMove = HomeMove.of(from, prefs.haBase, ::idAt)
+
     /** The one that has the panel now: a place still in question is the earlier one's. */
     fun holder(): LeftHome? = prefs.leftHome ?: prefs.haBase?.let { LeftHome(it, at(it)?.name.orEmpty().ifEmpty { hostOf(it) }, idAt(it)) }
 

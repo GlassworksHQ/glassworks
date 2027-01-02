@@ -116,6 +116,9 @@ class KioskPrefs(
         return if (host.isNotEmpty() && host == Uri.parse(r.url).host) r.name else host
     }
 
+    /** As [shownHost], but the open home's name in Pocket, once it has one: two homes are often both `homeassistant.local`. */
+    fun shownHome(url: String?): String = homes?.current?.name?.takeIf { it.isNotBlank() } ?: shownHost(url)
+
     /**
      * The dashboard loads through the address discovery found, or waits for one: a load error may mean that address
      * changed, or that discovery hasn't found it yet.

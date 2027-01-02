@@ -44,6 +44,7 @@ import dev.glassworks.platform.Platform
 import dev.glassworks.platform.HotspotAddress
 import dev.glassworks.platform.HotspotFailure
 import dev.glassworks.discovery.HaDiscovery
+import dev.glassworks.discovery.HomeMove
 import dev.glassworks.discovery.HomeMoves
 import dev.glassworks.discovery.NoHome
 import dev.glassworks.setup.HotspotPermission
@@ -1355,7 +1356,7 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
             panelIp = dev.glassworks.platform.PanelAddress.now(this),
             signedIn = HaAuth.signedIn,
             signinMoved = !preview && HaAuth.movedAway,
-            signinChosen = prefs.haUrlChosen && prefs.wouldUse(prefs.haUrl),
+            signinChosen = !preview && homeChosenSinceSignin(),
             preview = preview,
             networks = if (preview) null else networksHere.seen,
             androidWifi = wifiSettingsWay() == WifiSettingsWay.DEVICE,
@@ -1836,6 +1837,12 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
     /** Setup, before the first sign-in: another home than the address that was set. Whoever picked or typed it there means that one. */
     private fun insteadOfTheSetOne(url: String) {
         if (homeMayChange && !prefs.wouldUse(url)) prefs.setUrlSetting(KioskPrefs.AUTO, homeMoves().changed(prefs.baseOf(KioskPrefs.AUTO)))
+    }
+
+    /** Somebody chose or typed the address the panel has now, and it isn't known to be the sign-in's own Home Assistant at a new one. */
+    private fun homeChosenSinceSignin(): Boolean {
+        val typed = if (prefs.isAutoUrl) prefs.haUrlSource == HaDiscovery.SOURCE_MANUAL else prefs.dashboardRoute !is LocalRoute.ByAddress
+        return if (typed) HaAuth.signedInBase?.let(homeMoves()::since) != HomeMove.SAME else prefs.haUrlChosen && prefs.wouldUse(prefs.haUrl)
     }
 
     private fun homeMoves() = glassworks.discovery?.moves ?: HomeMoves(prefs)

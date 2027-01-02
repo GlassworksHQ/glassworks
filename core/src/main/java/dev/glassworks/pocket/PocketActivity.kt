@@ -823,7 +823,7 @@ class PocketActivity : Activity() {
         showWayOut()
     }
 
-    private fun sayUnreachable() = loading.unreachable(prefs.shownHost(currentUrl ?: prefs.url), retryAt, if (asksHere) prefs.homes?.current?.let { T("pocket.reach.unsure", "home" to it.title) } else null)
+    private fun sayUnreachable() = loading.unreachable(prefs.shownHome(currentUrl ?: prefs.url), retryAt, if (asksHere) prefs.homes?.current?.let { T("pocket.reach.unsure", "home" to it.title) } else null)
 
     // ---- the home the phone is at ([HomeNear])
 
@@ -1507,7 +1507,7 @@ class PocketActivity : Activity() {
     }
     private var currentUrl: String? = null
 
-    private fun showConnecting(url: String) = cover { loading.connecting(prefs.shownHost(url)) }
+    private fun showConnecting(url: String) = cover { loading.connecting(prefs.shownHome(url)) }
 
     private fun cover(show: () -> Unit) {
         menu.finish()

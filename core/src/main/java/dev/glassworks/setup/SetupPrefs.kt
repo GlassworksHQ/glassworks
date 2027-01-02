@@ -29,7 +29,12 @@ class SetupPrefs(context: Context) {
 
     var dashboardAnswered: Boolean
         get() = sp.getBoolean("dashboard_answered", false)
-        set(v) { sp.edit().putBoolean("dashboard_answered", v).commit() }
+        set(v) { sp.edit().putBoolean("dashboard_answered", v).remove("display_chosen").commit() }
+
+    /** What is to draw the dashboard, while setup still asks which one opens ([DisplayEngine.wire]); null before. */
+    var displayChosen: String?
+        get() = sp.getString("display_chosen", null)
+        set(v) { sp.edit().putString("display_chosen", v).commit() }
 
     /** The official shards were offered: Continue, or Kiln's own shards screen, or the panel was set up before the step. */
     var extrasAnswered: Boolean
