@@ -88,6 +88,8 @@ data class PanelStatus(
 interface PanelActions {
     fun reloadDashboard(): String?
     fun restartApp(): String?
+    /** [restartApp] has to let something finish first. */
+    val restartWaits: Boolean get() = false
     /** Null when the frame can't reboot from the app; the button is left out then. */
     val canReboot: Boolean
     fun reboot(): String?

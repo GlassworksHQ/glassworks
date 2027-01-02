@@ -36,6 +36,18 @@ internal object PanelLaunch {
     fun intent(context: Context, name: String, panel: Boolean): Intent =
         (if (panel) home(context, name) else null) ?: Intent().setClassName(context, name)
 
+    /**
+     * Restarts the app. Main thread. Without an activity to do it, it's kept for the one this opens, or for the next one if
+     * Android doesn't let this open any. [soon]: [PendingRestart.ask].
+     */
+    fun restart(context: Context, runtime: Glassworks, soon: Boolean) {
+        if (runtime.commandSink == null) runtime.askRestart(soon)
+        send(context, runtime, Intent().putExtra("restart", true).apply { if (soon) putExtra(RESTART_SOON, true) })
+    }
+
+    /** With `restart`: only what's being written right now holds it back. */
+    internal const val RESTART_SOON = "restart_soon"
+
     /** Main thread. Never hand command extras to the public HOME alias. */
     fun send(context: Context, runtime: Glassworks, command: Intent) {
         check(Looper.myLooper() == Looper.getMainLooper())

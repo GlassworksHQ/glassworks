@@ -186,6 +186,14 @@ class GeckoPinHarness(
         controller.pause().stop().destroy()
         if (haAuthPrefs() != null) HaAuth.signInStored("test over") // read again, as gone: what Home Assistant said of it isn't the next test's
         Uplight.bakeOn = bakeOn
+        forgetRestart()
+    }
+
+    /** A restart it held back belongs to this process (PendingRestart): the next harness stands for a new one. */
+    private fun forgetRestart() {
+        val runtime = (app as dev.glassworks.GlassworksApp).glassworks
+        val restarts = runtime.javaClass.getDeclaredField("restarts").apply { isAccessible = true }.get(runtime)
+        for (kept in listOf("askedAt", "carriedOutAt", "said")) restarts.javaClass.getDeclaredField(kept).apply { isAccessible = true }.set(restarts, null)
     }
 
     companion object {

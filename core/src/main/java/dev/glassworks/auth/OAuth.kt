@@ -204,8 +204,12 @@ class StateStore(
     private val max: Int = 16,
     private val clock: () -> Long = System::currentTimeMillis,
     private val saved: SavedSignIns? = null,
+    /** The clock that no date change moves: a sign-in started in this process runs out by it. */
+    private val mono: () -> Long = clock,
 ) {
     private val pending = LinkedHashMap<String, PendingSignIn>()
+    /** When this process started each of its own, on [mono]. A saved one goes by [clock], the only time a file can keep. */
+    private val startedAt = HashMap<String, Long>()
 
     init {
         val text = saved?.let { s -> runCatching { s.read() }.onFailure { AuthLog.w("pending sign-ins can't be read", it) }.getOrNull() }
@@ -224,13 +228,14 @@ class StateStore(
         replaces: Boolean = false, shown: String? = null,
     ): NewSignIn {
         prune()
-        while (pending.size >= max) pending.remove(pending.keys.first())
+        while (pending.size >= max) pending.keys.first().let { pending.remove(it); startedAt.remove(it) }
         val s = OAuth.randomState()
         val verifier = OAuth.newCodeVerifier()
         // A setup sign-in gets a slot no other pending one holds, so its binding cookie never replaces a live one,
         // and a browser never holds more than [max] of them. There is always one free: fewer than [max] are pending.
         val slot = if (then == Then.SETUP) (0 until max).first { n -> pending.values.none { it.then == Then.SETUP && it.slot == n } } else -1
         pending[s] = PendingSignIn(clientId, redirectUri, haBase, clock(), purpose, verifier, then, slot, replaces, shown)
+        startedAt[s] = mono()
         save()
         return NewSignIn(s, OAuth.codeChallenge(verifier), slot)
     }
@@ -245,6 +250,7 @@ class StateStore(
         prune()
         val p = pending[state] ?: return null
         if (p.purpose != purpose) return null
+        startedAt.remove(state)
         return pending.remove(state).also { save() }
     }
 
@@ -255,12 +261,15 @@ class StateStore(
     @Synchronized
     fun clear() {
         pending.clear()
+        startedAt.clear()
         save()
     }
 
     private fun prune() {
         val now = clock()
-        pending.entries.removeAll { now - it.value.createdAt >= ttlMs }
+        val monoNow = mono()
+        pending.entries.removeAll { (state, p) -> (startedAt[state]?.let { monoNow - it } ?: (now - p.createdAt)) >= ttlMs }
+        startedAt.keys.retainAll(pending.keys)
     }
 
     /**

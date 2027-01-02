@@ -350,6 +350,133 @@ class ShardStoreTest {
         assertTrue("the old one's settings and secrets went first", "hello" in deleted)
     }
 
+    @Test fun `install extracts outside the store lock so readers never block`() {
+        val inExtract = java.util.concurrent.CountDownLatch(1)
+        val release = java.util.concurrent.CountDownLatch(1)
+        val s = ShardStore(
+            root, app.getSharedPreferences("shards-lock-test", Context.MODE_PRIVATE), panel, { true },
+        ).apply {
+            extract = { pkg, copy, part ->
+                inExtract.countDown()
+                assertTrue("test timed out waiting to release extract", release.await(5, java.util.concurrent.TimeUnit.SECONDS))
+                pkg.extract(copy, part)
+            }
+        }
+        val staged = s.stage(gwp("1.0.0").inputStream())
+        val err = java.util.concurrent.atomic.AtomicReference<Throwable>()
+        val installer = Thread { runCatching { s.install(staged) }.onFailure(err::set) }.apply { start() }
+        try {
+            assertTrue("reached extract", inExtract.await(5, java.util.concurrent.TimeUnit.SECONDS))
+            val readDone = java.util.concurrent.CountDownLatch(1)
+            val reader = Thread {
+                s.ids()
+                s.installed("hello")
+                readDone.countDown()
+            }.apply { start() }
+            assertTrue("readers must not block while install extracts", readDone.await(2, java.util.concurrent.TimeUnit.SECONDS))
+            reader.join(2_000)
+        } finally {
+            release.countDown()
+        }
+        installer.join(5_000)
+        assertNull(err.get())
+        assertEquals("1.0.0", s.installed("hello")!!.manifest.version)
+    }
+
+    @Test fun `a crash during remove of a disabled shard still leaves it marked for removal`() {
+        var crashOnce = false
+        val s = ShardStore(root, app.getSharedPreferences("shards-remove-crash", Context.MODE_PRIVATE), panel, {
+            if (crashOnce) {
+                crashOnce = false
+                throw RuntimeException("simulated power cut after deleting files")
+            }
+            true
+        })
+        val installed = s.install(gwp("1.0.0").inputStream())
+        assertFalse(installed.enabled)
+        crashOnce = true
+        try {
+            s.remove("hello")
+            fail("expected simulated crash")
+        } catch (_: RuntimeException) {
+        }
+        assertFalse("files already deleted", installed.dir.exists())
+        assertEquals("hidden from ids", emptySet<String>(), s.ids())
+        assertEquals("still marked for removal so next start unpins key", setOf("hello"), s.removing())
+        assertTrue("next start finishes removal", s.remove("hello"))
+        assertEquals(emptySet<String>(), s.removing())
+        // Key was unpinned: another publisher can install now.
+        assertNotNull(s.install(gwp("0.1.0", key = OTHER).inputStream()))
+    }
+
+    @Test fun `sweepOrphans removes unreferenced directories without touching current, previous, or data`() {
+        val s = store()
+        val v1 = s.install(gwp("1.0.0").inputStream()).dir
+        s.markStarted("hello")
+        val v2 = s.install(gwp("1.1.0").inputStream()).dir
+        val shardDir = File(root, "hello")
+        val dataFile = File(shardDir, "data/state.json").apply { parentFile.mkdirs(); writeText("{}") }
+        val orphanPart = File(shardDir, "1.2.0-deadbe.part").apply { mkdirs(); File(this, "x").writeText("1") }
+        val orphanDir = File(shardDir, "1.2.0-deadbe").apply { mkdirs(); File(this, "x").writeText("1") }
+        val incomingPart = File(root, ".incoming/hello-1.2.0-beef01.part").apply { mkdirs(); File(this, "x").writeText("1") }
+        s.sweepOrphans()
+        assertTrue("current version kept", v2.isDirectory)
+        assertTrue("previous version kept", v1.isDirectory)
+        assertTrue("shard data kept", dataFile.isFile)
+        assertFalse("orphan .part removed", orphanPart.exists())
+        assertFalse("orphan folder removed", orphanDir.exists())
+        assertFalse("incoming .part removed", incomingPart.exists())
+    }
+
+    @Test fun `a sweep while an update extracts leaves that update alone`() {
+        val s = store()
+        s.install(gwp("1.0.0").inputStream())
+        val stale = File(root, ".incoming/1.0.5-beef01.part").apply { mkdirs() }
+        s.extract = { pkg, copy, part -> pkg.extract(copy, part); s.sweepOrphans() }
+        assertEquals("1.1.0", s.install(gwp("1.1.0").inputStream()).manifest.version)
+        assertFalse("what nobody writes to goes", stale.exists())
+    }
+
+    @Test fun `two installs at once leave one whole version and nothing else`() {
+        val s = store()
+        val both = java.util.concurrent.CyclicBarrier(2)
+        s.extract = { pkg, copy, part -> both.await(10, java.util.concurrent.TimeUnit.SECONDS); pkg.extract(copy, part); s.sweepOrphans() }
+        val staged = listOf("1.0.0", "1.1.0").map { s.stage(gwp(it).inputStream()) }
+        val failed = java.util.concurrent.ConcurrentLinkedQueue<Throwable>()
+        staged.map { Thread { runCatching { s.install(it) }.onFailure(failed::add) }.apply { start() } }.forEach { it.join(20_000) }
+        assertTrue("only the older one may come too late: $failed", failed.all { (it as? ShardRefusal)?.kind == ShardRefusal.Kind.NOT_NEWER })
+        val now = s.installed("hello")!!
+        assertEquals("1.1.0", now.manifest.version)
+        assertTrue(File(now.dir, "classes.dex").isFile)
+        s.sweepOrphans()
+        assertEquals(setOf(now.dir.name), File(root, "hello").list()!!.toSet())
+        assertEquals(emptyList<String>(), File(root, ".incoming").list()!!.toList())
+    }
+
+    /** Android 6 and 7 keep a shard's code compiled there: without it they compile it again at every start. */
+    @Test fun `a sweep keeps the compiled code beside the versions`() {
+        val s = store()
+        s.install(gwp("1.0.0").inputStream())
+        val oat = File(root, "hello/oat/classes.dex").apply { parentFile.mkdirs(); writeText("odex") }
+        s.sweepOrphans()
+        assertTrue(oat.isFile)
+    }
+
+    @Test fun `a first install that was cut off goes, and a shard whose record can't be read stays`() {
+        val s = store()
+        val installed = s.install(gwp("1.0.0").inputStream())
+        assertEquals("nothing but the version", listOf(installed.dir.name), File(root, "hello").list()!!.toList())
+        // As a power cut leaves it: the files are in place, and nothing says so yet.
+        val cutOff = File(root, "other/1.0.0-beef01").apply { mkdirs(); File(this, "classes.dex").writeText("x") }
+        File(root, "other/.unrecorded").createNewFile()
+        // The same shards' folder at a start that reads no record at all.
+        val blank = ShardStore(root, app.getSharedPreferences("shards-unread", Context.MODE_PRIVATE), panel, { true })
+        blank.sweepOrphans()
+        assertFalse("the one that never was", cutOff.parentFile!!.exists())
+        assertTrue("the healthy one", File(installed.dir, "classes.dex").isFile)
+        assertEquals("1.0.0", store().installed("hello")!!.manifest.version)
+    }
+
     private companion object {
         val KEY: ShardSigningKey by lazy { ShardSigningKey.generate() }
         val OTHER: ShardSigningKey by lazy { ShardSigningKey.generate() }
