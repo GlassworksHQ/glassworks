@@ -108,7 +108,7 @@
   "settings.labs.notice": "Vitro was turned off because the app kept stopping. Settings → {dashboard} has the details.",
   "settings.labs.reason": "{detail} The last time: {reason}.",
   "settings.labs.scripts": "JavaScript in button-card (Labs)",
-  "settings.labs.scriptsDetail": "Runs the scripts in button-card on the panel, so those cards need no browser view. They can't reach your sign-in or the network. Still a trial: it hasn't run in a real home yet, and after the app starts, these texts can take some seconds to show (about 7 on an Aqara S1 Plus).",
+  "settings.labs.scriptsDetail": "Runs the scripts in button-card on the panel, so those cards need no browser view. They can't reach your sign-in or the network. Still a trial: it hasn't run in a real home yet, and after the app starts, these texts can take some seconds to show (about 7 on a slower panel).",
   "settings.labs.shown": "On screen now",
   "settings.labs.title": "Vitro details",
   "settings.labs.views": "Each view",

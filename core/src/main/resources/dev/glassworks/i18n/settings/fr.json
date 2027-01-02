@@ -108,7 +108,7 @@
   "settings.labs.notice": "Vitro a été désactivé après plusieurs arrêts de l’application. Consulte Paramètres → {dashboard} pour en savoir plus.",
   "settings.labs.reason": "{detail} La dernière fois : {reason}.",
   "settings.labs.scripts": "JavaScript dans button-card (Labs)",
-  "settings.labs.scriptsDetail": "Exécute les scripts de button-card sur le panneau : ces cartes n’ont plus besoin d’une vue web. Ils n’ont accès ni à ta connexion ni au réseau. Encore à l’essai : rien n’a encore tourné dans une vraie maison et, après le démarrage de l’app, ces textes peuvent mettre quelques secondes à s’afficher (environ 7 sur un Aqara S1 Plus).",
+  "settings.labs.scriptsDetail": "Exécute les scripts de button-card sur le panneau : ces cartes n’ont plus besoin d’une vue web. Ils n’ont accès ni à ta connexion ni au réseau. Encore à l’essai : rien n’a encore tourné dans une vraie maison et, après le démarrage de l’app, ces textes peuvent mettre quelques secondes à s’afficher (environ 7 sur un panneau plus lent).",
   "settings.labs.shown": "Affiché à l’écran",
   "settings.labs.title": "Détails de Vitro",
   "settings.labs.views": "Chaque vue",
