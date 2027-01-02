@@ -2,6 +2,7 @@
 // and the radio over its setup channel (channelSetup.ts). The wizard's Session runs it after the app goes in, for any
 // frame; it names none. The screens are setup/steps.tsx, which the panel's own page (src/lan) shares.
 import type { PanelShell } from '@glassworks/adb';
+import { DEFAULT_PANEL } from '@glassworks/frames/words';
 import { IMPROV_SOCKET } from '@glassworks/app-adb';
 import { type DashboardEngine, SETUP_SOCKET, SetupChannel } from '@glassworks/setup-channel';
 import { ImprovRefused, ImprovSerialClient, State as ImprovState, type ByteStream } from '@glassworks/improv-serial';
@@ -31,6 +32,8 @@ export function openWithin(open: () => Promise<ByteStream>, ms: number): Promise
 }
 
 export interface AdbSetUpDeps {
+  /** How a sentence names the device. */
+  the?: string;
   /** The device over adb, once connected. */
   panel(): PanelShell | undefined;
   phase(): Setup;
@@ -80,6 +83,7 @@ export class AdbSetUp implements SetupSteps, WifiSteps {
 
   constructor(private readonly d: AdbSetUpDeps) {
     this.steps = new ChannelSetup({
+      the: d.the,
       open: (tries, wanted) => this.openSetup(tries, wanted),
       note: (line) => { d.note(line); },
       phase: d.phase,
@@ -308,7 +312,7 @@ export class AdbSetUp implements SetupSteps, WifiSteps {
     const cur = this.d.phase();
     const was = cur.phase === 'wifi' ? cur.on : undefined;
     const already = !was && this.improv.state === ImprovState.Provisioned;
-    this.d.show({ phase: 'wifi', on: was, changing: !!was, status: t('wifi.looking'), hint: already ? t('wifi.usb.alreadyOn') : this.wifiHint });
+    this.d.show({ phase: 'wifi', on: was, changing: !!was, status: t('wifi.looking', { the: this.d.the ?? DEFAULT_PANEL }), hint: already ? t('wifi.usb.alreadyOn') : this.wifiHint });
     await this.scanGrant();
     const turnedOn = await this.wifiOn();
     let networks: { ssid: string; rssi: number; secure: boolean }[] = [];

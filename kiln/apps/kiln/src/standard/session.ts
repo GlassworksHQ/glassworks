@@ -16,7 +16,7 @@ import { explain, type FailureStop } from '../wizard/explain';
 import type { BootEvidence } from '../report/bootEvidence';
 import { AskBridge, Declined, flowUi } from '../wizard/flowUi';
 import { NotAnswering } from '../setup/notAnswering';
-import { doneHa, initial, reduce, type Action, type FastStartState, type Setup, type WizardState, type SavedBackup } from '../wizard/state';
+import { doneHa, initial, reduce, type Action, type AppInstall, type FastStartState, type Setup, type WizardState, type SavedBackup } from '../wizard/state';
 import type { StandardFrame } from './frame';
 import { identifyFrame } from './detectFrame';
 import { NeedsInstall } from './ownInstall';
@@ -118,6 +118,7 @@ export class StandardSession implements SetupSteps, WifiSteps {
     this.keyReady.catch(() => {});
     const f = sd.standard;
     this.setUp = new AdbSetUp({
+      the: f.the,
       panel: () => this.panel,
       phase: () => this.s.setup,
       show: (setup) => this.setupPhase(setup),
@@ -264,10 +265,12 @@ export class StandardSession implements SetupSteps, WifiSteps {
    * A frame's own install is through and left the device connected with the app on it: the standard flow starts at its
    * first step. `changed`: the install wrote to the device, so a later failure must not say nothing was.
    * `keptNewer`: the newer version of the app the install found and left there, for Done. `fastStart`: the job it started.
+   * `appInstall`: it was the app alone, and what it left undone.
    */
-  handOver(panel: PanelShell, o: { keptNewer?: string; fastStart?: FastStartJob } = {}): Promise<void> {
+  handOver(panel: PanelShell, o: { keptNewer?: string; fastStart?: FastStartJob; appInstall?: AppInstall } = {}): Promise<void> {
     this.began = true;
     this.keptNewer = o.keptNewer;
+    this.appInstall = o.appInstall;
     this.panel = panel;
     this.startJob(o.fastStart);
     this.hasApp = true;
@@ -673,6 +676,8 @@ export class StandardSession implements SetupSteps, WifiSteps {
   private otherLaunchers?: string[];
   /** The newer Glassworks the install or the App step found and kept, for Done (AppResult). The registry keeps it over a reload. */
   keptNewer?: string;
+  /** The app install this set-up follows, for Done. The registry keeps it over a reload. */
+  appInstall?: AppInstall;
 
   /** Done, with the backup to download when this tab's run saved one. */
   finish(): void {
@@ -687,6 +692,7 @@ export class StandardSession implements SetupSteps, WifiSteps {
         backup: this.s.backup && describeBackup(this.s.backup),
         ...(this.otherLaunchers?.length ? { otherLaunchers: this.otherLaunchers } : {}),
         ...(this.keptNewer ? { keptNewer: this.keptNewer } : {}),
+        ...(this.appInstall?.homeLeft ? { homeLeft: this.appInstall.homeLeft } : {}),
         ...(this.fastStart ? { fastStart: this.fastStart } : {}),
       },
     });

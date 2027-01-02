@@ -50,6 +50,9 @@ internal class PageMessages(context: Context, private val prefs: KioskPrefs, pri
 
         /** Someone tapped Home Assistant's own row for the app's settings. It has one only when [config] says so (`settingsScreen`). */
         fun openSettings() {}
+
+        /** One of Home Assistant's dialogs opened on its page, or the last of them is gone ([open] false). */
+        fun dialog(open: Boolean) {}
     }
 
     private val app = context.applicationContext
@@ -72,6 +75,10 @@ internal class PageMessages(context: Context, private val prefs: KioskPrefs, pri
         }
         if (m.optString("type") == "settings") {
             if (port.topLevel && FrontendUrls.sameOrigin(port.url, prefs.haBase)) host.post(host::openSettings)
+            return
+        }
+        if (m.optString("type") == "dialog") {
+            if (port.topLevel && FrontendUrls.sameOrigin(port.url, prefs.haBase)) host.post { host.dialog(m.optBoolean("open")) }
             return
         }
         val id = m.optInt("id", -1)

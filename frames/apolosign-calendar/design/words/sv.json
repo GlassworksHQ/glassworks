@@ -57,7 +57,11 @@
     }
   },
   "onDevice": {
-    "title": "Från kalendern"
+    "title": "Från kalendern",
+    "needs": {
+      "generic": "Android 8 eller nyare",
+      "either": "Ladda ner Glassworks för Android nedan. Apolosigns digitala kalendrar kör Android 15 eller 16 (64-bitars)."
+    }
   },
   "frame": {
     "summary": "Väggmonterade matta Android-kalendrar på 15,6, 21,5 och 27 tum utan batteri, som kör Glassworks för generisk Android."

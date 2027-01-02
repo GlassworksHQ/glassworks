@@ -18,14 +18,20 @@ import dev.glassworks.platform.Platform
  * From Android 11 the insets say how high the keyboard is. Before, they don't in a full-screen window; what Android calls
  * the visible part of the window does, in every window.
  */
-fun View.onKeyboardCovers(told: (Int) -> Unit) {
+fun View.onKeyboardCovers(told: (Int) -> Unit) = onKeyboardCovers({ true }, told)
+
+/**
+ * The same for a page that lays itself out all day: before Android 11 each layout asks the system, so [watching] says when
+ * somebody could be typing in it. A keyboard that's open is followed until it's gone.
+ */
+fun View.onKeyboardCovers(watching: () -> Boolean, told: (Int) -> Unit) {
     var last = 0
     fun tell(covered: Int) {
         if (covered == last) return
         last = covered
         told(covered)
     }
-    if (Platform.hasWindowInsetsController) hearInsets(::tell) else watchVisibleFrame(::tell) { last != 0 }
+    if (Platform.hasWindowInsetsController) hearInsets(::tell) else watchVisibleFrame(::tell, watching) { last != 0 }
 }
 
 private fun View.hearInsets(tell: (Int) -> Unit) {
@@ -53,13 +59,13 @@ private fun View.hearInsets(tell: (Int) -> Unit) {
 }
 
 /** Every change of the keyboard's height lays the window out again, so this hears each. [open]: the view makes room now. */
-private fun View.watchVisibleFrame(tell: (Int) -> Unit, open: () -> Boolean) {
+private fun View.watchVisibleFrame(tell: (Int) -> Unit, watching: () -> Boolean, open: () -> Boolean) {
     val visible = Rect()
     val at = IntArray(2)
     val inWindow = IntArray(2)
     val listener = ViewTreeObserver.OnGlobalLayoutListener {
         // Asking is a call to the system: not for a view nobody sees.
-        if (!isShown && !open()) return@OnGlobalLayoutListener
+        if ((!isShown || !watching()) && !open()) return@OnGlobalLayoutListener
         getWindowVisibleDisplayFrame(visible)
         if (visible.isEmpty) return@OnGlobalLayoutListener
         getLocationOnScreen(at)

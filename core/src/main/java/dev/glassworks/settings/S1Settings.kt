@@ -121,6 +121,7 @@ object S1Settings {
             product = runtime.build.product,
             screenLock = { dev.glassworks.platform.ScreenLock.secure(context) },
             wakeBlocked = { frame.wakeNeedsNotifications && !dev.glassworks.platform.Platform.notificationsAllowed(context) },
+            notificationsOff = { frame.input == dev.glassworks.frame.Input.TOUCH && dev.glassworks.platform.Platform.notificationPermission != null && !dev.glassworks.platform.Platform.notificationsAllowed(context) },
             panelIp = { dev.glassworks.platform.PanelAddress.now(context) },
             volume = runtime.volume(context),
             dashboards = { Dashboards.latest ?: DashboardOptions.parse(prefs.dashboardsJson).orEmpty() },

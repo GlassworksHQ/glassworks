@@ -41,10 +41,9 @@ import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.pageRtl
 import dev.glassworks.engine.vitro.ui.runGuarded
 import dev.glassworks.engine.vitro.ui.setGuardedClickListener
-import dev.glassworks.engine.vitro.ui.displayHeightDp
-import dev.glassworks.engine.vitro.ui.displayWidthDp
 import dev.glassworks.engine.vitro.ui.displayWidthPx
 import dev.glassworks.engine.vitro.ui.endsPress
+import dev.glassworks.engine.vitro.ui.viewport
 import dev.glassworks.ui.Inter
 import org.json.JSONArray
 import org.json.JSONObject
@@ -315,7 +314,7 @@ internal class TodoItemEditDialog(
     @SuppressLint("ViewConstructor")
     internal inner class EditorView : FrameLayout(ctx.context) {
         private val theme = ctx.theme
-        private val whole = resources.let { it.displayWidthDp <= 450 || it.displayHeightDp <= 500 }
+        private val whole = ctx.viewport.let { it.widthCss <= 450f || it.heightCss <= 500f }
         private val radius = if (whole) 0f else DialogCorners.dialog(theme) * ctx.dp
         private val scrim = MoreInfoScrim(theme.vars, wide = true)
         private val shadow = DialogShadow(theme.dark, ctx.dp, radius)

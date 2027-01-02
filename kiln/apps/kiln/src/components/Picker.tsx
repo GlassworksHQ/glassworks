@@ -703,7 +703,7 @@ export function Picker({ frames = FRAMES }: { frames?: readonly FrameDesign[] })
                     aria-controls={apkPopId}
                     onClick={() => { setApkOpen((v) => !v); }}
                   >
-                    {t('apk.download')}
+                    {t('apk.forAndroid')}
                   </button>
                   {apkOpen && (
                     <div

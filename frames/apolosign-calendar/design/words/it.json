@@ -64,7 +64,11 @@
     }
   },
   "onDevice": {
-    "title": "Dal calendario"
+    "title": "Dal calendario",
+    "needs": {
+      "generic": "Android 8 o versioni successive",
+      "either": "Scarica qui sotto Glassworks per Android. I calendari digitali Apolosign hanno Android 15 o 16 (64 bit)."
+    }
   },
   "frame": {
     "summary": "Calendari Android opachi da parete da 15,6, 21,5 e 27 pollici senza batteria, con Glassworks per Android generico."

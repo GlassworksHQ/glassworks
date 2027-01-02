@@ -46,7 +46,7 @@ export {
   type FastbootLike, type FastbootReport, type FirstStart, type HomeCheck, type ImageMaker, type InPlaceCode, type InPlaceSim, type InPlaceSimDevice, type InPlaceWord, type ReadBackFile, type ImageOverFastboot, type Installed, type PrepareStep, type Removed,
 } from './device';
 export {
-  OwnFrameRefused, Refused,
-  type BrowserFacts, type OnDevice, type OnDeviceRole, type OwnFrame, type UsbOnDevice, type UsbApp, type UsbDebugSteps, type UsbDeviceFacts, type UsbFrame, type UsbGrant, type UsbHand, type UsbIdentified, type UsbInstallOptions, type UsbInstalled,
+  OwnFrameRefused, Refused, SaidError,
+  type BrowserFacts, type OnDevice, type OnDeviceRole, type OwnFrame, type Said, type UsbOnDevice, type UsbApp, type UsbDebugSteps, type UsbDeviceFacts, type UsbFrame, type UsbGrant, type UsbHand, type UsbIdentified, type UsbInstallOptions, type UsbInstalled,
   type UsbEntry, type UsbPhase, type UsbPlace, type UsbPlan, type UsbSilentUpdates, type UsbSim, type UsbUndoLeft, type UsbUndoResult,
 } from './usb';

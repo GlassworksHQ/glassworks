@@ -96,8 +96,9 @@ data:
 - **Tap** the picture to show or hide the controls. They hide by themselves 4 seconds after your last touch while the video plays, and a thin progress line stays at the bottom.
 - **Double-tap** the left or right side of the picture to skip back or forward 10 seconds.
 - The dock has **Play/Pause**, skip back and forward, the **timeline** (drag it to jump), the **speed** (0.5× to 2×) and the **volume**, which is the panel's own volume.
-- **Close** stops playback, and the panel's **Video** sensor in Home Assistant goes back to `idle`.
+- **Close** stops playback, and the panel's **Video** sensor in Home Assistant goes back to `idle`. If your timers sit in its corner, it moves beside them.
 - A live stream shows a **Live** tag instead of the timeline and speed.
+- TalkBack reads and works every control, including the timeline and the volume slider. The controls stay up while it rests on one.
 - If a link won't play, the panel says why and offers **Try again**. The message closes by itself after 8 seconds.
 - **Picture shape:** under **Settings → Panes → Video**, choose **Whole picture** (black bars where the shape differs, the default) or **Fill the screen** (crops the edges).
 
@@ -112,6 +113,8 @@ Tap outside the card or swipe it down to put the controls away. The tap only clo
 Swipe down on the pill or use TalkBack's **Hide for now** action to shrink it to a handle. The handle stays so you can always tap it to open the card and stop playback. The pill comes back when another item starts or playback resumes. On the lululemon Mirror, a larger pill appears on its own and stays while paused. There's no handle or button.
 
 While something plays, the Music pane goes quiet, and it comes back when playback stops. Its [music card](sendspin.md#show-whats-playing), if you turned it on, hides meanwhile. When the voice assistant answers, an announcement plays or a notification chimes, the video's sound drops for a moment. The screen stays on while a video plays (at its usual night brightness), and follows its usual timeout while audio plays. If the screen is turned off while a video plays, the video pauses; audio keeps playing.
+
+An incoming call or a notification that opens a dashboard view, such as your doorbell camera, comes before the video. The picture and its controls step aside until the call or view closes, then come back. The video pauses meanwhile and then goes on, unless it was paused already or the screen was turned off. A live stream goes on with what's live by then.
 
 ## Cast from a phone (FCast)
 

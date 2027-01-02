@@ -15,7 +15,8 @@ export class ProxyError extends Error {}
 /** Bytes that came but aren't the ones the release publishes. */
 export class WrongImage extends Error {}
 
-export interface DeviceCheck { what: string; found: string; ok: boolean; need: string }
+/** `id`: a check Kiln's page names in every language (its catalog's `check.<id>`). `bytes`, `least`: its size and the smallest that will do. */
+export interface DeviceCheck { what: string; found: string; ok: boolean; need: string; id?: string; bytes?: number; least?: number }
 export interface AppVersion { name?: string; code: number }
 
 /** The device read over adb, read-only. `ok`: every check passed. */

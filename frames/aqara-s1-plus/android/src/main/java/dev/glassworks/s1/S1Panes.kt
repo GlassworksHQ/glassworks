@@ -162,8 +162,13 @@ class S1Panes : AppParts {
         }
         lights.quietLayer = notes
         // The live badges sit below the timers' dock when they would overlap it.
-        notes.onOccupied = { column, dock, live -> runtime.extensions?.keepClear(column, dock, live) }
+        notes.onOccupied = { column, dock, live ->
+            timers.card = column
+            runtime.extensions?.keepClear(column, dock, live)
+        }
         timers.onDockBounds = { bounds -> notes.keepClear = bounds }
+        notes.onHalf = timers::beside
+        timers.onDoneNeeds = { room -> notes.timerNeeds = room }
         val listener: (NotificationsHub.State) -> Unit = { s -> host.post { notes.update(s) } }
         notifications.addListener(listener)
         notifications.onOpenList = { host.post { host.hideMenu(); notes.openList() } }
@@ -187,11 +192,15 @@ class S1Panes : AppParts {
                 override val view = timers
                 override val layoutParams = timers.layoutParams()
                 override fun screenChanged() = timers.refresh()
+                // For a call the timers' pane does it (PanelEvent.CallShowing), as the chimes stop too.
+                override fun makeRoom(card: Boolean, view: Boolean) = timers.makeRoom(view)
+                override fun back() = timers.back()
             },
             object : PaneOverlay {
                 override val view = notes
                 override val layoutParams = FrameLayout.LayoutParams(-1, -1)
                 override fun screenChanged() = notes.update(notifications.state)
+                override fun makeRoom(card: Boolean, view: Boolean) { notes.underCall = card }
                 override fun back() = notes.back()
                 override fun destroy() {
                     notifications.removeListener(listener)
@@ -202,6 +211,7 @@ class S1Panes : AppParts {
             object : PaneOverlay {
                 override val view = voice
                 override val layoutParams = FrameLayout.LayoutParams(-1, -1)
+                override fun back() = voice.back()
                 override fun destroy() {
                     runtime.onVoiceUi = null
                     runtime.screen.voiceShowing(false) // gone with the activity: nothing shows a run now

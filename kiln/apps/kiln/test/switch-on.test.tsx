@@ -67,8 +67,8 @@ const text = () => document.body.textContent;
 it('says in its heading what to do now, follows what Kiln hears, and goes on by itself once the Mirror is caught', async () => {
   const { port, connect } = bench();
   await connect();
-  expect(heading()).toBe('Turn the mirror on now');
-  expect(text()).toContain('Nothing from the mirror yet');
+  expect(heading()).toBe('Turn the Mirror on now');
+  expect(text()).toContain('Nothing from the Mirror yet');
   expect(text()).toContain('Use 1.8 V UART only');
   expect(text()).not.toContain('Still nothing?');
   await pass(35_000, 500);
@@ -78,15 +78,15 @@ it('says in its heading what to do now, follows what Kiln hears, and goes on by 
   port.hearsKiln = false;
   await act(async () => { void port.switchOn(); });
   await pass(300);
-  expect(heading()).toBe('Kiln hears the mirror');
+  expect(heading()).toBe('Kiln hears the Mirror');
   await pass(3000);
-  expect(heading()).toBe('Switch the mirror off and on again');
+  expect(heading()).toBe('Switch the Mirror off and on again');
   expect(text()).toContain('wait 5 seconds');
 
   port.hearsKiln = true;
   await act(async () => { void port.switchOn(); });
   await pass(1200);
-  expect(text()).not.toMatch(/Turn the mirror on now|Switch the mirror off/);
+  expect(text()).not.toMatch(/Turn the Mirror on now|Switch the Mirror off/);
   expect(port.sent).toMatch(/^\r+mmc dev 2/); // and only then the first command
   expect(text()).not.toContain(SECRET);
 });
@@ -100,7 +100,7 @@ it('"Back to steps" ends the wait at once: no error, and the same port opens aga
   expect(counted).toMatchObject([{ result: 'abandoned', reason: 'leftFlow', step: 'read' }]);
   await connect();
   expect(pick).toHaveBeenCalledTimes(2);
-  expect(heading()).toBe('Turn the mirror on now');
+  expect(heading()).toBe('Turn the Mirror on now');
 });
 
 describe('what is counted', () => {
@@ -136,7 +136,7 @@ describe('Undo, which waits the same way', () => {
     await act(async () => { b.session.store.dispatch({ type: 'go', screen: 'connect', flow: 'undo' }); });
     await act(async () => { void b.session.click('connect', () => b.session.connectFel()); });
     await pass(1000);
-    expect(heading()).toBe('Turn the mirror on now');
+    expect(heading()).toBe('Turn the Mirror on now');
   };
   const back = async () => { fireEvent.click(screen.getByRole('button', { name: 'Back to steps' })); await pass(100); };
   const leave = async () => { window.dispatchEvent(new Event('pagehide')); await pass(100); };
@@ -201,7 +201,7 @@ describe('the stop page starts with the way on', () => {
     expect(counted).toMatchObject([{ result: 'failure', reason: 'usbSilent' }]);
     fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
     await connect();
-    expect(heading()).toBe('Turn the mirror on now');
+    expect(heading()).toBe('Turn the Mirror on now');
   });
 
   it('the adapter is pulled out', async () => {

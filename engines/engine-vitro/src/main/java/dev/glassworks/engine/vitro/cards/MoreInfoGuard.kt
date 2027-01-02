@@ -14,6 +14,7 @@ import android.view.MotionEvent
 import android.view.View
 import android.view.ViewParent
 import android.widget.FrameLayout
+import dev.glassworks.engine.vitro.ui.clickLeavesField
 import dev.glassworks.engine.vitro.VitroFailures
 import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.ContainedCard
@@ -178,7 +179,10 @@ internal fun View.sheetGuarded(where: String, block: () -> Unit): Boolean {
 }
 
 /** [View.setOnClickListener] through [sheetGuarded]: a click that throws closes the sheet, or fails the card. */
-internal fun View.setOnGuardedClick(block: (View) -> Unit) = setOnClickListener { v -> v.sheetGuarded("action") { block(v) } }
+internal fun View.setOnGuardedClick(block: (View) -> Unit) = setOnClickListener { v ->
+    v.clickLeavesField()
+    v.sheetGuarded("action") { block(v) }
+}
 
 /** [View.setOnLongClickListener] through [sheetGuarded]: one that throws counts as handled. */
 internal fun View.setOnGuardedLongClick(block: (View) -> Boolean) = setOnLongClickListener { v ->

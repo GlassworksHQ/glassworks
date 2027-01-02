@@ -10,7 +10,7 @@
 .sheet.report.fixed-foot > * { flex: none; }
 .sheet.report.fixed-foot > :is(.sheet-scroll, .sheet-form) { flex: 0 1 auto; min-height: 0; }
 .sheet-form { display: flex; flex-direction: column; gap: 12px; }
-.sheet-scroll { --fade: 34px; flex: 0 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; margin: 0 -8px; padding: 2px 8px; }
+.sheet-scroll { --fade: 34px; flex: 0 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; margin: 0 -8px; padding: 2px 8px 6px; }
 .sheet-scroll > div { display: grid; gap: 12px; }
 .sheet-scroll[data-below] { mask-image: linear-gradient(to top, transparent, black var(--fade)); }
 .sheet-scroll[data-above] { mask-image: linear-gradient(to bottom, transparent, black var(--fade)); }

@@ -153,10 +153,14 @@ sendspin|pairing_psk|String|null
 sendspin|records|String|null
 sendspin|volume|Int|60
 setup|dashboard_answered|Boolean|false
+setup|explains_permissions|Boolean|false
 setup|extras_answered|Boolean|false
 setup|extras_outcome|String|null
 setup|first_run|String|null
+setup|later_permissions|StringSet|null
 setup|opening|String|null
+setup|refused_permissions|StringSet|null
+setup|signed_in_once|Boolean|false
 setup|this_device_answered|Boolean|false
 setup|this_device_migrated|Boolean|false
 setup|welcome_glass_try|Boolean|false

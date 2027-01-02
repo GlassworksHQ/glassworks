@@ -27,9 +27,8 @@ import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.MirrorLinearLayout
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.pageRtl
-import dev.glassworks.engine.vitro.ui.displayHeightDp
-import dev.glassworks.engine.vitro.ui.displayWidthDp
 import dev.glassworks.engine.vitro.ui.plainCardColor
+import dev.glassworks.engine.vitro.ui.viewport
 import org.json.JSONObject
 import kotlin.math.roundToInt
 
@@ -294,8 +293,7 @@ internal object MoreInfoSheetLists {
  * fits and scrolls from the leading edge if it overflows, running 24 px past the content's sides.
  */
 internal fun selectContainer(ctx: VitroCardContext, row: ViewGroup): View {
-    val screen = ctx.context.resources
-    val centred = !ctx.touch || (screen.displayWidthDp >= 600 && screen.displayHeightDp >= 501)
+    val centred = !ctx.touch || (ctx.viewport.widthCss >= 600f && ctx.viewport.heightCss >= 501f)
     (row as? LinearLayout)?.gravity = when {
         centred -> Gravity.CENTER_HORIZONTAL
         pageRtl(row) -> Gravity.RIGHT

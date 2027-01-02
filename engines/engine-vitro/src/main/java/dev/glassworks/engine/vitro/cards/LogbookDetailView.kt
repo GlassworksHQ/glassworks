@@ -43,10 +43,9 @@ import dev.glassworks.engine.vitro.ui.nextChevron
 import dev.glassworks.engine.vitro.ui.pageRtl
 import dev.glassworks.engine.vitro.ui.plainCardColor
 import dev.glassworks.engine.vitro.ui.setGuardedClickListener
-import dev.glassworks.engine.vitro.ui.displayHeightDp
 import dev.glassworks.engine.vitro.ui.displayHeightPx
-import dev.glassworks.engine.vitro.ui.displayWidthDp
 import dev.glassworks.engine.vitro.ui.displayWidthPx
+import dev.glassworks.engine.vitro.ui.viewport
 import dev.glassworks.ui.Inter
 import kotlin.math.min
 
@@ -71,7 +70,7 @@ internal class LogbookDetailView(
     private val headerCss = 20f + maxOf(48f, 1.2f * titleSize * theme.fontScale)
     private val bodySize = ctx.pageSize(PageSize.M)
     private val subSize = ctx.pageSize(PageSize.S)
-    internal val wide = resources.let { it.displayWidthDp > 870 && it.displayHeightDp > 500 }
+    internal val wide = ctx.viewport.let { it.widthCss > 870f && it.heightCss > 500f }
     private val scrim = MoreInfoScrim(theme.vars, wide)
     private val shadow = if (wide) DialogShadow(theme.dark, ctx.dp, DialogCorners.dialog(theme) * ctx.dp) else null
     private var fade: ValueAnimator? = null

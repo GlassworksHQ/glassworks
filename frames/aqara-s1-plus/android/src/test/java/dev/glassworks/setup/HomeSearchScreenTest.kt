@@ -101,7 +101,7 @@ class HomeSearchScreenTest {
         assertFalse("which has none before it", s.back())
     }
 
-    @Test fun aDashboardPasteOffersJustTheServerWithoutConnecting() {
+    @Test fun aDashboardPasteOffersJustTheServerAndConnectsOnlyToThat() {
         val server = "https://homeassistant.local"
         tap(s, "Type the address instead")
         field!!.setText("$server/lovelace/0")
@@ -110,11 +110,9 @@ class HomeSearchScreenTest {
         assertTrue(typed.isEmpty())
         assertEquals("$server/lovelace/0", field!!.text.toString())
         if (Mockup.dir != null) Mockup.save("server-hint", s)
-        tap(s, server)
-        assertEquals(server, field!!.text.toString())
-        assertTrue(typed.isEmpty())
-        tap(s, "Connect")
+        tap(s, server) // one tap: the address is right, and there's nothing left to ask
         assertEquals(listOf(server), typed)
+        assertTrue(texts(s).toString(), sees(s, "Connecting to homeassistant.local"))
     }
 
     @Test fun aTypedAddressIsAskedAndSaysWhatWasWrong() {

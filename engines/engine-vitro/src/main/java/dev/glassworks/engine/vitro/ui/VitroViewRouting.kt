@@ -489,7 +489,7 @@ internal fun VitroView.renderView(index: Int, forceRebuild: Boolean, pushHistory
     }
     // Nothing to build: no island a rebuild gave up waits for it.
     val cfg = dashboard ?: return closePooledIslands()
-    val viewCfg = cfg.views.getOrNull(index) ?: return closePooledIslands()
+    val viewCfg = cfg.views.getOrNull(index) ?: return showWithoutViews()
     idlePreparer.onNavigate(index, inPlace)
     // A view still adding its cards stops unless it's the one shown again as it is: no card is added to a view
     // that's left. An off-screen build pauses (keeping its unfinished progress) unless this view is being force-rebuilt;

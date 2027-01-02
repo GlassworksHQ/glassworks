@@ -33,6 +33,7 @@
   "video.senders": "Redo · {count, plural, one {{count} avsändare ansluten} other {{count} avsändare anslutna}}",
   "video.server": "Servern kunde inte skicka den.",
   "video.shape": "Format",
+  "video.speed": "Hastighet",
   "video.starting": "Startar",
   "video.status": "Status",
   "video.stillLoading": "Laddar fortfarande",
