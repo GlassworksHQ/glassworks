@@ -221,6 +221,8 @@ internal class DisplayRequests(
         }
         if (deferIcons) {
             synchronized(lock) {
+                // As above: a stale batch leaves the next connection's queue alone.
+                if (gen != transport.generation) return@synchronized
                 if (deferredIconsGen != gen) {
                     deferredIconsGen = gen
                     deferredIconDomains.clear()

@@ -8,6 +8,7 @@ import android.app.Activity
 import android.app.Application
 import android.graphics.Color
 import android.os.Looper
+import dev.glassworks.engine.vitro.data.DisplayRequests
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.data.HaDashboardClient
 import dev.glassworks.engine.vitro.data.HaDisplay
@@ -30,6 +31,8 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import java.util.Base64
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 
 /**
  * Verifies Point 4:
@@ -105,14 +108,14 @@ class StartupOrderAndDeferralTest {
             deferUntilFirstPaint = true,
         ).also { clients += it }
 
+        val snapshotHandled = CountDownLatch(1)
+        client.onEntitySnapshotsSettled = snapshotHandled::countDown
         client.followEntities(setOf("sensor.kitchen_temp", "light.lounge_lamp"))
         client.start("wall-test")
 
-        // Wait until the entity snapshot & initial registry/area startup messages are answered.
-        awaitCondition("entity snapshot and area registry answered") {
-            store.isSettled("sensor.kitchen_temp") && server.answered.contains("config/area_registry/list")
-        }
-        Thread.sleep(150)
+        awaitCondition("area registry answered") { server.answered.contains("config/area_registry/list") }
+        assertTrue("what the states' names and icons need is asked for, or put aside", snapshotHandled.await(10, TimeUnit.SECONDS))
+        answerToPing(client)
 
         assertEquals(
             "device_registry deferred before first paint",
@@ -131,6 +134,42 @@ class StartupOrderAndDeferralTest {
             server.commands("config/device_registry/list").isNotEmpty() &&
                 server.commands("frontend/get_icons").isNotEmpty()
         }
+    }
+
+    /** What was sent before this has reached the server: it answers in order. */
+    private fun answerToPing(client: HaDashboardClient) {
+        val answered = CountDownLatch(1)
+        client.callWs(JSONObject().put("type", "ping")) { _, _, _ -> answered.countDown() }
+        assertTrue("ping answered", answered.await(10, TimeUnit.SECONDS))
+    }
+
+    /** A batch that began on a connection that's gone comes late: what the next one put aside for the first paint is still asked for. */
+    @Test
+    fun aLateBatchOfTheLastConnectionLeavesTheIconsThatWait() {
+        val client = HaDashboardClient(
+            haBase = FakeHaServer.BASE,
+            tokenProvider = { _, done -> done(HaToken.Ok(FakeHaServer.TOKEN)) },
+            store = EntityStore(),
+            connect = server::connect,
+            listener = object : HaDashboardClient.Listener {},
+            deferUntilFirstPaint = true,
+        ).also { clients += it }
+        client.followEntities(setOf("sensor.kitchen_temp", "light.lounge_lamp"))
+        client.start("wall-test")
+        awaitCondition("connected") { client.connection != null }
+        val ended = client.connection!!
+        val again = CountDownLatch(1)
+        server.dropConnection()
+        awaitCondition("gone") { client.connection == null }
+        client.onEntitySnapshotsSettled = again::countDown
+        assertTrue("connected again, the icons put aside", again.await(20, TimeUnit.SECONDS))
+        answerToPing(client)
+        assertEquals("they wait", 0, server.commands("frontend/get_icons").size)
+
+        fun Any.part(name: String): Any = javaClass.getDeclaredField(name).apply { isAccessible = true }.get(this)!!
+        (client.part("metadata").part("requests") as DisplayRequests).load(ended, listOf("light.lounge_lamp"), deferIcons = true)
+        client.onFirstPaint()
+        awaitCondition("asked for with the first paint") { server.commands("frontend/get_icons").isNotEmpty() }
     }
 
     @Test
