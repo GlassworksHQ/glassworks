@@ -24,6 +24,8 @@ import dev.glassworks.immich.ImmichAsset
 import dev.glassworks.shard.HomeAssistantMedia
 import dev.glassworks.shard.ShardContext
 import java.io.File
+import java.io.IOException
+import java.net.NetworkInterface
 import java.util.concurrent.Executors
 import java.util.concurrent.Future
 
@@ -40,6 +42,7 @@ internal class PhotoView(
     private val media: HomeAssistantMedia,
     private val immich: ImmichSource,
     private val room: RoomLight,
+    private val online: () -> Boolean = ::hasAddress,
     private val newPlayer: () -> MediaPlayer = ::MediaPlayer,
 ) : FrameLayout(context) {
     private val main = Handler(Looper.getMainLooper())
@@ -47,6 +50,8 @@ internal class PhotoView(
     private var pending: Future<*>? = null
     @Volatile private var generation = 0
     private var index = 0
+    /** How many pictures in a row couldn't be shown. */
+    private var broken = 0
     private var photo: Bitmap? = null
     private var video: VideoSlide? = null
 
@@ -71,7 +76,8 @@ internal class PhotoView(
     init {
         setWillNotDraw(false)
         addView(clock)
-        addView(message, LayoutParams(-1, -2, Gravity.CENTER))
+        // As large as the screen, its text in the middle: a new text has its room without another layout.
+        addView(message, LayoutParams(-1, -1))
         updateNight()
     }
 
@@ -85,9 +91,6 @@ internal class PhotoView(
         if (w > 0 && h > 0 && (w != screenWidth || h != screenHeight) && !worker.isShutdown) {
             screenWidth = w
             screenHeight = h
-            val edge = minOf(w, h)
-            message.setPadding(edge / 14, 0, edge / 14, 0)
-            message.setTextSize(TypedValue.COMPLEX_UNIT_PX, edge * 0.046f)
             updateClock()
         }
         super.onMeasure(widthMeasureSpec, heightMeasureSpec)
@@ -100,11 +103,34 @@ internal class PhotoView(
         restart()
     }
 
+    /** [message]'s twin, which is on no screen: trying sizes on it asks for no layout. */
+    private val trial = TextView(context).apply { includeFontPadding = false; layoutParams = LayoutParams(-2, -2) }
+
+    /** Says [text], as large as Android's text setting asks, as far as all of it fits above the clock. */
+    private fun say(text: String) {
+        val usual = minOf(screenWidth, screenHeight) * 0.046f
+        var size = usual * resources.configuration.fontScale.coerceIn(1f, 2f)
+        trial.text = text
+        while (true) {
+            trial.setTextSize(TypedValue.COMPLEX_UNIT_PX, size)
+            trial.measure(MeasureSpec.makeMeasureSpec((screenWidth - message.paddingLeft - message.paddingRight).coerceAtLeast(1), MeasureSpec.AT_MOST), MeasureSpec.UNSPECIFIED)
+            if (trial.measuredHeight <= screenHeight - message.paddingTop - message.paddingBottom || size <= usual * 0.7f) break
+            size *= 0.94f
+        }
+        message.setTextSize(TypedValue.COMPLEX_UNIT_PX, size)
+        message.text = text
+        // One that was never drawn has no layout, and doesn't ask for a frame by itself.
+        message.invalidate()
+    }
+
     /** The source, and the clock for it. The clock is all there is without photos, so it always shows then. */
     private fun updateClock() {
         source = PhotoKeys.source(shard.prefs.getString(PhotoKeys.SOURCE, null))
         val alone = source == PhotoKeys.NONE
         clock.show(alone || shard.prefs.getBoolean(PhotoKeys.CLOCK, true), alone, screenWidth, screenHeight)
+        // Over the clock, never on it.
+        val edge = minOf(screenWidth, screenHeight)
+        message.setPadding(edge / 14, edge / 14, edge / 14, if (clock.shown && !alone) edge * 7 / 20 else edge / 14)
     }
 
     /**
@@ -132,6 +158,7 @@ internal class PhotoView(
         cancel()
         message.text = ""
         index = 0
+        broken = 0
         if (source != PhotoKeys.NONE) load()
     }
 
@@ -147,25 +174,31 @@ internal class PhotoView(
         val position = index++
         pending = worker.submit {
             var asset: ImmichAsset? = null
+            var why: Missing? = null
+            var of = 0
             val image = runCatching {
                 if (fromImmich) {
                     // The key is read here, on the worker, and goes no further than the client.
                     val closed = { request != generation || Thread.currentThread().isInterrupted }
-                    immich.photo(url, shard.secrets.get(PhotoKeys.IMMICH_KEY), album, shard.files, position, videos, closed) { file, from ->
+                    immich.photo(url, shard.secrets.get(PhotoKeys.IMMICH_KEY), album, shard.files, position, videos, closed, { why = it }, { of = it }) { file, from ->
                         asset = from
                         if (request == generation) decode(file, w, h) else null
                     }
                 } else {
-                    PhotoFiles.remote(media, shard.files, folder, position) { file ->
+                    PhotoFiles.remote(media, shard.files, folder, position, { why = it }, { of = it }) { file ->
                         if (request == generation) decode(file, w, h) else null
                     }
                 }
             }.getOrNull()
+            // No list and no answer without a network: then that's what to say, and not that the folder is empty.
+            if (image == null && why?.skips != true && !online()) why = Missing.Offline
+            else if (why === Missing.NoneInFolder && !homeAssistantAnswers()) why = Missing.NoHomeAssistant
             main.post {
                 if (request != generation) {
                     image?.first?.recycle()
                     return@post
                 }
+                if (image == null && why?.skips == true && ++broken < minOf(of, MOST_SKIPPED)) return@post load()
                 endVideo()
                 if (image != null) {
                     val (bitmap, orientation) = image
@@ -190,12 +223,26 @@ internal class PhotoView(
                     message.text = ""
                     invalidate()
                 } else if (photo == null) {
-                    message.text = shard.words(if (fromImmich) "photos.missingImmich" else "photos.missing")
+                    say((why ?: Missing.Broken).text(shard.words, fromImmich))
                 }
+                broken = 0
                 val clip = asset?.takeIf { image != null && it.video && it.id !in stills }
                 if (clip != null) open(clip.id, url) else later()
             }
         }
+    }
+
+    /**
+     * Whether Home Assistant can be asked something now. Its list of photos is empty either way, but the list of other
+     * panels' shards says which. On the worker, and only when there were no photos.
+     */
+    private fun homeAssistantAnswers(): Boolean = try {
+        shard.peers.list()
+        true
+    } catch (_: IOException) {
+        false
+    } catch (_: RuntimeException) {
+        true // No telling.
     }
 
     /** The next picture, after the time set between two. */
@@ -294,6 +341,19 @@ internal class PhotoView(
     }
 
     private companion object {
+        /**
+         * How many pictures in a row are passed over before one waits its time. Home Assistant's take two of the twelve
+         * requests a minute the panel allows, so this many leave a few for what comes next.
+         */
+        const val MOST_SKIPPED = 4
+
+        /** Whether the panel has an address on some network. Nothing is asked for. */
+        fun hasAddress(): Boolean = runCatching {
+            NetworkInterface.getNetworkInterfaces().toList().any { n ->
+                n.isUp && !n.isLoopback && n.inetAddresses.toList().any { !it.isLoopbackAddress && !it.isLinkLocalAddress }
+            }
+        }.getOrDefault(true)
+
         /** Night mode's text: a dim amber, light enough to read across a dark bedroom. */
         const val NIGHT_TEXT = 0xffa85c2c.toInt()
 

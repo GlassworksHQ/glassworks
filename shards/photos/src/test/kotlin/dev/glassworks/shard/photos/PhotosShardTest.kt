@@ -119,6 +119,8 @@ class PhotosShardTest {
         startImmich()
         assertEquals("WORKING: photos.connecting", context.status.current.toString())
         answer()
+        assertEquals("no album yet", "PROBLEM: photos.chooseAlbum", context.status.current.toString())
+        set(PhotoKeys.IMMICH_ALBUM, "9d3e7b51-2c4a-4f6e-8b1d-0a1b2c3d4e5f")
         assertTrue(context.status.current.toString(), context.status.current.toString().startsWith("OK: photos.connected"))
         set(PhotoKeys.IMMICH_URL, "https://nowhere.example.com")
         answer()
@@ -199,6 +201,24 @@ class PhotosShardTest {
         assertEquals(1, worker.queue.size)
         answer()
         assertEquals(1, after(1))
+    }
+
+    @Test fun `its button looks for new albums at once, and only with immich`() {
+        albums["photos.example.com"] = "Trips"
+        startImmich()
+        answer()
+        albums["photos.example.com"] = "Summer"
+        shard.onEvent(ShardEvent.ButtonPressed(PhotoKeys.REFRESH))
+        main.idle()
+        assertEquals(1, worker.queue.size)
+        answer()
+        assertTrue(albumNames().toString(), "Summer" in albumNames())
+        assertEquals("the next look by itself is a quarter hour on, once", 0, after(14))
+        assertEquals(1, after(1))
+        set(PhotoKeys.SOURCE, PhotoKeys.HA)
+        shard.onEvent(ShardEvent.ButtonPressed(PhotoKeys.REFRESH))
+        main.idle()
+        assertEquals(0, worker.queue.size)
     }
 
     @Test fun `switching to home assistant stops the retries`() {

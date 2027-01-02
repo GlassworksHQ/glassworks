@@ -71,14 +71,16 @@ internal class ImmichSource(
      * among them, to a temp file in [cache] and decodes it with [decode], which gets the file and must be done with it before returning: the file goes after. Returns
      * null for no image, or a failure (quiet: the screensaver keeps the picture it has). [cancelled] is asked once this
      * has the source (a settings connection may have held it) and again before the download: a screensaver closed
-     * meanwhile starts no network call.
+     * meanwhile starts no network call. [missing] hears why there's nothing, and [count] how many there are in the album.
      */
     @Synchronized fun <T> photo(
         url: String, key: String?, album: String, cache: File, position: Int, videos: Boolean = false,
-        cancelled: () -> Boolean = { false }, decode: (File, ImmichAsset) -> T?,
+        cancelled: () -> Boolean = { false }, missing: (Missing) -> Unit = {}, count: (Int) -> Unit = {}, decode: (File, ImmichAsset) -> T?,
     ): T? {
-        if (album.isBlank() || key.isNullOrBlank() || cancelled()) return null
-        val c = client(url, key) ?: return null
+        if (cancelled()) return null
+        if (url.isBlank() || key.isNullOrBlank()) return null.also { missing(Missing.NotSet) }
+        if (album.isBlank()) return null.also { missing(Missing.NoAlbum) }
+        val c = client(url, key) ?: return null.also { missing(Missing.BadAddress) }
         return try {
             if (imagesFor != album to videos || now() - listedAt >= LIST_EVERY_MS || images.isEmpty() && now() - listedAt >= EMPTY_RETRY_MS) {
                 pace()
@@ -86,19 +88,28 @@ internal class ImmichSource(
                 imagesFor = album to videos
                 listedAt = now()
             }
+            count(images.size)
+            if (images.isEmpty()) missing(Missing.EmptyAlbum)
             if (images.isEmpty() || cancelled()) return null
             val asset = images[position % images.size]
             val file = File.createTempFile("immich", ".tmp", cache)
             try {
                 pace()
                 file.outputStream().use { c.preview(asset.id, it) }
-                decode(file, asset)
+                decode(file, asset).also { if (it == null) missing(Missing.Broken) }
+            } catch (e: ImmichException) {
+                // Only this one: deleted since the list came, too large, or nothing an image comes as.
+                if (e.reason !in ABOUT_ONE) throw e
+                missing(Missing.Broken)
+                null
             } finally {
                 file.delete()
             }
-        } catch (_: ImmichException) {
+        } catch (e: ImmichException) {
+            missing(Missing.Immich(e.reason))
             null
         } catch (_: IllegalArgumentException) {
+            missing(Missing.NoAlbum)
             null
         }
     }
@@ -114,6 +125,9 @@ internal class ImmichSource(
         pace()
         return VideoBytes { from -> c.video(id, from) }
     }
+
+    /** The next picture lists its album again, for somebody who just changed it in Immich and asks for it. */
+    @Synchronized fun listAgain() { imagesFor = null }
 
     /** One client per address and key; a change of either makes a new one and forgets the list. */
     private fun client(url: String, key: String): ImmichClient? {
@@ -145,6 +159,9 @@ internal class ImmichSource(
 
         /** Calls to Immich in any minute, as Core paces Home Assistant's media. */
         const val CALLS_PER_MINUTE = 12
+
+        /** Failures of a picture that say nothing about the others. */
+        private val ABOUT_ONE = setOf(ImmichException.Reason.NOT_FOUND, ImmichException.Reason.TOO_LARGE, ImmichException.Reason.BAD_RESPONSE)
 
         private const val USER_AGENT = "glassworks-photos/1.2"
     }

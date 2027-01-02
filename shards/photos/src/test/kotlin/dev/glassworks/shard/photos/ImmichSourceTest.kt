@@ -109,6 +109,24 @@ class ImmichSourceTest {
         assertNull("not an address Photos uses", source.video("http://photos.example.com", "k3y", v))
     }
 
+    @Test fun `it says why there's no picture, and whether only this one is at fault`() {
+        fun why(key: String? = "k3y", of: String = album, url: String = "https://photos.example.com", decodes: Boolean = true): Missing? {
+            var said: Missing? = null
+            source.photo(url, key, of, temp.root, 0, missing = { said = it }) { file, _ -> file.readText().takeIf { decodes } }
+            return said
+        }
+        assertNull(why())
+        assertEquals(Missing.NotSet, why(key = null))
+        assertEquals(Missing.NoAlbum, why(of = ""))
+        assertEquals(Missing.BadAddress, why(url = "http://photos.example.com"))
+        assertEquals(Missing.Broken, why(decodes = false))
+        status = 404
+        assertEquals("deleted in Immich since the list came", Missing.Broken, why())
+        status = 401
+        assertEquals(ImmichException.Reason.BAD_KEY, (why() as Missing.Immich).reason)
+        assertEquals(0, temp.root.listFiles()!!.size)
+    }
+
     @Test fun `at most twelve calls a minute`() {
         repeat(20) { photo(it) }
         assertTrue("it waited", slept.isNotEmpty())

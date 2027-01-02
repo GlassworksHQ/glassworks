@@ -96,6 +96,15 @@ class PhotosShard internal constructor(
     )
 
     override fun onEvent(event: ShardEvent) {
+        if (event is ShardEvent.ButtonPressed && event.key == PhotoKeys.REFRESH) {
+            main.post {
+                if (stopped || source() != PhotoKeys.IMMICH) return@post
+                immich.listAgain()
+                retryMs = RETRY_FIRST_MS
+                connect()
+            }
+            return
+        }
         if (event !is ShardEvent.LanguageChanged && event !is ShardEvent.SettingChanged) return
         main.post {
             if (stopped) return@post
@@ -103,7 +112,7 @@ class PhotosShard internal constructor(
             if (key == PhotoKeys.SOURCE || key == PhotoKeys.IMMICH_URL || key == PhotoKeys.IMMICH_KEY) {
                 retryMs = RETRY_FIRST_MS
                 if (source() == PhotoKeys.IMMICH) connect() else { attempt++; main.removeCallbacks(refresh); settings() }
-            } else if (event is ShardEvent.LanguageChanged) {
+            } else if (event is ShardEvent.LanguageChanged || key == PhotoKeys.IMMICH_ALBUM) {
                 settings()
             }
             if (key == PhotoKeys.NIGHT || key == PhotoKeys.NIGHT_AUTO) {
@@ -152,7 +161,7 @@ class PhotosShard internal constructor(
         // On already: it stays on the page when the panel hasn't listed its sensors yet, so it can be turned off.
         lightSensor = room.available || shard.prefs.getBoolean(PhotoKeys.NIGHT_AUTO, false)
         shard.settings.show(photoSettings(shard.words, source(), status, lightSensor))
-        val (line, state) = photoStatus(shard.words, source(), status)
+        val (line, state) = photoStatus(shard.words, source(), status, album = !shard.prefs.getString(PhotoKeys.IMMICH_ALBUM, "").isNullOrBlank())
         shard.status.show(line, state)
     }
 
