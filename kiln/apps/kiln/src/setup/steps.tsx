@@ -261,8 +261,9 @@ export function Panes({ busy, steps, setup, icons }: StepProps<'panes'> & { icon
   const [set, setSet] = useState<PaneChanges>(() => steps.panesDraft ?? {});
   const on = (p: PaneCard) => set[p.id] ?? p.on;
   const flip = (p: PaneCard, to: boolean) => { const next = { ...set, [p.id]: to }; setSet(next); steps.panesDraft = next; };
-  // What was refused is sent again, also where the panel already says so: it may have stored a switch that didn't work.
-  const send = setup.panes.filter((p) => on(p) !== p.on || setup.refused?.[p.id] !== undefined);
+  // What was refused is sent again, also where the panel already says so: it may have stored a switch that didn't work. Only
+  // while the person still has it set here: a page that started over shows what the panel has, which nobody asked for.
+  const send = setup.panes.filter((p) => on(p) !== p.on || (set[p.id] !== undefined && setup.refused?.[p.id] !== undefined));
   const t = useSetupT();
   const tx = useText();
   return (

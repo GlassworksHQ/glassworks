@@ -11,6 +11,7 @@ import { LanPage } from '../src/lan/LanPage';
 import { LanSession } from '../src/lan/lanSession';
 import { CODE, fakePanel } from './faults/lanPanel';
 import type { Setup } from '../src/wizard/state';
+import v120 from './old-panels/1.2.0.json';
 
 afterEach(() => cleanup());
 
@@ -441,6 +442,55 @@ describe('the Panes step\'s switches', () => {
     expect(sent).toEqual([{ radio: false }, { radio: false }]);
     await vi.waitFor(() => expect(page.state.view).toMatchObject({ at: 'done' }));
     await page.finish();
+  });
+
+  // A stand-in for 1.2.0, in its recorded state: a role waits for its agent, so the radio's card says off. It only takes a whole
+  // list, and one without the radio ends the role (old-panels.test.ts has its real answers).
+  it('after a refusal and a dropped connection, an older panel keeps a role that waits for its agent', async () => {
+    const said = structuredClone(v120.states[v120.panels['thread waiting: Panes'].steps[0]!.reply.state!]) as unknown as SetupState;
+    const card = (id: string) => said.panes!.find((p) => p.id === id)!;
+    card('sendspin').on = false;
+    expect(card('radio').on).toBe(false);
+    let role = 'thread', lists = 0;
+    const open = async () => {
+      let cb: (c: Uint8Array) => void = () => {};
+      const c = new SetupChannel({
+        onData: (f) => { cb = f; }, close: async () => {},
+        write: async (d) => {
+          const m = JSON.parse(new TextDecoder().decode(d)) as { id: number; op: string; on?: string };
+          let r: object = { ok: true, state: said };
+          if (m.op === 'panes.change' || m.op === 'radio.answer') r = { ok: false, error: `Unknown request '${m.op}'.` };
+          if (m.op === 'panes.set') {
+            lists++;
+            if (lists === 2) throw new Error('the connection dropped');
+            if (!m.on!.split(',').includes('radio')) role = 'off';
+            if (lists === 1) r = { ok: false, error: "Music: the player didn't start" };
+          }
+          queueMicrotask(() => { cb(new TextEncoder().encode(`${JSON.stringify({ id: m.id, ...r })}\n`)); });
+        },
+      });
+      await c.getState();
+      return c;
+    };
+    let phase: Setup = { phase: 'waiting', note: '' };
+    const steps = new ChannelSetup({ open, phase: () => phase, show: (x) => { phase = x; }, here: () => true, done: () => {}, unreachable: (e) => { throw e; }, app: async () => undefined });
+    await steps.panes();
+    // As the pages show it: a dropped connection starts the step over (LanPage, the wizard's screens).
+    let working: Promise<void> | void;
+    const page = () => <Panes key={steps.fresh} busy={false} setup={phase as Extract<Setup, { phase: 'panes' }>} steps={Object.assign(Object.create(steps) as SetupSteps, {
+      click: async (_n: string, run: () => Promise<void> | void) => { working = run(); await working; }, applyPanes: (c: PaneChanges) => steps.applyPanes(c) })} />;
+    const view = render(page());
+    const go = async () => { fireEvent.click(screen.getByRole('button', { name: 'Continue' })); await act(async () => { await working; }); if (phase.phase === 'panes') view.rerender(page()); };
+    fireEvent.click(screen.getByRole('switch', { name: /radio/i }));
+    fireEvent.click(screen.getByRole('switch', { name: /music/i }));
+    await go();
+    expect(phase).toMatchObject({ phase: 'panes', error: expect.stringContaining('player') });
+    await go();
+    expect(phase).toMatchObject({ phase: 'panes', error: expect.stringContaining('dropped') });
+    await go(); // nothing touched on the page that started over
+    expect(lists).toBe(3);
+    expect(role).toBe('thread');
+    steps.close();
   });
 
   it.each([
