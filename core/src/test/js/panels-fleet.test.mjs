@@ -57,6 +57,10 @@ test('a slider says what it is dragged to in the words of its own value', () => 
   assert.equal(at('5', 'After 5 min', '60')('12'), 'After 12 min');
   assert.equal(at('40', '40', '100')('55'), '55', 'with nothing around it');
   assert.equal(at('2', '12 of 2.5, 2 m')('3'), '12 of 2.5, 3 m', 'only the number itself, not one it is a part of');
+  assert.equal(at('1.5', '11.5, 1.50, 1.5.2, 3.1.5 and 1.5 m')('2'), '11.5, 1.50, 1.5.2, 3.1.5 and 2 m', 'nor one that only begins or ends like it');
+  assert.equal(at('1.5', 'Up to 11.5 m')('2'), '2', 'not there by itself: just the number');
+  assert.equal(at('5', 'At 5.')('7'), 'At 7.', 'a full stop is no part of it');
+  assert.equal(at('', 'Up to 2 m')('3'), '3', 'a panel that says no value');
   assert.equal(at('0', "Sensor's current setting")('1.7'), '1.7', 'no number in it: just the number');
   assert.equal(at('1', 'Level 1 of 1')('3'), '3', 'which one it is isn\'t known');
   assert.equal(sliding([{ value: '0', shown: 'Off', max: '10' }, { value: '2', shown: '2 m', max: '10' }])('3'), '3 m', 'another panel\'s says more');

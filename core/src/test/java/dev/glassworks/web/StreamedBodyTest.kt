@@ -13,8 +13,8 @@ import org.junit.Test
 import java.io.ByteArrayInputStream
 import java.io.IOException
 import java.net.InetAddress
-import java.net.Socket
 import java.util.concurrent.atomic.AtomicLong
+import javax.net.SocketFactory
 import kotlin.concurrent.thread
 
 /** A body the server streams to its handler (a shard's upload, #940), and the multipart form a page with no scripts sends. */
@@ -59,7 +59,7 @@ class StreamedBodyTest {
         }, bindAddress = InetAddress.getLoopbackAddress(), streamed = { true })
         server.start()
         try {
-            Socket("127.0.0.1", server.localPort).use { s ->
+            SocketFactory.getDefault().createSocket("127.0.0.1", server.localPort).use { s ->
                 s.soTimeout = 10_000
                 val out = s.getOutputStream().apply { write("POST /u HTTP/1.1\r\nHost: x\r\nContent-Length: 1000\r\n\r\n".toByteArray()); flush() }
                 val trickle = thread { try { repeat(100) { out.write(1); out.flush(); Thread.sleep(50) } } catch (_: IOException) { /* answered */ } }

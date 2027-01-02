@@ -21,7 +21,7 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import java.io.IOException
 import java.net.InetAddress
-import java.net.Socket
+import javax.net.SocketFactory
 
 /** Uploads over a slow connection, through the real server with its four workers: the panel goes on answering everyone else. */
 @RunWith(RobolectricTestRunner::class)
@@ -52,7 +52,7 @@ class ManageSlowUploadsTest {
         val at = "127.0.0.1:${server.localPort}"
         val cookie = b.cookies.entries.joinToString("; ") { (k, v) -> "$k=$v" }
         val csrf = HttpServer.enc(b.csrf())
-        fun send(text: String) = Socket("127.0.0.1", server.localPort).also { s -> s.getOutputStream().apply { write(text.toByteArray()); flush() } }
+        fun send(text: String) = SocketFactory.getDefault().createSocket("127.0.0.1", server.localPort).also { s -> s.getOutputStream().apply { write(text.toByteArray()); flush() } }
         val slow = List(4) {
             send("POST $path?csrf=$csrf HTTP/1.1\r\nHost: $at\r\nOrigin: http://$at\r\nCookie: $cookie\r\n" +
                 "Content-Type: multipart/form-data; boundary=XX\r\nContent-Length: 1000000\r\n\r\n--XX\r\n")

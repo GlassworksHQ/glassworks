@@ -12,10 +12,6 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
-import java.security.MessageDigest
-import javax.crypto.Cipher
-import javax.crypto.spec.GCMParameterSpec
-import javax.crypto.spec.SecretKeySpec
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import kotlin.concurrent.thread
@@ -212,19 +208,16 @@ class ManageSignInTimeTest {
         assertFalse("nor one cut off while it was written", half.exists())
     }
 
-    /** A sign-in as 1.3.0-beta.2 sealed it for [cookie] and [id] (its KeptSeal), in the sessions file. */
-    private fun beta2(b: ManageFixture.Browser, id: String = f.sessionId(), ageMs: Long = hour) {
-        val cookie = b.cookies[ManageServer.SESSION]!!
-        val iv = ByteArray(12) { it.toByte() }
-        val c = Cipher.getInstance("AES/GCM/NoPadding")
-        val key = MessageDigest.getInstance("SHA-256").digest("glassworks.manage.kept-sign-in.v1:$cookie".toByteArray())
-        c.init(Cipher.ENCRYPT_MODE, SecretKeySpec(key, "AES"), GCMParameterSpec(128, iv))
-        c.updateAAD(id.toByteArray())
-        val plain = JSONObject().put("ha", "http://192.0.2.10:8123").put("client", "http://192.0.2.40:8099/").put("refresh", "BETA-REFRESH").toString()
-        val sealed = (iv + c.doFinal(plain.toByteArray())).joinToString("") { "%02x".format(it) }
+    /**
+     * What 1.3.0-beta.2 left in the sessions file of [b]'s session: [SEALED], with the cookie and the session's id it was made
+     * for, which [b] has from now on.
+     */
+    private fun beta2(b: ManageFixture.Browser, ageMs: Long = hour) {
         val all = JSONArray(file.readText())
-        for (i in 0 until all.length()) all.getJSONObject(i).let { if (it.getString("id") == id) it.put("sealed", sealed).put("created", f.now - ageMs) }
+        assertEquals("one session", 1, all.length())
+        all.getJSONObject(0).put("key", SessionStore.hash(COOKIE)).put("id", SESSION_ID).put("sealed", SEALED).put("created", f.now - ageMs)
         file.writeText(all.toString())
+        b.cookies[ManageServer.SESSION] = COOKIE
     }
 
     private fun remembered() = f.Browser().also { it.cookies[ManageServer.SESSION] = f.sessions.create("Alex", SignedInWith.HOME_ASSISTANT, "Safari on Mac", true, f.haBase).first }
@@ -671,5 +664,14 @@ class ManageSignInTimeTest {
         f.server.sweep()
         assertEquals("never longer than an access token lasts", listOf("A"), f.endedLongLived)
         for (secret in listOf("\"A\"", "REFUSED")) assertTrue(f.events.none { secret in it })
+    }
+
+    private companion object {
+        const val COOKIE = "example-cookie-0123456789abcdefghijklmnopq"
+        const val SESSION_ID = "SESSION1"
+
+        /** Made outside this code, in beta.2's format, as [KeptSealTest]'s: `{"ha":…,"client":…,"refresh":"BETA-REFRESH"}`. */
+        const val SEALED = "000102030405060708090a0b55b6174c6f312086bb5d015f62fb93e62f542589720597a239df13f4d86225d03b6efb6344c8c41653e84e058f659f" +
+            "44fba017db9157df21941b6b43a470966609a1af3846a9cc01698d4dba31f8baa12fcad0644908b662f157a69d372c2e12d0381213af09d290756cfb"
     }
 }

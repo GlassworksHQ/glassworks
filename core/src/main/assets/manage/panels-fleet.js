@@ -130,6 +130,15 @@ export const doneAfter = (action, at) => (DONE_IN[action] == null ? null : at + 
  */
 export const isOver = (said, p) => !!said && said.after != null && !!p.health && p.asked >= said.after && !p.health.update?.installing && !p.health.frameUpdate?.installing;
 
+/** Where [number] stands in [text] by itself, not as a part of another one ("1.5" in "11.5" or "1.50"). */
+function places(text, number) {
+  const found = [];
+  for (let at = number ? text.indexOf(number) : -1; at >= 0; at = text.indexOf(number, at + 1)) {
+    if (!/[\d.,]$/.test(text.slice(0, at)) && !/^[.,]?\d/.test(text.slice(at + number.length))) found.push(at);
+  }
+  return found;
+}
+
 /**
  * What a slider says at a value it's dragged to: as one of [items] says its own ("Up to 1.2 m"), with that number in its place. Just
  * the number when none of them says theirs, as for one that goes by the sensor's own setting.
@@ -140,9 +149,9 @@ export function sliding(items) {
     const now = share ? String(Math.round(value * 100)) : String(value);
     for (const comma of [false, true]) {
       const put = (v) => (comma ? String(v).replace('.', ',') : String(v));
-      // What's before the number is matched and kept: Safari before 16.4 has no way to only look back.
-      const parts = shown.split(new RegExp('(^|[^\\d.,])' + put(now).replace('.', '\\.') + '(?![\\d]|[.,]\\d)'));
-      if (now !== '' && parts.length === 3) return (v) => parts[0] + parts[1] + put(share ? Math.round(v * 100) : v) + parts[2];
+      const number = put(now);
+      const [at, second] = places(shown, number);
+      if (at !== undefined && second === undefined) return (v) => shown.slice(0, at) + put(share ? Math.round(v * 100) : v) + shown.slice(at + number.length);
     }
   }
   return (v) => v;
