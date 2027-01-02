@@ -382,7 +382,8 @@ export function reachability(status, body) {
   if (status === 200 && body && body.api >= 1) return { state: 'up', version: body.version };
   const problem = body && typeof body.problem === 'string' ? body.problem : '';
   // 401 means the panel's Home Assistant didn't confirm the token: unknown, expired, or Home Assistant didn't answer it.
-  if (status === 401) return { state: 'refused', why: problem ? fill(words.refusalReason, { problem }) : words.refusal };
+  // `gone`: Home Assistant itself turned the token away, so it's no use to anyone any more.
+  if (status === 401) return { state: 'refused', why: problem ? fill(words.refusalReason, { problem }) : words.refusal, ...(body && body.refused === true ? { gone: true } : {}) };
   if (status === 503) return { state: 'busy', why: problem || words.checking };
   return { state: 'refused', why: problem || fill(words.refusedStatus, { status }) };
 }
@@ -632,7 +633,8 @@ export async function panelKeep(csrf, refresh, fetchFn = fetch, ms = ACCESS_MS) 
  * After this panel's app restarted ([run], which names its start, is another than the one this tab's [access] token came
  * from): it forgot the sign-in that token is from, so the tab brings it back (`POST /manage/ha/keep`), good for [left] more
  * seconds. The panel then serves the page's other tabs with it, and ends that sign-in in Home Assistant in time. Asks first,
- * so the token only goes where it's missing. `{ run, brought }` when the panel keeps one now ([run]: its start), else null.
+ * so the token only goes where it's missing. `{ run, brought }` when the panel keeps one now ([run]: its start), `{ gone }`
+ * when Home Assistant no longer takes the token, else null.
  */
 export async function bringBack(csrf, { access, run }, left, fetchFn = fetch, ms = ACCESS_MS) {
   const post = (form) => timed(fetchFn, '/manage/ha/keep', { method: 'POST', body: new URLSearchParams({ csrf, ...form }) }, ms);
@@ -643,7 +645,18 @@ export async function bringBack(csrf, { access, run }, left, fetchFn = fetch, ms
     // The same start: someone ended it, and Home Assistant would count the token as one more failed sign-in.
     if (!run || has.body.run === run) return null;
     const r = await post({ access, left: String(Math.max(0, Math.floor(left))) });
+    if (r.status === 403 && r.body && r.body.refused === true) return { gone: true };
     return r.status === 200 && r.body && r.body.ok === true ? { run: has.body.run, brought: true } : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Whether this panel keeps a Home Assistant sign-in for the session now: true or false, or null when it didn't say. */
+export async function panelHolds(csrf, fetchFn = fetch, ms = ACCESS_MS) {
+  try {
+    const r = await timed(fetchFn, '/manage/ha/keep', { method: 'POST', body: new URLSearchParams({ csrf, holds: '1' }) }, ms);
+    return r.status === 200 && r.body && typeof r.body.kept === 'boolean' ? r.body.kept : null;
   } catch {
     return null;
   }
@@ -666,7 +679,8 @@ export async function answers(ha, fetchFn = fetch, ms = 5_000) {
 
 /**
  * Ends the sign-in this panel keeps for All panels (`POST /manage/ha/forget`): it revokes it in Home Assistant. True when
- * HA confirmed it, false when not, and 'ended' when this Manage page's sign-in has ended, so the panel can't say.
+ * HA confirmed it, false when not, and 'ended' when this Manage page's sign-in has ended, so the panel can't say. From a
+ * panel that says which start it's in (`run`), an object: `ok`, `ended`, or `none` when it has none to end.
  */
 export async function panelForget(csrf, fetchFn = fetch, ms = FORGET_MS) {
   try {
@@ -676,8 +690,11 @@ export async function panelForget(csrf, fetchFn = fetch, ms = FORGET_MS) {
     // 403: the form token is another session's (signed in again in another tab); Try again would be refused the same.
     // 200 with left: HA's address had changed, so the panel didn't send the token to the old one: not revoked.
     // Only a readable { ok: true } confirms it: a body that didn't arrive may have said left (CodeRabbit on #534).
-    if (r.status === 200) return !r.body || r.body.ok !== true ? false : r.body.left ? 'left' : true;
+    if (r.status === 200) return !r.body || r.body.ok !== true ? false : r.body.left ? 'left' : r.body.run ? { ok: true, run: r.body.run } : true;
     // 503: the panel was busy and didn't start; the sign-in is still kept, so it's for Try again, not "may stay active".
+    const run = r.body && r.body.run;
+    if (run && r.status === 404 && r.body.none === true) return { none: true, run };
+    if (run && r.status === 401) return { ended: true, run };
     return r.status === 401 ? 'ended' : r.status === 403 ? 'stale' : r.status === 503 ? 'busy' : false;
   } catch {
     return false;

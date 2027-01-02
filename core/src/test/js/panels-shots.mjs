@@ -9,7 +9,7 @@
 // Touches nothing else: no real panel or Home Assistant, a temporary Chrome profile. Illustrative values only.
 //
 //   ./gradlew :kiosk:testDebugUnitTest --tests '*ManagePageMockups*' -Ps1MockupDir=/tmp/shots
-//   node core/src/test/js/panels-shots.mjs /tmp/shots/manage/13-all-panels.html /tmp/shots/panels [fleet|settings|exact|follow|sign-in|restart]
+//   node core/src/test/js/panels-shots.mjs /tmp/shots/manage/13-all-panels.html /tmp/shots/panels [fleet|settings|exact|follow|sign-in|restart|background]
 //
 // Chrome: CHROME=<path>, else Google Chrome's macOS path.
 
@@ -24,8 +24,8 @@ import { fileURLToPath } from 'node:url';
 
 // A third argument runs one part only, so they can run side by side: `fleet` (looking after several panels), `settings` (what
 // can go wrong while changing settings on several), `exact` (what a press does is what the page shows at that moment),
-// `follow` (the page follows what happens at the panels and to the sign-in), `sign-in` (the sign-ins, the handoff and copying) or
-// `restart` (this page's own panel restarts its app under it).
+// `follow` (the page follows what happens at the panels and to the sign-in), `sign-in` (the sign-ins, the handoff and copying),
+// `restart` (this page's own panel restarts its app under it) or `background` (it did while this page was in the background).
 const [pageFile, out, part = ''] = process.argv.slice(2);
 if (!pageFile || !out) throw new Error('usage: panels-shots.mjs <13-all-panels.html> <out dir>');
 const csp = readFileSync(pageFile.replace(/\.html$/, '.csp'), 'utf8').trim();
@@ -143,6 +143,8 @@ let staleCsrf = false;
 /** Whether this panel takes a tab's own sign-in to keep (`/manage/ha/keep`), and the forms it got. */
 let keepOk = false;
 const keeps = [];
+/** Home Assistant didn't confirm an end: the panel keeps that sign-in aside, to try it again. */
+let endPending = false;
 /** Names the start this panel's app is in, and the tokens the page brought back after another one. */
 let panelRun = 'run-1';
 const brought = [];
@@ -151,6 +153,11 @@ let restartsFor = 0;
 let awayUntil = 0;
 /** While set, Bedroom is still at an install until then. */
 let bedroomAtItUntil = 0;
+/** While set, every panel refuses the page's token: 'gone', Home Assistant turned it away, or 'unsure', it didn't answer. */
+let tokenDead = '';
+const deadAsked = [];
+/** What the page let go of as it went (`away`). */
+const lefts = [];
 /** What the page had the fake Home Assistant end over its websocket, and with which token. */
 const endedAtHa = [];
 /** While set, Porch holds its settings answers ({ waiting }) until the test answers them. */
@@ -224,10 +231,12 @@ async function handle(req, res) {
   }
   if (u.host === 'kitchen-panel.local:8099' && u.pathname === '/manage/ha/keep' && req.method === 'POST') {
     const f = await form(req);
+    if (f.get('away')) { lefts.push([f.get('away'), f.get('csrf') === csrfOnPage]); return send(res, 200, { ok: true }); }
     if (f.get('holds') || f.get('access')) {
       if (accessStatus === 401) return send(res, 401, { problem: 'Your sign-in to this Manage page has ended. Sign in again.', run: panelRun });
       if (f.get('csrf') !== csrfOnPage) return send(res, 403, { problem: 'This form has expired.' });
       if (f.get('holds')) return send(res, 200, { kept: panelSignIn && panelKeeps, run: panelRun });
+      if (tokenDead === 'gone') { deadAsked.push(u.host); return send(res, 403, { problem: 'Home Assistant no longer accepts this sign-in.', refused: true }); }
       brought.push({ access: f.get('access'), left: Number(f.get('left')) });
       panelKeeps = true;
       return send(res, 200, { ok: true });
@@ -244,8 +253,10 @@ async function handle(req, res) {
     forgetCsrfs.push(f.get('csrf'));
     if (forgetHeld) await forgetHeld.promise;
     if (f.get('csrf') !== csrfOnPage) return send(res, 403, { problem: 'This form has expired.' });
+    if (!panelKeeps && !endPending) return send(res, 404, { problem: 'No Home Assistant sign-in is kept for this browser.', none: true, run: panelRun });
     panelKeeps = false;
-    return forgetOk ? send(res, 200, { ok: true }) : send(res, 502, { problem: "Home Assistant didn't confirm it ended the sign-in. Try again." });
+    endPending = !forgetOk;
+    return forgetOk ? send(res, 200, { ok: true, run: panelRun }) : send(res, 502, { problem: "Home Assistant didn't confirm it ended the sign-in. Try again." });
   }
   if (u.pathname === '/manage/api/hello' && hellos[u.host]) return send(res, 200, { api: 1, glassworks: true, model: hellos[u.host] });
   if (stallScript && u.pathname === '/manage/js/' + stallScript) {
@@ -262,6 +273,7 @@ async function handle(req, res) {
     if (porchHeld) return void porchHeld.waiting.push(answer);
     return setTimeout(answer, 1500);
   }
+  if (tokenDead && p && u.pathname.startsWith('/manage/api/')) { deadAsked.push(u.host); return send(res, 401, { problem: "Home Assistant didn't confirm this sign-in. Sign in again.", ...(tokenDead === 'gone' ? { refused: true } : {}) }); }
   if (p && u.pathname === '/manage/api/health') return olderBedroom && u.host.startsWith('bedroom') ? send(res, 404, { problem: 'Not found.' }) : send(res, 200, health[u.host]);
   if (p && u.pathname === '/manage/api/backup') return send(res, 200, { glassworks: 'settings-backup', format: 1, saved: '2026-12-24T09:30:00Z', panel: { name: 'Glassworks Panel', version: p.version }, settings: [] });
   if (p && req.method === 'POST' && ['/manage/api/screen', '/manage/api/identify', '/manage/api/action', '/manage/api/shards'].includes(u.pathname)) {
@@ -432,6 +444,7 @@ try {
   for (const x of ['exact', 'follow']) if (!part || part === x) await exact(x);
   if (!part || part === 'sign-in') await signInAndCopy();
   if (!part || part === 'restart') await overARestart();
+  if (!part || part === 'background') await endedInTheBackground();
 } finally {
   cdp.close();
   // Its folder can go only once it has: on Windows a file in use can't be deleted.
@@ -1239,6 +1252,95 @@ async function overARestart() {
   assert.equal(brought.length, 2, 'nor brought back');
   assert.deepEqual(refused, [], 'the CSP blocked nothing the page did');
   console.log('ok: restart');
+}
+
+/** The tab was in the background for over two minutes when its panel's app restarted: the panel ended the sign-in first. */
+async function endedInTheBackground() {
+  await call('Page.addScriptToEvaluateOnNewDocument', { source: 'window.setInterval = (f) => { window.gwMinute = f; return 0; };' });
+  [panelSignIn, panelKeeps, accessStatus, panelRun] = [true, true, 200, 'run-1'];
+  await js('sessionStorage.clear()');
+  await call('Page.navigate', { url: PAGE });
+  await until(listed, 'the panels');
+  const kept = () => js("JSON.parse(sessionStorage.getItem('gw-ha'))");
+  const offers = (what) => `[...document.querySelectorAll('.main button')].some((b) => b.textContent.startsWith('${what}'))`;
+  const asked = () => deadAsked.length;
+  assert.ok((await kept()).access, 'the tab has the panel\'s token');
+
+  // Home Assistant only didn't answer: the token may be fine, so it stays.
+  tokenDead = 'unsure';
+  const had = accessAsked;
+  await js('window.gwMinute()');
+  await until("[...document.querySelectorAll('#gw-list .fcard .chip')].some((c) => c.textContent === 'Refused')", 'what the panels say');
+  await sleep(500);
+  assert.ok((await kept())?.access, 'an outage takes nothing away');
+  assert.equal(accessAsked, had, 'nor asks for another');
+  assert.equal(await js(offers('Continue')), false);
+
+  // Ended before the restart: the token goes, and nobody is sent it again.
+  [panelRun, panelKeeps, tokenDead] = ['run-2', false, 'gone'];
+  deadAsked.length = 0;
+  const ended = endedAtHa.length;
+  await js('window.gwMinute()');
+  await until(offers('Continue with Home Assistant'), 'Continue, not a list of refused panels');
+  await shot('90-background');
+  assert.equal(await kept(), null, 'the token is gone');
+  const first = asked();
+  for (let i = 0; i < 2; i++) { await js('window.gwMinute()'); await sleep(300); }
+  assert.equal(asked(), first, 'no panel gets it again');
+  assert.equal(brought.length, 0, 'nor is it brought back');
+  assert.equal(endedAtHa.length, ended, 'nor does Home Assistant');
+
+  // Another tab signed in again meanwhile: the page goes on with that.
+  [panelKeeps, tokenDead, panelRun] = [true, '', 'run-2'];
+  await call('Page.navigate', { url: PAGE });
+  await until(listed, 'the panels');
+  tokenDead = 'gone';
+  const given = accessAsked;
+  const minute = js('window.gwMinute()');
+  for (let i = 0; i < 100 && accessAsked === given; i++) await sleep(50);
+  tokenDead = '';
+  await minute;
+  await until(listed, 'the panels, with the newer sign-in');
+  assert.ok(accessAsked > given, 'a new token from the panel');
+
+  // Loaded again with a token that ended meanwhile: the panel says so once, and the tab doesn't try it at Home Assistant too.
+  [panelRun, panelKeeps, panelSignIn, tokenDead] = ['run-2b', false, false, 'gone'];
+  deadAsked.length = 0;
+  const sockets = wsTokens.length;
+  await call('Page.navigate', { url: PAGE });
+  await until(offers('Continue with Home Assistant'), 'Continue after loading it again');
+  await sleep(500);
+  assert.deepEqual([deadAsked, wsTokens.length, await kept()], [['kitchen-panel.local:8099'], sockets, null], 'asked once, and only by this panel');
+  [panelKeeps, panelSignIn, tokenDead, panelRun] = [true, true, '', 'run-2'];
+
+  // Signed out right after a restart, before the panel got the sign-in back: the tab ends it itself, with its token.
+  await call('Page.navigate', { url: PAGE });
+  await until(listed, 'the panels');
+  [panelRun, panelKeeps] = ['run-3', false];
+  const before = endedAtHa.length;
+  await js("[...document.querySelectorAll('#gw-head button')].find((b) => b.textContent === 'Sign out').click()");
+  await until(offers('Continue with Home Assistant'), 'signed out');
+  assert.deepEqual(endedAtHa.slice(before), [['fake-access-from-panel', 'this-one']], 'ended in Home Assistant');
+  assert.equal(await kept(), null);
+
+  // The same while the panel keeps a newer one, from another tab: both end.
+  panelKeeps = true;
+  await call('Page.navigate', { url: PAGE });
+  await until(listed, 'the panels');
+  panelRun = 'run-4';
+  await js("[...document.querySelectorAll('#gw-head button')].find((b) => b.textContent === 'Sign out').click()");
+  await until(offers('Continue with Home Assistant'), 'signed out again');
+  assert.deepEqual([endedAtHa.length - before, panelKeeps], [2, false], "the panel's, and the tab's own from before");
+
+  // The page goes: the panel needn't keep the sign-in over a restart for it.
+  [panelKeeps, lefts.length] = [true, 0];
+  await call('Page.navigate', { url: PAGE });
+  await until(listed, 'the panels');
+  await call('Page.navigate', { url: 'about:blank' });
+  for (let i = 0; i < 50 && !lefts.length; i++) await sleep(100);
+  assert.deepEqual(lefts, [['fake-access-from-panel', true]], 'says so as it goes, with its form token');
+  assert.deepEqual(refused, [], 'the CSP blocked nothing the page did');
+  console.log('ok: background');
 }
 
 /** The sign-ins and their ends, the handoff to a panel's own page, and copying settings. */

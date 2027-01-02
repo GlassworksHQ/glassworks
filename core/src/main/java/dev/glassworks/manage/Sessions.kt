@@ -214,6 +214,8 @@ class SessionStore(
 
     private fun load() {
         val f = file ?: return
+        // One that was being written when the app went: never read, and it may hold what the file does.
+        runCatching { tmp(f).delete() }
         if (!f.exists()) return
         try {
             val arr = JSONArray(f.readText())
@@ -231,8 +233,9 @@ class SessionStore(
             }
             dropExpired()
         } catch (_: Exception) {
-            // A damaged file signs everyone out; that is safe.
+            // A damaged file signs everyone out; that is safe. It goes from the disk too, with what 1.3.0-beta.2 kept in it.
             sessions.clear()
+            runCatching { f.delete() }
         }
     }
 
@@ -250,13 +253,15 @@ class SessionStore(
         )
         return try {
             f.parentFile?.mkdirs()
-            val tmp = File(f.parentFile, f.name + ".tmp")
+            val tmp = tmp(f)
             tmp.writeText(arr.toString())
             tmp.renameTo(f) || (f.delete() && tmp.renameTo(f))
         } catch (_: Exception) {
             false
         }
     }
+
+    private fun tmp(f: File) = File(f.parentFile, f.name + ".tmp")
 
     private fun randomToken(bytes: Int): String {
         val b = ByteArray(bytes)

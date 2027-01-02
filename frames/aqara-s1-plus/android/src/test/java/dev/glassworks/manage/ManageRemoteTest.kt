@@ -229,7 +229,8 @@ class ManageRemoteTest {
     /** Opened from another panel's All panels: that sign-in is a long-lived token, checked and running out like any other. */
     @Test fun aSignInFromAllPanelsEndsTheSameWay() {
         val other = f.Browser()
-        other.post(ManageServer.HANDOFF, mapOf("token" to "ACCESS", "next" to "/"), mapOf("origin" to "http://192.0.2.41:8099"))
+        fun opened() = other.post(ManageServer.HANDOFF, mapOf("token" to "ACCESS", "next" to "/"), mapOf("origin" to "http://192.0.2.41:8099"))
+        opened()
         assertEquals(1, f.madeLongLived.size)
         fun go(path: String, form: Map<String, String> = emptyMap()) = send(path, form, from = other, token = other.csrf())
         assertEquals(200, go(ManageRemote.START).status)
@@ -237,7 +238,9 @@ class ManageRemoteTest {
         f.monoMs += ManageServer.CONFIRM_MS + 1
         assertEquals(403, go(ManageRemote.TOUCH, tap).status)
         assertNull(f.banner)
-        f.refusedTokens.clear()
+        assertEquals("one Home Assistant turned away is over for good", 403, go(ManageRemote.START).status)
+        f.longLivedAnswer = "LONG-LIVED-2"
+        opened()
         assertEquals(200, go(ManageRemote.START).status)
         send(ManageRemote.STOP, from = other, token = other.csrf())
         f.monoMs += ManageServer.LONG_LIVED_USE_MS

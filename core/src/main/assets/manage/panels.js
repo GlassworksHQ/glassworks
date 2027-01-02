@@ -8,7 +8,7 @@
 // signed in, and copies settings from one panel to another. No panel sees another's requests. The token goes
 // only to a device Home Assistant lists as a Glassworks panel that answers as one first (readPanel).
 
-import { words, fill, answers, bringBack, panelKeep, authorizeUrl, base64url, copyOver, current, panelAccess, panelForget, panelsFrom, pair, picks, pkceChallenge, plan, readPanel, revokeAt, signedOutBy, storedFor, tokenRequest, usable } from './panels-core.js';
+import { words, fill, answers, bringBack, panelKeep, authorizeUrl, base64url, copyOver, current, panelAccess, panelForget, panelHolds, panelsFrom, pair, picks, pkceChallenge, plan, readPanel, revokeAt, signedOutBy, storedFor, tokenRequest, usable } from './panels-core.js';
 import { readHealth } from './panels-fleet.js';
 import { countText, h, head, pressing, redraw } from './panels-bits.js';
 import { cards } from './panels-cards.js';
@@ -201,11 +201,40 @@ async function fromPanel() {
  * lists it for weeks. Nobody waits for it. In the same start, the panel has ended it itself.
  */
 function endOwn(t, run) {
-  if (!t?.viaPanel || !t.run || !run || t.run === run || Date.now() >= t.until) return;
-  ask(t.access, ['auth/refresh_tokens'])
-    .then(([all]) => all.find((x) => x.is_current))
-    .then((x) => x && ask(t.access, [{ type: 'auth/delete_refresh_token', refresh_token_id: x.id }]))
-    .catch(() => { /* ended already */ });
+  if (fromBefore(t, run) && Date.now() < t.until) endWith(t);
+}
+
+/** Whether [t] is a token this panel gave in an earlier start than [run]. */
+const fromBefore = (t, run) => !!(t?.viaPanel && t.run && run && t.run !== run);
+
+/** Ends the sign-in [t]'s token is from in Home Assistant, with that token: true once it's ended, or wasn't taken any more. */
+async function endWith(t) {
+  try {
+    const [all] = await ask(t.access, ['auth/refresh_tokens']);
+    const own = all.find((x) => x.is_current);
+    if (!own) return false;
+    await ask(t.access, [{ type: 'auth/delete_refresh_token', refresh_token_id: own.id }]);
+    return true;
+  } catch (e) {
+    return e.signIn === true;
+  }
+}
+
+/**
+ * This panel ([got], its answer to the token [access]) says Home Assistant no longer takes the token it gave this tab: its
+ * sign-in was ended meanwhile, as before a restart while this tab was in the background. Whatever the panel keeps now, the
+ * token goes, and the page starts anew: with the panel's newer sign-in, or with Continue. True when it did.
+ */
+async function letGoOfGone(got, access) {
+  const ours = () => stored()?.viaPanel && stored().access === access;
+  if (!got.self || !got.reach.gone || !ours()) return false;
+  const mine = generation;
+  const kept = await panelHolds(csrf);
+  if (kept == null || mine !== generation || !ours()) return false;
+  keep(KEY, null);
+  haSignIn = kept;
+  start();
+  return true;
 }
 
 /** The panel's app may have restarted while this page was open: it gets this tab's sign-in back then ([bringBack]). */
@@ -215,6 +244,10 @@ async function keepAfterRestart() {
   const mine = generation;
   const got = await bringBack(csrf, t, (t.until - Date.now()) / 1000);
   if (!got) return false;
+  if (got.gone) {
+    if (mine === generation && stored()?.access === t.access) keep(KEY, null);
+    return false;
+  }
   // What the tab has by now, which may be newer than what it asked with.
   const now = stored();
   if (mine !== generation || now?.access !== t.access || now.run === got.run) return true;
@@ -224,7 +257,24 @@ async function keepAfterRestart() {
 }
 
 /** Ends [t] where it lives: the panel's kept sign-in through the panel, the tab's own at Home Assistant. */
-const end = (t) => (t.viaPanel ? panelForget(csrf) : revokeAt(ha, t.refresh));
+const end = (t) => (t.viaPanel ? endAtPanel(t) : revokeAt(ha, t.refresh));
+
+/**
+ * As [panelForget]. A panel that restarted since can't end the sign-in the tab's token is from, only another it may keep by
+ * now: that token is all that's left of it, so the tab ends it itself.
+ */
+async function endAtPanel(t) {
+  const r = await panelForget(csrf);
+  if (!r.run) return r;
+  const ended = fromBefore(t, r.run) ? await endWith(t) : true;
+  return r.ended ? 'ended' : ended;
+}
+
+// The page goes: the panel needn't keep the sign-in over a restart for it. Loaded again or back, it uses it again at once.
+addEventListener('pagehide', () => {
+  const t = stored();
+  if (t?.viaPanel) navigator.sendBeacon('/manage/ha/keep', new URLSearchParams({ csrf, away: t.access }));
+});
 
 async function signOut() {
   const t = stored();
@@ -424,6 +474,7 @@ async function again(p) {
   const t = await quietToken(stale);
   if (!t || stale()) return;
   const got = await readAll(p, t, stale);
+  if (await letGoOfGone(got, t)) return;
   if (p.self && usable(got) && !stale()) keepAfterRestart();
   if (stale() || asks.get(p.origin) !== ask) return;
   const before = panels.find((x) => x.origin === p.origin);
@@ -493,7 +544,9 @@ async function checkAll() {
     return h.health || h.old ? { ...p, ...h } : readAll(p, t, stale);
   }));
   if (stale()) return;
-  if (now.some((p) => p.self && usable(p))) keepAfterRestart();
+  const self = now.find((p) => p.self);
+  if (self && await letGoOfGone(self, t) || stale()) return;
+  if (self && usable(self)) keepAfterRestart();
   // What a person did meanwhile read some of them anew: those stay as they are.
   const before = panels;
   panels = panels.map((p, i) => (p === asked[i] ? now[i] : p));
@@ -767,7 +820,7 @@ async function start() {
   await Promise.all(panels.map(async (p, i) => {
     const stale = () => mine !== generation;
     const got = await readPanel(p, access, undefined, undefined, undefined, undefined, stale);
-    if (stale()) return;
+    if (stale() || await letGoOfGone(got, access) || stale()) return;
     panels[i] = got;
     drawList(me.name);
     const health = await healthOf(got, access, stale);

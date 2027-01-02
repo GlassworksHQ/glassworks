@@ -88,6 +88,14 @@ class ManageContinueTest {
         assertTrue("none made by itself", f.clients.list(f.haBase).isEmpty())
     }
 
+    @Test fun optimizeComesBackToAbout() {
+        val b = stale()
+        val page = b.post("/action/optimize", mapOf("csrf" to b.csrf()))
+        assertTrue(page.text().contains("name=\"next\" value=\"/about\""))
+        b.continues(page)
+        assertEquals("nothing runs by itself", 0, f.optimizeRequests)
+    }
+
     @Test fun someoneElseFindsNothingOfIt() {
         val b = stale()
         val asked = settings(b, erase, "value" to SettingsItem.Action.RUN)

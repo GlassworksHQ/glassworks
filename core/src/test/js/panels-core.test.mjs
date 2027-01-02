@@ -8,7 +8,7 @@ import assert from 'node:assert/strict';
 import { createHash, randomBytes } from 'node:crypto';
 import { test } from 'node:test';
 import { readFileSync } from 'node:fs';
-import { words, fill, answers, bringBack, panelKeep, ACCESS_MS, FORGET_MS, TOKEN_MS, MAX_WAIT_S, SETTINGS_MS, TRIES, WRITE_MS, accepts, backToTheme, copyOver, copyRows, authorizeUrl, hello, localHost, manageOrigin, panelAccess, panelForget, revokeAt, storedFor, tokenRequest, usable, writeSetting, outcome, pair, panelsFrom, picks, pkceChallenge, plan, reachability, readPanel, retrying, sha256, signedOutBy } from '../../main/assets/manage/panels-core.js';
+import { words, fill, answers, bringBack, panelKeep, ACCESS_MS, FORGET_MS, TOKEN_MS, MAX_WAIT_S, SETTINGS_MS, TRIES, WRITE_MS, accepts, backToTheme, copyOver, copyRows, authorizeUrl, hello, localHost, manageOrigin, panelAccess, panelHolds, panelForget, revokeAt, storedFor, tokenRequest, usable, writeSetting, outcome, pair, panelsFrom, picks, pkceChallenge, plan, reachability, readPanel, retrying, sha256, signedOutBy } from '../../main/assets/manage/panels-core.js';
 
 const english = JSON.parse(readFileSync(new URL('../../main/resources/dev/glassworks/i18n/manage/en.json', import.meta.url)));
 for (const [k, v] of Object.entries(english)) if (k.startsWith('manage.panels.')) words[k.slice('manage.panels.'.length)] = v;
@@ -640,6 +640,12 @@ test('after the panel restarted its app, and only then, the tab brings its token
     assert.equal(r.sent.length, 1, what + ': the token stays here');
   }
   assert.equal((await run({ status: 200, body: { kept: false, run: 'r2' } }, { status: 403, body: { problem: 'no' } })).got, null);
+  const turnedAway = async (url, init) => (init.body.get('holds') ? { status: 200, json: async () => ({ kept: false, run: 'r2' }) } : { status: 403, json: async () => ({ problem: 'no', refused: true }) });
+  assert.deepEqual(await bringBack('CSRF', { access: 'A', run: 'r1' }, 1, turnedAway, 1_000), { gone: true }, 'Home Assistant no longer takes it');
+  for (const kept of [true, false]) assert.equal(await panelHolds('CSRF', async () => ({ status: 200, json: async () => ({ kept, run: 'r2' }) }), 1_000), kept);
+  assert.equal(await panelHolds('CSRF', async () => ({ status: 401, json: async () => ({ problem: 'ended' }) }), 1_000), null, "doesn't say");
+  assert.equal(reachability(401, { problem: 'no', refused: true }).gone, true, 'turned away by Home Assistant');
+  assert.equal('gone' in reachability(401, { problem: 'no' }), false, 'or only not confirmed');
   assert.equal(await bringBack('CSRF', { access: 'A', run: 'r1' }, 1, async () => { throw new TypeError('Failed to fetch'); }, 1_000), null);
 });
 
@@ -678,6 +684,10 @@ test('after a sign-out mid-read no token goes out; server errors and a skipped r
   assert.equal(await panelForget('CSRF', answer(200, { ok: true }), 1_000), true);
   assert.equal(await panelForget('CSRF', answer(503, { problem: 'busy' }), 1_000), 'busy', 'not started: Try again, not "may stay active"');
   assert.equal(await panelForget('CSRF', answer(200, null), 1_000), false, 'an unreadable answer confirms nothing');
+  assert.deepEqual(await panelForget('CSRF', answer(404, { none: true, run: 'r2' }), 1_000), { none: true, run: 'r2' }, 'nothing to end: not a yes');
+  assert.deepEqual(await panelForget('CSRF', answer(200, { ok: true, run: 'r2' }), 1_000), { ok: true, run: 'r2' });
+  assert.deepEqual(await panelForget('CSRF', answer(401, { problem: 'ended', run: 'r2' }), 1_000), { ended: true, run: 'r2' });
+  assert.equal(await panelForget('CSRF', answer(404, { problem: 'no such page' }), 1_000), false);
   // The panel's renewal gets longer than a direct token request: its own call to HA can take most of 30 s.
   assert.ok(ACCESS_MS >= 30_000 && ACCESS_MS > TOKEN_MS);
 });

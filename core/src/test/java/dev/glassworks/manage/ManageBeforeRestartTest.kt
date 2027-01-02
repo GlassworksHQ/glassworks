@@ -113,6 +113,24 @@ class ManageBeforeRestartTest {
         assertTrue(went)
     }
 
+    /** Robolectric's reboot() comes back, as one Android refuses does: the app still runs, and so must its page. */
+    @Test fun aRebootThatDidntHappenLeavesThePageWorking() {
+        shadowOf(app).grantPermissions(android.Manifest.permission.REBOOT)
+        answer.countDown()
+        val page = keeping()
+        assertNull(page.actions.reboot())
+        main.idleFor(Duration.ofSeconds(1))
+        assertTrue(revoked.await(10, TimeUnit.SECONDS))
+        for (i in 0 until 100) { if (!page.server.keepsAnySignIn()) break; Thread.sleep(20); main.idle() }
+        main.idleFor(Duration.ofSeconds(3))
+        for (flag in listOf("stopping", "leaving")) {
+            val f = ManageServer::class.java.getDeclaredField(flag).apply { isAccessible = true }
+            for (i in 0 until 100) { if (!f.getBoolean(page.server)) break; Thread.sleep(20) }
+            assertFalse(flag, f.getBoolean(page.server))
+        }
+        assertEquals("signed in to Manage as before", 200, page.server.handle(HttpRequest("GET", "/about", emptyMap(), mapOf("host" to "localhost:8099", "cookie" to "gw_session=$cookie"))).status)
+    }
+
     @Test fun thePanelsStartsAreCountedWhereAndroidDoes() {
         assertNull(BootCount.of(app))
         Settings.Global.putInt(app.contentResolver, Settings.Global.BOOT_COUNT, 12)

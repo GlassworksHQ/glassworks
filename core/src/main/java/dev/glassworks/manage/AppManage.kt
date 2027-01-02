@@ -293,7 +293,7 @@ open class AppManage(
         val once = AtomicBoolean()
         val go = Runnable { if (once.compareAndSet(false, true)) done() }
         // Home Assistant slow or down mustn't hold the restart up.
-        main.postDelayed(go, END_WAIT_MS)
+        main.postDelayed(go, ManageServer.END_WAIT_MS)
         Thread({
             runCatching { server.stopNow() }.onFailure { Log.w(TAG, "couldn't end the kept sign-ins before the restart", it) }
             main.post(go)
@@ -625,9 +625,6 @@ open class AppManage(
 
         /** How long a restart or reboot waits, so the page that started it reaches the browser first. */
         const val ACTION_DELAY_MS = 1_000L
-
-        /** How long an app restart waits for Home Assistant to end what the page kept ([beforeRestart]). */
-        private const val END_WAIT_MS = 2_000L
 
         /** How long [Actions.installFrameUpdate] waits for the update thread to accept or refuse the start before returning [ManageFleet.PENDING]. */
         private const val FRAME_INSTALL_WAIT_MS = 5_000L
