@@ -1084,4 +1084,81 @@ class HaCodeDialogTest {
             assertEquals(format, listOf("1234"), sent)
         }
     }
+
+    private fun tapWindow(dialog: android.app.Dialog, x: Float, y: Float) {
+        val t = android.os.SystemClock.uptimeMillis()
+        for (action in listOf(android.view.MotionEvent.ACTION_DOWN, android.view.MotionEvent.ACTION_UP)) {
+            val e = android.view.MotionEvent.obtain(t, t, action, x, y, 0)
+            dialog.window!!.callback.dispatchTouchEvent(e)
+            e.recycle()
+        }
+        idle()
+    }
+
+    private fun pointInWindow(decor: View, target: View, dx: Float = target.width / 2f, dy: Float = target.height / 2f): Pair<Float, Float> {
+        val a = IntArray(2).also(target::getLocationInWindow)
+        val b = IntArray(2).also(decor::getLocationInWindow)
+        return (a[0] - b[0] + dx) to (a[1] - b[1] + dy)
+    }
+
+    private fun verifyEyeToggleKeepsTypingAndOutsideEndsIt(expectedDensity: Float) {
+        val dp = activity.resources.displayMetrics.density
+        assertEquals(expectedDensity, dp, 0.001f)
+        ask("number")
+        val dialog = HaCodeDialog.lastShown!!
+        val view = HaCodeDialog.lastView!!
+        val decor = dialog.window!!.decorView
+        val w = (960 * dp).toInt()
+        val h = (600 * dp).toInt()
+        decor.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(h, View.MeasureSpec.EXACTLY))
+        decor.layout(0, 0, w, h)
+        idle()
+
+        val imm = activity.getSystemService(android.content.Context.INPUT_METHOD_SERVICE) as android.view.inputmethod.InputMethodManager
+        assertTrue(view.codeInput.requestFocus())
+        imm.showSoftInput(view.codeInput, 0)
+        view.codeInput.setText("1234")
+        idle()
+        assertTrue(view.codeInput.isFocused)
+        assertTrue(shadowOf(imm).isSoftInputVisible)
+
+        val eye = all(view).single { it.isClickable && it.contentDescription == "Show password" }
+        val (ex, ey) = pointInWindow(decor, eye)
+        tapWindow(dialog, ex, ey)
+        assertEquals("eye reveals code", InputType.TYPE_CLASS_NUMBER, view.codeInput.inputType)
+        assertTrue("eye keeps focus", view.codeInput.isFocused)
+        assertTrue("eye keeps keyboard", shadowOf(imm).isSoftInputVisible)
+        assertEquals("1234", view.codeInput.text.toString())
+
+        tapWindow(dialog, ex, ey)
+        assertEquals("eye hides code again", InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_VARIATION_PASSWORD, view.codeInput.inputType)
+        assertTrue("second eye tap keeps focus", view.codeInput.isFocused)
+        assertTrue("second eye tap keeps keyboard", shadowOf(imm).isSoftInputVisible)
+        assertEquals("1234", view.codeInput.text.toString())
+
+        val box = view.codeInput.parent as View
+        val (px, py) = pointInWindow(decor, box, dx = 4f * dp, dy = 4f * dp)
+        tapWindow(dialog, px, py)
+        assertTrue("box padding keeps focus", view.codeInput.isFocused)
+        assertTrue("box padding keeps keyboard", shadowOf(imm).isSoftInputVisible)
+        assertEquals("1234", view.codeInput.text.toString())
+
+        // Tap truly outside the field box (on the dialog header next to the close button): ends typing.
+        val header = view.headerChromeView
+        val (ox, oy) = pointInWindow(decor, header, dx = header.width * 0.25f, dy = header.height / 2f)
+        tapWindow(dialog, ox, oy)
+        assertFalse("outside tap clears focus", view.codeInput.isFocused)
+        assertFalse("outside tap hides keyboard", shadowOf(imm).isSoftInputVisible)
+        assertEquals("1234", view.codeInput.text.toString())
+        dialog.dismiss()
+    }
+
+    @Test @Config(qualifiers = "w960dp-h600dp-mdpi")
+    fun eyeToggleKeepsFocusAndKeyboardAt1x() = verifyEyeToggleKeepsTypingAndOutsideEndsIt(1f)
+
+    @Test @Config(qualifiers = "w960dp-h600dp-hdpi")
+    fun eyeToggleKeepsFocusAndKeyboardAt15x() = verifyEyeToggleKeepsTypingAndOutsideEndsIt(1.5f)
+
+    @Test @Config(qualifiers = "w960dp-h600dp-420dpi")
+    fun eyeToggleKeepsFocusAndKeyboardAt2625x() = verifyEyeToggleKeepsTypingAndOutsideEndsIt(2.625f)
 }
