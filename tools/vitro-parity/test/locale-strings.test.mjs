@@ -9,7 +9,7 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { BUILT_KEYS } from '../lib/localekeys.mjs';
 import { FRAGMENTS, TEST_LANGUAGES, testStrings, usedKeys, within } from '../lib/localestrings.mjs';
-import { newerKeys } from '../lib/newerkeys.mjs';
+import { newerKeys, otherWords } from '../lib/newerkeys.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
 const JAVA = join(ROOT, 'engines/engine-vitro/src/main/java');
@@ -46,6 +46,21 @@ test('a template gone makes every key it built stale, and a source file gone too
 test('a key of a later release is listed until the pinned frontend has it', () => {
   const newer = { '2027.1': { 'ui.a.heat': 'Heat', 'ui.a.gas': 'Gas', 'ui.a.gone': 'Gone' } };
   assert.deepEqual(newerKeys(newer, ['ui.a.heat', 'ui.a.gas', 'ui.a.typo'], ['ui.a.heat', 'ui.a.typo']), { missing: ['ui.a.typo'], stale: ['ui.a.gas', 'ui.a.gone'] });
+});
+
+test('a key only an older release has is listed while Vitro asks for it, and goes when the pinned frontend has it', () => {
+  const older = { '2026.11': { 'ui.a.device': 'Add device', 'ui.a.back': 'Back', 'ui.a.unused': 'Unused' } };
+  // `back` is in the pinned frontend again, and nothing asks for `unused`.
+  assert.deepEqual(newerKeys(older, ['ui.a.back', 'ui.a.device', 'ui.a.typo'], ['ui.a.device', 'ui.a.typo']), { missing: ['ui.a.typo'], stale: ['ui.a.back', 'ui.a.unused'] });
+});
+
+test('an older word is exactly what its own release says', () => {
+  const older = { '2026.10': { 'ui.a.gone': 'Gone' }, '2026.11': { 'ui.a.device': 'Add device', 'ui.a.area': 'Add Area', 'ui.a.none': 'None' } };
+  const says = { '2026.11': { 'ui.a.device': 'Add device', 'ui.a.area': 'Add area' } };
+  assert.deepEqual(otherWords(older, (release) => says[release] ?? null), {
+    wrong: ['2026.11 ui.a.area: "Add Area", and the release says "Add area"', '2026.11 ui.a.none: "None", and the release says nothing'],
+    unread: ['2026.10'],
+  });
 });
 
 test('the keys are sorted and each once', () => {

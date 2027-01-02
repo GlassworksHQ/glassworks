@@ -68,7 +68,7 @@ class NotificationCenterTest {
             """{"tag":"doorbell","actions":[{"action":"open_gate","title":"Open the gate"}]}""")
         val id = cards.single().id
         center.tapAction(id, "open_gate")
-        assertEquals(listOf(ActionReport("open_gate", "doorbell")), reports)
+        assertEquals(listOf("open_gate" to "doorbell"), reports.map { it.action to it.tag })
         assertEquals(mapOf("action" to "open_gate", "tag" to "doorbell"), reports.single().data)
         assertEquals("esphome.notification_action", ActionReport.EVENT)
         assertTrue(cards.isEmpty())
