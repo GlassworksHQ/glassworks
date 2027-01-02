@@ -17,6 +17,7 @@
   "auth.page.landing.title": "Sign in to this panel",
   "auth.page.landing.body": "This lets the panel show your Home Assistant dashboard.",
   "auth.page.landing.foot": "You sign in directly on Home Assistant. The panel never sees your password.",
+  "auth.signin.tip": "Tip: Give the panel its own Home Assistant user, not an administrator.",
   "auth.page.continue": "Continue to Home Assistant",
   "auth.page.redirecting": "Redirecting to Home Assistant",
   "auth.page.already.title": "Already signed in",

@@ -83,6 +83,24 @@ class PersonAtThePanelTest {
         assertEquals("id-alex", prefs.signedInPerson)
     }
 
+    /** A panel that had a sign-in, however it ended, isn't at its first one. */
+    @Test fun onlyAPanelNobodySignedInOnIsAtItsFirstSignIn() {
+        assertTrue(HaAuth.firstSignIn)
+        settled()
+        assertEquals("signed in", false, HaAuth.firstSignIn)
+        prefs.auth = null
+        assertEquals("it ran out", false, HaAuth.firstSignIn)
+        signIn("id-alex", "made-up-2")
+        val done = CountDownLatch(1)
+        HaAuth.signOut("test") { done.countDown() }
+        assertTrue(done.await(5, TimeUnit.SECONDS))
+        assertEquals("signed out", false, HaAuth.firstSignIn)
+        assertTrue("a factory reset", prefs.resetSettings())
+        assertTrue(HaAuth.firstSignIn)
+        prefs.auth = StoredAuth("http://192.0.2.99:8123", "http://192.0.2.41:8099/", "made-up-3")
+        assertEquals("Home Assistant moved", false, HaAuth.firstSignIn)
+    }
+
     @Test fun signingOutIsLeaving() {
         settled()
         val done = CountDownLatch(1)

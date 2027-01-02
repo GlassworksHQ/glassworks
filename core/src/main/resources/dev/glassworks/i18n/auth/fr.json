@@ -17,6 +17,7 @@
   "auth.page.landing.title": "Se connecter à ce panneau",
   "auth.page.landing.body": "Cela permet au panneau d’afficher ton tableau de bord Home Assistant.",
   "auth.page.landing.foot": "Tu te connectes directement à Home Assistant. Le panneau ne voit jamais ton mot de passe.",
+  "auth.signin.tip": "Conseil : Donne au panneau son propre utilisateur Home Assistant, pas un administrateur.",
   "auth.page.continue": "Continuer vers Home Assistant",
   "auth.page.redirecting": "Redirection vers Home Assistant",
   "auth.page.already.title": "Déjà connecté",

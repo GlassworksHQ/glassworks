@@ -17,6 +17,7 @@
   "auth.page.landing.title": "Inicia sesión en este panel",
   "auth.page.landing.body": "Así podrás ver tu panel de control de Home Assistant en este dispositivo.",
   "auth.page.landing.foot": "Inicias sesión directamente en Home Assistant. El panel nunca ve tu contraseña.",
+  "auth.signin.tip": "Consejo: Dale al panel su propio usuario de Home Assistant, que no sea administrador.",
   "auth.page.continue": "Continuar en Home Assistant",
   "auth.page.redirecting": "Redirigiendo a Home Assistant",
   "auth.page.already.title": "Ya has iniciado sesión",

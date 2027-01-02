@@ -17,6 +17,7 @@
   "auth.page.landing.title": "Logga in på den här panelen",
   "auth.page.landing.body": "Då kan panelen visa din kontrollpanel i Home Assistant.",
   "auth.page.landing.foot": "Du loggar in direkt i Home Assistant. Panelen ser aldrig ditt lösenord.",
+  "auth.signin.tip": "Tips: Ge panelen en egen användare i Home Assistant, inte en administratör.",
   "auth.page.continue": "Fortsätt till Home Assistant",
   "auth.page.redirecting": "Skickar dig till Home Assistant",
   "auth.page.already.title": "Redan inloggad",

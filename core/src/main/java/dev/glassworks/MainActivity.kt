@@ -1422,6 +1422,7 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
             signinChecking = d.signinChecking,
             phone = if (preview) null else SetupSignals.phone,
             signinCode = if (preview) "" else SetupSignals.code,
+            signinTip = !preview && HaAuth.firstSignIn,
             adding = !preview && SetupSignals.invitation?.notice is dev.glassworks.auth.PanelApproval.Notice.Working,
             differentEntry = if (preview) null else SetupSignals.differentEntry(setupWindow),
             leftHome = if (!preview && asksAboutLeftHome()) prefs.leftHome else null,

@@ -353,6 +353,13 @@ object HaAuth {
      */
     val movedAway: Boolean get() = (authState as? AuthRead.Present)?.auth?.isFor(prefs.haBase) == false
 
+    /**
+     * Nobody has signed in on this wall panel yet, since it was installed or reset: then the sign-in has a tip about a user of
+     * the panel's own. Not in Glassworks Pocket, which is somebody's own.
+     */
+    val firstSignIn: Boolean
+        get() = ::prefs.isInitialized && authState == AuthRead.Absent && prefs.signedInPerson == null && home() == null && !inPocket
+
     /** Listener gets the new signed-in state on the main thread. */
     fun addListener(l: (Boolean) -> Unit) { listeners += l }
     fun removeListener(l: (Boolean) -> Unit) { listeners -= l }
@@ -518,7 +525,7 @@ object HaAuth {
         // Once signed in, only a Manage session may replace the sign-in (signedIn).
         val signIn = SignInServer(OAuth.SIGNIN_PORT, { prefs.haBase }, tokens, ::onSignedIn, states, thread = threadJoin,
             reach = prefs::route, signedIn = { signedIn }, onPhone = dev.glassworks.setup.SetupSignals::onPhone,
-            onScreen = { dev.glassworks.setup.SetupSignals.code },
+            onScreen = { dev.glassworks.setup.SetupSignals.code }, firstSignIn = { firstSignIn },
             icons = { name -> runCatching { context.assets.open("manage/$name").use { it.readBytes() } }.getOrNull() })
         signIn.approval = approval ?: panelApproval(context.applicationContext, panel).also { approval = it }
         // A Manage page that can't load (a class Android 6 refuses, #435) leaves the QR pages up, and the app with them.

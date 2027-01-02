@@ -17,6 +17,7 @@
   "auth.page.landing.title": "Accedi a questo pannello",
   "auth.page.landing.body": "Questo permette al pannello di mostrare la tua plancia di Home Assistant.",
   "auth.page.landing.foot": "Accedi direttamente a Home Assistant. Il pannello non vede mai la tua password.",
+  "auth.signin.tip": "Consiglio: Dai al pannello un utente di Home Assistant tutto suo, non un amministratore.",
   "auth.page.continue": "Prosegui su Home Assistant",
   "auth.page.redirecting": "Reindirizzamento a Home Assistant",
   "auth.page.already.title": "Già connesso",
