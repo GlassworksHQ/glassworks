@@ -10,6 +10,7 @@ import dev.glassworks.manage.HaUser
 import dev.glassworks.manage.WhoIs
 import dev.glassworks.testing.AuthThread
 import dev.glassworks.testing.FakeAndroidKeyStore
+import dev.glassworks.web.finishPageWrites
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
@@ -79,6 +80,7 @@ class PersonAtThePanelTest {
         HaAuth.dashboardClient = null
         HaAuth.personClient = null
         runCatching { prefs.auth = null }
+        finishPageWrites()
         FakeAndroidKeyStore.uninstall()
     }
 

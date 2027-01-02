@@ -58,7 +58,7 @@ import kotlin.math.roundToInt
  * ([tick]), stopped on detach, when hidden and while the card waits.
  */
 class ClockWeatherCardView(ctx: VitroCardContext, private val config: CardConfig) : CardSurface(ctx), ExactHeight {
-    internal val model = ClockWeatherCardModel(config.raw, HaLocale.current, ctx.haConfig())
+    internal val model = ClockWeatherCardModel(config.raw, HaLocale.current, ctx.haConfig)
     internal val text: Int get() = ctx.primaryInk
     internal val rem = 14f
     /** The card's context, for its list grid ([ListGrid]). */

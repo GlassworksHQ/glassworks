@@ -17,7 +17,11 @@ import kotlin.math.floor
  * entity's state, what it says while a finger moves it, and the service call a release makes. Percentages run from 0 to
  * 100 along the entity's range, whatever way the slider fills.
  */
-internal class BubbleSlider(private val raw: JSONObject, private val entity: String, private val celsius: Boolean) {
+internal class BubbleSlider(private val raw: JSONObject, private val entity: String, private val isCelsius: () -> Boolean) {
+    constructor(raw: JSONObject, entity: String, celsius: Boolean) : this(raw, entity, { celsius })
+
+    /** The temperature unit currently used for a climate slider (`°C` or `°F`). */
+    val temperatureUnit: String get() = if (isCelsius()) "°C" else "°F"
     private val domain = entity.substringBefore('.')
     private val kind = if (domain == "light") raw.text("light_slider_type") ?: "brightness" else ""
 
@@ -45,7 +49,7 @@ internal class BubbleSlider(private val raw: JSONObject, private val entity: Str
     private fun step(s: EntityState): Double = option("step") ?: when (domain) {
         "input_number", "number" -> s.number("step") ?: 1.0
         "fan" -> s.number("percentage_step") ?: 1.0
-        "climate" -> s.number("target_temp_step") ?: if (celsius) 0.5 else 1.0
+        "climate" -> s.number("target_temp_step") ?: if (isCelsius()) 0.5 else 1.0
         "media_player" -> 0.01
         else -> 1.0
     }
@@ -106,7 +110,7 @@ internal class BubbleSlider(private val raw: JSONObject, private val entity: Str
 
     private fun formatted(s: EntityState, v: Double): Pair<BigDecimal, String> {
         val unit = when (domain) {
-            "climate" -> if (celsius) "°C" else "°F"
+            "climate" -> temperatureUnit
             "light", "media_player", "cover", "fan" -> "%"
             else -> s.unit.orEmpty()
         }

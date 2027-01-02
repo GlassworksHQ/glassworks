@@ -15,19 +15,23 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
 import android.widget.LinearLayout
+import dev.glassworks.engine.vitro.cards.AreaCardView
 import dev.glassworks.engine.vitro.cards.BarGauge
 import dev.glassworks.engine.vitro.cards.ButtonGroup
 import dev.glassworks.engine.vitro.cards.DatePickerDialog
 import dev.glassworks.engine.vitro.cards.EntitiesCardView
 import dev.glassworks.engine.vitro.cards.HaCodeDialog
 import dev.glassworks.engine.vitro.cards.HaControlButton
+import dev.glassworks.engine.vitro.cards.HaControlSelect
 import dev.glassworks.engine.vitro.cards.MoreInfoSheet
 import dev.glassworks.engine.vitro.cards.TextButtonGroup
 import dev.glassworks.engine.vitro.cards.TileCardView
 import dev.glassworks.engine.vitro.cards.barColor
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
+import dev.glassworks.engine.vitro.data.HaDisplay
 import dev.glassworks.engine.vitro.model.LovelaceParser
+import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -398,5 +402,78 @@ class TilePressTest {
         assertNull(barColor(c, JSONObject("""{"severity":{"green":"0","red":"50"}}"""), 64.0))
         assertEquals(c.theme.color("success-color"), barColor(c, JSONObject("""{"severity":{"green":0,"red":"50"}}"""), 64.0))
         assertEquals(Color.GREEN, barColor(c, JSONObject("""{"segments":[{"from":"50","color":"#00ff00"}]}"""), 64.0))
+    }
+
+    @Test
+    fun draggedTapsOnFeatureButtonsDoNotFire() {
+        fun dragInside(v: View) {
+            val w = v.width.toFloat()
+            val y = v.height / 2f
+            val x0 = (w * 0.1f).coerceAtLeast(1f)
+            val x1 = (w * 0.9f).coerceAtMost(w - 1f)
+            assertTrue("button wide enough to drag past touch slop: $w", x1 - x0 > 20f)
+            MotionEvent.obtain(1000L, 1000L, MotionEvent.ACTION_DOWN, x0, y, 0).let { v.dispatchTouchEvent(it); it.recycle() }
+            MotionEvent.obtain(1000L, 1020L, MotionEvent.ACTION_MOVE, x1, y, 0).let { v.dispatchTouchEvent(it); it.recycle() }
+            MotionEvent.obtain(1000L, 1040L, MotionEvent.ACTION_UP, x1, y, 0).let { v.dispatchTouchEvent(it); it.recycle() }
+            idle()
+        }
+
+        put("media_player.tv", "playing", "supported_features" to 21181, "volume_level" to 0.5, "is_volume_muted" to false)
+        val playback = tile("media_player.tv", """{"type":"media-player-playback","controls":["media_play_pause"]}""")
+        dragInside(icon(playback, 0))
+        assertEquals("drag on media-player-playback must not fire", emptyList<String>(), calls)
+
+        val volSlider = tile("media_player.tv", """{"type":"media-player-volume-slider","show_mute_button":true}""")
+        dragInside(icon(volSlider, 0))
+        assertEquals("drag on media-player-volume-slider mute must not fire", emptyList<String>(), calls)
+
+        put("vacuum.bot", "docked", "supported_features" to 0x3FFF)
+        val vacuum = tile("vacuum.bot", """{"type":"vacuum-commands","commands":["start_pause"]}""")
+        dragInside(icon(vacuum, 0))
+        assertEquals("drag on vacuum-commands must not fire", emptyList<String>(), calls)
+
+        put("alarm_control_panel.home", "triggered", "supported_features" to 3)
+        val alarm = tile("alarm_control_panel.home", """{"type":"alarm-modes"}""")
+        dragInside(icon(alarm, 0))
+        assertEquals("drag on alarm-modes disarm must not fire", emptyList<String>(), calls)
+        put("alarm_control_panel.home", "disarmed", "supported_features" to 3)
+        lay()
+        dragInside(all(alarm).filterIsInstance<HaControlSelect>().single().getChildAt(0))
+        assertEquals("drag on alarm-modes select must not fire", emptyList<String>(), calls)
+
+        try {
+            HaDisplay.applyAreas(JSONArray("""[{"area_id":"den","name":"Den"}]"""))
+            HaDisplay.applyRegistry(JSONObject().put("entities", JSONArray().put(JSONObject().put("ei", "light.desk").put("ai", "den"))))
+            put("light.desk", "off")
+            val area = add(AreaCardView(ctx(), LovelaceParser.parseCard(JSONObject("""{"type":"area","area":"den","display_type":"compact","features":[{"type":"area-controls","controls":["light"]}]}"""))))
+            dragInside(icon(area, 0))
+            assertEquals("drag on area-controls must not fire", emptyList<String>(), calls)
+        } finally {
+            HaDisplay.reset()
+        }
+    }
+
+    @Test
+    fun staleVacuumAndMediaPlayerClicksDoNotFire() {
+        put("vacuum.bot", "cleaning", "supported_features" to 0x3FFF)
+        val vac = tile("vacuum.bot", """{"type":"vacuum-commands","commands":["start_pause","stop"]}""")
+        val (startPause, stop) = icon(vac, 0) to icon(vac, 1)
+        // State flips before the click lands: pause is no longer what start_pause would do, and stop is disabled when docked.
+        store.putLocal(EntityState("vacuum.bot", "docked", mapOf("supported_features" to 0x3FFF)))
+        startPause.performClick()
+        stop.performClick()
+        assertEquals("stale vacuum clicks must not fire", emptyList<String>(), calls)
+
+        put("media_player.tv", "playing", "supported_features" to 21181, "volume_level" to 0.5, "is_volume_muted" to false)
+        val playback = tile("media_player.tv", """{"type":"media-player-playback","controls":["power","media_play_pause"]}""")
+        val (power, playPause) = icon(playback, 0) to icon(playback, 1)
+        val slider = tile("media_player.tv", """{"type":"media-player-volume-slider","show_mute_button":true}""")
+        val mute = icon(slider, 0)
+        // Player goes unavailable before the clicks land.
+        store.putLocal(EntityState("media_player.tv", "unavailable", mapOf("supported_features" to 21181)))
+        power.performClick()
+        playPause.performClick()
+        mute.performClick()
+        assertEquals("stale media-player clicks must not fire", emptyList<String>(), calls)
     }
 }

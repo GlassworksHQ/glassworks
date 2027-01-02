@@ -5,6 +5,7 @@
 package dev.glassworks.engine.vitro.cards
 
 import dev.glassworks.engine.vitro.compat.NativeOptions
+import dev.glassworks.engine.vitro.model.text
 import dev.glassworks.engine.vitro.theme.CssColors
 import dev.glassworks.engine.vitro.theme.CssVarCalls
 import dev.glassworks.i18n.Catalog
@@ -82,7 +83,7 @@ internal object MiniGraphCompat {
                     if (!lineColor.isNull(i)) add(lineColor.optString(i))
                 }
             }
-            if (entities != null) for (i in 0 until entities.length()) (entities.opt(i) as? JSONObject)?.optString("color")?.takeIf { it.isNotEmpty() }?.let(::add)
+            if (entities != null) for (i in 0 until entities.length()) (entities.opt(i) as? JSONObject)?.text("color")?.let(::add)
         }
         // A bad literal is ignored by CSS, unlike an unresolved variable or a color only the browser understands.
         // Keep this outside drawableColor: an invalid fallback inside var() doesn't behave like an invalid literal.

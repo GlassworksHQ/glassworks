@@ -11,12 +11,24 @@ import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.model.CardRouter
 import dev.glassworks.engine.vitro.model.CardTier
+import dev.glassworks.engine.vitro.model.EntityFilterConfig
 import dev.glassworks.engine.vitro.model.ViewConfig
 import dev.glassworks.engine.vitro.model.VisibilityCondition
-import org.json.JSONArray
-import org.json.JSONObject
 import java.util.Collections
 import java.util.IdentityHashMap
+import java.util.WeakHashMap
+import org.json.JSONObject
+
+/** Cached [EntityFilterConfig.innerCard] per config object so repeated planning steps parse each filter once. */
+private val filterInnerCache = WeakHashMap<JSONObject, CardConfig>()
+@Volatile internal var filterInnerParsesForTests = 0
+
+private fun CardConfig.filterInner(): CardConfig = synchronized(filterInnerCache) {
+    filterInnerCache.getOrPut(raw) {
+        filterInnerParsesForTests++
+        EntityFilterConfig.innerCard(this)
+    }
+}
 
 /**
  * Cards made as their page opens, never ahead ([readyAhead]). Every other card Vitro draws itself asks Home Assistant
@@ -24,8 +36,8 @@ import java.util.IdentityHashMap
  * each type to that, and a new type has to pass it or be named here.
  */
 private val madeOnOpening = setOf(
-    // They pick their cards or rows from states that may not be known yet, or belong to another page.
-    "custom:auto-entities", "entity-filter", "iframe",
+    // They pick their cards or rows from whole-store states, or belong to another page.
+    "custom:auto-entities", "iframe",
     // A web card without the home's place, or with colors from the theme or a card around it: known only as it's built.
     "custom:horizon-card",
 )
@@ -37,24 +49,20 @@ private const val ROWS_PER_CARD = 3
 /** The cards a step builds with this one, a list counted by its rows; over [MOST_AT_ONCE] when one can't be built ahead. */
 private fun CardConfig.stepSize(): Int {
     if (type in madeOnOpening || CardSpecs[type] == null) return MOST_AT_ONCE + 1
+    if (type == "entity-filter") {
+        val inner = filterInner()
+        return if (inner.type == "entity-filter") MOST_AT_ONCE + 1 else inner.stepSize()
+    }
     if (type != "entities" && childCards.isNotEmpty()) return childCards.sumOf(CardConfig::stepSize)
-    if (BuildScheduler.isHeavyCard(this) || namesCamera(raw) || childCards.any { !it.readyAhead() }) return MOST_AT_ONCE + 1
+    if (BuildScheduler.isHeavyCard(this) || childCards.any { !it.readyAhead() }) return MOST_AT_ONCE + 1
     val rows = raw.optJSONArray("entities")?.length() ?: 0
     return ((rows + ROWS_PER_CARD - 1) / ROWS_PER_CARD).coerceAtLeast(1)
-}
-
-/** Whether something in [value] is a camera: its picture is made for the moment it's seen. */
-private fun namesCamera(value: Any?): Boolean = when (value) {
-    is String -> value.startsWith("camera.")
-    is JSONObject -> value.keys().asSequence().any { namesCamera(value.opt(it)) }
-    is JSONArray -> (0 until value.length()).any { namesCamera(value.opt(it)) }
-    else -> false
 }
 
 /** Whether idle time builds this card before its page opens. */
 internal fun CardConfig.readyAhead(): Boolean {
     if (stepSize() <= MOST_AT_ONCE) return true
-    if (!splittableContainer() || type == "entities" && namesCamera(raw)) return false
+    if (!splittableContainer()) return false
     return childCards.all(CardConfig::readyAhead)
 }
 
@@ -101,16 +109,18 @@ internal fun VitroView.cardsAhead(view: ViewConfig, web: Set<CardConfig> = empty
     }
     fun shows(conditions: List<VisibilityCondition>) =
         conditions.isEmpty() || conditions.all { it.dependsOnColumnsAlone() } && columns?.holds(conditions) == true
-    return cardsAhead(view.sections.filter { shows(it.visibility) }.flatMap { it.cards }, web)
+    val mainCards = view.sections.filter { shows(it.visibility) }.flatMap { it.cards }
+    val sideCards = view.sidebar?.takeIf { shows(it.visibility) }?.sections?.filter { shows(it.visibility) }?.flatMap { it.cards }.orEmpty()
+    return cardsAhead(mainCards + sideCards, web)
 }
 
 internal fun cardsAhead(cards: List<CardConfig>, web: Set<CardConfig> = emptySet()): Set<CardConfig> =
     cards.filterTo(cardSet()) { it !in web && it.readyAhead() }
 
 internal fun VitroView.canPrepare(view: ViewConfig, web: Set<CardConfig> = emptySet()): Boolean {
-    if (view.type != "masonry" && view.type != "sections" && view.type != "panel") return false
-    if (view.layoutCardType != null || view.strategy || view.sidebar != null) return false
-    if (view.sections.any { it.strategy }) return false
+    if (view.type != "masonry" && view.type != "sections" && view.type != "panel" && view.type != "sidebar") return false
+    if (view.layoutCardType != null || view.strategy) return false
+    if (view.allSections.any { it.strategy }) return false
     val context by lazy { cardContext(resolveViewTheme(view), view.index, view.type) }
     fun pinned(card: CardConfig): Boolean {
         if (!cardModStyles(card)) return false
@@ -119,8 +129,19 @@ internal fun VitroView.canPrepare(view: ViewConfig, web: Set<CardConfig> = empty
     // Built with the page's frame, before its first step.
     val frame = view.badges + listOfNotNull(view.header.card, view.footer.card)
     if (!frame.all { it !in web && it.stepSize() <= MOST_AT_ONCE && !pinned(it) }) return false
+    // Filters with `show_empty: false` settle their section visibility on show (entity-filter re-checks synchronously;
+    // auto-entities stays deferred and promoteFirstScreen re-checks if it collapses), so they don't block preparation.
+    fun blocksPrepare(card: CardConfig): Boolean = when (card.type) {
+        "custom:auto-entities" -> false
+        "entity-filter" -> {
+            val inner = card.filterInner()
+            inner.type == "entity-filter" || blocksPrepare(inner)
+        }
+        "conditional" -> card.childCards.any(::blocksPrepare)
+        else -> mayHideItself(card)
+    }
     fun allowed(card: CardConfig): Boolean =
-        !mayHideItself(card) && !pinned(card) && card.childCards.all(::allowed)
+        !blocksPrepare(card) && !pinned(card) && card.childCards.all(::allowed)
 
     return CardRouter.viewRoots(view).all { allowed(it.card) } && cardsAhead(view, web).isNotEmpty()
 }
@@ -129,8 +150,11 @@ internal fun VitroView.canPrepare(view: ViewConfig, web: Set<CardConfig> = empty
 internal fun VitroView.idleInputs(view: ViewConfig, web: Set<CardConfig>): ViewConfig {
     val ahead = cardsAhead(view, web)
     if (!view.isSectionsLayout) return if (ahead.size == view.cards.size) view else view.copy(cards = view.cards.filter(ahead::contains))
-    if (ahead.size == view.sections.sumOf { it.cards.size }) return view
-    return view.copy(sections = view.sections.map { section -> section.copy(cards = section.cards.filter(ahead::contains)) })
+    if (ahead.size == view.allSections.sumOf { it.cards.size }) return view
+    return view.copy(
+        sections = view.sections.map { section -> section.copy(cards = section.cards.filter(ahead::contains)) },
+        sidebar = view.sidebar?.let { sb -> sb.copy(sections = sb.sections.map { s -> s.copy(cards = s.cards.filter(ahead::contains)) }) },
+    )
 }
 
 /** Controls are chosen when a card is built. Rebuild on first open if that choice could have changed. */

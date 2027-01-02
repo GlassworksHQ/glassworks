@@ -101,7 +101,7 @@ object AutoEntitiesFilter {
                 when (val e = arr.opt(i)) {
                     is String -> e.trim().takeIf { it.isNotEmpty() }?.let { out += Match(it, null) }
                     is JSONObject -> {
-                        val id = e.optString("entity", "").ifEmpty { null }
+                        val id = e.text("entity")
                         if (id != null) {
                             val opts = JSONObject(e.toString()).apply { remove("entity") }
                             out += Match(id, opts.takeIf { it.length() > 0 })
@@ -456,8 +456,8 @@ object AutoEntitiesFilter {
      * values lexicographically as strings rather than treating them as equal.
      */
     internal fun sortOnly(list: List<Match>, sort: JSONObject, lookup: (String) -> EntityState?): List<Match> {
-        val method = sort.optString("method", "none")
-        val attribute = sort.optString("attribute", "")
+        val method = sort.text("method") ?: "none"
+        val attribute = sort.text("attribute").orEmpty()
         if (method.isEmpty() || method == "none") return list
         val numeric = sort.optBoolean("numeric", false) || method == "last_changed" || method == "last_updated"
         val ignoreCase = sort.optBoolean("ignore_case", false)

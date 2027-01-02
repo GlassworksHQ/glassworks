@@ -695,8 +695,8 @@ class AuditVitroDashboardTest(unittest.TestCase):
         def reasons(items):
             return auditor.option_reasons(dict(card, state_content=items), card["type"])
 
-        self.assertEqual([], reasons(["entity-id", "area_name", "last-updated", "missing", "fan_modes", "{{ value }}", "{% if on %}On{% endif %}"]))
-        for item in ["${state}", "[[[ return foo ]]]", "room.name", "items[0]", "forecast"]:
+        self.assertEqual([], reasons(["entity-id", "area_name", "last-updated", "missing", "fan_modes", "room.name", "items[0]", "forecast", "forecast[0].temperature", "days[0]['temp-zone']", "{{ value }}", "{% if on %}On{% endif %}"]))
+        for item in ["${state}", "[[[ return foo ]]]", "days[bad]", "days['foo bar']", "days.constructor"]:
             with self.subTest(item=item):
                 self.assertIn("state_content", reasons(["state", item])[0])
 

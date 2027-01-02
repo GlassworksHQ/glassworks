@@ -27,6 +27,8 @@ import dev.glassworks.engine.vitro.ui.PhotoView
 import dev.glassworks.engine.vitro.ui.PictureBox
 import dev.glassworks.engine.vitro.ui.SizedPicture
 import dev.glassworks.engine.vitro.ui.VitroCardContext
+import dev.glassworks.engine.vitro.ui.endOnDrop
+import dev.glassworks.engine.vitro.ui.whileShown
 import dev.glassworks.engine.vitro.ui.VitroImageCache
 import dev.glassworks.engine.vitro.ui.displayLongerPx
 import dev.glassworks.engine.vitro.ui.findVitroView
@@ -146,6 +148,8 @@ internal class PictureImageElement(
     private val visibleRect = Rect()
     private val onScrolled = ViewTreeObserver.OnScrollChangedListener { followOnScreen(scrolled = true) }
     private val onLaidOut = ViewTreeObserver.OnGlobalLayoutListener { followOnScreen(scrolled = false) }
+
+    private var unwatchGate: (() -> Unit)? = null
 
     init {
         clipChildren = clickable
@@ -398,7 +402,7 @@ internal class PictureImageElement(
     }
 
     private var media = feed?.let { DashboardCover.Media(::followShown) }
-    private val windowAwake get() = windowVisible && media?.asleep != true
+    private val windowAwake get() = windowVisible && media?.asleep != true && ctx.whileShown.now
 
     private fun updatePlayback() {
         if (feed != null || ctx.scope.lookOnly) return
@@ -479,12 +483,22 @@ internal class PictureImageElement(
         windowVisible = windowVisibility == VISIBLE
         if (media != null) linkMedia()
         else if (shownUrl == null && loadingUrl == null) updateVisuals()
-        followShown()
+        var gateRan = false
+        if (feed != null) {
+            unwatchGate?.invoke()
+            unwatchGate = ctx.whileShown.eachTime {
+                gateRan = true
+                if (isAttachedToWindow) followShown()
+            }
+        }
+        if (!gateRan) followShown()
     }
 
     override fun onDetachedFromWindow() {
         playback?.show(false)
         if (media != null) unlinkMedia()
+        unwatchGate?.invoke()
+        unwatchGate = null
         earlyStarted = false
         runGuarded("camera") { feed?.stop() }
         super.onDetachedFromWindow()
@@ -517,6 +531,7 @@ internal class PictureImageElement(
     private fun followShown() {
         if (playback != null) followOnScreen(scrolled = false)
         val f = feed ?: return
+        if (!cameraUnavailable && isShown && windowAwake) runGuarded("camera") { f.prefetchOnOpen() }
         runGuarded("camera") { CameraRest.followShown(this, f, stream, cameraUnavailable, windowAwake) { followOnScreen(scrolled = false) } }
     }
 }

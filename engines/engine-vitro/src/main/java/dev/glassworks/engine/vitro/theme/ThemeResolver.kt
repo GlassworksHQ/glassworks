@@ -454,8 +454,8 @@ data class ThemeCatalog(
 
         private fun parse(raw: JSONObject?): ThemeCatalog {
             if (raw == null) return ThemeCatalog()
-            val defTheme = raw.optString("default_theme", "default").ifEmpty { "default" }
-            val defDark = raw.optString("default_dark_theme", "").ifEmpty { null }
+            val defTheme = raw.text("default_theme") ?: "default"
+            val defDark = raw.text("default_dark_theme")
             val themesObj = raw.optJSONObject("themes") ?: return ThemeCatalog(defTheme, defDark)
             val map = LinkedHashMap<String, ThemeDefinition>()
             val names = themesObj.keys()

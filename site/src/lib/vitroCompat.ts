@@ -1240,8 +1240,9 @@ function checkOptions(card: Obj, type: string, reasons: Set<string>) {
       for (const k of Object.keys(params)) if (!SWIPE_PARAMETERS.has(k)) reasons.add("swipe-card has a Swiper parameter Vitro doesn't run natively");
       if ("pagination" in params) {
         const p = params.pagination;
-        const t = isObj(p) && typeof p.type === "string" && p.type ? p.type : "bullets";
-        if (t !== "bullets" && t !== "fraction") reasons.add("swipe-card `pagination.type` isn't drawn natively");
+        const hasType = isObj(p) && "type" in p;
+        const t = hasType ? (p.type == null || p.type === "" ? null : String(p.type)) : "bullets";
+        if (t !== null && t !== "bullets" && t !== "fraction") reasons.add("swipe-card `pagination.type` isn't drawn natively");
         if (isObj(p) && p.dynamicBullets === true) reasons.add("swipe-card `dynamicBullets` isn't drawn natively");
         if (isObj(p) && p.hideOnClick) reasons.add("swipe-card `hideOnClick` isn't drawn natively");
       }

@@ -44,7 +44,7 @@ internal class DisplayRegistryFollows(
             transport.subscribe(JSONObject().put("type", "subscribe_events").put("event_type", HassRegistries.Kind.FLOORS.event), expectedGen = gen) {
                 bursts.refetch(HassRegistries.Kind.FLOORS, gen)
             }
-            reads.fetch(HassRegistries.Kind.FLOORS, gen, -1, display = true)
+            reads.fetch(HassRegistries.Kind.FLOORS, gen, -1, display = true, initial = true)
         }
     }
 

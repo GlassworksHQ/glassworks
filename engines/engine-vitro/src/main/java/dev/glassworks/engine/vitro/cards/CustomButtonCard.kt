@@ -24,6 +24,7 @@ import dev.glassworks.engine.vitro.compat.ButtonCardCompat
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.model.ActionConfig
 import dev.glassworks.engine.vitro.model.CardConfig
+import dev.glassworks.engine.vitro.model.text
 import dev.glassworks.engine.vitro.scripts.ScriptCards
 import dev.glassworks.engine.vitro.theme.CardModUnset
 import dev.glassworks.engine.vitro.theme.CssVariables
@@ -83,8 +84,8 @@ class CustomButtonCardView(private val ctx: VitroCardContext, private val config
     private val shut = ScriptCards.on && scripts == null && ButtonCardPlaces.decidesActions(config.raw)
     private var errorCard: ErrorCardView? = null
     private val entityId: String? = (raw.opt("entity") as? String)?.ifEmpty { null }?.let(ButtonCardJs::literal)
-    private val layout: String = raw.optString("layout", "vertical").ifEmpty { "vertical" }
-    private val colorType: String = raw.optString("color_type", "icon").ifEmpty { "icon" }
+    private val layout: String = raw.text("layout") ?: "vertical"
+    private val colorType: String = raw.text("color_type") ?: "icon"
     private val blank = colorType == "blank-card"
     private val sectionMode = raw.optBoolean("section_mode", false)
     // A blank card is drawn without the box that keeps the ratio.

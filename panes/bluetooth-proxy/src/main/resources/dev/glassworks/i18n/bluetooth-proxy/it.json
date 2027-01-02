@@ -40,7 +40,7 @@
   "bluetooth-proxy.off": "Disattivato",
   "bluetooth-proxy.offNote": "Il proxy Bluetooth è disattivato. Il pannello non esegue scansioni e Home Assistant non riceve più segnali dai dispositivi tramite il pannello.",
   "bluetooth-proxy.on": "Attivo",
-  "bluetooth-proxy.perMinute": "un minuto",
+  "bluetooth-proxy.perMinute": "al minuto",
   "bluetooth-proxy.permission": "Manca un’autorizzazione",
   "bluetooth-proxy.rate": "{count} al minuto",
   "bluetooth-proxy.refused": "Questo pannello non permette alle app di farlo. Attivalo nelle impostazioni del pannello stesso.",

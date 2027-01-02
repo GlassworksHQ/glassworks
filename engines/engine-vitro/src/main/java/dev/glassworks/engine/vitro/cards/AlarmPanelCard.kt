@@ -709,7 +709,7 @@ class AlarmPanelCardView(ctx: VitroCardContext, private val config: CardConfig) 
         /** The card's `states`, as HA uses them: an empty list shows no arm buttons; no `states`, HA's defaults. */
         fun readStates(arr: JSONArray?): List<String> {
             if (arr == null) return DEFAULT_STATES
-            return (0 until arr.length()).mapNotNull { arr.optString(it, "").ifEmpty { null } }
+            return (0 until arr.length()).mapNotNull { if (arr.isNull(it)) null else arr.optString(it, "").ifEmpty { null } }
         }
 
         /** HA's AlarmControlPanelEntityFeature bit for each arm action. */

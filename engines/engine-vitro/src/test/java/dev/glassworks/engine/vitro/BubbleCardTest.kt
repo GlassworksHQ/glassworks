@@ -221,8 +221,10 @@ class BubbleCardTest {
             assertEquals(CardRoute.ISLAND, rejected.route)
             assertTrue(rejected.reasons.any { "state_content" in it })
         }
-        check("button", "light.desk", "nested.value")
-        check("media-player", "media_player.tv", "forecast")
+        check("button", "light.desk", "days[bad]")
+        check("media-player", "media_player.tv", "days.constructor")
+        assertEquals(CardRoute.NATIVE, route("""{"type":"custom:bubble-card","card_type":"button","entity":"light.desk","state_content":["state","nested.value"]}""").route)
+        assertEquals(CardRoute.NATIVE, route("""{"type":"custom:bubble-card","card_type":"media-player","entity":"media_player.tv","state_content":["state","forecast"]}""").route)
     }
 
     @Test
@@ -267,7 +269,7 @@ class BubbleCardTest {
             """{"type": "custom:bubble-card", "card_type": "button", "entity": "light.desk", "styles": ".bubble-icon { margin: 0; }"}""" to "styles",
             """{"type": "custom:bubble-card", "card_type": "separator", "entity": "light.desk", "styles": ".bubble-name { display: none }"}""" to "styles",
             """{"type": "custom:bubble-card", "card_type": "button", "entity": "light.desk", "card_layout": "large-3-rows"}""" to "card_layout",
-            """{"type": "custom:bubble-card", "card_type": "button", "entity": "weather.home", "show_attribute": true, "attribute": "forecast"}""" to "attribute",
+            """{"type": "custom:bubble-card", "card_type": "button", "entity": "weather.home", "show_attribute": true, "attribute": "days[bad]"}""" to "attribute",
             """{"type": "custom:bubble-card", "card_type": "separator", "name": "Lights", "sub_button": [{"entity": "light.desk", "select_attribute": "alarm_modes"}]}""" to "sub_button",
             """{"type": "custom:bubble-card", "card_type": "button", "entity": "conversation.home"}""" to "entity",
             """{"type": "custom:bubble-card", "card_type": "cover", "entity": "cover.blind"}""" to "card_type",
@@ -389,11 +391,13 @@ class BubbleCardTest {
     }
 
     @Test
-    fun aForecastOrANestedAttributeGoesToTheIsland() {
+    fun supportedForecastAndNestedAttributesAreNativeWhileUnsupportedPathsGoToTheIsland() {
         fun to(attribute: String) = route("""{"type": "custom:bubble-card", "card_type": "button", "button_type": "state", "entity": "sun.sun",
-            "show_state": false, "show_attribute": true, "attribute": "$attribute"}""").route
-        for (attribute in listOf("forecast", "forecast[0].temperature", "days.monday")) assertEquals(attribute, CardRoute.ISLAND, to(attribute))
-        for (attribute in listOf("elevation", "next_rising", "start_time", "timestamp")) assertEquals(attribute, CardRoute.NATIVE, to(attribute))
+            "show_state": false, "show_attribute": true, "attribute": ${JSONObject.quote(attribute)}}""").route
+        for (attribute in listOf("forecast", "forecast[0].temperature", "days.monday", "days[0]['temp-zone']", "elevation", "next_rising", "start_time", "timestamp")) {
+            assertEquals(attribute, CardRoute.NATIVE, to(attribute))
+        }
+        for (attribute in listOf("days[bad]", "days['foo bar']", "days.constructor")) assertEquals(attribute, CardRoute.ISLAND, to(attribute))
     }
 
     @Test
@@ -1211,5 +1215,30 @@ class BubbleCardTest {
         } finally {
             metrics.density = saved
         }
+    }
+
+    @Test
+    fun bubbleMasonryAndSectionGridDefaultsMatchUpstream() {
+        fun grid(json: String) = dev.glassworks.engine.vitro.ui.HaGridSize.of(card(json), element = null)
+        fun masonry(json: String) = dev.glassworks.engine.vitro.model.HaCardSize.of(card(json))
+
+        // src/index.js:547-561: cover reports getCardSize() == 2; other non-pop-up card types report 1.
+        assertEquals(2.0, masonry("""{"type":"custom:bubble-card","card_type":"cover","entity":"cover.blinds"}"""), 1e-6)
+        assertEquals(1.0, masonry("""{"type":"custom:bubble-card","card_type":"button","entity":"light.lamp"}"""), 1e-6)
+        assertEquals(1.0, masonry("""{"type":"custom:bubble-card","card_type":"media-player","entity":"media_player.tv"}"""), 1e-6)
+        assertEquals(1.0, masonry("""{"type":"custom:bubble-card","card_type":"climate","entity":"climate.room"}"""), 1e-6)
+
+        // src/index.js:569: horizontal-buttons-stack always defaults to 1.3 rows in sections.
+        val hbs = grid("""{"type":"custom:bubble-card","card_type":"horizontal-buttons-stack","1_link":"#living"}""")
+        assertEquals(12, hbs.columns)
+        assertEquals(1.3, hbs.rowSize ?: Double.NaN, 1e-6)
+
+        // src/index.js:571-573: separator uses 0.8 rows whenever rows is falsy (absent, null, 0, ""), auto for positive rows, and respects grid_options.rows.
+        for (extra in listOf("", ""","rows":null""", ""","rows":0""", ""","rows":"" """)) {
+            val sep = grid("""{"type":"custom:bubble-card","card_type":"separator","name":"Lights"$extra}""")
+            assertEquals("separator with $extra -> 0.8 rows", 0.8, sep.rowSize ?: Double.NaN, 1e-6)
+        }
+        assertNull(grid("""{"type":"custom:bubble-card","card_type":"separator","name":"Lights","rows":2}""").rowSize)
+        assertEquals(2.0, grid("""{"type":"custom:bubble-card","card_type":"separator","name":"Lights","grid_options":{"rows":2}}""").rowSize ?: Double.NaN, 1e-6)
     }
 }

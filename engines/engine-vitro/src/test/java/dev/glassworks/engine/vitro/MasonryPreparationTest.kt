@@ -20,6 +20,7 @@ import dev.glassworks.engine.vitro.camera.CameraStreamKind
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.cards.TileTimerProgress
 import dev.glassworks.engine.vitro.data.EntityStore
+import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.model.CardRouter
 import dev.glassworks.engine.vitro.model.DashboardConfig
 import dev.glassworks.engine.vitro.model.LovelaceParser
@@ -223,7 +224,7 @@ class MasonryPreparationTest {
 
     @Test fun sevenSamplesDoNoMoreWorkThanTheirSimpleCardsUntilOpening() {
         val views = fixture("lovelace").getJSONArray("views")
-        val counts = listOf(21, 20, 48, 47, 110, 47, 110)
+        val counts = listOf(22, 20, 48, 48, 112, 48, 112)
         assertEquals(counts.size, views.length())
         for ((i, expected) in counts.withIndex()) {
             val dash = dashboard(views.getJSONObject(i).getJSONArray("cards").join(","))
@@ -236,12 +237,15 @@ class MasonryPreparationTest {
                 store.applyCompressedEvent(JSONObject().put("a", fixture("states")), snapshotScope = emptySet())
                 return Run(config, store)
             }
+            fun List<CardConfig>.builtTypes(): List<String> = flatMap {
+                listOf(it.type) + if (it.readyAhead()) it.childCards.builtTypes() else emptyList()
+            }
             fun observed(config: DashboardConfig): Pair<List<String>, List<Int>> {
                 val run = run(config)
                 val built = mutableListOf<String>()
                 run.owner.testCards = { card, _ -> built += card.type; null }
                 run.prepare()
-                assertEquals("sample $i", light.map { it.type }, built)
+                assertEquals("sample $i", light.builtTypes(), built)
                 val listeners = CardRouter.referencedEntities(target).map(run.store::listenerCount) +
                     listOf(run.store.anyListenerCount(), run.store.snapshotListenerCount())
                 val result = run.calls.sorted() to (listeners + run.work.subscriptions)
@@ -258,7 +262,7 @@ class MasonryPreparationTest {
                     val detaches = run.work.detaches
                     val subscriptions = run.work.subscriptions
                     run.drain()
-                    assertEquals(target.cards.map { it.type }.sorted(), built.sorted())
+                    assertEquals(target.cards.builtTypes().sorted(), built.sorted())
                     val tailDetaches = run.work.detaches
                     val cold = run(dash)
                     var count = 0
@@ -588,8 +592,6 @@ class MasonryPreparationTest {
 
     @Test fun excludedCardsAlsoKeepAMixedPageCold() {
         val excluded = listOf(
-            """{"type":"custom:auto-entities","card":{"type":"entities"},"filter":{},"show_empty":false}""",
-            """{"type":"entity-filter","show_empty":false,"entities":["light.one"],"state_filter":["on"]}""",
             // One of Home Assistant's own pages: the whole view opens there.
             """{"type":"iframe","url":"/local/example"}""",
             """{"type":"markdown","content":"Fixed","card_mod":{"style":":host { position: fixed; bottom: 16px; right: 16px; }"}}""",

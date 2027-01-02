@@ -200,20 +200,22 @@ object Releases {
     }
 
     private fun parse(o: JSONObject): GithubRelease {
+        fun str(obj: JSONObject, key: String) = (obj.opt(key) as? String).orEmpty()
+        if (o.isNull("tag_name")) throw ReleaseFormatException("missing tag_name")
         val assets = o.optJSONArray("assets")
         return GithubRelease(
             tag = o.getString("tag_name"),
-            name = o.optString("name").takeUnless { o.isNull("name") }.orEmpty(),
-            body = o.optString("body").takeUnless { o.isNull("body") }.orEmpty(),
-            htmlUrl = o.optString("html_url"),
+            name = str(o, "name"),
+            body = str(o, "body"),
+            htmlUrl = str(o, "html_url"),
             draft = o.optBoolean("draft", false),
             prerelease = o.optBoolean("prerelease", false),
             assets = (0 until (assets?.length() ?: 0)).mapNotNull { i ->
                 val a = assets!!.optJSONObject(i) ?: return@mapNotNull null
-                val name = a.optString("name")
-                val url = a.optString("browser_download_url")
+                val name = str(a, "name")
+                val url = str(a, "browser_download_url")
                 if (name.isEmpty() || url.isEmpty()) null
-                else ReleaseAsset(name, url, a.optLong("size", -1), parseDigest(a.optString("digest")))
+                else ReleaseAsset(name, url, a.optLong("size", -1), parseDigest(str(a, "digest").ifEmpty { null }))
             },
         )
     }

@@ -105,10 +105,12 @@ class BubbleSliderTest {
     private var scrolls = false
     private lateinit var scroller: ScrollView
 
+    private var haConfig = JSONObject()
+
     private fun show(more: String = "", entity: String = "light.lamp", inline: Boolean = false): BubbleSliderFrame {
         val ctx = VitroCardContext(
             context = activity, haBase = FakeHaServer.BASE, store = store, theme = ThemeResolver.resolve(ThemeCatalog(), true), resources = emptyList(),
-            accessToken = { FakeHaServer.TOKEN }, callService = { d, s, data, _ -> record(d, s, data) },
+            accessToken = { FakeHaServer.TOKEN }, haConfig = { haConfig }, callService = { d, s, data, _ -> record(d, s, data) },
             callServiceThen = { d, s, data, _, done -> record(d, s, data); waiting += s to done },
             navigate = { did += "to $it" }, openMoreInfo = { did += "info $it" }, fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, _ -> {} },
         )
@@ -976,5 +978,32 @@ class BubbleSliderTest {
         pass(600)
         s.slide(100f, 300f)
         assertEquals(emptyList<String>(), did)
+    }
+
+    @Test fun climateSlidersUpdateTemperatureUnitWhenHaConfigArrives() {
+        haConfig = JSONObject()
+        store.putLocal(EntityState("climate.hall", "heat", mapOf("friendly_name" to "Hall", "min_temp" to 10.0, "max_temp" to 30.0, "temperature" to 20.0)))
+        val sub = show(""", "sub_button":[{"entity":"climate.hall","sub_button_type":"slider","always_visible":true,"width":160}]""", entity = "climate.hall", inline = true)
+        val main = ParityViews.all(scroller).filterIsInstance<BubbleSliderFrame>().first { it !== sub }
+        assertEquals("before config: inline sub slider defaults to °C", "20 °C", sub.number.text)
+
+        haConfig = JSONObject().put("version", "2027.1.0").put("unit_system", JSONObject().put("temperature", "°F"))
+        store.renotifyAll()
+        ShadowLooper.idleMainLooper()
+
+        assertEquals("after °F config: inline sub slider", "20 °F", sub.number.text)
+        // Slide main slider by 2.5% of 10..30 = +0.5 -> rounds to 21 in °F (step 1.0).
+        main.slide(250f, 263f)
+        assertEquals(listOf("""climate.set_temperature {"temperature":21}"""), did)
+        did.clear()
+
+        haConfig = JSONObject().put("version", "2027.1.0").put("unit_system", JSONObject().put("temperature", "°C"))
+        store.renotifyAll()
+        ShadowLooper.idleMainLooper()
+
+        assertEquals("after °C config: inline sub slider", "20 °C", sub.number.text)
+        // Slide main slider by 2.5% of 10..30 = +0.5 °C (step 0.5).
+        main.slide(250f, 263f)
+        assertEquals(listOf("""climate.set_temperature {"temperature":20.5}"""), did)
     }
 }

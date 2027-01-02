@@ -156,4 +156,76 @@ class UpdateSessionTest {
             screen.stop()
         }
     }
+
+    @Test
+    fun `confirmation receiver without an intent or when startActivity throws does not crash`() {
+        val app = RuntimeEnvironment.getApplication()
+        val screen = ScreenPolicy(null, null, Application::class.java, { KioskPrefs(it) }, "test", "test")
+        var woke = 0
+        screen.onWake = { woke++ }
+        screen.start(app)
+        try {
+            val gw = Proxy.newProxyInstance(Glassworks::class.java.classLoader, arrayOf(Glassworks::class.java)) { _, m, _ ->
+                when (m.name) {
+                    "getScreen" -> screen
+                    "getUpdates" -> null
+                    else -> null
+                }
+            } as Glassworks
+            val ctx = object : ContextWrapper(app), GlassworksApp {
+                override val glassworks: Glassworks = gw
+                override fun getApplicationContext(): Context = this
+                override fun startActivity(intent: Intent, options: android.os.Bundle?) = throw android.content.ActivityNotFoundException("no installer")
+                override fun startActivity(intent: Intent) = throw android.content.ActivityNotFoundException("no installer")
+            }
+            // Missing EXTRA_INTENT: returns cleanly without waking or launching.
+            val missing = Intent().putExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_PENDING_USER_ACTION)
+            UpdateInstallReceiver().onReceive(ctx, missing)
+            assertEquals("screen not woken when confirmation intent is missing", 0, woke)
+
+            // startActivity throws: caught cleanly without crashing the broadcast receiver.
+            val withConfirm = Intent()
+                .putExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_PENDING_USER_ACTION)
+                .putExtra(Intent.EXTRA_INTENT, Intent("android.content.pm.action.CONFIRM_INSTALL"))
+            UpdateInstallReceiver().onReceive(ctx, withConfirm)
+            assertEquals(1, woke)
+        } finally {
+            screen.stop()
+        }
+    }
+
+    @Test
+    fun `receiver maps every PackageInstaller failure status to its documented reason and flags`() {
+        val app = RuntimeEnvironment.getApplication()
+        val heard = ArrayList<Triple<Boolean, Boolean, String>>()
+        UpdateInstallReceiver.pocket = object : InstallAnswers {
+            override fun onAsks(session: Int, question: Intent?) {}
+            override fun onNotInstalled(session: Int, declined: Boolean, storage: Boolean, reason: String) {
+                heard += Triple(declined, storage, reason)
+            }
+        }
+        try {
+            val cases = listOf(
+                Triple(PackageInstaller.STATUS_FAILURE_ABORTED, "", Triple(true, false, "canceled")),
+                Triple(PackageInstaller.STATUS_FAILURE_STORAGE, "", Triple(false, true, "not enough storage")),
+                Triple(PackageInstaller.STATUS_FAILURE_BLOCKED, "", Triple(false, false, "blocked")),
+                Triple(PackageInstaller.STATUS_FAILURE_CONFLICT, "", Triple(false, false, "conflict with the installed app")),
+                Triple(PackageInstaller.STATUS_FAILURE_INCOMPATIBLE, "", Triple(false, false, "incompatible")),
+                Triple(PackageInstaller.STATUS_FAILURE_INVALID, "", Triple(false, false, "invalid APK")),
+                Triple(PackageInstaller.STATUS_FAILURE, "x".repeat(200), Triple(false, false, "failed (${PackageInstaller.STATUS_FAILURE}): ${"x".repeat(120)}")),
+            )
+            for ((status, msg, expected) in cases) {
+                heard.clear()
+                val intent = Intent()
+                    .putExtra(UpdateInstallReceiver.FOR_POCKET, true)
+                    .putExtra(PackageInstaller.EXTRA_SESSION_ID, 7)
+                    .putExtra(PackageInstaller.EXTRA_STATUS, status)
+                    .putExtra(PackageInstaller.EXTRA_STATUS_MESSAGE, msg)
+                UpdateInstallReceiver().onReceive(app, intent)
+                assertEquals("status $status", listOf(expected), heard)
+            }
+        } finally {
+            UpdateInstallReceiver.pocket = null
+        }
+    }
 }

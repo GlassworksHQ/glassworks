@@ -23,7 +23,7 @@ internal class MiniGraphConfig(raw: JSONObject) {
         val entity: String = raw.optString("entity")
         val attribute = (raw.opt("attribute") as? String)?.takeIf { it.isNotEmpty() }?.let(::MiniGraphAttribute)
         val name: String? = raw.optString("name").takeIf { raw.has("name") && !raw.isNull("name") && it.isNotEmpty() }
-        val color: String? = raw.optString("color").takeIf { raw.has("color") && it.isNotEmpty() }
+        val color: String? = raw.text("color")
         val unit: String? = if (raw.has("unit") && !raw.isNull("unit")) raw.optString("unit") else null
         val showState: Boolean = raw.optBoolean("show_state", false)
         val showIndicator: Boolean = raw.optBoolean("show_indicator", false)
@@ -38,7 +38,7 @@ internal class MiniGraphConfig(raw: JSONObject) {
         val showLegend: Boolean = raw.opt("show_legend") != false
         val showLegendState: Boolean = raw.optBoolean("show_legend_state", false)
         val fixedValue: Boolean = raw.opt("fixed_value") == true
-        val aggregate: String? = raw.optString("aggregate_func").takeIf { it.isNotEmpty() }
+        val aggregate: String? = raw.text("aggregate_func")
         val smoothing: Boolean? = (raw.opt("smoothing") as? Boolean)
     }
 
@@ -93,7 +93,7 @@ internal class MiniGraphConfig(raw: JSONObject) {
 
     /** `group_by`: "date" and "hour" end the window at the next midnight or hour ([MiniGraphData.windowEnd]). */
     val groupBy: String = raw.text("group_by").orEmpty()
-    val aggregate: String = raw.optString("aggregate_func").ifEmpty { "avg" }
+    val aggregate: String = raw.text("aggregate_func") ?: "avg"
     val lineWidth: Double = num(raw.opt("line_width")) ?: 5.0
     val smoothing: Boolean? = raw.opt("smoothing") as? Boolean
     val hour24: Boolean = raw.optBoolean("hour24", false)

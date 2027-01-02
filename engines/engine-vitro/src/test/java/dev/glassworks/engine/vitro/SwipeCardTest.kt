@@ -186,6 +186,13 @@ class SwipeCardTest {
         assertEquals(emptyList<Float>(), dots(pager(1, """{"pagination":{}}""")))
     }
 
+    /** Swiper 6.8.4's extend() copies a present null `pagination.type` over its default, drawing no pagination; a blank `pagination:` keeps bullets. */
+    @Test fun blankPaginationTypeDrawsNoDotsWhileBlankPaginationKeepsBullets() {
+        assertEquals("pagination.type: null draws no dots", emptyList<Float>(), dots(pager(2, """{"pagination":{"type":null}}""")))
+        assertEquals("pagination.type: empty draws no dots", emptyList<Float>(), dots(pager(2, """{"pagination":{"type":""}}""")))
+        assertEquals("pagination: null keeps bullets", 2, dots(pager(2, """{"pagination":null}""")).size)
+    }
+
     /** `dir="rtl"`: the first card is on the right, and a swipe to the right brings the next one from the left. */
     @Test fun rightToLeftThePagerRunsTheOtherWay() {
         HaLocale.set(FrontendLocale(language = "he"), notify = false)

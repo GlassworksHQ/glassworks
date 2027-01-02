@@ -63,13 +63,13 @@
     "undo": {
       "factory": {
         "title": "Restaurer le logiciel d’origine (récupération uniquement)",
-        "detail": "Restaure l’image de démarrage et l’U-Boot d’origine de SONOFF directement dans le Loader. Utilise-le si Android ne démarre pas. Tes données et réglages restent tels quels.",
-        "restored": "Ton panneau redémarre avec le logiciel d’origine de SONOFF. Tes données et réglages sont restés tels quels. Si le logo de démarrage reste affiché plus de deux minutes, débranche le câble micro-USB, puis rebranche-le."
+        "detail": "Restaure l’image de démarrage et l’U-Boot d’origine de SONOFF directement dans le Loader. Utilise-le si Android ne démarre pas. Tes données et tes paramètres restent tels quels.",
+        "restored": "Ton panneau redémarre avec le logiciel d’origine de SONOFF. Tes données et tes paramètres sont restés tels quels. Si le logo de démarrage reste affiché plus de deux minutes, débranche le câble micro-USB, puis rebranche-le."
       },
       "keep": {
         "title": "Conserver tes paramètres",
         "detail": "Rend l’écran d’accueil à eWeLink via ADB, supprime Glassworks, puis restaure l’image de démarrage et l’U-Boot d’origine de SONOFF depuis ta sauvegarde.",
-        "restored": "Ton panneau redémarre avec le logiciel d’origine de SONOFF et eWeLink comme écran d’accueil. Tes données et réglages ont été conservés. Si le logo de démarrage reste affiché plus de deux minutes, débranche le câble micro-USB, puis rebranche-le."
+        "restored": "Ton panneau redémarre avec le logiciel d’origine de SONOFF et eWeLink comme écran d’accueil. Tes données et tes paramètres ont été conservés. Si le logo de démarrage reste affiché plus de deux minutes, débranche le câble micro-USB, puis rebranche-le."
       },
       "giveBack": {
         "lede": "Laisse ton panneau allumé et branché pour que Kiln puisse restaurer la radio Zigbee et redonner l’écran d’accueil à eWeLink. Si tu passes cette étape, Kiln restaure uniquement le logiciel de démarrage. Kiln ne touche plus à Glassworks ni à la radio. Une tentative précédente a peut-être déjà supprimé l’appli ou restauré la radio.",

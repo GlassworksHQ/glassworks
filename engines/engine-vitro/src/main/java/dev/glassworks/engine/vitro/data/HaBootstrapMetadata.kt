@@ -317,7 +317,10 @@ internal class HaBootstrapMetadata(
         transport, shared, ::watchRegistries, PanelRequests(transport, ::panelLists), core,
         { account }, { panels?.components }, { panelsAnswered }, EnergyWords(transport) { words.ensure(revalidate = true, settled = it) },
         { home, version -> listener.onHomeSettings(home, version) }, { listener.homeVersionWanted() },
-    ) { listener.onEnergyPrefs(it) }
+        { listener.onEnergyPrefs(it) }, { if (bursts.hasPending(transport.generation)) -1L else strategyShelf.registryRevision },
+        { panel, source, token -> strategyShelf.noteConfirmed(panel, source, token) },
+    )
+    fun seedStrategySettings(token: StrategyToken?) = generated.seedSettings(token)
 
     /** A socket can already accept commands before its `auth_ok` reaches this client. A null list targets the area. */
     fun allowsRoomLights(generation: Int, ids: JSONArray?): Boolean {
@@ -560,11 +563,15 @@ internal class HaBootstrapMetadata(
         registriesNow = null
     }
 
+    /** Passive invalidation guard for a shelved generated panel. */
+    val strategyShelf: StrategyShelfGuard = StrategyShelfGuard(transport, shared, store) { follows.floorsOn(it) }
+
     /** Each registry's refetch, once its burst of update events is over ([RegistryBursts]). */
-    private val bursts = RegistryBursts(transport, ::readRegistryAgain)
+    private val bursts = RegistryBursts(transport, ::readRegistryAgain) { strategyShelf.onRegistryEvent() }
 
     private val registryReads = RegistryReads(
         transport, registryLock, bursts, displayCount, ::settleDisplay, ::applyRegistryDisplay, ::deliverRegistry,
+        onRefetchReply = { strategyShelf.onRegistryEvent() },
     )
 
     /** Follows what native cards' names are made of: devices, areas and floors. */
@@ -633,6 +640,7 @@ internal class HaBootstrapMetadata(
         deferral.connectionEnded()
         registryLock.locked { registryReads.connectionEnded(); displayCount.reset(); displayChanged.set(false); registriesNow = null }
         generated.connectionEnded()
+        strategyShelf.connectionEnded()
     }
 
     /** Some display data arrived since the last re-render; without it (all refused) there is nothing to redraw. */

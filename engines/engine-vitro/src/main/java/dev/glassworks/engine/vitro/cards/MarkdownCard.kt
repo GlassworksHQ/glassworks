@@ -11,6 +11,7 @@ import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.widget.LinearLayout
 import android.widget.TextView
 import dev.glassworks.engine.vitro.model.CardConfig
+import dev.glassworks.engine.vitro.model.text
 import dev.glassworks.engine.vitro.theme.CssTextShadow
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.A11yRole
@@ -146,7 +147,7 @@ class MarkdownCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(
                 }
             }
         }
-        val rawContent = config.raw.optString("content", "")
+        val rawContent = config.raw.text("content").orEmpty()
         if (isMarkdownTemplate(rawContent)) {
             // HA's card renders with the variables `config` and `user`, the signed-in user's name (`hui-markdown-card.ts`
             // _subscribeRenderTemplate), and subscribes again when `hass.user` changes: HA's own view header greets
@@ -322,7 +323,7 @@ internal object MarkdownCardSpec : CardSpec(
     build = { MarkdownCardView(ctx, card) },
     masonry = MasonrySize.Static {
         if (raw.has("card_size")) (raw.opt("card_size") as? Number) ?: 0 // a null size adds 0, as in HA's masonry
-            else Math.round(raw.optString("content", "").split("\n").size / 2.0).toInt() + (if (titled()) 1 else 0)
+            else Math.round(raw.text("content").orEmpty().split("\n").size / 2.0).toInt() + (if (titled()) 1 else 0)
     },
     fullHeight = true,
     configError = { if (!truthy("content")) "Content required" else null },

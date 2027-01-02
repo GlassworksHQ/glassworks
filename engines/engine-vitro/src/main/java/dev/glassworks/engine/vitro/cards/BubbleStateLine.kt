@@ -9,9 +9,11 @@ import dev.glassworks.engine.vitro.data.HaEntityName
 import dev.glassworks.engine.vitro.data.HaFormat
 import dev.glassworks.engine.vitro.data.HaIntl
 import dev.glassworks.engine.vitro.data.HaLocale
+import dev.glassworks.engine.vitro.model.VisibilityCondition
+import dev.glassworks.engine.vitro.model.text
+import java.math.BigDecimal
 import kotlin.math.abs
 import kotlin.math.floor
-import dev.glassworks.engine.vitro.model.text
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -151,17 +153,134 @@ internal object BubbleStateLine {
             val ms = dev.glassworks.engine.vitro.data.jsDateMs(v.toString()) ?: return ""
             return time(ms)
         }
-        val v = s.attributes[item]
-        if (missing(v)) return ""
         if (TIMESTAMP_DOMAIN_CONTENTS[s.domain]?.contains(item) == true) {
+            val v = s.attributes[item]
+            if (missing(v)) return ""
             // Midnight in an input_datetime without a date, which `formatDateTime` takes for none.
             if ((v as? Number)?.toDouble() == 0.0) return ""
             // An input_datetime's is in seconds.
             val ms = (v as? Number)?.let { if (item == "timestamp") (it.toDouble() * 1000).toLong() else it.toLong() } ?: dev.glassworks.engine.vitro.data.jsDateMs(v.toString()) ?: return ""
             return time(ms)
         }
-        if (HIDDEN_ZERO[s.domain]?.contains(item) == true && (v as? Number)?.toDouble() == 0.0) return ""
-        return HaStateDisplay.attributeValue(s, item, v!!, haConfig)
+        val raw = getAttribute(s, item)
+        if (missing(raw)) return ""
+        if (HIDDEN_ZERO[s.domain]?.contains(item) == true && VisibilityCondition.jsToNumber(raw) == 0.0) return ""
+        if ("forecast" in item) return formatForecastAttribute(haConfig, item, raw)
+        if ('[' in item || '.' in item) return jsString(raw)
+        val flat = s.attributes[item]
+        return if (flat != null && flat != JSONObject.NULL) HaStateDisplay.attributeValue(s, item, flat, haConfig) else jsString(raw)
+    }
+
+    private val PATH_TOKEN = Regex("""[^.\[\]]+|\[(?:'([^']+)'|"([^"]+)"|(\d+))\]""")
+    private val FLOAT_PREFIX = Regex("""^[+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?""")
+
+    /**
+     * Bubble Card 3.4.3 `getAttribute` (`src/tools/utils.js`): flat lookup when the path contains a space,
+     * otherwise `resolveObjectPath` over dot segments, numeric bracket indices and quoted bracket keys.
+     * Numeric zero becomes `"0"`, missing becomes `""`.
+     */
+    private fun getAttribute(s: EntityState, path: String): Any {
+        if (path.isEmpty()) return ""
+        val value = if (' ' in path) s.attributes[path] else resolveObjectPath(s.attributes, path)
+        if ((value as? Number)?.toDouble() == 0.0) return "0"
+        return if (value == null || value == JSONObject.NULL) "" else value
+    }
+
+    private fun resolveObjectPath(root: Map<String, Any?>, path: String): Any? {
+        var current: Any? = root
+        for (match in PATH_TOKEN.findAll(path)) {
+            val node = current ?: return null
+            if (node == JSONObject.NULL) return null
+            val single = match.groups[1]?.value
+            val double = match.groups[2]?.value
+            val numeric = match.groups[3]?.value
+            val key: Any = when {
+                numeric != null -> numeric.toIntOrNull() ?: numeric.toLongOrNull() ?: numeric
+                single != null -> single
+                double != null -> double
+                else -> match.value
+            }
+            current = stepObject(node, key)
+        }
+        return current
+    }
+
+    private fun stepObject(node: Any, key: Any): Any? = when (node) {
+        is Map<*, *> -> node[key] ?: node[key.toString()]
+        is JSONObject -> key.toString().let { k -> if (node.has(k)) node.opt(k).takeUnless { it == JSONObject.NULL } else null }
+        is List<*> -> {
+            val name = key.toString()
+            if (name == "length") node.size else arrayIndex(key, node.size)?.let { node[it] }
+        }
+        is JSONArray -> {
+            val name = key.toString()
+            if (name == "length") node.length() else arrayIndex(key, node.length())?.let { node.opt(it).takeUnless { v -> v == JSONObject.NULL } }
+        }
+        is String -> {
+            val name = key.toString()
+            if (name == "length") node.length else arrayIndex(key, node.length)?.let { node[it].toString() }
+        }
+        else -> null
+    }
+
+    private fun arrayIndex(key: Any, size: Int): Int? {
+        val idx = when (key) {
+            is Int -> key
+            is Long -> if (key in 0..Int.MAX_VALUE) key.toInt() else return null
+            is String -> {
+                if (key.isEmpty() || (key.length > 1 && key[0] == '0')) return null
+                key.toIntOrNull() ?: return null
+            }
+            else -> return null
+        }
+        return idx.takeIf { it in 0 until size }
+    }
+
+    /**
+     * Bubble Card 3.4.3 `formatForecastAttribute` (`src/components/base-card/state-line.js`),
+     * `formatNumericValue` and `getTemperatureUnit` (`src/tools/utils.js`).
+     */
+    private fun formatForecastAttribute(haConfig: JSONObject, name: String, value: Any): String {
+        if (missing(value)) return ""
+        val locale = HaLocale.current.language.ifEmpty { "en-US" }
+        val num = jsParseFloat(value)
+        if (num.isNaN()) return jsString(value)
+        return when {
+            "temperature" in name -> formatNumericValue(num, if (num == 0.0) 0 else 1, temperatureUnit(haConfig), locale)
+            "humidity" in name -> formatNumericValue(num, 0, "%", locale)
+            "precipitation" in name -> formatNumericValue(num, 1, "mm", locale)
+            "wind_speed" in name -> {
+                val metric = haConfig.optJSONObject("unit_system")?.optString("length") == "km"
+                formatNumericValue(num, 1, if (metric) "km/h" else "mph", locale)
+            }
+            else -> jsString(value)
+        }
+    }
+
+    private fun temperatureUnit(haConfig: JSONObject): String =
+        if (haConfig.optJSONObject("unit_system")?.optString("temperature") == "°C") "°C" else "°F"
+
+    private fun formatNumericValue(value: Double, decimals: Int, unit: String, locale: String): String {
+        if (value.isNaN()) return ""
+        val intl = HaIntl.of(locale)
+        val formatted = when {
+            value == Double.POSITIVE_INFINITY -> "∞"
+            value == Double.NEGATIVE_INFINITY -> "${intl.minus}∞"
+            else -> {
+                val negative = value < 0.0 || java.lang.Double.doubleToRawLongBits(value) == java.lang.Double.doubleToRawLongBits(-0.0)
+                intl.formatNumber(BigDecimal.valueOf(value), decimals, decimals, grouping = false, negative = negative)
+            }
+        }
+        return if (unit.isNotEmpty()) "$formatted $unit" else formatted
+    }
+
+    private fun jsParseFloat(v: Any): Double {
+        val text = jsString(v).trimStart { it.isWhitespace() || it == '\uFEFF' }
+        val inf = Double.POSITIVE_INFINITY.toString()
+        if (text.startsWith(inf) || text.startsWith("+$inf")) return Double.POSITIVE_INFINITY
+        if (text.startsWith("-$inf")) return Double.NEGATIVE_INFINITY
+        val match = FLOAT_PREFIX.find(text) ?: return Double.NaN
+        return match.value.toDoubleOrNull() ?: Double.NaN
     }
 
     /** `computeDisplayTimer`: "1:02:03", "4:05" or "0:32", the state's word while idle and at 0, both while paused. */

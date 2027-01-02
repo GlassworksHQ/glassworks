@@ -53,48 +53,13 @@ internal fun VitroView.buildSectionsView(view: ViewConfig, ctx: VitroCardContext
     // Its tab shows it where the sections start; the content's hides it.
     val tabbed = stacked && view.sidebar?.tabbed == true
     val sideTabChosen = tabbed && viewCache.viewKey(view) in viewCache.sidebarTabs
+    prepareSectionsPartial(view)
     // The pinned cards (card-mod `position: fixed`) each part sends to the overlay, by where they start in it.
     val pins = scheduler.pendingPinned
     val sidePinsFrom = pins?.size ?: 0
-    val sidebar = view.sidebar?.let { sb ->
-        val drawSidebarBackground = HaRelease.has(HaChange.SECTION_SIDEBAR_BACKGROUND, ctx.haConfig())
-        val none = dev.glassworks.engine.vitro.model.ViewHeader.NONE
-        val sideSections = if (drawSidebarBackground) sb.sections else sb.sections.map { it.copy(background = null) }
-        val sideView = view.copy(sections = sideSections, sidebar = null, header = none, badges = if (stacked) emptyList() else view.badges)
-        val slicing = scheduler.pendingSteps != null && scheduler.sliceSections && sb.sections.isNotEmpty()
-        val sideStart = if (slicing && stacked && !tabbed) {
-            IntArray(1).also { sectionSlices(view.copy(sidebar = null, header = none), ctx, { 1 }, rowGap, bottom = it) }[0]
-        } else {
-            0
-        }
-        val sideSlices = if (slicing) {
-            val hidden = if (ctx.holds(sb.visibility) && (!tabbed || sideTabChosen)) emptySet() else sb.sections.indices.toSet()
-            sectionSlices(sideView, ctx, { 1 }, rowGap, gone = hidden, startPx = sideStart, quiet = hidden)
-        } else {
-            null
-        }
-        val sideViews = ArrayList<HaGridLayout>()
-        // Built first, but numbered after the main grid in CardRouter.viewRoots.
-        var cardOffset = view.sections.sumOf { it.cards.size }
-        SidebarColumn(context, rowGap * dp).apply {
-            val sectionCtx = VitroCardContext(ctx.session, ctx.scope.inGridSection())
-            for ((i, sec) in sb.sections.withIndex()) {
-                // A sidebar section is one column wide, whatever its `column_span` (`hui-view-sidebar`'s flex column),
-                // and hidden with the sidebar: its pinned cards leave the overlay with it.
-                val inner = buildSection(
-                    sec, sectionCtx, 1, cardOffset, sideSlices?.get(i), sideSteps,
-                    outerVisibility = sb.visibility, drawBackground = drawSidebarBackground,
-                )
-                cardOffset += sec.cards.size
-                wrapConditions(sec.visibility, inner, ctx, contentShown = { !sectionContentHidden(sec, inner) }, onRecheck = { r -> inner.onChildVisibilityChanged = { snap -> r(snap) } })
-                addView(inner, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
-                sideViews += inner
-            }
-            wrapConditions(sb.visibility, this, ctx)
-            // A sidebar section that hid itself as it built: the ones below come up, as the sections' do.
-            if (sideSlices != null) settleHiddenSections(sideView, ctx, { 1 }, rowGap, sideViews, sideSlices, sideSteps, sideStart)
-        }
-    }
+    val builtSide = buildSectionsSidebar(view, ctx, rowGap, stacked, tabbed, sideTabChosen, sideSteps)
+    val sidebar = builtSide?.first
+    val refreshSideScreen = builtSide?.second
     val contentPinsFrom = pins?.size ?: 0
     var frame: SectionsViewLayout? = null
     var reflowGrid: ((nextMaxColumns: Int, nextColGapPx: Float) -> Boolean)? = null
@@ -103,6 +68,7 @@ internal fun VitroView.buildSectionsView(view: ViewConfig, ctx: VitroCardContext
         sidebarShown = { sidebar != null && sidebar.visibility != View.GONE },
         onColumns = { total -> frame?.columnCount = total },
         extraSteps = sideSteps,
+        refreshSideScreen = refreshSideScreen,
         onReflowReady = { reflowGrid = it },
     )
     val footer = buildViewFooter(view, ctx)
@@ -162,9 +128,10 @@ private fun VitroView.buildSidebarTabs(view: ViewConfig, ctx: VitroCardContext, 
     // Kept with the tab chosen, so a view built again (a theme, a locale, a column count) keeps both tabs' scrolls.
     val scrollTops = viewCache.sidebarScrolls.getOrPut(key) { IntArray(2) }
     // A sidebar its conditions hide as it's built has no tab: the content's is the one shown when it shows again, as
-    // the live hide path leaves it (`_sidebarTabActive = false`).
-    if (frame.sidebar?.visibility == View.GONE) viewCache.sidebarTabs -= key
-    val chosen = key in viewCache.sidebarTabs
+    // the live hide path leaves it (`_sidebarTabActive = false`). Don't clear a user's chosen tab during off-screen prep.
+    val sideHidden = frame.sidebar?.visibility == View.GONE
+    if (!scheduler.sliceAll && sideHidden) viewCache.sidebarTabs -= key
+    val chosen = !sideHidden && key in viewCache.sidebarTabs
     // This view's own scroll, wherever it is (a view shown later, or cached behind another), never the one on screen.
     fun ownScroll() = generateSequence(frame.parent) { it.parent }.filterIsInstance<android.widget.ScrollView>().firstOrNull()
     val tabs = SidebarTabsView(ctx, sb.contentLabel!!, sb.sidebarLabel!!, chosen) { side ->
@@ -176,6 +143,16 @@ private fun VitroView.buildSidebarTabs(view: ViewConfig, ctx: VitroCardContext, 
         scroll?.let { scrollOnLayout(it, scrollTops[if (side) 1 else 0]) }
     }
     frame.sidebarTab = chosen
+    if (scheduler.sliceAll) {
+        ctx.scope.gate?.whenPreparedViewOpens {
+            if (frame.sidebar?.visibility == View.GONE) {
+                viewCache.sidebarTabs -= key
+            } else if (key in viewCache.sidebarTabs && !frame.sidebarTab) {
+                frame.sidebarTab = true
+                tabs.choose(true)
+            }
+        }
+    }
     if (frame.footer != null) {
         // In HA `hui-view-footer` sits at z-index 4 above `.sidebar-tabs` (z-index 1): host the tab switcher inside
         // the sections frame right before the footer instead of the overlay so the footer paints and handles taps first.

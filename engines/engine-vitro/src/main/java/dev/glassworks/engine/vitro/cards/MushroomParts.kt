@@ -4,6 +4,7 @@
 
 package dev.glassworks.engine.vitro.cards
 
+import dev.glassworks.engine.vitro.model.text
 import dev.glassworks.engine.vitro.ui.MdiIcons
 import org.json.JSONObject
 import java.util.Locale
@@ -14,7 +15,7 @@ internal fun stringList(raw: JSONObject, key: String, default: List<String> = em
     return (0 until arr.length()).mapNotNull { i ->
         when (val v = arr.opt(i)) {
             is String -> v.ifBlank { null }
-            is JSONObject -> v.optString("type", "").ifBlank { null } // mushroom-chips style `{type: …}`
+            is JSONObject -> v.text("type")?.ifBlank { null } // mushroom-chips style `{type: …}`
             else -> null
         }
     }

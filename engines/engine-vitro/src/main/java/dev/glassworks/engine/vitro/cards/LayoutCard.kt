@@ -255,7 +255,7 @@ class LayoutCardView(
         // (a `1fr` track at its cards' min-content, a column of `width: 200` in 150 px) draws past the card's edges.
         clipChildren = false
         clipToPadding = false
-        val layoutType = config.raw.optString("layout_type", "custom:masonry-layout").removePrefix("custom:")
+        val layoutType = (config.raw.text("layout_type") ?: "custom:masonry-layout").removePrefix("custom:")
         val layout = LayoutGrids.layoutOf(config.raw)
         val mod = ThemeResolver.cardStyleForLayout(config.raw, ctx.styleVars(), ctx.theme)
         if (hasFixedHeight(config) || mod.positionFixed || mod.fixedHeight != null || mod.minHeight != null || mod.maxHeight != null ||
@@ -558,7 +558,7 @@ class LayoutCardView(
     )
 
     private fun buildGrid(layout: JSONObject, gap: Float, widthDp: Int) {
-        val template = layout.optString("grid-template-columns", "").ifEmpty { config.raw.optString("grid-template-columns", "") }
+        val template = layout.text("grid-template-columns") ?: config.raw.text("grid-template-columns").orEmpty()
         val areasRaw = layout.text("grid-template-areas")
         val rowsRaw = layout.text("grid-template-rows")
         val parsedCols = parseColumns(template, widthDp, gap, emFontDp)

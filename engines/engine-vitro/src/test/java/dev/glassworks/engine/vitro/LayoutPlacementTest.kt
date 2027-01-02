@@ -191,16 +191,19 @@ class LayoutPlacementTest {
         val sep = HaGridSize.of(separator, null, JSONObject("""{"columns": 12, "rows": 0.8}"""))
         assertEquals(HaGridSize(12, 1, 0.8), sep)
         val stack = card("""{"type": "custom:bubble-card", "card_type": "horizontal-buttons-stack"}""")
-        assertEquals(HaGridSize(12, 1, 1.3), HaGridSize.of(stack, null, JSONObject("""{"columns": 12, "rows": 1.3}""")))
-        // Vitro knows the separator's before its island answers (#3860). The stack is the full width at its own height until then.
+        val hbs = HaGridSize.of(stack, null, JSONObject("""{"columns": 12, "rows": 1.3}"""))
+        assertEquals(HaGridSize(12, 1, 1.3), hbs)
+        // Vitro knows both the separator's (0.8) and horizontal-buttons-stack's (1.3) defaults before their islands
+        // answer (#3860, Bubble Card 3.4.3 src/index.js:569-573). Other island types stay full width at their own height until then.
         assertEquals(sep, HaGridSize.of(separator, null, null))
-        assertEquals(HaGridSize(12, null), HaGridSize.of(stack, null, null))
+        assertEquals(hbs, HaGridSize.of(stack, null, null))
+        val calendar = card("""{"type": "custom:bubble-card", "card_type": "calendar", "entity": "light.a"}""")
+        assertEquals(HaGridSize(12, null), HaGridSize.of(calendar, null, null))
         // A card that answers nothing gets computeCardGridSize's defaults; the config's grid_options still win, key by key.
         assertEquals(HaGridSize(12, null), HaGridSize.of(separator, null, JSONObject()))
         val sized = card("""{"type": "custom:bubble-card", "card_type": "separator", "grid_options": {"rows": 2}}""")
         assertEquals(HaGridSize(12, 2), HaGridSize.of(sized, null, JSONObject("""{"columns": 12, "rows": 0.8}""")))
         // A config the card's setConfig refused is HA's error card in its place (#1090): 6 columns, one row.
-        val calendar = card("""{"type": "custom:bubble-card", "card_type": "calendar", "entity": "light.a"}""")
         assertEquals(HaGridSize(6, 1), HaGridSize.of(calendar, null, HaGridSize.errorCardOptions()))
         // Mushroom 5.3.0's template card with a feature (#1095): a row for its content and one per feature.
         val template = card("""{"type": "custom:mushroom-template-card", "primary": "Lamp", "features": [{"type": "toggle"}]}""")

@@ -10,7 +10,7 @@
   "assist.after.length": "Selon sa durée",
   "assist.after.lengthLine": "Le panneau écoute quand la durée de la réponse est écoulée. Ça marche même si une enceinte, comme une Sonos, n’indique pas quand elle a fini.",
   "assist.after.seconds": "{seconds} s",
-  "assist.after.tap": "Appuie pour répondre",
+  "assist.after.tap": "Appuyer pour répondre",
   "assist.after.tapLine": "Appuie sur le panneau ou prononce le mot d’activation. Pour répondre sans les mains, « Quand elle a fini » convient en général à un HomePod ou à Music Assistant, et « Selon sa durée » à une Sonos.",
   "assist.after.tapLineLength": "Appuie sur le panneau ou prononce le mot d’activation. Pour répondre sans les mains, choisis « Selon sa durée », car une Sonos n’indique pas quand elle a fini.",
   "assist.after.title": "Après une question",

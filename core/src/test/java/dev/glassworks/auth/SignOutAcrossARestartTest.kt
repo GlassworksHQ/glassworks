@@ -12,6 +12,7 @@ import dev.glassworks.manage.WhoIs
 import dev.glassworks.pocket.HomesMove
 import dev.glassworks.testing.AuthThread
 import dev.glassworks.testing.FakeAndroidKeyStore
+import dev.glassworks.web.finishPageWrites
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CountDownLatch
@@ -80,6 +81,7 @@ class SignOutAcrossARestartTest {
         HaAuth.dashboardClient = null
         HaAuth.personClient = null
         runCatching { prefs.auth = null }
+        finishPageWrites()
         dev.glassworks.web.HaPageStorage.closed = false // a reset closes it until the process ends: the next test starts open
         FakeAndroidKeyStore.uninstall()
     }

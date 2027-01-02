@@ -8,6 +8,7 @@ package dev.glassworks.engine.vitro.cards
 
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
+import dev.glassworks.engine.vitro.model.text
 import dev.glassworks.engine.vitro.data.ForecastDay
 import dev.glassworks.engine.vitro.data.FrontendLocale
 import dev.glassworks.engine.vitro.data.HaFormat
@@ -26,13 +27,14 @@ import kotlin.math.floor
  * default header rows, the default time and date patterns, the default strip attribute and the list's temperature
  * bars); everything else sends the card to its island first.
  */
-internal class ClockWeatherCardModel(raw: JSONObject, locale: FrontendLocale, haConfig: JSONObject) {
+internal class ClockWeatherCardModel(raw: JSONObject, locale: FrontendLocale, private val haConfig: () -> JSONObject) {
+    constructor(raw: JSONObject, locale: FrontendLocale, haConfig: JSONObject) : this(raw, locale, { haConfig })
     private val sections = raw.optJSONObject("sections") ?: JSONObject()
     private val headerRaw = sections.optJSONObject("header") ?: JSONObject()
     private val stripRaw = sections.optJSONObject("forecast_strip") ?: JSONObject()
     private val listRaw = sections.optJSONObject("forecast_list") ?: JSONObject()
 
-    val entity: String = raw.optString("entity")
+    val entity: String = raw.text("entity").orEmpty()
     val title: String? = raw.opt("title")?.takeIf { it != JSONObject.NULL }?.toString()?.takeIf { it.isNotEmpty() }
     val sunEntity: String = raw.str("sun_entity") ?: "sun.sun"
     /** `sun_entity` set in the config (the card's error when it doesn't exist), not the default. */
@@ -55,11 +57,15 @@ internal class ClockWeatherCardModel(raw: JSONObject, locale: FrontendLocale, ha
         else -> HaIntl.of(localeTag).amPm
     }
     val numberFormat: String = locale.numberFormat
-    val temperatureUnit: String = when (raw.str("temperature_unit")) {
+    private val configuredTemperatureUnit: String? = when (raw.str("temperature_unit")) {
         "celsius" -> "°C"
         "fahrenheit" -> "°F"
-        else -> haConfig.optJSONObject("unit_system")?.optString("temperature")?.takeIf { it == "°C" || it == "°F" } ?: "°C"
+        else -> null
     }
+    val temperatureUnit: String
+        get() = configuredTemperatureUnit
+            ?: haConfig().optJSONObject("unit_system")?.optString("temperature")?.takeIf { it == "°C" || it == "°F" }
+            ?: "°C"
     private val iconType = raw.str("weather_icon_type") ?: "line"
     private val round = raw.bool("round_temperatures") ?: true
 

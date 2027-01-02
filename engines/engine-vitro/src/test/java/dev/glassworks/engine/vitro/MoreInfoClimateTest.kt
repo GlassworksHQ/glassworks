@@ -1138,4 +1138,30 @@ class MoreInfoClimateTest {
         touch(android.view.MotionEvent.ACTION_UP, 27.0)
         assertTrue(services.isEmpty())
     }
+
+    @Test fun modeAndAttributeMenusShowOptionIcons() {
+        val fanIcons = JSONObject().put("state", JSONObject().put("low", "mdi:fan-speed-1").put("high", "mdi:fan-speed-3"))
+        val presetIcons = JSONObject().put("state", JSONObject().put("eco", "mdi:leaf").put("none", "mdi:circle-outline"))
+        val attrs = JSONObject().put("state_attributes", JSONObject().put("fan_mode", fanIcons).put("preset_mode", presetIcons))
+        HaDisplay.applyIcons(JSONObject().put("resources", JSONObject().put("climate", JSONObject().put("_", attrs))), true, listOf("climate"))
+
+        val sheet = open(
+            "supported_features" to (1 or 8 or 16),
+            "hvac_modes" to listOf("off", "heat", "cool"),
+            "preset_modes" to listOf("none", "eco"), "preset_mode" to "eco",
+            "fan_modes" to listOf("low", "high"), "fan_mode" to "low",
+        )
+        val shown = menus(sheet)
+        assertEquals(3, shown.size)
+        fun optionIcons(menu: HaControlSelectMenu): List<String?> {
+            menu.performClick()
+            ShadowLooper.idleMainLooper()
+            val popup = org.robolectric.Shadows.shadowOf((sheet.context as Activity).application).latestPopupWindow
+            return all(popup.contentView).filter { it.isShown }.filterIsInstance<dev.glassworks.engine.vitro.ui.MdiIconView>()
+                .map { it.icon }.also { popup.dismiss() }
+        }
+        assertEquals(listOf("mdi:fire", "mdi:snowflake", "mdi:power"), optionIcons(shown[0]))
+        assertEquals(listOf("mdi:circle-outline", "mdi:leaf"), optionIcons(shown[1]))
+        assertEquals(listOf("mdi:fan-speed-1", "mdi:fan-speed-3"), optionIcons(shown[2]))
+    }
 }

@@ -14,6 +14,7 @@ import dev.glassworks.manage.WhoIs
 import dev.glassworks.secrets.SecretPrefs
 import dev.glassworks.testing.AuthThread
 import dev.glassworks.testing.FakeAndroidKeyStore
+import dev.glassworks.web.finishPageWrites
 import java.util.Collections
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.CountDownLatch
@@ -81,6 +82,7 @@ class SignInEndsWithThePlaceTest {
         HaAuth.personClient = null
         Dashboards.clear()
         runCatching { prefs.auth = null }
+        finishPageWrites()
         FakeAndroidKeyStore.uninstall()
     }
 

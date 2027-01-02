@@ -1,0 +1,78 @@
+{
+ "title": "Bubble Card forecast attribute formatting on cards and sub-buttons (#3363)",
+ "frames": [],
+ "dark": false,
+ "route": "native",
+ "card": {
+  "type": "vertical-stack",
+  "cards": [
+   {
+    "type": "custom:bubble-card",
+    "card_type": "button",
+    "button_type": "state",
+    "entity": "weather.home",
+    "name": "Today forecast",
+    "state_content": [
+     "forecast[0].temperature",
+     "forecast.0.humidity",
+     "forecast[0].precipitation"
+    ]
+   },
+   {
+    "type": "custom:bubble-card",
+    "card_type": "button",
+    "button_type": "state",
+    "entity": "weather.home",
+    "name": "Wind & zero",
+    "state_content": [
+     "forecast[0].wind_speed",
+     "forecast[1].temperature",
+     "forecast[0].condition"
+    ],
+    "sub_button": [
+     {
+      "entity": "weather.home",
+      "show_icon": false,
+      "show_attribute": true,
+      "attribute": "forecast_temperature"
+     }
+    ]
+   },
+   {
+    "type": "custom:bubble-card",
+    "card_type": "button",
+    "button_type": "state",
+    "entity": "weather.home",
+    "name": "Templow & fallback",
+    "show_state": false,
+    "show_attribute": true,
+    "attribute": "forecast[0].templow"
+   }
+  ]
+ },
+ "fixture": {
+  "states": {
+   "weather.home": {
+    "state": "sunny",
+    "attributes": {
+     "friendly_name": "Home Weather",
+     "temperature": 22,
+     "forecast_temperature": 18,
+     "forecast": [
+      {
+       "temperature": 21.5,
+       "humidity": 65.4,
+       "precipitation": 2.45,
+       "wind_speed": 14.2,
+       "condition": "partlycloudy",
+       "templow": 13
+      },
+      {
+       "temperature": 0
+      }
+     ]
+    }
+   }
+  }
+ }
+}

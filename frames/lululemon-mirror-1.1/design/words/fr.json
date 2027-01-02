@@ -51,12 +51,12 @@
     "undo": {
       "factory": {
         "title": "Restaurer le démarrage d’origine du Mirror",
-        "detail": "Supprime Glassworks et tous ses réglages, efface le stockage des applis du Mirror avec tout ce qu’il contient et remet en place le logiciel de démarrage de ta sauvegarde. Les applis propres au Mirror repartent ensuite de zéro, sans ton Wi-Fi. Chaque annulation efface à nouveau le stockage.",
+        "detail": "Supprime Glassworks et tous ses paramètres, efface le stockage des applis du Mirror avec tout ce qu’il contient et remet en place le logiciel de démarrage de ta sauvegarde. Les applis propres au Mirror repartent ensuite de zéro, sans ton Wi-Fi. Chaque annulation efface à nouveau le stockage.",
         "restored": "Ton Mirror redémarre sur son propre système. Son stockage des applis a été effacé, donc ses applis repartent de zéro. S’il ne redémarre pas, débranche-le et rebranche-le."
       },
       "keep": {
         "title": "Restaurer le démarrage d’origine du Mirror",
-        "detail": "Supprime Glassworks et tous ses réglages, efface le stockage des applis du Mirror avec tout ce qu’il contient et remet en place le logiciel de démarrage de ta sauvegarde. Les applis propres au Mirror repartent ensuite de zéro, sans ton Wi-Fi. Chaque annulation efface à nouveau le stockage.",
+        "detail": "Supprime Glassworks et tous ses paramètres, efface le stockage des applis du Mirror avec tout ce qu’il contient et remet en place le logiciel de démarrage de ta sauvegarde. Les applis propres au Mirror repartent ensuite de zéro, sans ton Wi-Fi. Chaque annulation efface à nouveau le stockage.",
         "restored": "Ton Mirror redémarre sur son propre système. Son stockage des applis a été effacé, donc ses applis repartent de zéro. S’il ne redémarre pas, débranche-le et rebranche-le."
       },
       "giveBack": {
@@ -72,7 +72,7 @@
         "line": "Les mises à jour depuis Home Assistant s’installent automatiquement en arrière-plan."
       },
       "missing": {
-        "word": "Manuel",
+        "word": "Manuelles",
         "line": "Les mises à jour automatiques ne sont pas encore configurées. Relance Kiln quand tu veux pour les activer."
       },
       "unknown": {

@@ -34,6 +34,7 @@ import dev.glassworks.engine.vitro.ui.VitroAccess
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.setGuardedClickListener
 import dev.glassworks.engine.vitro.ui.displayHeightPx
+import dev.glassworks.engine.vitro.ui.pageRtl
 import dev.glassworks.engine.vitro.ui.sizedFor
 import kotlin.math.roundToInt
 
@@ -257,6 +258,7 @@ internal class BubblePopUpSheet(
             headerHeight = header?.let { it.measuredHeight / ctx.dp } ?: maxOf(button, minHeader), button = button, aside = aside() / ctx.dp,
             contentGap = contentGap,
             containerGap = look.popUpGap(old = true) ?: contentGap,
+            rtl = pageRtl(this),
         )
         shape = s
         val inset = shellBorderPx / ctx.dp

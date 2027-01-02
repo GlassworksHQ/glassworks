@@ -538,12 +538,12 @@ Each path points to a rule in `native-options.json`. Look up shared rules under 
 | `defs.bubbleSeparatorRows.anyOf[0].why` | a row size Vitro doesn't lay out |
 | `defs.bubbleRows.anyOf[0].why` | a row size Vitro doesn't lay out |
 | `defs.bubbleEntity.why` | a kind of entity Vitro hasn't checked on a Bubble Card |
-| `defs.bubbleAttribute.why` | Bubble formats a forecast or a nested attribute its own way |
+| `defs.bubbleAttribute.why` | Bubble resolves a nested attribute path with dots, numeric indices or quoted keys without spaces |
 | `defs.bubblePopUpLength.why` | Vitro reads px, vh and vw here |
 | `defs.bubblePlainSubButton.keys.entity.why` | a kind of entity Vitro hasn't checked on a Bubble Card |
 | `defs.bubblePlainSubButton.keys.width.why` | Vitro reads a sub-button's width as a number |
-| `defs.bubbleSubAttribute.why` | Bubble formats a forecast or a nested attribute its own way |
-| `defs.bubbleStateContent.why` | Bubble formats nested attributes and forecasts in the web card |
+| `defs.bubbleSubAttribute.why` | Bubble resolves a nested attribute path with dots, numeric indices or quoted keys without spaces, and handles a sub-button's `fan_modes` attribute in the web card |
+| `defs.bubbleStateContent.why` | Bubble handles unsupported attribute paths and JavaScript templates in the web card |
 | `defs.bubbleSubCondition.why` | a visibility condition Vitro doesn't check on a Bubble Card sub-button |
 | `defs.bubbleSliderSubButton.keys.width.why` | Vitro reads a sub-button's width as a number |
 | `defs.bubbleSliderSubButton.keys.min_value.why` | Vitro reads a slider's numbers as numbers |

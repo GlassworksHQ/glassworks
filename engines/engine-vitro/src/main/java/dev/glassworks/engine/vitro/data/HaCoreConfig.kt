@@ -88,4 +88,39 @@ internal class HaCoreConfig(private val onRunning: () -> Unit = {}, private val 
         transport.subscribe(JSONObject().put("type", "subscribe_events").put("event_type", "core_config_updated")) { _ -> ask() }
         ask()
     }
+
+    companion object {
+        /**
+         * Whether [before] and [after] carry the same `unit_system` (so no entity-bound unit changed).
+         * A missing `unit_system` (warm start before `get_config`) is treated as HA's metric defaults that cards already
+         * draw with (`°C`, `km`, `km/h` or `m/s`, `mm`, `hPa` or `Pa`), so a metric home does not rebind every card.
+         */
+        fun sameUnitSystem(before: JSONObject?, after: JSONObject): Boolean {
+            val a = before?.optJSONObject("unit_system")
+            val b = after.optJSONObject("unit_system")
+            if (a == null && b == null) return true
+            if (a == null) return isMetricDefaults(b!!)
+            if (b == null) return isMetricDefaults(a)
+            if (a.length() != b.length()) return false
+            val keys = a.keys()
+            while (keys.hasNext()) {
+                val k = keys.next()
+                if (a.optString(k, "") != b.optString(k, "")) return false
+            }
+            return true
+        }
+
+        private fun isMetricDefaults(u: JSONObject): Boolean {
+            fun ok(key: String, a: String, b: String = a): Boolean {
+                val v = if (u.isNull(key)) "" else u.optString(key, "")
+                return v.isEmpty() || v == a || v == b
+            }
+            return ok("temperature", "°C") &&
+                ok("length", "km") &&
+                ok("wind_speed", "km/h", "m/s") &&
+                ok("precipitation", "mm") &&
+                ok("accumulated_precipitation", "mm") &&
+                ok("pressure", "hPa", "hPa".drop(1))
+        }
+    }
 }

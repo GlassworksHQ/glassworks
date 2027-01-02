@@ -167,32 +167,43 @@ object ClimatePanel {
      * a climate or water heater with a target temperature, a fan with speeds, an alarm panel, a lock. Null without a
      * state (`if (!stateObj) return false` in each).
      */
-    fun feature(entityId: String, attrs: JSONObject?): String? {
-        attrs ?: return null
-        val domain = entityId.substringBefore('.')
-        // `(attributes.supported_features & feature) !== 0`: JS's ToInt32 of a number (or a numeric string), else 0.
-        val features = when (val v = attrs.opt("supported_features")) {
-            is Number -> v.toDouble()
-            is String -> v.trim().toDoubleOrNull()
-            else -> null
-        }?.takeIf { it.isFinite() }?.toLong()?.toInt() ?: 0
-        fun supports(bit: Int): Boolean = features and bit != 0
+    fun feature(entityId: String, attrs: JSONObject?): String? =
+        attrs?.let { feature(entityId, it.opt("supported_features"), it.optJSONArray("supported_color_modes")) }
+
+    /** Map overload for live [dev.glassworks.engine.vitro.data.EntityState] attributes (avoids allocating a JSONObject). */
+    fun feature(entityId: String, attrs: Map<String, Any?>): String? =
+        feature(entityId, attrs["supported_features"], attrs["supported_color_modes"])
+
+    private fun feature(entityId: String, supportedFeatures: Any?, colorModes: Any?): String? {
+        val dot = entityId.indexOf('.')
+        val end = if (dot < 0) entityId.length else dot
         return when {
-            domain == "light" && lightSupportsBrightness(attrs) -> "light-brightness"
-            domain == "cover" && (supports(1) || supports(2)) -> "cover-open-close"
-            domain == "climate" && (supports(1) || supports(2)) -> "target-temperature"
-            domain == "water_heater" && supports(1) -> "target-temperature"
-            domain == "fan" && supports(1) -> "fan-speed"
-            domain == "alarm_control_panel" -> "alarm-modes"
-            domain == "lock" -> "lock-commands"
+            end == 5 && entityId.startsWith("light") -> if (lightSupportsBrightness(colorModes)) "light-brightness" else null
+            end == 5 && entityId.startsWith("cover") -> if (supportsAny(supportedFeatures, 1 or 2)) "cover-open-close" else null
+            end == 7 && entityId.startsWith("climate") -> if (supportsAny(supportedFeatures, 1 or 2)) "target-temperature" else null
+            end == 12 && entityId.startsWith("water_heater") -> if (supportsAny(supportedFeatures, 1)) "target-temperature" else null
+            end == 3 && entityId.startsWith("fan") -> if (supportsAny(supportedFeatures, 1)) "fan-speed" else null
+            end == 19 && entityId.startsWith("alarm_control_panel") -> "alarm-modes"
+            end == 4 && entityId.startsWith("lock") -> "lock-commands"
             else -> null
         }
     }
 
+    // `(attributes.supported_features & feature) !== 0`: JS's ToInt32 of a number (or a numeric string), else 0.
+    private fun supportsAny(v: Any?, mask: Int): Boolean {
+        val features = when (v) {
+            is Number -> v.toDouble()
+            is String -> v.trim().toDoubleOrNull()
+            else -> null
+        }?.takeIf { it.isFinite() }?.toLong()?.toInt() ?: 0
+        return features and mask != 0
+    }
+
     /** `lightSupportsBrightness` (`data/light.ts`): a color mode that dims. */
-    private fun lightSupportsBrightness(attrs: JSONObject): Boolean {
-        val modes = attrs.optJSONArray("supported_color_modes") ?: return false
-        return (0 until modes.length()).any { modes.opt(it) in BRIGHTNESS_MODES }
+    private fun lightSupportsBrightness(modes: Any?): Boolean = when (modes) {
+        is JSONArray -> (0 until modes.length()).any { modes.opt(it) in BRIGHTNESS_MODES }
+        is List<*> -> modes.any { it in BRIGHTNESS_MODES }
+        else -> false
     }
 
     /** `modesSupportingBrightness`. */

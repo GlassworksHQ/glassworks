@@ -196,13 +196,15 @@ class IdleViewChangesTest {
     @Test fun autoEntitiesWaitsForOpeningAndUsesTheLatestMatch() = filterChanges(
         """{"type":"custom:auto-entities","show_empty":false,"card":{"type":"entities"},
            "filter":{"include":[{"domain":"light","state":"on"}]}}""",
+        prepared = false,
     )
 
-    @Test fun entityFilterWaitsForOpeningAndUsesTheLatestMatch() = filterChanges(
+    @Test fun entityFilterPreparesSilentlyAndUsesTheLatestMatchOnShow() = filterChanges(
         """{"type":"entity-filter","show_empty":false,"entities":["light.test"],"state_filter":["on"]}""",
+        prepared = true,
     )
 
-    private fun filterChanges(filter: String) {
+    private fun filterChanges(filter: String, prepared: Boolean) {
         fun put(id: String, state: String) = store.putLocal(EntityState(id, state, emptyMap()))
         put("light.test", "off")
         put("sensor.reading", "1")
@@ -224,8 +226,10 @@ class IdleViewChangesTest {
         put("light.test", "on")
         idle(500)
         assertEquals(emptyList<String>(), readings)
-        assertNull(owner.viewCache[1])
+        val cachedBefore = owner.viewCache[1]
+        if (prepared) assertNotNull(cachedBefore) else assertNull(cachedBefore)
         owner.navigateToView("next")
+        if (prepared) assertSame(cachedBefore, owner.viewCache[1])
         assertEquals(listOf("2"), readings)
     }
 

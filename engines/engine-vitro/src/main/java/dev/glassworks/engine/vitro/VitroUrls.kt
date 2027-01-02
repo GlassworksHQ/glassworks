@@ -18,6 +18,7 @@ import dev.glassworks.engine.vitro.model.HomeDashboardStrategy
 import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.model.EnergyPanel
 import dev.glassworks.engine.vitro.model.StrategyPanels
+import dev.glassworks.engine.vitro.model.text
 import dev.glassworks.engine.vitro.ui.ImageBody
 import org.json.JSONObject
 
@@ -226,7 +227,7 @@ internal fun islandLoadTarget(url: String, server: VitroIslandServer): String? {
 internal fun sanitizeIslandAction(action: JSONObject, server: VitroIslandServer?): JSONObject? {
     val copy = JSONObject(action.toString())
     for (key in arrayOf("navigation_path", "url_path")) {
-        val raw = copy.optString(key, "")
+        val raw = copy.text(key).orEmpty()
         if (raw.isEmpty()) continue
         val clean = stripIslandOrigin(raw, server)
         if (clean.isEmpty() || isLeakyTarget(clean, server)) return null

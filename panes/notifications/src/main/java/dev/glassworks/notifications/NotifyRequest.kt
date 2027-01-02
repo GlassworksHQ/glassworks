@@ -76,7 +76,7 @@ object NotifyRequest {
         } else {
             null
         }
-        val sound = d.optString("sound", "").trim().takeIf { it.isNotEmpty() }?.let {
+        val sound = text(d, "sound")?.let {
             Sound.parse(it) ?: throw IllegalArgumentException(
                 "unknown sound '$it'; the panel has ${Sound.entries.joinToString { s -> s.id }}",
             )
@@ -111,8 +111,8 @@ object NotifyRequest {
     }
 
     private fun priority(d: JSONObject): Priority {
-        val raw = d.optString("priority", "").trim().takeIf { it.isNotEmpty() }
-            ?: d.optJSONObject("push")?.optString("interruption-level", "")?.trim()?.takeIf { it.isNotEmpty() }
+        val raw = text(d, "priority")
+            ?: d.optJSONObject("push")?.let { text(it, "interruption-level") }
             ?: return Priority.NORMAL
         return Priority.parse(raw) ?: throw IllegalArgumentException(
             "unknown priority '$raw'; use low, normal, high or critical",
@@ -177,14 +177,14 @@ object NotifyRequest {
     }
 
     private fun actions(d: JSONObject, haBase: String?): List<NotificationAction> {
-        if (!d.has("actions")) return emptyList()
+        if (!d.has("actions") || d.isNull("actions")) return emptyList()
         val a = d.optJSONArray("actions") ?: throw IllegalArgumentException("actions must be a list")
         require(a.length() <= MAX_ACTIONS) { "at most $MAX_ACTIONS actions, got ${a.length()}" }
         val out = ArrayList<NotificationAction>(a.length())
         for (i in 0 until a.length()) {
             val o = a.optJSONObject(i) ?: throw IllegalArgumentException("each action needs an action and a title")
-            val id = o.optString("action", "").trim()
-            val words = o.optString("title", "").trim()
+            val id = text(o, "action").orEmpty()
+            val words = text(o, "title").orEmpty()
             require(id.isNotEmpty() && words.isNotEmpty()) { "each action needs an action and a title" }
             require(id != "REPLY") { "the panel has no keyboard for REPLY" }
             require(out.none { it.id == id }) { "two actions are both '$id'" }

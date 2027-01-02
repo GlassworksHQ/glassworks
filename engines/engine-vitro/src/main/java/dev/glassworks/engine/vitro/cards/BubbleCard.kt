@@ -283,7 +283,7 @@ class BubbleCardView internal constructor(
         val containerSelectors = if (isMedia) BubbleStyles.PLAIN_CONTAINER else BubbleStyles.BUTTON_CONTAINERS
         val corner = look.number(containerSelectors, "border-radius", inline = large && !inPopUp)?.times(ctx.dp) ?: radius
         val border = look.border(containerSelectors, frame.border)
-        val slider = if (buttonType == "slider" && eid != null) BubbleSlider(raw, eid, ctx.haConfig().optJSONObject("unit_system")?.optString("temperature") == "°C") else null
+        val slider = if (buttonType == "slider" && eid != null) BubbleSlider(raw, eid) { ctx.haConfig().optJSONObject("unit_system")?.optString("temperature") != "°F" } else null
         val sliderFrame = slider?.let {
             // The .bubble-range-slider clips to its own radius (cards/button/styles.css:1), and
             // .bubble-container clips again at the padding box. The two boxes share bounds.
@@ -636,6 +636,8 @@ internal fun hidesBubbleFrame(raw: JSONObject): Boolean = raw.opt("card_type") =
 
 internal object BubbleCardSpec : CardSpec(
     type = "custom:bubble-card",
+    // Bubble Card 3.4.3 getCardSize (src/index.js:547-561): cover is 2, other non-pop-up types are 1.
+    masonry = MasonrySize.Static { if (raw.opt("card_type") == "cover") 2 else 1 },
     gridDefaults = { bubbleGridSize(raw) },
     // A theme can hold a gradient where the card's `styles` name a color, or a border Vitro doesn't draw: a web card then.
     build = {

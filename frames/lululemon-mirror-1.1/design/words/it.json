@@ -75,7 +75,7 @@
         "line": "Gli aggiornamenti da Home Assistant si installano automaticamente in background."
       },
       "missing": {
-        "word": "Manuale",
+        "word": "Manuali",
         "line": "Gli aggiornamenti automatici non sono ancora configurati. Avvia di nuovo Kiln quando vuoi per attivarli."
       },
       "unknown": {

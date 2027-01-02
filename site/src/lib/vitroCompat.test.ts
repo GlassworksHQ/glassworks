@@ -1399,8 +1399,8 @@ describe("auditDashboard routes cards as the engine's CompatCheckerTest does", (
 
   it("accepts Bubble state items and leaves unsupported formats with the web card", () => {
     const card = { type: "custom:bubble-card", card_type: "button", entity: "light.desk" };
-    native({ ...card, state_content: ["entity-id", "area_name", "last-updated", "missing", "fan_modes", "{{ value }}", "{% if on %}On{% endif %}"] });
-    for (const item of ["${state}", "[[[ return foo ]]]", "room.name", "items[0]", "forecast"]) {
+    native({ ...card, state_content: ["entity-id", "area_name", "last-updated", "missing", "fan_modes", "room.name", "items[0]", "forecast", "forecast[0].temperature", "days[0]['temp-zone']", "{{ value }}", "{% if on %}On{% endif %}"] });
+    for (const item of ["${state}", "[[[ return foo ]]]", "days[bad]", "days['foo bar']", "days.constructor"]) {
       island({ ...card, state_content: ["state", item] }, "state_content");
     }
   });

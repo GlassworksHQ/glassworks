@@ -114,6 +114,7 @@ internal object HomeOverviewRead {
         known: Known,
         early: Map<String, JSONObject?>,
         energy: HomeEnergy?,
+        onOverviewMeta: (JSONObject?, JSONArray?) -> Unit = { _, _ -> },
         done: (JSONObject?, Alerts?) -> Unit,
     ) {
         val dashboard = makeDashboard()
@@ -135,6 +136,7 @@ internal object HomeOverviewRead {
             fun render(prefs: JSONObject?) {
                 val own = if (first) dashboard else makeDashboard()
                 first = false
+                onOverviewMeta(prefs, all["states"]?.takeIf(::ok)?.optJSONArray("result"))
                 val (expanded, alerts) = generate(own, index, strategy, known, predictions, all, prefs)
                 done(expanded, alerts)
             }

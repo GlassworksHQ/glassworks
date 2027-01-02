@@ -163,7 +163,7 @@ class HistoryGraphCardView(ctx: VitroCardContext, private val config: CardConfig
         val names = this.names
         val colors = this.colors
         val snap = graphPalette.snapshot()
-        val unit = temperatureUnit()
+        val unit = temperatureUnit().also { shownTempUnit = it }
         place(Content(expected, expected.line.map {
             scopedHistoryLineSpec(ctx, it, start, end, chartWidthCss(width), names, colors, showNames, unit, null, null, false, end, snap.byIndex, snap.byVar)
         }, names, start, end))
@@ -296,7 +296,7 @@ class HistoryGraphCardView(ctx: VitroCardContext, private val config: CardConfig
                 if (history == null || awaitingStats) return@observe
                 val shownState = legendStates[id]
                 val now = s?.let { it.state to it.lastUpdated }
-                if (now == shownState && !(s == null && ctx.store.isMissing(id))) return@observe
+                if (now == shownState && temperatureUnit() == shownTempUnit && !(s == null && ctx.store.isMissing(id))) return@observe
                 if (!legendRedrawPending) {
                     legendRedrawPending = true
                     ctx.main.post {
@@ -308,7 +308,7 @@ class HistoryGraphCardView(ctx: VitroCardContext, private val config: CardConfig
         }
     }
 
-
+    private var shownTempUnit: String? = null
     /**
      * `_redrawGraph`: once a minute the window follows the clock, from the history already held. It waits while the
      * card does ([paused]), and redraws at once on resume if a minute went by meanwhile.
@@ -385,7 +385,7 @@ class HistoryGraphCardView(ctx: VitroCardContext, private val config: CardConfig
                 streamError = null
                 // The states the history is read with, taken here: the graph thread doesn't read the store.
                 val states = stateSnapshot()
-                val unit = temperatureUnit()
+                val unit = temperatureUnit().also { shownTempUnit = it }
                 val at = ctx.now()
                 var outdated = false
                 GraphWork.run(ctx.main, {
@@ -555,7 +555,7 @@ class HistoryGraphCardView(ctx: VitroCardContext, private val config: CardConfig
         val states = stateSnapshot()
         for (id in entityIds) legendStates[id] = states[id]?.let { it.state to it.lastUpdated }
         val width = chartWidthCss()
-        val unit = temperatureUnit()
+        val unit = temperatureUnit().also { shownTempUnit = it }
         val min = config.raw.optDouble("min_y_axis").takeIf { !it.isNaN() }
         val max = config.raw.optDouble("max_y_axis").takeIf { !it.isNaN() }
         val fit = config.raw.optBoolean("fit_y_data", false)

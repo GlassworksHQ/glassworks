@@ -8,7 +8,9 @@ import android.graphics.drawable.GradientDrawable
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.widget.LinearLayout
 import dev.glassworks.engine.vitro.data.EntityState
+import dev.glassworks.engine.vitro.data.HaChange
 import dev.glassworks.engine.vitro.data.HaDisplay
+import dev.glassworks.engine.vitro.data.HaRelease
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import org.json.JSONObject
@@ -270,8 +272,9 @@ internal class MoreInfoClimateView(ctx: VitroCardContext, entityId: String) : Mo
         val modes = MoreInfoSheetLists.list(s, "hvac_modes").sortedBy { HVAC_MODE_ORDER.indexOf(it) }
         val shownMode = picked(mode) ?: s.state
         mode.setIcon(hvacModeIcon(shownMode))
-        mode.bind(modes.map { it to HaStateDisplay.formatEntityState(s.copy(state = it)) }, shownMode, !unavailable)
+        mode.bind(modes.map { it to HaStateDisplay.formatEntityState(s.copy(state = it)) }, shownMode, !unavailable, ::hvacModeIcon)
         var insertAt = 1
+        val groupIcons = HaRelease.has(HaChange.GROUP_ATTRIBUTE_VALUES, ctx.haConfig())
         fun attributeMenu(slot: Int, defaultIcon: String, feature: Int, list: String, attribute: String) {
             val existing = attrMenus[slot]
             val show = s.supports(feature) && s.attributes[list] != null
@@ -290,10 +293,11 @@ internal class MoreInfoClimateView(ctx: VitroCardContext, entityId: String) : Mo
             menu.setLabel(HaDisplay.attributeName(s, attribute))
             // `renderIcon`: the current value's attribute icon (`ha-attribute-icon`), none for a value without one;
             // the slot's icon only while there's no value.
+            fun optionIcon(v: String) = HaDisplay.attributeIcon(s, attribute, v, groupIcons)
             val value = picked(menu) ?: s.attributes[attribute]?.toString()
-            menu.setIcon(if (value == null) defaultIcon else HaDisplay.attributeIcon(s, attribute, value))
+            menu.setIcon(if (value.isNullOrEmpty()) defaultIcon else optionIcon(value))
             val options = MoreInfoSheetLists.list(s, list).map { it to HaStateDisplay.attributeValue(s, attribute, it, ctx.haConfig()) }
-            menu.bind(options, value, !unavailable)
+            menu.bind(options, value, !unavailable, ::optionIcon)
         }
         attributeMenu(0, "mdi:tune-variant", PRESET_MODE, "preset_modes", "preset_mode")
         attributeMenu(1, "mdi:fan", MoreInfoGaps.CLIMATE_FAN_MODE, "fan_modes", "fan_mode")

@@ -19,6 +19,7 @@ internal class RegistryReads(
     private val settleDisplay: (Int) -> Unit,
     private val onDisplay: (kind: HassRegistries.Kind, gen: Int, result: JSONObject) -> Unit,
     private val onFeed: (kind: HassRegistries.Kind, gen: Int, epoch: Int, revision: Long, result: JSONObject) -> Unit,
+    private val onRefetchReply: () -> Unit = {},
 ) {
     /** The two startup consumers can arrive in either order. Share only an outstanding read, never its data. */
     private class RegistryRead(val gen: Int, var epoch: Int, var display: Boolean, val revision: Long)
@@ -82,6 +83,8 @@ internal class RegistryReads(
                     return@request
                 }
             }
+            // Raise the strategy shelf revision when a refetched registry list lands, before any watcher regenerates.
+            if (!initial && res.optBoolean("success", false)) onRefetchReply()
             // The feed must still get its reply if applying display data or notifying a card throws.
             if (read.display) HaWsTransport.contained("display") {
                 try {

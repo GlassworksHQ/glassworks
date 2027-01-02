@@ -1,6 +1,6 @@
 {
   "camera.indicator": "La cámara está enviando imágenes",
-  "camera.lens.back": "Atrás",
+  "camera.lens.back": "Trasera",
   "camera.lens.external": "Externa",
   "camera.lens.front": "Frontal",
   "camera.off": "El módulo de cámara está desactivado. La cámara permanece cerrada y sus entidades no estarán disponibles en Home Assistant hasta que actives el módulo.",

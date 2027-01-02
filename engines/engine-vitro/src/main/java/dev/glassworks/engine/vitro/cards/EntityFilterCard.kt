@@ -12,6 +12,7 @@ import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.model.EntityFilterConfig
 import dev.glassworks.engine.vitro.model.EntityRowConfig
 import dev.glassworks.engine.vitro.model.text
+import dev.glassworks.engine.vitro.ui.HaGridLayout
 import dev.glassworks.engine.vitro.ui.ViewportCull
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.januaryConditions
@@ -87,6 +88,7 @@ class EntityFilterCardView(
         if (subscribed) return
         subscribed = true
         unsubs += pageStates(ctx).follow(watched, draw = { if (subscribed) refresh() })
+        ctx.scope.gate?.whenPreparedViewOpens { if (subscribed) refresh() }?.let { unsubs += it }
     }
 
     private fun stop() {
@@ -118,10 +120,17 @@ class EntityFilterCardView(
                 releaseIslandsIn(it)
                 releaseBuildListeners(it)
             }
-            visibility = if (collapseWhenEmpty) GONE else VISIBLE
+            val nextVis = if (collapseWhenEmpty) GONE else VISIBLE
+            if (visibility != nextVis) {
+                visibility = nextVis
+                notifyGridVisibilityChanged()
+            }
             return
         }
-        visibility = VISIBLE
+        if (visibility != VISIBLE) {
+            visibility = VISIBLE
+            notifyGridVisibilityChanged()
+        }
         if (plainEntitiesCard) {
             val existing = retainedEntitiesCard
             if (existing != null) {
@@ -162,6 +171,11 @@ class EntityFilterCardView(
         onInnerBuilt?.invoke(inner)
         addView(inner, LayoutParams(MATCH_PARENT, MATCH_PARENT))
         ViewportCull.contentChanged(this)
+    }
+
+    private fun notifyGridVisibilityChanged() {
+        val grid = parent as? HaGridLayout ?: (parent as? View)?.parent as? HaGridLayout
+        grid?.childVisibilityChanged(snap = true)
     }
 
     override fun onDetachedFromWindow() {

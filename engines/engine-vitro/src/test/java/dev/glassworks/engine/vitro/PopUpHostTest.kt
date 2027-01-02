@@ -26,6 +26,8 @@ import dev.glassworks.engine.vitro.cards.drawnBaseline
 import dev.glassworks.engine.vitro.cards.tileLinePx
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
+import dev.glassworks.engine.vitro.data.FrontendLocale
+import dev.glassworks.engine.vitro.data.HaLocale
 import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.model.LovelaceResource
 import dev.glassworks.engine.vitro.model.LovelaceResourceList
@@ -2217,6 +2219,43 @@ class PopUpHostTest {
             assertEquals("opened light sub-slider OFF takes opacity + background without !important", expectedImp, openedOff)
         } finally {
             activity.setContentView(vv)
+        }
+    }
+
+    @Test
+    fun rtlPopUpSheetPlacesCloseButtonAndHeaderInLogicalOrder() {
+        val savedLocale = HaLocale.current
+        HaLocale.set(FrontendLocale(language = "ar"), notify = false)
+        try {
+            fun openAndMeasure(extra: String): BubblePopUpSheet {
+                url = "https://ha.local/lovelace/0"
+                val pop = new(tile("Inside"), options = extra)
+                vv.setDashboard(LovelaceParser.parseDashboard(JSONObject("""{"views":[{"path":"0","cards":[$pop]}]}""")), "a")
+                repeat(3) {
+                    shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(100))
+                    vv.measure(MeasureSpec.makeMeasureSpec(1080, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(720, MeasureSpec.EXACTLY))
+                    vv.layout(0, 0, 1080, 720)
+                }
+                url = "https://ha.local/lovelace/0#kitchen"
+                vv.popUps.follow(vv.dashboard!!.views[0], url)
+                repeat(4) {
+                    shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(100))
+                    vv.measure(MeasureSpec.makeMeasureSpec(1080, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(720, MeasureSpec.EXACTLY))
+                    vv.layout(0, 0, 1080, 720)
+                }
+                return sheet()
+            }
+            val rtlDefault = openAndMeasure("")
+            assertTrue("default RTL puts close button left of header", rtlDefault.closeButton.right < rtlDefault.header!!.left)
+            vv.popUps.close()
+            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(400))
+
+            val rtlButtonsLeft = openAndMeasure(""""buttons_position":"left",""")
+            assertTrue("buttons_position: left in RTL puts close button right of header", rtlButtonsLeft.header!!.right < rtlButtonsLeft.closeButton.left)
+            vv.popUps.close()
+            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(400))
+        } finally {
+            HaLocale.set(savedLocale, notify = false)
         }
     }
 }

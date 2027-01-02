@@ -63,7 +63,7 @@ class AreaCardView(ctx: VitroCardContext, private val config: CardConfig) : Card
     internal val containerOverPx: Float get() = laidBorderPx - cardTheme.cardBorderWidthDp * ctx.dp
 
     private val raw = config.raw
-    private val areaId = raw.optString("area", "")
+    private val areaId = raw.text("area").orEmpty()
     private val displayType = AreaCardConfig.displayType(raw)
     private val vertical = displayType == "compact" && raw.optBoolean("vertical", false)
     private val hasFixedInfoHeight = HaRelease.has(HaChange.TILE_FIXED_INFO_HEIGHT, ctx.haConfig())
@@ -493,7 +493,7 @@ class AreaCardView(ctx: VitroCardContext, private val config: CardConfig) : Card
 
         /** The card's `name`, else the area id in words (`living_room` → `Living room`), until HA's registry is in. */
         fun areaName(config: CardConfig): String =
-            config.name(null)?.ifEmpty { null } ?: config.raw.optString("area", "").ifEmpty { "Area" }
+            config.name(null)?.ifEmpty { null } ?: (config.raw.text("area") ?: "Area")
                 .replace('_', ' ').replaceFirstChar { it.titlecase(Locale.ROOT) }
 
         internal fun median(values: List<Double>): Double {
@@ -509,7 +509,7 @@ class AreaCardView(ctx: VitroCardContext, private val config: CardConfig) : Card
         }
 
         private fun strings(arr: JSONArray?): List<String> =
-            if (arr == null) emptyList() else (0 until arr.length()).mapNotNull { arr.optString(it).ifEmpty { null } }
+            if (arr == null) emptyList() else (0 until arr.length()).mapNotNull { if (arr.isNull(it)) null else arr.optString(it).ifEmpty { null } }
     }
 }
 

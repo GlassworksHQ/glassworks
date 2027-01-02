@@ -717,6 +717,25 @@ class ButtonCardViewTest {
         assertEquals("blanked by the card", emptyList<String>(), taps(""", "template": "dim", "tap_action": null""", template))
     }
 
+    @Test
+    fun aNullActionEntityFallsBackToTheCardsEntity() {
+        put("light.desk_lamp", "on", "friendly_name" to "Desk lamp")
+        val moreInfo = button("""{"type": "custom:button-card", "entity": "light.desk_lamp",
+            "tap_action": {"action": "more-info", "entity": null}}""")
+        calls.clear()
+        moreInfo.getChildAt(0).performClick()
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals(listOf("more-info light.desk_lamp"), calls.toList())
+
+        val toggle = button("""{"type": "custom:button-card", "entity": "light.desk_lamp",
+            "tap_action": {"action": "toggle", "entity": null}}""")
+        calls.clear()
+        toggle.getChildAt(0).performClick()
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals(calls.toString(), 1, calls.size)
+        assertTrue(calls.toString(), calls.single().startsWith("light.turn_off") && "light.desk_lamp" in calls.single())
+    }
+
     /** `_evalActions`: the card's `confirmation` for an action whose own is falsy (#3646). */
     @Test
     fun theCardsConfirmationAsksUnlessTheActionHasItsOwn() {

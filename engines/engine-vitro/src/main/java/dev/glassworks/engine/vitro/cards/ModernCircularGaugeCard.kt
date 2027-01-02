@@ -16,6 +16,7 @@ import dev.glassworks.engine.vitro.data.HaLocale
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.model.ActionConfig
 import dev.glassworks.engine.vitro.model.CardConfig
+import dev.glassworks.engine.vitro.model.defaultOn
 import dev.glassworks.engine.vitro.model.text
 import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.enablePressFeedback
@@ -58,14 +59,14 @@ class ModernCircularGaugeCardView(ctx: VitroCardContext, private val config: Car
         setCssLetterSpacing(0.1f / NAME_PX)
     }
 
-    private val showHeader = config.raw.optBoolean("show_header", true)
-    private val showState = config.raw.optBoolean("show_state", true)
+    private val showHeader = config.raw.defaultOn("show_header")
+    private val showState = config.raw.defaultOn("show_state")
     private val showIcon = config.raw.optBoolean("show_icon", true)
     private val showUnit = config.raw.optBoolean("show_unit", true)
     private val startFromZero = config.raw.optBoolean("start_from_zero", false)
     private val decimals: Int? = config.raw.opt("decimals")?.toString()?.toDoubleOrNull()?.toInt()
 
-    private val showSeconds = config.raw.optBoolean("show_seconds", true)
+    private val showSeconds = config.raw.defaultOn("show_seconds")
     private val timeFormat = config.raw.text("time_format") ?: "digital"
 
     /** What the templates in `name`, `min` and `max` gave ([renderTemplates]), by key. */
@@ -178,14 +179,27 @@ class ModernCircularGaugeCardView(ctx: VitroCardContext, private val config: Car
             bindDoubleTapAction(null, null)
             return
         }
+        val tap = ActionConfig.parse(config.raw.optJSONObject("tap_action"))
+        val hold = ActionConfig.parse(config.raw.optJSONObject("hold_action"), "none")
+        val doubleTap = ActionConfig.doubleTap(config.raw)
+        if (tap.action == "none" && hold.action == "none" && doubleTap == null) {
+            setOnClickListener(null)
+            isClickable = false
+            return
+        }
         if (!pressFeedback) {
             pressFeedback = true
             enablePressFeedback()
         }
-        setGuardedClickListener { ctx.performAction(ActionConfig.parse(config.raw.optJSONObject("tap_action")), eid) }
+        if (tap.action != "none") {
+            setGuardedClickListener { ctx.performAction(tap, eid) }
+        } else {
+            setOnClickListener(null)
+            isClickable = false
+        }
         // `hasHold: hasAction(hold_action)` (l. 361): none without one.
-        bindHoldAction(ActionConfig.parse(config.raw.optJSONObject("hold_action"), "none"), eid)
-        bindDoubleTapAction(ActionConfig.doubleTap(config.raw), eid)
+        bindHoldAction(hold, eid)
+        bindDoubleTapAction(doubleTap, eid)
     }
 
     private fun syncTick() {

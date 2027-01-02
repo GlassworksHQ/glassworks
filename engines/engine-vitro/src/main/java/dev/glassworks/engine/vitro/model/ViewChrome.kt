@@ -57,9 +57,9 @@ data class ViewHeader(
             raw ?: return NONE
             return ViewHeader(
                 card = raw.optJSONObject("card")?.let(parseCard),
-                layout = raw.optString("layout", "").ifEmpty { DEFAULT_LAYOUT },
-                badgesPosition = raw.optString("badges_position", "").ifEmpty { DEFAULT_BADGES_POSITION },
-                badgesWrap = raw.optString("badges_wrap", "").ifEmpty { DEFAULT_BADGES_WRAP },
+                layout = raw.text("layout") ?: DEFAULT_LAYOUT,
+                badgesPosition = raw.text("badges_position") ?: DEFAULT_BADGES_POSITION,
+                badgesWrap = raw.text("badges_wrap") ?: DEFAULT_BADGES_WRAP,
             )
         }
     }

@@ -236,7 +236,7 @@
   "onboarding.wifi.reason.kept_password": "Otra aplicación guardó esta red, así que el panel no puede cambiar la contraseña, y la guardada no funciona. Elige otra red.",
   "onboarding.serverAddress": "Escribe solo {address}. Elige tu panel de control después de iniciar sesión. No se admiten servidores que requieran una ruta.",
   "onboarding.connecting": "Conectando con {home}",
-  "onboarding.find.still.title": "Sigo buscando",
+  "onboarding.find.still.title": "Buscando todavía",
   "onboarding.find.still.body": "Home Assistant puede tardar un momento en responder.",
   "onboarding.find.nothing.title": "¿Dónde está tu casa?",
   "onboarding.find.nothing.body": "No hay ningún Home Assistant en {network}. Comprueba que esté encendido y en la misma red que este dispositivo.",

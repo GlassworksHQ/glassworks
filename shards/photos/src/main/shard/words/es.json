@@ -13,7 +13,7 @@
   "photos.nightAutoHint": "El modo nocturno también se activa solo cuando el sensor de luz del panel indica que la habitación está a oscuras.",
   "photos.missingFolder": "No hay fotos. Comprueba que este panel tenga la sesión iniciada en Home Assistant y que la carpeta tenga fotos en Medios → My media.",
   "photos.missingHa": "Home Assistant no responde. Las fotos volverán cuando lo haga.",
-  "photos.missingNetwork": "Este panel no está conectado. Revisa su wifi y las fotos volverán.",
+  "photos.missingNetwork": "Este panel no está conectado. Revisa su Wi-Fi y las fotos volverán.",
   "photos.missingSetup": "Introduce la dirección de Immich y la clave API en los ajustes de Photos de este panel.",
   "photos.missingAlbum": "Elige un álbum en los ajustes de Photos de este panel.",
   "photos.missingInAlbum": "Este álbum está vacío. Añádele fotos en Immich o elige otro.",

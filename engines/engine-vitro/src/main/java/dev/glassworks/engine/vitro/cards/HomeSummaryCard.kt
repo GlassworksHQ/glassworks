@@ -127,6 +127,8 @@ class HomeSummaryCardView(ctx: VitroCardContext, private val config: CardConfig)
 
     /** Ends what the card asks Home Assistant for as it shows; null while detached. */
     private var follow: (() -> Unit)? = null
+    private var shelveWatch: (() -> Unit)? = null
+    private var unshelveWatch: (() -> Unit)? = null
 
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
@@ -135,8 +137,27 @@ class HomeSummaryCardView(ctx: VitroCardContext, private val config: CardConfig)
         follow?.invoke()
         follow = ctx.whileShown.hold {
             if (filtered && summary == "maintenance" && failure == null) readStorage()
-            followEnergy()
+            if (!paused || !ctx.whileShown.isShelved) followEnergy()
             return@hold ::stopEnergy
+        }
+        shelveWatch?.invoke()
+        shelveWatch = ctx.whileShown.onShelved {
+            // Also stop an energy summary card that was already scrolled off-screen (paused == true) when shelved.
+            if (summary == "energy") stopEnergy()
+        }
+        unshelveWatch?.invoke()
+        unshelveWatch = ctx.whileShown.onUnshelved {
+            if (filtered && summary == "maintenance" && failure == null && ctx.whileShown.now) readStorage()
+        }
+    }
+
+    override fun onPausedChanged(paused: Boolean) {
+        super.onPausedChanged(paused)
+        if (summary != "energy" || failure != null) return
+        if (paused && ctx.whileShown.isShelved) {
+            stopEnergy()
+        } else if (!paused && isAttachedToWindow && ctx.whileShown.now) {
+            followEnergy()
         }
     }
 
@@ -183,6 +204,10 @@ class HomeSummaryCardView(ctx: VitroCardContext, private val config: CardConfig)
 
     override fun onDetachedFromWindow() {
         storageRead++
+        shelveWatch?.invoke()
+        shelveWatch = null
+        unshelveWatch?.invoke()
+        unshelveWatch = null
         follow?.invoke()
         follow = null
         stopEnergy()

@@ -588,9 +588,10 @@ class TileLightColorTest {
     }
 
     @Test @GraphicsMode(GraphicsMode.Mode.NATIVE)
-    // hui-light-color-card-feature's gradient is `to right` with no `:dir(rtl)` rule and ha-control-slider doesn't flip its
-    // background: right to left, the track stays white on the left while the value runs from the right (#3104).
-    fun saturationTrackStaysToRightWhileTheTouchRunsFromTheRightAfterAnRtlChange() {
+    // HA 2026.12's hui-light-color-card-feature has no `:dir(rtl)` rule on its saturation gradient: right to left,
+    // the track stays white on the left while the value runs from the right (#3104).
+    fun saturationTrackStaysToRightOnDecemberWhileTheTouchRunsFromTheRightAfterAnRtlChange() {
+        version = "2026.12.4"
         val flags = activity.applicationInfo.flags
         try {
             activity.applicationInfo.flags = flags or ApplicationInfo.FLAG_SUPPORTS_RTL
@@ -609,6 +610,35 @@ class TileLightColorTest {
         } finally {
             activity.applicationInfo.flags = flags
         }
+    }
+
+    @Test @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    // HA 2027.1's hui-light-color-card-feature flips both the saturation slider and its collapsed preview `to left` in RTL.
+    fun saturationTrackAndPreviewFlipToLeftInRtlFromJanuary() {
+        version = "2027.1.0"
+        val flags = activity.applicationInfo.flags
+        try {
+            activity.applicationInfo.flags = flags or ApplicationInfo.FLAG_SUPPORTS_RTL
+            val row = tile("saturation", hs = listOf(0, 50))
+            val sat = row.getChildAt(0)
+            assertTrue(Color.green(sat.trackColor(8)) > 240 && Color.green(sat.trackColor(sat.width - 9)) < 15)
+            row.layoutDirection = View.LAYOUT_DIRECTION_RTL
+            row.size()
+            assertTrue("100% end on left is red in RTL", Color.green(sat.trackColor(8)) < 15)
+            assertTrue("0% end on right is white in RTL", Color.green(sat.trackColor(sat.width - 9)) > 240)
+            sat.tap(0)
+            sat.tap(sat.width)
+            assertEquals(listOf("light.turn_on light.desk [0,100]", "light.turn_on light.desk [0,0]"), calls)
+        } finally {
+            activity.applicationInfo.flags = flags
+        }
+        // Collapsed saturation preview also flips `to left` on a Hebrew (RTL) page.
+        HaLocale.set(FrontendLocale(language = "he"), notify = false)
+        val both = tile("hue_saturation", hs = listOf(0, 50))
+        both.size(414)
+        val preview = both.getChildAt(1)
+        assertTrue("collapsed preview left is red in RTL", Color.green(preview.trackColor(6)) < 80)
+        assertTrue("collapsed preview right is white in RTL", Color.green(preview.trackColor(preview.width - 7)) > 200)
     }
 
     @Test fun alternatingAxesUseThePendingColorUntilTheLightReports() {

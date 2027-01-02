@@ -6,6 +6,7 @@ package dev.glassworks.engine.vitro.compat
 
 import dev.glassworks.engine.vitro.cards.ButtonCardCss
 import dev.glassworks.engine.vitro.cards.ButtonCardJs
+import dev.glassworks.engine.vitro.model.text
 import dev.glassworks.engine.vitro.cards.ButtonCardTemplates
 import dev.glassworks.engine.vitro.cards.CssGridSpec
 import dev.glassworks.engine.vitro.theme.CssVarCalls
@@ -75,7 +76,7 @@ internal object ButtonCardCompat {
             } else {
                 for (i in 0 until states.length()) {
                     val s = states.optJSONObject(i) ?: continue
-                    val op = s.optString("operator", "")
+                    val op = (s.opt("operator") as? String).orEmpty()
                     if (truthy(s.opt("tooltip"))) {
                         notes += "button-card `state[$i].tooltip` is ignored: ${VitroSupport.BUTTON_CARD_IGNORED_OPTIONS["tooltip"]}"
                     }
@@ -239,7 +240,7 @@ internal object ButtonCardCompat {
     private fun checkActions(raw: JSONObject, reasons: MutableSet<String>) {
         for (key in listOf("tap_action", "hold_action", "double_tap_action")) {
             val a = raw.opt(key) as? JSONObject ?: continue
-            val type = a.optString("action", "")
+            val type = a.text("action").orEmpty()
             if (type.isEmpty() || type == "none") continue
             if (type !in VitroSupport.BUTTON_CARD_ACTIONS) reasons += "button-card `$key` has an action type Vitro doesn't run natively"
             for ((f, what) in VitroSupport.BUTTON_CARD_UNSUPPORTED_ACTION_FIELDS) {

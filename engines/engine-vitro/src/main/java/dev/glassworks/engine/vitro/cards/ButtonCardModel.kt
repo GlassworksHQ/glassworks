@@ -355,7 +355,8 @@ object ButtonCardStates {
 /** JavaScript's `ToPrimitive` for a JSON value: a list joins with commas, an object is `[object Object]`. */
 private fun primitive(v: Any?): Any? = when (v) {
     is JSONArray -> (0 until v.length()).joinToString(",") { i -> v.opt(i).let { e -> if (e == null || e == JSONObject.NULL) "" else jsString(e) } }
-    is JSONObject -> "[object Object]"
+    is List<*> -> v.joinToString(",") { e -> if (e == null || e == JSONObject.NULL) "" else jsString(e) }
+    is JSONObject, is Map<*, *> -> "[object Object]"
     JSONObject.NULL -> null
     else -> v
 }

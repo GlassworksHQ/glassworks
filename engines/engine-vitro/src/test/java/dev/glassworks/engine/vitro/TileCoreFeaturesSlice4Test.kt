@@ -70,6 +70,7 @@ class TileCoreFeaturesSlice4Test {
 
     private val calls = ArrayList<Call>()
     private var release = "2026.12.0"
+    private var temperatureUnit = "°C"
     private var registryDefaultCode: Map<String, JSONObject> = emptyMap()
     private val notices = mutableListOf<String>()
     private var connected = true
@@ -80,6 +81,8 @@ class TileCoreFeaturesSlice4Test {
 
     @After
     fun tearDown() {
+        release = "2026.12.0"
+        temperatureUnit = "°C"
         holdWsCallbacks = false
         pendingWs.clear()
         HaCodeDialog.closeFor(activity)
@@ -115,7 +118,10 @@ class TileCoreFeaturesSlice4Test {
             }
             if (holdWsCallbacks) pendingWs += run else run()
         },
-        haConfig = { JSONObject("""{"version":"$release","unit_system": {"temperature": "°C", "length": "km"}}""") },
+        haConfig = {
+            if (temperatureUnit.isEmpty()) JSONObject().put("version", release)
+            else JSONObject("""{"version":"$release","unit_system": {"temperature": "$temperatureUnit", "length": "km"}}""")
+        },
     ).apply { this.cardLayout = cardLayout }
 
     private fun buildTile(
@@ -750,6 +756,46 @@ class TileCoreFeaturesSlice4Test {
         store.putLocal(hallRange(70.0, 70.0))
         ShadowLooper.idleMainLooper(50, TimeUnit.MILLISECONDS)
         assertFalse(tile.shownWith(dev.glassworks.engine.vitro.data.HaText.ui("ui.components.number-buttons.increment"))!!.isEnabled)
+    }
+
+    /** A tile built before `get_config` returns (warm cache) follows Fahrenheit and its 1° step once config arrives. */
+    @Test fun aTileBuiltBeforeTheUnitFollowsFahrenheitOnceConfigArrives() {
+        val hall = EntityState(
+            "climate.hall", "heat",
+            mapOf("supported_features" to 1, "temperature" to 70.0, "min_temp" to 60.0, "max_temp" to 80.0),
+        )
+        // Buttons: built without unit_system, then HA reports °F and a state update binds.
+        temperatureUnit = ""
+        calls.clear()
+        val (btnTile, btnStore) = buildTile(
+            """{"type":"tile","entity":"climate.hall","features":[{"type":"target-temperature"}]}""",
+            hall,
+        )
+        temperatureUnit = "°F"
+        btnStore.putLocal(hall.copy(attributes = hall.attributes + ("current_temperature" to 69.0)))
+        ShadowLooper.idleMainLooper()
+        val plus = btnTile.shownWith(dev.glassworks.engine.vitro.data.HaText.ui("ui.components.number-buttons.increment"))!!
+        val valueText = (plus.parent as ViewGroup).all().filterIsInstance<TextView>().single().text.toString().replace('\u00A0', ' ')
+        assertEquals("70 °F", valueText)
+        plus.performClick()
+        ShadowLooper.idleMainLooper(1, TimeUnit.SECONDS)
+        assertEquals(71.0, calls.single().data.getDouble("temperature"), 0.001)
+
+        // Slider: same warm-cache startup, TalkBack unit and 1°F step follow the arrived config.
+        temperatureUnit = ""
+        calls.clear()
+        val (sliderTile, sliderStore) = buildTile(
+            """{"type":"tile","entity":"climate.hall","features":[{"type":"target-temperature","style":"slider"}]}""",
+            hall,
+        )
+        temperatureUnit = "°F"
+        sliderStore.putLocal(hall.copy(attributes = hall.attributes + ("current_temperature" to 69.0)))
+        ShadowLooper.idleMainLooper()
+        val slider = sliderTile.all().filterIsInstance<HaHorizontalSliderView>().single { it.isShown }
+        assertEquals("70 °F", slider.createAccessibilityNodeInfo().stateDescription.toString().replace('\u00A0', ' '))
+        assertTrue(slider.performAccessibilityAction(AccessibilityNodeInfo.ACTION_SCROLL_FORWARD, null))
+        ShadowLooper.idleMainLooper(1, TimeUnit.SECONDS)
+        assertEquals(71.0, calls.single().data.getDouble("temperature"), 0.001)
     }
 
     @Test fun januaryTileButtonsCanPushFromEqualTargetsAtTheMinimum() {

@@ -16,122 +16,15 @@ import android.widget.FrameLayout.LayoutParams
 import android.widget.LinearLayout
 import android.widget.TextView
 import dev.glassworks.engine.vitro.cards.CardStates
-import dev.glassworks.engine.vitro.cards.CardSpecs
-import dev.glassworks.engine.vitro.cards.LayoutCardView
-import dev.glassworks.engine.vitro.cards.WebIslandCardView
-import dev.glassworks.engine.vitro.compat.IslandCardSizes
-import dev.glassworks.engine.vitro.compat.PinnedPlacement
 import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.model.HaCardSize
 import dev.glassworks.engine.vitro.model.SectionConfig
 import dev.glassworks.engine.vitro.model.ViewConfig
 import dev.glassworks.engine.vitro.model.VisibilityCondition
-import dev.glassworks.engine.vitro.model.text
-import dev.glassworks.engine.vitro.theme.CardModStyle
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.VitroView.Companion.FIRST_SCREEN_SHARE
 import dev.glassworks.ui.Inter
-import org.json.JSONArray
-import org.json.JSONObject
 import kotlin.math.min
-
-/**
- * Sends a `position: fixed` card to the current view's overlay instead of the scrolling layout. False (and
- * nothing happens) for every other card, or outside a view build.
- */
-internal fun VitroView.pinIfFixed(
-    card: CardConfig,
-    ctx: VitroCardContext,
-    sectionVisibility: List<VisibilityCondition> = emptyList(),
-    layout: String? = null,
-    sectionCardIndex: Int = -1,
-): Boolean {
-    val sink = scheduler.pendingPinned ?: return false
-    val mod = layoutStyle(card, ctx)
-    if (!mod.positionFixed) return false
-    // A fixed card still lives in its section: when the section hides, so does the card.
-    val view = wrapVisibility(card, buildCard(card, ctx, fillViewport = false, layout = layout), ctx, sectionVisibility)
-    if (sectionCardIndex >= 0) clarity?.cardBuilt(scheduler.buildingIndex, sectionCardIndex, card, view)
-    sink += view to pinnedLayoutParams(mod, fillsHeight = CardSpecs[card.type]?.fullHeight == true)
-    return true
-}
-
-/** Fixed lengths are converted once. Percentages follow the viewport, including through a tab's overlay box. */
-private class PinnedLength(private val pixels: Int = 0, private val fraction: Float = 0f) {
-    fun at(extent: Int): Int = pixels + (fraction * extent).toInt()
-}
-
-internal class PinnedLayoutParams(gravity: Int, private val resolve: FrameLayout.LayoutParams.() -> Boolean) :
-    FrameLayout.LayoutParams(0, 0, gravity) {
-    init {
-        refresh()
-    }
-
-    fun refresh() = resolve()
-}
-
-/**
- * Overlay [FrameLayout.LayoutParams] for a pinned card: gravity from its offsets/transform, margins in dp. Its
- * height is the card-mod `height`, else, for `position: fixed` on a card whose own `ha-card` is `height: 100%`
- * ([fillsHeight]), the viewport's: the viewport is a fixed box's containing block, so HA draws such a card as tall
- * as the screen (a tile pinned with `bottom: 24px` runs from 24 px above the top to 24 px above the bottom, its
- * content centered). Otherwise the card's own height.
- */
-internal fun VitroView.pinnedLayoutParams(mod: CardModStyle, fillsHeight: Boolean = false): FrameLayout.LayoutParams {
-    fun length(raw: String?): PinnedLength? {
-        val v = raw?.trim()?.lowercase() ?: return null
-        Regex("""^(-?[\d.]+)%$""").matchEntire(v)?.let { m ->
-            return m.groupValues[1].toFloatOrNull()?.let { PinnedLength(fraction = it / 100f) }
-        }
-        Regex("""^(-?[\d.]+)(px|dp)?$""").matchEntire(v)?.let { m ->
-            return m.groupValues[1].toFloatOrNull()?.let { PinnedLength(px(it)) }
-        }
-        Regex("""^(-?[\d.]+)r?em$""").matchEntire(v)?.let { m ->
-            return m.groupValues[1].toFloatOrNull()?.let { PinnedLength(px(it * 16f)) }
-        }
-        return null
-    }
-    val horizontal = when {
-        mod.fixedCenterX -> Gravity.CENTER_HORIZONTAL
-        // Both insets with a width: `left` wins, as CSS resolves it in a left-to-right page.
-        mod.fixedLeft == null && mod.fixedRight != null -> Gravity.END
-        else -> Gravity.START
-    }
-    val vertical = when {
-        mod.fixedCenterY -> Gravity.CENTER_VERTICAL
-        mod.fixedTop == null && mod.fixedBottom != null -> Gravity.BOTTOM
-        else -> Gravity.TOP
-    }
-    // `left` and `right` alone stretch it between them (CSS 2.2 §10.3.7), and it follows the page's width.
-    val stretched = mod.fixedLeft != null && mod.fixedRight != null && mod.fixedWidth.let { it == null || it.trim().lowercase() in PinnedPlacement.UNSET }
-    val fullHeight = fillsHeight && mod.fixedToViewport && mod.fixedHeight?.trim()?.lowercase() != "auto"
-    val fixedWidth = length(mod.fixedWidth)
-    val fixedHeight = length(mod.fixedHeight)
-    val top = length(mod.fixedTop.takeUnless { mod.fixedCenterY })
-    val bottom = length(mod.fixedBottom.takeUnless { mod.fixedCenterY })
-    val start = length(mod.fixedLeft.takeUnless { mod.fixedCenterX })
-    val end = length(mod.fixedRight.takeUnless { mod.fixedCenterX })
-    return PinnedLayoutParams(horizontal or vertical) {
-        val w = viewport.widthPx
-        val h = viewport.heightPx
-        val nextWidth = fixedWidth?.at(w)?.takeIf { it > 0 } ?: if (stretched) MATCH_PARENT else WRAP_CONTENT
-        val nextHeight = fixedHeight?.at(h)?.takeIf { it > 0 } ?: if (fullHeight) h else WRAP_CONTENT
-        val t = top?.at(h) ?: 0
-        val b = bottom?.at(h) ?: 0
-        val l = start?.at(w) ?: 0
-        val r = end?.at(w) ?: 0
-        if (width == nextWidth && height == nextHeight && topMargin == t && bottomMargin == b &&
-            marginStart == l && marginEnd == r
-        ) return@PinnedLayoutParams false
-        width = nextWidth
-        height = nextHeight
-        topMargin = t
-        bottomMargin = b
-        marginStart = l
-        marginEnd = r
-        true
-    }
-}
 
 /**
  * Panel view: single full-width card. A full-viewport island (custom panel card or iframe) fills the viewport
@@ -218,6 +111,7 @@ internal fun VitroView.buildSectionsLayout(
     sidebarShown: () -> Boolean = { false },
     onColumns: (Int) -> Unit = {},
     extraSteps: List<Pair<Int, CardStep>> = emptyList(),
+    refreshSideScreen: ((List<HaGridLayout>, java.util.IdentityHashMap<CardConfig, Boolean>) -> Unit)? = null,
     onReflowReady: (((nextMaxColumns: Int, nextColGapPx: Float) -> Boolean) -> Unit)? = null,
 ): HaGridLayout {
     val vars = ctx.theme.vars
@@ -265,11 +159,11 @@ internal fun VitroView.buildSectionsLayout(
     }
     val prep = scheduler.pendingPrep?.takeIf {
         scheduler.sliceAll && scheduler.sliceSections && scheduler.pendingSteps != null &&
-            view.sections.isNotEmpty() && !(maxColumns <= 1 && view.sidebar?.tabbed == true)
+            view.allSections.isNotEmpty()
     }
     val placedCards = ArrayList<Triple<Int, Int, View>>()
     val layersForReflow = layerPool.buildingLayers
-    populateSections(view, ctx, grid, sectionViews, builtSpans, rowGap, { columnsFor(it.toLong()) }, prep, extraSteps, { i, k, v -> placedCards += Triple(i, k, v) }) {
+    populateSections(view, ctx, grid, sectionViews, builtSpans, rowGap, { columnsFor(it.toLong()) }, prep, extraSteps, { i, k, v -> placedCards += Triple(i, k, v) }, refreshSideScreen) {
         if (layerPool.cardLayers == LayerPool.CardLayers.BIG && view.sections.any { s -> s.cards.any { keepsMoving(it, context) } }) {
             for ((i, sec) in view.sections.withIndex()) {
                 if (sec.cards.none { keepsMoving(it, context) || playsLiveVideo(it) }) {
@@ -728,17 +622,44 @@ internal fun VitroView.buildSidebarLayout(cards: List<CardConfig>, ctx: VitroCar
     val main = cardColumn(ctx)
     val split = widthDp >= 760
     val side = if (split) cardColumn(ctx) else main
-    val deferred = scheduler.pendingSteps?.takeIf { scheduler.sliceAll }
     val viewIndex = scheduler.buildingIndex
-    val states = CardStates(store, ::stateForBuild, ctx.haConfig())
+    val inputs = viewCache.preparedNative[viewIndex]
+    val deferred = scheduler.pendingSteps?.takeIf { scheduler.sliceAll }
+    val prep = scheduler.pendingPrep?.takeIf { scheduler.sliceAll && deferred != null && cards.size > MASONRY_PREP_THRESHOLD }
+    val ahead = if (deferred != null && inputs != null) cardsAhead(cards, inputs.web) else null
+    val mixed = ahead != null && ahead.size < cards.size
+    val states = CardStates(store, if (mixed) ::peekState else ::stateForBuild, ctx.haConfig())
     val margin = cardMargin(ctx)
-    val viewportDp = (viewport.heightPx / dp).toDouble()
+    var viewportDp = (viewport.heightPx / dp).toDouble()
+    var firstScreenDp = viewportDp * FIRST_SCREEN_SHARE
     var mainTop = 4.0
     var sideTop = 4.0
     val viewHasMoving = split && layerPool.cardLayers == LayerPool.CardLayers.BIG && cards.any { keepsMoving(it, context) }
     var mainMoving = false
     var sideMoving = false
     fun CardConfig.inSidebar() = raw.optJSONObject("view_layout")?.optString("position") == "sidebar"
+    if (deferred != null) {
+        inputs?.partial = if (mixed) PreparedMasonry(ahead.orEmpty(), if (split) listOf(main, side) else listOf(main)) else null
+        inputs?.stillFits = { (viewport.widthDp >= 760) == split }
+        scheduler.pendingScreen = {
+            viewportDp = (viewport.heightPx / dp).toDouble()
+            firstScreenDp = viewportDp * FIRST_SCREEN_SHARE
+            val first = java.util.IdentityHashMap<CardConfig, Boolean>()
+            val nowStates = CardStates(store, ::peekState, ctx.haConfig())
+            var mTop = 4.0
+            var sTop = 4.0
+            for (c in cards) {
+                val inSide = c.inSidebar() && split
+                val t = if (inSide) sTop else mTop
+                if (shownNow(c, ctx)) {
+                    val step = HaCardSize.of(c, { shownNow(it, ctx) }, nowStates) * 50.0 + margin[0] + margin[2]
+                    if (inSide) sTop += step else mTop += step
+                }
+                first[c] = t < firstScreenDp || playsLiveVideo(c)
+            }
+            first
+        }
+    }
     if (viewHasMoving) {
         var mainLive = false
         var sideLive = false
@@ -756,34 +677,53 @@ internal fun VitroView.buildSidebarLayout(cards: List<CardConfig>, ctx: VitroCar
         if (!mainMoving && !mainLive) layerPool.cacheStaticColumn(this, main)
         if (!sideMoving && !sideLive) layerPool.cacheStaticColumn(this, side)
     }
-    for ((cardIndex, card) in cards.withIndex()) {
-        if (pinIfFixed(card, ctx)) continue
-        val inSidebar = card.inSidebar()
-        val column = if (inSidebar) side else main
-        val top = if (inSidebar && split) sideTop else mainTop
-        if (shownNow(card, ctx)) {
-            val step = HaCardSize.of(card, { shownNow(it, ctx) }, states) * 50.0 + margin[0] + margin[2]
-            if (inSidebar && split) sideTop += step else mainTop += step
+    fun addRange(from: Int, to: Int, target: MutableList<CardStep>?) {
+        val end = minOf(to, cards.size)
+        for (cardIndex in from until end) {
+            val card = cards[cardIndex]
+            if (pinIfFixed(card, ctx)) continue
+            val inSidebar = card.inSidebar()
+            val column = if (inSidebar) side else main
+            val top = if (inSidebar && split) sideTop else mainTop
+            if (shownNow(card, ctx)) {
+                val step = HaCardSize.of(card, { shownNow(it, ctx) }, states) * 50.0 + margin[0] + margin[2]
+                if (inSidebar && split) sideTop += step else mainTop += step
+            }
+            val preferLayer = viewHasMoving && (if (inSidebar) sideMoving else mainMoving)
+            fun make(): View {
+                val v = wrapVisibility(card, buildCard(card, ctx, fillViewport = false), ctx)
+                clarity?.cardBuilt(viewIndex, cardIndex, card, v)
+                cacheCardAsLayer(v, card, ctx, preferLayer = preferLayer)
+                if (top < viewportDp) startCamerasEarly(v)
+                return v
+            }
+            if (target == null) {
+                column.addView(make(), cardMarginParams(ctx))
+                continue
+            }
+            val slot = (if (mixed) MasonryGap(context) else View(context)).holdingAPlace().apply { visibility = GONE }
+            column.addView(slot, cardMarginParams(ctx))
+            target += CardStep(card, ::make, { v ->
+                val at = column.indexOfChild(slot)
+                if (slot is MasonryGap) column.restoreAfter(slot, at + 1)
+                column.removeViewAt(at)
+                column.addView(v, at, cardMarginParams(ctx))
+            }, firstScreen = top < firstScreenDp || playsLiveVideo(card), slot = slot)
         }
-        val preferLayer = viewHasMoving && (if (inSidebar) sideMoving else mainMoving)
-        fun make(): View {
-            val v = wrapVisibility(card, buildCard(card, ctx, fillViewport = false), ctx)
-            clarity?.cardBuilt(viewIndex, cardIndex, card, v)
-            cacheCardAsLayer(v, card, ctx, preferLayer = preferLayer)
-            if (top < viewportDp) startCamerasEarly(v)
-            return v
+    }
+    if (prep != null) {
+        var start = 0
+        while (start < cards.size) {
+            val from = start
+            val to = from + MASONRY_PREP_BATCH
+            prep.addLast {
+                val target = scheduler.pendingSteps ?: return@addLast
+                addRange(from, to, target)
+            }
+            start = to
         }
-        if (deferred == null) {
-            column.addView(make(), cardMarginParams(ctx))
-            continue
-        }
-        val slot = View(context).apply { visibility = GONE }
-        column.addView(slot, cardMarginParams(ctx))
-        deferred += CardStep(card, ::make, { v ->
-            val at = column.indexOfChild(slot)
-            column.removeViewAt(at)
-            column.addView(v, at, cardMarginParams(ctx))
-        }, firstScreen = true, slot = slot)
+    } else {
+        addRange(0, cards.size, deferred)
     }
     if (!split) {
         return SidebarStackLayout(context).apply {

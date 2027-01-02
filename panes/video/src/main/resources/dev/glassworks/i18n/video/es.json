@@ -21,7 +21,7 @@
   "video.missing": "No hay nada en ese enlace.",
   "video.normal": "Normal",
   "video.notAnnounced": "Listo en el puerto {port}, pero la red no aceptó el anuncio. Añade el panel por su dirección en la aplicación emisora",
-  "video.off": "El módulo de vídeo está desactivado. La acción de reproducción del panel sigue disponible en Home Assistant y responde «El vídeo está desactivado en este panel» hasta que actives el módulo.",
+  "video.off": "El módulo de vídeo está desactivado. La acción de reproducción del panel sigue disponible en Home Assistant y responde «Video is off on this panel» hasta que actives el módulo.",
   "video.paused": "Pausado",
   "video.picture": "Imagen",
   "video.play": "Reproducir",

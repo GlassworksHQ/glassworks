@@ -63,6 +63,8 @@ internal class GeneratedDashboards(
     /** Whether the welcome still needs to know the version the home was set up with: read with Home then. */
     private val homeVersionWanted: () -> Boolean = { false },
     private val onEnergyPrefs: (EnergyPrefs) -> Unit = {},
+    private val registryRevision: () -> Long = { 0L },
+    private val onConfirmed: (String?, String?, StrategyToken?) -> Unit = { _, _, _ -> },
 ) {
     /** The registries the feed gave last ([watchRegistries]): the Home overview reads the entities and devices from them. */
     @Volatile private var registries: JSONObject? = null
@@ -398,6 +400,11 @@ internal class GeneratedDashboards(
         return handle != null
     }
 
+    /** Restores verified settings synchronously when a shelved panel returns before its async watcher restarts. */
+    fun seedSettings(token: StrategyToken?) = lock.locked {
+        if (token?.settings != null) settings = token.settings
+    }
+
     /** Recheck a visible control against the latest event, even when the UI still has an older generation. */
     fun allowsRoomLights(ids: JSONArray): Boolean = lock.locked {
         val current = settings?.lights as? RoomLights.Listed ?: return false
@@ -426,10 +433,13 @@ internal class GeneratedDashboards(
             energy = if (overview) HomeEnergy(transport.generation) else null
             energy to selection
         }
+        val startRev = registryRevision()
+        val startConn = transport.generation
+        val startNowMs = dev.glassworks.engine.vitro.VitroClock.now()
         val startedWords = HaText.version
         // The panels deliver only a dashboard that changed: their generations follow more than the registries.
         val home = overview || panel != null
-        fun finish(config: JSONObject?, error: String?) {
+        fun finish(config: JSONObject?, error: String?, token: StrategyToken? = null) {
             val text = if (home) config?.toString() else null
             var same = false
             val rerun = lock.locked {
@@ -445,6 +455,8 @@ internal class GeneratedDashboards(
                     if (stillShown()) fail(error)
                 }
                 staleWords -> Unit
+                config != null && same && selected === settings && text != null && text == delivered && stillShown() ->
+                    onConfirmed(urlPath, text, token)
                 config != null && !same && !stillShown() -> lock.locked { if (epoch == mine) dropped = true }
                 config != null && !same -> {
                     // Only a dashboard that went out counts as delivered: one the page didn't take doesn't hold the next back.
@@ -454,11 +466,12 @@ internal class GeneratedDashboards(
                         shownPanel.delivered(panel)
                     }
                     if (read != null) beforeHomeDelivery?.invoke()
+                    onConfirmed(urlPath, text, token)
                     val parsed = LovelaceParser.parseDashboard(config, text)
                     when {
-                        panel == null -> if (account != null && account === access()) deliver(parsed.copy(homeAccess = account, strategyPanel = if (overview) HomeDashboardStrategy.PANEL else null))
+                        panel == null -> if (account != null && account === access()) deliver(parsed.copy(homeAccess = account, strategyPanel = if (overview) HomeDashboardStrategy.PANEL else null, strategyToken = token))
                         panel == EnergyPanel.PANEL -> deliver(parsed.copy(namedViewsOnly = true, strategyPanel = panel))
-                        else -> deliver(parsed.copy(strategyPanel = panel))
+                        else -> deliver(parsed.copy(strategyPanel = panel, strategyToken = token))
                     }
                 }
             }
@@ -469,10 +482,10 @@ internal class GeneratedDashboards(
         }
         when {
             panel == EnergyPanel.PANEL && !EnergyPanelRead.hasWords() -> energyWords.before {
-                if (lock.locked { epoch == mine }) readPanel(panel, mine, selected, ::finish)
+                if (lock.locked { epoch == mine }) readPanel(panel, mine, selected, startRev, startConn, startNowMs, ::finish)
             }
-            panel != null -> readPanel(panel, mine, selected, ::finish)
-            read != null -> readHome(mine, raw, read, account?.admin == true, selected) { config, error -> homeAnswers.deliver { finish(config, error) } }
+            panel != null -> readPanel(panel, mine, selected, startRev, startConn, startNowMs, ::finish)
+            read != null -> readHome(mine, raw, read, account?.admin == true, selected, startRev, startConn, startNowMs) { config, error, token -> homeAnswers.deliver { finish(config, error, token) } }
             else -> read(mine, account!!.admin) { inputs, error -> finish(inputs?.let { OriginalStatesStrategy.expand(raw, it) }, error) }
         }
     }
@@ -483,7 +496,7 @@ internal class GeneratedDashboards(
      * `hass.areas`, then the `home` strategy. An area list Home Assistant didn't give is the last one it did; with none
      * yet, [done] gets the read's error code, and the panel goes to HA's frontend (Vitro's again on the next connection).
      */
-    private fun readHome(mine: Int, raw: JSONObject, read: HomeEnergy, admin: Boolean, selected: HomePanelSettings, done: (JSONObject?, String?) -> Unit) {
+    private fun readHome(mine: Int, raw: JSONObject, read: HomeEnergy, admin: Boolean, selected: HomePanelSettings, startRev: Long, startConn: Int, startNowMs: Long, done: (JSONObject?, String?, StrategyToken?) -> Unit) {
         val initial = core.current
         if (HomeOverviewRead.statusOnly(initial)) {
             val now = readNow(initial, panels())
@@ -493,7 +506,7 @@ internal class GeneratedDashboards(
             }
             followAlerts(mine, null)
             val makeDashboard = HomeOverviewRead.dashboardFactory(raw, initial, null, emptyMap())
-            return done(makeDashboard(), null)
+            return done(makeDashboard(), null, null)
         }
         val early = if (registries != null && initial.optString("state") == "RUNNING") HomeOverviewRead.overviewCommands() else emptyMap()
         if (early.isNotEmpty()) read.start(transport, initial)
@@ -528,22 +541,26 @@ internal class GeneratedDashboards(
             if (left.decrementAndGet() == 0) {
                 val config = core.current
                 val panelsNow = panels()
+                val stamp = StrategyStamp.capture(config, panelsNow, startNowMs)
                 lock.locked {
                     if (epoch != mine || !read.active) return@settle
                     homeRead = readNow(config, panelsNow)
                 }
                 results["home"]?.optJSONObject("result")?.let { onHomeSettings(it.optJSONObject("value") ?: JSONObject(), version) }
                 val areas = lastAreas
-                if (areas == null) return@settle done(null, results["areaError"]?.optString("code") ?: "unknown_error")
+                if (areas == null) return@settle done(null, results["areaError"]?.optString("code") ?: "unknown_error", null)
                 // Its overview generated as HA's `hui-root` generates it ([HomeOverviewRead]).
                 val security = results["security"]?.optJSONObject("result")?.optJSONObject("value") ?: results["securityFallback"]
                 val known = HomeOverviewRead.Known(registries, areas, config, panelsNow?.keys.orEmpty(), admin, selected.withSecurity(security))
                 val prefs = if (!HomeOverviewRead.statusOnly(config) && known.registries != null) read.start(transport, config) else null
+                var usedEnergyPrefs: JSONObject? = null
+                var usedStates: JSONArray? = null
                 HomeOverviewRead.expand(transport, HomeOverviewRead.dashboardFactory(raw, config, areas, results), known,
-                    results.filterKeys { it in early }, prefs) { d, alerts ->
+                    results.filterKeys { it in early }, prefs, onOverviewMeta = { ep, st -> usedEnergyPrefs = ep; usedStates = st }) { d, alerts ->
                     if (read.active) {
                         followAlerts(mine, alerts)
-                        done(d, null)
+                        val tok = if (d != null && startRev >= 0L) StrategyToken.forHome(startConn, startRev, stamp, results, selected, usedEnergyPrefs, alerts, usedStates) else null
+                        done(d, null, tok)
                     }
                 }
             }
@@ -556,19 +573,20 @@ internal class GeneratedDashboards(
      * Wait for registries and check this user's panel list before and after the reads. A disconnect
      * waits for the next generation. A missing panel or a refused required read sends the whole page to HA.
      */
-    private fun readPanel(panel: String, mine: Int, settings: HomePanelSettings, done: (JSONObject?, String?) -> Unit) {
-        if (!panelListed(panel, mine, panels(), done)) return
-        val reg = registries ?: return done(null, null)
+    private fun readPanel(panel: String, mine: Int, settings: HomePanelSettings, startRev: Long, startConn: Int, startNowMs: Long, done: (JSONObject?, String?, StrategyToken?) -> Unit) {
+        fun reply(made: JSONObject?, error: String?, token: StrategyToken? = null) = done(made, error, token)
+        if (!panelListed(panel, mine, panels()) { m, e -> reply(m, e) }) return
+        val reg = registries ?: return reply(null, null)
         val connection = transport.generation
         val isEnergy = panel == EnergyPanel.PANEL
-        if (settings.refused != null && access()?.admin == true) return done(null, settings.refused)
+        if (settings.refused != null && access()?.admin == true) return reply(null, settings.refused)
         // `energy` lists its panel as it loads, a moment before Home Assistant's config says it's loaded.
         if (isEnergy && !EnergyPanelRead.available(core.answer)) return when {
-            waitsForStart(mine) { StrategyPanels.energySupported(core.answer) } -> done(null, null)
-            else -> done(null, HaDashboardClient.CONFIG_NOT_FOUND)
+            waitsForStart(mine) { StrategyPanels.energySupported(core.answer) } -> reply(null, null)
+            else -> reply(null, HaDashboardClient.CONFIG_NOT_FOUND)
         }
         // ha-home-summary-panel-base.ts: the page on screen stays until Home Assistant runs, as its states come back an integration at a time.
-        if (!isEnergy && waitsForStart(mine) { shownPanel.isShown(panel) }) return done(null, null)
+        if (!isEnergy && waitsForStart(mine) { shownPanel.isShown(panel) }) return reply(null, null)
         fun commands(config: JSONObject) = if (isEnergy) EnergyPanelRead.commands() else SummaryPanelRead.commands(panel, config, settings)
         var starts = core.starts
         val results = HashMap<String, JSONObject?>()
@@ -580,21 +598,22 @@ internal class GeneratedDashboards(
                 val all = synchronized(results) { HashMap(results) }
                 val panelsNow = panels()
                 // Checked again as the reads end: the panels may have gone, or be a new connection's not answered yet.
-                if (!panelListed(panel, mine, panelsNow, done)) return@settle
-                val config = if (isEnergy) core.answer ?: return@settle done(null, null) else core.current
+                if (!panelListed(panel, mine, panelsNow) { m, e -> reply(m, e) }) return@settle
+                val config = if (isEnergy) core.answer ?: return@settle reply(null, null) else core.current
                 // Home Assistant has started during the reads: its states may lack what came last, so everything is read again.
                 if (!isEnergy && core.starts != starts) return@settle ask(commands(config).also { starts = core.starts })
                 // The first read has nothing for [configChanged] to compare with. If the config came meanwhile and needs
                 // more (Maintenance's energy settings), ask for that too: each command goes out once, so this ends.
                 val more = commands(config) - all.keys
                 if (more.isNotEmpty()) return@settle ask(more)
+                val stamp = StrategyStamp.capture(config, panelsNow, startNowMs)
                 lock.locked { if (epoch == mine) homeRead = readNow(config, panelsNow) }
                 if (isEnergy) return@settle EnergyPanelRead.finish(config, all, reg, { if (lock.locked { epoch == mine }) onEnergyPrefs(it) }, { ready ->
                     energyWords.load(connection, again = { lock.locked { liveRun.takeIf { epoch == mine } }?.invoke() }, ready)
                 }) { made, error ->
                     // A panel on screen stays as it is until the words come. Without one, Home Assistant's page is better than none.
                     val stays = error == EnergyPanelRead.WORDS_UNREAD && lock.locked { epoch == mine && shownPanel.showing(panel) }
-                    done(made, error.takeUnless { stays })
+                    reply(made, error.takeUnless { stays })
                 }
                 fun ok(r: JSONObject?) = r?.optBoolean("success", false) == true
                 fun noFloors(r: JSONObject?) = r === all["floors"] && r?.optJSONObject("error")?.optString("code") == "unknown_command"
@@ -602,12 +621,12 @@ internal class GeneratedDashboards(
                 // Any other refusal is HA's to answer: a view without the floors would drop their devices.
                 val refused = listOf(all["states"], all["areas"], all["floors"]).firstOrNull { !ok(it) && !noFloors(it) }
                 when {
-                    all.values.any { it == null || HaDashboardClient.isTransportError(it) } -> done(null, null)
-                    refused != null -> done(null, errorCode(refused))
+                    all.values.any { it == null || HaDashboardClient.isTransportError(it) } -> reply(null, null)
+                    refused != null -> reply(null, errorCode(refused))
                     else -> {
                         // HA's page tells an admin that it couldn't read the Security settings.
                         val unread = all["security"]?.takeUnless { ok(it) }
-                        if (unread != null && access()?.admin == true) return@settle done(null, errorCode(unread))
+                        if (unread != null && access()?.admin == true) return@settle reply(null, errorCode(unread))
                         // A refused read leaves HA without a config: no alerts or favorites, until Home Assistant sends some.
                         val security = if (unread != null) lock.locked { if (epoch == mine) security.readFailed() else JSONObject() } else {
                             val value = all["security"]?.optJSONObject("result")?.opt("value")
@@ -619,9 +638,10 @@ internal class GeneratedDashboards(
                             SummaryPanelRead.generate(panel, all, reg, config, homePanel, settings, security) { key, args -> panelText(key, args) }
                         } catch (_: IllegalArgumentException) {
                             // HA's strategy shows its error card for malformed system data.
-                            return@settle done(null, "unknown_error")
+                            return@settle reply(null, "unknown_error")
                         }
-                        done(made, null)
+                        val tok = if (startRev >= 0L) StrategyToken.forSummaryPanel(panel, startConn, startRev, stamp, all, settings) else null
+                        reply(made, null, tok)
                     }
                 }
             }

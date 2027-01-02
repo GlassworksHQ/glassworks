@@ -120,7 +120,7 @@
   "radio.leaveZigbee": "Zigbee-Netzwerk verlassen",
   "radio.leaveZigbeeBody": "Das Panel vergisst dieses Zigbee-Netzwerk. Entferne das Panel auch aus ZHA.",
   "radio.leaveZigbeeTitle": "Zigbee-Netzwerk verlassen?",
-  "radio.leaving": "Verlasse Netzwerk…",
+  "radio.leaving": "Netzwerk wird verlassen…",
   "radio.leavingNetwork": "Das aktuelle Netzwerk wird verlassen",
   "radio.leftNetwork": "Netzwerk verlassen. Erlaube in ZHA das Hinzufügen von Geräten und tippe dann auf „Beitreten“.",
   "radio.lengthError": "Zu lang. Gib höchstens {limit} Zeichen für die Adressen ein.",

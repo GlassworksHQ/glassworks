@@ -4,7 +4,7 @@
   "pane.change.bad_characters": "El ajuste no admite algunos de esos caracteres.",
   "pane.change.digits": "Usa solo dígitos.",
   "pane.change.color": "Usa un color como #38bdf8.",
-  "pane.change.decimal": "Usa un número con punto decimal, como 1.5.",
+  "pane.change.decimal": "Usa un número, como 1,5.",
   "pane.change.not_on_off": "Elige «Activado» o «Desactivado».",
   "pane.change.not_number": "Eso no es un número.",
   "pane.change.time_range": "Usa horas como 22:00, desde 00:00 hasta 23:59.",

@@ -34,7 +34,7 @@
     "undo": {
       "factory": {
         "title": "Restaurer le logiciel d’origine (récupération uniquement)",
-        "detail": "Restaure l’image de démarrage et l’U-Boot d’origine de SONOFF directement dans le Loader. Utilise-le si Android ne démarre pas. Tes données et réglages restent tels quels.",
+        "detail": "Restaure l’image de démarrage et l’U-Boot d’origine de SONOFF directement dans le Loader. Utilise-le si Android ne démarre pas. Tes données et tes paramètres restent tels quels.",
         "restored": "Ton panneau redémarre avec le logiciel d’origine de SONOFF. Tes données et tes paramètres sont inchangés."
       },
       "keep": {
@@ -49,7 +49,7 @@
         "stillOn": "Glassworks est toujours actif"
       }
     },
-    "usbConnectStep": "**Branche un câble de données USB-C** depuis cet ordinateur sur le port interne inférieur droit (laisse la base de relais arrière débranchée) et **attends que le panneau démarre**.",
+    "usbConnectStep": "**Branche un câble de données USB-C** depuis cet ordinateur sur le port interne inférieur droit (laisse la base à relais arrière débranchée) et **attends que le panneau démarre**.",
     "recoverySteps": [
       "**Débranche toute alimentation** et détache l’écran de la base à relais arrière.",
       "**Retire les 4 vis d’angle** et enlève la plaque arrière.",

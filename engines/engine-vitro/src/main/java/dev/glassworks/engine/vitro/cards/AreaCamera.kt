@@ -19,6 +19,7 @@ import dev.glassworks.engine.vitro.ui.ViewportCull
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.findVitroView
 import dev.glassworks.engine.vitro.ui.isCoveredByOverlay
+import dev.glassworks.engine.vitro.ui.whileShown
 import dev.glassworks.engine.vitro.ui.onScreenAfterPopUpSlide
 import dev.glassworks.engine.vitro.ui.openingPopUp
 import kotlin.math.roundToInt
@@ -147,6 +148,8 @@ internal class AreaCamera(
         super.onMeasure(widthMeasureSpec, heightMeasureSpec)
     }
 
+    private var unwatchGate: (() -> Unit)? = null
+
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
         val owner = findVitroView()
@@ -156,10 +159,18 @@ internal class AreaCamera(
         viewTreeObserver.addOnScrollChangedListener(scroll)
         viewTreeObserver.addOnGlobalLayoutListener(layout)
         windowVisible = windowVisibility == VISIBLE
-        updatePlayback()
+        var gateRan = false
+        unwatchGate?.invoke()
+        unwatchGate = ctx.whileShown.eachTime {
+            gateRan = true
+            if (isAttachedToWindow) updatePlayback()
+        }
+        if (!gateRan) updatePlayback()
     }
 
     override fun onDetachedFromWindow() {
+        unwatchGate?.invoke()
+        unwatchGate = null
         media.detach()
         viewTreeObserver.removeOnScrollChangedListener(scroll)
         viewTreeObserver.removeOnGlobalLayoutListener(layout)
@@ -182,9 +193,12 @@ internal class AreaCamera(
     private fun updatePlayback() {
         val camera = feed ?: return
         card.guardedCallback("camera") {
+            val awake = !paused && !media.asleep && windowVisible && isShown && ctx.whileShown.now
+            if (awake) camera.prefetchOnOpen()
+            if (awake && !camera.isRunning && CameraRest.layoutPendingInsideView(this)) return@guardedCallback
             val opening = openingPopUp()
             val inView = if (opening != null) onScreenAfterPopUpSlide(opening, rootView.height) else cameraVisible(rect)
-            val visible = !paused && !media.asleep && windowVisible && isShown && inView
+            val visible = awake && inView
             if (visible) camera.start()
             // setActive also stops the snapshot timer when the header scrolls out of view.
             camera.setActive(visible)

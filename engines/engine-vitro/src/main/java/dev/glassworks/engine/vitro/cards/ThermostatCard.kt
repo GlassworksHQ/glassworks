@@ -63,7 +63,8 @@ open class ThermostatCardView(ctx: VitroCardContext, config: CardConfig) : CardS
         maxLines = 1
         ellipsize = TextUtils.TruncateAt.END
     }
-    private val dial = ThermostatDialView(ctx, if (humid) "%" else temperatureUnit(ctx))
+    private var dialUnit = if (humid) "%" else temperatureUnit(ctx)
+    private val dial = ThermostatDialView(ctx, dialUnit)
     /** What each of the card's `features` does on a new state. */
     private val featureBinders = ArrayList<(EntityState?) -> Unit>()
 
@@ -332,6 +333,11 @@ open class ThermostatCardView(ctx: VitroCardContext, config: CardConfig) : CardS
     /** The dial alone, on [s]; true while it has a target (or a range). */
     private fun bindDial(s: EntityState?): Boolean {
         if (humid) return bindHumidifier(s)
+        val unit = temperatureUnit(ctx)
+        if (dialUnit != unit) {
+            dialUnit = unit
+            dial.changeUnit(unit)
+        }
         val attrs = s?.attributes.orEmpty()
         val mode = s?.state ?: "off"
         dial.label = if (dial.waterHeater) null else actionLabel(s, "hvac_action")
@@ -339,7 +345,7 @@ open class ThermostatCardView(ctx: VitroCardContext, config: CardConfig) : CardS
         dial.bind(
             min = (attrs["min_temp"] as? Number)?.toDouble() ?: 7.0,
             max = (attrs["max_temp"] as? Number)?.toDouble() ?: 35.0,
-            step = ClimateTargets.stepOf(attrs, temperatureUnit(ctx)),
+            step = ClimateTargets.stepOf(attrs, unit),
             current = (attrs["current_temperature"] as? Number)?.toDouble(),
             target = targets.value,
             mode = mode,

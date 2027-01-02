@@ -50,7 +50,7 @@
         "stillOn": "Glassworks ist noch aktiv"
       }
     },
-    "usbConnectStep": "**Steck ein USB-C-Datenkabel** von diesem Computer in den unteren rechten internen Anschluss (lass die hintere Relaisbasis getrennt) und **warte, bis das Panel gestartet ist**.",
+    "usbConnectStep": "**Steck ein USB-C-Datenkabel** von diesem Computer in den unteren rechten internen Anschluss (lass den hinteren Relaissockel getrennt) und **warte, bis das Panel gestartet ist**.",
     "recoverySteps": [
       "**Trenne alle Stromquellen** und nimm das Display vom hinteren Relaissockel ab.",
       "**Entferne die 4 Eckschrauben** und nimm die Rückplatte ab.",

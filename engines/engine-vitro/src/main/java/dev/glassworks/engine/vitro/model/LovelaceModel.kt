@@ -83,6 +83,8 @@ data class DashboardConfig(
     val homeAccess: HomeAccess? = null,
     /** Stable non-translated identity for generated pathless panels (e.g. "security", "light", "default"). */
     val strategyPanel: String? = null,
+    /** Carried beside generated panel configs for [dev.glassworks.engine.vitro.ui.DashboardShelf] invalidation; never serialized. */
+    internal val strategyToken: dev.glassworks.engine.vitro.data.StrategyToken? = null,
 ) {
     /** The config's JSON text as Home Assistant sent it, or null when it wasn't parsed from one. */
     val sentText: String? get() = asSent ?: source
@@ -516,7 +518,7 @@ object CardRouter {
         val all = card.childCards.withIndex().toList()
         if (card.type == "custom:vertical-stack-in-card") return all.filter { it.value.type != DIVIDER_ROW }
         if (card.type != "custom:layout-card") return all
-        val layout = card.raw.optString("layout_type", "masonry-layout").removePrefix("custom:")
+        val layout = (card.raw.text("layout_type") ?: "masonry-layout").removePrefix("custom:")
         return if (layout == "vertical-layout" || layout == "vertical") all.filter { it.value.type != LAYOUT_BREAK } else all
     }
 
@@ -753,7 +755,7 @@ object LovelaceParser {
         // button-card's dashboard templates are plain merges: done once here, for the native card and the island alike.
         val raw = dev.glassworks.engine.vitro.cards.ButtonCardTemplates.expandDashboard(dashboard)
         val hasTemplateUrls = dev.glassworks.engine.vitro.cards.ButtonCardTemplates.hasTemplateUrls(dashboard)
-        val title = raw.optString("title", "").ifEmpty { null }
+        val title = raw.text("title")
         val viewsArr = raw.optJSONArray("views") ?: JSONArray()
         val views = ArrayList<ViewConfig>(viewsArr.length())
         val background = raw.opt("background")?.takeIf(::jsTruthy)
@@ -781,7 +783,7 @@ object LovelaceParser {
         }
         val cards = parseCards(raw.optJSONArray("cards"), hasTemplateUrls)
         val badges = parseBadges(raw.optJSONArray("badges"))
-        val explicitType = raw.optString("type", "").ifEmpty { null }
+        val explicitType = raw.text("type")
         // HA's getViewType: `type`, else `panel: true`, else sections when the view has `sections`, else masonry when
         // it has `cards`, else (neither) an empty sections view.
         val inferredType = when {
@@ -820,7 +822,7 @@ object LovelaceParser {
 
     // HA moves a title into a heading card and deletes it: the section draws no title of its own then.
     private fun parseSection(raw: JSONObject, titleCard: CardConfig? = sectionTitleCard(raw), hasTemplateUrls: Boolean = false): SectionConfig = SectionConfig(
-        type = raw.optString("type", "grid"),
+        type = raw.text("type") ?: "grid",
         title = if (titleCard != null) null else raw.text("title"),
         columnSpan = raw.optInt("column_span", 1).coerceAtLeast(1),
         cards = titleCard?.let { listOf(it) + parseCards(raw.optJSONArray("cards"), hasTemplateUrls) } ?: parseCards(raw.optJSONArray("cards"), hasTemplateUrls),
@@ -952,7 +954,7 @@ object LovelaceParser {
 object AreaCardConfig {
     /** `display_type`, else `camera` for the old `show_camera`, else `picture`. */
     fun displayType(raw: JSONObject): String =
-        raw.optString("display_type", "").ifEmpty { if (raw.optBoolean("show_camera", false)) "camera" else "picture" }
+        raw.text("display_type") ?: if (raw.optBoolean("show_camera", false)) "camera" else "picture"
 
     /** True when the card reads its area's sensors, alerts, controls or camera, not only HA's registries. */
     fun readsAreaEntities(raw: JSONObject): Boolean =

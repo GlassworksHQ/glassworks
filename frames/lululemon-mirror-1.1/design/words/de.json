@@ -21,7 +21,7 @@
     "photoAlt": "Nahaufnahme der Platine des lululemon Studio Mirror 1.1 mit dem 1,8-V-Anschluss A53_UART neben M4_UART, beschriftet mit GND, RX, TX und dem ungenutzten quadratischen 1,8-V-Pad.",
     "asks": {
       "fastboot": {
-        "title": "Wähle das USB-Gerät des Mirror",
+        "title": "Wähle das USB-Gerät des Mirrors",
         "body": "Wähle zuerst USB download gadget, um den temporären Helfer von Kiln im Arbeitsspeicher zu starten, und dann Mirror v1.1, sobald er fertig gestartet ist (ca. 50 Sekunden)."
       },
       "adb": {
@@ -41,7 +41,7 @@
     },
     "recoverySteps": [
       "**Schalte den Mirror aus und öffne die hintere Abdeckung.** Verbinde einen **1,8-V-USB-TTL-Adapter** mit `A53_UART`: RX am Adapter mit TX auf der Platine, TX mit RX und GND mit GND. Lass das quadratische Pad frei.",
-      "**Verbinde das USB-Datenkabel** vom USB-Anschluss des Mirror mit diesem Computer.",
+      "**Verbinde das USB-Datenkabel** vom USB-Anschluss des Mirrors mit diesem Computer.",
       "**Klicke auf „Verbinden“** und wähle deinen seriellen USB-TTL-Anschluss, keinen Bluetooth-Anschluss.",
       "**Schalte den Mirror ein, sobald Kiln es sagt.** Kiln hält ihn beim Starten an. Startet er, ohne anzuhalten, schalte ihn aus, warte 5 Sekunden und schalte ihn wieder ein."
     ],
@@ -51,13 +51,13 @@
     },
     "undo": {
       "factory": {
-        "title": "Ursprünglichen Boot des Mirror wiederherstellen",
-        "detail": "Entfernt Glassworks mit allen Einstellungen, löscht den App-Speicher des Mirror mit allem, was darin ist, und spielt die Startsoftware aus deinem Backup zurück. Die eigenen Apps des Mirror fangen danach neu an, ohne dein WLAN. Jeder Durchlauf löscht den Speicher erneut.",
+        "title": "Ursprünglichen Boot des Mirrors wiederherstellen",
+        "detail": "Entfernt Glassworks mit allen Einstellungen, löscht den App-Speicher des Mirrors mit allem, was darin ist, und spielt die Startsoftware aus deinem Backup zurück. Die eigenen Apps des Mirrors fangen danach neu an, ohne dein WLAN. Jeder Durchlauf löscht den Speicher erneut.",
         "restored": "Dein Mirror startet wieder mit seinem eigenen System. Sein App-Speicher wurde gelöscht, seine Apps fangen also neu an. Wenn er nicht neu startet, zieh den Stecker und steck ihn wieder ein."
       },
       "keep": {
-        "title": "Ursprünglichen Boot des Mirror wiederherstellen",
-        "detail": "Entfernt Glassworks mit allen Einstellungen, löscht den App-Speicher des Mirror mit allem, was darin ist, und spielt die Startsoftware aus deinem Backup zurück. Die eigenen Apps des Mirror fangen danach neu an, ohne dein WLAN. Jeder Durchlauf löscht den Speicher erneut.",
+        "title": "Ursprünglichen Boot des Mirrors wiederherstellen",
+        "detail": "Entfernt Glassworks mit allen Einstellungen, löscht den App-Speicher des Mirrors mit allem, was darin ist, und spielt die Startsoftware aus deinem Backup zurück. Die eigenen Apps des Mirrors fangen danach neu an, ohne dein WLAN. Jeder Durchlauf löscht den Speicher erneut.",
         "restored": "Dein Mirror startet wieder mit seinem eigenen System. Sein App-Speicher wurde gelöscht, seine Apps fangen also neu an. Wenn er nicht neu startet, zieh den Stecker und steck ihn wieder ein."
       },
       "giveBack": {

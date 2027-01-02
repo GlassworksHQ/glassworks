@@ -20,6 +20,7 @@ import dev.glassworks.testing.AuthThread
 import dev.glassworks.testing.FakeAndroidKeyStore
 import dev.glassworks.web.HttpResponse
 import dev.glassworks.web.HttpServer
+import dev.glassworks.web.finishPageWrites
 import java.net.InetAddress
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.LinkedBlockingQueue
@@ -98,6 +99,7 @@ class PanelBanTest {
         HaAuth.clock = clock
         auth.end()
         HomeNetwork.read = network
+        finishPageWrites()
         FakeAndroidKeyStore.uninstall()
     }
 

@@ -181,7 +181,7 @@ class CameraOffScreenAndOverlayTest {
     fun preparedCameraViewOpensOnlyItsVisibleStreamOnTheFirstFrame() = preparedCameras(planned = false)
 
     @Test
-    fun idlePlannerLeavesCameraSlotsEmptyUntilOpening() = preparedCameras(planned = true)
+    fun idlePlannerPreparesCamerasSilentlyUntilOpening() = preparedCameras(planned = true)
 
     @Test
     fun liveCameraUnderADeferredCardOpensOnceWhenScrolledIntoView() = preparedCameras(planned = true, gap = true)
@@ -216,7 +216,8 @@ class CameraOffScreenAndOverlayTest {
         vv.setDashboard(LovelaceParser.parseDashboard(JSONObject().put("views", views)), null)
         if (!planned) vv.buildHiddenForTest(1)
         ShadowLooper.idleMainLooper(IdleViewPreparer.IDLE_DELAY_MS + 1500, TimeUnit.MILLISECONDS)
-        if (planned) assertNotNull(vv.viewCache.preparedNative[1]?.partial)
+        if (gap) assertNotNull(vv.viewCache.preparedNative[1]?.partial)
+        else assertEquals(null, vv.viewCache.preparedNative[1]?.partial)
         assertTrue(1 in vv.viewCache.preparedViews)
         assertFalse(1 in vv.viewCache.unfinished)
         assertTrue("Preparing the view opened a stream", made.isEmpty())
@@ -277,7 +278,7 @@ class CameraOffScreenAndOverlayTest {
         assertEquals(1, made.single().calls.count { it == "start" })
         assertFalse(made.single().closed)
         assertEquals(0, detaches)
-        assertEquals(2, attaches)
+        assertEquals(1, attaches)
     }
 
     @Test

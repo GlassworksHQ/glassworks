@@ -1,6 +1,6 @@
 {
   "camera.indicator": "La caméra envoie des images",
-  "camera.lens.back": "Retour",
+  "camera.lens.back": "Arrière",
   "camera.lens.external": "Externe",
   "camera.lens.front": "Avant",
   "camera.off": "Le volet Caméra est désactivé. La caméra reste fermée et ses entités restent indisponibles dans Home Assistant jusqu’à ce que tu réactives le volet.",
