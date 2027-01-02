@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 // The Now Playing shard: what a Home Assistant media player plays, full screen, with its artwork, controls and lyrics.
-// `./gradlew assemble` writes build/outputs/shard/nowplaying-1.0.0.gwp, signed with your key (docs/shards-authoring.md).
+// `./gradlew assemble` writes build/outputs/shard/nowplaying-1.0.1.gwp, signed with your key (docs/shards-authoring.md).
 plugins {
     // A shard is an Android library module. AGP 9 compiles its Kotlin itself.
     id("com.android.library") version "9.3.3"
@@ -25,7 +25,7 @@ shard {
     apiVersion = 2  // the full screen and Home Assistant's media players
     name = "Now Playing"
     uses = listOf("network")
-    version = "1.0.0"
+    version = "1.0.1"
     publisher = "Glassworks"
     main = "dev.glassworks.shard.nowplaying.NowPlayingShard"
     // Its icon is src/main/shard/icon.svg and its words src/main/shard/words/<lang>.json, the defaults.
@@ -47,8 +47,9 @@ dependencies {
 // The package test reads the .gwp, so the package comes first.
 tasks.withType<Test>().configureEach {
     systemProperty("robolectric.dependency.repo.url", "https://maven-central.storage-download.googleapis.com/maven2/")
+    testLogging.exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL
     dependsOn("packageShard")
-    val gwp = layout.buildDirectory.file("outputs/shard/nowplaying-1.0.0.gwp")
+    val gwp = layout.buildDirectory.file("outputs/shard/nowplaying-1.0.1.gwp")
     inputs.file(gwp).withPropertyName("shardPackage").withPathSensitivity(PathSensitivity.NONE)
     systemProperty("nowplaying.package", gwp.get().asFile.path)
     // Pictures of the view at panel sizes, for a PR: -PnowPlayingMockups=<folder> (NowPlayingMockups).

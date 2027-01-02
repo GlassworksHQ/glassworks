@@ -11,6 +11,7 @@ import android.view.View
 import dev.glassworks.shard.FullScreen
 import dev.glassworks.shard.MediaCommand
 import dev.glassworks.shard.MediaCommandResult
+import dev.glassworks.shard.MediaPlayback
 import dev.glassworks.shard.MediaPlayer
 import dev.glassworks.shard.MediaPlayerState
 import dev.glassworks.shard.ShardContext
@@ -39,7 +40,7 @@ internal class NowPlayingScreen(
 
     private val main = Handler(Looper.getMainLooper())
     private lateinit var player: MediaPlayer
-    private var state = MediaPlayerState(dev.glassworks.shard.MediaPlayback.UNAVAILABLE)
+    private var state = MediaPlayerState(MediaPlayback.UNAVAILABLE)
     private var view: NowPlayingView? = null
     private var screenOn = true
     private var pictures: ExecutorService? = null
@@ -86,9 +87,28 @@ internal class NowPlayingScreen(
     /** Shows [player]'s state now. */
     fun show(player: MediaPlayer) {
         this.player = player
-        if (state === player.state) return
-        state = player.state
+        if (heard === player.state) return
+        heard = player.state
+        state = withSong(player.state)
         draw()
+    }
+
+    /** What the player said last, and whose song [state] holds. */
+    private var heard: MediaPlayerState? = null
+    private var songOf: String? = null
+
+    /**
+     * [now], with the last song while the player names none: when the music stops, and for a moment between two songs. The
+     * screen goes or the next song comes soon after, and an empty one in between looks broken.
+     */
+    private fun withSong(now: MediaPlayerState): MediaPlayerState {
+        val last = state
+        val same = songOf == player.entityId
+        songOf = player.entityId
+        if (!now.title.isNullOrBlank() || !same || last.title.isNullOrBlank()) return now
+        val at = this.now()
+        return MediaPlayerState(if (now.playback == MediaPlayback.BUFFERING) now.playback else MediaPlayback.PAUSED, now.name ?: last.name, last.title,
+            last.artist, last.album, last.contentType, last.artwork, last.durationMs, last.positionMs(at), at, now.commands, canSeek = false)
     }
 
     /** The lyrics were turned on or off. */

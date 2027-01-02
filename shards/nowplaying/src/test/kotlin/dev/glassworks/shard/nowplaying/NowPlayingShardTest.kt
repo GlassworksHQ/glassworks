@@ -116,6 +116,70 @@ class NowPlayingShardTest {
         assertTrue(context.fullScreen.isShowing)
     }
 
+    @Test fun `when the music stops the last song stays until the screen goes, never an empty one`() = run {
+        val png = ByteArrayOutputStream().also { Bitmap.createBitmap(64, 64, Bitmap.Config.ARGB_8888).compress(Bitmap.CompressFormat.PNG, 100, it) }.toByteArray()
+        context.mediaPlayers.artwork["1"] = png
+        play(song(artwork = "1"))
+        for (end in listOf(MediaPlayback.IDLE, MediaPlayback.OFF, MediaPlayback.UNAVAILABLE)) {
+            play(song(artwork = "1"))
+            val before = texts()
+            val artwork = context.mediaPlayers.player(kitchen)
+            play(MediaPlayerState(end))
+            assertTrue(context.fullScreen.isShowing)
+            assertEquals("$end: the same song, place and length", before, texts())
+            assertNotNull("$end: it reads as paused", button("nowplaying.play"))
+            assertFalse("and can't be played from here", button("nowplaying.play")!!.isEnabled)
+            assertEquals("the artwork too: nothing new was loaded for $end", artwork, context.mediaPlayers.player(kitchen))
+            // And again, as Home Assistant repeats itself.
+            play(MediaPlayerState(end))
+            assertEquals(before, texts())
+        }
+        pass(Session.STOPPED_MS)
+        assertFalse(context.fullScreen.isShowing)
+        play(song(title = "Second Song"))
+        assertTrue("Second Song" in texts())
+        assertFalse("nothing of the last", "Paper Lanterns" in texts())
+    }
+
+    @Test fun `a swipe down closes it, but not along the song's position, or sideways`() = run {
+        play()
+        activity.setContentView(context.fullScreen.view)
+        pass(1_000)
+        val view = context.fullScreen.view!!
+        fun swipe(x: Float, y: Float, dx: Float, dy: Float) {
+            for ((action, part) in listOf(MotionEvent.ACTION_DOWN to 0f, MotionEvent.ACTION_MOVE to .3f, MotionEvent.ACTION_MOVE to .7f, MotionEvent.ACTION_MOVE to 1f, MotionEvent.ACTION_UP to 1f))
+                MotionEvent.obtain(0, 0, action, x + dx * part, y + dy * part, 0).let { view.dispatchTouchEvent(it); it.recycle() }
+            pass()
+        }
+        val bar = button("nowplaying.position")!!
+        swipe(200f, 100f, 400f, 200f)
+        swipe(200f, 100f, 0f, 60f)
+        swipe(bar.left + 50f, bar.top + 5f, 0f, 200f)
+        assertTrue(context.fullScreen.isShowing)
+        // Over a button it's a swipe, not a press.
+        val play = button("nowplaying.pause")!!
+        val sent = context.mediaPlayers.player(kitchen).sent.size
+        swipe(play.left + 20f, play.top + 10f, 0f, 200f)
+        assertFalse(context.fullScreen.isShowing)
+        assertEquals(sent, context.mediaPlayers.player(kitchen).sent.size)
+        play(song(title = "Second Song"))
+        assertFalse("closed, as by its button", context.fullScreen.isShowing)
+    }
+
+    @Test fun `it says how many players it follows, and which status it's in with automatic opening off`() = run("auto" to false) {
+        play(song(MediaPlayback.IDLE))
+        assertEquals("OK: nowplaying.readyAsk", context.status.current.toString())
+        context.settingChanged(shard, "auto", true)
+        pass()
+        assertEquals("OK: nowplaying.ready", context.status.current.toString())
+        fun notes() = context.settings.current.filterIsInstance<dev.glassworks.shard.Setting.Note>().map { it.text }
+        assertFalse(notes().any { "tooMany" in it })
+        context.settingChanged(shard, "players", (1..9).map { "media_player.room_$it" })
+        pass()
+        assertTrue(notes().toString(), notes().any { it == "nowplaying.tooMany(max=8)" })
+        assertEquals(8, context.mediaPlayers.followed.size)
+    }
+
     @Test fun `music that stops before the panel's activity is there doesn't keep the next from opening`() = run {
         context.fullScreen.detach()
         play()

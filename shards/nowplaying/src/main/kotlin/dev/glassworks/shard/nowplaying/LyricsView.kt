@@ -9,6 +9,7 @@ import android.graphics.Color
 import android.graphics.Typeface
 import android.text.Layout
 import android.text.StaticLayout
+import android.text.TextDirectionHeuristics
 import android.text.TextPaint
 import android.view.View
 import kotlin.math.abs
@@ -32,6 +33,10 @@ internal class LyricsView(context: Context, face: Typeface) : View(context) {
             contentDescription = null
             arrange()
         }
+
+    /** The screen runs from right to left: every line starts there, whatever its language. */
+    var rtl = false
+        set(value) { if (field != value) { field = value; arrange() } }
 
     fun textSize(px: Float) {
         if (paint.textSize == px) return
@@ -71,7 +76,7 @@ internal class LyricsView(context: Context, face: Typeface) : View(context) {
         moving?.cancel()
         layouts = if (width <= 0) emptyList() else lyrics?.lines.orEmpty().map {
             val text = it.text.ifEmpty { BREAK }
-            StaticLayout.Builder.obtain(text, 0, text.length, paint, width).setAlignment(Layout.Alignment.ALIGN_NORMAL)
+            StaticLayout.Builder.obtain(text, 0, text.length, paint, width).setAlignment(alignment(text))
                 .setLineSpacing(0f, 1.1f).setIncludePad(false).build()
         }
         val gap = (paint.textSize * 0.75f).toInt()
@@ -81,6 +86,10 @@ internal class LyricsView(context: Context, face: Typeface) : View(context) {
         scroll = target()
         invalidate()
     }
+
+    /** A line starts on its own language's side. On a screen from right to left, one in Latin script starts on the right too. */
+    private fun alignment(text: String) =
+        if (!rtl || TextDirectionHeuristics.FIRSTSTRONG_LTR.isRtl(text, 0, text.length)) Layout.Alignment.ALIGN_NORMAL else Layout.Alignment.ALIGN_OPPOSITE
 
     override fun onDraw(canvas: Canvas) {
         val fade = height * 0.16f

@@ -63,8 +63,10 @@ class NowPlayingMockups {
     """.trimIndent())
 
     private fun picture(name: String, qualifiers: String, cover: Boolean = true, words: Lyrics? = null, title: String = "Paper Lanterns",
-        said: String? = null, playback: MediaPlayback = MediaPlayback.PLAYING, light: Boolean = false) {
+        said: String? = null, playback: MediaPlayback = MediaPlayback.PLAYING, light: Boolean = false, text: Float = 1f, language: String = "en") {
         RuntimeEnvironment.setQualifiers(qualifiers)
+        RuntimeEnvironment.setFontScale(text)
+        val said = said?.let { org.json.JSONObject(File("src/main/shard/words/$language.json").readText()).getString(it) }
         val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
         val metrics = activity.resources.displayMetrics
         val view = NowPlayingView(activity, FakeShardTheme(activity), this.words, object : Actions {
@@ -77,7 +79,7 @@ class NowPlayingMockups {
         view.show(words, pending = false)
         val art = if (light) artwork(0xFFFFF4D6.toInt(), 0xFFFFFFFF.toInt(), 0xFFFFC83D.toInt()) else artwork(0xFF1C2B6B.toInt(), 0xFFB23A6E.toInt(), 0xFFFFB35C.toInt())
         view.show(if (cover) Cover(art, Backdrop.of(art)) else null)
-        said?.let { view.say(this.words(it)) }
+        said?.let(view::say)
         view.measure(View.MeasureSpec.makeMeasureSpec(metrics.widthPixels, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(metrics.heightPixels, View.MeasureSpec.EXACTLY))
         view.layout(0, 0, metrics.widthPixels, metrics.heightPixels)
         val b = Bitmap.createBitmap(metrics.widthPixels, metrics.heightPixels, Bitmap.Config.ARGB_8888)
@@ -100,6 +102,12 @@ class NowPlayingMockups {
         picture("tablet", "w1280dp-h800dp-land-mdpi")
         picture("tall", "w720dp-h1200dp-port-mdpi")
         picture("portrait-lyrics", "w800dp-h1280dp-port-mdpi", words = lyrics)
+        picture("square-lyrics-large", "w480dp-h480dp-mdpi", words = lyrics, text = 2f)
+        picture("square-large", "w480dp-h480dp-mdpi", text = 2f)
+        picture("square-not-allowed-de", "w480dp-h480dp-mdpi", words = lyrics, said = "nowplaying.notAllowed", language = "de")
+        picture("s1-lyrics-large", "w960dp-h480dp-land-hdpi", words = lyrics, text = 2f)
+        picture("s1-lyrics-rtl", "ar-rEG-ldrtl-w960dp-h480dp-land-hdpi", words = lyrics)
+        picture("portrait-rtl", "ar-rEG-ldrtl-w800dp-h1280dp-port-mdpi", words = lyrics)
         picture("portrait-no-artwork", "w800dp-h1280dp-port-mdpi", cover = false)
     }
 }
