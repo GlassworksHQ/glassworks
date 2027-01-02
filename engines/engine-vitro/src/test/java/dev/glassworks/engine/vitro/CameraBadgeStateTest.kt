@@ -6,17 +6,28 @@ package dev.glassworks.engine.vitro
 
 import android.app.Activity
 import android.app.Application
+import android.os.Looper
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import android.widget.TextView
+import dev.glassworks.engine.vitro.camera.CameraKnowledge
+import dev.glassworks.engine.vitro.camera.CameraPlayers
+import dev.glassworks.engine.vitro.camera.CameraStreamChoice
+import dev.glassworks.engine.vitro.camera.CameraStreamFactory
+import dev.glassworks.engine.vitro.camera.CameraStreamKind
 import dev.glassworks.engine.vitro.camera.CameraStreamKind.HLS
 import dev.glassworks.engine.vitro.camera.CameraStreamKind.MJPEG
 import dev.glassworks.engine.vitro.camera.CameraStreamKind.WEB_RTC
+import dev.glassworks.engine.vitro.camera.CameraTalkPage
+import dev.glassworks.engine.vitro.camera.CameraVideoBudget
 import dev.glassworks.engine.vitro.camera.PlannedStream
 import dev.glassworks.engine.vitro.cards.CameraPlayerOverlay
 import dev.glassworks.engine.vitro.cards.CameraStatus
 import dev.glassworks.engine.vitro.cards.CameraStreamBadge
+import dev.glassworks.engine.vitro.cards.LiveCameraFeed
+import dev.glassworks.engine.vitro.cards.MoreInfoSheet
+import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
@@ -27,14 +38,17 @@ import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowDialog
+import java.time.Duration
 
 /** ha-camera-stream-badge and ha-camera-stream's status at 20261125.5 (HA #56270): whether the camera is live. */
 @RunWith(RobolectricTestRunner::class)
@@ -43,6 +57,9 @@ class CameraBadgeStateTest {
     private val activity by lazy { Robolectric.buildActivity(Activity::class.java).setup().get() }
 
     @After fun restoreStrings() {
+        LiveCameraFeed.stopAllForTests()
+        CameraVideoBudget.reset()
+        CameraTalkPage.resetForTests()
         HaText.useClasspathEnglish = true
         HaText.reset()
     }
@@ -58,7 +75,7 @@ class CameraBadgeStateTest {
     private fun badge(version: String? = null): CameraStreamBadge = CameraStreamBadge(ctx(version)) { null }
 
     /**
-     * HA 2026.11 (`more-info-camera.ts`, frontend 20261028.4) mounted `<ha-camera-stream controls>` with no
+     * HA 2026.11 (`more-info-camera.ts`, frontend 20261028.8) mounted `<ha-camera-stream controls>` with no
      * `ha-camera-player`: no stream badge, no connection details dialog and no zoom or hint.
      */
     @Test
@@ -121,8 +138,9 @@ class CameraBadgeStateTest {
         fun descriptions(root: ViewGroup): List<String> = (0 until root.childCount).mapNotNull { root.getChildAt(it).contentDescription?.toString() }
 
         for ((lang, mute, unmute, enterFull, exitFull) in listOf(
-            arrayOf("en", "Mute", "Volume unmute", "Enter fullscreen", "Exit fullscreen"),
+            arrayOf("en", "Volume mute", "Volume unmute", "Enter fullscreen", "Exit fullscreen"),
             arrayOf("de", "Stummschalten", "Stummschaltung aufheben", "Vollbildmodus aktivieren", "Vollbildmodus beenden"),
+            arrayOf("fr", "Couper le son", "Réactiver le son", "Entrer en plein écran", "Quitter le plein écran"),
         )) {
             install202611(lang)
             val c = ctx("2026.11.3")
@@ -138,8 +156,117 @@ class CameraBadgeStateTest {
     }
 
     /**
+     * If Camera More Info opens while the release is unknown (treated as newest) and HA then reports 2026.11, or
+     * opens on 2026.11 and HA later upgrades to 2026.12, the badge, details dialog and zoom follow without
+     * restarting the running stream.
+     */
+    @Test
+    fun openCameraMoreInfoFollowsReleaseChangesInBothDirectionsWithoutRestartingStream() {
+        fun all(v: View): List<View> = listOf(v) + ((v as? ViewGroup)?.let { g -> (0 until g.childCount).flatMap { all(g.getChildAt(it)) } } ?: emptyList())
+        fun openSheet(initialVersion: String?): Triple<MoreInfoSheet, ArrayList<LiveCameraFeedTest.FakeStream>, (String) -> Unit> {
+            val id = "camera.front_door"
+            val store = EntityStore().apply {
+                putLocal(EntityState(id, "streaming", mapOf("friendly_name" to "Front door", "supported_features" to CameraStreamChoice.FEATURE_STREAM)))
+            }
+            CameraKnowledge.of(store).forget()
+            CameraKnowledge.of(store).ask(id, { it(true, JSONObject().put("frontend_stream_types", JSONArray().put("web_rtc")).put("two_way_audio", true)) }) { _, _ -> }
+            var currentConfig = JSONObject().apply { initialVersion?.let { put("version", it) } }
+            val watchers = ArrayList<(JSONObject) -> Unit>()
+            val streams = ArrayList<LiveCameraFeedTest.FakeStream>()
+            val factory = object : CameraStreamFactory {
+                override val supportsTalk = true
+                override fun createForTalk(entityId: String) = LiveCameraFeedTest.FakeStream(WEB_RTC, activity).also { streams += it }
+                override fun create(entityId: String, kind: CameraStreamKind) = createForTalk(entityId)
+            }
+            val c = VitroCardContext(
+                haConfig = { currentConfig },
+                watchConfig = { cb -> watchers += cb; ({ watchers -= cb }) },
+                context = activity, haBase = FakeHaServer.BASE, store = store,
+                theme = ThemeResolver.resolve(ThemeCatalog(), true), resources = emptyList(),
+                cameraPlayers = CameraPlayers(CameraStreamKind.entries.associateWith { factory }),
+                accessToken = { FakeHaServer.TOKEN }, callService = { _, _, _, _ -> }, navigate = {}, openMoreInfo = {},
+                fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, _ -> {} },
+            )
+            c.session.cameraTalk = CameraTalkPage(RecordingHost())
+            val sheet = MoreInfoSheet(c) {}
+            (activity.window.decorView as ViewGroup).addView(sheet)
+            showWindow(activity.window.decorView)
+            sheet.show(id)
+            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(100))
+            sheet.measure(View.MeasureSpec.makeMeasureSpec(960, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(480, View.MeasureSpec.EXACTLY))
+            sheet.layout(0, 0, 960, 480)
+            all(sheet).filterIsInstance<CameraPlayerOverlay>().single().picture(640, 360)
+            streams.single().frame()
+            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(100))
+            val pushVersion: (String) -> Unit = { v ->
+                currentConfig = JSONObject().put("version", v)
+                watchers.toList().forEach { it(currentConfig) }
+                shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(100))
+            }
+            return Triple(sheet, streams, pushVersion)
+        }
+
+        // Direction 1: unknown (newest) -> 2026.11.3
+        run {
+            val (sheet, streams, pushVersion) = openSheet(null)
+            val badge = all(sheet).filterIsInstance<CameraStreamBadge>().single()
+            val overlay = all(sheet).filterIsInstance<CameraPlayerOverlay>().single()
+            val streamHost = streams.single().view.parent.parent as View
+            assertEquals(View.VISIBLE, badge.visibility)
+            overlay.zoomMiddle()
+            assertEquals(2f, streamHost.scaleX, 0f)
+            badge.performClick()
+            shadowOf(Looper.getMainLooper()).idle()
+            val details = requireNotNull(ShadowDialog.getLatestDialog())
+            assertTrue(details.isShowing)
+
+            pushVersion("2026.11.3")
+            assertFalse("stream details dialog dismissed on 2026.11", details.isShowing)
+            assertEquals(View.GONE, badge.visibility)
+            assertFalse(badge.isClickable)
+            assertEquals("zoom reset on 2026.11", 1f, streamHost.scaleX, 0f)
+            overlay.zoomMiddle()
+            assertEquals("zoom stays disabled on 2026.11", 1f, streamHost.scaleX, 0f)
+            assertEquals("running stream not restarted", 1, streams.size)
+            assertFalse("running stream stays open", streams.single().closed)
+            sheet.dismiss()
+            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(300))
+            (sheet.parent as? ViewGroup)?.removeView(sheet)
+        }
+
+        // Direction 2: 2026.11.3 -> 2026.12.4
+        run {
+            ShadowDialog.reset()
+            val (sheet, streams, pushVersion) = openSheet("2026.11.3")
+            val badge = all(sheet).filterIsInstance<CameraStreamBadge>().single()
+            val overlay = all(sheet).filterIsInstance<CameraPlayerOverlay>().single()
+            val streamHost = streams.single().view.parent.parent as View
+            assertEquals(View.GONE, badge.visibility)
+            overlay.zoomMiddle()
+            assertEquals(1f, streamHost.scaleX, 0f)
+
+            pushVersion("2026.12.4")
+            assertEquals(View.VISIBLE, badge.visibility)
+            assertTrue(badge.isClickable)
+            overlay.zoomMiddle()
+            assertEquals("zoom enabled on 2026.12", 2f, streamHost.scaleX, 0f)
+            badge.performClick()
+            shadowOf(Looper.getMainLooper()).idle()
+            val details = ShadowDialog.getLatestDialog()
+            assertNotNull("stream details dialog opens on 2026.12", details)
+            assertTrue(details!!.isShowing)
+            details.dismiss()
+            assertEquals("running stream not restarted", 1, streams.size)
+            assertFalse("running stream stays open", streams.single().closed)
+            sheet.dismiss()
+            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(300))
+            (sheet.parent as? ViewGroup)?.removeView(sheet)
+        }
+    }
+
+    /**
      * `live`, which the device parity harness waits on (CameraTalkStep): false while the stream connects, is unavailable
-     * or disconnected, true once it plays, on 2026.12's badge and on the protocol badge an older release draws.
+     * or disconnected, true once it plays, whether 2026.12's badge is visible or hidden on an older release.
      */
     @Test
     fun liveSaysTheStreamPlaysOnEveryReleasesBadge() {

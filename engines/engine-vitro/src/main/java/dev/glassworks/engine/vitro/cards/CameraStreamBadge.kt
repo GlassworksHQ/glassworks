@@ -34,6 +34,7 @@ import dev.glassworks.engine.vitro.ui.VitroAccess
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.platform.Platform
 import dev.glassworks.ui.Inter
+import org.json.JSONObject
 
 internal val CameraStreamKind.protocol: String get() = when (this) {
     CameraStreamKind.WEB_RTC -> "WebRTC"
@@ -140,6 +141,7 @@ internal class CameraStreamBadge(
     private var pulse: ObjectAnimator? = null
     private var dialog: Dialog? = null
     private var status = CameraStatus()
+    private var streamState: Boolean = HaRelease.has(HaChange.CAMERA_STREAM_STATE, ctx.haConfig())
 
     /** Whether the stream it shows plays: not connecting, unavailable or disconnected, on every release's badge. */
     internal val live: Boolean get() = status.connection == "live"
@@ -164,25 +166,51 @@ internal class CameraStreamBadge(
         setPadding(inset, 0, inset, 0)
         addView(dot, LayoutParams(ctx.px(8f), ctx.px(8f)))
         addView(label, spaced())
+        setOnGuardedClick {
+            if (streamState && dialog?.isShowing != true && OpenWindows.canOpen(ctx.context, this)) {
+                dialog = CameraStreamInfo(ctx, status, supported()).show().also { d ->
+                    OpenWindows.add(OpenWindows.Window(ctx.context, this, dialog = d, close = {}))
+                }
+                reveal()
+            }
+        }
+        onFocusChangeListener = OnFocusChangeListener { _, focused ->
+            if (streamState && focused) reveal()
+            updateOutline()
+        }
+        applyRelease(initial = true)
+    }
+
+    /**
+     * Re-evaluates [HaChange.CAMERA_STREAM_STATE] when Home Assistant's config arrives or changes while More Info is
+     * open, without restarting the running stream.
+     */
+    fun onReleaseChanged(config: JSONObject = ctx.haConfig()) {
+        val now = HaRelease.has(HaChange.CAMERA_STREAM_STATE, config)
+        if (now == streamState) {
+            if (streamState) render()
+            return
+        }
+        streamState = now
+        applyRelease(initial = false)
+    }
+
+    private fun applyRelease(initial: Boolean) {
         if (!streamState) {
+            dialog?.dismiss()
+            dialog = null
+            (parent as? ViewGroup)?.overlay?.remove(outline)
+            clearFocus()
             visibility = GONE
             isFocusable = false
             isClickable = false
+            updatePulse()
         } else {
+            visibility = VISIBLE
             isFocusable = true
-            setOnGuardedClick {
-                if (dialog?.isShowing != true && OpenWindows.canOpen(ctx.context, this)) {
-                    dialog = CameraStreamInfo(ctx, status, supported()).show().also { d ->
-                        OpenWindows.add(OpenWindows.Window(ctx.context, this, dialog = d, close = {}))
-                    }
-                    reveal()
-                }
-            }
-            onFocusChangeListener = OnFocusChangeListener { _, focused ->
-                if (focused) reveal()
-                updateOutline()
-            }
+            isClickable = true
             render()
+            if (!initial) reveal()
         }
     }
 
@@ -239,11 +267,9 @@ internal class CameraStreamBadge(
 
     /**
      * 2026.12's `ha-camera-player` (HaChange.CAMERA_STREAM_STATE): stream badge, connection details dialog and zoom.
-     * HA 2026.11 (`more-info-camera.ts`, frontend 20261028.4) mounted `<ha-camera-stream controls>` directly with none
+     * HA 2026.11 (`more-info-camera.ts`, frontend 20261028.8) mounted `<ha-camera-stream controls>` directly with none
      * of those, so the badge stays gone on older releases while still tracking [live] and the controls timer.
      */
-    private val streamState: Boolean get() = HaRelease.has(HaChange.CAMERA_STREAM_STATE, ctx.haConfig())
-
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         super.onMeasure(widthMeasureSpec, MeasureSpec.makeMeasureSpec(ctx.px(28f), MeasureSpec.EXACTLY))
     }

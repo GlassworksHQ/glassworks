@@ -319,6 +319,13 @@ internal object MoreInfoCameraPresenter : MoreInfoPresenter {
             }
         }
         val stopListening = knowledge.whenAnswered(entityId, ::routePlayer)
+        val stopConfig = ctx.watchConfig { config ->
+            ctx.main.post {
+                if (!open || host.isDismissed) return@post
+                badge.onReleaseChanged(config)
+                overlay.onReleaseChanged(config)
+            }
+        }
         if (host.canOpenFrontend) {
             feed.deferToFrontend = {
                 val defer = talk == null || knowledge.twoWayAudio(entityId) != true
@@ -350,6 +357,7 @@ internal object MoreInfoCameraPresenter : MoreInfoPresenter {
                 frame.keepScreenOn = false
                 overlay.release(dismissing = host.isDismissed)
                 badge.release()
+                stopConfig()
                 stopListening()
                 if (talk != null) page.dismiss(talk)
                 feed.stop()

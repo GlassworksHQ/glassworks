@@ -22,6 +22,7 @@ import dev.glassworks.engine.vitro.ui.HaCardDrawable
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.VitroAccess
 import dev.glassworks.engine.vitro.ui.VitroCardContext
+import org.json.JSONObject
 import kotlin.math.roundToInt
 
 /** ha-camera-player.ts: the controls stay put while the poster and live stream move together. */
@@ -36,7 +37,7 @@ internal class CameraPlayerOverlay(
     private val onMuted: (Boolean) -> Unit,
     private val expand: (Boolean) -> Unit,
 ) : FrameLayout(ctx.context) {
-    private val hasPlayer: Boolean = HaRelease.has(HaChange.CAMERA_STREAM_STATE, ctx.haConfig())
+    private var hasPlayer: Boolean = HaRelease.has(HaChange.CAMERA_STREAM_STATE, ctx.haConfig())
     private val zoom = CameraZoom()
     private val inset = ctx.px(8f)
     private val border = ctx.px(1f).coerceAtLeast(1)
@@ -52,7 +53,6 @@ internal class CameraPlayerOverlay(
     private val sound = control { mute(!muted) }.apply { visibility = GONE }
     private var muted = false
     private val reset = control { resetZoom() }.apply {
-        if (hasPlayer) contentDescription = HaText.ui("ui.components.camera-player.reset_zoom")
         setIcon("mdi:magnify-minus-outline", Color.WHITE)
     }
     private val map = Minimap(ctx, zoom, endFraction)
@@ -63,7 +63,6 @@ internal class CameraPlayerOverlay(
         visibility = GONE
     }
     private val hint = cssText(ctx, ctx.pageSize(PageSize.S), Color.WHITE, dev.glassworks.ui.Inter.MEDIUM).apply {
-        if (hasPlayer) text = HaText.ui("ui.components.camera-player.zoom_hint", "modifier" to "Ctrl")
         setPadding(ctx.px(12f) + border, 0, ctx.px(12f) + border, 0)
         gravity = Gravity.CENTER
         background = controlBackground(999f, border, 0x26ffffff)
@@ -71,7 +70,7 @@ internal class CameraPlayerOverlay(
         importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
     }
     private val hideHint = Runnable { hint.visibility = GONE; alignRow() }
-    private val touch = CameraPictureGesture(ctx.dp, zoom, badge::toggle, canZoom = hasPlayer) { held -> refresh(moves = !held) }
+    private val touch = CameraPictureGesture(ctx.dp, zoom, badge::toggle, canZoom = { hasPlayer }) { held -> refresh(moves = !held) }
 
     init {
         VitroAccess.notAControl(this)
@@ -84,16 +83,14 @@ internal class CameraPlayerOverlay(
             bottomMargin = inset
         })
         updateSound()
-        if (hasPlayer) {
-            addView(group, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT, Gravity.TOP or Gravity.END).apply {
-                marginEnd = inset
-                topMargin = inset
-            })
-            addView(hint, LayoutParams(LayoutParams.WRAP_CONTENT, ctx.px(28f) + 2 * border, Gravity.TOP or Gravity.END).apply {
-                marginEnd = inset
-                topMargin = inset
-            })
-        }
+        addView(group, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT, Gravity.TOP or Gravity.END).apply {
+            marginEnd = inset
+            topMargin = inset
+        })
+        addView(hint, LayoutParams(LayoutParams.WRAP_CONTENT, ctx.px(28f) + 2 * border, Gravity.TOP or Gravity.END).apply {
+            marginEnd = inset
+            topMargin = inset
+        })
         updateButton()
         badge.onControls = { visible ->
             shown = visible
@@ -102,13 +99,37 @@ internal class CameraPlayerOverlay(
             updateSound()
         }
         badge.holdControls = { hasFocus() || fullscreen.isHovered || (hasPlayer && reset.isHovered) || sound.isHovered }
+        applyRelease()
+    }
+
+    /** Re-evaluates [HaChange.CAMERA_STREAM_STATE] when Home Assistant's config arrives or changes while open. */
+    fun onReleaseChanged(config: JSONObject = ctx.haConfig()) {
+        val now = HaRelease.has(HaChange.CAMERA_STREAM_STATE, config)
+        updateSound()
+        updateButton()
+        if (now == hasPlayer) return
+        hasPlayer = now
+        applyRelease()
+    }
+
+    private fun applyRelease() {
+        if (hasPlayer) {
+            reset.contentDescription = HaText.ui("ui.components.camera-player.reset_zoom")
+            hint.text = HaText.ui("ui.components.camera-player.zoom_hint", "modifier" to "Ctrl")
+        } else {
+            removeCallbacks(hideHint)
+            hint.visibility = GONE
+            zoom.zoomAt(1f, 0f, 0f)
+            refresh(moves = false)
+        }
         readInOrder()
     }
 
     /** As they are on HA's page: the badge after the picture, then the buttons, the mute button next to the fullscreen one. */
     private fun readInOrder() {
-        for (v in arrayOf(badge, sound, fullscreen)) v.id = View.generateViewId()
-        if (hasPlayer) for (v in arrayOf(reset, sound, fullscreen)) v.accessibilityTraversalAfter = badge.id
+        for (v in arrayOf(badge, sound, fullscreen)) if (v.id == View.NO_ID) v.id = View.generateViewId()
+        val after = if (hasPlayer) badge.id else View.NO_ID
+        for (v in arrayOf(reset, sound, fullscreen)) v.accessibilityTraversalAfter = after
         sound.accessibilityTraversalBefore = fullscreen.id
     }
 
@@ -138,7 +159,7 @@ internal class CameraPlayerOverlay(
         sound.contentDescription = if (muted) {
             HaText.ui("ui.components.camera-player.unmute").ifEmpty { HaText.ui("ui.card.media_player.media_volume_unmute") }
         } else {
-            HaText.ui("ui.components.camera-player.mute").ifEmpty { HaText.ui("ui.card.media_player.volume_mute") }
+            HaText.ui("ui.components.camera-player.mute").ifEmpty { HaText.ui("ui.card.media_player.media_volume_mute") }
         }
         fadeControl(sound, shown || muted, now = badge.captureHold)
     }
