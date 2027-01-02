@@ -4,7 +4,7 @@
 <!--@update--><div class="row static"><div><b>{{name}}</b><span>{{available}}</span></div>{{button_html}}</div>
 <!--@updates--><section class="card list"><div class="lh hd"><h2>{{title}}</h2></div>{{rows_html}}</section>
 <!--@admin--><div class="row static note"><span class="fix">{{text}}</span></div>
-<!--@forms--><form class="row shu" method="post" action="{{upload}}" enctype="multipart/form-data"><div><b>{{file}}</b><input type="file" name="{{field}}" accept=".gwp" required aria-label="{{file}}"></div><button class="pill sm" type="submit">{{uploadLabel}}</button></form><form class="row shu" method="post" action="{{linkAction}}"><input type="hidden" name="csrf" value="{{csrf}}"><div><b>{{link}}</b><input type="url" name="url" inputmode="url" placeholder="https://" maxlength="{{max}}" required aria-label="{{link}}"></div><button class="pill sm" type="submit">{{fetch}}</button></form>
+<!--@forms--><form class="row shu" method="post" action="{{upload}}" enctype="multipart/form-data"><div><b>{{file}}</b><input type="file" name="{{field}}" accept=".gwp" required aria-label="{{file}}"></div><button class="pill sm" type="submit">{{uploadLabel}}</button></form><form class="row shu" method="post" action="{{linkAction}}"><input type="hidden" name="csrf" value="{{csrf}}"><div><b>{{link}}</b><input type="url" name="url" value="{{typed}}" inputmode="url" placeholder="https://" maxlength="{{max}}" required aria-label="{{link}}"></div><button class="pill sm" type="submit">{{fetch}}</button></form>
 <!--@install--><section class="card list"><div class="lh hd"><h2>{{title}}</h2></div><div class="row static note"><span>{{trust}}</span></div>{{forms_html}}</section>
 <!--@fact--><div class="row static"><div><b>{{label}}</b><span>{{value}}</span></div></div>
 <!--@screen--><section class="card list shi"><div class="lh hd"><h2>{{title}}</h2></div>{{facts_html}}<div class="st bad"><i class="dot bad"></i><span>{{trust}}</span></div><div class="row static note"><span>{{after}}</span></div><div class="dbtns">{{buttons_html}}</div></section>
@@ -22,7 +22,7 @@
 <!--@mclear--> <a href="/shards">{{label}}</a>
 <!--@mcatalogs--><section class="card list shm"><div class="lh hd"><h2>{{title}}</h2></div><div class="row static note"><span>{{intro}}</span></div>{{rows_html}}{{form_html}}</section>
 <!--@msource--><div class="row static"><div><b>{{url}}</b><span{{tone_html}}>{{detail}}</span></div>{{button_html}}</div>
-<!--@maddform--><form class="row shu" method="post" action="{{action}}"><input type="hidden" name="csrf" value="{{csrf}}"><div><b>{{label}}</b><input type="url" name="url" inputmode="url" placeholder="https://" maxlength="{{max}}" required aria-label="{{label}}"></div><button class="pill sm" type="submit">{{submit}}</button></form>
+<!--@maddform--><form class="row shu" method="post" action="{{action}}"><input type="hidden" name="csrf" value="{{csrf}}"><div><b>{{label}}</b><input type="url" name="url" value="{{typed}}" inputmode="url" placeholder="https://" maxlength="{{max}}" required aria-label="{{label}}"></div><button class="pill sm" type="submit">{{submit}}</button></form>
 <!--@art--><img alt="" src="data:image/webp;base64,{{webp}}">
 <!--@action--><form method="post" action="/settings">{{fields_html}}<button class="pill sm" type="submit" name="value" value="{{run}}" aria-label="{{title}}">{{label}}</button></form>
 <!--@offer--><article class="card offer">{{image_html}}<header><h2>{{name}}</h2>{{button_html}}</header><p>{{description}}</p><span>{{status}}</span><footer>{{uses}}</footer></article>

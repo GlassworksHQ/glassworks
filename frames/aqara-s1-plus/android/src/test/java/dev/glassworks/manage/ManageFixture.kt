@@ -43,6 +43,8 @@ class ManageFixture(
     var hosts = setOf("192.0.2.40", "glassworks-panel.local", "fd00::40", "127.0.0.1")
     /** The server's monotonic clock, ms: tests move it past a question's five minutes. */
     var monoMs = 0L
+    /** Which start of the panel [monoMs] counts from; null where Android doesn't say. */
+    var boot: Int? = 7
     val log = ManageLog(File(dir, "log"), clock = { now })
     val sessions = SessionStore(File(dir, "sessions.json"), clock = { now }, pin = { pin?.id })
     val clients = ClientStore(File(dir, "clients.json"), clock = { now })
@@ -64,6 +66,9 @@ class ManageFixture(
     val userChecks = Collections.synchronizedList(ArrayList<String>())
     /** When set, each `auth/current_user` waits for it: Home Assistant slow or down. */
     @Volatile var userGate: java.util.concurrent.CountDownLatch? = null
+    /** Whether the fake HA answers at all, when asked before a browser is sent there; [answersAsked]: how often it was. */
+    @Volatile var haAnswers = true
+    var answersAsked = 0
     /** Tokens the fake HA doesn't know. */
     val refusedTokens = Collections.synchronizedSet(HashSet<String>())
     val gateway = object : HaGateway {
@@ -78,6 +83,7 @@ class ManageFixture(
         }
         override fun whoIs(haBase: String, accessToken: String): WhoIs =
             if (accessToken in refusedTokens) WhoIs.Refused else super.whoIs(haBase, accessToken)
+        override fun answers(haBase: String): Boolean { answersAsked++; return haAnswers }
         override fun revoke(haBase: String, clientId: String, refreshToken: String): Boolean {
             revoked += refreshToken
             duringRevoke?.invoke()
@@ -285,6 +291,7 @@ class ManageFixture(
         idempotency = idempotency,
         oauthKey = OAuthKey(File(dir, "oauth.key")),
         wallClock = { now },
+        boot = { boot },
     )
 
     init {

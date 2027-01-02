@@ -69,6 +69,22 @@ export function pressing(card, draw) {
   return held;
 }
 
+/**
+ * Leaves for Home Assistant's login, to come back to [next] signed in again (`POST /manage/ha`, this panel's own address, with the form token). Gives
+ * back what's wrong, in the panel's words or [gone], when it stays.
+ */
+export async function continueTo(csrf, next, gone) {
+  try {
+    const r = await fetch('/manage/ha', { method: 'POST', body: new URLSearchParams({ csrf, next, go: 'json' }), redirect: 'error', cache: 'no-store' });
+    const body = await r.json();
+    if (r.status !== 200 || !body.url) return body.problem || gone;
+    location.assign(body.url);
+    return null;
+  } catch {
+    return gone;
+  }
+}
+
 /** Saves [bytes] (or a text) as the file [name]. */
 export function save(name, bytes, type) {
   const url = URL.createObjectURL(new Blob([bytes], { type }));

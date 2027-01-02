@@ -69,8 +69,8 @@ class ManagePages(private val zone: TimeZone = TimeZone.getDefault(), private va
      * "Manage this panel." One form: HA's button posts to `/manage/ha`, the code link to `/manage/code`, so
      * the remember switch counts for both. [haOk]: HA's address is known and local, so HA's button shows.
      */
-    fun signIn(name: String, next: String, haOk: Boolean, problem: String? = null): String {
-        val remember = """<div class="rem"><label class="sw"><input type="checkbox" name="remember" value="1" checked> ${esc(manageText("manage.signIn.remember"))}</label></div>"""
+    fun signIn(name: String, next: String, haOk: Boolean, problem: String? = null, remembered: Boolean = true): String {
+        val remember = """<div class="rem"><label class="sw"><input type="checkbox" name="remember" value="1"${if (remembered) " checked" else ""}> ${esc(manageText("manage.signIn.remember"))}</label></div>"""
         val form = """<form method="post" action="/manage/ha"><input type="hidden" name="next" value="${esc(next)}">""" +
             (if (haOk) """<button class="btn" type="submit">${esc(manageText("manage.signIn.continue"))} <span aria-hidden="true">↗</span></button>$remember
 <div class="rule"></div><p class="alt">${esc(manageText("manage.signIn.down"))} <button class="lk" type="submit" formaction="/manage/code">${esc(manageText("manage.signIn.show"))}</button></p>"""
@@ -525,7 +525,7 @@ ${foot(viewer)}"""
                     val set = runCatching { item.isSet() }.getOrDefault(false)
                     // A secret alone (an API key) has no user name field, and its password field takes the focus.
                     val user = if (!item.askUser) "" else
-                        """<input class="fld" name="user" value="${esc(safe { item.user() })}" placeholder="${esc(manageText("manage.edit.user"))}" autocomplete="username" autocapitalize="none" spellcheck="false" autofocus aria-label="${esc(manageText("manage.edit.user"))}">"""
+                        """<input class="fld" name="user" value="${esc(d.typed ?: safe { item.user() })}" placeholder="${esc(manageText("manage.edit.user"))}" autocomplete="username" autocapitalize="none" spellcheck="false" autofocus aria-label="${esc(manageText("manage.edit.user"))}">"""
                     sheet(item.title, "",
                         """<div class="flds">$user""" +
                             """<input class="fld" type="password" name="password" value="" placeholder="${if (set) esc(manageText("manage.edit.newPassword")) else esc(manageText("manage.edit.password"))}" autocomplete="new-password"${if (item.askUser) "" else " autofocus"} aria-label="${esc(manageText("manage.edit.password"))}"${if (set) " aria-describedby=\"dlg-k\"" else ""}></div>""" +
@@ -652,6 +652,8 @@ ${foot(viewer)}"""
         pendingClients: List<PendingEnrollments.PublicRequest> = emptyList(),
         /** A token just created here, shown this once. */
         newToken: String? = null,
+        /** What was typed in its form before this browser had to sign in again. */
+        typed: Map<String, String> = emptyMap(),
     ): String {
         val rows = sessions.joinToString("") { x ->
             val me = x.id == mine
@@ -706,7 +708,7 @@ ${foot(viewer)}"""
             }
             CLIENTS.fill("card", "title" to manageText("manage.security.clients"), "rows_html" to items)
         }
-        val tokenCard = if (v.homeAssistant) createToken(v, newToken, mcpOnly = false) else ""
+        val tokenCard = if (v.homeAssistant) createToken(v, newToken, mcpOnly = false, typed = typed) else ""
         val err = problem?.let { """<p class="err" role="alert">${esc(it)}</p>""" }.orEmpty()
         val main = """<h1 class="ph">${esc(manageText("manage.nav.security"))}</h1><p class="sub">${esc(manageText("manage.security.intro"))}</p>$err$pendingCards
 <section class="card list"><div class="lh hd"><h2>${esc(manageText("manage.security.browsers"))}</h2></div>$rows</section>$clientsCard$tokenCard${ownCard(v, s, SECURITY)}$more"""
@@ -803,18 +805,23 @@ ${foot(viewer)}"""
      * For an app that can't sign in by itself: a token to paste, on the MCP Server's page ([mcpOnly]) and on Security.
      * [made]: the one just created, shown this once. Only reading is ticked at first.
      */
-    fun createToken(v: Viewer, made: String?, mcpOnly: Boolean): String = made?.let {
+    fun createToken(v: Viewer, made: String?, mcpOnly: Boolean, typed: Map<String, String> = emptyMap()): String = made?.let {
         CLIENTS.fill("token", "title" to manageText("manage.token.made"), "text" to manageText("manage.token.once"), "token" to it)
     }.orEmpty() + CLIENTS.fill(
         "create", "csrf" to v.csrf, "title" to manageText("manage.token.title"), "text" to manageText("manage.token.text"),
-        "name" to manageText("manage.token.name"),
+        "name" to manageText("manage.token.name"), "typed" to typed["name"].orEmpty(), "open_html" to if (typed.isEmpty()) "" else " open",
         "service_html" to if (mcpOnly) CLIENTS.fill("mcp") else
-            CLIENTS.fill("service", "use" to manageText("manage.token.for"), "mcp" to manageText("manage.token.mcp"), "api" to manageText("manage.token.api")),
+            CLIENTS.fill("service", "use" to manageText("manage.token.for"), "mcp" to manageText("manage.token.mcp"), "api" to manageText("manage.token.api"),
+                "picked_html" to if (typed["service"] == ClientStore.DEFAULT_SERVICE) " selected" else ""),
         "may" to manageText("manage.oauth.may"), "make" to manageText("manage.token.create"),
         "scopes_html" to ManageScope.entries.joinToString("") { scope ->
-            OAUTH.fill("scope", "name" to "scope." + scope.wire, "text" to manageText("manage.oauth.scope.${scope.wire}"), "checked_html" to if (scope == ManageScope.DIAGNOSTICS) " checked" else "")
+            OAUTH.fill("scope", "name" to "scope." + scope.wire, "text" to manageText("manage.oauth.scope.${scope.wire}"), "checked_html" to ticked(scope, typed.keys.takeIf { it.isNotEmpty() }))
         },
     )
+
+    /** A scope's box: as it was left ([ticked], the form's names), or how it starts. */
+    private fun ticked(scope: ManageScope, ticked: Set<String>?) =
+        if (if (ticked == null) scope == ManageScope.DIAGNOSTICS else "scope." + scope.wire in ticked) " checked" else ""
 
     private fun liveReload(path: String) = """<meta http-equiv="refresh" content="$LIVE_RELOAD_S;url=${esc(path)}">"""
 
@@ -867,10 +874,10 @@ ${foot(viewer)}"""
     }
 
     /** An app asks to use the MCP server ([ManageOAuth]). Only reading is ticked at first, whatever it asked for. */
-    fun oauth(name: String, v: Viewer, ask: ManageOAuth.Ask, problem: String?): String {
+    fun oauth(name: String, v: Viewer, ask: ManageOAuth.Ask, problem: String?, ticked: Set<String>? = null): String {
         val rows = ManageScope.entries.filter { it in ask.scopes }.joinToString("") { scope ->
             OAUTH.fill("scope", "name" to "scope." + scope.wire, "text" to manageText("manage.oauth.scope.${scope.wire}"),
-                "checked_html" to if (scope == ManageScope.DIAGNOSTICS) " checked" else "")
+                "checked_html" to ticked(scope, ticked))
         }
         val form = OAUTH.fill("form", "csrf" to v.csrf, "request" to ask.id, "scopes_html" to rows, "may" to manageText("manage.oauth.may"),
             "connect" to manageText("manage.oauth.connect"), "cancel" to manageText("manage.cancel"))
@@ -903,9 +910,10 @@ ${foot(viewer)}"""
      * All panels (#466): every panel in Home Assistant, each with Manage, and Copy settings. The browser fills
      * both in ([PANELS_SCRIPT]) with its own Home Assistant sign-in at [ha], this panel's local Home Assistant
      * address; null when it has none, and the page says so. [session]: this browser's Manage session's public id: the
-     * tab keeps its Home Assistant sign-in for that session only, so a later sign-in here can't use it.
+     * tab keeps its Home Assistant sign-in for that session only, so a later sign-in here can't use it. [run]: names this start
+     * of the app, so the page can tell that it restarted.
      */
-    fun panels(s: PanelStatus, v: Viewer, ha: String?, session: String, noHa: String? = null, haSignIn: Boolean = false): String {
+    fun panels(s: PanelStatus, v: Viewer, ha: String?, session: String, noHa: String? = null, haSignIn: Boolean = false, run: String = ""): String {
         val first = when {
             ha != null -> FINDING
             noHa != null -> noHa
@@ -914,7 +922,7 @@ ${foot(viewer)}"""
         val scriptText = if (ha == null) "" else
             """ data-words="${esc(panelWords().toString())}" data-start-error="${esc(manageText("manage.panels.startError"))}" """
         val main = PANELS_HEAD.fill("head", "title" to manageText("manage.nav.panels"), "about" to manageText("manage.panels.intro"), "mark_html" to PageShell.mark(Look.DONE, "dm")) + """
-<div id="gw-panels" data-ha="${esc(ha.orEmpty())}" data-session="${esc(session)}" data-ha-signin="${if (haSignIn) "1" else ""}" data-csrf="${esc(v.csrf)}"$scriptText><section class="card list" id="gw-list"><div class="lh"><b>${esc(manageText("manage.panels.heading"))}</b></div>
+<div id="gw-panels" data-ha="${esc(ha.orEmpty())}" data-session="${esc(session)}" data-ha-signin="${if (haSignIn) "1" else ""}" data-run="${esc(run)}" data-csrf="${esc(v.csrf)}"$scriptText><section class="card list" id="gw-list"><div class="lh"><b>${esc(manageText("manage.panels.heading"))}</b></div>
 <div class="row static note"><span>${esc(first)}</span></div></section><section class="card list" id="gw-copy" hidden></section></div>
 ${if (ha == null) "" else """<noscript><style>#gw-list .note{display:none}</style><section class="card list"><div class="row static note"><span>${esc(NEEDS_SCRIPT)}</span></div></section></noscript>"""}
 ${if (ha == null) "" else """<script src="$PANELS_BOOT" async></script><script type="module" src="$PANELS_SCRIPT"></script>"""}"""
@@ -923,14 +931,15 @@ ${if (ha == null) "" else """<script src="$PANELS_BOOT" async></script><script t
 
     /**
      * This panel's screen ([ManageRemote]): a picture on request, and control of it where Security allows that. [shown]:
-     * the app has a screen to show. Only for a browser signed in with Home Assistant; the rest get the reason.
+     * the app has a screen to show. Only for a browser signed in with Home Assistant; the rest get the reason. [signIn]: Home
+     * Assistant has to say who it is first, so the page starts with Continue.
      */
-    fun remote(s: PanelStatus, v: Viewer, shown: Boolean, allowed: Boolean): String {
+    fun remote(s: PanelStatus, v: Viewer, shown: Boolean, allowed: Boolean, signIn: Boolean = false): String {
         val lead = REMOTE.fill("head", "title" to manageText("manage.nav.remote"), "intro" to manageText("manage.remote.intro"))
         val body = when {
             !v.homeAssistant -> REMOTE.fill("why", "text" to manageText("manage.remote.admin"))
             !shown -> REMOTE.fill("why", "text" to manageText("manage.screen.none"))
-            else -> REMOTE.fill("screen", "csrf" to v.csrf, "allowed" to if (allowed) "1" else "", "words" to remoteWords().toString(), "script" to manageText("manage.remote.script"),
+            else -> REMOTE.fill("screen", "csrf" to v.csrf, "allowed" to if (allowed) "1" else "", "signin" to if (signIn) "1" else "", "words" to remoteWords().toString(), "script" to manageText("manage.remote.script"),
                 "path" to ManageRemote.PATH, "loading" to manageText("manage.remote.loading"), "reload" to manageText("manage.panels.reload")) +
                 if (allowed) "" else REMOTE.fill("allow", "title" to manageText("manage.remote.off"), "text" to manageText("manage.remote.offText"),
                     "href" to "/$SECURITY", "label" to manageText("manage.nav.security"))

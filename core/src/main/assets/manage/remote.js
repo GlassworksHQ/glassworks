@@ -6,7 +6,7 @@
 // touching it from here. Everything goes to this panel only, with this page's session. While in control, pictures come one
 // after another, quickly after a touch and slowly otherwise; the panel ends the control of a page that stops asking.
 
-import { h } from './panels-bits.js';
+import { continueTo, h } from './panels-bits.js';
 import { fill } from './panels-core.js';
 import { feed, gesture, nextIn, trail, wheelSwipe } from './remote-core.js';
 
@@ -41,6 +41,9 @@ const back = button(words.back, () => press('back'));
 const home = button(words.home, () => press('home'));
 const wake = button(words.wake, () => press('wake'));
 const stop = button(words.stop, () => leave(), 'pill sm primary');
+const again = button(words.signIn, () => signIn(), 'pill sm primary');
+/** Home Assistant has to say who this is before anything else here works. */
+let asks = root.dataset.signin === '1';
 
 function draw() {
   const had = document.activeElement;
@@ -49,11 +52,13 @@ function draw() {
   stage.classList.toggle('on', on);
   stage.classList.toggle('old', on && !live.left());
   for (const b of [back, home, wake, stop]) b.hidden = !on;
-  start.hidden = on || !allowed;
+  again.hidden = !asks;
+  start.hidden = on || asks || !allowed;
   // Until there's a picture, its button stands where the picture will.
-  look.hidden = on || img.hidden;
+  look.hidden = on || asks || img.hidden;
+  if (img.hidden) stage.hidden = asks;
   // The button with the keyboard's focus went away: the focus goes to one that works now, not back to the top of the page.
-  if (inStage ? !had.isConnected : root.contains(had) && had.hidden) (on ? wake : inStage || start.hidden ? look : start).focus({ preventScroll: true });
+  if (inStage ? !had.isConnected : root.contains(had) && had.hidden) (on ? wake : asks ? again : inStage || start.hidden ? look : start).focus({ preventScroll: true });
 }
 
 let said = '';
@@ -86,8 +91,15 @@ async function post({ to, ...form }) {
 
 /** What went wrong, said; an answer that ends control ends it here too. */
 function failed(r) {
+  asks = !!(r.body && r.body.signIn);
   if (r.status === 410 || r.status === 401 || r.status === 403) over();
-  tell(r.status === 401 ? words.signedOut : (r.body && r.body.problem) || words.gone, 'bad');
+  tell((r.body && r.body.problem) || (r.status === 401 ? words.signedOut : words.gone), asks ? 'work' : 'bad');
+}
+
+/** To Home Assistant's login, and back to this page. */
+async function signIn() {
+  const r = await continueTo(csrf, '/remote', words.gone);
+  if (r) tell(r, 'bad');
 }
 
 /** What a finger or a wheel has begun goes nowhere: the picture it began on is gone. */
@@ -269,6 +281,7 @@ document.addEventListener('visibilitychange', () => {
 // Leaving the page: tell the panel, so its banner goes at once. The panel notices by itself if this doesn't arrive.
 addEventListener('pagehide', () => { if (on) navigator.sendBeacon('/remote/stop', new URLSearchParams({ csrf })); });
 
-root.replaceChildren(h('div', { class: 'rmb' }, say, look, start, back, home, wake, stop), stage);
+root.replaceChildren(h('div', { class: 'rmb' }, say, again, look, start, back, home, wake, stop), stage);
 stage.replaceChildren(button(words.look, () => picture()));
 draw();
+if (asks) tell(words.again, 'work');

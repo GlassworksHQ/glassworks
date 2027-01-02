@@ -6,7 +6,7 @@
 // place, for as long as someone looks. A picture lives in this page only: it's taken away, and its memory given back, with the
 // next one and whenever this stops.
 
-import { h } from './panels-bits.js';
+import { continueTo, h } from './panels-bits.js';
 import { watch } from './overview-core.js';
 
 const under = document.getElementById('gw-live');
@@ -31,7 +31,7 @@ async function post(to, id) {
     const r = await fetch(AT[to], { method: 'POST', body: form(id), redirect: 'error', cache: 'no-store', signal: c.signal });
     if ((r.headers.get('Content-Type') || '').startsWith('image/')) return { status: r.status, blob: await r.blob() };
     const body = await r.json().catch(() => null);
-    return { status: r.status, problem: body && body.problem, watch: body && body.watch };
+    return { status: r.status, problem: body && body.problem, watch: body && body.watch, signIn: !!(body && body.signIn) };
   } catch {
     return { status: 0 };
   } finally {
@@ -55,15 +55,24 @@ function show(blob) {
   if (old) URL.revokeObjectURL(old);
 }
 
-function say(state, text) {
+/** The button goes to Home Assistant first, which has to say who this is, and comes back here. */
+let asks = false;
+
+function say(state, text, signIn = false) {
+  asks = signIn;
   // Only what changed: a screen reader would read the same line with every picture.
   if (about.textContent !== text) about.textContent = text;
-  const word = state === 'off' ? words.show : words.stop;
+  const word = asks ? words.signIn : state === 'off' ? words.show : words.stop;
   if (button.textContent !== word) button.textContent = word;
 }
 
 const live = watch({ post, show, say: (...a) => say(...a), words });
-const button = h('button', { class: 'pill sm', type: 'button', onclick: () => live.stop() || live.start() }, words.show);
+async function press() {
+  if (!asks) return live.stop() || live.start();
+  const problem = await continueTo(csrf, '/', words.gone);
+  if (problem) say('off', problem, true);
+}
+const button = h('button', { class: 'pill sm', type: 'button', onclick: press }, words.show);
 about.after(button);
 
 document.addEventListener('visibilitychange', () => { if (document.hidden) live.stop(); });

@@ -2566,7 +2566,8 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
         }
         restartWaitingSince = 0L
         // The process dies without the engine shutting down: let it finish saving first (GeckoView's add-ons, #1890).
-        runtime.engine.beforeRestart(::killAndRestart)
+        // So does what the Manage page keeps in Home Assistant: nothing could end it once this process is gone.
+        runtime.engine.beforeRestart { HaAuth.beforeRestart(::killAndRestart) }
     }
 
     /**

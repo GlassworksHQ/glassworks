@@ -15,6 +15,12 @@ const AFTER = [15_000, 45_000];
 /** How long a panel may be at it before the page stops asking. */
 const LONGEST = 5 * 60_000;
 
+/**
+ * How long the sign-in must last when an install starts. The panel this page is on may be one of them: its app restarts then,
+ * and can't renew it (ManageServer.LAST_MS).
+ */
+const NEEDS = 10 * 60_000;
+
 /** [ctx]: `card`, `panels()`, `access()`, `again(p)`, `stale()`, as panels-cards.js'. */
 export function shards(ctx) {
   let open = null;
@@ -80,7 +86,7 @@ export function shards(ctx) {
     const stale = ctx.stale();
     const tell = (p, o) => { said.set(key(r.id, p), o); if (!stale()) draw(); };
     for (const x of to) tell(x.panel, { text: words.shardWorking, busy: true });
-    const access = await ctx.access();
+    const access = await ctx.access(NEEDS);
     if (!access || stale()) return;
     await Promise.all(to.map(async ({ panel, shard }) => {
       const o = await installShard(panel, access, shard, undefined, undefined, undefined, stale);

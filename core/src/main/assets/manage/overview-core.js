@@ -14,7 +14,8 @@ export const MISSES = 4;
 /**
  * [post] asks the panel (`post('start')`, `post('picture', id)`, `post('stop', id)`): `{ status, blob, problem, watch }`, status 0
  * when nothing came. A start's `watch` is its [id]: what comes late for one view does nothing to the next. [show]
- * puts a picture over the drawing, null takes it away. [say] is told the state (`off`, `starting`, `on`) and the words for it.
+ * puts a picture over the drawing, null takes it away. [say] is told the state (`off`, `starting`, `on`), the words for it, and
+ * whether it's off because Home Assistant has to say who this is first (`signIn`).
  * [later] and [cancel] are setTimeout and clearTimeout.
  */
 export function watch({ post, show, say, words, later = setTimeout, cancel = clearTimeout }) {
@@ -28,20 +29,20 @@ export function watch({ post, show, say, words, later = setTimeout, cancel = cle
   /** The last start sent, until it is answered: the next one waits, so the panel hears them in order. */
   let begun = Promise.resolve();
 
-  function end(text) {
+  function end(text, signIn = false) {
     run++;
     cancel(timer);
     state = 'off';
     id = null;
     show(null);
-    say(state, text);
+    say(state, text, signIn);
   }
 
   /** What an answer without a picture means: [stop] when it's over, and the words either way. */
   function without(r) {
     if (r.status === 410) return { stop: true, text: words.ended };
-    if (r.status === 401) return { stop: true, text: words.signedOut };
-    if (r.status === 403) return { stop: true, text: r.problem || words.ended };
+    if (r.status === 401) return { stop: true, text: r.problem || words.signedOut };
+    if (r.status === 403) return { stop: true, text: r.problem || words.ended, signIn: r.signIn };
     if (r.status === 0 || r.status === 503) return ++missed >= MISSES ? { stop: true, tell: true, text: words.lost } : { text: r.problem || words.gone };
     missed = 0;
     return { text: r.problem || words.gone };
@@ -59,7 +60,7 @@ export function watch({ post, show, say, words, later = setTimeout, cancel = cle
       if (w.stop) {
         // Lost, not refused: if the panel can still hear it, its banner goes at once.
         if (w.tell) post('stop', id);
-        return end(w.text);
+        return end(w.text, w.signIn);
       }
       // The drawing stands in: an old picture would look like the screen as it is now.
       show(null);
@@ -86,7 +87,7 @@ export function watch({ post, show, say, words, later = setTimeout, cancel = cle
         if (r.status === 200) post('stop', r.watch);
         return;
       }
-      if (r.status !== 200) return end(r.status === 401 ? words.signedOut : r.problem || words.gone);
+      if (r.status !== 200) return end(r.problem || (r.status === 401 ? words.signedOut : words.gone), r.signIn);
       state = 'on';
       id = r.watch;
       await next(mine);

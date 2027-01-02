@@ -8,7 +8,7 @@ import assert from 'node:assert/strict';
 import { createHash, randomBytes } from 'node:crypto';
 import { test } from 'node:test';
 import { readFileSync } from 'node:fs';
-import { words, fill, panelKeep, ACCESS_MS, FORGET_MS, TOKEN_MS, MAX_WAIT_S, SETTINGS_MS, TRIES, WRITE_MS, accepts, backToTheme, copyOver, copyRows, authorizeUrl, hello, localHost, manageOrigin, panelAccess, panelForget, revokeAt, storedFor, tokenRequest, usable, writeSetting, outcome, pair, panelsFrom, picks, pkceChallenge, plan, reachability, readPanel, retrying, sha256, signedOutBy } from '../../main/assets/manage/panels-core.js';
+import { words, fill, answers, bringBack, panelKeep, ACCESS_MS, FORGET_MS, TOKEN_MS, MAX_WAIT_S, SETTINGS_MS, TRIES, WRITE_MS, accepts, backToTheme, copyOver, copyRows, authorizeUrl, hello, localHost, manageOrigin, panelAccess, panelForget, revokeAt, storedFor, tokenRequest, usable, writeSetting, outcome, pair, panelsFrom, picks, pkceChallenge, plan, reachability, readPanel, retrying, sha256, signedOutBy } from '../../main/assets/manage/panels-core.js';
 
 const english = JSON.parse(readFileSync(new URL('../../main/resources/dev/glassworks/i18n/manage/en.json', import.meta.url)));
 for (const [k, v] of Object.entries(english)) if (k.startsWith('manage.panels.')) words[k.slice('manage.panels.'.length)] = v;
@@ -604,14 +604,51 @@ test("All panels takes its token from the panel's kept sign-in, same origin, wit
   assert.deepEqual(seen.at(-1), ['/manage/ha/forget', 'POST', 'csrf=CSRF', 'error'], 'this panel only, with the form token');
   assert.equal(await panelForget('CSRF', answer(500, null), 1_000), false);
   // This Manage page's sign-in ended (CodeRabbit on #534): Sign in again, not an outage to retry.
-  assert.deepEqual(await panelAccess('CSRF', answer(401, { problem: 'Your sign-in to this Manage page has ended. Sign in again.' }), 1_000),
-    { manageEnded: true, problem: 'Your sign-in to this Manage page has ended. Sign in again.' });
+  assert.deepEqual(await panelAccess('CSRF', answer(401, { problem: 'Your sign-in to this Manage page has ended. Sign in again.', run: 'r2' }), 1_000),
+    { manageEnded: true, problem: 'Your sign-in to this Manage page has ended. Sign in again.', run: 'r2' });
+  assert.deepEqual(await panelAccess('CSRF', answer(404, { problem: 'none kept', run: 'r2' }), 1_000), { none: true, run: 'r2' }, 'which start of the panel keeps none');
   assert.equal(await panelForget('CSRF', answer(401, { problem: 'ended' }), 1_000), 'ended', "can't confirm: not a yes");
   // Another tab signed in to Manage again: this page's form token is stale. Reload, not a second HA sign-in.
   assert.equal((await panelAccess('CSRF', answer(403, { problem: 'expired' }), 1_000)).stale, true);
   // HA's address changed: reload for the new one, not a sign-in at the old (CodeRabbit on #534).
   assert.deepEqual(await panelAccess('CSRF', answer(404, { problem: 'Reload.', reload: true }), 1_000), { stale: true, problem: 'Reload.' });
   assert.equal(await panelForget('CSRF', answer(403, { problem: 'expired' }), 1_000), 'stale', 'a stale page: Reload, not Try again');
+});
+
+test('after the panel restarted its app, and only then, the tab brings its token back', async () => {
+  const run = async (has, kept = { status: 200, body: { ok: true } }, mine = 'r1') => {
+    const sent = [];
+    const got = await bringBack('CSRF', { access: 'A', run: mine }, 1500.7, async (url, init) => {
+      sent.push(url + ' ' + init.method + ' ' + init.body + ' ' + init.redirect);
+      const { status, body } = sent.length === 1 ? has : kept;
+      return { status, headers: { get: () => null }, json: async () => body };
+    }, 1_000);
+    return { got, sent };
+  };
+  const back = await run({ status: 200, body: { kept: false, run: 'r2' } });
+  assert.deepEqual(back.got, { run: 'r2', brought: true });
+  assert.deepEqual(back.sent, ['/manage/ha/keep POST csrf=CSRF&holds=1 error', '/manage/ha/keep POST csrf=CSRF&access=A&left=1500 error'], 'this panel only, with the form token');
+  assert.deepEqual(await run({ status: 200, body: { kept: true, run: 'r2' } }), { got: { run: 'r2', brought: false }, sent: [back.sent[0]] }, 'another tab did already');
+  for (const [what, has, mine = 'r1'] of [
+    ['ended in the same start', { status: 200, body: { kept: false, run: 'r1' } }],
+    ['the Manage session is over', { status: 401, body: { problem: 'ended', run: 'r2' } }],
+    ['an older panel, which has no such answer', { status: 400, body: { problem: 'No sign-in to keep.' } }],
+    ['a token from before the page knew', { status: 200, body: { kept: false, run: 'r2' } }, null],
+  ]) {
+    const r = await run(has, undefined, mine);
+    assert.equal(r.got, null, what);
+    assert.equal(r.sent.length, 1, what + ': the token stays here');
+  }
+  assert.equal((await run({ status: 200, body: { kept: false, run: 'r2' } }, { status: 403, body: { problem: 'no' } })).got, null);
+  assert.equal(await bringBack('CSRF', { access: 'A', run: 'r1' }, 1, async () => { throw new TypeError('Failed to fetch'); }, 1_000), null);
+});
+
+test('the page asks whether Home Assistant answers before it leaves for its login', async () => {
+  const seen = [];
+  assert.equal(await answers('http://ha.local:8123', async (url, init) => { seen.push(url, init.mode, init.credentials); return {}; }), true);
+  assert.deepEqual(seen, ['http://ha.local:8123/auth/providers', 'no-cors', 'omit']);
+  assert.equal(await answers('http://ha.local:8123', async () => { throw new TypeError('Failed to fetch'); }), false);
+  assert.equal(await answers('http://ha.local:8123', (url, init) => new Promise((ok, no) => init.signal.addEventListener('abort', () => no(new Error('late')))), 20), false);
 });
 
 test("a tab's renewal Home Assistant didn't answer is kept for Try again; a refusal isn't (CodeRabbit on #534)", async () => {

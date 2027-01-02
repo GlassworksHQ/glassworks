@@ -191,9 +191,10 @@ class ManageRemoteTest {
         assertEquals("Home Assistant's word holds a few minutes", 200, send(ManageRemote.TOUCH, tap).status)
         f.touches.clear()
         f.monoMs += ManageServer.CONFIRM_MS + 1
-        send(ManageRemote.PICTURE, mapOf("live" to "1")).let { assertEquals(403, it.status); assertTrue(it.problem().contains("isn't a Home Assistant administrator")) }
+        send(ManageRemote.PICTURE, mapOf("live" to "1")).let { assertEquals(401, it.status); assertTrue(it.problem().contains("isn't a Home Assistant administrator")) }
         assertNull(f.banner)
-        for (p in listOf(ManageRemote.PICTURE, ManageRemote.START, ManageRemote.TOUCH, ManageRemote.KEY)) assertEquals(p, 403, send(p, tap).status)
+        assertTrue("signed out of Manage too", f.sessions.list(f.haBase).isEmpty())
+        for (p in listOf(ManageRemote.PICTURE, ManageRemote.START, ManageRemote.TOUCH, ManageRemote.KEY)) assertEquals(p, 401, send(p, tap).status)
         assertTrue(f.touches.isEmpty() && f.asked.isEmpty())
     }
 
@@ -274,7 +275,8 @@ class ManageRemoteTest {
         val old = f.Browser().also { it.cookies[ManageServer.SESSION] = f.sessions.create("Alex", SignedInWith.HOME_ASSISTANT, "Safari on Mac", true, f.haBase).first }
         val r = send(ManageRemote.PICTURE, from = old, token = old.csrf())
         assertEquals(403, r.status)
-        assertTrue(r.problem().contains("sign in with Home Assistant again"))
+        assertTrue(r.problem().contains("Continue with Home Assistant"))
+        assertTrue("its page offers it right there", org.json.JSONObject(r.text()).getBoolean("signIn"))
         assertTrue(f.asked.isEmpty())
     }
 

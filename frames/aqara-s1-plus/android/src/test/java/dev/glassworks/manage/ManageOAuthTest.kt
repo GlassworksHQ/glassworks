@@ -424,4 +424,17 @@ class ManageOAuthTest {
         assertTrue(made.text().contains("Signed-in browsers"))
         assertEquals(200, self(token, "manage-api").status)
     }
+
+    @Test fun theTicksComeBackAfterContinueAndNothingConnectsByItself() {
+        val b = admin()
+        val page = b.get(ask(register().json().getString("client_id"))).headers["Location"]!!
+        b.post(ManageServer.HA_FORGET, mapOf("csrf" to b.csrf()))
+        val asked = b.post(ManageOAuth.APPROVE, mapOf("csrf" to b.csrf(), "request" to query(page)["request"]!!, "answer" to "connect", "scope.settings" to "1"))
+        assertEquals(403, asked.status)
+        b.signInWithHa(next = page)
+        val again = b.get(page).text()
+        assertTrue(again.contains("name=\"scope.settings\" value=\"1\" checked"))
+        assertTrue(again.contains("name=\"scope.diagnostics\" value=\"1\">"))
+        assertTrue(f.clients.list(f.haBase).isEmpty())
+    }
 }

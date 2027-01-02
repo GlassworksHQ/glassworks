@@ -589,7 +589,8 @@ export function storedFor(raw, ha, session) {
 /**
  * A fresh Home Assistant access token from this panel, out of the sign-in it keeps with this Manage session
  * (`POST /manage/ha/access`, same origin, with the session's [csrf]): one sign-in for the page and All panels (#466
- * panel run). `{ access_token, expires_in }`; null when the panel keeps none (a code sign-in) or HA refused it; or
+ * panel run). `{ access_token, expires_in, run }`, [run] naming the panel's start it's from; null when the panel keeps none
+ * (a code sign-in) or HA refused it, or `{ none, run }` from a panel that says which start it's in; or
  * `{ outage, problem }` when Home Assistant (or this panel) didn't answer: the sign-in is still there, try again.
  */
 export async function panelAccess(csrf, fetchFn = fetch, ms = ACCESS_MS) {
@@ -601,7 +602,7 @@ export async function panelAccess(csrf, fetchFn = fetch, ms = ACCESS_MS) {
   }
   if (r.status === 200 && r.body && typeof r.body.access_token === 'string') return r.body;
   // This Manage page's own sign-in ended: trying again won't help, signing in to Manage again will (CodeRabbit on #534).
-  if (r.status === 401) return { manageEnded: true, problem: (r.body && r.body.problem) || words.ended };
+  if (r.status === 401) return { manageEnded: true, problem: (r.body && r.body.problem) || words.ended, run: r.body && r.body.run };
   // The form token is another session's (signed in again in another tab): this page is out of date, not signed out of HA.
   if (r.status === 403) return { stale: true, problem: words.stale };
   // HA's address changed: this page has the old one, so it reloads rather than offer a sign-in there.
@@ -609,7 +610,7 @@ export async function panelAccess(csrf, fetchFn = fetch, ms = ACCESS_MS) {
   if (r.status === 503) return { outage: true, problem: (r.body && r.body.problem) || words.haUnavailable };
   // Any other server error: the panel's sign-in may be fine, so try again rather than sign in again (CodeRabbit on #534).
   if (r.status >= 500) return { outage: true, problem: words.failure };
-  return null;
+  return r.body && r.body.run ? { none: true, run: r.body.run } : null;
 }
 
 /**
@@ -624,6 +625,42 @@ export async function panelKeep(csrf, refresh, fetchFn = fetch, ms = ACCESS_MS) 
     return r.body.already ? 'already' : true;
   } catch {
     return false;
+  }
+}
+
+/**
+ * After this panel's app restarted ([run], which names its start, is another than the one this tab's [access] token came
+ * from): it forgot the sign-in that token is from, so the tab brings it back (`POST /manage/ha/keep`), good for [left] more
+ * seconds. The panel then serves the page's other tabs with it, and ends that sign-in in Home Assistant in time. Asks first,
+ * so the token only goes where it's missing. `{ run, brought }` when the panel keeps one now ([run]: its start), else null.
+ */
+export async function bringBack(csrf, { access, run }, left, fetchFn = fetch, ms = ACCESS_MS) {
+  const post = (form) => timed(fetchFn, '/manage/ha/keep', { method: 'POST', body: new URLSearchParams({ csrf, ...form }) }, ms);
+  try {
+    const has = await post({ holds: '1' });
+    if (has.status !== 200 || !has.body || !has.body.run) return null;
+    if (has.body.kept) return { run: has.body.run, brought: false };
+    // The same start: someone ended it, and Home Assistant would count the token as one more failed sign-in.
+    if (!run || has.body.run === run) return null;
+    const r = await post({ access, left: String(Math.max(0, Math.floor(left))) });
+    return r.status === 200 && r.body && r.body.ok === true ? { run: has.body.run, brought: true } : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Whether Home Assistant at [ha] answers this browser at all, asked before the page leaves for its login there. */
+export async function answers(ha, fetchFn = fetch, ms = 5_000) {
+  const c = new AbortController();
+  const t = setTimeout(() => c.abort(), ms);
+  try {
+    // `no-cors`: what it says can't be read, and needn't be.
+    await fetchFn(ha + '/auth/providers', { mode: 'no-cors', cache: 'no-store', credentials: 'omit', signal: c.signal });
+    return true;
+  } catch {
+    return false;
+  } finally {
+    clearTimeout(t);
   }
 }
 
