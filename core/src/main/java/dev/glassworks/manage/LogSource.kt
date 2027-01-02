@@ -23,6 +23,7 @@ object LogSource {
     const val TIME_ZONE = "Time zone"
     const val WALL_BASE = "Wall base"
     const val RELAY = "Relay"
+    const val MANAGE = "Manage"
 
     /** [source] in the panel's language, or null for one the log names some other way (it shows as it is). */
     fun shown(source: String): String? = when (source) {
@@ -39,6 +40,7 @@ object LogSource {
         TIME_ZONE -> manageText("manage.log.source.timeZone")
         WALL_BASE -> manageText("manage.log.source.wallBase")
         RELAY -> manageText("manage.log.source.relay")
+        MANAGE -> manageText("manage.log.source.manage")
         else -> null
     }
 }

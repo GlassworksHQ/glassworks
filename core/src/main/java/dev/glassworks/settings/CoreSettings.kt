@@ -439,12 +439,13 @@ class CoreSettings(
             takes = IDLE_TAKES, // Home Assistant's Idle timeout, and the Panel night mode blueprint's 20 s
         ) { v, done ->
             prefs.idleOffSec = v
-            // Never leaves the mode as it is, so an "always" screen stays on.
-            if (v > 0) follow() else live.screenAwake()
+            // Never is None, for Home Assistant's Screen mode too.
+            if (v > 0) follow() else stayOn()
             done(null)
         }.keyed(IDLE_KEY),
         if (!hardware.sensesPresence) null else switch(WAKE_TITLE, "", { prefs.approachWakes }) {
-            if (it) { follow(); prefs.wakeOnApproach = true } else { prefs.screenMode = "always"; live.screenAwake() }
+            // A panel from before the sleep mode sends on with Never too: after that it doesn't take the screen out of None again.
+            if (it) { if (prefs.idleOffSec > 0) follow(); prefs.wakeOnApproach = true } else stayOn()
         }.keyed(WAKE_KEY),
         returnToDashboard(),
         dimTo(),
@@ -452,6 +453,8 @@ class CoreSettings(
         if (hasSavers() && hardware.sensesPresence) approach() else null,
         if (hasSavers()) SaverViewRows(prefs, dashboards, drawing).all() else null,
     )
+
+    private fun stayOn() { prefs.screenMode = "always"; live.screenAwake() }
 
     private fun follow() { if (prefs.screenMode != "dim") prefs.screenMode = "presence" }
 

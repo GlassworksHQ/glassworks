@@ -35,9 +35,12 @@ let watching = false;
 /** The live views begun: each has its own number, which its pictures and its Stop name. */
 let views = 0;
 let problem = null;
+/** While set, Home Assistant has to say who this is first. */
+let asks = false;
 const server = http.createServer(async (req, res) => {
   const path = new URL(req.url, 'http://x').pathname;
   const send = (status, body, type = 'application/json', more = {}) => { res.writeHead(status, { 'Content-Type': type, 'Cache-Control': 'no-store', ...more }); res.end(typeof body === 'string' || Buffer.isBuffer(body) ? body : JSON.stringify(body)); };
+  if (path === '/login') return send(200, '<p>Home Assistant</p>', 'text/html');
   if (path === '/' && req.method === 'GET') return send(200, page, 'text/html; charset=utf-8', { 'Content-Security-Policy': csp });
   if (path.startsWith('/manage/font/')) return send(200, readFileSync(join(assets, 'inter.woff2')), 'font/woff2');
   if (path.startsWith('/manage/js/')) return send(200, readFileSync(join(assets, path.slice(11))), 'text/javascript');
@@ -47,6 +50,8 @@ const server = http.createServer(async (req, res) => {
   const f = new URLSearchParams(body);
   assert.equal(f.get('csrf'), csrf, path + ' carries the form token');
   const what = path.split('/').pop();
+  if (path === '/manage/ha') { got.push('continue ' + f.get('next') + ' ' + f.get('go')); return send(200, { url: PAGE + 'login' }); }
+  if (asks) { got.push(what); return send(403, { problem: 'Continue with Home Assistant to see this panel.', signIn: true }); }
   assert.equal(f.get('watch'), what === 'start' ? '1' : 'view-' + views, path + ' only watches, in the view that is on');
   got.push(what);
   if (what === 'start') { watching = true; return send(200, { ok: true, watch: 'view-' + ++views }); }
@@ -161,6 +166,14 @@ try {
   await until(shows, 'the picture on a phone');
   await shot('04-phone');
   assert.ok(await js('document.documentElement.scrollWidth <= 390'), 'no sideways scrolling on a phone');
+  asks = true;
+  await open();
+  got.length = 0;
+  await click('Show it live');
+  await until("document.querySelector('#gw-live span').textContent.startsWith('Continue with Home Assistant')", 'why not');
+  await click('Continue with Home Assistant');
+  await until("location.pathname === '/login'", "Home Assistant's login");
+  assert.deepEqual(got, ['start', 'continue / json'], 'and back to the Overview');
   assert.deepEqual(refused, [], 'the CSP blocked nothing, and no script failed');
   console.log('ok');
 } finally {

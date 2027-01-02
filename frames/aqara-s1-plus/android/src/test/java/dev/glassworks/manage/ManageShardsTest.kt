@@ -139,17 +139,18 @@ class ManageShardsTest {
         assertTrue(incoming.isEmpty())
     }
 
-    @Test fun anUploadWithAWrongTokenOrOnlyThePanelsCodeIsRefusedBeforeItsBodyIsRead() {
+    @Test fun anUploadWithAWrongTokenIsRefusedBeforeItsBodyIsReadAndOneWithOnlyThePanelsCodeIsDropped() {
         val b = admin()
         val (body, type) = form(gwp())
         val read = AtomicLong()
         assertEquals("another site's form", 403, b.upload(body, type, csrf = "forged", read = read).status)
         assertEquals("no token", 403, b.upload(body, type, csrf = null, read = read).status)
+        assertEquals(0L, read.get())
         val code = withCode(f)
         val r = code.upload(body, type, csrf = code.csrf(), read = read)
-        assertEquals(403, r.status)
-        assertTrue(r.text().contains("Only a Home Assistant administrator can do this."))
-        assertEquals(0L, read.get())
+        assertTrue(code.follow(r).text().contains("Only a Home Assistant administrator can do this."))
+        assertEquals("read to the end, so the browser shows the answer", body.size.toLong(), read.get())
+        assertTrue("and none of it kept", incoming.isEmpty())
         assertTrue(f.events.any { it.contains("tried to upload a shard: refused, that needs a Home Assistant sign-in") })
     }
 
@@ -180,15 +181,19 @@ class ManageShardsTest {
             mapOf("host" to b.host, "origin" to "http://${b.host}", "content-type" to "multipart/form-data; boundary=$boundary",
                 "cookie" to b.cookies.entries.joinToString("; ") { (k, v) -> "$k=$v" }), ByteArray(0), "192.0.2.77", null, body, length))
 
-    @Test fun anUploadLongerThanTheCapIsRefusedByItsLengthBeforeItsBodyIsRead() {
+    @Test fun anUploadLongerThanTheCapIsRefusedByItsLengthAndDropped() {
         val b = admin()
         val read = AtomicLong()
         val length = ShardPackage.MAX_ZIP + 1024 * 1024
         val r = streamed(b, generated(length, "gwB", read), length, "gwB")
-        assertEquals(422, r.status)
-        assertTrue(r.text().contains("That file is larger than a shard can be."))
-        assertEquals(0L, read.get())
+        assertTrue(b.follow(r).text().contains("That file is larger than a shard can be."))
+        assertTrue("read to the end, or the browser shows a lost connection instead", read.get() >= length)
         assertTrue(incoming.isEmpty())
+        // One far longer isn't worth the wait.
+        read.set(0)
+        val far = 4 * ShardPackage.MAX_ZIP
+        assertEquals(303, streamed(b, generated(far, "gwB", read), far, "gwB").status)
+        assertEquals(0L, read.get())
     }
 
     @Test fun aBodyLargerThanTheCapIsCutOffWhileItStreams() {
@@ -197,9 +202,7 @@ class ManageShardsTest {
         // A length under the cap, and a file that runs past it: the copy stops at the cap, not at the body's end.
         val file = ShardPackage.MAX_ZIP + 8L * 1024 * 1024
         val r = streamed(b, generated(file, "gwC", read), ShardPackage.MAX_ZIP, "gwC")
-        assertEquals(422, r.status)
-        assertTrue(r.text().contains("That file is larger than a shard can be."))
-        assertTrue("stopped at the cap", read.get() < file)
+        assertTrue(b.follow(r).text().contains("That file is larger than a shard can be."))
         assertTrue(incoming.isEmpty())
     }
 
@@ -207,12 +210,12 @@ class ManageShardsTest {
         val b = admin()
         val (whole, type) = form(gwp())
         // Cut short: the browser went away mid-upload.
-        assertEquals(422, b.upload(whole.copyOf(whole.size / 2), type, b.csrf()).status)
+        assertTrue("role=\"alert\"" in b.follow(b.upload(whole.copyOf(whole.size / 2), type, b.csrf())).text())
         // Not a package at all.
-        assertEquals(422, b.upload(form("not a zip".toByteArray()).first, type, b.csrf()).status)
+        assertTrue("role=\"alert\"" in b.follow(b.upload(form("not a zip".toByteArray()).first, type, b.csrf())).text())
         // Not enough room.
         free = 1024
-        assertTrue(b.upload(whole, type, b.csrf()).text().contains("doesn't have enough free space"))
+        assertTrue(b.follow(b.upload(whole, type, b.csrf())).text().contains("doesn't have enough free space"))
         assertTrue(incoming.isEmpty())
         assertEquals(emptySet<String>(), host.store.ids())
     }
@@ -241,7 +244,7 @@ class ManageShardsTest {
         assertTrue(f.events.any { it.contains("installed shard hello 1.0.0, key ${KEY.publicKey.fingerprint}") })
     }
 
-    @Test fun aStaleTokenDoesntInstallAReplacedPackageAndAStaleHaSessionIsRefusedBeforeReading() {
+    @Test fun aStaleTokenDoesntInstallAReplacedPackageAndAStaleHaSessionIsAskedToContinue() {
         val b = admin()
         val (first, type) = form(gwp("1.0.0"))
         b.upload(first, type, b.csrf())
@@ -252,11 +255,47 @@ class ManageShardsTest {
         assertEquals(410, r.status)
         assertEquals(emptySet<String>(), host.store.ids())
 
-        // A stale 30-day session (no kept HA token) is refused before reading a single byte of the upload.
+        // A 30-day session with no Home Assistant sign-in left: nothing is kept, and the Shards page asks to continue.
         val stale = f.Browser().also { it.cookies[ManageServer.SESSION] = f.sessions.create("Alex", SignedInWith.HOME_ASSISTANT, "Safari on Mac", true, f.haBase).first }
-        val read = AtomicLong()
-        assertEquals(403, stale.upload(first, type, stale.csrf(), read = read).status)
-        assertEquals(0L, read.get())
+        val page = stale.follow(stale.upload(first, type, stale.csrf()))
+        assertEquals(403, page.status)
+        assertTrue(page.text().contains("name=\"next\" value=\"/shards\""))
+        assertEquals("only then", 200, stale.get("/shards").status)
+        assertTrue("b's own waits still, nothing of this one", incoming.size <= 1)
+    }
+
+    /** An install that waits goes on after Continue, for the same person: the package needn't be uploaded again. */
+    @Test fun aWaitingInstallGoesOnAfterContinue() {
+        val b = admin()
+        val (body, type) = form(gwp())
+        b.upload(body, type, b.csrf())
+        val t = token(b.get("/shards").text())
+        f.monoMs += ManageServer.KEEP_MS
+        assertEquals(403, b.post(ManageShards.INSTALL, mapOf("csrf" to b.csrf(), "t" to t)).status)
+        b.signInWithHa(next = "/shards")
+        assertEquals("the same one", t, token(b.get("/shards").text()))
+        assertEquals("nothing installed by itself", emptySet<String>(), host.store.ids())
+        assertEquals(303, b.post(ManageShards.INSTALL, mapOf("csrf" to b.csrf(), "t" to t)).status)
+        assertEquals(setOf("hello"), host.store.ids())
+    }
+
+    @Test fun aWaitingInstallIsNobodyElses() {
+        val b = admin()
+        val (body, type) = form(gwp())
+        b.upload(body, type, b.csrf())
+        val t = token(b.get("/shards").text())
+        f.user = HaUser("Sam", isAdmin = true)
+        b.signInWithHa(next = "/shards")
+        assertFalse(b.get("/shards").text().contains(t))
+    }
+
+    @Test fun aLinkComesBackAfterContinueAndIsntFetchedByItself() {
+        val b = admin()
+        f.monoMs += ManageServer.KEEP_MS
+        assertEquals(403, b.post(ManageShards.LINK, mapOf("csrf" to b.csrf(), "url" to "https://example.com/hello.gwp")).status)
+        b.signInWithHa(next = "/shards")
+        assertTrue(b.get("/shards").text().contains("value=\"https://example.com/hello.gwp\""))
+        assertTrue(fetched.isEmpty())
     }
 
     @Test fun aBrowserSignedInWithTheCodeSeesWhoCanInstallAndCantPost() {

@@ -9,6 +9,7 @@ import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import dev.glassworks.frame.Input
+import dev.glassworks.testing.EndsScreens
 import dev.glassworks.testing.FreshFrames
 import dev.glassworks.ui.Mockup
 import dev.glassworks.ui.halo.AudioHalo
@@ -28,6 +29,7 @@ import java.time.Duration
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = Application::class, qualifiers = "w960dp-h480dp-land-hdpi")
 class MusicOverlayTest {
+    @get:Rule val screens = EndsScreens()
     @get:Rule val frames = FreshFrames()
 
     private var now = MusicNow(MusicNow.Source.SENDSPIN, playing = true, title = "Harbour Lights", artist = "The Example Trio",

@@ -95,4 +95,16 @@ class HaTokenClient(private val http: HttpPoster) {
      */
     fun revoke(auth: StoredAuth): Boolean =
         http.postForm(OAuth.trimBase(auth.haBase) + "/auth/revoke", OAuth.form("token" to auth.refreshToken)).first in 200..299
+
+    /**
+     * Whether Home Assistant answers at [haBase], within [ANSWER_MS]: the list its login page starts with, which it gives
+     * without a token. A 5xx is a proxy in front of one that's down, or one that's still starting.
+     */
+    fun answers(haBase: String): Boolean =
+        http.getWithin(OAuth.trimBase(haBase) + "/auth/providers", maxBytes = 64 * 1024, withinMs = ANSWER_MS).first in 1..499
+
+    private companion object {
+        /** Someone waits for the page while it's asked. */
+        const val ANSWER_MS = 4_000
+    }
 }

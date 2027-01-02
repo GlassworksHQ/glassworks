@@ -51,13 +51,14 @@ class ShardCameraClaim(private val camera: () -> SharedCamera?) {
     }
 
     /**
-     * One shard's claim. [declared]: its manifest lists `camera`. [guard] runs the shard's analyzer as the shard's own
+     * One shard's claim. [declared]: its manifest lists `camera`. [allowed]: the owner agreed to that. [guard] runs the shard's analyzer as the shard's own
      * code, so what it throws stops the shard. [selfLost]: its frames stopped (true) or came back (false) while it holds
      * the camera.
      */
     inner class Handle(
         private val id: String,
         private val declared: Boolean,
+        private val allowed: () -> Boolean = { true },
         private val guard: (() -> Unit) -> Unit = { it() },
         private val selfLost: (Boolean) -> Unit = {},
     ) : ShardCamera {
@@ -83,6 +84,7 @@ class ShardCameraClaim(private val camera: () -> SharedCamera?) {
 
         @Suppress("TooGenericExceptionCaught") // whatever the camera's open throws, the claim mustn't stay taken
         override fun take(): Boolean {
+            if (!allowed()) { release(); return false }
             val first = CountDownLatch(1)
             val mine: Long
             val waitMs: Long
@@ -122,8 +124,8 @@ class ShardCameraClaim(private val camera: () -> SharedCamera?) {
                 releaseTake(mine)
                 return false
             }
-            // Let go of and maybe taken again while it waited: only this take's own claim counts.
-            if (synchronized(this@ShardCameraClaim) { owner !== this || generation != mine }) return false
+            // Let go of and maybe taken again while it waited, or the yes is gone: only this take's own claim counts.
+            if (synchronized(this@ShardCameraClaim) { owner !== this || generation != mine || currentSink == null }) return false
             EspHomeLog.i("Shard $id: took the camera")
             return true
         }
@@ -134,6 +136,7 @@ class ShardCameraClaim(private val camera: () -> SharedCamera?) {
         }
 
         override fun analyze(maxFps: Float, analyzer: CameraAnalyzer?) {
+            if (!allowed()) return release()
             synchronized(this@ShardCameraClaim) {
                 val cam = shared
                 if (owner !== this || cam == null) return
@@ -195,6 +198,23 @@ class ShardCameraClaim(private val camera: () -> SharedCamera?) {
             worker.awaitIdle(RELEASE_WAIT_MS)
         }
 
+        /**
+         * The owner took the yes back while this holds the camera: not one more frame, whatever the shard does. It hears that
+         * its pictures stopped. The camera closes on another thread, as this is its own.
+         */
+        private fun withdrawn(from: Sink) {
+            val mine = synchronized(this@ShardCameraClaim) {
+                if (currentSink !== from) return
+                currentSink = null
+                analyzer = null
+                leaving?.close()
+                leaving = null
+                worker.clear()
+                generation
+            }
+            Thread({ releaseTake(mine); selfLost(true) }, "shard-camera-off").apply { isDaemon = true }.start()
+        }
+
         /** The shard stopped: it can't take the camera again, and lets go of it. Its analyzer's thread ends. */
         fun stop() {
             synchronized(this@ShardCameraClaim) { stopped = true }
@@ -212,6 +232,7 @@ class ShardCameraClaim(private val camera: () -> SharedCamera?) {
             override fun frame(frame: SharedCamera.Frame) {
                 var recoveredSeq: Long? = null
                 try {
+                    if (!allowed()) return withdrawn(this)
                     // Only the current sink delivers: a frame finishing on the take's sink or a previous rate's sink
                     // after analyze() swapped sinks must not reach the analyzer (#3249).
                     val deliver = synchronized(this@ShardCameraClaim) {

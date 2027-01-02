@@ -354,4 +354,19 @@ class ManageWifiChangeTest {
     private companion object { const val KEY = "Wi-Fi" }
 
     private fun mapOfNotNull(vararg p: Pair<String, String?>): Map<String, String> = p.mapNotNull { (k, v) -> v?.let { k to it } }.toMap()
+
+    /** The kept sign-in ran out while the sheet was open: Continue, and the sheet is there again with the network's name, never the password. */
+    @Test fun theSheetComesBackAfterContinueWithoutThePassword() {
+        val sheet = opened()
+        f.monoMs += ManageServer.KEEP_MS
+        val asked = b.post("/settings", form(mapOf("network" to "Attic Annex", "password" to "correct-horse", "answer" to sheet.answer()!!)))
+        assertEquals(403, asked.status)
+        assertFalse(asked.text().contains("correct-horse"))
+        b.signInWithHa(next = "/network")
+        val again = b.get("/network").text()
+        assertTrue(again.contains(WifiSettings.HINT) && again.contains("""name="network" value="Attic Annex""""))
+        assertFalse(again.contains("correct-horse"))
+        assertTrue("nothing joined by itself", radio.joins.isEmpty())
+        assertTrue("its name isn't in the Log", f.events.none { "Attic Annex" in it })
+    }
 }

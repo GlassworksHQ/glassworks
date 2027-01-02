@@ -33,7 +33,7 @@ private class BuiltIns(runtime: Glassworks) : ShardExtensions(runtime) {
     private var sentinel: ShardSentinel? = null
 
     private fun state(context: Context): BuiltInShardsPage.State = synchronized(this) {
-        state ?: BuiltInShardsPage.State(ShardFiles.open(app(context), STATE)).also { state = it }
+        state ?: BuiltInShardsPage.State(ShardFiles.open(app(context), STATE)) { ShardFiles.open(app(context), ShardFiles.prefsName(it)) }.also { state = it }
     }
 
     private fun sentinel(context: Context): ShardSentinel = synchronized(this) {
@@ -75,7 +75,7 @@ private class BuiltIns(runtime: Glassworks) : ShardExtensions(runtime) {
             sentinel.trackPackage(b.packagePrefix, id)
             try {
                 ShardPane(
-                    RunningShard(id, b.make(), BuiltIns::class.java.classLoader!!, null, b.name, b.uses, ShardAssetFiles.Resources(b.assets)),
+                    RunningShard(id, b.make(), BuiltIns::class.java.classLoader!!, null, b.name, b.uses, ShardAssetFiles.Resources(b.assets), b.switches) { state(app).agreed(b, it) },
                     ShardCatalog.resources(id, b.words),
                     ShardFiles.open(app, ShardFiles.prefsName(id)),
                     dataDir(app, id),
@@ -98,7 +98,7 @@ private class BuiltIns(runtime: Glassworks) : ShardExtensions(runtime) {
         val app = app(context)
         var all = true
         for (b in BuiltInShards.ALL) {
-            state(app).set(b.id, false)
+            state(app).forget(b.id)
             all = deletePrefs(app, ShardFiles.prefsName(b.id)) && all
             all = deletePrefs(app, ShardFiles.secretsName(b.id)) && all
             all = File(File(app.filesDir, ShardFiles.ROOT), b.id).let { it.deleteRecursively() || !it.exists() } && all
@@ -121,7 +121,7 @@ private class BuiltIns(runtime: Glassworks) : ShardExtensions(runtime) {
         override val uploadPath = "/shards/upload"
         override val actions = emptySet<String>()
         override fun checkUpdates() {}
-        override fun content(session: String, viewer: ManagePages.Viewer, query: Map<String, String>) = ManageExtensions.Content("", "")
+        override fun content(session: String, viewer: ManagePages.Viewer, query: Map<String, String>, typed: Map<String, String>) = ManageExtensions.Content("", "")
         override fun post(server: ManageServer, req: HttpRequest, session: Session, viewer: ManagePages.Viewer): HttpResponse =
             HttpResponse.text(404, "")
     }

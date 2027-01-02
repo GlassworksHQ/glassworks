@@ -6,7 +6,7 @@
 // (six digits in their boxes, a hint that fits, what a finger can hit), on a phone and a computer. Made-up values only; a
 // temporary Chrome profile, and no real panel.
 //
-//   ./gradlew :kiosk:testDebugUnitTest --tests '*ManagePageMockups*' -Ps1MockupDir=/tmp/shots
+//   ./gradlew :kiosk:testDebugUnitTest --tests '*ManagePageMockups*' --tests '*ManageLookMockups*' -Ps1MockupDir=/tmp/shots
 //   node core/src/test/js/pages-shots.mjs /tmp/shots/manage /tmp/shots/pages
 //
 // Chrome: CHROME=<path>, else Google Chrome's usual path on macOS or Windows.
@@ -27,12 +27,15 @@ const chrome = process.env.CHROME || (process.platform === 'win32' ? 'C:/Program
 
 /** The pages and scripts this serves, read up front: a request only names one of them. */
 const PAGES = ['01c-code-sign-in', '07b-reboot-code', '14-remote', '30-failed', '30-failed-de', '31-reboot', '31-reboot-de', '32-installing', '33-password', '33-password-de', '33-password-fr', '33-password-es', '34-menu-de'];
+/** The pages with what fits least (ManageLookMockups), in a folder next to the others. */
+const LANGUAGES = ['en', 'de', 'pl'];
+const LOOK = ['shards', 'long-name', 'security', 'token-made', 'secret'].flatMap((name) => LANGUAGES.map((lang) => name + '-' + lang));
 const files = new Map();
-for (const name of PAGES) {
-  const csp = join(dir, name + '.csp');
-  files.set('/' + name, { body: readFileSync(join(dir, name + '.html')), type: 'text/html; charset=utf-8', csp: existsSync(csp) ? readFileSync(csp, 'utf8').trim() : null });
+for (const [folder, names] of [[dir, PAGES], [join(dir, '../look'), LOOK]]) for (const name of names) {
+  const csp = join(folder, name + '.csp');
+  files.set('/' + name, { body: readFileSync(join(folder, name + '.html')), type: 'text/html; charset=utf-8', csp: existsSync(csp) ? readFileSync(csp, 'utf8').trim() : null });
 }
-for (const name of ['remote.js', 'panels-bits.js', 'panels-core.js']) files.set('/manage/js/' + name, { body: readFileSync(join(assets, name)), type: 'text/javascript' });
+for (const name of ['remote.js', 'panels-bits.js', 'panels-core.js', 'copy.js']) files.set('/manage/js/' + name, { body: readFileSync(join(assets, name)), type: 'text/javascript' });
 const font = { body: readFileSync(join(assets, 'inter.woff2')), type: 'font/woff2' };
 const server = http.createServer((req, res) => {
   const path = new URL(req.url, 'http://x').pathname;
@@ -154,6 +157,72 @@ try {
     await js("document.querySelector('.menu').open = true; for (const d of document.querySelectorAll('.drop details')) d.open = true");
     const low = await js("[...document.querySelectorAll('.drop .ni, .drop summary, .drop .who button')].map((e) => [e.textContent, e.getBoundingClientRect().height]).filter(([, h]) => h < 44)");
     assert.deepEqual(low, []);
+  });
+
+  // Every category can be read whole and tapped: none over another, none past the card's edge, also with text twice as big.
+  const bigger = "for (const [e, f] of [...document.querySelectorAll('body, body *')].map((e) => [e, parseFloat(getComputedStyle(e).fontSize)])) e.style.fontSize = f * 2 + 'px'";
+  for (const lang of LANGUAGES) for (const [width, scheme, twice] of [[320, 'light'], [390, 'dark'], [768, 'light'], [1440, 'dark'], [390, 'light', true], [1440, 'light', true]]) await check('categories ' + lang + ' ' + width + (twice ? ' twice' : ''), async () => {
+    await open('shards-' + lang, width, scheme);
+    if (twice) await js(bigger);
+    await shot('categories-' + lang + '-' + width + (twice ? '-twice' : ''));
+    const wrong = await js(`(() => { const card = document.querySelector('.shm').getBoundingClientRect(), all = [...document.querySelectorAll('.shm .seg a')].map((e) => [e, e.getBoundingClientRect()]), over = (a, b) => Math.min(a.right, b.right) - Math.max(a.left, b.left) > 1 && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 1;
+      return { links: all.length, cut: all.filter(([e, r]) => e.scrollWidth > e.clientWidth + 1 || r.left < card.left - 1 || r.right > card.right + 1).map(([e]) => e.textContent),
+        overlap: all.flatMap(([a, r], n) => all.slice(n + 1).filter(([, q]) => over(r, q)).map(([b]) => a.textContent + ' and ' + b.textContent)) }; })()`);
+    assert.deepEqual(wrong, { links: 9, cut: [], overlap: [] });
+    const hint = await js(`(() => { const i = document.querySelector('.search input'), s = getComputedStyle(i), x = document.createElement('canvas').getContext('2d'); x.font = s.font; return i.clientWidth - parseFloat(s.paddingLeft) - parseFloat(s.paddingRight) - x.measureText(i.placeholder).width; })()`);
+    if (width > 390) assert.ok(hint >= 0, 'the search field cuts ' + Math.round(-hint) + ' px of its hint off');
+    assert.ok(await js('document.documentElement.scrollWidth') <= width, 'no sideways scrolling');
+  });
+
+  // A long name of the panel, and a token to copy, stay inside the page, and the menu's button stays in reach.
+  for (const lang of LANGUAGES) for (const page of ['long-name', 'security', 'token-made']) for (const width of [320, 1440]) await check(page + ' ' + lang + ' ' + width, async () => {
+    await open(page + '-' + lang, width, 'light');
+    await shot(page + '-' + lang + '-' + width);
+    assert.ok(await js('document.documentElement.scrollWidth') <= width, 'no sideways scrolling');
+    assert.ok(await js("[...document.querySelectorAll('.side, .top')].every((e) => e.scrollWidth <= e.clientWidth)"), 'the menu and the header hold their text');
+    if (width === 320) assert.ok(await js("document.querySelector('.menu > summary').getBoundingClientRect().right") <= width, 'the menu button is on the screen');
+  });
+
+  // The same pages with text twice as big, on a phone.
+  for (const lang of LANGUAGES) for (const page of ['security', 'token-made', 'secret']) await check(page + ' ' + lang + ' 390 twice', async () => {
+    await open(page + '-' + lang, 390, 'light');
+    await js(bigger);
+    await shot(page + '-' + lang + '-390-twice');
+    const out = await js("[...document.querySelectorAll('main *')].filter((e) => !e.closest('.dflt, svg') && e.getBoundingClientRect().width > 1 && e.getBoundingClientRect().right > 391).map((e) => e.tagName + ' ' + e.textContent.trim().slice(0, 30))");
+    assert.deepEqual(out, []);
+    assert.ok(await js('document.documentElement.scrollWidth') <= 390, 'no sideways scrolling');
+  });
+
+  // The secret: Show turns into Hide and back under the keyboard, which stays on it.
+  const key = async (type) => call('Input.dispatchKeyEvent', { type, key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13, ...(type === 'keyDown' ? { text: '\r' } : {}) });
+  await check('secret', async () => {
+    await open('secret-en', 390, 'light');
+    await js("document.querySelector('.shw > summary').focus()");
+    const now = () => js("(() => { const s = document.querySelector('.shw > summary'); return [s.innerText.replace(/\\s+/g, ' ').trim(), document.activeElement === s, document.querySelector('.shw > span').checkVisibility()]; })()");
+    assert.deepEqual(await now(), ['Client secret: Show', true, false]);
+    await key('keyDown'); await key('keyUp');
+    await shot('secret-shown');
+    assert.deepEqual(await now(), ['Client secret: Hide', true, true]);
+    await key('keyDown'); await key('keyUp');
+    assert.deepEqual(await now(), ['Client secret: Show', true, false]);
+  });
+
+  // A new token's Copy button is there with its script only, and the token goes as the page is left.
+  await check('token made', async () => {
+    const shown = "getComputedStyle(document.querySelector('#new-token button')).display !== 'none'";
+    await open('token-made-en', 390, 'light');
+    for (let i = 0; i < 40 && !(await js(shown)); i++) await sleep(50);
+    assert.ok(await js(shown), 'Copy, with its script');
+    await js("dispatchEvent(new PageTransitionEvent('pagehide', { persisted: true }))");
+    assert.equal(await js("document.getElementById('new-token')"), null);
+    await call('Emulation.setScriptExecutionDisabled', { value: true });
+    try {
+      await open('token-made-en', 390, 'light');
+      await shot('token-made-no-scripts');
+      assert.ok(!(await js(shown)), 'no Copy without it');
+    } finally {
+      await call('Emulation.setScriptExecutionDisabled', { value: false });
+    }
   });
 
   // Remote's script doesn't arrive: the page says so, after a moment, with a way to try again.

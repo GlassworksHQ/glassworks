@@ -286,7 +286,7 @@ class DevicePageTest {
             val b = f.Browser().also { it.signInWithHa() }
             val device = manage.status().sections.single { it.id == "device" }
             assertEquals(titles(panel.sections.single { it.id == "device" }), titles(device))
-            val nav = b.get("/").text().substringAfter("<h3>Panel</h3>").substringBefore("<h3>")
+            val nav = b.get("/").text().substringAfter("<p class=\"nh\">Panel</p>").substringBefore("<p class=\"nh\">")
             assertTrue(nav, nav.contains("href=\"/device\"><span class=\"nt\">${esc(device.title)}</span>"))
             val page = b.get("/device").text()
             for (t in titles(device)) assertTrue("$t on the Manage page", page.contains(esc(t.toString())))

@@ -68,6 +68,51 @@ class ShardCameraClaimTest {
         assertTrue(camera.sinks.isEmpty())
     }
 
+    /** One built into the app that wants more since an update: it has the camera once the owner said yes, without a new start. */
+    @Test fun aDeclaringShardTakesItOnlyOnceTheOwnerAgreed() {
+        val camera = Camera()
+        var yes = false
+        val a = ShardCameraClaim { camera }.Handle("a", declared = true, allowed = { yes })
+        assertTrue("its settings don't say that the panel has none", a.isAvailable)
+        assertFalse(a.take())
+        assertTrue("nothing opened", camera.sinks.isEmpty())
+        yes = true
+        assertTrue(a.take())
+        a.release()
+    }
+
+    /** The yes is taken back while the shard holds the camera, and the shard does nothing about it. */
+    @Test fun noFrameReachesAShardWhoseYesIsGone() {
+        val camera = Camera()
+        var yes = true
+        val claim = ShardCameraClaim { camera }
+        val lost = CopyOnWriteArrayList<Boolean>()
+        val a = claim.Handle("a", declared = true, allowed = { yes }, selfLost = { lost += it })
+        var frames = 0
+        assertTrue(a.take())
+        a.analyze(ShardCameraClaim.TAKE_FPS) { frames++ }
+        camera.send(frame(2))
+        a.awaitAnalyzed(2_000)
+        assertEquals(1, frames)
+        assertEquals(1, camera.leavingOpen)
+        yes = false
+        repeat(3) { camera.send(frame(3)) }
+        val until = System.nanoTime() + 5_000_000_000L
+        while ((claim.holding.holder != null || lost.isEmpty()) && System.nanoTime() < until) Thread.sleep(5)
+        a.awaitAnalyzed(2_000)
+        assertEquals("not one more", 1, frames)
+        assertEquals("nobody holds it", null, claim.holding.holder)
+        assertTrue("and it's closed", camera.sinks.isEmpty())
+        assertEquals("the indicator is off", 0, camera.leavingOpen)
+        assertEquals("the shard hears of it once", listOf(true), lost.toList())
+        assertFalse(a.take())
+        yes = true
+        assertTrue("with a new yes it can again", a.take())
+        yes = false
+        assertFalse("asking again without one lets go", a.take())
+        assertEquals(null, claim.holding.holder)
+    }
+
     @Test fun oneShardHoldsItAtATimeAndOthersHearEachChange() {
         val camera = Camera()
         val claim = ShardCameraClaim { camera }
