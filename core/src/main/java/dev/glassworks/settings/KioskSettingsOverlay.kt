@@ -361,6 +361,7 @@ class KioskSettingsOverlay(context: Context) : FrameLayout(context) {
         val opens = !isShowing
         unlocks = null
         if (opens) {
+            running.clear()
             locked = lock?.isSet == true
             touchedAt = SystemClock.elapsedRealtime()
             lights.open = true
@@ -1514,14 +1515,16 @@ class KioskSettingsOverlay(context: Context) : FrameLayout(context) {
      */
     private fun actionButton(i: SettingsItem.Action, key: String, current: () -> SettingsItem.Action): TextView {
         val button = g.ghost(i.label).apply { setPadding(px(18f), px(8f), px(18f), px(8f)) }
-        fun bind() { button.isEnabled = key !in running }
+        val at = "${this.current}:$key"
+        fun bind() { button.isEnabled = at !in running }
         bind()
         live += ::bind
         fun run(a: SettingsItem.Action) {
-            running += key
+            val mine = Any()
+            running[at] = mine
             bind()
             save({ done -> a.run(done) }) { why ->
-                running -= key
+                if (running[at] === mine) running -= at
                 bind()
                 if (!isShowing || locked) return@save
                 if (why != null) { showProblem(why); refresh() }
@@ -1536,8 +1539,11 @@ class KioskSettingsOverlay(context: Context) : FrameLayout(context) {
         return button
     }
 
-    /** The actions whose answer is still to come: their buttons are off, also on a page that's drawn again meanwhile. */
-    private val running = HashSet<String>()
+    /**
+     * The actions whose answer is still to come, by page and row: their buttons are off, also on a page that's drawn again
+     * meanwhile. Until the menu opens anew, as an answer can get lost: the radio's, or one whose worker has stopped.
+     */
+    private val running = HashMap<String, Any>()
 
     private fun actionRow(i: SettingsItem.Action, prefix: String): View {
         fun current() = now(prefix + i.title) as? SettingsItem.Action ?: i
