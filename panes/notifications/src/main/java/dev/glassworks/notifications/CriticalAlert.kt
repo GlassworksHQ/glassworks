@@ -19,6 +19,8 @@ import dev.glassworks.notifications.NotificationStore.Entry
 import dev.glassworks.ui.Inter
 import dev.glassworks.ui.Motion
 import dev.glassworks.ui.OverlayStage
+import dev.glassworks.ui.Wrap
+import dev.glassworks.ui.focusRing
 import kotlin.math.cos
 
 /** The alert takes every tap, but only its own buttons can answer it. */
@@ -185,7 +187,7 @@ internal class CriticalAlert(private val owner: NotificationOverlay, private val
             heading.importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
             detail.importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
         }
-        private val buttons = NotificationOverlay.ButtonRows(context, owner.px(10f))
+        private val buttons = Wrap(context, owner.px(10f), owner.px(10f), free = 0.5f)
         private val body = scroll(words)
         private val actions = scroll(buttons)
 
@@ -205,6 +207,7 @@ internal class CriticalAlert(private val owner: NotificationOverlay, private val
         }
 
         private fun scroll(child: View) = ScrollView(context).also {
+            it.isFocusable = false // the buttons are a keyboard's stops, and the words once they're too long ([onLayout])
             it.addView(child, FrameLayout.LayoutParams(-1, -2))
             addView(it)
         }
@@ -217,7 +220,7 @@ internal class CriticalAlert(private val owner: NotificationOverlay, private val
                 minHeight = owner.px(48f)
                 setPadding(owner.px(22f), owner.px(10f), owner.px(22f), owner.px(10f))
                 background = if (first) g.surface(80f, look.primaryBg) else g.surface(80f, look.raised, look.edge)
-                isFocusable = true
+                focusRing()
                 setOnClickListener { if (active && panel === this@Panel && touch) act() }
             })
         }
@@ -270,6 +273,7 @@ internal class CriticalAlert(private val owner: NotificationOverlay, private val
                 view.layout(x, y, x + view.measuredWidth, y + view.measuredHeight)
             }
             center(body, startY)
+            body.isFocusable = words.height > body.height
             center(actions, body.bottom + gap)
             // Opaque buttons can sit in the glow. Keep even the last scrolled line on the checked ground.
             val reach = ((height - body.bottom).toFloat() / stage.lamp.measuredHeight.coerceAtLeast(1)).coerceIn(0f, 1f)

@@ -268,6 +268,8 @@ The newest card appears at the top right. You can keep using the dashboard aroun
 
 If two other notifications are waiting, **2 more · Show all** appears below the card. Once the card folds away, the count includes it too. Tap **Show all** or **Do not disturb** to open the list. Tap an item to see it again, or **×** to dismiss it. A tap beside the list closes it without touching the dashboard.
 
+The cards and the list are cleared when somebody signs out of the panel, and when another person or another Home Assistant takes it over. The same person signing in again keeps them.
+
 The list is kept in memory until the panel restarts. A screen without touch has no list to open; the Manage page still shows what is in it.
 
 ## The doorbell

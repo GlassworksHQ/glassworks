@@ -94,7 +94,15 @@ internal class ManualExecutor : AbstractExecutorService(), ScheduledExecutorServ
             periodic++
             fixedDelayScheduled++
         }
-        return Task(Long.MAX_VALUE, seq++, command, fixedDelay = true)
+        return Task(Long.MAX_VALUE, seq++, command, fixedDelay = true).also { synchronized(this) { repeating += it } }
+    }
+
+    private val repeating = ArrayList<Task>()
+
+    /** Runs every fixed-delay task still scheduled once, as a few seconds do, and what they queue. */
+    fun runPeriodic() {
+        synchronized(this) { repeating.filterNot { it.cancelled } }.forEach { it.action.run() }
+        runDue()
     }
 
     /**

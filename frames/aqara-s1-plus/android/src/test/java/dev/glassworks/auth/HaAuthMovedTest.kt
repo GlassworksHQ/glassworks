@@ -2,6 +2,7 @@ package dev.glassworks.auth
 
 import android.app.Application
 import com.sun.net.httpserver.HttpServer
+import dev.glassworks.manage.WhoIs
 import dev.glassworks.testing.FakeAndroidKeyStore
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -39,12 +40,17 @@ class HaAuthMovedTest {
     private fun ha(name: String) = HttpServer.create(InetSocketAddress(InetAddress.getLoopbackAddress(), 0), 0).apply {
         createContext("/") { x ->
             requests += "$name ${x.requestMethod} ${x.requestURI.path}"
-            val body = """{"access_token":"made-up-access","expires_in":1800,"token_type":"Bearer"}""".toByteArray()
+            val body = """{"access_token":"${given(name)}","expires_in":1800,"token_type":"Bearer"}""".toByteArray()
             x.sendResponseHeaders(200, body.size.toLong())
             x.responseBody.use { it.write(body) }
         }
         start()
     }
+
+    private fun personClient(asks: ((base: String, token: String) -> WhoIs)?) = HaAuth::class.java.getDeclaredField("personClient").apply { isAccessible = true }.set(HaAuth, asks)
+
+    /** The access token a home gives, by its name. */
+    @Volatile private var given: (String) -> String = { "made-up-access" }
 
     private fun HttpServer.base() = "http://127.0.0.1:${address.port}"
 
@@ -60,6 +66,7 @@ class HaAuthMovedTest {
 
     @After fun stop() {
         runCatching { prefs.auth = null }
+        personClient(null)
         dev.glassworks.dashboard.Dashboards.clear()
         signedInHa.stop(0)
         dashboardHa.stop(0)
@@ -200,6 +207,10 @@ class HaAuthMovedTest {
     /** Setup asks whether the home has a Thread network. Another sign-in may come in before the token does: that one's home is asked, with its own token. */
     @Test fun aTokenIsShownOnlyToTheHomeItIsFrom() {
         fun until(what: String, holds: () -> Boolean) { val end = System.nanoTime() + TimeUnit.SECONDS.toNanos(10); while (!holds()) { assertTrue("$what: ${requests.toList()}", System.nanoTime() < end); Thread.sleep(5) } }
+        // Each home gives tokens of its own. Who somebody is, is asked too, and apart from this.
+        given = { "token-of-$it" }
+        val persons = Collections.synchronizedList(ArrayList<Pair<String, String>>())
+        personClient { base, token -> persons += base to token; WhoIs.NoAnswer }
         prefs.setHaUrl(signedInHa.base(), HaDiscovery.SOURCE_MDNS)
         signIn(signedInHa.base())
         val go = CountDownLatch(1)
@@ -212,5 +223,7 @@ class HaAuthMovedTest {
         until("the new one is asked") { requests.any { it.startsWith("dashboard") && it.endsWith("/api/websocket") } }
         assertTrue(answered.await(10, TimeUnit.SECONDS))
         assertFalse(requests.toString(), requests.any { it.startsWith("signed-in") && it.endsWith("/api/websocket") })
+        val own = setOf(signedInHa.base() to "token-of-signed-in", dashboardHa.base() to "token-of-dashboard")
+        assertTrue("$persons", own.containsAll(persons.toList()))
     }
 }

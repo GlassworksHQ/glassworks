@@ -58,7 +58,9 @@ internal class DashboardFixture {
     val saves = mutableListOf<Pair<String, String>>()
     var answered = false
     var advanced = false
-    val step = DashboardStep({ options }, { answered }, { answered = true }) { dashboard, engine ->
+    /** What's kept between the two questions. */
+    var display: String? = null
+    val step = DashboardStep({ options }, { answered }, { answered = true }, { display }, { display = it }) { dashboard, engine ->
         saves.add(dashboard to engine)
         error
     }
@@ -110,6 +112,33 @@ class DashboardStepTest {
         assertNull(step.ops.getValue("answer").run(JSONObject()))
         assertTrue(step.done())
         assertTrue(saves.isEmpty())
+    }
+
+    /** The app restarts between the two questions: the second one is up again, with the first one's answer. */
+    @Test fun aRestartBetweenTheQuestionsKeepsTheFirstAnswer() {
+        val before = DashboardFixture()
+        with(before) {
+            options = initial.copy(engine = "browser")
+            show()
+            tap("Faster")
+            tap("Continue")
+            assertEquals("vitro", display)
+        }
+        with(DashboardFixture()) {
+            options = initial.copy(engine = "browser")
+            display = before.display
+            show()
+            assertTrue(label("Which dashboard opens first?").isShown)
+            tap(go)
+            assertEquals(listOf("Default" to "vitro"), saves)
+        }
+        with(DashboardFixture()) {
+            display = before.display
+            show()
+            tap("Back")
+            assertEquals("asked again", null, display)
+            assertTrue(label("Familiar or faster?").isShown)
+        }
     }
 
     @Test fun withNothingToPickContinueGoesOn() = with(DashboardFixture()) {

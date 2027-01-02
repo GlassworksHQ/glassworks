@@ -22,9 +22,19 @@ class SetupPrefs(context: Context) {
         get() = sp.getBoolean("this_device_migrated", false)
         set(v) = sp.edit().putBoolean("this_device_migrated", v).apply()
 
+    /** Set-up asked for the panel to be added in Home Assistant, and it hasn't been: a restart goes on with that at once. */
+    var addingBegan: Boolean
+        get() = sp.getBoolean("adding_began", false)
+        set(v) { sp.edit().putBoolean("adding_began", v).commit() }
+
     var dashboardAnswered: Boolean
         get() = sp.getBoolean("dashboard_answered", false)
-        set(v) { sp.edit().putBoolean("dashboard_answered", v).commit() }
+        set(v) { sp.edit().putBoolean("dashboard_answered", v).remove("display_chosen").commit() }
+
+    /** What is to draw the dashboard, while setup still asks which one opens ([DisplayEngine.wire]); null before. */
+    var displayChosen: String?
+        get() = sp.getString("display_chosen", null)
+        set(v) { sp.edit().putString("display_chosen", v).commit() }
 
     /** The official shards were offered: Continue, or Kiln's own shards screen, or the panel was set up before the step. */
     var extrasAnswered: Boolean

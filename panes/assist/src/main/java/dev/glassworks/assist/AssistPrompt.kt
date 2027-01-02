@@ -125,7 +125,7 @@ private class Question(activity: Activity, private val answer: (Choice) -> Unit)
         })
         val listen = button(Choice.LISTEN, assistText("assist.dialog.listen"))
         val actions = Wrap(context, px(10), px(10)).apply {
-            addView(button(Choice.CANCEL, context.getString(android.R.string.cancel)))
+            addView(button(Choice.CANCEL, assistText("assist.dialog.cancel")))
             addView(button(Choice.TYPE, assistText("assist.dialog.type")))
             addView(listen)
             end = listen

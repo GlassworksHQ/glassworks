@@ -108,6 +108,9 @@ class HaTokenCheck(
         }
     }
 
+    /** Another Home Assistant answers now: nothing the one before said counts. */
+    fun forget() = synchronized(known) { known.clear() }
+
     /** Whether Home Assistant at [haBase] turned [token] away when it was last asked. */
     fun gone(token: String, haBase: String): Boolean =
         synchronized(known) { known[SessionStore.hash(token)]?.let { it.gone && it.haBase == haBase && monoMs() - it.atMs < goneTtlMs } == true }

@@ -270,4 +270,12 @@ class CatalogPageTest {
     private companion object {
         val KEY: ShardSigningKey by lazy { ShardSigningKey.generate() }
     }
+
+    @Test fun `gestures need a touchscreen`() {
+        val c = catalog("1.0.0", gwp("1.0.0", id = "gestures"), id = "gestures")
+        assertEquals("It needs a touchscreen, and this panel has none.", CatalogPage.cantRun(c.entries.single(), panel) { it in hardware })
+        assertTrue(page(c).offers().isEmpty())
+        hardware = hardware + "touchscreen"
+        assertEquals(null, CatalogPage.cantRun(c.entries.single(), panel) { it in hardware })
+    }
 }

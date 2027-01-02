@@ -382,6 +382,22 @@ network, such as a test instance, no longer takes the panel over:
 - An ESPHome client at another address counts only while the panel's API is encrypted, since that client has the
   panel's key, and only once the panel's own address is silent.
 
+**Another Home Assistant starts afresh** (`discovery/HomeMove.kt`). When somebody chooses another one, in the settings or
+on Manage, the question before it says who won't be able to use the panel anymore. The panel then clears its ESPHome key and that it
+was added, closes every connection, ends the browsers and apps that were let in to Manage and the API, unpairs Music
+Assistant, and clears the timers it started. Setup offers **Add it in Home Assistant** for the new one. Camera passwords are the panel's own
+and stay.
+- The same Home Assistant (the same `uuid`) at a new address keeps the panel, and so does every update and restart. Manage's
+  browsers and API tokens belong to an address, so those sign in again, and so does the dashboard.
+- **Reset the panel** keeps the key, and remembers who has it. Set up with another Home Assistant afterwards, the panel asks.
+- Two installations may give the same address (`homeassistant.local`). Where both are heard, the address says nothing about
+  which one is there. Where another one announces itself at the panel's own address, only the settings have the two rows, also after a reset.
+- Where the panel doesn't know whether it's another one (a typed address, one it hasn't heard on the network) or nobody
+  was asked (setup, Kiln, the `Dashboard URL` entity), nothing ends by itself. Setup asks at Add it, where somebody can tap
+  an answer and there's no settings PIN. An address that discovery followed by itself is asked about only after ten minutes:
+  the Home Assistant with the panel's key usually connects from there before that, and then it's the same one. Otherwise **Settings → Home Assistant & dashboard** asks, on the panel and on
+  Manage: **… can still use this panel** ends it, and **It's the same Home Assistant** keeps it.
+
 A dashboard URL set by hand on a `.local` host (`http://homeassistant.local:8123/…`) loads through
 the address discovery stored, on Android 6 to 11, whose resolver can't look up `.local` names (#449).
 The setting keeps the name; the engine's secure-context host, the sign-in base and relative media URLs

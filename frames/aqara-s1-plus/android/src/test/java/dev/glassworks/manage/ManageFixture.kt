@@ -59,6 +59,8 @@ class ManageFixture(
     var tokens: HaGateway.Tokens = HaGateway.Tokens.Ok("ACCESS", "REFRESH")
     val exchanged = Collections.synchronizedList(ArrayList<String>())
     val revoked = Collections.synchronizedList(ArrayList<String>())
+    /** The Home Assistant address each of [revoked] went to. */
+    val revokedAt = Collections.synchronizedList(ArrayList<String>())
     /** Refresh tokens the panel renewed with, and what the fake HA answers. */
     val refreshed = Collections.synchronizedList(ArrayList<String>())
     var refreshAnswer: HaGateway.Tokens = HaGateway.Tokens.Ok("ACCESS-RENEWED", null, 1800)
@@ -88,6 +90,7 @@ class ManageFixture(
         override fun answers(haBase: String): Boolean { answersAsked++; return haAnswers }
         override fun revoke(haBase: String, clientId: String, refreshToken: String): Boolean {
             revoked += refreshToken
+            revokedAt += haBase
             duringRevoke?.invoke()
             revokeStarted?.countDown()
             revokeGate?.let { if (!it.await(10, java.util.concurrent.TimeUnit.SECONDS)) revokeGateTimedOut = true }

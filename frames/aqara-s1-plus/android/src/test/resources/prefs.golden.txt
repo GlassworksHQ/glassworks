@@ -34,6 +34,7 @@ kiosk|corner_hint_armed|Boolean|false
 kiosk|corner_hint_checked|Boolean|false
 kiosk|corner_hint_done|Boolean|false
 kiosk|custom_word|String|null
+kiosk|dashboard_picked|String|null
 kiosk|dashboards|String|""
 kiosk|device_mac|String|""
 kiosk|diagnostics_enabled|Boolean|true
@@ -52,6 +53,11 @@ kiosk|improv_auto|Boolean|true
 kiosk|improv_proximity_auth|Boolean|false
 kiosk|lan_setup_settings_until|Long|0
 kiosk|lan_setup_until|Long|0
+kiosk|left_home|String|null
+kiosk|left_home_here|Boolean|false
+kiosk|left_home_id|String|null
+kiosk|left_home_name|String|null
+kiosk|left_home_waits|Boolean|false
 kiosk|manage_pin|-|-
 kiosk|manual_brightness|Float|-1.0
 kiosk|manual_brightness_migrated|Boolean|false
@@ -75,6 +81,9 @@ kiosk|overlay_ha_accent_chosen|String|null
 kiosk|overlay_ha_colors|String|null
 kiosk|overlay_ha_dark|String|null
 kiosk|overlay_theme|String|null
+kiosk|place_ended|Boolean|false
+kiosk|place_ended_here|Boolean|false
+kiosk|place_followed|Boolean|false
 kiosk|pocket|Boolean|false
 kiosk|pocket_tip_shown|Boolean|false
 kiosk|pocket_vitro_enabled|Boolean|true
@@ -113,6 +122,7 @@ kiosk|setup_radio_done|Boolean|false
 kiosk|setup_radio_migrated|Boolean|false
 kiosk|setup_silent_updates_answered|Boolean|false
 kiosk|setup_up_at_restart|Boolean|false
+kiosk|signed_in_person|String|null
 kiosk|speaker_muted|Boolean|false
 kiosk|speaker_volume|-|-
 kiosk|time_zone_enabled|Boolean|true
@@ -153,7 +163,9 @@ sendspin|output_delay_ms|Int|0
 sendspin|pairing_psk|String|null
 sendspin|records|String|null
 sendspin|volume|Int|60
+setup|adding_began|Boolean|false
 setup|dashboard_answered|Boolean|false
+setup|display_chosen|String|null
 setup|explains_permissions|Boolean|false
 setup|extras_answered|Boolean|false
 setup|extras_outcome|String|null

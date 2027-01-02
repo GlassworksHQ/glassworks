@@ -13,7 +13,7 @@ import java.security.SecureRandom
 import java.util.Base64
 
 /** The person who signed in at Home Assistant, as `auth/current_user` answers. */
-data class HaUser(val name: String, val isAdmin: Boolean)
+data class HaUser(val name: String, val isAdmin: Boolean, /** Home Assistant's own id for them, null when it gave none. */ val id: String? = null)
 
 /** Who a token belongs to, as Home Assistant answers: one it turns away isn't one it didn't answer about. */
 sealed interface WhoIs {

@@ -120,6 +120,25 @@ class NotificationsPaneTest {
         assertTrue(hub.state.cards.isEmpty())
     }
 
+    /** Cards, an open page, a live activity, one put away in the list, and an alert that rings. */
+    @Test
+    fun theyGoWithWhoeverTheyWereFor() {
+        pane.start()
+        notify("The laundry is done", "Laundry")
+        hub.dismiss(hub.state.cards.single().id)
+        notify("Someone is at the door", "Doorbell", """{"tag":"doorbell","priority":"high"}""")
+        notify("The front camera", data = """{"url":"/lovelace/0"}""")
+        notify("Washing", data = """{"tag":"wash","live_update":true,"progress":30,"progress_max":100}""")
+        notify("Water in the basement", data = """{"priority":"critical"}""")
+        assertTrue(hub.state.list.size >= 4)
+        pane.onEvent(PanelEvent.PersonLeft)
+        assertTrue(hub.state.cards.isEmpty() && hub.state.list.isEmpty())
+        assertEquals(null, hub.state.page)
+        assertEquals("the alert is quiet", 1, silenced)
+        notify("Hello", "New")
+        assertEquals("what comes next is shown", "New", hub.state.list.single().notification.title)
+    }
+
     @Test
     fun highHoldsTheScreenUntilItIsGone() {
         pane.start()

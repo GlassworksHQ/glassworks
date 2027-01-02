@@ -15,9 +15,13 @@ import android.text.TextUtils
 import android.util.TypedValue
 import android.view.Choreographer
 import android.view.Gravity
+import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.View
+import android.view.accessibility.AccessibilityManager
+import android.view.accessibility.AccessibilityNodeInfo
 import android.view.animation.PathInterpolator
+import android.widget.Button
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
@@ -53,6 +57,7 @@ import kotlin.math.sin
  */
 class VoiceOverlay(context: Context) : FrameLayout(context), CoversScreen {
     override val coversScreen: Boolean get() = active
+    override val hidesBehind: Boolean get() = visibility == VISIBLE
 
     /** Stops the current run (streaming and playback); also enables "Tap anywhere to cancel". */
     var onCancel: (() -> Unit)? = null
@@ -159,7 +164,7 @@ class VoiceOverlay(context: Context) : FrameLayout(context), CoversScreen {
         TextView(context).apply {
             includeFontPadding = false
             gravity = Gravity.CENTER_HORIZONTAL
-            maxLines = 2
+            maxLines = 4
             ellipsize = TextUtils.TruncateAt.END
             visibility = View.GONE
         }
@@ -168,8 +173,9 @@ class VoiceOverlay(context: Context) : FrameLayout(context), CoversScreen {
         TextView(context).apply {
             includeFontPadding = false
             gravity = Gravity.CENTER_HORIZONTAL
-            setSingleLine(true)
+            maxLines = 2 // large text in a long language
             ellipsize = TextUtils.TruncateAt.END
+            hyphenationFrequency = Layout.HYPHENATION_FREQUENCY_NONE
             visibility = View.GONE
         }
     }
@@ -312,6 +318,7 @@ class VoiceOverlay(context: Context) : FrameLayout(context), CoversScreen {
         runCatching { kiosk?.unregisterListener(themeChanged) }; kiosk = null
         Choreographer.getInstance().removeFrameCallback(frame)
         looping = false
+        forgetPress()
         removeCallbacks(holdEnd)
         // No more frames: a fade ends here, or this would keep every touch and Back if it came into a window again.
         if (!active && visibility == View.VISIBLE) { vis.snap(0f); finishHide() }
@@ -348,6 +355,7 @@ class VoiceOverlay(context: Context) : FrameLayout(context), CoversScreen {
         val now = SystemClock.uptimeMillis()
         val st = next.state
         val fresh = next.seq != prev.seq
+        if (fresh || st != prev.state) forgetPress(question = st == "question")
         when {
             st == "wake" || st == "listening" -> {
                 if (fresh) cancelledRun = false
@@ -373,7 +381,7 @@ class VoiceOverlay(context: Context) : FrameLayout(context), CoversScreen {
                 cancelledRun = false
                 errorUi = next
                 enter(Phase.ERROR, now)
-                hold(ERROR_HOLD_MS)
+                hold(errorHoldMs())
             }
             else -> if (fresh) { // idle / off
                 cancelledRunEnded = true
@@ -420,6 +428,7 @@ class VoiceOverlay(context: Context) : FrameLayout(context), CoversScreen {
     private fun show(now: Long) {
         if (active) return
         build()
+        forgetPress()
         active = true
         onShowingChanged?.invoke(true)
         isClickable = isTouch()
@@ -449,6 +458,7 @@ class VoiceOverlay(context: Context) : FrameLayout(context), CoversScreen {
     private fun hide() {
         removeCallbacks(holdEnd)
         if (!active) return
+        forgetPress()
         active = false
         isClickable = false
         onShowingChanged?.invoke(false)
@@ -465,6 +475,7 @@ class VoiceOverlay(context: Context) : FrameLayout(context), CoversScreen {
     private fun finishHide() {
         Choreographer.getInstance().removeFrameCallback(frame)
         looping = false
+        forgetPress()
         visibility = View.GONE
         stage.setPresence(0f)
         stage.clearTextOver()
@@ -487,7 +498,12 @@ class VoiceOverlay(context: Context) : FrameLayout(context), CoversScreen {
     }
 
     private fun onTap() {
-        if (!active || !isTouch()) return
+        if (isTouch()) press()
+    }
+
+    /** All of it is one button: it answers the question that waits, or cancels, or closes. */
+    private fun press() {
+        if (!active) return
         if (phase == Phase.QUESTION) {
             onAnswer?.invoke()
             return
@@ -500,6 +516,55 @@ class VoiceOverlay(context: Context) : FrameLayout(context), CoversScreen {
         if (visibility != View.VISIBLE) return false
         if (active) close()
         return true
+    }
+
+    /** The key held down on what shows now, and nothing else: only its release presses. */
+    private var heldKey = KeyEvent.KEYCODE_UNKNOWN
+
+    /** Something else shows now, or nothing: a key or a finger that went down before doesn't answer it. */
+    private fun forgetPress(question: Boolean = false) {
+        heldKey = KeyEvent.KEYCODE_UNKNOWN
+        if (question) { isPressed = false; cancelPendingInputEvents() }
+    }
+
+    /**
+     * A keyboard or a remote, on a panel without touch too: OK presses it, Esc closes it. What would move about the dashboard under it
+     * does nothing, and everything else (the volume, Back) goes on.
+     */
+    override fun takesKey(event: KeyEvent): Boolean {
+        if (visibility != View.VISIBLE) return false
+        val down = event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0
+        when (event.keyCode) {
+            KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER, KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_SPACE ->
+                if (down) heldKey = event.keyCode
+                else if (event.action == KeyEvent.ACTION_UP && event.keyCode == heldKey) {
+                    forgetPress()
+                    if (!event.isCanceled) press()
+                }
+            KeyEvent.KEYCODE_ESCAPE -> if (down) back()
+            KeyEvent.KEYCODE_TAB, KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT -> Unit
+            else -> return false
+        }
+        return true
+    }
+
+    /** A screen reader reads the words in it, and says what a double tap does. */
+    override fun onInitializeAccessibilityNodeInfo(info: AccessibilityNodeInfo) {
+        super.onInitializeAccessibilityNodeInfo(info)
+        if (!active || !isClickable) return
+        info.className = Button::class.java.name
+        info.addAction(AccessibilityNodeInfo.AccessibilityAction(AccessibilityNodeInfo.ACTION_CLICK, when (phase) {
+            Phase.QUESTION -> assistText("assist.dialog.answer")
+            Phase.SPEAKING, Phase.DONE, Phase.ERROR -> assistText("assist.dialog.close")
+            else -> assistText("assist.dialog.cancel")
+        }))
+    }
+
+    /** Long enough to read from across the room, and longer where the letters are large or a screen reader says them. */
+    private fun errorHoldMs(): Long {
+        val large = resources.configuration.fontScale.coerceIn(1f, 2f)
+        val reader = context.getSystemService(AccessibilityManager::class.java)?.isTouchExplorationEnabled == true
+        return (ERROR_HOLD_MS * if (reader) 2f else large).toLong()
     }
 
     private fun close() {
@@ -602,7 +667,7 @@ class VoiceOverlay(context: Context) : FrameLayout(context), CoversScreen {
                 eyebrow.visibility = View.GONE
                 echo.visibility = View.GONE
                 errorDot.visibility = View.VISIBLE
-                errorSub.text = assistText("assist.errorHint")
+                errorSub.text = VoiceTexts.errorHint(errorUi.state, errorUi.errorLocal)
                 errorSub.visibility = View.VISIBLE
                 mainText = VoiceTexts.friendlyError(errorUi.state, errorUi.errorLocal)
             }
@@ -637,7 +702,7 @@ class VoiceOverlay(context: Context) : FrameLayout(context), CoversScreen {
 
         val changed = mainText != currentMainText
         // New words wait for [render] to say them, once they can be seen.
-        if (changed || !saysMainText()) main.accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_NONE
+        if (changed || !saysMainText()) { main.accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_NONE; told = false }
         val livePartial = (phase == Phase.WAKE || phase == Phase.LISTENING) && ui.heard.isNotBlank()
         if (changed) {
             if (currentMainText.isNotEmpty() && mainText.isNotEmpty() && animates() && !livePartial) {
@@ -675,11 +740,12 @@ class VoiceOverlay(context: Context) : FrameLayout(context), CoversScreen {
     }
 
     /** A screen reader says answers and errors; listening, the words heard so far and thinking stay quiet. */
+    private var told = false // those on the screen now
     private fun saysMainText() = phase == Phase.SPEAKING || phase == Phase.QUESTION || phase == Phase.DONE || phase == Phase.ERROR
 
     /**
      * The question, the hint and the answer all stay on the screen. On one too short for that, the room for the lamp
-     * goes first, then the answer gets smaller, and then it ends in "…" on its last whole line.
+     * goes first, then the answer gets smaller, and then it ends in "…" on its last whole line. A long answer takes what room there is.
      */
     private fun fitHeight(h: Int) {
         val width = MeasureSpec.makeMeasureSpec(columnW(), MeasureSpec.EXACTLY)
@@ -692,7 +758,10 @@ class VoiceOverlay(context: Context) : FrameLayout(context), CoversScreen {
         }
         val room = h - column.paddingTop - others
         val least = minOf(px(MIN_EDGE_DP), lampRoom)
-        val bottom = (room - fitMainText(currentMainText, room - least)).coerceIn(least, lampRoom)
+        val words = fitMainText(currentMainText, room - least)
+        val bottom = (room - words).coerceIn(least, lampRoom)
+        // Words that reach up to where the dashboard shows through need more of the ground behind them.
+        stage.veilKind = if (h - bottom - words - others < h * VEIL_CLEAR) OverlayStage.Veil.FULL else OverlayStage.Veil.ASSIST
         if (bottom != column.paddingBottom) column.setPadding(column.paddingLeft, column.paddingTop, column.paddingRight, bottom)
     }
 
@@ -721,41 +790,36 @@ class VoiceOverlay(context: Context) : FrameLayout(context), CoversScreen {
         fun extra(p: TextPaint, mult: Float) = p.fontMetricsInt.let { mult * p.textSize - (it.descent - it.ascent) }
 
         val lineMult = if (isLongReply) 1.26f else 1.18f
-        var chosenSp = steps.last().first
-        var chosenLines = steps.last().second
-        var height = 0
-        // Android centers a cut line as if the letters behind the "…" were still there, closer together by this spacing,
-        // so the "…" ran out of the view: words that are cut have none.
-        var letters = 0f
-        for ((sp, maxLines) in steps) {
+        fun lines(sp: Float): StaticLayout {
             paint.textSize = sizePx(sp)
             paint.typeface = Inter.typeface(context, Inter.MEDIUM, sp)
             paint.letterSpacing = spacing(sp) // as it will be drawn, or measuring twice could give two answers
-            val lines = StaticLayout.Builder.obtain(text, 0, text.length, paint, availW)
+            return StaticLayout.Builder.obtain(text, 0, text.length, paint, availW)
                 .setAlignment(Layout.Alignment.ALIGN_CENTER)
                 .setIncludePad(false)
                 .setLineSpacing(extra(paint, lineMult), 1f)
                 .setBreakStrategy(main.breakStrategy)
                 .setHyphenationFrequency(Layout.HYPHENATION_FREQUENCY_NONE)
                 .build()
-            height = lines.getLineTop(min(lines.lineCount, maxLines))
-            if (height > room) {
-                if (sp == steps.last().first) {
-                    chosenLines = (1 until min(lines.lineCount, maxLines)).lastOrNull { lines.getLineTop(it) <= room } ?: 1
-                    height = lines.getLineTop(chosenLines)
-                }
-            } else if (lines.lineCount <= maxLines) {
-                chosenSp = sp
-                chosenLines = maxLines
-                letters = spacing(sp)
-                break
-            }
         }
+        fun StaticLayout.fits() = getLineTop(lineCount) <= room
+        // A few lines under the lamp if they'll do. A longer answer gets the whole screen before its letters get smaller again.
+        val sizes = steps.map { it.first } + if (isLongReply && !compact) listOf(16.5f) else emptyList()
+        val chosenSp = steps.firstOrNull { (sp, most) -> lines(sp).let { it.lineCount <= most && it.fits() } }?.first
+            ?: sizes.firstOrNull { lines(it).fits() } ?: sizes.last()
+        val chosen = lines(chosenSp)
+        val chosenLines = (1..chosen.lineCount).lastOrNull { chosen.getLineTop(it) <= room } ?: 1
+        val height = chosen.getLineTop(chosenLines)
+        // Android centers a cut line as if the letters behind the "…" were still there, closer together by this spacing,
+        // so the "…" ran out of the view: words that are cut have none.
+        val whole = chosenLines == chosen.lineCount
+        val letters = if (whole) spacing(chosenSp) else 0f
         main.typeface = Inter.typeface(context, Inter.MEDIUM, chosenSp)
         main.setTextSize(TypedValue.COMPLEX_UNIT_SP, chosenSp)
         main.letterSpacing = letters
         main.setLineSpacing(extra(main.paint, lineMult), 1f)
-        if (main.maxLines != chosenLines) main.maxLines = chosenLines // setting it always asks for a layout
+        val most = if (whole) maxOf(chosenLines, steps.first().second) else chosenLines
+        if (main.maxLines != most) main.maxLines = most // setting it always asks for a layout
         main.ellipsize = TextUtils.TruncateAt.END
         return height
     }
@@ -897,14 +961,22 @@ class VoiceOverlay(context: Context) : FrameLayout(context), CoversScreen {
             finishHide()
             return
         }
-        // Turning this on is what says the words. Not while they fade in: Android calls a see-through view not visible.
-        if (active && v >= 1f && !fadingText && saysMainText()) main.accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
+        // Turning this on is what says the words. Not while they fade in: Android calls a see-through view not visible. A screen reader
+        // that isn't here yet comes here instead, and says them with what a double tap does. Before, it would talk into the microphone.
+        if (active && v >= 1f && !fadingText && saysMainText() && !told) {
+            told = true
+            if (isAccessibilityFocused || !isClickable || !performAccessibilityAction(AccessibilityNodeInfo.ACTION_ACCESSIBILITY_FOCUS, null)) {
+                main.accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
+            }
+        }
         if (schedule && needsNext) startLoop()
     }
 
     companion object {
         const val DONE_HOLD_MS = 1_000L
-        const val ERROR_HOLD_MS = 2_800L
+        const val ERROR_HOLD_MS = 6_000L
+        /** The top of the screen, where [OverlayStage.Veil.ASSIST] is too thin to read on. */
+        const val VEIL_CLEAR = 0.27f
         /** The least room under the words, on a screen with none to spare. */
         private const val MIN_EDGE_DP = 20f
         internal const val PHASE_EASE_MS = 500f

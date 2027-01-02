@@ -172,6 +172,10 @@ class NotificationStore(private val now: () -> Long, val max: Int = 20) {
     @Synchronized
     fun clear(tag: String): Entry? = byTag(tag)?.also { remove(it) }
 
+    /** Every one goes, live activities too. False when there was none. */
+    @Synchronized
+    fun clearAll(): Boolean = entries.isNotEmpty().also { entries.clear(); views = ViewQueue() }
+
     /** Closes entry [id]. A live activity is only hidden: Home Assistant ends it. Null when there is nothing to change. */
     @Synchronized
     fun dismiss(id: Long): Entry? {

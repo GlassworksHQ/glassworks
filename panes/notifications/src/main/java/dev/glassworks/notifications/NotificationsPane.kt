@@ -211,6 +211,7 @@ class NotificationsPane(
     }
 
     override fun onEvent(event: PanelEvent) {
+        if (event is PanelEvent.PersonLeft) synchronized(lock) { center }?.clearAll()
         if (event is PanelEvent.SettingChanged && event.key == NotificationsPrefs.KEY_DND) {
             synchronized(lock) { if (center != null) hub.update { it.copy(doNotDisturb = prefs.doNotDisturb) } }
             synchronized(lock) { center }?.doNotDisturbChanged(prefs.doNotDisturb)

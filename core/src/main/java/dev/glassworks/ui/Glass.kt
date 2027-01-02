@@ -79,13 +79,24 @@ class Glass(val context: Context, val colors: Colors = Colors.NIGHT) {
     /** A dark pill with a hairline: every other button. */
     fun ghost(label: String) = pill(label, colors.s2, colors.tx, colors.bd)
 
+    /** A card's own close button, named [name]: a thin cross at the end of its first line. */
+    fun cross(color: Int, name: CharSequence?, close: () -> Unit) = text(22f, color, Inter.LIGHT).apply {
+        text = "×"
+        gravity = Gravity.END or Gravity.CENTER_VERTICAL
+        minimumWidth = px(44f)
+        minimumHeight = px(44f)
+        contentDescription = name
+        focusRing()
+        setOnClickListener { close() }
+    }
+
     /** A button that is only its words (Not now, Skip). */
     fun plain(label: String) = text(16f, colors.mu, Inter.MEDIUM).apply {
         text = label
         gravity = Gravity.CENTER
         setPadding(px(12f), px(14f), px(12f), px(14f))
         isClickable = true
-        isFocusable = true
+        focusRing()
     }
 
     private fun pill(label: String, fill: Int, color: Int, stroke: Int) = text(BUTTON_SP, color, Inter.MEDIUM).apply {
@@ -98,7 +109,7 @@ class Glass(val context: Context, val colors: Colors = Colors.NIGHT) {
         }
         setPadding(px(26f), px(15f), px(26f), px(15f))
         isClickable = true
-        isFocusable = true
+        focusRing()
     }
 
     /** A dot in a status colour. */
