@@ -20,6 +20,8 @@ import android.widget.EditText
 import dev.glassworks.engine.TypingField
 import dev.glassworks.engine.vitro.data.HaFormat
 import dev.glassworks.engine.vitro.ui.A11yRole
+import dev.glassworks.engine.vitro.ui.FieldLeave
+import dev.glassworks.engine.vitro.ui.HaFieldFocus
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.VitroAccess
 import dev.glassworks.engine.vitro.ui.VitroCardContext
@@ -104,7 +106,7 @@ internal class HaTimeField(private val ctx: VitroCardContext) : ViewGroup(ctx.co
 
     init {
         setWillNotDraw(false)
-        HaInputLook.parksFocus(this)
+        HaFieldFocus.parks(this)
         inputs.forEachIndexed { i, input ->
             addView(input)
             input.setOnFocusChangeListener { _, focused ->
@@ -135,7 +137,7 @@ internal class HaTimeField(private val ctx: VitroCardContext) : ViewGroup(ctx.co
         tag = name
         setOnEditorActionListener { v, act, _ ->
             changed()
-            if (act == EditorInfo.IME_ACTION_DONE) HaInputLook.blur(v as EditText, this@HaTimeField)
+            if (act == EditorInfo.IME_ACTION_DONE) HaFieldFocus.blur(v as EditText, this@HaTimeField)
             act == EditorInfo.IME_ACTION_DONE
         }
         addTextChangedListener(object : TextWatcher {

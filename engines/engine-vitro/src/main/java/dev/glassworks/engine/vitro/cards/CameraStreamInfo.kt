@@ -38,8 +38,7 @@ import dev.glassworks.engine.vitro.ui.inlineLeft
 import dev.glassworks.engine.vitro.ui.pageRtl
 import dev.glassworks.engine.vitro.ui.VitroAccess
 import dev.glassworks.engine.vitro.ui.VitroCardContext
-import dev.glassworks.engine.vitro.ui.displayHeightDp
-import dev.glassworks.engine.vitro.ui.displayWidthDp
+import dev.glassworks.engine.vitro.ui.viewport
 import dev.glassworks.ui.Inter
 import org.json.JSONObject
 import kotlin.math.roundToInt
@@ -72,8 +71,7 @@ internal class CameraStreamInfo(
         private set
 
     fun show(): Dialog {
-        val screen = context.resources
-        val wide = screen.displayWidthDp > 870 && screen.displayHeightDp > 500
+        val wide = ctx.viewport.widthCss > 870f && ctx.viewport.heightCss > 500f
         val surface = DialogSurface(context, wide, ctx.dp, wrapSheet = true) { false }.apply {
             orientation = LinearLayout.VERTICAL
             isClickable = true
@@ -146,7 +144,7 @@ internal class CameraStreamInfo(
         }
         val header = LinearLayout(context).apply {
             gravity = Gravity.CENTER_VERTICAL
-            val inset = if (screen.displayWidthDp >= 450 && screen.displayHeightDp >= 500) 8f else 4f
+            val inset = if (ctx.viewport.widthCss >= 450f && ctx.viewport.heightCss >= 500f) 8f else 4f
             addView(close, LayoutParams(ctx.px(48f), ctx.px(48f)).apply { marginStart = ctx.px(inset); marginEnd = ctx.px(4f) })
             addView(text(HaText.ui("ui.dialogs.camera_stream_info.title"), ctx.pageSize(PageSize.XL), primary, Inter.MEDIUM, 1.2f))
         }

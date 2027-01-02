@@ -107,4 +107,27 @@ class KeyboardCoverTest {
         view.shows(keyboard = 0)
         assertEquals(listOf(200, 0), told)
     }
+
+    /** A dashboard lays itself out all day: it asks only while somebody could be typing in it, and until the keyboard has gone. */
+    @Test @Config(sdk = [29])
+    fun beforeAndroid11AViewThatIsNotWatchingAsksNothing() {
+        var typing = false
+        val view = view()
+        val page = object : FrameLayout(activity) {
+            var asked = 0
+            override fun getWindowVisibleDisplayFrame(outRect: android.graphics.Rect?) { asked++; super.getWindowVisibleDisplayFrame(outRect) }
+        }
+        val heard = mutableListOf<Int>()
+        page.onKeyboardCovers(watching = { typing }) { heard += it }
+        (view.parent as android.view.ViewGroup).addView(page, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
+        ShadowLooper.idleMainLooper()
+        page.shows(keyboard = 200)
+        assertEquals(0 to listOf<Int>(), page.asked to heard)
+        typing = true
+        page.shows(keyboard = 200)
+        typing = false
+        page.shows(keyboard = 0)
+        assertEquals("it still hears the end", 2, heard.size)
+        assertEquals(0, heard.last())
+    }
 }

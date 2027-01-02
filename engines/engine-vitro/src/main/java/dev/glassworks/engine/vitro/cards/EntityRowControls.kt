@@ -27,6 +27,7 @@ import dev.glassworks.engine.vitro.model.EntityRowConfig
 import dev.glassworks.engine.vitro.model.text
 import dev.glassworks.engine.vitro.ui.A11yRole
 import dev.glassworks.engine.vitro.ui.CardSurface
+import dev.glassworks.engine.vitro.ui.FieldLeave
 import dev.glassworks.engine.vitro.ui.GeckoCutText
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.OpenWindows
@@ -38,6 +39,7 @@ import dev.glassworks.engine.vitro.ui.mirrorChildren
 import dev.glassworks.engine.vitro.ui.mirrorChildrenNow
 import dev.glassworks.engine.vitro.ui.MirrorLinearLayout
 import dev.glassworks.engine.vitro.ui.VitroFonts
+import dev.glassworks.engine.vitro.ui.typesIn
 import dev.glassworks.ui.Inter
 import org.json.JSONObject
 import java.math.BigDecimal
@@ -788,6 +790,7 @@ internal object EntityRowControls {
             clipChildren = false
             addView(input)
             addView(unit)
+            typesIn(input)
             val r = 4f * ctx.dp
             fill.cornerRadii = floatArrayOf(r, r, r, r, 0f, 0f, 0f, 0f)
             fill.setColor(ctx.formFill(false))

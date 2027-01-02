@@ -921,6 +921,34 @@ test("Assist replays HA's original request after three seconds without options",
   assert.equal(p.posted.filter((m) => m.type === "assistClosed").length, 1);
 });
 
+test("Assist says its dialog shows once it's on the glass, and once", () => {
+  const p = page({ search: assistSearch, hass: {} });
+  const dialog = "ha-voice-command-dialog";
+  const opened = () => p.posted.filter((m) => m.type === "assistOpened").length;
+  p.send({ type: "assist", pipeline_id: "office", start_listening: false });
+  p.fire("show-dialog", { dialogTag: dialog, dialogParams: {} });
+  const query = p.document.querySelector;
+  let element = {};
+  p.document.querySelector = (sel) => (sel === "home-assistant" ? { shadowRoot: { querySelector: (s) => (s === dialog ? element : null) } } : query(sel));
+  p.advance(500);
+  p.frame(); p.frame();
+  assert.equal(opened(), 0, "its code is still loading");
+  element = { shadowRoot: { firstElementChild: {} } };
+  p.frame(); p.frame();
+  p.advance(12000);
+  p.frame(); p.frame();
+  assert.equal(opened(), 0, "HA's launch screen still lies over it");
+  p.removeLaunchScreen();
+  p.frame(); p.frame();
+  assert.equal(opened(), 0, "not painted yet");
+  p.frame();
+  assert.equal(opened(), 1);
+  p.fire("show-dialog", { dialogTag: dialog, dialogParams: {} });
+  p.advance(500);
+  p.frame(); p.frame();
+  assert.equal(opened(), 1);
+});
+
 test("a second early Assist event reaches its own target and only the first gets native options", () => {
   const p = page({ search: assistSearch });
   const dialogTag = "ha-voice-command-dialog";

@@ -18,6 +18,8 @@ import dev.glassworks.engine.vitro.data.HaPanels
 import dev.glassworks.engine.vitro.data.WarmDashboardCache
 import dev.glassworks.engine.vitro.model.DashboardConfig
 import dev.glassworks.engine.vitro.model.LovelaceParser
+import dev.glassworks.engine.vitro.ui.FieldAboveKeyboard
+import dev.glassworks.engine.vitro.ui.TapElsewhere
 import dev.glassworks.engine.vitro.ui.VitroView
 import dev.glassworks.engine.vitro.ui.inUse
 import dev.glassworks.web.HaPageData
@@ -390,6 +392,8 @@ internal class RootPanel(
 /** The page's frame, the native view and Home Assistant's page both in it: when somebody last touched either. */
 internal class TouchedFrame(context: Context) : FrameLayout(context) {
     private var touched = Long.MIN_VALUE
+    private val elsewhere = TapElsewhere { this }
+    internal val fieldAbove = FieldAboveKeyboard(this)
     var onDetach: () -> Unit = {}
 
     override fun onDetachedFromWindow() {
@@ -399,6 +403,7 @@ internal class TouchedFrame(context: Context) : FrameLayout(context) {
 
     override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
         touched = SystemClock.elapsedRealtime()
+        elsewhere.before(ev)
         return super.dispatchTouchEvent(ev)
     }
 

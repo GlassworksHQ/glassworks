@@ -95,6 +95,7 @@ internal fun VitroView.updateCamerasCovered() {
     viewCache.values.forEach { apply(it, dashboard) }
     viewCache.overlayFrames.values.forEach { apply(it, dashboard) }
     (popUps.sheet ?: popUps.content)?.let { apply(it, overlay) }
+    cover.dialogs(overlay || popUps.sheet != null || sidebar.open || header.menu.open)
 }
 
 /** Ends the ripple of the tap that opened what covers the page: each of its frames would draw the page's whole layer again. */

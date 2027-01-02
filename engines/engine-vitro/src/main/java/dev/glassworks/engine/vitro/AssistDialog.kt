@@ -6,7 +6,8 @@ package dev.glassworks.engine.vitro
 
 import android.app.Activity
 import android.net.Uri
-import android.view.ViewGroup.LayoutParams.MATCH_PARENT
+import android.os.Handler
+import android.os.Looper
 import android.widget.FrameLayout
 import dev.glassworks.assist.AssistLauncher
 import dev.glassworks.auth.FrontendUrls
@@ -15,12 +16,14 @@ import dev.glassworks.engine.Page
 import dev.glassworks.engine.PageHost
 import dev.glassworks.engine.PagePort
 import dev.glassworks.engine.vitro.data.HaDashboardClient
+import dev.glassworks.engine.vitro.ui.HeaderAction
 import org.json.JSONObject
 
 /**
  * Lovelace's `assist` action (handle-action.ts). A panel's voice satellite uses its own configured
  * pipeline. HA's ha-voice-command-dialog handles a pipeline choice and panels without a running pane.
- * Its temporary page owns no dashboard history and never replaces Vitro's client or view.
+ * Its temporary page owns no dashboard history and never replaces Vitro's client or view. It shows once its dialog does
+ * ([AssistCover]).
  */
 internal class AssistDialog(
     private val activity: Activity,
@@ -28,6 +31,7 @@ internal class AssistDialog(
     private val engine: Engine,
     private val container: FrameLayout,
     private val background: Int,
+    private val look: () -> HandoffLook,
     private val onCoveringChanged: (Boolean) -> Unit = {},
 ) {
     private var active: DialogHost? = null
@@ -101,10 +105,8 @@ internal class AssistDialog(
             close()
             return
         }
-        // HandoffCurtain raises Vitro above its siblings. Drawing order alone cannot cover it.
-        page.view.z = (0 until container.childCount).maxOfOrNull { container.getChildAt(it).z }?.plus(1f) ?: 1f
-        container.addView(page.view, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
-        onCoveringChanged(true)
+        dialog.cover = AssistCover(container, page.view, Handler(Looper.getMainLooper()), look, { HeaderAction.ASSIST.label.ifBlank { null } },
+            covering = { if (active === dialog) onCoveringChanged(true) }, cancel = { if (active === dialog) close() }).also { it.start() }
         page.load(address)
     }
 
@@ -118,7 +120,7 @@ internal class AssistDialog(
         active = null
         dialog.stopWatching?.invoke()
         dialog.stopWatching = null
-        container.removeView(dialog.page.view)
+        dialog.cover?.end()
         onCoveringChanged(false)
         dialog.page.close()
         return true
@@ -132,12 +134,19 @@ internal class AssistDialog(
     ) : PageHost by host {
         lateinit var page: Page
         var stopWatching: (() -> Unit)? = null
+        var cover: AssistCover? = null
         private var connected: PagePort? = null
 
-        override fun onPageStart(url: String) {}
+        /** The legacy engine has no port to say that the dialog shows: there the page shows once it has loaded. */
+        private var began = false
+        override fun onPageStart(url: String) { began = FrontendUrls.sameOrigin(url, address) }
         override fun onLocationChange(url: String?) {}
         override fun onFirstPaint() {}
-        override fun onPageStop(success: Boolean) { if (!success) dismiss() }
+        override fun onPageStop(success: Boolean) {
+            if (!success) return dismiss()
+            // Not for the blank page each browser view begins with, which stops before this one starts.
+            if (engine.lockedDown && began) cover?.reveal()
+        }
         override fun onContentGone(killed: Boolean) = dismiss()
         override fun onBlocked(reason: String) = dismiss()
 
@@ -164,6 +173,7 @@ internal class AssistDialog(
             if (active !== this || port !== connected) return
             when (message.optString("type")) {
                 "assistClosed" -> dismiss()
+                "assistOpened" -> cover?.reveal()
                 "config", "state", "getExternalAuth", "revokeExternalAuth" -> host.onPortMessage(port, message)
             }
         }

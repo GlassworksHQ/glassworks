@@ -52,6 +52,16 @@ internal class DashboardCover(private val owner: VitroView) {
         for (item in media.toList()) if (item in media) item.refresh()
     }
 
+    /** Something opened over the dashboard that people use before they're back on it: a dialog, a pop-up, a menu, the drawer. */
+    var onDialog: (Boolean) -> Unit = {}
+    private var dialog = false
+
+    fun dialogs(open: Boolean) {
+        if (dialog == open) return
+        dialog = open
+        onDialog(open)
+    }
+
     /** True while HA's Assist dialog covers the dashboard ([dev.glassworks.engine.vitro.AssistDialog]). */
     var assistCovering = false
         set(value) {

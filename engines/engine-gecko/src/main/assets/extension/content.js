@@ -737,7 +737,17 @@
         detail.dialogParams.pipeline_id = options.pipeline_id;
         detail.dialogParams.start_listening = options.start_listening === true;
       }
+      if (!opened) tellShown(performance.now());
       opened = true;
+    };
+    // Vitro keeps the page out of sight until the dialog is on it. HA loads the dialog's code first, then puts it behind
+    // home-assistant's shadow root. On a first start HA's launch screen can still lie over it. Two frames after that has
+    // gone, the dialog is on the glass. Frames, not a timer: Gecko runs a loading page's timers last (see "ready").
+    const tellShown = (since) => {
+      const el = document.querySelector("home-assistant")?.shadowRoot?.querySelector(dialog);
+      if (el?.shadowRoot?.firstElementChild && !document.getElementById("ha-launch-screen")) {
+        requestAnimationFrame(() => requestAnimationFrame(() => port?.postMessage({ type: "assistOpened" })));
+      } else if (performance.now() - since < 30000) requestAnimationFrame(() => tellShown(since));
     };
     const release = (message) => {
       if (options !== undefined) return;

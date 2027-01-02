@@ -19,6 +19,7 @@ import dev.glassworks.engine.PageHost
 import dev.glassworks.engine.PagePort
 import dev.glassworks.engine.vitro.cards.ShortcutCardView
 import dev.glassworks.engine.vitro.data.HaDashboardClient
+import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.data.HaToken
 import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.panels.nativePanel as overlayPanel
@@ -444,13 +445,28 @@ class VitroFallbackReturnTest {
 
     @Test fun assistWithoutAPaneClosesOnlyTheDialogOnBack() {
         host.trust = { true }
-        val fb = RecordingEngine()
+        val fb = RecordingEngine(paints = false)
         val page = readyPage(fb)
         val view = vitroView(page)
         ask(page)
         val dialog = fb.pages.single()
-        assertTrue("Above HandoffCurtain", dialog.view.z > view.z)
+        assertTrue("under Vitro's own view while it loads", dialog.view.z < view.z)
         assertEquals(listOf("$living?conversation=1&glassworks_assist=1"), dialog.loads.toList())
+        val overlay = fb.opens.single().host
+        // As GeckoView tells of a new view: its blank page, then ours, whose script connects before it has loaded.
+        overlay.onPageStart("about:blank")
+        overlay.onPageStop(true)
+        overlay.onPageStart(dialog.loads.single())
+        overlay.onPageStop(true)
+        assertTrue("still no dialog on it", dialog.view.z < view.z)
+        val port = object : PagePort {
+            override val url = dialog.loads.single()
+            override val topLevel = true
+            override fun post(message: JSONObject) = Unit
+        }
+        overlay.onConnect(port)
+        overlay.onPortMessage(port, JSONObject().put("type", "assistOpened"))
+        assertTrue("Above HandoffCurtain", dialog.view.z > view.z)
         assertEquals(View.VISIBLE, view.visibility)
         // hui-root removes the parameter before it opens the dialog.
         fb.opens.single().host.onLocationChange(living)
@@ -462,8 +478,48 @@ class VitroFallbackReturnTest {
         assertTrue(vitroView(page) === view)
     }
 
+    private fun theVeilSays(title: String, tap: (VitroView) -> Unit) {
+        host.trust = { true }
+        val page = readyPage(RecordingEngine(paints = false))
+        tap(vitroView(page))
+        veilComesUp(page)
+        val veil = (page.view as ViewGroup).let { g -> (0 until g.childCount).map(g::getChildAt) }.filterIsInstance<HandoffVeil>().single()
+        assertEquals("Opening $title", veil.label.text.toString())
+    }
+
+    @Test fun theVeilNamesNotificationsWhenTheSidebarOpensThem() =
+        theVeilSays(HeaderAction.NOTIFICATIONS.label) { it.sidebar.frontendAction(HeaderAction.NOTIFICATIONS) }
+
+    @Test fun theVeilNamesSearchWhenTheHeaderOpensIt() =
+        theVeilSays(HaText.ui("ui.common.search")) { it.header.invokeAction(HeaderAction.SEARCH) }
+
+    /** The first browser view after a start says it's at `about:blank` once the tap has been sent there: HA went nowhere. */
+    @Test fun theFirstNotificationsAfterAStartOpenThoughTheBrowserBeginsEmpty() {
+        host.trust = { true }
+        val fb = RecordingEngine(paints = false)
+        val page = readyPage(fb)
+        vitroView(page).sidebar.frontendAction(HeaderAction.NOTIFICATIONS)
+        awaitMain("HA's page") { fb.opens.isNotEmpty() && fb.fallbackPage().loads.isNotEmpty() }
+        val fp = fb.fallbackPage()
+        val ha = fb.fallbackOpen().host
+        for (url in listOf("about:blank", fp.loads.single())) {
+            ha.onPageStart(url)
+            ha.onLocationChange(url)
+            idle()
+        }
+        val asked = ArrayList<String>()
+        headerPage(ha, fp.loads.single()) { asked += it.getString("key") }
+        assertEquals(listOf(HeaderAction.NOTIFICATIONS.key), asked)
+        assertFallback(page, fp)
+        // Once HA's page has been there, an empty one does end the visit, and the dashboard's address is a return again.
+        ha.onLocationChange("about:blank")
+        ha.onLocationChange(living)
+        idle()
+        assertNative(page, fp)
+    }
+
     @Test fun assistForANamedPipelineUsesOnlyTheTemporaryPageAndIgnoresLateMessages() {
-        val fb = RecordingEngine()
+        val fb = RecordingEngine(paints = false)
         host.trust = { true }
         host.assist = { error("the pane uses the panel's configured pipeline") }
         val page = readyPage(fb)
@@ -485,6 +541,11 @@ class VitroFallbackReturnTest {
         assertEquals("preferred", options.getString("pipeline_id"))
         assertTrue(options.getBoolean("start_listening"))
         assertTrue(page.canGoBack)
+        val shown = fb.pages.single().view
+        overlay.onPageStop(true)
+        assertTrue("a page that can speak says when its dialog shows", shown.z < vitroView(page).z)
+        overlay.onPortMessage(port, JSONObject().put("type", "assistOpened"))
+        assertTrue(shown.z > vitroView(page).z)
         val closed = JSONObject().put("type", "assistClosed")
         overlay.onPortMessage(port, closed)
         assertTrue(fb.pages.single().closed)
@@ -500,6 +561,16 @@ class VitroFallbackReturnTest {
     }
 
     // ---- Back ----
+
+    @Test fun backLeavesTheFieldSomebodyTypesInFirst() {
+        val page = readyPage(RecordingEngine())
+        val field = dev.glassworks.engine.TypingField(activity)
+        vitroView(page).addView(field, 100, 40)
+        idle()
+        assertTrue(field.requestFocus())
+        page.goBack()
+        assertFalse(field.isFocused)
+    }
 
     @Test fun backGoesThroughTheFallbackPagesOwnHistoryThenToTheNativeViewItCameFrom() {
         val fb = RecordingEngine()

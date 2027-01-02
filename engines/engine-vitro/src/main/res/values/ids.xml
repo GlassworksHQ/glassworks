@@ -34,4 +34,6 @@
     <item name="vitro_spaced_layout" type="id" />
     <!-- Who hides a view from TalkBack (AccessHold). -->
     <item name="vitro_access_hold" type="id" />
+    <!-- On a text field: the view that is its box, with its label and buttons (TapElsewhere). -->
+    <item name="vitro_typing_box" type="id" />
 </resources>
