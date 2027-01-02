@@ -252,23 +252,25 @@ interface ApControls {
  */
 class ReflectedAp(context: Context, private val handler: Handler) : ApControls {
     private val ctx = context.applicationContext
-    private val wifi = ctx.getSystemService(WifiManager::class.java)
+    private val wifi: WifiManager? = ctx.getSystemService(WifiManager::class.java)
 
-    override fun wifiEnabled() = wifi.isWifiEnabled
+    override fun wifiEnabled() = wifi?.isWifiEnabled == true
 
     @Suppress("DEPRECATION")
-    override fun setWifiEnabled(on: Boolean) { wifi.isWifiEnabled = on }
+    override fun setWifiEnabled(on: Boolean) { wifi?.let { it.isWifiEnabled = on } }
 
-    override fun apEnabled() = call("isWifiApEnabled") as Boolean
+    override fun apEnabled() = if (wifi == null) false else call("isWifiApEnabled") as Boolean
 
-    override fun savedConfig(): String? = runCatching { (call("getWifiApConfiguration") as WifiConfiguration?)?.let(::encode) }.getOrNull()
+    override fun savedConfig(): String? = if (wifi == null) null else runCatching { (call("getWifiApConfiguration") as WifiConfiguration?)?.let(::encode) }.getOrNull()
 
     override fun restoreConfig(config: String?): Boolean {
+        if (wifi == null) return false
         val c = config?.let(::decode) ?: return true
         return call("setWifiApConfiguration", WifiConfiguration::class.java to c) as Boolean
     }
 
     override fun setAp(net: HotspotNetwork?, on: Boolean): Boolean {
+        if (wifi == null) return false
         @Suppress("DEPRECATION")
         val config = net?.let {
             WifiConfiguration().apply {

@@ -526,7 +526,7 @@ object ImprovController {
     private fun inline(): Boolean = runCatching { inlineHost?.showsImprovInline() == true }.getOrDefault(false)
 
     private fun releaseDeviceOwner() {
-        val dpm = app.getSystemService(DevicePolicyManager::class.java)
+        val dpm = app.getSystemService(DevicePolicyManager::class.java) ?: return
         if (!dpm.isDeviceOwnerApp(app.packageName)) {
             Log.i(TAG, "release_device_owner: not device owner; nothing to do")
             return
@@ -696,7 +696,7 @@ object ImprovController {
     }
 
     private fun hasNetwork(): Boolean = runCatching {
-        app.getSystemService(ConnectivityManager::class.java).activeNetwork != null
+        app.getSystemService(ConnectivityManager::class.java)?.activeNetwork != null
     }.getOrDefault(false)
 
     /** Auto mode: if a network shows up by other means, report PROVISIONED and stop (like ESPHome). */

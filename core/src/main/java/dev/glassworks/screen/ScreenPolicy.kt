@@ -160,7 +160,7 @@ class ScreenPolicy(
     private lateinit var ctx: Context
     private lateinit var prefs: ScreenSettings
     private lateinit var pm: PowerManager
-    private lateinit var dpm: DevicePolicyManager
+    private var dpm: DevicePolicyManager? = null
     private lateinit var adminComponent: ComponentName
     private val handler = Handler(Looper.getMainLooper())
     private var started = false
@@ -404,7 +404,7 @@ class ScreenPolicy(
         ctx = context.applicationContext
         prefs = settings(ctx)
         pm = ctx.getSystemService(Context.POWER_SERVICE) as PowerManager
-        dpm = ctx.getSystemService(Context.DEVICE_POLICY_SERVICE) as DevicePolicyManager
+        dpm = ctx.getSystemService(Context.DEVICE_POLICY_SERVICE) as? DevicePolicyManager
         adminComponent = ComponentName(ctx, admin)
         lastActivity = SystemClock.elapsedRealtime()
         screenOn = pm.isInteractive && !blackout
@@ -468,12 +468,12 @@ class ScreenPolicy(
     /** Passes the saved presence range to the presence source: null, or why it didn't take. */
     fun applyPresenceRange(): String? = if (started) presence?.setRange(ctx, prefs.presenceRangeM) else null
 
-    val isAdmin: Boolean get() = started && dpm.isAdminActive(adminComponent)
+    val isAdmin: Boolean get() = started && dpm?.isAdminActive(adminComponent) == true
 
     /** Also before [start]: adb's request opens an app that isn't running, and its activity reads it before anything starts. */
     @Suppress("DEPRECATION")
     fun removeAdmin(context: Context) {
-        val policy = context.getSystemService(Context.DEVICE_POLICY_SERVICE) as DevicePolicyManager
+        val policy = context.getSystemService(Context.DEVICE_POLICY_SERVICE) as? DevicePolicyManager ?: return
         val component = ComponentName(context, admin)
         if (policy.isDeviceOwnerApp(context.packageName)) {
             runCatching { policy.clearDeviceOwnerApp(context.packageName) }
@@ -905,7 +905,7 @@ class ScreenPolicy(
         letGo()
         if (isAdmin) {
             try {
-                dpm.lockNow()
+                dpm?.lockNow()
                 sleepAsked = asked
                 return
             } catch (e: SecurityException) {

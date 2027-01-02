@@ -1777,7 +1777,7 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
     private var lastWifiRead: String? = null
 
     private fun isDeviceOwner(): Boolean = runCatching {
-        getSystemService(android.app.admin.DevicePolicyManager::class.java).isDeviceOwnerApp(packageName)
+        getSystemService(android.app.admin.DevicePolicyManager::class.java)?.isDeviceOwnerApp(packageName) == true
     }.getOrDefault(false)
 
     private fun openWifiSettings() {

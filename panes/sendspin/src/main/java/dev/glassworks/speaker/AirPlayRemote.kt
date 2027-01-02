@@ -145,7 +145,7 @@ class AirPlayRemote(
          * named [DacpRemote.serviceName] (case aside) and resolves it. Null after [FIND_MS].
          */
         fun mdns(context: Context): (DacpRemote) -> Found? = { r ->
-            lookup(AndroidNsd(context.getSystemService(Context.NSD_SERVICE) as NsdManager), r)
+            (context.getSystemService(Context.NSD_SERVICE) as? NsdManager)?.let { lookup(AndroidNsd(it), r) }
         }
 
         /**

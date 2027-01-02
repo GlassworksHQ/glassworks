@@ -154,7 +154,7 @@ class AirPlaySpeaker(
                 update(r) { it.copy(announced = false) }
                 null
             }
-            if (!r.running) r.registration?.let { reg -> runCatching { nsd().unregisterService(reg) } }
+            if (!r.running) r.registration?.let { reg -> runCatching { nsd()?.unregisterService(reg) } }
         }
         Log.i(TAG, "AirPlay ready on port $port as ${receiver.serviceName.substringAfter('@')}")
         onChanged()
@@ -195,7 +195,7 @@ class AirPlaySpeaker(
 
     private fun release(r: Run) {
         r.running = false
-        r.registration?.let { reg -> runCatching { nsd().unregisterService(reg) } }
+        r.registration?.let { reg -> runCatching { nsd()?.unregisterService(reg) } }
         r.receiver?.stop()
         r.scheduler.end()
         if (Thread.currentThread() !== r.audioThread) {
@@ -291,9 +291,13 @@ class AirPlaySpeaker(
         }
     }
 
-    private fun nsd() = context.getSystemService(Context.NSD_SERVICE) as NsdManager
+    private fun nsd(): NsdManager? = context.getSystemService(Context.NSD_SERVICE) as? NsdManager
 
-    private fun register(r: Run, receiver: RaopReceiver, port: Int): NsdManager.RegistrationListener {
+    private fun register(r: Run, receiver: RaopReceiver, port: Int): NsdManager.RegistrationListener? {
+        val manager = nsd() ?: run {
+            update(r) { it.copy(announced = false) }
+            return null
+        }
         val info = NsdServiceInfo().apply {
             serviceName = receiver.serviceName
             serviceType = "_raop._tcp"
@@ -309,7 +313,7 @@ class AirPlaySpeaker(
             override fun onServiceUnregistered(info: NsdServiceInfo) {}
             override fun onUnregistrationFailed(info: NsdServiceInfo, code: Int) {}
         }
-        nsd().registerService(info, NsdManager.PROTOCOL_DNS_SD, listener)
+        manager.registerService(info, NsdManager.PROTOCOL_DNS_SD, listener)
         return listener
     }
 
