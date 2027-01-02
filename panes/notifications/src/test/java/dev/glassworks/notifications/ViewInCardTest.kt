@@ -63,7 +63,7 @@ class ViewInCardTest {
     private val root = FrameLayout(Robolectric.buildActivity(Activity::class.java).setup().get()).also { (it.context as Activity).setContentView(it) }
 
     private val overlay = root.let {
-        NotificationOverlay(root.context, hub, images = { fetched.await(5, java.util.concurrent.TimeUnit.SECONDS); ImageFetch.Failed("no camera") }, now = { t }).also {
+        NotificationOverlay(root.context, hub, images = { fetched.await(5, java.util.concurrent.TimeUnit.SECONDS); ImageFetch.Failed(HaImages.REFUSED) }, now = { t }).also {
             root.addView(it, FrameLayout.LayoutParams(-1, -1))
             it.dispatchWindowVisibilityChanged(View.VISIBLE)
             it.screenOn = { screenOn }
@@ -259,7 +259,7 @@ class ViewInCardTest {
         val card = holder()
         fetched.countDown()
         val until = System.currentTimeMillis() + 5_000
-        fun said() = views(overlay).filterIsInstance<TextView>().any { "no camera" in it.text }
+        fun said() = views(overlay).filterIsInstance<TextView>().any { "refused" in it.text }
         while (!said() && System.currentTimeMillis() < until) { Thread.sleep(10); later(10) }
         assertTrue(said())
         assertSame(card, holder())

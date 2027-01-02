@@ -7,16 +7,27 @@ package dev.glassworks.notifications
 import dev.glassworks.net.HappyEyeballs
 import dev.glassworks.net.HttpClient
 import java.io.IOException
+import java.io.InterruptedIOException
 
 /** What fetching a notification's picture gave. */
 sealed class ImageFetch {
-    class Ok(val bytes: ByteArray, val contentType: String) : ImageFetch() {
-        override fun toString() = "Ok(${bytes.size} bytes, $contentType)"
-    }
+    class Ok(val bytes: ByteArray, val contentType: String) : ImageFetch()
 
-    class Failed(private val message: () -> String) : ImageFetch() {
-        constructor(reason: String) : this({ reason })
-        val reason: String get() = message()
+    /** [why] it failed, one of the numbers of [HaImages], and the [value] its text names. */
+    class Failed(private val why: Int, private val value: Any? = null) : ImageFetch() {
+        /** In the language the panel speaks now. */
+        val reason: String get() = when (why) {
+            HaImages.NOT_LOCAL -> notificationText("notifications.notLocal")
+            HaImages.SIGNED_OUT -> notificationText("notifications.signedOut")
+            HaImages.SLOW -> notificationText("notifications.slow")
+            HaImages.UNREACHABLE -> notificationText("notifications.unreachable")
+            HaImages.REFUSED -> notificationText("notifications.refused")
+            HaImages.REDIRECT -> notificationText("notifications.redirect")
+            HaImages.STATUS -> notificationText("notifications.status", "status" to value)
+            HaImages.LARGE -> notificationText("notifications.large", "size" to value)
+            HaImages.TYPE -> notificationText("notifications.type", "type" to (value ?: notificationText("notifications.missingType")))
+            else -> notificationText("notifications.unreadable")
+        }
     }
 }
 
@@ -52,22 +63,22 @@ class HaImages(
 ) : NotificationImages {
 
     override fun fetch(url: String): ImageFetch {
-        if (HaUrls.resolve(haBase(), url) != url) return ImageFetch.Failed { notificationText("notifications.notLocal") }
-        val t = token() ?: return ImageFetch.Failed { notificationText("notifications.signedOut") }
+        if (HaUrls.resolve(haBase(), url) != url) return ImageFetch.Failed(NOT_LOCAL)
+        val t = token() ?: return ImageFetch.Failed(SIGNED_OUT)
         val r = try {
             http.get(url, mapOf("Authorization" to "Bearer $t", "Accept" to "image/*"), maxBytes)
-        } catch (e: IOException) {
-            val error = e.javaClass.simpleName
-            return ImageFetch.Failed { notificationText("notifications.unreachable", "error" to error) }
+        } catch (_: InterruptedIOException) { // no answer in time
+            return ImageFetch.Failed(SLOW)
+        } catch (_: IOException) {
+            return ImageFetch.Failed(UNREACHABLE)
         }
-        val status = r.status
         val type = r.contentType?.substringBefore(';')?.trim()?.lowercase()
         return when {
-            r.status == 401 || r.status == 403 -> ImageFetch.Failed { notificationText("notifications.refused") }
-            r.status in 300..399 -> ImageFetch.Failed { notificationText("notifications.redirect") }
-            r.status != 200 -> ImageFetch.Failed { notificationText("notifications.status", "status" to status) }
-            r.tooLarge -> ImageFetch.Failed { notificationText("notifications.large", "size" to maxBytes / 1024 / 1024) }
-            type == null || type !in TYPES -> ImageFetch.Failed { notificationText("notifications.type", "type" to (type ?: notificationText("notifications.missingType"))) }
+            r.status == 401 || r.status == 403 -> ImageFetch.Failed(REFUSED)
+            r.status in 300..399 -> ImageFetch.Failed(REDIRECT)
+            r.status != 200 -> ImageFetch.Failed(STATUS, r.status)
+            r.tooLarge -> ImageFetch.Failed(LARGE, maxBytes / 1024 / 1024)
+            type == null || type !in TYPES -> ImageFetch.Failed(TYPE, type)
             else -> ImageFetch.Ok(r.body, type)
         }
     }
@@ -78,6 +89,18 @@ class HaImages(
 
         /** Bitmaps Android decodes. No SVG: it's a document, not a picture, and can carry scripts and links. */
         val TYPES = setOf("image/jpeg", "image/png", "image/webp", "image/gif")
+
+        // Why there's no picture ([ImageFetch.Failed]).
+        const val NOT_LOCAL = 1
+        const val SIGNED_OUT = 2
+        const val SLOW = 3
+        const val UNREACHABLE = 4
+        const val REFUSED = 5
+        const val REDIRECT = 6
+        const val STATUS = 7
+        const val LARGE = 8
+        const val TYPE = 9
+        const val UNREADABLE = 10
     }
 }
 
