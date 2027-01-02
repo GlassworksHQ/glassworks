@@ -68,8 +68,9 @@ class ScriptConnection(context: Context, private val service: Class<out ScriptSe
         close()
     }
 
-    private fun release(mine: Held) {
-        synchronized(this) { if (held === mine) held = null }
+    /** Whole before anybody asks for the next one: let go of after that, Android ends the new process as one nobody needs. */
+    private fun release(mine: Held): Unit = synchronized(this) {
+        if (held === mine) held = null
         if (mine.bound.compareAndSet(true, false)) runCatching { app.unbindService(mine) }
     }
 

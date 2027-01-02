@@ -72,4 +72,27 @@ class ScriptServiceTest {
         assertEquals(0, system.bound.size)
         assertEquals("the main thread may be busy with the page", if (android.os.Build.VERSION.SDK_INT >= 29) 2 else 0, system.direct)
     }
+
+    /** Android 8 and 10 end a process that's just starting when the last one's connection is let go of after the next was asked for. */
+    @Test fun `the next process is asked for once the last is let go of, whoever does that`() {
+        val order = java.util.Collections.synchronizedList(ArrayList<String>())
+        val slow = java.util.concurrent.CountDownLatch(1)
+        val inside = java.util.concurrent.CountDownLatch(1)
+        val base = System(RuntimeEnvironment.getApplication())
+        val system = object : ContextWrapper(base) {
+            override fun getApplicationContext(): Context = this
+            override fun bindService(service: Intent, flags: Int, executor: java.util.concurrent.Executor, conn: ServiceConnection) = base.bindService(service, flags, executor, conn).also { order += "asked" }
+            override fun unbindService(conn: ServiceConnection) { inside.countDown(); slow.await(5, java.util.concurrent.TimeUnit.SECONDS); base.unbindService(conn); order += "let go" }
+        }
+        val connection = ScriptConnection(system)
+        connection.open()
+        val first = base.bound.single()
+        val android = Thread { first.onServiceDisconnected(name) }.apply { start() }
+        inside.await()
+        val engine = Thread { connection.open() }.apply { start() }
+        Thread.sleep(200)
+        slow.countDown()
+        android.join(); engine.join()
+        assertEquals(listOf("asked", "let go", "asked"), order.toList())
+    }
 }
