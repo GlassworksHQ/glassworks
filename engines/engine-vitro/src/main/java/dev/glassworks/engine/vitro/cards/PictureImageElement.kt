@@ -320,8 +320,8 @@ internal class PictureImageElement(
         val request = ++imageRequest
         broken.asked(url)
         // Asked for again after another state was requested in between: ask `sized` again so it cancels the other
-        // load and resumes sharpening this one (#4500).
-        if (url == shownUrl && url == askedUrl) {
+        // load and resumes sharpening this one (#4500). Reload if an animated WebP lost its source to low memory.
+        if (url == shownUrl && url == askedUrl && playback?.lostSource != true) {
             loadingUrl = null
             return
         }
@@ -402,7 +402,16 @@ internal class PictureImageElement(
         if (feed != null || ctx.scope.lookOnly) return
         // Equivalent CSS filters leave the running drawable in place.
         if (imageView.drawable is Animatable) return
-        val next = filtered.source?.let { AnimatedWebp.forImage(imageView, it, ctx.main) }
+        val next = filtered.source?.let {
+            AnimatedWebp.forImage(imageView, it, ctx.main) {
+                shownUrl = null
+                askedUrl = null
+                if (playback != null && isAttachedToWindow) unlinkMedia()
+                playback = null
+                media = null
+                updateVisuals()
+            }
+        }
         if (playback == null && next == null) return
         playback?.show(false)
         if (playback != null && isAttachedToWindow) unlinkMedia()

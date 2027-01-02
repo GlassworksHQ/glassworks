@@ -618,6 +618,38 @@ class PictureImageElementTest {
     }
 
     @Test
+    fun animatedWebpResumesAfterRunningLowMemoryTrim() {
+        val card = buildCard(
+            """{"type":"image","image":"$loop","style":{"left":"50%","top":"50%","width":"40px"}}""",
+        )
+        val floor = all(card).first { it.javaClass.simpleName == "FloorplanLayout" } as ViewGroup
+        val element = floor.getChildAt(1)
+        val image = all(element).filterIsInstance<ImageView>().single()
+        try {
+            await("animated WebP starts") { image.drawable is Animatable }
+            VitroImageCache.trim(ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW)
+            idleMainLooper()
+            assertTrue("low memory stops decoder and shows first frame", image.drawable is BitmapDrawable)
+
+            // Re-showing the element reloads once and animates again instead of staying frozen on frame 1.
+            card.setViewHidden(true)
+            card.setViewHidden(false)
+            await("existing element animates again after low memory") { image.drawable is Animatable }
+
+            // A newly built card for the same URL after RUNNING_LOW also animates (not stuck on a sourceless cache hit).
+            VitroImageCache.trim(ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW)
+            idleMainLooper()
+            val rebuilt = buildCard(
+                """{"type":"image","image":"$loop","style":{"left":"50%","top":"50%","width":"40px"}}""",
+            )
+            val rebuiltImage = all(rebuilt).filterIsInstance<ImageView>().last()
+            await("rebuilt element animates after low memory") { rebuiltImage.drawable is Animatable }
+        } finally {
+            VitroImageCache.clear()
+        }
+    }
+
+    @Test
     fun failedStateImageLoadClearsPreviousPicture() {
         val green = pngDataUri(16, 16, Color.GREEN)
         store.putLocal(EntityState("light.a", "on", mapOf("friendly_name" to "A")))

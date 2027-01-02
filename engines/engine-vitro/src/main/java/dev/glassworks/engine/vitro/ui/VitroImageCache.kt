@@ -367,6 +367,7 @@ internal object VitroImageCache {
         if (level == ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN) return@synchronized
         for ((key, value) in bitmaps.snapshot()) if (value is Encoded) bitmaps.remove(key)
         if (level >= ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW) {
+            for ((key, value) in bitmaps.snapshot()) if (value is Bitmap && AnimatedWebp.hasSource(value)) bitmaps.remove(key)
             AnimatedWebp.clear()
             PlanPng.lowMemory()
             WeatherPictures.evictAll()

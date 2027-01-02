@@ -323,6 +323,8 @@ object HaFrontend {
 
     /** Forgets what is installed (a new server, or tests). */
     fun reset() {
+        maxCacheBytes = DEFAULT_MAX_CACHE_BYTES
+        maxCacheFiles = DEFAULT_MAX_CACHE_FILES
         synchronized(lock) {
             installed = null
             clearOwner()
@@ -377,11 +379,12 @@ object HaFrontend {
         }
         val source = sourceOf(app, meta, language) ?: return null
         val (strings, complete) = stringsFor(origin, meta, language, source, firstScreenOnly) ?: return null
-        // Never point an offline restart at a build whose strings are still only in memory.
-        if (complete) {
+        // Never point an offline restart at a build whose strings are still only in memory, or that the disk had no room for.
+        val files = listOfNotNull(metaFile(app), fileOf(meta, language)?.let { (lang, hash) -> stringsFile(STRINGS, lang, hash) })
+        if (complete && files.all { File(cacheDir, it).isFile }) {
             val rec = JSONObject().put("app", app).put(MODULES, JSONArray(modules))
             if (!haVersion.isNullOrEmpty()) rec.put("ha_version", haVersion)
-            store("current-${key(origin)}.json", rec.toString())
+            if (store(currentFile(origin), rec.toString())) pruneCache(keep = files.toSet() + currentFile(origin))
         }
         return Loaded(meta, strings, complete, source)
     }
@@ -466,7 +469,10 @@ object HaFrontend {
         }
         if (complete) {
             // The older tables of these words served offline until now.
-            if (store("$STRINGS-$file", JSONObject(out).toString())) OLDER_STRINGS.forEach { File(cacheDir, "$it-$file").delete() }
+            if (store("$STRINGS-$file", JSONObject(out).toString())) {
+                OLDER_STRINGS.forEach { File(cacheDir, "$it-$file").delete() }
+                pruneCache(keep = setOf("$STRINGS-$file", "meta-${source.substringBefore('/')}.json"))
+            }
             partial = null
         }
         return out to complete
@@ -511,6 +517,55 @@ object HaFrontend {
             tmp.renameTo(File(dir, name))
         }.getOrDefault(false)
     }
+
+    /**
+     * Bounds [cacheDir] to [maxCacheFiles] and [maxCacheBytes], deleting oldest unreferenced files first.
+     * Never deletes files needed by any running version (`current-*.json`, its `meta-*.json`, any language's
+     * strings table referenced by that metadata, or [keep]).
+     */
+    private fun pruneCache(keep: Set<String> = emptySet()) {
+        val dir = cacheDir ?: return
+        val files = dir.listFiles()?.filter { it.isFile && !it.name.endsWith(".tmp") } ?: return
+        var totalBytes = files.sumOf { it.length() }
+        var count = files.size
+        if (count <= maxCacheFiles && totalBytes <= maxCacheBytes) return
+        val protected = HashSet<String>(keep)
+        val activeApps = HashSet<String>()
+        for (f in files) {
+            if (f.name.startsWith("current-") && f.name.endsWith(".json")) {
+                protected += f.name
+                cached(f.name)?.optString("app")?.takeIf { it.isNotEmpty() }?.let { app ->
+                    activeApps += app
+                    protected += "meta-$app.json"
+                }
+            }
+        }
+        appliedApp()?.let { app ->
+            activeApps += app
+            protected += "meta-$app.json"
+        }
+        for (app in activeApps) {
+            val translations = cached("meta-$app.json")?.optJSONObject("translations") ?: continue
+            for (lang in translations.keys()) {
+                val hash = translations.optJSONObject(lang)?.optString("hash")?.takeIf { it.isNotEmpty() } ?: continue
+                protected += "$STRINGS-$lang-$hash.json"
+            }
+        }
+        val candidates = files.filter { it.name !in protected }.sortedWith(compareBy<File>({ it.lastModified() }, { it.name }))
+        for (f in candidates) {
+            if (count <= maxCacheFiles && totalBytes <= maxCacheBytes) break
+            val len = f.length()
+            if (f.delete()) {
+                count--
+                totalBytes -= len
+            }
+        }
+    }
+
+    internal const val DEFAULT_MAX_CACHE_BYTES = 4L * 1024 * 1024
+    internal const val DEFAULT_MAX_CACHE_FILES = 24
+    @Volatile internal var maxCacheBytes: Long = DEFAULT_MAX_CACHE_BYTES
+    @Volatile internal var maxCacheFiles: Int = DEFAULT_MAX_CACHE_FILES
 
     private const val MAX_BYTES = 4 * 1024 * 1024
     private const val MAX_REDIRECTS = 5

@@ -26,6 +26,7 @@ internal class AnimatedWebp private constructor(
     private val view: ImageView,
     private val first: Bitmap,
     private val main: Handler,
+    private val onEvicted: () -> Unit,
 ) {
     // The displayed still may be a filtered copy or use nearest-neighbor scaling.
     private val still = view.drawable
@@ -33,6 +34,9 @@ internal class AnimatedWebp private constructor(
     private var animation: Animatable2? = null
     private var failed = false
     private var finished = false
+    private var evictedNotified = false
+
+    val lostSource: Boolean get() = sources.get(first) == null
     // Each drawable is used once. An end callback posted before stop must neither keep the card
     // alive nor stop a replacement that has taken its place.
     private class End(player: AnimatedWebp) : Animatable2.AnimationCallback() {
@@ -76,7 +80,14 @@ internal class AnimatedWebp private constructor(
             return
         }
         if (this in active || active.size >= MAX_ACTIVE || first.isRecycled) return
-        val bytes = sources.get(first)?.bytes ?: return
+        val bytes = sources.get(first)?.bytes
+        if (bytes == null) {
+            if (!evictedNotified) {
+                evictedNotified = true
+                onEvicted()
+            }
+            return
+        }
         active.add(this)
         val task = object : Runnable {
             override fun run() {
@@ -155,8 +166,10 @@ internal class AnimatedWebp private constructor(
             sources.put(first, Source(if (bytes.size == length) bytes else bytes.copyOf(length), first.allocationByteCount + length))
         }
 
-        fun forImage(view: ImageView, first: Bitmap, main: Handler): AnimatedWebp? =
-            sources.get(first)?.let { AnimatedWebp(view, first, main) }
+        fun hasSource(first: Bitmap): Boolean = sources.get(first) != null
+
+        fun forImage(view: ImageView, first: Bitmap, main: Handler, onEvicted: () -> Unit = {}): AnimatedWebp? =
+            sources.get(first)?.let { AnimatedWebp(view, first, main, onEvicted) }
 
         fun clear() {
             sources.evictAll()

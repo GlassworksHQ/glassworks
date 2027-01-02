@@ -60,17 +60,24 @@ class PanelBlueprints(
     fun access(): BlueprintAccess {
         val now = context() to settingsText.language()
         val a = answer?.takeIf { it.context == now }
-        if ((a == null || clock() - a.at > FRESH_MS) && checking.compareAndSet(false, true)) {
-            exec.execute {
-                val about = context() to settingsText.language()
-                val access = runCatching(check).getOrElse { BlueprintAccess.Off(HaBlueprintClient.UNREACHABLE) }
-                answer = Answer(about, access, clock())
-                checking.set(false)
-                // Home Assistant or the sign-in changed while it ran: check again for the new one.
-                if ((context() to settingsText.language()) != about) access()
-            }
+        if ((a == null || clock() - a.at > FRESH_MS) && !exec.isShutdown && checking.compareAndSet(false, true)) {
+            runCatching {
+                exec.execute {
+                    val about = context() to settingsText.language()
+                    val access = runCatching(check).getOrElse { BlueprintAccess.Off(HaBlueprintClient.UNREACHABLE) }
+                    answer = Answer(about, access, clock())
+                    checking.set(false)
+                    // Home Assistant or the sign-in changed while it ran: check again for the new one.
+                    if ((context() to settingsText.language()) != about) access()
+                }
+            }.onFailure { checking.set(false) }
         }
         return a?.access ?: BlueprintAccess.Checking
+    }
+
+    /** Stops the background check thread when its owning activity or page is destroyed. */
+    fun close() {
+        exec.shutdownNow()
     }
 
     /** [pane]'s Blueprints card, or null when it has none. [open] takes a link the panel opens in its dashboard. */
