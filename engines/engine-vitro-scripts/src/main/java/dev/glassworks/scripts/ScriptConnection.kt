@@ -23,6 +23,7 @@ class ScriptConnection(context: Context, private val service: Class<out ScriptSe
     /** Android gives the same binder to the same intent, and two users of one engine would close it on each other. */
     private val name = "engine ${made.incrementAndGet()}"
     private var held: Held? = null
+    @Volatile private var user: SharedProcess.User? = null
 
     private inner class Held : ServiceConnection {
         val came = CountDownLatch(1)
@@ -37,6 +38,7 @@ class ScriptConnection(context: Context, private val service: Class<out ScriptSe
 
     override fun open(): IBinder? {
         close()
+        user = shared.join()
         val mine = Held()
         synchronized(this) { held = mine }
         val bound = runCatching { app.bindService(Intent(app, service).setAction(name), mine, BIND_AUTO_CREATE) }.getOrDefault(false)
@@ -44,14 +46,21 @@ class ScriptConnection(context: Context, private val service: Class<out ScriptSe
         return mine.binder.also { if (it == null) close() }
     }
 
-    override fun close() { synchronized(this) { held }?.let(::release) }
+    override fun close() {
+        synchronized(this) { held }?.let(::release)
+        user?.let(shared::leave)
+    }
+
+    override val endedForAnother: Boolean get() = user?.endedForAnother == true
+    override fun <T : Any> turn(alone: Boolean, call: () -> T?): T? = shared.turn(user, alone, call)
 
     override fun kill() {
         val mine = synchronized(this) { held } ?: return
+        shared.endsFor(user)
         val nothing = Parcel.obtain()
         runCatching { mine.binder?.transact(Wire.END, nothing, null, IBinder.FLAG_ONEWAY) }
         nothing.recycle()
-        release(mine)
+        close()
     }
 
     private fun release(mine: Held) {
@@ -63,5 +72,6 @@ class ScriptConnection(context: Context, private val service: Class<out ScriptSe
         /** The main thread has to hear of it first, and may be busy with a page. */
         const val START_MS = 10_000L
         val made = AtomicInteger()
+        val shared = SharedProcess()
     }
 }

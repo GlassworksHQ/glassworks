@@ -103,8 +103,12 @@ internal class ButtonCardScripts private constructor(
     private var toldFor: EntityState? = null
     private var toldOf: List<ButtonCardPlaces.Place> = emptyList()
 
-    /** The card shows the last judged answer, and nothing waits: the same one again changes nothing. */
-    @Volatile private var showsIt = false
+    /** The answers that were judged, counted, and which of them the card shows, or -1: while that's the last one, the same again changes nothing. */
+    @Volatile private var told = 0
+    @Volatile private var shown = -1
+
+    /** The card was drawn for [s], maybe without a word of its scripts: with an old answer, for a state it may leave again before they run. Main thread. */
+    fun drew(s: EntityState?) { if (s != drawnFor) { drawnFor = s; shown = -1 } }
 
     /** The card came on the page. */
     fun start() {
@@ -160,17 +164,18 @@ internal class ButtonCardScripts private constructor(
 
     private fun answered(answer: CardScriptAnswer) {
         // A state that many cards read changes all the time, and nearly all of them say the same again.
-        if (showsIt && answer.text != null && answer.text == toldText && askedFor == toldFor && asked == toldOf && answer.reads.isEmpty() && answer.missing.isEmpty()) return
-        showsIt = false
+        if (shown == told && answer.text != null && answer.text == toldText && askedFor == toldFor && asked == toldOf && answer.reads.isEmpty() && answer.missing.isEmpty()) return
+        val n = told + 1
+        told = n
         toldText = answer.text; toldFor = askedFor; toldOf = asked
         // An answer that's too much for what judges it (brackets in brackets, thousands deep) is one only a browser shows.
-        val outcome: () -> Unit = runCatching { judged(answer, askedFor) }.getOrElse { ::leave }
+        val outcome: () -> Unit = runCatching { judged(answer, askedFor, n) }.getOrElse { ::leave }
         val seen = maxOf(askedOf, host.listed)
         ctx.main.post { if (unit != null) take(answer, seen, outcome) }
     }
 
-    /** What the card does with [answer], worked out for [s]. */
-    private fun judged(answer: CardScriptAnswer, s: EntityState?): () -> Unit {
+    /** What the card does with [answer], the [n]th, worked out for [s]. */
+    private fun judged(answer: CardScriptAnswer, s: EntityState?, n: Int): () -> Unit {
         val values = answer.text?.let(::values)
         val raw = if (values == null || values === FAILED) null else places.with(values)
         val placed = raw != null && values!!.keys.any { it.kind == ButtonCardPlaces.Kind.COLOR } && ButtonCardCompat.placesGradient(raw)
@@ -178,8 +183,8 @@ internal class ButtonCardScripts private constructor(
             when {
                 values == null || placed -> leave()
                 raw == null -> { drawn = true; drawnValues = null; show.failed() }
-                values == drawnValues && s == drawnFor -> showsIt = true
-                else -> { drawn = true; drawnValues = values; drawnFor = s; host.looks[key] = raw; show.draw(raw, s); showsIt = true }
+                values == drawnValues && s == drawnFor -> shown = n
+                else -> { drawn = true; drawnValues = values; drawnFor = s; host.looks[key] = raw; show.draw(raw, s); shown = n }
             }
             pause(paused)
         }

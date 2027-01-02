@@ -186,6 +186,54 @@ class ButtonCardScriptsTest {
         }
     }
 
+    /** An older answer that's drawn once a newer one was judged isn't "the last one": that one waits, and the same again has to let it go. */
+    @Test fun `an answer that waits is let go by the same one without a gap`() {
+        put("light.a", "1")
+        val card = card("""{"entity":"light.a","name":"[[[ return entity.state !== '2' ? 'one' : typeof states['sensor.late'] === 'x' ? 'never' : 'two' ]]]"}""")
+        card.shows("one")
+        fun ran(what: () -> Unit) {
+            val before = link.runs.get()
+            what()
+            val end = System.nanoTime() + 5_000_000_000
+            while (link.runs.get() == before && System.nanoTime() < end) Thread.sleep(2)
+            assertTrue("it ran", link.runs.get() > before)
+            Thread.sleep(150) // and was judged: the main thread has done nothing of it yet
+        }
+        ran { put("light.a", "1b") }
+        ran { put("light.a", "2") }
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals("it waits for sensor.late", listOf("one"), card.texts())
+        ran { put("sensor.late", "here") }
+        shadowOf(Looper.getMainLooper()).idleFor(300, TimeUnit.MILLISECONDS)
+        assertEquals(listOf("two"), card.texts())
+    }
+
+    /** As when an action fails: what it would have made is gone before the scripts have run for it, but the card was drawn with it meanwhile. */
+    @Test fun `a state that's back before the scripts ran is drawn again`() {
+        val hold = java.util.concurrent.atomic.AtomicReference<CountDownLatch?>()
+        val busy = LocalLink { hold.get()?.await(10, TimeUnit.SECONDS) }
+        reset(); on(busy)
+        put("light.a", "on"); put("light.b", "on")
+        val card = card("""{"entity":"light.a","name":"[[[ return 'Always' ]]]","show_state":true,"styles":{"card":[{"height":"50vh"}]}}""")
+        card.shows("Always", "On")
+        val other = card("""{"entity":"light.b","name":"[[[ return entity.state ]]]"}""")
+        other.shows("on")
+        val was = store["light.a"]!!
+        hold.set(CountDownLatch(1))
+        val before = busy.runs.get()
+        put("light.b", "off")
+        val end = System.nanoTime() + 5_000_000_000
+        while (busy.runs.get() == before && System.nanoTime() < end) Thread.sleep(2)
+        put("light.a", "off")
+        shadowOf(Looper.getMainLooper()).idle()
+        card.viewportChanged()
+        assertEquals("drawn by a resize", listOf("Always", "Off"), card.texts())
+        store.putLocal(was)
+        shadowOf(Looper.getMainLooper()).idle()
+        hold.getAndSet(null)!!.countDown()
+        card.shows("Always", "On")
+    }
+
     /** Every answer is judged on the one thread the scripts' answers come on. */
     @Test fun `an answer with brackets by the ten thousand holds up no other card`() {
         put("light.a", "on")

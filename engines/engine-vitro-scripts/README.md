@@ -40,7 +40,7 @@ and returns an object whose methods run other people's scripts. Each card is a *
 | `LEFT` | It asked for the page, `Intl`, a withheld attribute, or anything else a browser has and this hasn't | The unit is over: show the card in a browser |
 | `TIME` | Over 50 ms of processor time, and then over 400 ms by itself: a slow moment is no fault of the script's | Over |
 | `MEMORY` | The engine reached 16 MB with it, and again alone in a new process, or for the third time in 10 minutes | Over. The others run in a new process |
-| `CRASHED` | It hung: 0.5 s of processor time past its own, or 15 s by the clock alone. Or the process stopped twice in a row while it ran alone (five times if that was while every state went over), or doesn't start | Over |
+| `CRASHED` | It hung: 0.5 s of processor time past its own, or 15 s by the clock alone. Or the process stopped while it ran alone: twice in a row, or six times in 10 minutes, where a stop while every state goes over counts only for the six. Or the process didn't start six times in a row | Over |
 
 **One script can't get at another.** All of them run in one context, where everything they share is frozen: the built-in objects, the states,
 what the space hands them. One that tries to change any of it leaves (`host.shared`), so nothing of a script stays after its run. What `eval`
@@ -62,6 +62,10 @@ ways out of a full memory have had bug after bug, and a script can choose which 
 
 **A hang** is a loop in the engine's own C code, such as `reverse()` of an array of four billion: no time limit reaches it. While a call takes long the app asks
 the process which unit it's at and how much processor time that has had, and ends the process for it. The others wait for that and for a new process.
+
+**When the process stops, nobody is over for what happened while they didn't run.** Each card that was in the call runs by itself next, and the one it stops with again is tried
+once more at once. Cards that were there three times in 10 minutes though none of them stops it alone go on by themselves for a while. All pages share the
+process (`SharedProcess`): its end for one page's card isn't held against another page's, and a card that runs by itself is alone among all pages.
 
 With no unit there is no process, and it ends 30 seconds after the last one. An app registers it with `VitroScripts.register()`,
 which loads nothing by itself: the setting has to be on, and a card has to have a script. Nothing of a script or a state goes into a log.

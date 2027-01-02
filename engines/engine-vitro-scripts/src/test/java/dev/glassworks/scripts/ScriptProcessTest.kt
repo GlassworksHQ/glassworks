@@ -401,6 +401,191 @@ class ScriptProcessTest {
         assertQuiet()
     }
 
+    /** One template on many cards: with the same change each of them stops the process from then on. */
+    private fun turnBad(bad: Int) {
+        lateinit var link: Link
+        val turned = AtomicInteger()
+        link = Link { if ("turns" in it && turned.get() == 1) { link.stop(); throw DeadObjectException() } }
+        start(link, ScriptLimits(hangMs = 2_000, idleMs = 20_000))
+        repeat(bad) { add("bad$it", "return 'turns$it' + states['light.a'].state") }
+        add("good", "return states['light.a'].state")
+        next(bad + 1)
+        val before = link.opened.get()
+        turned.set(1)
+        change("light.a", "1")
+        assertEquals((0 until bad).associate { "bad$it" to "CRASHED" } + ("good" to "1"), next(bad + 1))
+        assertEquals("one for all of them, and two for each bad one", 1 + 2 * bad, link.opened.get() - before)
+        change("light.a", "2")
+        assertEquals("the good one goes on", mapOf("good" to "2"), next())
+    }
+
+    @Test fun `two cards that turn bad at once take nobody with them`() = turnBad(2)
+    @Test fun `eight cards that turn bad at once take nobody with them`() = turnBad(8)
+
+    @Test fun `two cards whose process ends every time they're given the states take nobody with them`() {
+        val link = Link()
+        val ends = AtomicInteger()
+        withHandover(link, ends)
+        add("count2", "return Object.values(states).length + states['light.a'].state")
+        assertEquals(mapOf("count2" to "3on"), next())
+        link.stop()
+        ends.set(Int.MAX_VALUE)
+        change("light.a", "1")
+        assertEquals(mapOf("count" to "CRASHED", "count2" to "CRASHED", "b" to "1off", "c" to "1on"), next(4))
+        change("light.a", "2")
+        assertEquals(mapOf("b" to "2off", "c" to "2on"), next(2))
+    }
+
+    /** As on a panel with little memory. What happened to others, or to all of them together, adds up against nobody. */
+    @Test fun `twelve ends from outside within ten minutes shut nobody out`() {
+        lateinit var link: Link
+        val during = java.util.concurrent.atomic.AtomicReference("nobody")
+        link = Link { if (during.get() in it) { during.set("nobody"); link.stop(); throw DeadObjectException() } }
+        start(link)
+        val units = listOf("a", "b", "c")
+        units.forEach { add(it, "return '$it' + states['light.a'].state") }
+        next(3)
+        for (i in 1..12) {
+            during.set("'${units[i % 3]}'") // while one or another of them has its turn
+            change("light.a", "$i")
+            assertEquals(units.associateWith { "$it$i" }, next(3))
+        }
+        // It went wrong with all of them there, again and again, so for a while each runs by itself.
+        link.messages.set(0)
+        change("light.a", "x")
+        assertEquals(units.associateWith { it + "x" }, next(3))
+        assertEquals(3, link.messages.get())
+    }
+
+    @Test fun `one that stops the process every other time is over in the end, and nobody else`() {
+        lateinit var link: Link
+        val runs = AtomicInteger()
+        link = Link { if ("odd" in it && runs.incrementAndGet() % 2 == 0) { link.stop(); throw DeadObjectException() } }
+        start(link)
+        add("bad", "return 'odd' + states['light.a'].state"); add("good", "return states['light.a'].state")
+        next(2)
+        var last = emptyMap<String, String>()
+        for (i in 1..40) {
+            change("light.a", "$i")
+            last = next(2)
+            assertEquals("$i", last["good"])
+            if (last["bad"] == "CRASHED") break
+        }
+        assertEquals("CRASHED", last["bad"])
+        change("light.a", "x")
+        assertEquals(mapOf("good" to "x"), next())
+    }
+
+    /** All limits a tenth of the real ones, but for the count: 128 cards that had 50 ms once too few, and take about 150 of their 400. */
+    @Test fun `many slow cards in one trip are no hang`() {
+        val link = Link()
+        start(link, ScriptLimits(runMs = 5, slowMs = 40, hangMs = 1_500, idleMs = 20_000))
+        val units = (1..128).map { "u$it" }
+        units.forEach { add(it, "const t = Date.now(); while (Date.now() - t < 15); return states['light.a'].state") }
+        next(128)
+        val before = link.opened.get()
+        change("light.a", "1")
+        assertEquals(units.associateWith { "1" }, next(128))
+        assertEquals("no process was ended", before, link.opened.get())
+    }
+
+    /** A page with one such card, left and opened again within the 30 s the process stays. */
+    @Test fun `the process forgets the last card of a page too`() {
+        val link = Link()
+        start(link, ScriptLimits(hangMs = 20_000, idleMs = 60_000))
+        repeat(600) {
+            val unit = add("u", "return 1 /*${"x".repeat(60_000)}*/")
+            assertEquals(mapOf("u" to "1"), next())
+            scripts.remove(unit)
+        }
+        assertEquals(1, link.opened.get())
+    }
+
+    /** As with the real process: each page has an engine of its own in the one process there is, and its end is everybody's. */
+    private class House {
+        private val shared = SharedProcess()
+        @Volatile private var gone = CountDownLatch(1)
+        fun stop() = gone.countDown()
+
+        inner class Room(private val onRun: (String, CountDownLatch) -> Unit) : ScriptLink {
+            @Volatile private var user: SharedProcess.User? = null
+            @Volatile var now: Pair<Int, Int>? = null
+            override val endedForAnother get() = user?.endedForAnother == true
+            override fun <T : Any> turn(alone: Boolean, call: () -> T?): T? = shared.turn(user, alone, call)
+            override fun close() { user?.let(shared::leave) }
+            override fun kill() { shared.endsFor(user); stop(); close() }
+            override fun open(): IBinder {
+                close()
+                user = shared.join()
+                val mine = synchronized(shared) { if (gone.count == 0L) gone = CountDownLatch(1); gone }
+                val kept = HashMap<Int, ByteArray>()
+                return object : ScriptBinder() {
+                    override fun onTransact(code: Int, data: Parcel, reply: Parcel?, flags: Int): Boolean {
+                        if (mine.count == 0L) throw DeadObjectException()
+                        val busy = now
+                        if (code == Wire.NOW && busy != null) { reply!!.writeInt(busy.first); reply.writeInt(busy.second); return true }
+                        if (code == Wire.RUN) {
+                            val at = data.dataPosition()
+                            repeat(data.readInt()) {
+                                val reader = data.readInt(); data.createByteArray()
+                                onRun((data.createByteArray()?.also { a -> kept[reader] = a } ?: kept.getValue(reader)).decodeToString(), mine)
+                                data.readInt()
+                            }
+                            data.setDataPosition(at)
+                        }
+                        if (mine.count == 0L) throw DeadObjectException()
+                        return super.onTransact(code, data, reply, flags).also { if (mine.count == 0L && code != Wire.NOW) throw DeadObjectException() }
+                    }
+                }
+            }
+        }
+    }
+
+    @Test fun `the end of the process for one page is no fault of another page's`() {
+        val house = House()
+        val waits = AtomicInteger()
+        val turn = AtomicInteger()
+        lateinit var bad: House.Room
+        bad = house.Room { args, gone -> if (turn.get() > 0 && "hang${turn.get()} " in args) { bad.now = turn.get() - 1 to 60_000; gone.await(); bad.now = null; throw DeadObjectException() } }
+        start(house.Room { _, gone -> if (waits.get() > 0) { waits.decrementAndGet(); gone.await(10, TimeUnit.SECONDS) } }, ScriptLimits(hangMs = 20_000, idleMs = 20_000))
+        val good = listOf("a", "b").map { add(it, "return '$it' + states['light.a'].state") }
+        next(2)
+        val other = ScriptProcess(bad, home, ScriptLimits(hangMs = 20_000, stuckMs = 100)).apply { space("test", TEST_SPACE) }
+        val theirs = LinkedBlockingQueue<Answer>()
+        fun told() = theirs.poll(10, TimeUnit.SECONDS)?.ending
+        try {
+            val units = (1..4).map { n -> other.unit("test", { args("return 'hang$n ' + states['light.b'].state") }) { theirs.put(it) }.also { assertEquals(Ending.OK, told()) } }
+            for (i in 4 downTo 2) { // each in a call with those before it: alone, it would wait for this page's
+                waits.set(1)
+                change("light.a", "$i") // this page is in the middle of a run until the process ends
+                while (waits.get() == 1) Thread.sleep(2)
+                turn.set(i)
+                home.states["light.b"] = "$i"; other.changed(listOf("light.b"))
+                assertEquals((1..i).map { if (it < i) Ending.OK else Ending.CRASHED }, List(i) { told() }.sortedBy { it?.ordinal })
+                assertEquals(mapOf("a" to "a$i", "b" to "b$i"), next(2))
+            }
+            assertEquals(listOf(false, true, true, true), units.map { it.over })
+            for (unit in good) assertEquals("nothing of it counts", 0, unit.crashes + unit.aloneAt.size + unit.amongAt.size)
+        } finally { other.close() }
+    }
+
+    /** Each stops it twice while it's alone in it. The other page finds it gone, or sees it end before it has started. */
+    @Test fun `bad cards on one page cost another page's nothing but time`() {
+        val house = House()
+        start(house.Room { _, _ -> }, ScriptLimits(hangMs = 20_000, idleMs = 20_000))
+        val good = add("good", "return states['light.a'].state")
+        next()
+        val other = ScriptProcess(house.Room { args, _ -> if ("bad" in args) { house.stop(); throw DeadObjectException() } }, home, ScriptLimits(hangMs = 20_000)).apply { space("test", TEST_SPACE) }
+        val theirs = LinkedBlockingQueue<Answer>()
+        try {
+            repeat(12) { i -> other.unit("test", { args("return 'bad$i'") }) { theirs.put(it) } }
+            var i = 0
+            while (theirs.size < 12 && i < 20_000) { change("light.a", "${++i}"); assertEquals(mapOf("good" to "$i"), next()) }
+            assertEquals(List(12) { Ending.CRASHED }, theirs.map { it.ending })
+            assertEquals("it never stopped it alone twice in a row", false, good.over)
+        } finally { other.close() }
+    }
+
     @Test fun `new arguments go over, and the ones after them are kept too`() {
         val link = Link()
         start(link)

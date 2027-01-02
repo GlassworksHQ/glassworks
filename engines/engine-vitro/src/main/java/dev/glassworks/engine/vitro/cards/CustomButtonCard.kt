@@ -200,6 +200,7 @@ class CustomButtonCardView(private val ctx: VitroCardContext, private val config
     private fun render(s: EntityState?) {
         lastRender = s
         rendered = true
+        scripts?.drew(s)
         visibility = if (hidden()) GONE else VISIBLE
         // Until its scripts first answer, the card is an empty box of about its size.
         touch.ready = scripts?.drawn != false || gaveUp

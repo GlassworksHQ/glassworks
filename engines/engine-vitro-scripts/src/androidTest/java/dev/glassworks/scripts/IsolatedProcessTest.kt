@@ -154,6 +154,27 @@ class IsolatedProcessTest {
         assertEquals(1, s.starts)
     }
 
+    /** Cards that hang on one page, each of which ends the process, while another page's run on. */
+    @Test fun badCardsOnOnePageAreNoFaultOfAnotherPages() {
+        val s = start(ScriptLimits())
+        val good = listOf("a", "b").map { n -> s.unit("test", { args("return '$n' + states['light.a'].state") }) { a -> answers.put(n to (a.text ?: a.ending.name)) } }
+        next(2)
+        val theirs = LinkedBlockingQueue<String>()
+        val other = ScriptProcess(ScriptConnection(app, ReachService::class.java), home, ScriptLimits()).also { it.space("test", TEST_SPACE) }
+        try {
+            repeat(3) { other.unit("test", { args("const a = []; a.length = 4294967295 - $it; return a.join('').length") }) { a -> theirs.put(a.ending.name) } }
+            var i = 0
+            val end = SystemClock.elapsedRealtime() + 60_000
+            while (theirs.size < 3 && SystemClock.elapsedRealtime() < end) {
+                home.states["light.a"] = "${++i}"; s.changed(listOf("light.a"))
+                assertEquals(mapOf("a" to "a$i", "b" to "b$i"), next(2))
+            }
+            Log.i(TAG, "three hangs on another page: $i changes meanwhile, ${s.starts} starts here")
+            assertEquals(List(3) { "CRASHED" }, theirs.toList())
+            for (unit in good) assertEquals(0, unit.aloneAt.size + unit.amongAt.size)
+        } finally { other.close() }
+    }
+
     @Test fun aHundredCards() {
         repeat(100) { home.states["sensor.s$it"] = "21.$it" }
         for (n in listOf(20, 100)) {

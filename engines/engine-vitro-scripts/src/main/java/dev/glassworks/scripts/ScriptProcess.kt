@@ -33,6 +33,12 @@ interface ScriptLink {
 
     /** Ends the process, whatever it does. Any thread. */
     fun kill()
+
+    /** Somebody else uses the same process, and it has ended because of them since [open]. */
+    val endedForAnother: Boolean get() = false
+
+    /** Makes [call], which says null when the process is gone. [alone]: while nobody else who uses the process is in a call of theirs. */
+    fun <T : Any> turn(alone: Boolean, call: () -> T?): T? = call()
 }
 
 /** What [ScriptProcess] allows. */
@@ -55,7 +61,10 @@ class ScriptLimits(
     val stuckMs: Int = 500,
     /** How long the process stays with nothing left to run. */
     val idleMs: Long = 30_000,
-    /** So many bad ends within [lossWindowMs], and everything is given up. Those that turned out to be one unit's don't count. */
+    /**
+     * So often in a row, within [lossWindowMs], the process doesn't come or isn't there long enough to run anything, and everything is given up.
+     * And so many bad ends within that time while one unit ran alone, and it is over, whatever it did in between.
+     */
     val losses: Int = 6,
     val lossWindowMs: Long = 10 * 60_000,
 )
@@ -80,8 +89,9 @@ class ScriptUnit internal constructor(
     internal var fulls = 0
     internal var fullAt = 0L
 
-    /** When it was there for a bad end since it last ran well: [ScriptProcess]'s losses until they turn out to be this unit's. */
-    internal val lossesAt = ArrayList<Long>()
+    /** When the process ended while it ran alone, and while it ran with others. */
+    internal val aloneAt = ArrayList<Long>()
+    internal val amongAt = ArrayList<Long>()
     internal val reads = HashSet<String>()
 
     /** The arguments the process numbered [givenTo] has of it. */
@@ -118,10 +128,15 @@ class ScriptProcess(private val link: ScriptLink, private val home: ScriptHome, 
 
     /** States the process has an old version of: they go over before its next run, and not while nobody sees one. */
     private val stale = LinkedHashSet<String>()
+
+    /** When the process didn't come, or ended before it ran anything, since something last ran. */
     private val losses = ArrayDeque<Long>()
 
     /** Ran in a call the process stopped in, or out of time: each runs by itself next, which tells whose fault it is. */
     private val suspects = HashSet<ScriptUnit>()
+
+    /** The process stopped while it ran alone: it goes on with that until it has run or is over, and no other suspect before. */
+    private var tried: ScriptUnit? = null
     private var nextReader = 1
 
     /** Whether anything ran in this process. */
@@ -200,11 +215,11 @@ class ScriptProcess(private val link: ScriptLink, private val home: ScriptHome, 
     }
 
     /** Another home, or the end: everything is forgotten, and the process ends. It can be used again. */
-    fun clear() = on { units.toList().forEach { it.over = true; drop(it) }; letGo(); losses.clear() }
+    fun clear() = on { letGo(); units.toList().forEach { it.over = true; drop(it) }; losses.clear() }
 
     /** The end, for good. */
     fun close() {
-        on { units.toList().forEach { it.over = true; drop(it) }; letGo(); closed = true; thread.shutdown(); watch.shutdownNow() }
+        on { letGo(); units.toList().forEach { it.over = true; drop(it) }; closed = true; thread.shutdown(); watch.shutdownNow() }
     }
 
     private fun on(what: () -> Unit) = try { thread.execute(what) } catch (_: RejectedExecutionException) { }
@@ -213,7 +228,9 @@ class ScriptProcess(private val link: ScriptLink, private val home: ScriptHome, 
         units -= unit; waiting -= unit; suspects -= unit
         for (id in unit.reads) readers[id]?.let { it -= unit; if (it.isEmpty()) { readers -= id; watched -= id } }
         unit.reads.clear()
-        if (process != null && units.isNotEmpty()) call(Wire.FORGET, { writeInt(unit.reader); writeByteArray(unit.space.toByteArray()) }) { }
+        if (tried === unit) tried = null
+        // The last one too: the process may stay for the next page.
+        if (process != null) call(Wire.FORGET, { writeInt(unit.reader); writeByteArray(unit.space.toByteArray()) }) { }
     }
 
     /** No units: the process may stay a while, for the next page. */
@@ -241,7 +258,7 @@ class ScriptProcess(private val link: ScriptLink, private val home: ScriptHome, 
             if (due.isEmpty()) return
             // Every state goes over for those that go through them all, which takes a while: nobody else waits for that.
             if (!allGiven) due = due.filterNot { EVERY in it.reads }.ifEmpty { due }
-            val alone = due.firstOrNull { it in suspects }
+            val alone = tried?.takeIf { it in due && it in suspects } ?: due.firstOrNull { it in suspects }
             if (alone?.full == true && used) letGo()
             if (!up()) return giveUp()
             val states = ArrayList<Pair<ByteArray, ByteArray?>>()
@@ -268,11 +285,15 @@ class ScriptProcess(private val link: ScriptLink, private val home: ScriptHome, 
         val batch = ArrayList<ScriptUnit>()
         val args = ArrayList<ByteArray>()
         var size = 0
+        var slowMs = 0L
         for (unit in due) {
             val a = runCatching(unit.args).getOrNull()
             if (a == null || a.size > Wire.MESSAGE) { waiting -= unit; answered(unit, Answer(Ending.LEFT, if (a == null) "arguments" else "size")); continue }
             val more = if (has(unit, a)) 0 else a.size
             if (size + more > Wire.MESSAGE) break // the next call's
+            // All of them together mustn't look like a hang.
+            if (unit.slow) slowMs += limits.slowMs
+            if (batch.isNotEmpty() && slowMs > limits.hangMs / 2) break
             size += more
             batch += unit
             args += a
@@ -282,7 +303,7 @@ class ScriptProcess(private val link: ScriptLink, private val home: ScriptHome, 
         allowed = batch.map { if (it.slow) limits.slowMs else limits.runMs }
         val fresh = !used
         used = true
-        val ran = call(Wire.RUN, {
+        val ran = call(Wire.RUN, alone = batch.size == 1, write = {
             writeInt(batch.size)
             for ((i, unit) in batch.withIndex()) {
                 writeInt(unit.reader)
@@ -301,10 +322,12 @@ class ScriptProcess(private val link: ScriptLink, private val home: ScriptHome, 
             }, spent)
         }
         if (ran == null) { lost(batch); return true }
+        losses.clear()
         waiting += batch.drop(ran.answers.size)
         for (i in ran.answers.indices) batch[i].let { it.given = args[i]; it.givenTo = starts; it.ran = true }
         for ((unit, answer) in batch.zip(ran.answers)) {
-            suspects -= unit
+            // It was there when the process ended again and again, though never alone: others may go wrong with it, so it stays by itself a while.
+            if (recent(unit.amongAt).size < AMONG) suspects -= unit
             if (answer.ending == Ending.MEMORY && ran.spent && !(fresh && batch.size == 1) && mayHaveItsOwn(unit)) {
                 unit.full = true
                 suspects += unit
@@ -312,7 +335,6 @@ class ScriptProcess(private val link: ScriptLink, private val home: ScriptHome, 
                 continue
             }
             unit.crashes = 0
-            unit.lossesAt.clear()
             if (answer.ending == Ending.TIME && !unit.slow) {
                 unit.slow = true
                 suspects += unit
@@ -357,34 +379,34 @@ class ScriptProcess(private val link: ScriptLink, private val home: ScriptHome, 
     private fun end(unit: ScriptUnit) { unit.over = true; drop(unit) }
 
     /**
-     * The process stopped or hung while [batch] ran. The one it hung with is over. A stop may be the system's doing, which ends it for its
-     * memory and has nothing to do with who runs. So each that was there runs by itself next, and one it then stops with twice is over.
-     * While every state goes over, which is the longest a process is ever busy, that takes more: but it's over before everybody is.
+     * The process stopped or hung while [batch] ran, or before anything did. The one it hung with is over. A stop may be the system's doing,
+     * which ends it for its memory and has nothing to do with who runs. So each that was there runs by itself next, and one it then stops with
+     * twice is over. While every state goes over, which is the longest a process is ever busy, that takes more. Nobody is over for what
+     * happened while they didn't run.
      */
     private fun lost(batch: List<ScriptUnit>) {
-        val bad = batch.getOrNull(hung) ?: batch.singleOrNull()?.takeIf {
-            if (!handing) it.crashes++
-            late || it.crashes >= ALONE || it.lossesAt.size + 1 >= maxOf(ALONE, limits.losses - 1)
-        }
+        if (!late && hung < 0 && link.endedForAnother) { letGo(); waiting += batch; return }
+        val now = System.nanoTime()
+        val alone = batch.singleOrNull()?.also { if (!handing) it.crashes++; recent(it.aloneAt) += now }
+        val bad = batch.getOrNull(hung) ?: alone?.takeIf { late || it.crashes >= ALONE || it.aloneAt.size >= limits.losses }
         hung = -1
+        late = false
         letGo(kill = true)
         waiting += batch
         if (bad != null) {
-            losses -= bad.lossesAt.toSet()
+            for (unit in units) unit.amongAt -= bad.amongAt.toSet()
             waiting -= bad
             return answered(bad, Answer(Ending.CRASHED, null))
         }
         suspects += batch
-        loss(batch)
+        tried = alone
+        if (batch.isEmpty()) losses += now else if (alone == null) batch.forEach { recent(it.amongAt) += now }
     }
 
-    private fun loss(units: List<ScriptUnit>) {
-        val now = System.nanoTime() / 1_000
-        losses += now
-        units.forEach { it.lossesAt += now }
-    }
+    /** [times] without those that are too long ago to count. */
+    private fun <T : MutableCollection<Long>> recent(times: T): T = times.apply { val now = System.nanoTime(); removeAll { now - it > limits.lossWindowMs * 1_000_000 } }
 
-    /** The process doesn't come, or keeps stopping: nothing runs scripts here any more. */
+    /** The process doesn't come: nothing runs scripts here any more. */
     private fun giveUp() {
         letGo()
         waiting.clear()
@@ -395,8 +417,7 @@ class ScriptProcess(private val link: ScriptLink, private val home: ScriptHome, 
     private fun up(): Boolean {
         while (process?.isBinderAlive != true) {
             if (process != null) letGo()
-            while (losses.isNotEmpty() && (System.nanoTime() / 1_000 - losses.first()) / 1_000 > limits.lossWindowMs) losses.removeFirst()
-            if (losses.size >= limits.losses) return false
+            if (recent(losses).size >= limits.losses) return false
             process = link.open()?.also { new -> runCatching { new.linkToDeath(noted, 0) } }
             starts++
             if (process == null || !start()) lost(emptyList())
@@ -443,8 +464,10 @@ class ScriptProcess(private val link: ScriptLink, private val home: ScriptHome, 
     private fun stateOf(id: String): ByteArray? = runCatching { home.state(id) }.getOrDefault(TOO_LONG)?.let { if (it.size > Wire.MESSAGE) TOO_LONG else it }
 
     /** One call, and its answer; null when the process is gone or hung, which [ScriptLink.close] then ended. */
-    private fun <T : Any> call(code: Int, write: Parcel.() -> Unit, read: Parcel.() -> T?): T? {
-        val at = process ?: return null
+    private fun <T : Any> call(code: Int, write: Parcel.() -> Unit, alone: Boolean = false, read: Parcel.() -> T?): T? =
+        process?.let { at -> link.turn(alone) { callNow(at, code, write, read) } }
+
+    private fun <T : Any> callNow(at: IBinder, code: Int, write: Parcel.() -> Unit, read: Parcel.() -> T?): T? {
         val data = Parcel.obtain()
         val reply = Parcel.obtain()
         hung = -1
@@ -544,6 +567,9 @@ class ScriptProcess(private val link: ScriptLink, private val home: ScriptHome, 
 
         /** The process stops with a unit alone so often, one time after the other, and it's the unit's doing. */
         private const val ALONE = 2
+
+        /** And with the same units among others so often within a while, and they go on by themselves. */
+        private const val AMONG = 3
 
         /** The time a unit needs an engine of its own for its memory that it's over. */
         private const val MOST_FULL = 3
