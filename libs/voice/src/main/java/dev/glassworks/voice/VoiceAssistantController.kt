@@ -648,7 +648,11 @@ public class VoiceAssistantController(
         locked {
             when (state) {
                 State.IDLE -> if (questionSince == null) return@locked
-                State.STARTING, State.STREAMING, State.AWAITING -> stopRun()
+                State.STARTING, State.STREAMING, State.AWAITING -> {
+                    stopRun()
+                    // A check gets there by itself ([setState]), and a send that finds the connection gone ends the run right here.
+                    if (checkSince == null && state != State.IDLE) request?.let(::awaitEnd)
+                }
                 State.RESPONDING, State.ANNOUNCING -> {
                     playGen++ // the player's onDone (stopped) is ignored
                     send(Msg.VOICE_ASSISTANT_ANNOUNCE_FINISHED, ProtoWriter().bool(1, false))
@@ -695,6 +699,7 @@ public class VoiceAssistantController(
                 }
                 State.RESPONDING, State.ANNOUNCING -> if (age > PLAY_TIMEOUT_MS) {
                     playGen++
+                    send(Msg.VOICE_ASSISTANT_ANNOUNCE_FINISHED, ProtoWriter().bool(1, false))
                     setState(State.IDLE)
                     add { player.stop(); emit(VoiceEvent.Idle) }
                 }
@@ -908,6 +913,8 @@ public class VoiceAssistantController(
                     VoiceLog.w("voice: pipeline error ${code.takeIf(ERROR_CODE::matches) ?: "unknown"}")
                     if (state == State.STARTING || state == State.STREAMING || state == State.AWAITING) {
                         if (state != State.AWAITING) stopRun()
+                        if (checkSince == null && state != State.IDLE) request?.let(::awaitEnd)
+                        discardRun = true
                         setState(State.IDLE)
                         add { emit(VoiceEvent.Error("$code: $message")) }
                     }
@@ -1008,11 +1015,17 @@ public class VoiceAssistantController(
                 return@locked
             }
             questionSince = null // the announcement takes its place on the screen
-            if (state == State.STARTING || state == State.STREAMING) {
-                stopRun()
-                // A check gets there by itself ([setState]), and a send that finds the connection gone ends the run right here.
-                if (checkSince == null && state != State.IDLE) request?.let(::awaitEnd)
-                discardRun = true
+            when (state) {
+                State.STARTING, State.STREAMING, State.AWAITING -> {
+                    stopRun()
+                    // A check gets there by itself ([setState]), and a send that finds the connection gone ends the run right here.
+                    if (checkSince == null && state != State.IDLE) request?.let(::awaitEnd)
+                    discardRun = true
+                }
+                State.RESPONDING, State.ANNOUNCING -> {
+                    send(Msg.VOICE_ASSISTANT_ANNOUNCE_FINISHED, ProtoWriter().bool(1, false))
+                }
+                State.IDLE -> Unit
             }
             val gen = ++playGen
             setState(State.ANNOUNCING)

@@ -195,6 +195,7 @@ class VoiceAssistantControllerTest {
         controller.wakeWordTaken = { throw AssertionError("asked") }
         assertTrue(controller.startListening())
         controller.cancel()
+        controller.onEvent(VoiceEventType.RUN_END, emptyMap())
         controller.onAnnounce("http://ha/a.mp3", "Close the garage?", "", startConversation = true)
         pendingDone!!(true)
         assertEquals("start_conversation listens", State.STARTING, controller.currentState)
@@ -550,5 +551,91 @@ class VoiceAssistantControllerTest {
         assertFalse(late.isAlive)
         assertTrue("the next client's check still waits for its own answer", controller.checking)
         assertEquals(emptyList<VoiceEvent>(), events)
+    }
+
+    @Test
+    fun cancelThenImmediateNewRunSurvivesOldRunEnd() {
+        startRun()
+        assertTrue(controller.cancel())
+        val reqsBeforeNew = requests().size
+        assertTrue(controller.onWakeWord("Hey Jarvis"))
+        assertEquals(State.STARTING, controller.currentState)
+        assertEquals("new request waits for old RUN_END", reqsBeforeNew, requests().size)
+        // Late RUN_END of the cancelled run releases the queued run rather than killing it.
+        controller.onEvent(VoiceEventType.RUN_END, emptyMap())
+        assertEquals("new request sent after old RUN_END", reqsBeforeNew + 1, requests().size)
+        assertTrue(requests().last().bool(1))
+        controller.onStartResponse(0, false)
+        assertEquals(State.STREAMING, controller.currentState)
+    }
+
+    @Test
+    fun pipelineErrorThenImmediateNewRunSurvivesOldRunEnd() {
+        startRun()
+        controller.onEvent(VoiceEventType.ERROR, mapOf("code" to "stt-no-text-recognized", "message" to "No text"))
+        assertEquals(State.IDLE, controller.currentState)
+        val reqsBeforeNew = requests().size
+        assertTrue(controller.onWakeWord("Hey Jarvis"))
+        assertEquals(State.STARTING, controller.currentState)
+        assertEquals("new request waits for old RUN_END", reqsBeforeNew, requests().size)
+        controller.onEvent(VoiceEventType.RUN_END, emptyMap())
+        assertEquals(reqsBeforeNew + 1, requests().size)
+        assertTrue(requests().last().bool(1))
+        controller.onStartResponse(0, false)
+        assertEquals(State.STREAMING, controller.currentState)
+    }
+
+    @Test
+    fun announcementWhileAwaitingIgnoresInFlightReplyAndKeepsStartConversation() {
+        startRun()
+        controller.onEvent(VoiceEventType.STT_VAD_END, emptyMap())
+        assertEquals(State.AWAITING, controller.currentState)
+        events.clear()
+
+        controller.onAnnounce("http://ha/ann.mp3", "Front door", "", startConversation = true)
+        assertEquals(State.ANNOUNCING, controller.currentState)
+        val annDone = pendingDone!!
+
+        // In-flight pipeline finishes after the announcement started: must not overwrite or replace it.
+        controller.onEvent(VoiceEventType.TTS_START, mapOf("text" to "Stale reply"))
+        controller.onEvent(VoiceEventType.TTS_END, mapOf("url" to "http://ha/stale.mp3"))
+        controller.onEvent(VoiceEventType.RUN_END, emptyMap())
+
+        assertEquals(State.ANNOUNCING, controller.currentState)
+        assertEquals(listOf(listOf("http://ha/ann.mp3")), played)
+        assertFalse(events.any { it is VoiceEvent.Reply && it.text == "Stale reply" })
+
+        annDone(true)
+        val finished = sent.filter { it.first == Msg.VOICE_ASSISTANT_ANNOUNCE_FINISHED }.map { it.second.bool(1) }
+        assertEquals(listOf(true), finished)
+        assertEquals("start_conversation still runs", State.STARTING, controller.currentState)
+    }
+
+    @Test
+    fun overlappingAnnouncementsAndInterruptedReplyEachSendOneFinishedAnswer() {
+        controller.onSubscribe(true)
+        controller.onAnnounce("http://ha/a1.mp3", "First", "", startConversation = false)
+        val firstDone = pendingDone!!
+        controller.onAnnounce("http://ha/a2.mp3", "Second", "", startConversation = false)
+        val secondDone = pendingDone!!
+        // Interrupted player's callback fires late: must not send a second finished for First.
+        firstDone(false)
+        secondDone(true)
+
+        val finished = sent.filter { it.first == Msg.VOICE_ASSISTANT_ANNOUNCE_FINISHED }.map { it.second.bool(1) }
+        assertEquals(listOf(false, true), finished)
+
+        // Announcement interrupting a TTS reply also finishes the interrupted reply once.
+        sent.clear()
+        startRun()
+        controller.onEvent(VoiceEventType.TTS_END, mapOf("url" to "http://ha/reply.mp3"))
+        assertEquals(State.RESPONDING, controller.currentState)
+        val replyDone = pendingDone!!
+        controller.onAnnounce("http://ha/a3.mp3", "Doorbell", "", startConversation = false)
+        val thirdDone = pendingDone!!
+        replyDone(false)
+        thirdDone(true)
+        val finished2 = sent.filter { it.first == Msg.VOICE_ASSISTANT_ANNOUNCE_FINISHED }.map { it.second.bool(1) }
+        assertEquals(listOf(false, true), finished2)
     }
 }
