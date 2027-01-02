@@ -16,12 +16,12 @@ import java.util.zip.ZipFile
  * Keep a test like this in your own shard.
  */
 class NowPlayingPackageTest {
-    private val file = File(System.getProperty("nowplaying.package") ?: "build/outputs/shard/nowplaying-1.0.0.gwp")
+    private val file = File(System.getProperty("nowplaying.package") ?: "build/outputs/shard/nowplaying-1.0.1.gwp")
 
     @Test fun `the package opens and checks out`() {
         val shard = ShardPackage.open(file)
         assertEquals("nowplaying", shard.manifest.id)
-        assertEquals("1.0.0", shard.manifest.version)
+        assertEquals("1.0.1", shard.manifest.version)
         assertEquals("dev.glassworks.shard.nowplaying.NowPlayingShard", shard.manifest.main)
         assertEquals(26, shard.manifest.minSdk)
         assertEquals("it says it uses the network", listOf("network"), shard.manifest.uses)

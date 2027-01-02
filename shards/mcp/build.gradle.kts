@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 // The MCP Server shard: local Streamable HTTP MCP server for panel diagnostics and management (#4813).
-// `./gradlew assemble` writes build/outputs/shard/mcp-1.1.0.gwp, signed with your key (docs/shards-authoring.md).
+// `./gradlew assemble` writes build/outputs/shard/mcp-1.1.1.gwp, signed with your key (docs/shards-authoring.md).
 plugins {
     // A shard is an Android library module. AGP 9 compiles its Kotlin itself.
     id("com.android.library") version "9.3.3"
@@ -25,7 +25,7 @@ shard {
     apiVersion = 2  // structured shard diagnostics (ShardContext.diagnostics)
     name = "MCP Server"
     uses = listOf("network")
-    version = "1.1.0"
+    version = "1.1.1"
     publisher = "Glassworks"
     main = "dev.glassworks.shard.mcp.McpShard"
     // Its icon is src/main/shard/icon.svg, words src/main/shard/words/<lang>.json, assets src/main/shard/assets/.
@@ -46,7 +46,7 @@ dependencies {
 tasks.withType<Test>().configureEach {
     systemProperty("robolectric.dependency.repo.url", "https://maven-central.storage-download.googleapis.com/maven2/")
     dependsOn("packageShard")
-    val gwp = layout.buildDirectory.file("outputs/shard/mcp-1.1.0.gwp")
+    val gwp = layout.buildDirectory.file("outputs/shard/mcp-1.1.1.gwp")
     inputs.file(gwp).withPropertyName("shardPackage").withPathSensitivity(PathSensitivity.NONE)
     systemProperty("mcp.package", gwp.get().asFile.path)
 }

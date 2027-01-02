@@ -106,8 +106,9 @@ class IntercomMockups {
         val overlays = ShardOverlays().apply { attach(layer, { false }, {}) }
         val host = overlays.Host("intercom", "Intercom") { it() }
         var commands = 0
-        val screen = OverlayCallScreen(Context(host), { commands++ }, { error("no calls in a mock-up") }, CallVolume(Level, apply = {}), {})
-        val pairing = PairingCards(Context(host)) {}
+        private val cards = dev.glassworks.shard.intercom.IntercomCards({ host })
+        val screen = OverlayCallScreen(Context(host), cards, { commands++ }, { error("no calls in a mock-up") }, CallVolume(Level, apply = {}), {})
+        val pairing = PairingCards(Context(host), cards) {}
     }
 
     /** The panel's volume in the mock-ups: 60%. */
@@ -178,10 +179,10 @@ class IntercomMockups {
         p.screen.incoming("Front door", camera = false)
         idle()
         save("intercom-incoming-$width", p.layer, w, h)
-        p.screen.inCall("Front door", System.currentTimeMillis() - 42_000, muted = false)
+        p.screen.inCall("Front door", android.os.SystemClock.elapsedRealtime() - 42_000, muted = false)
         idle()
         save("intercom-in-call-$width", p.layer, w, h)
-        p.screen.inCall("Front door", System.currentTimeMillis() - 42_000, muted = true)
+        p.screen.inCall("Front door", android.os.SystemClock.elapsedRealtime() - 42_000, muted = true)
         idle()
         save("intercom-muted-$width", p.layer, w, h)
         p.screen.calling("Kitchen", camera = false)
@@ -239,7 +240,7 @@ class IntercomMockups {
         tap(label)
         check(presses == 1)
         val stream = CallVideo {}
-        val start = System.currentTimeMillis() - 42_000
+        val start = android.os.SystemClock.elapsedRealtime() - 42_000
         p.screen.inCall("8001", start, false, stream, action = action)
         idle()
         check(p.layer.findText(label) == null)
@@ -268,7 +269,7 @@ class IntercomMockups {
     private fun calls(w: Int, h: Int) {
         assumeTrue("set -Ps1MockupDir=<dir> to write the mock-ups", dir != null)
         val p = Panel()
-        val start = System.currentTimeMillis() - 42_000
+        val start = android.os.SystemClock.elapsedRealtime() - 42_000
         p.screen.inCall("Front door", start, muted = false)
         idle()
         check(p.layer.picture() == null)
@@ -369,7 +370,7 @@ class IntercomMockups {
         }
         idle()
         check(p.commands == 1)
-        val start = System.currentTimeMillis() - 42_000
+        val start = android.os.SystemClock.elapsedRealtime() - 42_000
         p.screen.inCall(caller, start, muted = false)
         shot("audio")
         p.screen.inCall(caller, start, muted = false, video = CallVideo {}, camera = CameraButton(on = true))
@@ -414,6 +415,53 @@ class IntercomMockups {
 
     @Test @Config(qualifiers = "w960dp-h480dp-land-hdpi")
     fun callS1() = calls(1440, 720)
+
+    /** Android's largest text: a video call with a button for the door, sound alone, and pairing. */
+    private fun large(w: Int, h: Int) {
+        assumeTrue("set -Ps1MockupDir=<dir> to write the mock-ups", dir != null)
+        RuntimeEnvironment.setFontScale(2f)
+        KioskPrefs(app).haColors = Themes.Palette(0xff03a9f4.toInt(), 0xff966cff.toInt(), 0xff13151a.toInt())
+        val p = Panel()
+        val start = android.os.SystemClock.elapsedRealtime() - 42_000
+        val door = CallAction(CallAction.Config(words("intercom.action.default")), android.os.SystemClock::elapsedRealtime) {}
+        p.screen.inCall("Front door", start, muted = false, video = CallVideo {}, camera = CameraButton(on = true), action = door)
+        p.screen.selfView(photo("driveway.jpg", 320, 180))
+        idle()
+        checkNotNull(p.layer.picture()).apply {
+            removeViewAt(0)
+            addView(ImageView(app).apply {
+                scaleType = ImageView.ScaleType.CENTER_CROP
+                setImageBitmap(BitmapFactory.decodeFile(File(repo, "tools/showcase/photos/front-garden.jpg").path))
+            }, 0, FrameLayout.LayoutParams(-1, -1))
+        }
+        save("large-video-$w", p.layer, w, h)
+        for (label in listOf("intercom.hang_up", "intercom.action.default")) {
+            val button = checkNotNull(p.layer.findText(words(label)))
+            val at = Rect(0, 0, button.width, button.height).also { p.layer.offsetDescendantRectToMyCoords(button, it) }
+            check(Rect(0, 0, w, h).contains(at)) { "$label at $at" }
+        }
+        p.screen.dismiss()
+        idle()
+        p.screen.inCall("Front door", start, muted = false)
+        idle()
+        save("large-audio-$w", p.layer, w, h)
+        p.screen.failed("Kitchen", words("intercom.ended.no_answer", "name" to "Kitchen"))
+        idle()
+        save("large-no-answer-$w", p.layer, w, h)
+        p.pairing.askHere("Hallway", "482915")
+        idle()
+        save("large-pair-$w", p.layer, w, h)
+        p.overlays.detach(p.layer)
+    }
+
+    @Test @Config(qualifiers = "w480dp-h480dp-mdpi")
+    fun large480() = large(480, 480)
+
+    @Test @Config(qualifiers = "w960dp-h480dp-land-hdpi")
+    fun largeS1() = large(1440, 720)
+
+    @Test @Config(qualifiers = "w360dp-h800dp-port-mdpi")
+    fun largePhone() = large(360, 800)
 
     /** The S1 Plus: 1440x720 px at hdpi. */
     @Test @Config(qualifiers = "w960dp-h480dp-land-hdpi")

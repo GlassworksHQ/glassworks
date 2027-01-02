@@ -94,7 +94,6 @@ internal class PhotoClock(context: Context, private val language: () -> String) 
         val side = if (large) Gravity.CENTER_HORIZONTAL else Gravity.START
         time.gravity = side
         date.gravity = side
-        val inset = edge / 14
         if (large) setPadding(0, 0, 0, 0) else setPadding(inset, 0, inset, inset)
         if (on) tick.run()
     }
@@ -108,6 +107,9 @@ internal class PhotoClock(context: Context, private val language: () -> String) 
     fun stop() = main.removeCallbacks(tick)
 
     private val edge get() = minOf(screenWidth, screenHeight)
+
+    /** The small clock's margin, which it also moves in. */
+    private val inset get() = edge / 14
 
     private val tick = object : Runnable {
         override fun run() {
@@ -127,8 +129,10 @@ internal class PhotoClock(context: Context, private val language: () -> String) 
             time.size(minOf(screenHeight * 0.42f, fitting(time, widest, screenWidth * LARGE_WIDTH)))
             date.size(minOf(edge * 0.075f, fitting(date, date.text, screenWidth * LARGE_WIDTH)))
         } else {
-            time.size(edge * 0.17f)
-            date.size(edge * 0.044f)
+            // Never wider than the screen, with a long word for the half of the day. As above, one size all day.
+            val room = (screenWidth - 2 * inset).coerceAtLeast(1).toFloat()
+            time.size(minOf(edge * 0.17f, fitting(time, photoTime(context, locale, widest()), room), fitting(time, time.text, room)))
+            date.size(minOf(edge * 0.044f, fitting(date, date.text, room)))
         }
         // The place follows from the minute, so drawing twice in one doesn't move it.
         val (x, y) = PLACES[Math.floorMod(now.time / MINUTE_MS, PLACES.size.toLong()).toInt()]

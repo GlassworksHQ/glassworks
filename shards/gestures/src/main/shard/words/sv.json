@@ -36,9 +36,10 @@
   "gestures.name.bottom_right_triple_tap": "Tryck tre gånger nere till höger",
   "gestures.name.bottom_right_hold": "Håll nere till höger",
   "gestures.name.top_left_hold": "Håll uppe till vänster",
+  "gestures.topLeft": "Uppe till vänster finns inga tryck att välja: fem där öppnar panelens inställningar.",
   "gestures.name.corner_sequence": "Vad följden gör",
-  "gestures.noViews": "Lägg först till vyerna att bläddra mellan.",
-  "gestures.noView": "Välj först vyn att visa.",
+  "gestures.noViews": "Lägg först till vyerna att bläddra mellan i panelens Gestures-inställningar.",
+  "gestures.noView": "Välj först vyn att visa i panelens Gestures-inställningar.",
   "gestures.cantShow": "Det gick inte att visa {path}. Kontrollera sökvägen.",
   "gestures.noAssist": "Assist startade inte. Kontrollera att rösten är på och inte tystad.",
   "gestures.notAwake": "Det gick inte att hålla skärmen på. Försök igen."

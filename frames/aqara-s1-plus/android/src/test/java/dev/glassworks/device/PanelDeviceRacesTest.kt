@@ -2,6 +2,8 @@ package dev.glassworks.device
 
 import android.app.Application
 import android.content.Context
+import android.net.ConnectivityManager
+import android.net.LinkProperties
 import android.content.ContextWrapper
 import android.content.SharedPreferences
 import android.net.wifi.WifiManager
@@ -20,6 +22,7 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowLooper
+import org.robolectric.shadows.ShadowNetwork
 import org.robolectric.shadows.ShadowPowerManager
 import dev.glassworks.esphome.EspHomeLog
 import dev.glassworks.GlassworksRuntime
@@ -292,6 +295,61 @@ class PanelDeviceRacesTest {
         exec.advance(1500)
         assertEquals(RecordingMdns.Start(mdns.starts.first().port, encrypted = false, provisionable = true), mdns.starts.last())
         assertFalse("nobody has added it", KioskPrefs(app).haSeen || dev.glassworks.setup.SetupSignals.haSubscribed)
+    }
+
+    /** Driven by what Android tells the callback the device left with it. */
+    @Test fun aNewAddressReadvertisesAndStopTakesTheNetworkCallbackBack() {
+        var ip: String? = null
+        val networks = shadowOf(app.getSystemService(ConnectivityManager::class.java))
+        val before = networks.networkCallbacks.toSet()
+        device = newDevice(app)
+        PanelDevice::class.java.getDeclaredField("readIp").apply { isAccessible = true }.set(device, { ip })
+        startup()
+        val callback = (networks.networkCallbacks - before).single { it.javaClass.name.startsWith(PanelDevice::class.java.name) }
+        val network = ShadowNetwork.newInstance(1)
+        assertEquals("before Wi-Fi is up", 1, mdns.starts.size)
+        assertEquals("no polling timer added for mDNS", 3, exec.periodic)
+
+        fun address(now: String?, starts: Int, tell: () -> Unit) {
+            ip = now
+            tell()
+            exec.runDue()
+            exec.advance(1500)
+            assertTrue(mdns.registered)
+            assertEquals("$now", starts, mdns.starts.size)
+        }
+        address("192.0.2.10", 2) { callback.onAvailable(network) }
+        address("192.0.2.10", 2) { callback.onLinkPropertiesChanged(network, LinkProperties()) }
+        address("192.0.2.20", 3) { callback.onLinkPropertiesChanged(network, LinkProperties()) }
+        // Another network goes, as Android 6 tells too, and then the panel's own. Back with the same address, it's announced again.
+        address("192.0.2.20", 3) { callback.onLost(network); exec.runDue(); callback.onAvailable(network) }
+        address("192.0.2.20", 4) { ip = null; callback.onLost(network); exec.runDue(); ip = "192.0.2.20"; callback.onAvailable(network) }
+
+        device.stop()
+        assertFalse("taken back", callback in networks.networkCallbacks)
+        callback.onAvailable(network) // one that was already on its way
+    }
+
+    @Test fun callbacksAfterStopDoNotThrowRejectedExecution() {
+        startup()
+        val mediaPlayer = PanelDevice::class.java.getDeclaredField("mediaPlayer").apply { isAccessible = true }.get(device) as dev.glassworks.assist.ExoAudioPlayer
+        val voicePlayer = PanelDevice::class.java.getDeclaredField("voicePlayer").apply { isAccessible = true }.get(device) as dev.glassworks.assist.ExoAudioPlayer
+        @Suppress("UNCHECKED_CAST")
+        val screenListener = PanelDevice::class.java.getDeclaredField("screenListener").apply { isAccessible = true }.get(device) as () -> Unit
+        @Suppress("UNCHECKED_CAST")
+        val authListener = PanelDevice::class.java.getDeclaredField("authListener").apply { isAccessible = true }.get(device) as (Boolean) -> Unit
+        @Suppress("UNCHECKED_CAST")
+        val dashboardsListener = PanelDevice::class.java.getDeclaredField("dashboardsListener").apply { isAccessible = true }.get(device) as (List<dev.glassworks.dashboard.Dashboard>) -> Unit
+
+        device.stop()
+
+        // None of these may throw RejectedExecutionException once exec is shut down.
+        device.cancelVoice()
+        mediaPlayer.onStateChanged?.invoke()
+        voicePlayer.onStateChanged?.invoke()
+        screenListener()
+        authListener(false)
+        dashboardsListener(emptyList())
     }
 
     /** The delayed task due before stop() is the normal case: it registers, once. */

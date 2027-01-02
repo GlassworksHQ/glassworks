@@ -1,15 +1,17 @@
 {
   "nowplaying.players": "Lecteurs multimédias",
-  "nowplaying.playersHint": "Affiche celui qui est en lecture",
+  "nowplaying.playersHint": "Affiche celui qui est en lecture. Choisis-en jusqu’à {max}.",
+  "nowplaying.tooMany": "Seuls les {max} premiers peuvent ouvrir cet écran. Retire-en un dont tu n’as pas besoin.",
   "nowplaying.auto": "Ouvrir quand la musique démarre",
   "nowplaying.wake": "Garder l’écran allumé pendant la musique",
   "nowplaying.lyrics": "Afficher les paroles",
   "nowplaying.lyricsHint": "Cherche chaque morceau sur lrclib.net, qui reçoit le titre, l’artiste, l’album et la durée",
-  "nowplaying.controlsHint": "Pour utiliser les boutons de lecture, ouvre ce panneau sous ESPHome dans Home Assistant, choisis Configurer et autorise l’appareil à effectuer des actions Home Assistant.",
+  "nowplaying.controlsHint": "Pour utiliser les boutons de lecture, ouvre Paramètres → Appareils et services → ESPHome dans Home Assistant, choisis les options de ce panneau et active « Allow the device to perform Home Assistant actions ».",
   "nowplaying.show": "Afficher Now Playing",
   "nowplaying.chooseFirst": "Choisis un lecteur multimédia",
   "nowplaying.waiting": "En attente de Home Assistant",
   "nowplaying.ready": "S’ouvre quand la musique démarre",
+  "nowplaying.readyAsk": "S’ouvre quand tu le demandes",
   "nowplaying.showing": "Affiche {player}",
   "nowplaying.play": "Lecture",
   "nowplaying.pause": "Pause",
@@ -17,6 +19,6 @@
   "nowplaying.next": "Suivant",
   "nowplaying.close": "Fermer",
   "nowplaying.position": "Position",
-  "nowplaying.notAllowed": "Home Assistant n’a pas répondu. Dans les options ESPHome de ce panneau, autorise l’appareil à effectuer des actions Home Assistant.",
+  "nowplaying.notAllowed": "Autorise d’abord ce panneau à contrôler ta musique : dans Home Assistant, ouvre Paramètres → Appareils et services → ESPHome, choisis les options de ce panneau et active « Allow the device to perform Home Assistant actions ».",
   "nowplaying.failed": "Cela n’a pas fonctionné. Réessaie."
 }

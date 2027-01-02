@@ -11,6 +11,7 @@ import android.view.View
 import dev.glassworks.shard.FullScreen
 import dev.glassworks.shard.MediaCommand
 import dev.glassworks.shard.MediaCommandResult
+import dev.glassworks.shard.MediaPlayback
 import dev.glassworks.shard.MediaPlayer
 import dev.glassworks.shard.MediaPlayerState
 import dev.glassworks.shard.ShardContext
@@ -39,7 +40,7 @@ internal class NowPlayingScreen(
 
     private val main = Handler(Looper.getMainLooper())
     private lateinit var player: MediaPlayer
-    private var state = MediaPlayerState(dev.glassworks.shard.MediaPlayback.UNAVAILABLE)
+    private var state = MediaPlayerState(MediaPlayback.UNAVAILABLE)
     private var view: NowPlayingView? = null
     private var screenOn = true
     private var pictures: ExecutorService? = null
@@ -85,10 +86,44 @@ internal class NowPlayingScreen(
 
     /** Shows [player]'s state now. */
     fun show(player: MediaPlayer) {
+        // Two players Home Assistant says nothing of have the very same state.
+        val same = ::player.isInitialized && this.player.entityId == player.entityId
         this.player = player
-        if (state === player.state) return
-        state = player.state
+        if (same && heard === player.state) return
+        heard = player.state
+        state = offered(withSong(player.state))
         draw()
+    }
+
+    /** What the player said last, and whose song [state] holds. */
+    private var heard: MediaPlayerState? = null
+    private var songOf: String? = null
+
+    /**
+     * [now], with the last song while the player names none: when the music stops, and for a moment between two songs. The
+     * screen goes or the next song comes soon after, and an empty one in between looks broken.
+     */
+    private fun withSong(now: MediaPlayerState): MediaPlayerState {
+        val last = state
+        val same = songOf == player.entityId
+        songOf = player.entityId
+        if (!now.title.isNullOrBlank() || !same || last.title.isNullOrBlank()) return now
+        val at = this.now()
+        // Its place in the song stands still: whatever plays now isn't that song.
+        val playing = now.playback == MediaPlayback.PLAYING || now.playback == MediaPlayback.BUFFERING
+        return MediaPlayerState(if (playing) MediaPlayback.BUFFERING else if (now.playback == MediaPlayback.PAUSED) now.playback else MediaPlayback.IDLE,
+            now.name ?: last.name, last.title, last.artist, last.album, last.contentType, last.artwork, last.durationMs, last.positionMs(at), at,
+            now.commands, canSeek = false)
+    }
+
+    /**
+     * [state] with only what the player can do now. Home Assistant lists what it can do at all: one that has stopped still
+     * says Next. Those buttons are off, as the screen is about to go.
+     */
+    private fun offered(state: MediaPlayerState): MediaPlayerState = when (state.playback) {
+        MediaPlayback.PLAYING, MediaPlayback.BUFFERING, MediaPlayback.PAUSED -> state
+        else -> MediaPlayerState(state.playback, state.name, state.title, state.artist, state.album, state.contentType, state.artwork, state.durationMs,
+            state.positionAtMs, state.positionTimeMs, commands = emptySet(), canSeek = false)
     }
 
     /** The lyrics were turned on or off. */

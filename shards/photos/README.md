@@ -134,6 +134,9 @@ The Immich source uses [`libs/immich`](../../libs/immich/README.md), packed into
 
 ## Changes
 
+- **1.2.1:** When there are no photos to show, the screen says why and what to do: an empty folder, no album chosen, no
+  network, or what Home Assistant or Immich answered. A picture that can't be opened is passed over at once. **Refresh** looks for new Immich
+  albums and photos right away. The text follows Android's text size, and the small clock always fits its screen.
 - **1.2.0:** **No photos, just a clock**, a large clock on a black screen. The clock moves a little each minute.
   **Screensaver night mode** dims the photos and warms the clock. It's a switch in Home Assistant, and can
   turn on by itself in a dark room. **Play videos** plays the videos of an Immich album.

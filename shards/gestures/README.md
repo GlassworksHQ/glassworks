@@ -75,6 +75,11 @@ change the dashboard's view, start Assist or keep the screen on. It needs a Glas
 The event always goes out, whatever else the gesture does. The settings show the path of the view the dashboard is on,
 so you can open a view and copy it. If a gesture can't do its job, the Shards page says why.
 
+## Changes
+
+- **1.0.1:** A gesture that can't do its thing says why on the screen. **Views to flip through** appears right under the
+  gesture that needs it.
+
 ## How it works
 
 Glassworks recognizes the gestures and tells the shard only which one it was, never where else you touch

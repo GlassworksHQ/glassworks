@@ -24,6 +24,14 @@ internal class FakeGattRadio : GattRadio {
         GattService(UUID(1, 3), 20, emptyList()),
     )
 
+    var onAdapterOff: (() -> Unit)? = null
+    var adapterWatchClosed = false
+
+    override fun watchAdapterOff(onOff: () -> Unit): AutoCloseable {
+        onAdapterOff = onOff
+        return AutoCloseable { adapterWatchClosed = true; onAdapterOff = null }
+    }
+
     override fun connect(address: Long, listener: GattLink.Listener): GattLink? {
         if (refuse) return null
         listeners[address] = listener
@@ -306,8 +314,44 @@ class BluetoothConnectionEngineTest {
         connected(A)
         engine.close(); loop.advanceBy(0)
         assertTrue(detached)
+        assertTrue(radio.adapterWatchClosed)
         assertTrue(radio.calls.contains("close 2c0ffee0001"))
         request(GattRequest.Connect(B, 0, withCache = false))
         assertFalse("closed for good", radio.calls.contains("connect 2c0ffee0002"))
+    }
+
+    @Test fun lateGattCallbackAfterDisconnectDoesNotCancelDisconnectWatchdog() {
+        connected(A)
+        request(GattRequest.Read(A, 11))
+        request(GattRequest.Write(A, 11, byteArrayOf(1), withResponse = true))
+        request(GattRequest.Disconnect(A))
+        // The in-flight read callback lands while the link is CLOSING: must not disarm the 5 s disconnect timeout or pump the queued write.
+        android(A) { onRead(11, byteArrayOf(9), 0) }
+        assertFalse("queued write was cleared on disconnect", radio.calls.any { it.startsWith("write ") })
+        assertTrue("late read result not sent while closing", events<GattEvent.Read>().isEmpty())
+        loop.advanceBy(4_999)
+        assertEquals(2, lastFree().free)
+        loop.advanceBy(1)
+        assertEquals("disconnect watchdog fired and freed the slot", 3, lastFree().free)
+        assertEquals(0, engine.inUse)
+        assertTrue(radio.calls.contains("close 2c0ffee0001"))
+    }
+
+    @Test fun bluetoothAdapterTurningOffClosesReadyLinksAndFreesSlots() {
+        connected(A)
+        connected(B)
+        assertEquals(2, engine.inUse)
+        assertEquals(1, lastFree().free)
+
+        radio.onAdapterOff!!.invoke()
+        loop.advanceBy(0)
+
+        assertEquals(0, engine.inUse)
+        assertEquals(3, lastFree().free)
+        assertEquals(
+            listOf(Triple(A, false, GattEvent.CONN_TERMINATE_LOCAL_HOST), Triple(B, false, GattEvent.CONN_TERMINATE_LOCAL_HOST)),
+            connections().filter { !it.second },
+        )
+        assertTrue(radio.calls.containsAll(listOf("close 2c0ffee0001", "close 2c0ffee0002")))
     }
 }

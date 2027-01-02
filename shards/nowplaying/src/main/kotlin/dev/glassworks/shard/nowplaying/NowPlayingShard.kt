@@ -91,7 +91,7 @@ class NowPlayingShard internal constructor(
                 if (screen != null) { takeDown(); decide() }
             }
             is ShardEvent.SettingChanged -> when (event.key) {
-                Keys.PLAYERS -> follow()
+                Keys.PLAYERS -> { settings(); follow() }
                 Keys.WAKE -> { if (!on(Keys.WAKE, false)) letSleep(); decide() }
                 Keys.LYRICS -> screen?.refresh()
                 else -> decide()
@@ -100,11 +100,14 @@ class NowPlayingShard internal constructor(
         }
     }
 
+    /** The chosen media players, more of them than it can follow too. */
+    private fun chosen() = Setting.list(shard.prefs, Keys.PLAYERS).filter(PLAYER::matches).distinct()
+
     private fun on(key: String, default: Boolean) = shard.prefs.getBoolean(key, default)
 
     /** Follows the players that are chosen now, and only those. */
     private fun follow() {
-        val chosen = Setting.list(shard.prefs, Keys.PLAYERS).filter(PLAYER::matches).distinct().take(MAX_PLAYERS)
+        val chosen = chosen().take(MAX_PLAYERS)
         if (chosen != players.keys.toList()) {
             (players.keys - chosen.toSet()).forEach { players.remove(it)?.close() }
             session = Session(chosen)
@@ -193,8 +196,9 @@ class NowPlayingShard internal constructor(
 
     private fun settings() {
         val w = shard.words
-        shard.settings.show(listOf(
-            Setting.EntityPicker(Keys.PLAYERS, w("nowplaying.players"), w("nowplaying.playersHint"), listOf("media_player"), multiple = true),
+        shard.settings.show(listOfNotNull(
+            Setting.EntityPicker(Keys.PLAYERS, w("nowplaying.players"), w("nowplaying.playersHint", "max" to MAX_PLAYERS), listOf("media_player"), multiple = true),
+            if (chosen().size > MAX_PLAYERS) Setting.Note(w("nowplaying.tooMany", "max" to MAX_PLAYERS)) else null,
             Setting.Switch(Keys.AUTO, w("nowplaying.auto"), "", true, SettingEntity.DISABLED_BY_DEFAULT),
             Setting.Switch(Keys.WAKE, w("nowplaying.wake"), "", false, SettingEntity.DISABLED_BY_DEFAULT),
             Setting.Switch(Keys.LYRICS, w("nowplaying.lyrics"), w("nowplaying.lyricsHint"), false, SettingEntity.NONE),
@@ -210,7 +214,7 @@ class NowPlayingShard internal constructor(
             players.isEmpty() -> shard.status.show(w("nowplaying.chooseFirst"), ShardStatus.State.PROBLEM)
             shown != null && screen != null -> shard.status.show(w("nowplaying.showing", "player" to (shown.name ?: session.shown)), ShardStatus.State.OK)
             states.all { it.playback == MediaPlayback.UNAVAILABLE } -> shard.status.show(w("nowplaying.waiting"), ShardStatus.State.WORKING)
-            else -> shard.status.show(w("nowplaying.ready"), ShardStatus.State.OK)
+            else -> shard.status.show(w(if (on(Keys.AUTO, true)) "nowplaying.ready" else "nowplaying.readyAsk"), ShardStatus.State.OK)
         }
     }
 

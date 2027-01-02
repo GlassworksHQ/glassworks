@@ -50,10 +50,16 @@ class PhotosShardTest {
     /** Albums by host; a host missing here answers 503, which reads as no Immich there. */
     private val albums = HashMap<String, String>()
     private var calls = 0L
+    /** What Immich was asked. */
+    private val asked = ArrayList<String>()
+    /** Runs in the middle of each request. */
+    @Volatile private var during: () -> Unit = {}
     private val immich = ImmichSource(
         http = { server -> ImmichHttp { r ->
             val path = r.url.removePrefix(server.api)
             val name = albums[server.host]
+            synchronized(asked) { asked += path }
+            during()
             when {
                 name == null -> ImmichHttp.Response(503, emptyMap(), ByteArrayInputStream(ByteArray(0)))
                 path == "/server/version" -> json("""{"major":3,"minor":4,"patch":2}""")
@@ -119,6 +125,8 @@ class PhotosShardTest {
         startImmich()
         assertEquals("WORKING: photos.connecting", context.status.current.toString())
         answer()
+        assertEquals("no album yet", "PROBLEM: photos.chooseAlbum", context.status.current.toString())
+        set(PhotoKeys.IMMICH_ALBUM, "9d3e7b51-2c4a-4f6e-8b1d-0a1b2c3d4e5f")
         assertTrue(context.status.current.toString(), context.status.current.toString().startsWith("OK: photos.connected"))
         set(PhotoKeys.IMMICH_URL, "https://nowhere.example.com")
         answer()
@@ -199,6 +207,60 @@ class PhotosShardTest {
         assertEquals(1, worker.queue.size)
         answer()
         assertEquals(1, after(1))
+    }
+
+    @Test fun `its button looks for new albums at once, and only with immich`() {
+        albums["photos.example.com"] = "Trips"
+        startImmich()
+        answer()
+        albums["photos.example.com"] = "Summer"
+        shard.onEvent(ShardEvent.ButtonPressed(PhotoKeys.REFRESH))
+        main.idle()
+        assertEquals(1, worker.queue.size)
+        answer()
+        assertTrue(albumNames().toString(), "Summer" in albumNames())
+        assertEquals("the next look by itself is a quarter hour on, once", 0, after(14))
+        assertEquals(1, after(1))
+        set(PhotoKeys.SOURCE, PhotoKeys.HA)
+        shard.onEvent(ShardEvent.ButtonPressed(PhotoKeys.REFRESH))
+        main.idle()
+        assertEquals(0, worker.queue.size)
+    }
+
+    /** The source is held through requests and, when they're paced, through a minute's wait. */
+    @Test fun `the button never keeps the main thread waiting for a request that's running`() {
+        albums["photos.example.com"] = "Trips"
+        startImmich()
+        answer()
+        val inside = java.util.concurrent.CountDownLatch(1)
+        val go = java.util.concurrent.CountDownLatch(1)
+        during = { inside.countDown(); go.await(5, TimeUnit.SECONDS) }
+        val slide = Thread { immich.photo("https://photos.example.com", "k3y", "9d3e7b51-2c4a-4f6e-8b1d-0a1b2c3d4e5f", context.files, 0) { _, _ -> null } }.apply { start() }
+        assertTrue(inside.await(5, TimeUnit.SECONDS))
+        val from = System.nanoTime()
+        shard.onEvent(ShardEvent.ButtonPressed(PhotoKeys.REFRESH))
+        main.idle()
+        assertTrue("it waited", System.nanoTime() - from < 1_500_000_000)
+        during = {}
+        go.countDown()
+        slide.join(5_000)
+    }
+
+    @Test fun `many taps and changes make one connection, for what's set now`() {
+        albums["photos.example.com"] = "Trips"
+        startImmich()
+        answer()
+        asked.clear()
+        repeat(5) { shard.onEvent(ShardEvent.ButtonPressed(PhotoKeys.REFRESH)) }
+        main.idle()
+        assertEquals("one waits", 1, worker.queue.size)
+        answer()
+        assertEquals("one connection", 1, asked.count { it == "/server/version" })
+        asked.clear()
+        for (host in listOf("a", "b", "photos")) set(PhotoKeys.IMMICH_URL, "https://$host.example.com")
+        assertEquals(3, worker.queue.size)
+        answer()
+        assertEquals("only the last is asked", 1, asked.count { it == "/server/version" })
     }
 
     @Test fun `switching to home assistant stops the retries`() {

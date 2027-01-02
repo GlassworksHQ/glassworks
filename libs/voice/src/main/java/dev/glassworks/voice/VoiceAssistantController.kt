@@ -292,6 +292,12 @@ public class VoiceAssistantController(
         ending.addLast(stopped)
     }
 
+    /** The reply stops here, and its run may still go on: a streamed reply plays before its RUN_END. */
+    private fun awaitStreamed() {
+        discardRun = true
+        request?.let(::awaitEnd)
+    }
+
     /** Side effects collected under the lock and run after it is released. */
     private fun locked(block: MutableList<() -> Unit>.() -> Unit) {
         val fx = ArrayList<() -> Unit>()
@@ -578,6 +584,32 @@ public class VoiceAssistantController(
         }
     }
 
+    /**
+     * The microphone doesn't work any more. A run that still listens ends, without an event: what's wrong comes next, from the
+     * engine, and takes its place on the screen. What Home Assistant works on or the panel says goes on. True if a run ended.
+     */
+    internal fun onMicrophoneLost(): Boolean {
+        var ended = false
+        locked {
+            if (questionSince != null) {
+                questionSince = null // nobody can answer it
+                add { emit(VoiceEvent.Idle) }
+            }
+            if (state != State.STARTING && state != State.STREAMING) return@locked
+            ended = true
+            if (checkSince != null) return@locked endCheck("wake word check stopped", stop = true)
+            VoiceLog.i("voice: the microphone failed")
+            stopRun()
+            // A send that finds the connection gone ends the run right here (onSubscribe).
+            if (state == State.IDLE) return@locked
+            request?.let(::awaitEnd)
+            preroll.clear()
+            discardRun = true
+            setState(State.IDLE)
+        }
+        return ended
+    }
+
     /** True if it was time. Checked with every chunk and every [tick]. */
     private fun checkTimedOut(): Boolean {
         val since = checkSince ?: return false
@@ -648,8 +680,13 @@ public class VoiceAssistantController(
         locked {
             when (state) {
                 State.IDLE -> if (questionSince == null) return@locked
-                State.STARTING, State.STREAMING, State.AWAITING -> stopRun()
+                State.STARTING, State.STREAMING, State.AWAITING -> {
+                    stopRun()
+                    // A check gets there by itself ([setState]), and a send that finds the connection gone ends the run right here.
+                    if (checkSince == null && state != State.IDLE) request?.let(::awaitEnd)
+                }
                 State.RESPONDING, State.ANNOUNCING -> {
+                    if (state == State.RESPONDING) awaitStreamed()
                     playGen++ // the player's onDone (stopped) is ignored
                     send(Msg.VOICE_ASSISTANT_ANNOUNCE_FINISHED, ProtoWriter().bool(1, false))
                     add { player.stop() }
@@ -695,6 +732,7 @@ public class VoiceAssistantController(
                 }
                 State.RESPONDING, State.ANNOUNCING -> if (age > PLAY_TIMEOUT_MS) {
                     playGen++
+                    send(Msg.VOICE_ASSISTANT_ANNOUNCE_FINISHED, ProtoWriter().bool(1, false))
                     setState(State.IDLE)
                     add { player.stop(); emit(VoiceEvent.Idle) }
                 }
@@ -893,13 +931,13 @@ public class VoiceAssistantController(
                     val url = data["url"]?.takeIf { it.isNotEmpty() }
                     if (url != null && !streamingTts && state != State.RESPONDING && !discardRun) playResponse(url, this)
                 }
-                VoiceEventType.RUN_END -> when (state) {
-                    State.STARTING, State.STREAMING, State.AWAITING -> {
-                        // No TTS ("never mind") or the run ended early.
+                VoiceEventType.RUN_END -> {
+                    request?.over = true
+                    // No TTS ("never mind") or the run ended early.
+                    if (state == State.STARTING || state == State.STREAMING || state == State.AWAITING) {
                         setState(State.IDLE)
                         add { emit(VoiceEvent.Idle) }
                     }
-                    else -> Unit
                 }
                 VoiceEventType.ERROR -> {
                     val code = data["code"].orEmpty()
@@ -908,6 +946,8 @@ public class VoiceAssistantController(
                     VoiceLog.w("voice: pipeline error ${code.takeIf(ERROR_CODE::matches) ?: "unknown"}")
                     if (state == State.STARTING || state == State.STREAMING || state == State.AWAITING) {
                         if (state != State.AWAITING) stopRun()
+                        if (checkSince == null && state != State.IDLE) request?.let(::awaitEnd)
+                        discardRun = true
                         setState(State.IDLE)
                         add { emit(VoiceEvent.Error("$code: $message")) }
                     }
@@ -1008,11 +1048,17 @@ public class VoiceAssistantController(
                 return@locked
             }
             questionSince = null // the announcement takes its place on the screen
-            if (state == State.STARTING || state == State.STREAMING) {
-                stopRun()
-                // A check gets there by itself ([setState]), and a send that finds the connection gone ends the run right here.
-                if (checkSince == null && state != State.IDLE) request?.let(::awaitEnd)
-                discardRun = true
+            when (state) {
+                State.STARTING, State.STREAMING, State.AWAITING -> {
+                    stopRun()
+                    // A check gets there by itself ([setState]), and a send that finds the connection gone ends the run right here.
+                    if (checkSince == null && state != State.IDLE) request?.let(::awaitEnd)
+                    discardRun = true
+                }
+                // No VoiceAssistantAnnounceFinished for the sound it cuts off: that message says nothing of which one it means,
+                // so Home Assistant would take it for this announcement's. The one at its end answers both.
+                State.RESPONDING -> awaitStreamed()
+                State.ANNOUNCING, State.IDLE -> Unit
             }
             val gen = ++playGen
             setState(State.ANNOUNCING)

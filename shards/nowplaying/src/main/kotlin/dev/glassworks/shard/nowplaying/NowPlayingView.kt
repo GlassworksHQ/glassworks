@@ -3,6 +3,7 @@
 package dev.glassworks.shard.nowplaying
 
 import android.animation.ValueAnimator
+import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapShader
@@ -24,6 +25,7 @@ import android.util.TypedValue
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
+import android.view.ViewConfiguration
 import android.view.ViewGroup
 import android.widget.LinearLayout
 import android.widget.SeekBar
@@ -34,6 +36,7 @@ import dev.glassworks.shard.MediaPlayerState
 import dev.glassworks.shard.ShardTheme
 import dev.glassworks.shard.Words
 import java.util.Locale
+import kotlin.math.abs
 
 /** The artwork and what the screen takes from it. */
 internal class Cover(val art: Bitmap, val backdrop: Backdrop)
@@ -60,6 +63,8 @@ internal class NowPlayingView(
     private val main = Handler(Looper.getMainLooper())
 
     private val art = ArtView(context)
+    /** The artwork on the screen. */
+    internal val artwork: Bitmap? get() = art.bitmap
     private val source = text(theme.medium).apply { setTextColor(DIM) }
     private val title = text(theme.bold)
     private val artist = text(theme.regular).apply { setTextColor(SOFT) }
@@ -88,7 +93,8 @@ internal class NowPlayingView(
     private val close = GlyphButton(context, Glyph.CLOSE) { actions.close() }
     private val lyrics = LyricsView(context, theme.bold)
     private val message = text(theme.regular).apply {
-        maxLines = 4
+        maxLines = Int.MAX_VALUE
+        ellipsize = null
         gravity = Gravity.CENTER
         visibility = GONE
         background = GradientDrawable().apply { setColor(0xFF101014.toInt()); cornerRadius = theme.cornerRadiusPx }
@@ -96,6 +102,11 @@ internal class NowPlayingView(
 
     private var state = MediaPlayerState(MediaPlayback.UNAVAILABLE)
     private var places: Places? = null
+    /**
+     * Android's own direction. A view's [getLayoutDirection] is always from left to right here: the app doesn't declare
+     * `supportsRtl`, so Android never hands it on.
+     */
+    private val rtl get() = resources.configuration.layoutDirection == LAYOUT_DIRECTION_RTL
     private var screenOn = true
     /** The column stays while the next song's words are looked up, so the screen doesn't jump between two songs. */
     private var lyricsRoom = false
@@ -163,9 +174,9 @@ internal class NowPlayingView(
         source.text = state.name.orEmpty()
         source.visibility = if (state.name.isNullOrBlank()) GONE else VISIBLE
         title.text = state.title.orEmpty()
-        val by = listOfNotNull(state.artist, state.album).filter { it.isNotBlank() }.distinct().joinToString(" · ")
-        artist.text = by
+        by = listOfNotNull(state.artist, state.album).filter { it.isNotBlank() }.distinct()
         artist.visibility = if (by.isEmpty()) GONE else VISIBLE
+        credit()
         play.glyph = if (playing()) Glyph.PAUSE else Glyph.PLAY
         play.offered(if (playing()) MediaCommand.PAUSE in state.commands else MediaCommand.PLAY in state.commands)
         previous.offered(MediaCommand.PREVIOUS in state.commands)
@@ -176,6 +187,17 @@ internal class NowPlayingView(
         bar.thumb.alpha = if (bar.isEnabled) 255 else 0
         label()
         progress()
+    }
+
+    /** Who it's by and what it's from. */
+    private var by = emptyList<String>()
+
+    /** The album goes when the artist leaves it hardly any room: "An Artist ·…" says nothing more than "An Artist". */
+    private fun credit() {
+        val whole = by.joinToString(" · ")
+        val room = places?.song?.width ?: 0
+        val alone = by.size > 1 && room > 0 && artist.paint.measureText(whole) > room && artist.paint.measureText(by.first()) > room * MOST_ARTIST
+        put(artist, if (alone) by.first() else whole)
     }
 
     /** The song's words. [pending]: they're being looked up. */
@@ -319,10 +341,10 @@ internal class NowPlayingView(
         val h = MeasureSpec.getSize(heightMeasureSpec)
         setMeasuredDimension(w, h)
         if (w <= 0 || h <= 0) return
-        val p = Places.of(w, h, dp, lyricsRoom).also { places = it }
+        val p = Places.of(w, h, dp, lyricsRoom, resources.configuration.fontScale, rtl).also { places = it }
         title.maxLines = p.titleLines
         song.gravity = if (p.centered) Gravity.TOP else Gravity.CENTER_VERTICAL
-        for (t in listOf(source, title, artist)) t.gravity = if (p.centered) Gravity.CENTER_HORIZONTAL else Gravity.START
+        for (t in listOf(source, title, artist)) t.gravity = if (p.centered) Gravity.CENTER_HORIZONTAL else if (rtl) Gravity.RIGHT else Gravity.LEFT
         title.setTextSize(TypedValue.COMPLEX_UNIT_PX, p.titlePx)
         artist.setTextSize(TypedValue.COMPLEX_UNIT_PX, p.artistPx)
         source.setTextSize(TypedValue.COMPLEX_UNIT_PX, p.smallPx)
@@ -330,26 +352,72 @@ internal class NowPlayingView(
         artist.setPadding(0, (p.artistPx * 0.3f).toInt(), 0, 0)
         elapsed.setTextSize(TypedValue.COMPLEX_UNIT_PX, p.smallPx)
         length.setTextSize(TypedValue.COMPLEX_UNIT_PX, p.smallPx)
+        credit()
+        lyrics.rtl = rtl
         lyrics.textSize(p.lyricPx)
-        message.setTextSize(TypedValue.COMPLEX_UNIT_PX, p.artistPx)
         val inset = (16 * dp).toInt()
+        val wide = (w * 0.8f).toInt()
+        val high = p.progress.top - p.close.top
+        message.setTextSize(TypedValue.COMPLEX_UNIT_PX, whole(p.artistPx, wide - 2 * inset, high - 2 * inset))
         message.setPadding(inset, inset, inset, inset)
         fun View.fit(width: Int, height: Int) = measure(exactly(width), exactly(height))
         art.fit(p.art.width, p.art.height)
         song.fit(p.song.width, p.song.height)
         // Room for the thumb at both ends lines the bar up with the text. The padding over and under it takes touches
         // too: all of the progress area, and at least 24 dp each way from the line.
-        barH = p.progress.height * 3 / 5
+        barH = p.progress.height - p.timeH
         reach = ((24 * dp).toInt() - barH / 2).coerceAtLeast(0)
-        bar.setPadding(thumb, reach, thumb, p.progress.height - barH)
+        bar.setPadding(thumb, reach, thumb, p.timeH)
         bar.fit(p.progress.width + 2 * thumb, reach + p.progress.height)
-        elapsed.fit(p.progress.width / 2, p.progress.height * 2 / 5)
-        length.fit(p.progress.width / 2, p.progress.height * 2 / 5)
+        elapsed.fit(p.progress.width / 2, p.timeH)
+        length.fit(p.progress.width / 2, p.timeH)
         for (b in listOf(previous, play, next)) b.fit(p.button, p.button)
         close.fit(p.close.width, p.close.height)
         p.lyrics?.let { lyrics.fit(it.width, it.height) }
-        message.measure(MeasureSpec.makeMeasureSpec((w * 0.8f).toInt(), MeasureSpec.AT_MOST), MeasureSpec.makeMeasureSpec(h, MeasureSpec.AT_MOST))
+        message.measure(MeasureSpec.makeMeasureSpec(wide, MeasureSpec.AT_MOST), MeasureSpec.makeMeasureSpec(high, MeasureSpec.AT_MOST))
     }
+
+    /** [message]'s twin, which is on no screen: trying sizes on it asks for no layout. */
+    private val trial = text(theme.regular).apply { maxLines = Int.MAX_VALUE; ellipsize = null; layoutParams = LayoutParams(-2, -2) }
+
+    /** The largest size up to [px] at which all of [message]'s text fits: what to do is at its end. */
+    private fun whole(px: Float, width: Int, height: Int): Float {
+        trial.text = message.text
+        var size = px
+        while (true) {
+            trial.setTextSize(TypedValue.COMPLEX_UNIT_PX, size)
+            trial.measure(MeasureSpec.makeMeasureSpec(width.coerceAtLeast(1), MeasureSpec.AT_MOST), MeasureSpec.UNSPECIFIED)
+            if (trial.measuredHeight <= height || size <= SMALLEST_DP * dp) return size
+            size = (size * 0.94f).coerceAtLeast(SMALLEST_DP * dp)
+        }
+    }
+
+    private var fromX = 0f
+    private var fromY = 0f
+    /** Two fingers are somebody else's gesture. */
+    private var oneFinger = true
+
+    /** A swipe down anywhere but on the song's position closes the screen too: a notification can be over [close]. */
+    override fun onInterceptTouchEvent(event: MotionEvent): Boolean {
+        when (event.actionMasked) {
+            MotionEvent.ACTION_DOWN -> { fromX = event.x; fromY = event.y; oneFinger = true }
+            MotionEvent.ACTION_POINTER_DOWN -> oneFinger = false
+            MotionEvent.ACTION_MOVE -> return oneFinger && !onBar() && down(event) > ViewConfiguration.get(context).scaledTouchSlop * 2
+        }
+        return false
+    }
+
+    @SuppressLint("ClickableViewAccessibility") // Close and Back do the same.
+    override fun onTouchEvent(event: MotionEvent): Boolean {
+        if (event.actionMasked == MotionEvent.ACTION_POINTER_DOWN) oneFinger = false
+        if (event.actionMasked == MotionEvent.ACTION_UP && oneFinger && !onBar() && down(event) > SWIPE_DP * dp) actions.close()
+        return true
+    }
+
+    private fun onBar() = bar.visibility == VISIBLE && fromY >= bar.top && fromY < bar.bottom && fromX >= bar.left && fromX < bar.right
+
+    /** How far down a touch has gone; 0 for one that goes more to a side. */
+    private fun down(event: MotionEvent) = (event.y - fromY).takeIf { it > 2 * abs(event.x - fromX) } ?: 0f
 
     private val thumb get() = (10 * dp).toInt()
     /** How high [bar] is drawn, and how far over that it takes touches. */
@@ -429,6 +497,10 @@ internal class NowPlayingView(
         val SOFT = 0xE0FFFFFF.toInt()
         val DIM = 0xC8FFFFFF.toInt()
         const val STEPS = 1_000
+        const val SWIPE_DP = 96
+        const val SMALLEST_DP = 12
+        /** The artist's most of the line before the album goes. */
+        const val MOST_ARTIST = 0.8f
         const val FADE_MS = 400L
         const val MESSAGE_MS = 12_000L
         /** How long a position a person chose counts, if the player says nothing. */

@@ -1,15 +1,14 @@
 {
   "mcp.port.title": "Port",
-  "mcp.port.detail": "Lokal HTTP-port för Streamable HTTP (/mcp). Port 8099 är reserverad för hanteringssidan.",
-  "mcp.endpoint": "Slutpunkt: {url}",
-  "mcp.sessions": "{count, plural, =0 {Inga aktiva MCP-sessioner} one {1 aktiv MCP-session} other {# aktiva MCP-sessioner}}",
-  "mcp.disconnect.title": "Aktiva sessioner",
-  "mcp.disconnect.detail": "Avslutar alla MCP-sessioner direkt. Klienterna måste ansluta på nytt med en giltig token.",
+  "mcp.port.detail": "Porten som AI-appar ansluter till. Ändra den bara om en annan app på panelen använder den. Port 8099 hör till hanteringssidan.",
+  "mcp.endpoint": "Lägg till den här adressen i din AI-app: {url}",
+  "mcp.sessions": "{count, plural, =0 {Ingen AI-app ansluten} one {1 AI-app ansluten} other {# AI-appar anslutna}}",
+  "mcp.disconnect.title": "Anslutna appar",
+  "mcp.disconnect.detail": "Kopplar från dem nu. En app du har tillåtit kan ansluta igen.",
   "mcp.disconnect.label": "Koppla från alla",
-  "mcp.disconnect.done": "Alla MCP-sessioner har avslutats.",
-  "mcp.securityHint": "Appar loggar in via webbläsaren. Se och återkalla dem under Säkerhet på hanteringssidan.",
-  "mcp.status.listening": "Lyssnar på port {port}",
-  "mcp.status.listeningSessions": "{count, plural, one {Port {port} · 1 aktiv session} other {Port {port} · # aktiva sessioner}}",
-  "mcp.status.portReserved": "Port 8099 är reserverad för hanteringssidan. Välj en annan port.",
-  "mcp.status.bindFailed": "Det gick inte att öppna port {port}"
+  "mcp.securityHint": "Appar loggar in via webbläsaren. Öppna panelens hanteringssida i en webbläsare och gå till Säkerhet för att se dem eller ta bort deras åtkomst.",
+  "mcp.status.listening": "Redo för AI-appar på port {port}",
+  "mcp.status.listeningSessions": "{count, plural, one {Port {port} · 1 app ansluten} other {Port {port} · # appar anslutna}}",
+  "mcp.status.portReserved": "Port 8099 hör till hanteringssidan. Välj en annan port.",
+  "mcp.status.bindFailed": "Välj en annan port: något annat på panelen använder {port}."
 }

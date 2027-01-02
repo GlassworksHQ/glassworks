@@ -152,7 +152,7 @@ class NotificationsPane(
             claimTimer?.cancel(false)
             if (!claimed) {
                 claimed = true
-                ctx.emit(PanelEvent.SpeakerClaimed(true))
+                ctx.emit(PanelEvent.SpeakerClaimed(true, OWNER))
             }
             val g = ++claimGen
             val ms = (NotificationSounds.seconds(s) * 1000).toLong() + RELEASE_SLACK_MS
@@ -181,7 +181,7 @@ class NotificationsPane(
         claimGen++
         claimTimer?.cancel(false)
         claimTimer = null
-        ctx.emit(PanelEvent.SpeakerClaimed(false))
+        ctx.emit(PanelEvent.SpeakerClaimed(false, OWNER))
     }
 
     override fun start() {
@@ -276,6 +276,8 @@ class NotificationsPane(
 
     companion object {
         const val ID = "notifications"
+        /** Owner name on [PanelEvent.SpeakerClaimed] while a notification sound plays. */
+        const val OWNER = "notifications"
         const val HOLD_MAX_MS = 10 * 60_000L
         const val ALERT_REPEAT_MS = 4_000L
         const val ALERT_MAX_MS = 2 * 60_000L

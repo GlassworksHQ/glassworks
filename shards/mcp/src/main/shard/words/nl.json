@@ -1,15 +1,14 @@
 {
   "mcp.port.title": "Poort",
-  "mcp.port.detail": "Lokale HTTP-poort voor Streamable HTTP (/mcp). Poort 8099 is gereserveerd voor de beheerpagina.",
-  "mcp.endpoint": "Eindpunt: {url}",
-  "mcp.sessions": "{count, plural, =0 {Geen actieve MCP-sessies} one {1 actieve MCP-sessie} other {# actieve MCP-sessies}}",
-  "mcp.disconnect.title": "Actieve sessies",
-  "mcp.disconnect.detail": "Beëindigt alle MCP-sessies direct. Clients moeten opnieuw verbinding maken met een geldig token.",
+  "mcp.port.detail": "De poort waarmee AI-apps verbinden. Wijzig die alleen als een andere app op dit paneel hem gebruikt. Poort 8099 is van de beheerpagina.",
+  "mcp.endpoint": "Voeg dit adres toe aan je AI-app: {url}",
+  "mcp.sessions": "{count, plural, =0 {Geen AI-app verbonden} one {1 AI-app verbonden} other {# AI-apps verbonden}}",
+  "mcp.disconnect.title": "Verbonden apps",
+  "mcp.disconnect.detail": "Verbreekt de verbinding nu. Een app die je hebt toegestaan, kan weer verbinden.",
   "mcp.disconnect.label": "Alles beëindigen",
-  "mcp.disconnect.done": "Alle MCP-sessies zijn beëindigd.",
-  "mcp.securityHint": "Apps melden zich aan via je browser. Bekijk en trek ze in onder Beveiliging op de beheerpagina.",
-  "mcp.status.listening": "Luistert op poort {port}",
-  "mcp.status.listeningSessions": "{count, plural, one {Poort {port} · 1 actieve sessie} other {Poort {port} · # actieve sessies}}",
-  "mcp.status.portReserved": "Poort 8099 is gereserveerd voor de beheerpagina. Kies een andere poort.",
-  "mcp.status.bindFailed": "Kan poort {port} niet openen"
+  "mcp.securityHint": "Apps melden zich aan via je browser. Wil je ze zien of hun toegang intrekken? Open de beheerpagina van dit paneel in een browser en ga naar Beveiliging.",
+  "mcp.status.listening": "Klaar voor AI-apps op poort {port}",
+  "mcp.status.listeningSessions": "{count, plural, one {Poort {port} · 1 app verbonden} other {Poort {port} · # apps verbonden}}",
+  "mcp.status.portReserved": "Poort 8099 is van de beheerpagina. Kies een andere poort.",
+  "mcp.status.bindFailed": "Kies een andere poort: iets anders op dit paneel gebruikt {port}."
 }

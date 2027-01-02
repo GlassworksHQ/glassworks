@@ -1,15 +1,14 @@
 {
   "mcp.port.title": "Porta",
-  "mcp.port.detail": "Porta HTTP local para Streamable HTTP (/mcp). A porta 8099 é reservada para a página Gerenciar.",
-  "mcp.endpoint": "Endpoint: {url}",
-  "mcp.sessions": "{count, plural, =0 {Nenhuma sessão MCP ativa} one {1 sessão MCP ativa} other {# sessões MCP ativas}}",
-  "mcp.disconnect.title": "Sessões ativas",
-  "mcp.disconnect.detail": "Encerra imediatamente todas as sessões MCP. Os clientes precisam se reconectar com um token válido.",
+  "mcp.port.detail": "A porta a que os apps de IA se conectam. Mude só se outro app deste painel a usar. A porta 8099 é da página Gerenciar.",
+  "mcp.endpoint": "Adicione este endereço ao seu app de IA: {url}",
+  "mcp.sessions": "{count, plural, =0 {Nenhum app de IA conectado} one {1 app de IA conectado} other {# apps de IA conectados}}",
+  "mcp.disconnect.title": "Apps conectados",
+  "mcp.disconnect.detail": "Desconecta todos agora. Um app que você permitiu pode se conectar de novo.",
   "mcp.disconnect.label": "Desconectar todos",
-  "mcp.disconnect.done": "Todas as sessões MCP foram encerradas.",
-  "mcp.securityHint": "Os apps entram pelo seu navegador. Veja e revogue o acesso em Gerenciar → Segurança.",
-  "mcp.status.listening": "Escutando na porta {port}",
-  "mcp.status.listeningSessions": "{count, plural, one {Porta {port} · 1 sessão ativa} other {Porta {port} · # sessões ativas}}",
-  "mcp.status.portReserved": "A porta 8099 é reservada para a página Gerenciar. Escolha outra porta.",
-  "mcp.status.bindFailed": "Não foi possível abrir a porta {port}"
+  "mcp.securityHint": "Os apps entram pelo seu navegador. Para vê-los ou retirar o acesso, abra a página Gerenciar deste painel em um navegador e vá em Segurança.",
+  "mcp.status.listening": "Pronto para apps de IA na porta {port}",
+  "mcp.status.listeningSessions": "{count, plural, one {Porta {port} · 1 app conectado} other {Porta {port} · # apps conectados}}",
+  "mcp.status.portReserved": "A porta 8099 é da página Gerenciar. Escolha outra porta.",
+  "mcp.status.bindFailed": "Escolha outra porta: outra coisa neste painel usa a {port}."
 }

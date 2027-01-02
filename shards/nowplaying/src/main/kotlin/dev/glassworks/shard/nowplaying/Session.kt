@@ -67,7 +67,9 @@ internal class Session(private val order: List<String>) {
         val candidates = order.filter(::wanted)
         // One that paused makes way for one that plays.
         val current = shown?.takeIf { it in candidates && (playing(it) || candidates.none(::playing)) }
-        shown = current ?: candidates.filter(::playing).ifEmpty { candidates }.maxByOrNull { music.getValue(it).since }
+        // One that stopped has a moment left, but it only keeps a screen: with no song to name, it never gets one.
+        fun named(id: String) = !states[id]?.title.isNullOrBlank()
+        shown = current ?: candidates.filter(::playing).ifEmpty { candidates.filter(::named) }.maxByOrNull { music.getValue(it).since }
         return shown
     }
 
