@@ -1,4 +1,7 @@
 {
+  "scanner.scan": "Code scannen",
+  "scanner.code": "Laatste code",
+  "scanner.scanned": "Code gescand",
   "scanner.opening": "Camera openen…",
   "scanner.hold": "Houd een streepjescode of QR-code voor het paneel",
   "scanner.nocamera": "Camera niet beschikbaar. Staat de privacyschakelaar aan?",
