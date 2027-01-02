@@ -1,4 +1,5 @@
 {
+  "wifi.show": "Visa gästwifi",
   "wifi.title": "Gästwifi",
   "wifi.scan": "Skanna med mobilkameran för att ansluta",
   "wifi.none": "Ange först nätverksnamnet i shardens inställningar.",
