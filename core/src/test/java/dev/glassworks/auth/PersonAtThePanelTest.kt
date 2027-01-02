@@ -7,6 +7,7 @@ package dev.glassworks.auth
 import android.content.Context
 import dev.glassworks.KioskPrefs
 import dev.glassworks.manage.HaUser
+import dev.glassworks.manage.WhoIs
 import dev.glassworks.testing.FakeAndroidKeyStore
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.LinkedBlockingQueue
@@ -36,6 +37,7 @@ class PersonAtThePanelTest {
     private val asked = LinkedBlockingQueue<String>()
     private val listener: () -> Unit = { left += "left" }
     @Volatile private var person: String? = "id-alex"
+    @Volatile private var refuses = false
 
     @Before fun setUp() {
         FakeAndroidKeyStore.install()
@@ -50,7 +52,7 @@ class PersonAtThePanelTest {
             override fun get(url: String, maxBytes: Int) = -1 to ""
         })
         HaAuth.dashboardClient = { _, _ -> emptyList() }
-        HaAuth.personClient = { _, _ -> person.also { asked += "asked" }?.let { HaUser("Alex", isAdmin = false, id = it) } }
+        HaAuth.personClient = { _, _ -> asked += "asked"; if (refuses) WhoIs.Refused else person?.let { WhoIs.Known(HaUser("Alex", isAdmin = false, id = it)) } ?: WhoIs.NoAnswer }
         HaAuth.addPersonListener(listener)
     }
 
@@ -174,6 +176,21 @@ class PersonAtThePanelTest {
         assertNotNull("asked again, with the token the page has", asked.poll(10, TimeUnit.SECONDS))
         assertEquals(false, someoneLeft(700))
         assertEquals("id-alex", prefs.signedInPerson)
+    }
+
+    /** Each refusal counts toward Home Assistant's IP ban: one is enough. */
+    @Test fun aTokenHomeAssistantTurnsAwayIsNotAskedWithAgain() {
+        settled()
+        later {
+            refuses = true
+            signIn("id-alex", "made-up-2")
+            assertEquals(false, someoneLeft(300))
+            repeat(3) { _ -> it(5_000); HaAuth.personTick() }
+            assertNull("not asked again", asked.poll(500, TimeUnit.MILLISECONDS))
+            it(20_000)
+            HaAuth.personTick()
+            assertTrue("and nobody can say who it is", someoneLeft())
+        }
     }
 
     /** Runs [work] on a clock it moves itself. */
