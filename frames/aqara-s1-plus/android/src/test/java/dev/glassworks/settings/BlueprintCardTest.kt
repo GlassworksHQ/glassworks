@@ -134,7 +134,7 @@ class BlueprintCardTest {
         ))
         f.statusFn = { f.status.copy(panes = listOf(paneRow("notifications", sec)), sections = listOf(sec)) }
         val page = f.Browser().also { it.signInWithHa() }.get("/notifications").text()
-        assertTrue(page, """<button class="pill sm" type="button" disabled>Add in Home Assistant</button>""" in page)
+        assertTrue(page, """<button class="pill sm" type="button" disabled>Add to Home Assistant</button>""" in page)
         assertFalse("_my_redirect" in page)
     }
 

@@ -141,8 +141,10 @@ class ManageFixture(
     @Volatile var duringRefresh: (() -> Unit)? = null
     var canReboot = true
     var canControlSetup = true
+    /** Why Reload dashboard fails, in the panel's words. */
+    var actionProblem: String? = null
     val actions = object : PanelActions {
-        override fun reloadDashboard(): String? { ran += "reload"; return null }
+        override fun reloadDashboard(): String? { ran += "reload"; return actionProblem }
         override fun restartApp(): String? { ran += "restart"; return null }
         override val canReboot get() = this@ManageFixture.canReboot
         override fun reboot(): String? { ran += "reboot"; return null }
@@ -365,9 +367,9 @@ class ManageFixture(
 
         /**
          * An upload to [path] (a shard's, unless a test gives another), as a browser's form sends it: [body] as the request's stream, unread by the server, as
-         * [dev.glassworks.web.HttpServer] hands over the requests [ManageServer.streams] names. [read] counts what was read.
+         * [dev.glassworks.web.HttpServer] hands over the requests [ManageServer.streams] names. [read] counts what was read; [onRead] runs before each read.
          */
-        fun upload(body: ByteArray, contentType: String, csrf: String?, read: java.util.concurrent.atomic.AtomicLong = java.util.concurrent.atomic.AtomicLong(), path: String = ManageShards.UPLOAD): HttpResponse {
+        fun upload(body: ByteArray, contentType: String, csrf: String?, read: java.util.concurrent.atomic.AtomicLong = java.util.concurrent.atomic.AtomicLong(), path: String = ManageShards.UPLOAD, onRead: () -> Unit = {}): HttpResponse {
             val h = HashMap<String, String>()
             h["host"] = host
             h["user-agent"] = ua
@@ -376,13 +378,27 @@ class ManageFixture(
             if (cookies.isNotEmpty()) h["cookie"] = cookies.entries.joinToString("; ") { (k, v) -> "$k=$v" }
             val stream = object : java.io.InputStream() {
                 val inner = body.inputStream()
-                override fun read(): Int = inner.read().also { if (it >= 0) read.incrementAndGet() }
-                override fun read(b: ByteArray, off: Int, len: Int): Int = inner.read(b, off, len).also { if (it > 0) read.addAndGet(it.toLong()) }
+                override fun read(): Int {
+                    onRead()
+                    return inner.read().also { if (it >= 0) read.incrementAndGet() }
+                }
+
+                override fun read(b: ByteArray, off: Int, len: Int): Int {
+                    onRead()
+                    return inner.read(b, off, len).also { if (it > 0) read.addAndGet(it.toLong()) }
+                }
             }
             val query = csrf?.let { mapOf("csrf" to it) } ?: emptyMap()
             val req = HttpRequest("POST", path, query, h, ByteArray(0), remote, null, stream, body.size.toLong())
             check(server.streams(req)) { "the server would read this body itself" }
             return server.handle(req)
+        }
+
+        /** The page a form's answer goes back to, loaded as the browser does. */
+        fun follow(r: HttpResponse): HttpResponse {
+            check(r.status == 303) { "not a way back: ${r.status}" }
+            val (path, query) = r.headers.getValue("Location").let { it.substringBefore('?') to it.substringAfter('?', "") }
+            return get(if (query.isEmpty()) path else "$path?$query")
         }
 
         fun csrf(): String = Regex("name=\"csrf\" value=\"([^\"]+)\"").find(get("/").text())!!.groupValues[1]

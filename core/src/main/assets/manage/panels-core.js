@@ -215,6 +215,14 @@ const comesUp = (section, key, changes) => {
   return section === 'screen' && (key === 'Brightness' ? on('Auto brightness', 'on') : key.startsWith('screensaver_') && on('screensaver', ''));
 };
 
+/** Why [item] of [section] stays each panel's own (`copy: false`), in words. By what it is, so an older panel's gets its reason too. */
+export function ownReason(section, { key, kind }) {
+  if (section === 'dashboard') return kind === 'text' ? words.own : words.ownDashboard;
+  if (section === 'screen' && kind === 'choice') return words.ownRotation;
+  if (kind === 'switch' || /(^|\/)relay-\d+$/.test(key)) return words.ownRelay;
+  return /(^|\/)(reply-speaker|after-question)$/.test(key) ? words.ownSpeaker : words.ownOther;
+}
+
 /**
  * What copying [from]'s settings to [to] would do, both as `/manage/api/settings` answers. Each of [from]'s
  * settings is one of:
@@ -224,7 +232,7 @@ const comesUp = (section, key, changes) => {
  * - `missing`: [to]'s version or hardware doesn't have it, so it is never sent;
  * - `cant`: [to] has it, but not that value (an option its version lacks), so it is never sent;
  * - `skip`: a sign-in, whose password never leaves a panel;
- * - `own`: the panel's own connection (its Home Assistant address, `copy: false`), never copied.
+ * - `own`: that panel's own (`copy: false`), never copied, with why (`why`, [ownReason]).
  * [same] counts the ones that already match, and [kept] says which. The theme comes last in its section. Nothing on [to] that [from] lacks is touched, apart from [asleep]'s.
  */
 export function plan(from, to) {
@@ -236,8 +244,8 @@ export function plan(from, to) {
     for (const i of s.id === 'screen' ? asleep(s.items, theirs.get('screen\nsleep_mode')) : s.items) {
       const t = theirs.get(s.id + '\n' + copyKey(s.id, i.key));
       const row = { section: s.id, key: t?.key ?? i.key, kind: i.kind, label: label(s, i.path ?? i.key), from: i.shown ?? '' };
-      // The panel's own connection (its Home Assistant address): never copied (the 2026-11-18 panel run signed a dashboard out).
-      if (i.copy === false || (t && t.copy === false)) rows.push({ ...row, state: 'own' });
+      // Its Home Assistant address, for one: the 2026-11-18 panel run signed a dashboard out.
+      if (i.copy === false || (t && t.copy === false)) rows.push({ ...row, state: 'own', why: ownReason(s.id, t ?? i) });
       else if (i.kind === 'sign-in' && (!t ? !OWN_SECTIONS.has(s.id) : t.kind === i.kind)) rows.push({ ...row, state: 'skip' });
       else if (!t || t.kind !== i.kind) rows.push({ ...row, state: 'missing' });
       else if (t.value === i.value) kept.add(idOf(row));
@@ -251,7 +259,7 @@ export function plan(from, to) {
   const has = new Map(from.sections.flatMap((s) => s.items.map((i) => [idOf({ section: s.id, key: i.key }), i.value])));
   for (const r of rows) if (r.state === 'with') r.value = has.get(idOf(r));
   const theme = rows.findIndex(isTheme);
-  const end = rows.findLastIndex((r) => r.section === THEME.section);
+  const end = rows.map((r) => r.section).lastIndexOf(THEME.section);
   if (theme >= 0) rows.splice(end, 0, ...rows.splice(theme, 1));
   return { rows, same: kept.size, kept };
 }

@@ -81,7 +81,7 @@ class ManageContinueTest {
         val b = stale()
         val page = b.continues(b.post("/security/clients/create", mapOf("csrf" to b.csrf(), "service" to "manage-api", "name" to "Night \"script\"", "scope.screen" to "1"))).text()
         assertTrue(page.contains("value=\"Night &quot;script&quot;\""))
-        assertTrue(page.contains("<details open>"))
+        assertTrue(page.contains("<details class=\"mkt\" open>"))
         assertTrue(page.contains("<option value=\"manage-api\" selected>"))
         assertTrue(page.contains("name=\"scope.screen\" value=\"1\" checked"))
         assertTrue("as it was left", page.contains("name=\"scope.diagnostics\" value=\"1\">"))

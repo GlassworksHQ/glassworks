@@ -402,7 +402,7 @@ class ManageOAuthTest {
         val b = admin()
         assertTrue(shardPage(b).contains("Create a token"))
         val form = mapOf("csrf" to b.csrf(), "from" to "mcp", "service" to "mcp", "name" to "Script", "scope.diagnostics" to "1")
-        val made = b.post("/security/clients/create", form)
+        val made = b.follow(b.post("/security/clients/create", form))
         assertEquals(200, made.status)
         assertTrue("on the page it was asked from", made.text().contains("Add to Home Assistant"))
         val token = Regex("gwc_[A-Za-z0-9_-]+").find(made.text())!!.value
@@ -419,7 +419,7 @@ class ManageOAuthTest {
 
     @Test fun securityMakesOneForTheManageApiToo() {
         val b = admin()
-        val made = b.post("/security/clients/create", mapOf("csrf" to b.csrf(), "service" to "manage-api", "name" to "Script", "scope.diagnostics" to "1"))
+        val made = b.follow(b.post("/security/clients/create", mapOf("csrf" to b.csrf(), "service" to "manage-api", "name" to "Script", "scope.diagnostics" to "1")))
         val token = Regex("gwc_[A-Za-z0-9_-]+").find(made.text())!!.value
         assertTrue(made.text().contains("Signed-in browsers"))
         assertEquals(200, self(token, "manage-api").status)

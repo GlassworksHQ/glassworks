@@ -68,8 +68,32 @@ function drawTabs() {
   const on = has.some(([id]) => id === want) ? want : 'panels';
   root.dataset.tab = on;
   tabs.hidden = has.length < 2;
-  redraw(tabs, ...has.map(([id, label]) => h('button', { type: 'button', role: 'tab', 'aria-selected': String(id === on), 'data-f': 'tab:' + id, onclick: () => { if (id !== 'panels') view.fold(); keep('gw-tab', id); drawTabs(); if (id === 'settings') check(); } }, label)));
+  redraw(tabs, ...has.map(([id, label, card]) => h('button', { type: 'button', role: 'tab', id: 'gw-tab-' + id, 'aria-selected': String(id === on), 'aria-controls': card === settingsCard ? card.id + ' ' + copyCard.id : card.id, tabindex: id === on ? '0' : '-1', 'data-f': 'tab:' + id, onclick: () => show(id) }, label)));
+  // A part is a tab's only while there are tabs.
+  for (const [id, , card] of TABS) for (const c of card === settingsCard ? [card, copyCard] : [card]) {
+    if (tabs.hidden) for (const a of ['role', 'aria-labelledby']) c.removeAttribute(a);
+    else { c.setAttribute('role', 'tabpanel'); c.setAttribute('aria-labelledby', 'gw-tab-' + id); }
+  }
 }
+
+function show(id) {
+  if (id !== 'panels') view.fold();
+  keep('gw-tab', id);
+  drawTabs();
+  if (id === 'settings') check();
+}
+
+// The arrow keys go from tab to tab, as a screen reader says they do.
+tabs.addEventListener('keydown', (e) => {
+  const all = [...tabs.children];
+  const at = all.indexOf(document.activeElement);
+  const to = { ArrowRight: at + 1, ArrowLeft: at - 1 + all.length, Home: 0, End: all.length - 1 }[e.key];
+  if (at < 0 || to == null || e.ctrlKey || e.altKey || e.metaKey || e.shiftKey) return;
+  e.preventDefault();
+  const next = all[to % all.length].dataset.f;
+  show(next.slice('tab:'.length));
+  tabs.querySelector('[data-f="' + next + '"]').focus();
+});
 
 /** Every panel found, with what it answered: { ...panel, reach, settings }. */
 let panels = [];
@@ -629,20 +653,25 @@ function drawCopy(fromP, toP, result) {
   if (copyOpen) looked.add(both);
   const checks = result ? null : picks(looked.has(both) ? picked.get(both) : undefined, send);
   if (checks) picked.set(both, checks);
-  const grey = { missing: fill(words.unsupported, { name: toP.name }), with: fill(words.unsupported, { name: toP.name }), cant: fill(words.cant, { name: toP.name }), skip: words.skip, own: words.own };
+  const grey = { missing: fill(words.unsupported, { name: toP.name }), with: fill(words.unsupported, { name: toP.name }), cant: fill(words.cant, { name: toP.name }), skip: words.skip };
   const lines = rows.map((r) => {
     const done = result && result.get(r.section + '\n' + r.key);
-    if (!send.includes(r)) return h('div', { class: 'row static quiet cp' }, h('div', {}, h('b', {}, r.label), h('span', {}, grey[r.state])));
+    if (!send.includes(r)) return h('div', { class: 'row static quiet cp' }, h('div', {}, h('b', {}, r.label), h('span', {}, r.why ?? grey[r.state])));
     const now = done ? (done.state === 'done' ? words.copied : done.state === 'pending' ? words.pending : done.state === 'ask' ? words.asks : done.why) : r.state === 'with' ? fill(words.withOthers, { then: r.from }) : r.to + ' → ' + r.from;
     return h('label', { class: 'row cp' + (done && done.state === 'failed' ? ' bad' : '') },
-      h('input', { type: 'checkbox', name: 'c', value: r.section + '\n' + r.key, checked: !!checks?.get(r.section + '\n' + r.key).on, disabled: !!result, onchange: (e) => { checks.get(e.target.value).on = e.target.checked; } }),
+      h('input', { type: 'checkbox', name: 'c', value: r.section + '\n' + r.key, checked: !!checks?.get(r.section + '\n' + r.key).on, disabled: !!result, onchange: (e) => { checks.get(e.target.value).on = e.target.checked; ready(); } }),
       h('div', {}, h('b', {}, r.label), h('span', {}, now)));
   });
   const asked = result ? send.filter((r) => (result.get(r.section + '\n' + r.key) || {}).state === 'ask') : [];
   const restart = result && [...result.values()].some((o) => o.restart);
+  const go = result ? h('button', { class: 'pill', type: 'button', 'data-f': 'copy-again', onclick: () => drawCopy(fromP, toP) }, words.startOver)
+    : h('button', { class: 'pill primary', type: 'submit' }, send.length ? fill(words.copyTo, { name: toP.name }) : words.nothing);
+  /** There's something to copy only while something is checked. */
+  const ready = () => { if (!result) go.disabled = ![...checks.values()].some((c) => c.on); };
+  ready();
   const foot = h('div', { class: 'cpf' },
     h('span', {}, copied(result, toP) + countText(words.same, same) + (restart ? ' ' + fill(words.restart, { name: toP.name }) : '')),
-    result ? null : h('button', { class: 'pill primary', type: 'submit', disabled: !send.length }, send.length ? fill(words.copyTo, { name: toP.name }) : words.nothing));
+    go);
   const asks = asked.length ? h('div', { class: 'cpa' }, h('b', {}, fill(words.questions, { name: toP.name })),
     ...asked.map((r) => { const a = result.get(r.section + '\n' + r.key).ask; return h('p', {}, r.label + ': ' + a.title + ' ' + a.detail); }),
     h('button', { class: 'pill danger', type: 'button', onclick: () => apply(fromP, toP, asked, result) }, words.confirm)) : null;

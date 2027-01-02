@@ -437,6 +437,15 @@ try {
   await until("document.querySelector('#gw-list button')", 'the sign-in button');
   assert.equal(await js("getComputedStyle(document.querySelector('#gw-head [role=tablist]')).display"), 'none', 'one part only: nothing to choose');
   await shot('01-signed-out');
+  // On a phone with text twice as big, Continue is still inside the page.
+  await look(390, 'light');
+  await js("for (const [e, f] of [...document.querySelectorAll('body, body *')].map((e) => [e, parseFloat(getComputedStyle(e).fontSize)])) e.style.fontSize = f * 2 + 'px'");
+  assert.ok(await js("document.querySelector('#gw-list button').getBoundingClientRect().right <= 374 && document.documentElement.scrollWidth <= 390"), 'Continue fits a phone with text twice as big');
+  await shot('01b-signed-out-twice');
+  await look(1440, 'dark');
+  await call('Page.navigate', { url: PAGE });
+  await sleep(300);
+  await until("document.querySelector('#gw-list button')", 'the sign-in button again');
   await js("document.querySelector('#gw-list button').click()");
   await until(listed + " && !document.getElementById('gw-copy').hidden", 'the panels and the copy card');
   await shot('02-panels-and-copy');
@@ -449,6 +458,8 @@ try {
   if (!part || part === 'sign-in') await signInAndCopy();
   if (!part || part === 'restart') await overARestart();
   if (!part || part === 'background') await endedInTheBackground();
+  // Last: what it takes away is gone for every page after it.
+  if (!part || part === 'old-browser') await oldBrowser();
 } finally {
   cdp.close();
   // Its folder can go only once it has: on Windows a file in use can't be deleted.
@@ -474,9 +485,9 @@ async function fleet() {
   assert.equal(await js(of('Kitchen') + ".querySelector('.chip').textContent"), 'Up');
   assert.equal(await js(of('Bedroom') + ".querySelector('.chip').textContent"), 'Needs a look');
   assert.deepEqual(await js('[...' + of('Bedroom') + ".querySelectorAll('.fnotes li')].map((x) => x.textContent)"), ['Home Assistant: Not connected · homeassistant.local', 'Camera: Android refused the camera', 'Glassworks 0.9.2 is ready'], 'a lost connection in words');
-  assert.equal(await js("document.querySelector('h1').textContent"), '5 panels need a look');
+  assert.equal(await js("document.querySelector('h1').textContent"), '4 panels need a look');
   assert.equal(await js("document.querySelectorAll('#gw-list .pill.primary').length"), 1, 'one white button');
-  assert.equal(await js("[...document.querySelectorAll('#gw-list .fcard')].findIndex((r) => r.textContent.includes('Kitchen'))"), 5, 'the ones to look at come first');
+  assert.equal(await js("[...document.querySelectorAll('#gw-list .fcard')].findIndex((r) => r.textContent.includes('Kitchen'))"), 4, 'the ones to look at come first');
   // No picture until someone asks for one.
   assert.deepEqual(did, [], 'opening the page asks no panel to do anything');
   await shot('20-fleet');
@@ -604,10 +615,13 @@ async function fleet() {
   await js('window.gwMinute()');
   assert.equal(await js(of('Bedroom') + ".querySelector('.chip').textContent"), 'Needs a look', 'back, with its health');
   // A redraw leaves an open menu open, and waits for a press to end: the button under the finger is still the same.
+  await js("document.querySelector('[data-f=\"all:identify\"]').click()");
   await js(of('Kitchen') + ".querySelector('summary').click()");
   await until(of('Kitchen') + ".querySelector('details').open", 'the menu');
-  await js("document.querySelector('[data-f=\"all:identify\"]').click()");
-  await until("document.querySelectorAll('.fsaid').length === 2", 'a redraw');
+  // The cards are drawn anew as both answer, and a second later once the button can be pressed again.
+  await js('window.gwCard = ' + of('Kitchen'));
+  await until("document.querySelectorAll('.fsaid').length === 2 && !window.gwCard.isConnected", 'a redraw');
+  await sleep(1_100);
   assert.ok(await js(of('Kitchen') + ".querySelector('details').open"), 'still open after it');
   await js("{ const b = " + of('Bedroom') + ".querySelector('[data-f$=\":identify\"]'); window.gwButton = b; b.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true })); }");
   await js("document.querySelector('[data-f=\"all:screen\"]').click()");
@@ -650,6 +664,47 @@ async function fleet() {
   await look(390, 'light');
   await call('Page.navigate', { url: PAGE });
   await until(listed + " && document.querySelectorAll('button.fscreen').length === 2", 'the panels on a phone');
+  // The tabs by keyboard: the arrows go round, Home and End to the ends, and Tab reaches only the one that shows.
+  const press = async (k, code) => { for (const type of ['rawKeyDown', 'keyUp']) await call('Input.dispatchKeyEvent', { type, key: k, code: k, windowsVirtualKeyCode: code }); };
+  const onTab = () => js("document.activeElement.dataset.f + ' ' + document.getElementById('gw-panels').dataset.tab + ' ' + document.activeElement.getAttribute('aria-selected')");
+  const part = await js("document.getElementById('gw-panels').dataset.tab");
+  await js("document.querySelector('[role=tab][aria-selected=true]').focus()");
+  for (const [k, code, to] of [['Home', 36, 'panels'], ['ArrowRight', 39, 'settings'], ['End', 35, 'shards'], ['ArrowRight', 39, 'panels'], ['ArrowLeft', 37, 'shards']]) {
+    await press(k, code);
+    assert.equal(await onTab(), `tab:${to} ${to} true`, k);
+  }
+  assert.equal(await js("document.querySelectorAll('[role=tab][tabindex=\"0\"]').length"), 1);
+  assert.equal(await js("document.getElementById('gw-tab-settings').getAttribute('aria-controls')"), 'gw-settings gw-copy', 'the copy card is part of the settings');
+  assert.ok(await js("[...document.querySelectorAll('[role=tab]')].every((t) => t.getAttribute('aria-controls').split(' ').every((id) => document.getElementById(id).getAttribute('aria-labelledby') === t.id))"), 'each names its part');
+  await tabTo(part);
+  // A panel's menu goes once something is picked in it, with Escape, and with a click elsewhere.
+  await tabTo('panels');
+  const more = "document.querySelector('[data-f$=\":menu:more\"]')";
+  const isOpen = () => js("!!document.querySelector('.fmenu[open]')");
+  const openIt = async () => { await js(more + '.focus(); ' + more + '.click()'); await until("document.querySelector('.fmenu[open]')", 'the menu'); };
+  await openIt();
+  await js("document.querySelector('.fmenu[open] [data-f$=\":identify\"]').click()");
+  assert.equal(await isOpen(), false, 'after a pick');
+  await until("document.querySelector('#gw-list .fsaid')", 'what it did');
+  assert.equal(await isOpen(), false, 'nor does a redraw bring it back');
+  await openIt();
+  await press('Escape', 27);
+  assert.equal(await isOpen(), false, 'after Escape');
+  assert.ok(await js("document.activeElement.dataset.f.endsWith(':menu:more')"), 'the keyboard is back on its button');
+  await openIt();
+  await js("document.querySelector('#gw-head h1').click()");
+  assert.equal(await isOpen(), false, 'after a click elsewhere');
+  // Drawn twice in a row, as when two panels answer at once: the menu is still open after both.
+  await openIt();
+  await js("{ const box = () => document.querySelector('.fcard input[type=checkbox]'); for (let i = 0; i < 2; i++) box().dispatchEvent(new Event('change')); }");
+  await sleep(200);
+  assert.equal(await isOpen(), true, 'still open after two redraws');
+  await js("document.querySelector('#gw-head h1').click()");
+  await openIt();
+  await js("document.querySelector('.fmenu[open] [data-f$=\":restart\"]').click()");
+  assert.equal(await isOpen(), true, 'a question stays to be answered');
+  await js("document.querySelector('#gw-head h1').click()");
+  await tabTo(part);
   // The tab shown last is still the one, after a reload too. Each fits a phone.
   assert.equal(await js("document.getElementById('gw-panels').dataset.tab"), 'shards');
   for (const [id, name] of [['shards', null], ['settings', '27-settings-phone'], ['panels', '25-fleet-phone']]) {
@@ -727,6 +782,22 @@ async function severalSettings() {
   saveHeld[K].resolve();
   delete saveHeld[K];
   await until(rowOf('Wake word') + ".textContent.includes('Saved on 1 panel.')", 'how it went');
+
+  // Copying with nothing checked isn't offered, and after a copy there's a way to the next one.
+  await fresh();
+  const copy = "document.querySelector('#gw-copy .cpf button')";
+  await js("document.querySelector('#gw-copy [data-f=copy]').click()");
+  assert.equal(await js(copy + '.disabled'), false);
+  await js("for (const c of document.querySelectorAll('#gw-copy .cp input')) if (c.checked) c.click()");
+  assert.equal(await js(copy + '.disabled'), true, 'nothing checked');
+  await js("document.querySelector('#gw-copy .cp input').click()");
+  assert.equal(await js(copy + '.disabled'), false, 'one checked');
+  await js(copy + '.click()');
+  await until("document.getElementById('gw-copy').textContent.includes('Copied 1 setting')", 'the copy');
+  assert.equal(await js(copy + '.textContent'), 'Start again');
+  await js(copy + '.click()');
+  await until(copy + ".textContent.startsWith('Copy to ')", 'the form again');
+  assert.equal(await js("[...document.querySelectorAll('#gw-copy .cp input')].some((c) => c.disabled)"), false);
 
   // Different, then one panel only: its settings show, not an empty page.
   await scopeTo('scope:all');
@@ -1365,6 +1436,41 @@ async function endedInTheBackground() {
   assert.equal(lefts[2][2], heres[1][2]);
   assert.deepEqual(refused, [], 'the CSP blocked nothing the page did');
   console.log('ok: background');
+}
+
+/** A browser like Safari 15: a regular expression that looks back is an error there, and there's no dialog or findLast. */
+async function oldBrowser() {
+  const tabTo = (id) => js(`document.querySelector('[data-f="tab:${id}"]').click()`);
+  await call('Page.addScriptToEvaluateOnNewDocument', { source: `{ const Real = RegExp;
+    window.RegExp = new Proxy(Real, { construct(t, [p, f]) { if (/\\(\\?<[=!]/.test(String(p))) throw new SyntaxError('invalid group specifier name'); return new t(p, f); } });
+    for (const name of ['at', 'findLast', 'findLastIndex', 'toSorted', 'toReversed', 'toSpliced']) delete Array.prototype[name];
+    delete Object.hasOwn; delete window.structuredClone; delete String.prototype.at;
+    for (const name of ['showModal', 'show', 'close', 'open']) delete HTMLDialogElement.prototype[name];
+    window.gwErrors = []; addEventListener('unhandledrejection', (e) => gwErrors.push(String(e.reason))); addEventListener('error', (e) => gwErrors.push(e.message)); }` });
+  await js('sessionStorage.clear()');
+  await call('Page.navigate', { url: PAGE });
+  await sleep(300);
+  await until(listed + " || document.querySelector('#gw-list button')", 'the page');
+  if (!(await js(listed))) await js("document.querySelector('#gw-list button').click()");
+  await until(listed + " && !document.getElementById('gw-copy').hidden", 'the panels and the copy card');
+  await tabTo('settings');
+  const all = await js("document.querySelectorAll('#gw-settings .pc').length");
+  assert.ok(all > 1, 'the settings are there');
+  for (let i = 0; i < all; i++) {
+    await js("document.querySelectorAll('#gw-settings .pc')[" + i + "].click()");
+    await sleep(100);
+    assert.ok(await js("document.querySelectorAll('#gw-settings .gsr').length > 0"), 'rows in each category');
+  }
+  await shot('95-old-browser');
+  // A screen shown large, and closed again.
+  await tabTo('panels');
+  await js("document.querySelector('button.fscreen').click()");
+  const large = "getComputedStyle(document.querySelector('.fbig')).display !== 'none'";
+  await until(large, 'the screen, large');
+  await js("[...document.querySelectorAll('.fbig button')].pop().click()");
+  assert.ok(!(await js(large)), 'closed again');
+  assert.deepEqual(await js('gwErrors'), []);
+  console.log('ok: old browser');
 }
 
 /** The sign-ins and their ends, the handoff to a panel's own page, and copying settings. */

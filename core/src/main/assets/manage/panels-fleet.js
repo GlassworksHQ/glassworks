@@ -41,7 +41,9 @@ export function verdict(p) {
   const notes = [];
   const state = p.reach && p.reach.state;
   if (state === 'asking') return { tone: 'work', notes };
-  if (state !== 'up') return { tone: state === 'remote' ? 'off' : state === 'busy' || state === 'unchecked' ? 'work' : 'bad', notes: [{ tone: 'bad', text: p.reach.why }] };
+  // On another network, or busy for a moment: nothing to look after. One that doesn't answer is.
+  if (state === 'remote' || state === 'busy') return { tone: state === 'remote' ? 'off' : 'work', notes: [{ tone: state === 'remote' ? 'off' : 'work', text: p.reach.why }] };
+  if (state !== 'up') return { tone: state === 'unchecked' ? 'work' : 'bad', notes: [{ tone: 'bad', text: p.reach.why }] };
   const h = p.health;
   if (p.old) notes.push({ tone: 'work', text: words.oldPanel });
   if (silent(p)) notes.push({ tone: 'work', text: words.silent });
@@ -127,6 +129,24 @@ export const doneAfter = (action, at) => (DONE_IN[action] == null ? null : at + 
  * `asked`) about how it is, and installs nothing. What went wrong, or is a receipt (a backup), stays.
  */
 export const isOver = (said, p) => !!said && said.after != null && !!p.health && p.asked >= said.after && !p.health.update?.installing && !p.health.frameUpdate?.installing;
+
+/**
+ * What a slider says at a value it's dragged to: as one of [items] says its own ("Up to 1.2 m"), with that number in its place. Just
+ * the number when none of them says theirs, as for one that goes by the sensor's own setting.
+ */
+export function sliding(items) {
+  for (const { value, shown = '', max } of items) {
+    const share = Number(max) <= 1;
+    const now = share ? String(Math.round(value * 100)) : String(value);
+    for (const comma of [false, true]) {
+      const put = (v) => (comma ? String(v).replace('.', ',') : String(v));
+      // What's before the number is matched and kept: Safari before 16.4 has no way to only look back.
+      const parts = shown.split(new RegExp('(^|[^\\d.,])' + put(now).replace('.', '\\.') + '(?![\\d]|[.,]\\d)'));
+      if (now !== '' && parts.length === 3) return (v) => parts[0] + parts[1] + put(share ? Math.round(v * 100) : v) + parts[2];
+    }
+  }
+  return (v) => v;
+}
 
 /** One POST to [p] as `{ ok: true }`, `{ ok: true, pending: true }` or `{ why }`. */
 async function send(p, access, path, form, fetchFn, ms, sleep, stop) {
