@@ -9,6 +9,7 @@ import android.content.Context
 import android.content.Context.BIND_AUTO_CREATE
 import android.content.Intent
 import android.content.ServiceConnection
+import android.os.Build
 import android.os.IBinder
 import android.os.Parcel
 import java.util.concurrent.CountDownLatch
@@ -41,7 +42,11 @@ class ScriptConnection(context: Context, private val service: Class<out ScriptSe
         user = shared.join()
         val mine = Held()
         synchronized(this) { held = mine }
-        val bound = runCatching { app.bindService(Intent(app, service).setAction(name), mine, BIND_AUTO_CREATE) }.getOrDefault(false)
+        val intent = Intent(app, service).setAction(name)
+        // The main thread would only hear of it once the page is built.
+        val bound = runCatching {
+            if (Build.VERSION.SDK_INT >= 29) app.bindService(intent, BIND_AUTO_CREATE, { it.run() }, mine) else app.bindService(intent, mine, BIND_AUTO_CREATE)
+        }.getOrDefault(false)
         if (bound) mine.came.await(START_MS, TimeUnit.MILLISECONDS)
         return mine.binder.also { if (it == null) close() }
     }
@@ -69,7 +74,7 @@ class ScriptConnection(context: Context, private val service: Class<out ScriptSe
     }
 
     private companion object {
-        /** The main thread has to hear of it first, and may be busy with a page. */
+        /** Before Android 10 the main thread has to hear of it first, and may be busy with a page. */
         const val START_MS = 10_000L
         val made = AtomicInteger()
         val shared = SharedProcess()

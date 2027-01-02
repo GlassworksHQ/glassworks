@@ -92,6 +92,33 @@ class ScriptCardsViewTest {
         assertEquals(1, runner.asked.count { it == "browser" })
     }
 
+    /** The dashboard as kept or as it comes, before its page is built ([dev.glassworks.engine.vitro.compat.CompatWarmup]). */
+    @Test fun `only a first page with a script Vitro runs has the process start early, and once`() {
+        val asked = java.util.concurrent.atomic.AtomicInteger()
+        fun opens(vararg views: String, path: String? = null, on: Boolean = true, twice: Boolean = false): Int {
+            ScriptCards.reset()
+            asked.set(0)
+            ScriptCards.provider = { _, _ -> Runner() }
+            ScriptCards.prepare = { asked.incrementAndGet() }
+            ScriptCards.start(EngineSettings(emptyList(), 1f, false, cardScripts = on), activity)
+            repeat(if (twice) 2 else 1) {
+                val config = LovelaceParser.parseDashboard(JSONObject("""{"views":[${views.withIndex().joinToString(",") { (i, cards) -> """{"path":"v$i","cards":[$cards]}""" }}]}"""))
+                dev.glassworks.engine.vitro.compat.CompatWarmup.warm(config, path)
+            }
+            return asked.get()
+        }
+        val script = """{"type":"custom:button-card","entity":"light.a","name":"[[[ return 1 ]]]"}"""
+        val plain = """{"type":"custom:button-card","entity":"light.a","name":"plain"},{"type":"markdown","content":"[[[ x ]]]"}"""
+        assertEquals(1, opens(script))
+        assertEquals("the kept one and then the live one", 1, opens(script, twice = true))
+        assertEquals("inside another card", 1, opens("""{"type":"vertical-stack","cards":[$plain,$script]}"""))
+        assertEquals(1, opens(plain, script, path = "v1"))
+        assertEquals("with the setting off", 0, opens(script, on = false))
+        assertEquals("no script", 0, opens(plain))
+        assertEquals("on another page only", 0, opens(plain, script))
+        assertEquals("one that only a browser runs", 0, opens("""{"type":"custom:button-card","entity":"light.a","name":"[[[ return 1 ]]]","hidden":"[[[ return true ]]]"}"""))
+    }
+
     private val rows = (1..30).joinToString(",") { """{"type":"markdown","content":"Row $it"}""" }
 
     private fun scripted(cards: String, runner: CardScriptRunner): VitroView {
@@ -152,7 +179,7 @@ class ScriptCardsViewTest {
     @Test fun `while something holds the view up, a card that gave up shows what it can`() {
         val runner = Later()
         val view = scripted("""{"type":"custom:button-card","entity":"light.a","show_label":true,"name":"[[[ x ]]]","label":"fixed"}""", runner)
-        assertTrue("an empty box until it answers", "fixed" !in texts(view))
+        assertEquals("what it can say until it answers, and no script", true, "fixed" in texts(view) && texts(view).none { "[[[" in it })
         view.session!!.stateDraws.touched(true)
         runner.say()
         repeat(3) { settle() }

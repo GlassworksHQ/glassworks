@@ -17,10 +17,11 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(manifest = Config.NONE)
 class VitroScriptsTest {
-    @After fun none() { ScriptCards.provider = null }
+    @After fun none() { ScriptCards.provider = null; ScriptCards.prepare = null }
 
     @Test @Config(sdk = [23, 25, 26, 34]) fun `the engine is there from Android 8 on`() {
         VitroScripts.register()
         assertEquals(Build.VERSION.SDK_INT >= 26, ScriptCards.provider != null)
+        assertEquals(Build.VERSION.SDK_INT >= 26, ScriptCards.prepare != null)
     }
 }

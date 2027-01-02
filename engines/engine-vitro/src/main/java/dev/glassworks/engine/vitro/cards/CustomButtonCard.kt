@@ -121,6 +121,14 @@ class CustomButtonCardView(private val ctx: VitroCardContext, private val config
     /** Its scripts need a browser, and it's still here. */
     private var gaveUp = false
 
+    /** They take a while: until they answer, the card shows what it can say without them ([ButtonCardPlaces.meanwhile]), and its actions work. */
+    private var meanwhile = false
+    private val showMeanwhile = Runnable {
+        if (scripts?.drawn != false || surface.failure != null) return@Runnable
+        meanwhile = true
+        surface.guardedCallback("script") { render(entityId?.let { ctx.store[it] }) }
+    }
+
     /**
      * `ha-relative-time`'s minute refresh: a render guarded as a state update's ([CardSurface.guardedCallback]), ending at an error
      * card; it waits while the card does ([CardSurface.paused]: culled, hidden, the screen off) and catches up as it resumes.
@@ -166,7 +174,7 @@ class CustomButtonCardView(private val ctx: VitroCardContext, private val config
         }
         val eid = entityId
         // With scripts, a new state shows with what they make of it. The same one again is new words for it.
-        if (eid != null) surface.follow(eid) { s -> if (scripts?.running != true || s == lastRender) render(s) } else render(null)
+        if (eid != null) surface.follow(eid) { s -> if (scripts?.running != true || s == lastRender || meanwhile && !scripts.drawn) render(s) } else render(null)
         // card_mod on ha-card, under the card's own inline styles.
         surface.applyCardMod(config)
         ctx.onColors(surface) { render(lastRender) }
@@ -202,8 +210,8 @@ class CustomButtonCardView(private val ctx: VitroCardContext, private val config
         rendered = true
         scripts?.drew(s)
         visibility = if (hidden()) GONE else VISIBLE
-        // Until its scripts first answer, the card is an empty box of about its size.
-        touch.ready = scripts?.drawn != false || gaveUp
+        // A moment for its scripts to answer, in which the card is an empty box of about its size: other words for a blink would be worse.
+        touch.ready = scripts?.drawn != false || gaveUp || meanwhile
         grid.visibility = if (touch.ready) VISIBLE else INVISIBLE
         val configState = ButtonCardStates.match(states, s)
         val vars = vars(s)
@@ -940,6 +948,7 @@ class CustomButtonCardView(private val ctx: VitroCardContext, private val config
     override fun onDetachedFromWindow() {
         super.onDetachedFromWindow()
         scripts?.end()
+        ctx.main.removeCallbacks(showMeanwhile)
         stopOwnTimers()
         // Back on the page, the browser runs them from the start.
         for (a in listOfNotNull(cardAnimator, iconAnimator)) a.currentPlayTime = 0
@@ -947,7 +956,7 @@ class CustomButtonCardView(private val ctx: VitroCardContext, private val config
 
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
-        if (surface.failure == null) scripts?.start()
+        if (surface.failure == null) scripts?.run { start(); if (!drawn && !meanwhile) ctx.main.postDelayed(showMeanwhile, MEANWHILE_MS) }
         cardAnimator?.let(::runAnimation)
         iconAnimator?.let(::runAnimation)
         if (shows("show_last_changed") && surface.failure == null) {
@@ -1174,6 +1183,9 @@ class CustomButtonCardView(private val ctx: VitroCardContext, private val config
         private val INHERITED = setOf("inherit", "unset", "revert")
         /** Longer than a view takes to be built again for its web card. */
         private const val NO_BOX_MS = 600L
+
+        /** Scripts that answer within this show nothing else before. A running process takes a few milliseconds, a new one seconds. */
+        private const val MEANWHILE_MS = 150L
         /** A `white-space` that leaves every blank where it is. */
         private val KEEPS_BLANKS = setOf("pre", "pre-wrap", "break-spaces")
         private val HIDES = setOf("hidden", "collapse")

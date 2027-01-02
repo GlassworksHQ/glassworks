@@ -8,6 +8,7 @@ import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.model.CardRouter
 import dev.glassworks.engine.vitro.model.DashboardConfig
 import dev.glassworks.engine.vitro.model.ViewConfig
+import dev.glassworks.engine.vitro.scripts.ScriptCards
 import java.util.concurrent.Executors
 import java.util.concurrent.Future
 import java.util.concurrent.atomic.AtomicInteger
@@ -53,6 +54,7 @@ object CompatWarmup {
             // The view's own verdict ([ViewConfig.webFallbackReason]): config alone, read on every open of it.
             if (cancelled()) return
             view.webFallbackReason
+            if (i == first) ScriptCards.expect(view)
         }
     }
 

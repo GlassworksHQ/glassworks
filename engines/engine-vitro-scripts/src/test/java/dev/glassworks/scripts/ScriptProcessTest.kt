@@ -208,6 +208,23 @@ class ScriptProcessTest {
         assertEquals(1, link.closed.get())
     }
 
+    /** Started ahead of its page: that runs in it, and if none comes it ends as after the last unit. */
+    @Test fun `a process that was asked for early is there for the first unit, and goes again without one`() {
+        val link = Link()
+        scripts = ScriptProcess(link, home, ScriptLimits(hangMs = 2_000, idleMs = 400))
+        scripts.ready()
+        scripts.space("test", TEST_SPACE)
+        add("a", "return states['light.a'].state")
+        assertEquals(mapOf("a" to "on"), next())
+        assertEquals("the space didn't need another", 1, link.opened.get())
+        scripts.close()
+        val unused = Link()
+        scripts = ScriptProcess(unused, home, ScriptLimits(idleMs = 100)).apply { ready() }
+        val until = System.nanoTime() + 5_000_000_000
+        while (unused.closed.get() == 0 && System.nanoTime() < until) Thread.sleep(10)
+        assertEquals(1 to 1, unused.opened.get() to unused.closed.get())
+    }
+
     @Test fun `a unit that comes after none starts with the states of now`() {
         val link = Link()
         start(link, ScriptLimits(idleMs = 20_000))
@@ -625,6 +642,48 @@ class ScriptProcessTest {
         start(Link(), ScriptLimits(runMs = 5, slowMs = 50, hangMs = 20_000))
         add("endless", "for (;;);"); add("light", "return states['light.b'].state")
         assertEquals(mapOf("endless" to "TIME", "light" to "off"), next(2))
+    }
+
+    /** The process says once what a script read, also in the run that wasn't enough. */
+    @Test fun `a script that runs out of time after it read a state still follows that`() {
+        start(Link(), ScriptLimits(runMs = 2, slowMs = 3_000, hangMs = 20_000))
+        add("heavy", "const s = states['light.a'].state; let n = 0; for (let i = 0; i < 400000; i++) n += i % 7; return s + (n > 0)")
+        assertEquals(mapOf("heavy" to "ontrue"), next())
+        change("light.a", "1")
+        assertEquals(mapOf("heavy" to "1true"), next())
+    }
+
+    /** Its arguments are of the old state then, and the card would be drawn for that. */
+    @Test fun `a state that changes before the process asked for it runs its reader again`() {
+        val held = CountDownLatch(1)
+        val ran = CountDownLatch(1)
+        start(Link { ran.countDown(); held.await(10, TimeUnit.SECONDS) }, ScriptLimits(hangMs = 20_000))
+        add("a") { "return '${home.states["light.a"]} ' + states['light.a'].state" }
+        ran.await(10, TimeUnit.SECONDS)
+        change("light.a", "dim")
+        change("light.b", "nobody's")
+        held.countDown()
+        assertEquals(mapOf("a" to "on dim"), next())
+        assertEquals(mapOf("a" to "dim dim"), next())
+        assertQuiet()
+    }
+
+    @Test fun `however much changes during a run is one run after it`() {
+        val hold = java.util.concurrent.atomic.AtomicReference<CountDownLatch?>()
+        val link = Link { hold.get()?.await(10, TimeUnit.SECONDS) }
+        start(link, ScriptLimits(hangMs = 20_000))
+        add("a", "return states['light.a'].state")
+        next()
+        hold.set(CountDownLatch(1))
+        link.messages.set(0)
+        change("light.a", "0")
+        while (link.messages.get() == 0) Thread.sleep(2)
+        for (i in 1..50) change("light.a", "$i")
+        hold.getAndSet(null)!!.countDown()
+        next()
+        assertEquals(mapOf("a" to "50"), next())
+        assertQuiet()
+        assertEquals(2, link.messages.get())
     }
 
     @Test fun `any number of bad scripts ends only themselves`() {

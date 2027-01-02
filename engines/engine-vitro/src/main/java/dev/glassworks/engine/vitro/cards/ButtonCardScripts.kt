@@ -6,6 +6,7 @@ package dev.glassworks.engine.vitro.cards
 
 import android.os.SystemClock
 import dev.glassworks.engine.vitro.compat.ButtonCardCompat
+import dev.glassworks.engine.vitro.compat.CardRoute
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.HaLocale
 import dev.glassworks.engine.vitro.model.CardConfig
@@ -78,8 +79,8 @@ internal class ButtonCardScripts private constructor(
     private val absent = HashSet<String>()
     private var endHold: (() -> Unit)? = null
 
-    /** The card's config before the first answer: as it last looked, else without its scripts' values. */
-    val first: JSONObject = host.looks[key] ?: places.blank
+    /** The card's config before the first answer: as it last looked, else as much as it can say without its scripts. */
+    val first: JSONObject = host.looks[key] ?: places.meanwhile
 
     /** Whether the card has a look of its own: [first] is one, or an answer came. */
     var drawn = key in host.looks
@@ -242,7 +243,8 @@ internal class ButtonCardScripts private constructor(
         val late = heldMissing.any { ctx.store[it] != null } || all && ctx.store.count > heldSeen
         val left = when {
             // What it was worked out without is here now, and the scripts run again for it.
-            late -> { if (lateSince < 0) lateSince = waited; lateSince + AGAIN_MS - waited }
+            // A count of some is wrong, however long the right one takes on a slow panel.
+            late -> { if (lateSince < 0) lateSince = waited; maxOf(lateSince + AGAIN_MS, if (all) mayWait else 0) - waited }
             settled() -> 0L
             else -> mayWait - waited
         }
@@ -298,6 +300,9 @@ internal class ButtonCardScripts private constructor(
 
         /** More single states than this, and the card follows all. */
         private const val MOST_FOLLOWED = 200
+
+        /** Whether Vitro runs scripts for [config]. */
+        fun runs(config: CardConfig): Boolean = config.type == "custom:button-card" && config.compat.route == CardRoute.NATIVE && ButtonCardPlaces.of(config.raw) != null
 
         /** [config]'s scripts, or null when it has none Vitro runs, or gave up on them. */
         fun of(ctx: VitroCardContext, config: CardConfig, show: Shown): ButtonCardScripts? {

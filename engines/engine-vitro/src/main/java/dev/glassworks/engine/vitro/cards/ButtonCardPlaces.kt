@@ -23,8 +23,20 @@ internal class ButtonCardPlaces private constructor(private val raw: JSONObject,
     /** One script. [at]: the way to it in the config. [part], [field] and [property]: a color's style list, custom field and key. */
     class Place(val kind: Kind, val at: List<Any>, val source: String, val part: String? = null, val field: String? = null, val property: String = "")
 
-    /** The card with none of its scripts' values: what shows before the first answer. */
-    val blank: JSONObject by lazy { with(emptyMap()) }
+    /**
+     * The card while its scripts haven't answered yet: an icon of its entity's and its name, its state and colors as without a script. A text only the
+     * script knows is an empty line, so the others keep their places.
+     */
+    val meanwhile: JSONObject by lazy {
+        withoutScripts(raw).also { o ->
+            for (p in all) when (p.kind) {
+                Kind.LABEL -> o.put("label", LINE)
+                Kind.NAME -> if (!truthy(raw.opt("entity"))) o.put("name", LINE)
+                Kind.FIELD -> o.optJSONObject("custom_fields")?.put(p.at[1] as String, LINE)
+                else -> {}
+            }
+        }
+    }
 
     /**
      * The scripts a render runs while [state] is the matching entry of `state:`. button-card works an option out when it uses it, so
@@ -100,6 +112,9 @@ internal class ButtonCardPlaces private constructor(private val raw: JSONObject,
             val all = find(raw)
             return if (all.isEmpty() || all.size != ButtonCardJs.paths(raw).size) null else ButtonCardPlaces(raw, all)
         }
+
+        /** A line with nothing on it. */
+        private const val LINE = "\u00A0"
 
         /** What of a card is only drawn. */
         private val DRAWN = setOf("name", "label", "state_display", "icon", "entity_picture", "units", "custom_fields", "styles")

@@ -68,7 +68,7 @@ class ButtonCardScriptsTest {
     }
 
     // ScriptCards' own start and reset are the engine module's.
-    private fun start(settings: EngineSettings) { internal("start", EngineSettings::class.java).invoke(ScriptCards, settings) }
+    private fun start(settings: EngineSettings) { internal("start", EngineSettings::class.java, android.content.Context::class.java).invoke(ScriptCards, settings, activity) }
     private fun reset() { internal("reset").invoke(ScriptCards) }
     private fun internal(name: String, vararg types: Class<*>) = ScriptCards::class.java.declaredMethods.single { it.name.startsWith(name) && it.parameterTypes.contentEquals(types) }.apply { isAccessible = true }
 
@@ -425,7 +425,7 @@ class ButtonCardScriptsTest {
         val card = card("""{"entity":"light.a","name":"[[[ return Object.values(states).filter((s) => s.state === 'on').length + ' on' ]]]"}""")
         until("it asked") { link.runs.get() > 0 }
         repeat(60) { shadowOf(Looper.getMainLooper()).idleFor(50, TimeUnit.MILLISECONDS); Thread.sleep(1) }
-        assertEquals("a count of some is wrong", emptyList<String>(), card.texts())
+        assertEquals("a count of some is wrong", listOf("Lamp"), card.texts())
         put("light.b", "on"); put("light.c", "on")
         store.markSnapshot(emptySet())
         card.shows("3 on")
@@ -440,16 +440,56 @@ class ButtonCardScriptsTest {
         val count = card("""{"entity":"light.a","name":"[[[ return Object.values(states).filter((s) => s.state === 'on').length + ' on' ]]]"}""")
         until("they asked") { "sensor.late" in watched && watchedAll > 0 }
         repeat(20) { shadowOf(Looper.getMainLooper()).idle(); Thread.sleep(2) }
+        shadowOf(Looper.getMainLooper()).idleFor(200, TimeUnit.MILLISECONDS)
         gate.set(CountDownLatch(1)) // the next runs take a while
         put("sensor.late", "here"); put("light.b", "on"); put("light.c", "on")
         store.markSnapshot(emptySet())
         repeat(20) {
             shadowOf(Looper.getMainLooper()).idleFor(10, TimeUnit.MILLISECONDS); Thread.sleep(2)
             assertFalse("an error card", late.errorShows())
-            assertEquals(emptyList<String>(), late.texts() + count.texts())
+            assertEquals(listOf("Lamp", "Lamp"), late.texts() + count.texts())
         }
         gate.getAndSet(null)!!.countDown()
         late.shows("here"); count.shows("3 on")
+    }
+
+    /** As on a Shelly XL: once all states are there, going through them in a new process takes longer than a second. */
+    @Test fun `a count of some never shows, however long the right one takes`() {
+        val gate = java.util.concurrent.atomic.AtomicReference<CountDownLatch?>()
+        reset(); on(LocalLink { gate.get()?.await(10, TimeUnit.SECONDS) })
+        put("light.a", "on")
+        val count = card("""{"entity":"light.a","name":"[[[ return Object.values(states).filter((s) => s.state === 'on').length + ' on' ]]]"}""")
+        until("it asked") { watchedAll > 0 }
+        gate.set(CountDownLatch(1))
+        put("light.b", "on"); put("light.c", "on")
+        store.markSnapshot(emptySet())
+        shadowOf(Looper.getMainLooper()).idleFor(200, TimeUnit.MILLISECONDS)
+        repeat(50) { shadowOf(Looper.getMainLooper()).idleFor(100, TimeUnit.MILLISECONDS); Thread.sleep(1); assertEquals("after ${it * 100} ms", listOf("Lamp"), count.texts()) }
+        gate.getAndSet(null)!!.countDown()
+        count.shows("3 on")
+    }
+
+    /** A new process takes seconds on a slow panel. */
+    @Test fun `until its scripts answer a card shows its icon and name, and its actions work`() {
+        put("light.a", "on")
+        val gate = CountDownLatch(1)
+        reset(); on(LocalLink { gate.await(10, TimeUnit.SECONDS) })
+        val json = """{"entity":"light.a","show_label":true,"show_state":true,"name":"[[[ return 'Room' ]]]","label":"[[[ return 'x' ]]]","icon":"[[[ return 'mdi:lamp' ]]]",
+            "custom_fields":{"f":"[[[ return 'own' ]]]","g":"fixed"},"styles":{"icon":[{"color":"[[[ return 'red' ]]]"}]}}"""
+        val card = card(json)
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals("no other words for a blink", emptyList<String>(), card.texts())
+        shadowOf(Looper.getMainLooper()).idleFor(200, TimeUnit.MILLISECONDS)
+        assertEquals("what only a script knows is an empty line", listOf("Lamp", "On", "\u00A0", "\u00A0", "fixed"), card.texts())
+        assertTrue("its own icon", all(card).any { it is dev.glassworks.engine.vitro.ui.MdiIconView && it.isShown })
+        assertFalse(all(card).any { it is TextView && "[[[" in it.text })
+        put("light.a", "off")
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals("it follows its state", "Off", card.texts()[1])
+        gate.countDown()
+        card.shows("Room", "Off", "x", "own", "fixed")
+        // Seen before, it starts with that look.
+        assertEquals(listOf("Room", "Off", "x", "own", "fixed"), CustomButtonCardView(ctx, config(json)).texts())
     }
 
     @Test fun `a script that goes from one state to all of them waits for all`() {
@@ -460,7 +500,7 @@ class ButtonCardScriptsTest {
         put("sensor.first", "x")
         until("it went through all") { watchedAll > 0 }
         repeat(40) { shadowOf(Looper.getMainLooper()).idleFor(50, TimeUnit.MILLISECONDS); Thread.sleep(1) }
-        assertEquals("2 s after the first wait began", emptyList<String>(), card.texts())
+        assertEquals("2 s after the first wait began", listOf("Lamp"), card.texts())
         put("light.b", "on")
         store.markSnapshot(emptySet())
         card.shows("3 in all")

@@ -126,6 +126,9 @@ class ScriptProcess(private val link: ScriptLink, private val home: ScriptHome, 
     private val readers = HashMap<String, MutableSet<ScriptUnit>>()
     private val changed = LinkedHashSet<String>()
 
+    /** What [changed] was told since [thread] last looked, and whether somebody reads it for sure. */
+    private val told = LinkedHashMap<String, Boolean>()
+
     /** States the process has an old version of: they go over before its next run, and not while nobody sees one. */
     private val stale = LinkedHashSet<String>()
 
@@ -157,6 +160,9 @@ class ScriptProcess(private val link: ScriptLink, private val home: ScriptHome, 
     private val watched: MutableSet<String> = ConcurrentHashMap.newKeySet()
     @Volatile private var calling = false
 
+    /** Units are being made ready or run. */
+    @Volatile private var running = false
+
     /** What each unit of the call under way may take, by its place. */
     @Volatile private var allowed: List<Int> = emptyList()
 
@@ -177,8 +183,12 @@ class ScriptProcess(private val link: ScriptLink, private val home: ScriptHome, 
     /** Adds the space [name], whose script is [source]. Before the first unit of it. */
     fun space(name: String, source: ByteArray) = on {
         spaces[name] = source
-        letGo() // the next process has it
+        // One that has run something may hold what it mustn't see: the next process has it.
+        if (process != null && (used || !give(name, source))) letGo()
     }
+
+    /** Something will run soon: the process starts, which takes longer than all the rest. It goes again as it would after the last unit. */
+    fun ready() = on { if (units.isEmpty() && up()) idle() }
 
     /** A new unit of [space], which runs now and whenever a state it has read changes. */
     fun unit(space: String, args: () -> ByteArray, answered: (Answer) -> Unit): ScriptUnit =
@@ -209,10 +219,20 @@ class ScriptProcess(private val link: ScriptLink, private val home: ScriptHome, 
 
     /** These states are new, changed or gone. Cheap for those no script has read. Nobody has to call it while there's no unit. */
     fun changed(ids: Collection<String>) {
-        val every = allGiven || EVERY in watched
-        val known = ids.filter { every || it in given || it in watched || it in asked }
-        if (known.isNotEmpty()) on { changed += known; work() }
+        // A unit under way may have been made ready for a state the process only asks for later: what's read is known once it's through.
+        val later = running
+        val some = ids.associateWith(::known).filterValues { later || it }
+        if (some.isEmpty()) return
+        // All that changes while something runs is one change after it.
+        synchronized(told) { val waits = told.isNotEmpty(); for ((id, sure) in some) if (sure || id !in told) told[id] = sure; if (waits) return }
+        on {
+            val now = synchronized(told) { told.toMap().also { told.clear() } }
+            changed += now.filter { (id, sure) -> sure || known(id) }.keys
+            work()
+        }
     }
+
+    private fun known(id: String) = allGiven || EVERY in watched || id in given || id in watched || id in asked
 
     /** Another home, or the end: everything is forgotten, and the process ends. It can be used again. */
     fun clear() = on { letGo(); units.toList().forEach { it.over = true; drop(it) }; losses.clear() }
@@ -274,7 +294,8 @@ class ScriptProcess(private val link: ScriptLink, private val home: ScriptHome, 
             }
             // First words come a few at a time, so a page of many cards isn't empty until the last one has run.
             val group = alone?.let(::listOf) ?: due.take(FIRST).takeIf { first -> first.any { !it.ran } } ?: due.take(TOGETHER)
-            if (run(group, states)) stale.clear()
+            running = true
+            try { if (run(group, states)) stale.clear() } finally { running = false }
         }
     }
 
@@ -335,6 +356,8 @@ class ScriptProcess(private val link: ScriptLink, private val home: ScriptHome, 
                 continue
             }
             unit.crashes = 0
+            // Of one that runs again too: the process says it only the first time.
+            for (id in answer.reads) if (unit.reads.add(id)) { watched += id; readers.getOrPut(id) { LinkedHashSet() } += unit }
             if (answer.ending == Ending.TIME && !unit.slow) {
                 unit.slow = true
                 suspects += unit
@@ -342,7 +365,6 @@ class ScriptProcess(private val link: ScriptLink, private val home: ScriptHome, 
                 continue
             }
             unit.full = false
-            for (id in answer.reads) if (unit.reads.add(id)) { watched += id; readers.getOrPut(id) { LinkedHashSet() } += unit }
             answered(unit, if (none.isEmpty()) answer else Answer(answer.ending, answer.text, answer.reads, unit.reads.filterTo(HashSet()) { it in none }))
         }
         asked.clear()
@@ -430,7 +452,9 @@ class ScriptProcess(private val link: ScriptLink, private val home: ScriptHome, 
 
     private fun start(): Boolean =
         call(Wire.OPEN, { writeStrongBinder(Asked()); writeLong(limits.memory) }) { readInt() == 1 } == true &&
-            spaces.all { (name, source) -> call(Wire.SPACE, { writeByteArray(name.toByteArray()); writeByteArray(source) }) { readInt() == 1 } == true }
+            spaces.all { (name, source) -> give(name, source) }
+
+    private fun give(name: String, source: ByteArray) = call(Wire.SPACE, { writeByteArray(name.toByteArray()); writeByteArray(source) }) { readInt() == 1 } == true
 
     private fun letGo(kill: Boolean = false) {
         if (process == null) return
