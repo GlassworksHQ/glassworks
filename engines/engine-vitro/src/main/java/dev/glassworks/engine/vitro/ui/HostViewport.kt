@@ -7,6 +7,9 @@ package dev.glassworks.engine.vitro.ui
 import android.content.res.Configuration
 import android.content.res.Resources
 import android.graphics.Rect
+import android.hardware.input.InputManager
+import android.os.Handler
+import android.os.Looper
 import android.view.View
 import android.view.ViewGroup
 import dev.glassworks.GlassworksApp
@@ -35,13 +38,95 @@ class HostViewport internal constructor(private val resources: Resources, intern
     internal var canHover: () -> Boolean = {
         (page?.context?.applicationContext as? GlassworksApp)?.glassworks?.frame?.input != Input.NONE && BrowserPointer.hover()
     }
+        set(value) { field = value; cachedHover = null }
 
     /** Whether GeckoView sees `@media (prefers-color-scheme: dark)` (`GeckoSystemStateListener.isNightMode`, app config). */
     internal var prefersDark: () -> Boolean = {
         ((page?.context?.applicationContext?.resources ?: resources).configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
     }
+        set(value) { field = value; cachedDark = null }
 
-    internal fun mediaEnv(): MediaEnv = MediaEnv(widthCss, heightCss, canHover(), prefersDark())
+    /** Registers [InputManager.InputDeviceListener] while the page is attached and hover was queried (a test captures it). */
+    internal var watchInputDevices: (InputManager.InputDeviceListener) -> (() -> Unit)? = { listener ->
+        val im = page?.context?.getSystemService(InputManager::class.java)
+        if (im != null) {
+            runCatching {
+                im.registerInputDeviceListener(listener, Handler(Looper.getMainLooper()))
+                val unwatch: () -> Unit = { runCatching { im.unregisterInputDeviceListener(listener) } }
+                unwatch
+            }.getOrNull()
+        } else null
+    }
+
+    @Volatile private var cachedHover: Boolean? = null
+    @Volatile private var cachedDark: Boolean? = null
+    private var hoverAsked = false
+    private var lastAttachedHover: Boolean? = null
+    private var unwatchInput: (() -> Unit)? = null
+    private val inputListener = object : InputManager.InputDeviceListener {
+        override fun onInputDeviceAdded(deviceId: Int) = inputDevicesChanged()
+        override fun onInputDeviceRemoved(deviceId: Int) = inputDevicesChanged()
+        override fun onInputDeviceChanged(deviceId: Int) = inputDevicesChanged()
+    }
+
+    init {
+        page?.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
+            override fun onViewAttachedToWindow(v: View) = onAttach()
+            override fun onViewDetachedFromWindow(v: View) = onDetach()
+        })
+    }
+
+    /** Cached `@media (hover: hover)` answer; reads input devices once until a device is added, removed or changed. */
+    internal fun hover(): Boolean {
+        cachedHover?.let { return it }
+        val onMain = Looper.myLooper() == Looper.getMainLooper()
+        val value = canHover()
+        cachedHover = value
+        if (onMain) {
+            hoverAsked = true
+            if (page?.isAttachedToWindow == true && unwatchInput == null) unwatchInput = watchInputDevices(inputListener)
+        } else if (page != null) {
+            Handler(Looper.getMainLooper()).post {
+                hoverAsked = true
+                if (page.isAttachedToWindow && unwatchInput == null) unwatchInput = watchInputDevices(inputListener)
+            }
+        }
+        return value
+    }
+
+    /** Cached `@media (prefers-color-scheme: dark)` answer; reads night mode again only after a configuration change. */
+    internal fun dark(): Boolean = cachedDark ?: prefersDark().also { cachedDark = it }
+
+    internal fun mediaEnv(): MediaEnv = MediaEnv(widthCss, heightCss, ::hover, ::dark)
+
+    /** Clears the cached color scheme when the page's configuration changes (e.g. night mode). */
+    internal fun configurationChanged() {
+        cachedDark = null
+    }
+
+    /** Re-reads hover when Android reports an input device added, removed or changed, and refreshes the page if it flipped. */
+    internal fun inputDevicesChanged() {
+        val was = cachedHover
+        val now = canHover()
+        cachedHover = now
+        if (was != null && was != now) (page as? VitroView)?.refreshScreen()
+    }
+
+    private fun onAttach() {
+        if (!hoverAsked) return
+        if (unwatchInput == null) unwatchInput = watchInputDevices(inputListener)
+        val prev = lastAttachedHover
+        lastAttachedHover = null
+        if (prev != null && hover() != prev) (page as? VitroView)?.refreshScreen()
+    }
+
+    private fun onDetach() {
+        lastAttachedHover = cachedHover
+        unwatchInput?.invoke()
+        unwatchInput = null
+        cachedHover = null
+        cachedDark = null
+    }
 
     val widthPx: Int get() = if (laidOutWidth > 0) laidOutWidth else resources.displayWidthPx
     val heightPx: Int get() = if (laidOutHeight > 0) laidOutHeight else resources.displayHeightPx

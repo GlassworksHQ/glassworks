@@ -21,7 +21,7 @@ internal fun VitroCardContext.holds(conds: List<VisibilityCondition>, by: Visibi
         january = januaryConditions(),
         anErrorHides = !HaRelease.has(HaChange.CONDITION_ERROR_SIBLINGS, haConfig()),
         aStrayHides = !HaRelease.has(HaChange.CONDITION_LIST_LEFTOVERS, haConfig()),
-        canHover = viewport.canHover(),
-        prefersDark = viewport.prefersDark(),
+        hover = viewport::hover,
+        dark = viewport::dark,
     )
 }

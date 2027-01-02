@@ -10,13 +10,16 @@ import java.util.Locale
  * The page environment a CSS media query reads: viewport width and height in CSS px, whether the primary pointer
  * hovers (`BrowserPointer.hover`), and whether the system prefers dark color schemes (`GeckoSystemStateListener`).
  */
-internal data class MediaEnv(
+internal class MediaEnv(
     val widthDp: Float,
     val heightDp: Float? = null,
-    val canHover: Boolean? = null,
-    val prefersDark: Boolean? = null,
+    private val hover: () -> Boolean? = { null },
+    private val dark: () -> Boolean? = { null },
 ) {
-    fun matches(query: String): Boolean? = MediaQuery.evaluate(query, widthDp, heightDp, canHover, prefersDark)
+    constructor(widthDp: Float, heightDp: Float? = null, canHover: Boolean?, prefersDark: Boolean? = null) :
+        this(widthDp, heightDp, { canHover }, { prefersDark })
+
+    fun matches(query: String): Boolean? = MediaQuery.evaluate(query, widthDp, heightDp, hover, dark)
     fun holds(query: String): Boolean = matches(query) == true
 }
 
@@ -55,10 +58,18 @@ internal object MediaQuery {
         heightDp: Float?,
         canHover: Boolean? = null,
         prefersDark: Boolean? = null,
+    ): Boolean? = evaluate(q, widthDp, heightDp, { canHover }, { prefersDark })
+
+    fun evaluate(
+        q: String,
+        widthDp: Float,
+        heightDp: Float?,
+        hover: () -> Boolean?,
+        dark: () -> Boolean?,
     ): Boolean? {
         if (q.isEmpty()) return false
         val each = q.lowercase(Locale.ROOT).split(',').map {
-            evaluateOne(it.trim(), widthDp, heightDp, canHover, prefersDark)
+            evaluateOne(it.trim(), widthDp, heightDp, hover, dark)
         }
         return if (null in each) null else true in each
     }
@@ -67,15 +78,15 @@ internal object MediaQuery {
         query: String,
         widthDp: Float,
         heightDp: Float?,
-        canHover: Boolean?,
-        prefersDark: Boolean?,
+        hover: () -> Boolean?,
+        dark: () -> Boolean?,
     ): Boolean? {
         val parts = query.split(MEDIA_AND).toMutableList()
         if (TYPE_PREFIX.matches(parts.first())) parts.removeAt(0)
         if (parts.isEmpty()) return null
         var ok = true
         for (part in parts) {
-            val matched = evaluateCondition(part, widthDp, heightDp, canHover, prefersDark) ?: return null
+            val matched = evaluateCondition(part, widthDp, heightDp, hover, dark) ?: return null
             ok = ok && matched
         }
         return ok
@@ -85,8 +96,8 @@ internal object MediaQuery {
         part: String,
         widthDp: Float,
         heightDp: Float?,
-        canHover: Boolean?,
-        prefersDark: Boolean?,
+        hover: () -> Boolean?,
+        dark: () -> Boolean?,
     ): Boolean? {
         CLASSIC_SIZE.matchEntire(part)?.let { m ->
             val (side, axis, raw) = m.destructured
@@ -123,11 +134,11 @@ internal object MediaQuery {
             return m.groupValues[1] == if (h >= widthDp) "portrait" else "landscape"
         }
         HOVER.matchEntire(part)?.let { m ->
-            val h = canHover ?: return null
+            val h = hover() ?: return null
             return if (m.groupValues[1] == "none") !h else h
         }
         COLOR_SCHEME.matchEntire(part)?.let { m ->
-            val d = prefersDark ?: return null
+            val d = dark() ?: return null
             return if (m.groupValues[1] == "dark") d else !d
         }
         return null

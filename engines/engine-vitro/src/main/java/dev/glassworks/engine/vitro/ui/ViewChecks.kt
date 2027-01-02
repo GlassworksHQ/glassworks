@@ -10,9 +10,9 @@ import dev.glassworks.engine.vitro.compat.WebFallback
 import dev.glassworks.engine.vitro.energy.EnergyResources
 import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.model.HomeDashboardStrategy
+import dev.glassworks.engine.vitro.model.MediaEnv
 import dev.glassworks.engine.vitro.model.StrategyPanels
 import dev.glassworks.engine.vitro.model.ViewConfig
-import dev.glassworks.engine.vitro.model.VisibilityCondition
 import dev.glassworks.i18n.Catalog
 import org.json.JSONObject
 
@@ -35,8 +35,7 @@ internal class ViewChecks(
     private val heightCss: Float,
     private val entities: (ViewConfig) -> String?,
     val themes: () -> DashboardThemes,
-    private val canHover: Boolean = false,
-    private val prefersDark: Boolean = false,
+    private val media: MediaEnv = MediaEnv(widthCss, heightCss),
 ) {
     /** Why [view] goes, the first reason in the order it's told, or null. [iconSets]: an icon set's, which only the page knows. */
     fun decision(view: ViewConfig, iconSets: WebFallback.Decision? = null): WebFallback.Decision? =
@@ -71,8 +70,7 @@ internal class ViewChecks(
         return null
     }
 
-    fun windowMatches(query: String): Boolean =
-        VisibilityCondition.evaluateMediaQuery(query, widthCss, heightCss, canHover, prefersDark) == true
+    fun windowMatches(query: String): Boolean = media.holds(query)
 }
 
 /** What Vitro can't read in the energy settings still counts on Home: its energy summary shows them. */
@@ -82,5 +80,5 @@ private fun VitroView.hasGeneratedViews(): Boolean = header.isEnergyPanel ||
 /** The [ViewChecks] of this page as it is now. [themes]: the page's own, for its main thread. */
 internal fun VitroView.viewChecks(themes: () -> DashboardThemes = ::themes): ViewChecks = ViewChecks(
     IslandScripts.of(resourcesList), hasGeneratedViews(), session?.haConfig?.invoke(), session?.energyResources,
-    viewport.widthCss, viewport.heightCss, entityReason, themes, viewport.canHover(), viewport.prefersDark(),
+    viewport.widthCss, viewport.heightCss, entityReason, themes, viewport.mediaEnv(),
 )

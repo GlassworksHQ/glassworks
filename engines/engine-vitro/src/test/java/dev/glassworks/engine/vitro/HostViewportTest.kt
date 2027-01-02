@@ -7,6 +7,7 @@ package dev.glassworks.engine.vitro
 import android.app.Activity
 import android.content.res.Configuration
 import android.graphics.Color
+import android.hardware.input.InputManager
 import android.os.Looper
 import android.view.View
 import android.view.ViewGroup
@@ -204,6 +205,7 @@ class HostViewportTest {
     @Test fun modernMediaQueriesAndThemeMediaRulesFollowThePage() {
         var darkScheme = false
         var hoverable = false
+        var inputListener: InputManager.InputDeviceListener? = null
         val theme = dev.glassworks.engine.vitro.theme.ThemeCatalog(
             defaultTheme = "T",
             themes = mapOf(
@@ -225,6 +227,7 @@ class HostViewportTest {
         val vv = page(1000, 800, """{"cards": [$cards]}""") {
             it.viewport.prefersDark = { darkScheme }
             it.viewport.canHover = { hoverable }
+            it.viewport.watchInputDevices = { l -> inputListener = l; ({ inputListener = null }) }
             it.setThemes(theme)
             it.setUserTheme("T", dark = false)
         }
@@ -243,9 +246,78 @@ class HostViewportTest {
         settle()
         assertEquals("prefers-color-scheme: dark activates theme class rule", 0x220066, fills(vv)["Lamp 0"])
         darkScheme = false
+        vv.dispatchConfigurationChanged(Configuration(activity.resources.configuration))
+        settle()
         hoverable = true
-        vv.resize(1000, 800)
+        inputListener!!.onInputDeviceAdded(1)
+        settle()
         assertEquals("mouse matches hover: hover", 0xFFFF00, fills(vv)["Lamp 2"])
+    }
+
+    /** Hover and scheme are cached in HostViewport; InputManager is watched only once hover is queried while attached. */
+    @Test fun hoverIsCachedAcrossLookupsAndRebuildsOnceWhenADeviceArrives() {
+        var hoverable = false
+        var deviceReads = 0
+        var schemeReads = 0
+        var registrations = 0
+        var unregistrations = 0
+        var listener: InputManager.InputDeviceListener? = null
+
+        // A dashboard with no hover queries never lists input devices or registers an InputManager listener.
+        val plain = page(1000, 800, """{"cards": [${tile(0, "@media (min-width: 600px) { ha-card { background: #00ff00; } }")}]}""") {
+            it.viewport.canHover = { deviceReads++; hoverable }
+            it.viewport.watchInputDevices = { l -> registrations++; listener = l; ({ unregistrations++; listener = null }) }
+        }
+        repeat(10) { plain.themes() }
+        assertEquals("no hover query: zero device reads", 0, deviceReads)
+        assertEquals("no hover query: no InputManager listener", 0, registrations)
+
+        // With hover + scheme queries: many themes()/ViewMedia/layout lookups still do only one device read and one scheme read.
+        val cards = listOf(
+            tile(0, "@media (hover: none) { ha-card { background: #0000ff; } } @media (hover: hover) { ha-card { background: #ffff00; } }"),
+            tile(1, "@media (prefers-color-scheme: dark) { ha-card { background: #220066; } }"),
+            """{"type": "tile", "entity": "light.l2", "visibility": [{"condition": "screen", "media_query": "(hover: hover)"}]}""",
+        ).joinToString()
+        val vv = page(1000, 800, """{"cards": [$cards]}""") {
+            it.viewport.canHover = { deviceReads++; hoverable }
+            it.viewport.prefersDark = { schemeReads++; false }
+            it.viewport.watchInputDevices = { l -> registrations++; listener = l; ({ unregistrations++; listener = null }) }
+        }
+        repeat(20) { vv.themes() }
+        vv.resize(900, 800)
+        assertEquals("many lookups and layout: one device read", 1, deviceReads)
+        assertEquals("many lookups and layout: one scheme read", 1, schemeReads)
+        assertEquals("InputManager listener registered once while attached", 1, registrations)
+        assertEquals(0x0000FF, fills(vv)["Lamp 0"])
+        assertEquals(listOf("Lamp 0", "Lamp 1"), shownTiles(vv))
+
+        // A non-pointer device arrives: re-reads once, hover unchanged -> view is NOT rebuilt.
+        val before = vv.viewCache[0]
+        listener!!.onInputDeviceAdded(10)
+        settle()
+        assertEquals(2, deviceReads)
+        assertSame("unchanged hover does not rebuild", before, vv.viewCache[0])
+
+        // A mouse arrives (even with a follow-up changed event in the same frame): answer flips and the view rebuilds once.
+        hoverable = true
+        listener!!.onInputDeviceAdded(11)
+        listener!!.onInputDeviceChanged(11)
+        settle()
+        val after = vv.viewCache[0]
+        assertNotSame("mouse arrival rebuilds the view", before, after)
+        assertEquals("mouse matches hover: hover", 0xFFFF00, fills(vv)["Lamp 0"])
+        assertEquals(listOf("Lamp 0", "Lamp 1", "Lamp 2"), shownTiles(vv))
+        val readsAfterArrive = deviceReads
+        repeat(20) { vv.themes() }
+        vv.requestLayout()
+        settle()
+        assertSame("view follows once and stays cached", after, vv.viewCache[0])
+        assertEquals("no further device reads on lookups after rebuild", readsAfterArrive, deviceReads)
+
+        // Detaching unregisters the InputManager listener.
+        (vv.parent as ViewGroup).removeView(vv)
+        settle()
+        assertEquals("listener unregistered on detach", 1, unregistrations)
     }
 
     /** #3883: a pinned card that a turn shows or takes is in the overlay, once, or nowhere. */

@@ -9,7 +9,6 @@ import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.model.SectionConfig
 import dev.glassworks.engine.vitro.model.ViewConfig
-import dev.glassworks.engine.vitro.model.VisibilityCondition
 import dev.glassworks.engine.vitro.model.text
 import dev.glassworks.engine.vitro.theme.CssMedia
 import org.json.JSONArray
@@ -27,8 +26,7 @@ internal class ViewMedia(private val viewport: HostViewport) {
     fun answers(): List<Boolean> = queries.map(::holds)
 
     // One Vitro can't read isn't known to hold: its rules stay out.
-    private fun holds(query: String) =
-        VisibilityCondition.evaluateMediaQuery(query, viewport.widthCss, viewport.heightCss, viewport.canHover(), viewport.prefersDark()) == true
+    private fun holds(query: String) = viewport.mediaEnv().holds(query)
 
     /** [view] as the page's size has it now; [view] itself when no sheet in it asks. */
     fun of(view: ViewConfig): ViewConfig {

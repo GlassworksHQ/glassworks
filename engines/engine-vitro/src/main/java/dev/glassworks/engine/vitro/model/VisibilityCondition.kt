@@ -240,8 +240,8 @@ sealed class VisibilityCondition {
         val viewColumns: Int?,
         val by: By,
         val january: Boolean,
-        val canHover: Boolean? = null,
-        val prefersDark: Boolean? = null,
+        val hover: () -> Boolean? = { null },
+        val dark: () -> Boolean? = { null },
         clock: () -> Pair<Int, Int>,
     ) {
         /** The seconds from midnight and the weekday, read once and only for a `time` condition. */
@@ -266,7 +266,7 @@ sealed class VisibilityCondition {
         january: Boolean = false,
         canHover: Boolean? = null,
         prefersDark: Boolean? = null,
-    ): Boolean = holds(this, Now(lookup, widthDp.toFloat(), heightDp?.toFloat(), userId, viewColumns, by, january && by != By.BUBBLE, canHover, prefersDark) {
+    ): Boolean = holds(this, Now(lookup, widthDp.toFloat(), heightDp?.toFloat(), userId, viewColumns, by, january && by != By.BUBBLE, { canHover }, { prefersDark }) {
         val now = calendarAt(VitroClock.now())
         (nowSeconds ?: secondsOf(now)) to (weekday ?: now.get(Calendar.DAY_OF_WEEK))
     }, anErrorHides = false)
@@ -282,7 +282,7 @@ sealed class VisibilityCondition {
         else -> when (this) {
             is State -> if (now.by == By.BUBBLE) byBubble(now.lookup) else byPage(now.lookup)
             is NumericState -> byPage(now.lookup, now.january)
-            is Screen -> evaluateMediaQuery(mediaQuery, now.widthDp, now.heightDp, now.canHover, now.prefersDark)
+            is Screen -> MediaQuery.evaluate(mediaQuery, now.widthDp, now.heightDp, now.hover, now.dark)
             // Bubble Card never lays out a view's columns, so there it always holds.
             is ViewColumns -> now.by == By.BUBBLE || now.viewColumns == null || now.viewColumns == 0 ||
                 ((min == null || now.viewColumns >= min) && (max == null || now.viewColumns <= max))
@@ -485,11 +485,13 @@ sealed class VisibilityCondition {
             january: Boolean = false,
             canHover: Boolean? = null,
             prefersDark: Boolean? = null,
+            hover: () -> Boolean? = { canHover },
+            dark: () -> Boolean? = { prefersDark },
         ): Boolean {
             val strays = conditions.any { it.strays }
             if (strays && aStrayHides) return false
 
-            val now = Now(lookup, widthDp, heightDp, userId, viewColumns, by, january && by != By.BUBBLE, canHover, prefersDark) { calendarAt(nowMs).let { secondsOf(it) to it.get(Calendar.DAY_OF_WEEK) } }
+            val now = Now(lookup, widthDp, heightDp, userId, viewColumns, by, january && by != By.BUBBLE, hover, dark) { calendarAt(nowMs).let { secondsOf(it) to it.get(Calendar.DAY_OF_WEEK) } }
             return (if (strays) conditions.mapNotNull { it.withoutStrays() } else conditions).all { holds(it, now, anErrorHides) }
         }
 
