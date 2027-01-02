@@ -112,7 +112,9 @@ class OverlayCallScreen(
         val mute = shard.theme.button(ctx, "", ButtonKind.QUIET)
         val film = if (camera) shard.theme.button(ctx, "", ButtonKind.QUIET) else null
         val picture = if (video != null || camera) CallPicture(ctx, shard.theme, video) else null
-        present(words("intercom.in_call"), peer, listOf(hangUp()), line, loose = listOfNotNull(mute, film), picture = picture, action = action)
+        val up = present(words("intercom.in_call"), peer, listOf(hangUp()), line, loose = listOfNotNull(mute, film), picture = picture, action = action)
+        val card = InCallCard(peer, sinceMs, video, picture, mute, film)
+        if (!up) return card
         val tick = object : Runnable {
             override fun run() {
                 val s = ((SystemClock.elapsedRealtime() - sinceMs) / 1000).coerceAtLeast(0)
@@ -122,7 +124,8 @@ class OverlayCallScreen(
         }
         timer = tick
         tick.run()
-        return InCallCard(peer, sinceMs, video, picture, mute, film).also { inCall = it }
+        inCall = card
+        return card
     }
 
     override fun volume(level: Float) = main.post { levelView?.refresh() }.let {}
@@ -155,13 +158,14 @@ class OverlayCallScreen(
 
     /**
      * On the main thread: shows the call, or updates the overlay already up. [buttons] stay on the screen whatever its
-     * size and the text's, and so does the action's; [loose] may scroll ([CallLayout]).
+     * size and the text's, and so does the action's; [loose] may scroll ([CallLayout]). False when a person just closed the
+     * card before this one, and with it the call.
      */
     private fun present(
         status: String, peer: String, buttons: List<TextView>, elapsed: TextView? = null, loose: List<TextView> = emptyList(),
         picture: CallPicture? = null, note: String? = null,
         action: CallAction? = null,
-    ) {
+    ): Boolean {
         stopTimer()
         val theme = shard.theme
         val heading = body(status).apply {
@@ -205,7 +209,7 @@ class OverlayCallScreen(
         // Both things the button says, to give it one size for either.
         val says = if (action == null) emptyList() else listOf(action.config.label, words("intercom.action.requested")).map { shard.theme.button(ctx, it, ButtonKind.PRIMARY) }
         val view = CallLayout(ctx, picture, column, name, pinned, rest, door, says, px(10f))
-        cards.call(view) {
+        return cards.call(view) {
             stopTimer()
             onClosed()
         }

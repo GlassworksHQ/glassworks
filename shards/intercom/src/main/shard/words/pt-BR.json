@@ -87,6 +87,7 @@
   "intercom.pair.no_answer": "{address} não respondeu. Confira o endereço e se o Interfone está ativado lá. Depois tente de novo.",
   "intercom.pair.other_busy": "Esse painel está ocupado com outro pareamento. Tente de novo daqui a pouco.",
   "intercom.pair.cancelled": "Pareamento interrompido.",
+  "intercom.pair.start_again": "Para parear mesmo assim, comece de novo no outro painel.",
   "intercom.panel.clocks": "{name} e este painel não concordam sobre a hora. Confira o relógio dos dois painéis.",
   "intercom.panel.unverified": "Não deu para verificar {name}, então a chamada foi interrompida.",
   "intercom.panel.refused": "{name} não aceitou a chamada deste painel. Pareie os dois de novo.",

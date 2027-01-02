@@ -709,6 +709,25 @@ class IntercomShardTest {
         s.stop()
     }
 
+    @Test fun `a question nobody answered keeps both its places when its time is up`() {
+        shard.start(context)
+        settle()
+        val kitchenPairing = Pairing(kitchen, { "Kitchen" }, 5060, { clock },
+            send = { _, _, body -> sip.listener(SipEvent.Message("10.0.0.40", body)); 0 }, ui = pairingUi, pin = { true })
+        sip.messages = { _, body -> synchronized(kitchenPairing) { kitchenPairing.received("10.0.0.30", body) } }
+        synchronized(kitchenPairing) { kitchenPairing.start("10.0.0.30", 5060) }
+        waitFor("the question") { hasButton("pair_confirm") && hasButton("pair_decline") }
+        val before = sections.last()
+        val second = before.indexOfFirst { it is Setting.Button && it.key == "pair_decline" }
+        clock += Pairing.EXPIRES_MS + 1
+        waitFor("its time is up") { note("intercom.pair.expired") }
+        val after = sections.last()
+        assertEquals("intercom.ok", (after[second - 1] as Setting.Button).label)
+        assertEquals("a line that does nothing", "intercom.pair.start_again", (after[second] as Setting.Note).text)
+        assertEquals("nothing below moved", before.drop(second + 1).map { it.javaClass }, after.drop(second + 1).map { it.javaClass })
+        shard.stop()
+    }
+
     @Test fun `no row of a pairing that's over makes way for one that does something`() {
         hasCamera = true
         shard.start(context)

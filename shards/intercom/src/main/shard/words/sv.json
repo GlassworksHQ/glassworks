@@ -87,6 +87,7 @@
   "intercom.pair.no_answer": "{address} svarade inte. Kontrollera adressen och att porttelefonen är på där. Försök sedan igen.",
   "intercom.pair.other_busy": "Den panelen är upptagen med en annan parkoppling. Försök igen om en stund.",
   "intercom.pair.cancelled": "Parkopplingen avbröts.",
+  "intercom.pair.start_again": "Börja om på den andra panelen om du ändå vill parkoppla.",
   "intercom.panel.clocks": "{name} och den här panelen är oense om tiden. Kontrollera klockan på båda panelerna.",
   "intercom.panel.unverified": "Det gick inte att verifiera {name}, så samtalet stoppades.",
   "intercom.panel.refused": "{name} tog inte emot samtalet från den här panelen. Parkoppla dem igen.",

@@ -87,6 +87,7 @@
   "intercom.pair.no_answer": "{address} no respondió. Comprueba la dirección y que Intercomunicador esté activado allí. Luego inténtalo de nuevo.",
   "intercom.pair.other_busy": "Ese panel está ocupado con otro emparejamiento. Inténtalo en un momento.",
   "intercom.pair.cancelled": "Emparejamiento detenido.",
+  "intercom.pair.start_again": "Si aún quieres emparejarlos, empieza de nuevo en el otro panel.",
   "intercom.panel.clocks": "{name} y este panel no coinciden en la hora. Revisa el reloj de los dos paneles.",
   "intercom.panel.unverified": "No se pudo verificar {name}, así que se detuvo la llamada.",
   "intercom.panel.refused": "{name} no aceptó la llamada de este panel. Vuelve a emparejarlos.",

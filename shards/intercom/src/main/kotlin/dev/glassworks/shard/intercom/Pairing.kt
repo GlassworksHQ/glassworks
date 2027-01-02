@@ -178,13 +178,13 @@ class Pairing(
             otherId = id, otherName = name, otherPk = pk, commit = commit)
         session = s
         send(address, s.port, body("pair-reply").put("name", myName()).put("pk", Identity.b64(me.publicKey))
-            .put("port", myPort).put("n", Identity.b64(s.myNonce)).put("c", m.optString("c")).toString())
+            .put("port", myPort).put("n", Identity.b64(s.myNonce)).put("c", Identity.b64(commit)).toString())
     }
 
     private fun reply(address: String, id: String, m: JSONObject) {
         val s = session?.takeIf { it.adder && PanelDirectory.same(it.address, address) && it.otherId == null } ?: return
         // It says which request it answers, since 1.2: one that was stopped may have crossed it.
-        if (m.has("c") && m.optString("c") != Identity.b64(sha256(s.myNonce))) return
+        if (!m.isNull("c") && m.optString("c") != Identity.b64(sha256(s.myNonce))) return
         s.otherId = id
         s.otherName = name(m) ?: return end(Outcome.FAILED)
         s.otherPk = key(m) ?: return end(Outcome.FAILED)

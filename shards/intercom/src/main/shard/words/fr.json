@@ -87,6 +87,7 @@
   "intercom.pair.no_answer": "{address} n'a pas répondu. Vérifie l'adresse et qu'Interphone y est activé. Puis réessaie.",
   "intercom.pair.other_busy": "Ce panneau est occupé par une autre association. Réessaie dans un instant.",
   "intercom.pair.cancelled": "Association arrêtée.",
+  "intercom.pair.start_again": "Pour les associer quand même, recommence sur l'autre panneau.",
   "intercom.panel.clocks": "{name} et ce panneau ne sont pas d'accord sur l'heure. Vérifie l'horloge des deux panneaux.",
   "intercom.panel.unverified": "Impossible de vérifier {name}, l'appel a donc été arrêté.",
   "intercom.panel.refused": "{name} n'a pas accepté l'appel de ce panneau. Associe-les à nouveau.",

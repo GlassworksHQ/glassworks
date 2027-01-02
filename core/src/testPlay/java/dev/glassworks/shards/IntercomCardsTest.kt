@@ -58,10 +58,11 @@ class IntercomCardsTest {
         @Deprecated("Deprecated in Java") override fun onBackPressed() = back()
     }
 
+    private var wakes = 0
     private val controller = Robolectric.buildActivity(Panel::class.java).setup()
     private val activity = controller.get()
     private var layer = FrameLayout(activity).also(activity::setContentView)
-    private val overlays = ShardOverlays().apply { attach(layer, { false }, {}) }
+    private val overlays = ShardOverlays().apply { attach(layer, { false }, { wakes++ }) }
     private val host = overlays.Host("intercom", "Intercom") { it() }
 
     private val words = object : Words {
@@ -103,15 +104,19 @@ class IntercomCardsTest {
         assertEquals("nobody ended it", 0, closed + commands)
     }
 
-    /** A key as the window gets it. ViewRootImpl opens each one to those who listen for it first, which nothing does for an activity alone. */
     private fun press(key: Int) {
+        keyDown(key)
+        idle()
+    }
+
+    /** A key as the window gets it. ViewRootImpl opens each one to those who listen for it first, which nothing does for an activity alone. */
+    private fun keyDown(key: Int) {
         val keys = ReflectionHelpers.getField<Any>(activity.window.decorView.parent, "mUnhandledKeyManager")
         for (action in listOf(KeyEvent.ACTION_DOWN, KeyEvent.ACTION_UP)) {
             val event = KeyEvent(SystemClock.uptimeMillis(), SystemClock.uptimeMillis(), action, key, 0)
             for (step in listOf("preDispatch", "preViewDispatch")) ReflectionHelpers.callInstanceMethod<Any?>(keys, step, ReflectionHelpers.ClassParameter.from(KeyEvent::class.java, event))
             activity.dispatchKeyEvent(event)
         }
-        idle()
     }
 
     init { activity.back = { overlays.back() } }
@@ -162,8 +167,10 @@ class IntercomCardsTest {
         assertFalse("the panel took six", overlays.urgentShowing())
         idle(30_000)
         assertEquals("unseen isn't declined", 0, closed + commands)
+        assertEquals(0, wakes)
         idle(31_000)
         ringing()
+        assertEquals("seen for the first time", 1, wakes)
         // While it waited the call went on: what's shown is what's true now.
         screen.dismiss(); idle(1_000)
         repeat(6) { host.showText("Something", "else", OverlayOptions(timeoutMs = 1_000)) }
@@ -214,9 +221,10 @@ class IntercomCardsTest {
         idle(3_000)
         assertEquals("the call goes on with no screen to show it on", 0, closed + commands)
         layer = FrameLayout(activity).also(activity::setContentView)
-        overlays.attach(layer, { false }, {})
+        overlays.attach(layer, { false }, { wakes++ })
         idle(1_100)
         ringing()
+        assertEquals("it woke the screen when it first rang, and not again", 1, wakes)
     }
 
     @Test fun `Back closes the card, once, and only Back does`() {
@@ -234,6 +242,37 @@ class IntercomCardsTest {
         overlays.back(); idle()
         assertEquals(1, closed)
         assertTrue(overlays.urgentShowing())
+    }
+
+    @Test fun `a Back isn't forgotten when the call changes in the same moment`() {
+        screen.incoming("Front door", camera = false); idle()
+        // Home Assistant answered: the new card waits its turn while Back closes the one that's up.
+        screen.inCall("Front door", SystemClock.elapsedRealtime(), false, null, null, null)
+        keyDown(KeyEvent.KEYCODE_BACK)
+        idle()
+        assertEquals(1, closed)
+        assertFalse(overlays.urgentShowing())
+        idle(5_000)
+        assertEquals("once, and nothing of it runs on", 1, closed)
+        assertFalse(overlays.urgentShowing())
+        // The next call is another.
+        screen.incoming("Back door", camera = false); idle(1_000)
+        assertTrue(overlays.urgentShowing())
+        assertEquals(1, closed)
+    }
+
+    @Test fun `once the shard stops no card comes or tries to`() {
+        repeat(6) { host.showText("Something", "else", OverlayOptions(timeoutMs = 1_000)) }
+        idle(2_000)
+        screen.incoming("Front door", camera = false); idle()
+        cards.stop()
+        // What its thread still says afterwards.
+        screen.incoming("Front door", camera = false)
+        screen.inCall("Front door", SystemClock.elapsedRealtime(), false, null, null, null)
+        idle(120_000)
+        assertFalse(overlays.urgentShowing())
+        assertTrue("nothing waits", shadowOf(Looper.getMainLooper()).nextScheduledTaskTime.isZero)
+        assertEquals(0, closed)
     }
 
     @Test fun `a Back that closed something else isn't about the call`() {

@@ -87,6 +87,7 @@
   "intercom.pair.no_answer": "{address} didn't answer. Check the address, and that Intercom is turned on there. Then try again.",
   "intercom.pair.other_busy": "That panel is busy with another pairing. Try again in a moment.",
   "intercom.pair.cancelled": "Pairing stopped.",
+  "intercom.pair.start_again": "To pair after all, start again on the other panel.",
   "intercom.panel.clocks": "{name} and this panel disagree on the time. Check both panels' clocks.",
   "intercom.panel.unverified": "Couldn't verify {name}, so the call was stopped.",
   "intercom.panel.refused": "{name} didn't take the call from this panel. Pair them again.",

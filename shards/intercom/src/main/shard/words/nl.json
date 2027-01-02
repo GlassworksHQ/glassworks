@@ -87,6 +87,7 @@
   "intercom.pair.no_answer": "{address} antwoordde niet. Controleer het adres en of de intercom daar aanstaat. Probeer het dan opnieuw.",
   "intercom.pair.other_busy": "Dat paneel is bezig met een andere koppeling. Probeer het zo opnieuw.",
   "intercom.pair.cancelled": "Koppelen gestopt.",
+  "intercom.pair.start_again": "Wil je toch koppelen? Begin dan opnieuw op het andere paneel.",
   "intercom.panel.clocks": "{name} en dit paneel zijn het niet eens over de tijd. Controleer de klok van beide panelen.",
   "intercom.panel.unverified": "{name} kon niet worden geverifieerd, dus het gesprek is gestopt.",
   "intercom.panel.refused": "{name} heeft het gesprek van dit paneel niet aangenomen. Koppel ze opnieuw.",

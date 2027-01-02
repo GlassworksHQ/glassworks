@@ -87,6 +87,7 @@
   "intercom.pair.no_answer": "{address} nie odpowiada. Sprawdź adres i czy domofon jest tam włączony. Potem spróbuj ponownie.",
   "intercom.pair.other_busy": "Ten panel jest zajęty innym parowaniem. Spróbuj za chwilę.",
   "intercom.pair.cancelled": "Parowanie przerwane.",
+  "intercom.pair.start_again": "Aby jednak sparować, zacznij ponownie na drugim panelu.",
   "intercom.panel.clocks": "{name} i ten panel nie zgadzają się co do czasu. Sprawdź zegary obu paneli.",
   "intercom.panel.unverified": "Nie udało się zweryfikować {name}, więc rozmowa została przerwana.",
   "intercom.panel.refused": "{name} nie przyjął połączenia z tego panelu. Sparuj je ponownie.",

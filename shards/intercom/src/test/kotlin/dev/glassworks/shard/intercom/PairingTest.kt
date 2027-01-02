@@ -280,9 +280,39 @@ class PairingTest {
     @Test fun `an answer from a panel that doesn't name the request yet still counts`() {
         val (a, b) = panels()
         val toA = b.deliver
-        b.deliver = { from, body -> toA(from, JSONObject(body).apply { remove("c") }.toString()) }
-        a.pairing.start(b.address, 5060)
-        assertEquals(a.shownCode, b.askedCode)
+        for (c in listOf(null, JSONObject.NULL)) {
+            b.deliver = { from, body -> toA(from, JSONObject(body).put("c", c).toString()) }
+            a.shownCode = null
+            a.pairing.start(b.address, 5060)
+            assertTrue("$c", a.shownCode != null)
+            assertEquals(a.shownCode, b.askedCode)
+            a.pairing.cancel()
+        }
+    }
+
+    /** An Intercom 1.1 that adds this panel: what it sends and how it reads the answer, by hand, as its code was. */
+    @Test fun `a panel from before answers named their request still adds this one`() {
+        val old = TestIdentity()
+        val sent = ArrayList<JSONObject>()
+        val b = Panel("Kitchen", "10.8.0.21")
+        b.pairing = Pairing(b.identity, { b.name }, 5060, { now }, { _, _, body -> sent += JSONObject(body); 0 }, b, { b.pinned += it; true })
+        fun message(type: String) = JSONObject().put("v", 1).put("t", type).put("id", old.id)
+        val nonce = ByteArray(Pairing.NONCE) { it.toByte() }
+        val commit = java.security.MessageDigest.getInstance("SHA-256").digest(nonce)
+        b.pairing.received("10.9.0.11", message("pair-request").put("name", "Hall").put("pk", Identity.b64(old.publicKey)).put("port", 5060)
+            .put("c", Identity.b64(commit)).toString())
+        val reply = sent.single()
+        assertEquals("pair-reply", reply.getString("t"))
+        assertEquals("the value that was checked", Identity.b64(commit), reply.getString("c"))
+        b.pairing.received("10.9.0.11", message("pair-reveal").put("n", Identity.b64(nonce)).toString())
+        val theirs = Identity.unb64(reply.getString("n"))!!
+        assertEquals(Pairing.code(old.publicKey, Identity.unb64(reply.getString("pk"))!!, nonce, theirs), b.askedCode)
+        b.pairing.answer(true)
+        assertEquals(old.id, b.pinned.single().id)
+        val signed = (listOf("glassworks-pair/v1", old.id, b.identity.id) + listOf(old.publicKey, b.identity.publicKey, nonce, theirs).map(Identity::b64)).joinToString("\n")
+        val confirm = sent.last()
+        assertEquals("pair-confirm", confirm.getString("t"))
+        assertTrue(Identity.verify(b.identity.publicKey, signed.toByteArray(), Identity.unb64(confirm.getString("sig"))!!))
     }
 
     @Test fun `a busy panel's no goes to a port there is`() {

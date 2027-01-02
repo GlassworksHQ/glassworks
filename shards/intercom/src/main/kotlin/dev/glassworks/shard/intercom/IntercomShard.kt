@@ -291,16 +291,20 @@ class IntercomShard(
     }
 
     /** On [thread]: a pairing is over, as [text] says. Its question's row stays and puts that away ([Panels.rows]). */
-    private fun over(text: String) = pairing(Panels.Line(text, ok = when (pairingLine?.waits) {
-        Panels.Waits.THERE -> Panels.PAIR_CANCEL
-        Panels.Waits.HERE -> answered ?: Panels.PAIR_YES
-        else -> pairingLine?.ok
-    }))
+    private fun over(text: String) {
+        val before = pairingLine
+        pairing(when (before?.waits) {
+            Panels.Waits.THERE -> Panels.Line(text, ok = Panels.PAIR_CANCEL)
+            // Nobody answered here: the question had two rows, and the second's place is kept.
+            Panels.Waits.HERE -> Panels.Line(text, ok = answered ?: Panels.PAIR_YES, below = if (answered == null) shard.words("intercom.pair.start_again") else null)
+            else -> Panels.Line(text, ok = before?.ok, below = before?.below)
+        })
+    }
 
     /** On [thread]: says [text] where a panel is added, above the pairing that's under way, if there is one. */
     private fun besides(text: String) {
         val now = pairingLine
-        pairing(if (now == null || now.waits == Panels.Waits.NOTHING) Panels.Line(text, ok = now?.ok)
+        pairing(if (now == null || now.waits == Panels.Waits.NOTHING) Panels.Line(text, ok = now?.ok, below = now?.below)
             else Panels.Line(text + "\n" + now.text.substringAfterLast('\n'), now.waits, now.ok))
     }
 
@@ -430,6 +434,9 @@ class IntercomShard(
 
     override fun stop() {
         val started = System.nanoTime()
+        // Here on the main thread, and first: should the intercom's thread hang, no card is left that tries to come back.
+        if (::cards.isInitialized) cards.stop()
+        screen?.dismiss()
         commands.shutdownNow()
         lookups.shutdownNow()
         // On the intercom's thread, after a start that may still be going: the call ends and its claims go, then the

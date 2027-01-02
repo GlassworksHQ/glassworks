@@ -87,6 +87,7 @@
   "intercom.pair.no_answer": "{address} hat nicht geantwortet. Prüf die Adresse und ob die Gegensprechanlage dort eingeschaltet ist. Versuch es dann noch mal.",
   "intercom.pair.other_busy": "Das andere Panel koppelt gerade mit einem anderen. Versuch es gleich noch mal.",
   "intercom.pair.cancelled": "Koppeln abgebrochen.",
+  "intercom.pair.start_again": "Wenn du doch koppeln willst, starte auf dem anderen Panel noch mal.",
   "intercom.panel.clocks": "{name} und dieses Panel sind sich bei der Uhrzeit nicht einig. Prüf die Uhren beider Panels.",
   "intercom.panel.unverified": "{name} ließ sich nicht prüfen, deshalb wurde der Anruf beendet.",
   "intercom.panel.refused": "{name} hat den Anruf dieses Panels nicht angenommen. Koppelt sie neu.",

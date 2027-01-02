@@ -31,11 +31,14 @@ class IntercomCards(
         var overlay: Overlay? = null
         /** Which showing of it is up: a late word about an earlier one means nothing (S1 run, 2026-12-13). */
         var turn = 0
+        /** It has been on the screen, and woke it. */
+        var seen = false
     }
 
     private val main by lazy { Handler(Looper.getMainLooper()) }
     private var call: CallCard? = null
     private var turns = 0
+    private var stopped = false
     private val again = Runnable { call?.let { if (it.overlay?.isShowing != true) put(it) } }
 
     /** When the last minute's cards came up, a call's and others. */
@@ -44,13 +47,29 @@ class IntercomCards(
     /** Whether a call has the screen, also while its card waits for room. */
     val onCall: Boolean get() = call != null
 
-    /** The call's card is [view] now. [closed]: a person closed it, which ends the call. */
-    fun call(view: CallLayout, closed: () -> Unit) {
-        val up = call ?: CallCard(view, closed).also { call = it }
+    /**
+     * The call's card is [view] now. [closed]: a person closed it, which ends the call. False when that's what just
+     * happened to the card before it: the panel says so a moment later, and a new card mustn't make it forgotten.
+     */
+    fun call(view: CallLayout, closed: () -> Unit): Boolean {
+        if (stopped) return false
+        val before = call
+        if (before?.overlay?.isShowing == false && before.view.closedByBack) {
+            end(before)
+            return false
+        }
+        val up = before ?: CallCard(view, closed).also { call = it }
         up.view = view
         up.closed = closed
         val overlay = up.overlay
-        if (overlay != null && overlay.isShowing) overlay.update(view, options(up.turn)) else put(up)
+        if (overlay != null && overlay.isShowing) overlay.update(view, options(up)) else put(up)
+        return true
+    }
+
+    /** A person closed [up]. */
+    private fun end(up: CallCard) {
+        call = null
+        up.closed()
     }
 
     /** The call is over, and its card goes. */
@@ -61,15 +80,25 @@ class IntercomCards(
         up.overlay?.dismiss()
     }
 
-    private fun options(turn: Int) = OverlayOptions(urgent = true, wakeScreen = true, ownDismiss = true, onDismissed = { gone(turn) })
+    /** The shard stops: the call's card goes, and none comes any more, whatever its thread still does. */
+    fun stop() {
+        stopped = true
+        callOver()
+    }
+
+    /** A call wakes the screen once, when it's first seen. A card that only comes back leaves it as the person did. */
+    private fun options(up: CallCard): OverlayOptions {
+        val turn = up.turn
+        return OverlayOptions(urgent = true, wakeScreen = !up.seen, ownDismiss = true, onDismissed = { gone(turn) })
+    }
 
     private fun put(up: CallCard) {
         main.removeCallbacks(again)
-        val turn = ++turns
-        up.turn = turn
-        val overlay = host().show(up.view, options(turn))
+        up.turn = ++turns
+        val overlay = host().show(up.view, options(up))
         if (overlay.isShowing) {
             up.overlay = overlay
+            up.seen = true
             count()
         } else {
             // Refused. The panel also reports that as gone, which is then an old turn's.
@@ -82,9 +111,7 @@ class IntercomCards(
     private fun gone(turn: Int) {
         val up = call?.takeIf { it.turn == turn } ?: return
         up.overlay = null
-        if (!up.view.closedByBack) return put(up)
-        call = null
-        up.closed()
+        if (up.view.closedByBack) end(up) else put(up)
     }
 
     /** Shows [title] and [text] for [ms], or nothing (null) during a call or after [most] cards in the last minute. */

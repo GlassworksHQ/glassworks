@@ -87,6 +87,7 @@
   "intercom.pair.no_answer": "{address} non ha risposto. Controlla l'indirizzo e che lì Citofono sia attivo. Poi riprova.",
   "intercom.pair.other_busy": "Quel pannello è occupato con un'altra associazione. Riprova tra un attimo.",
   "intercom.pair.cancelled": "Associazione interrotta.",
+  "intercom.pair.start_again": "Per associarli comunque, ricomincia dall'altro pannello.",
   "intercom.panel.clocks": "{name} e questo pannello non concordano sull'ora. Controlla l'orologio di entrambi i pannelli.",
   "intercom.panel.unverified": "Non è stato possibile verificare {name}, quindi la chiamata è stata interrotta.",
   "intercom.panel.refused": "{name} non ha accettato la chiamata di questo pannello. Associali di nuovo.",

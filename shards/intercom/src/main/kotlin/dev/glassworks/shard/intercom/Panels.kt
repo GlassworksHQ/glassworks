@@ -143,9 +143,9 @@ class Panels(
     /**
      * Where a pairing stands, said under Add a panel: a card can't show above the settings, so the person who added a
      * panel from them still sees how it went. [waits]: what it waits for. [ok] is the key of the row that puts it away once
-     * it's over, which stands where the question did.
+     * it's over, which stands where the question did, and [below] says something in the place of the question's second row.
      */
-    class Line(val text: String, val waits: Waits = Waits.NOTHING, val ok: String? = null)
+    class Line(val text: String, val waits: Waits = Waits.NOTHING, val ok: String? = null, val below: String? = null)
 
     enum class Waits {
         NOTHING,
@@ -200,6 +200,7 @@ class Panels(
             items += Setting.Button(PAIR_NO, w("intercom.pair.decline"), "", w("intercom.pair.decline"))
         }
         if (line.ok != null) items += Setting.Button(line.ok, w("intercom.pair.title"), "", w("intercom.ok"))
+        if (line.below != null) items += Setting.Note(line.below)
         if (line.waits == Waits.THERE) items += Setting.Button(PAIR_CANCEL, w("intercom.pair.cancel_title"), "", w("intercom.pair.cancel"))
         return items
     }
