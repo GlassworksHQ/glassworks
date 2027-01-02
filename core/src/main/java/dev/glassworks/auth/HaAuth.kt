@@ -181,7 +181,7 @@ object HaAuth {
     @Volatile var dashboardClient: ((base: String, token: String) -> List<Dashboard>?)? = null
 
     /** Who a token is, as Home Assistant answers; replaceable in tests. */
-    @Volatile internal var personClient: ((base: String, token: String) -> dev.glassworks.manage.HaUser?)? = null
+    @Volatile internal var personClient: ((base: String, token: String) -> dev.glassworks.manage.WhoIs)? = null
     private var server: HttpServer? = null
     /**
      * The sign-in server's pending sign-ins ([signInStates]), made once per process and kept across server restarts, so
@@ -368,7 +368,10 @@ object HaAuth {
     private fun personLeft() = personListeners.forEach { runCatching { it() } }
 
     /** A new sign-in, [since] when, and who had the panel [before] it: whether somebody left isn't known yet. */
-    private class PersonCheck(val before: String?, val since: Long)
+    private class PersonCheck(val before: String?, val since: Long) {
+        /** Home Assistant turned the token away: asking again changes nothing, and each try counts toward its IP ban (#4789). */
+        @Volatile var refused = false
+    }
     @Volatile private var personCheck: PersonCheck? = null
 
     /** Somebody signed in; in the same step as the sign-in is stored, so no token comes in between. Who, Home Assistant says with the first token the page gets ([askPerson]): this asks for none of its own. */
@@ -385,8 +388,9 @@ object HaAuth {
     private fun askPerson(from: StoredAuth, ok: Access.Ok) {
         if (!prefs.signedInPerson.isNullOrEmpty()) return
         Thread({
-            val person = if (stillFor(ok, from.haBase, null)) runCatching { (personClient ?: gateway(ok)::currentUser)(from.haBase, ok.accessToken) }.getOrNull()?.id else null
-            personIs(from, person)
+            val who = if (stillFor(ok, from.haBase, null)) runCatching { (personClient ?: gateway(ok)::whoIs)(from.haBase, ok.accessToken) }.getOrNull() else null
+            if (who == dev.glassworks.manage.WhoIs.Refused) synchronized(homeLock) { if (stored == from) personCheck?.refused = true }
+            personIs(from, (who as? dev.glassworks.manage.WhoIs.Known)?.user?.id)
         }, "ha-person").apply { isDaemon = true }.start()
     }
 
@@ -416,6 +420,7 @@ object HaAuth {
     fun personTick() {
         val check = personCheck ?: return
         if (overdue(check)) return personIs(stored, null)
+        if (check.refused) return
         val (from, token) = synchronized(homeLock) { stored to cache.get()?.let { Access.Ok(it, cache.secondsLeft(), cache.generation(), stored?.haBase.orEmpty()) } }
         if (from != null && token != null) askPerson(from, token)
     }
