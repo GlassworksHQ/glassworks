@@ -92,19 +92,21 @@ class GraphTurnsTest {
     private fun scrolls() = ReflectionHelpers.callInstanceMethod<Unit>(scroll.viewTreeObserver, "dispatchOnScrollChanged")
 
     /** A page of [n] graphs, 24 hours each, of which two or three are on the screen; drawn, and at rest. */
-    private fun page(n: Int) {
+    private fun page(n: Int, data: Boolean = true) {
         for (i in 0 until n) store.putLocal(EntityState("sensor.s$i", "20", mapOf("friendly_name" to "S$i", "unit_of_measurement" to "°C")))
         val column = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
         for (i in 0 until n) {
             cards += HistoryGraphCardView(ctx, LovelaceParser.parseCard(JSONObject().put("type", "history-graph").put("entities", JSONArray().put("sensor.s$i"))))
-            column.addView(cards[i], LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+            column.addView(cards[i], LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, if (data) ViewGroup.LayoutParams.WRAP_CONTENT else 260))
         }
         scroll = ScrollView(activity).also { it.addView(column) }
         activity.setContentView(scroll)
         main.idle()
-        for (i in 0 until n) streams[i](value("sensor.s$i", now - 3_600_000), true)
-        pass(500)
-        assertEquals("all drawn", n, last.count { it != null })
+        if (data) {
+            for (i in 0 until n) streams[i](value("sensor.s$i", now - 3_600_000), true)
+            pass(500)
+            assertEquals("all drawn", n, last.count { it != null })
+        } else pass(500)
         if (n > 3) assertTrue("some out of sight", cards.last().top > scroll.height)
         built.clear()
         // The frames a page gives, each of which takes its time: else one that's asked for comes at once, and all of them in one step of [pass].
@@ -114,6 +116,19 @@ class GraphTurnsTest {
     }
 
     @After fun framesAsBefore() = try { awaitGraphWork(left) } finally { ShadowChoreographer.setPaused(false) }
+
+    /** Their first data comes while the page moves: who sees a graph gets it at once, the others wait for the page to rest. */
+    @Test fun aFirstDrawingOutOfSightWaitsForThePageToRest() {
+        page(8, data = false)
+        val seen = cards.indices.filter { cards[it].getGlobalVisibleRect(android.graphics.Rect()) }.toSet()
+        assertTrue("some are in sight and some aren't: $seen", seen.isNotEmpty() && seen.size < 8)
+        scrolls()
+        for (i in cards.indices) streams[i](value("sensor.s$i", now - 3_600_000), true)
+        pass(480) { scrolls() }
+        assertEquals(seen, built.toSet())
+        pass(800)
+        assertEquals("the rest, once each", cards.indices.toList(), built.sorted())
+    }
 
     @Test fun noGraphIsBuiltWhileThePageScrollsAndEachOnceAfterIt() {
         page(8)

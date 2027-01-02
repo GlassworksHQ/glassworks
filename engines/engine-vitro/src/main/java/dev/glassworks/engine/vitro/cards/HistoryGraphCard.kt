@@ -492,7 +492,7 @@ class HistoryGraphCardView(ctx: VitroCardContext, private val config: CardConfig
      * isn't drawn ([culled]) that's only once they'd look different, so a scroll back finds little to do.
      */
     private fun refresh() {
-        if (firstRead || shown == null || streamError != null) return render()
+        if (streamError != null) return render() else if (firstRead || shown == null) return ctx.session.graphTurns.askFirst(this) { guarded("update") { render() } }
         if (waits()) return
         // It may have left the page's visible part since.
         ctx.session.graphTurns.ask(this) { moves -> guarded("update") { if (!waits()) render(mayWait = !moves) } }

@@ -764,7 +764,7 @@ class FakeHaServer {
                 }
             "get_config" -> if (failGetConfig) fail(sock, id, "unknown_error") else ok(sock, id, haConfig)
             "frontend/get_themes" -> ok(sock, id, themes)
-            "subscribe_events", "unsubscribe_events" -> ok(sock, id, JSONObject.NULL)
+            "subscribe_events", "unsubscribe_events", "persistent_notification/subscribe" -> ok(sock, id, JSONObject.NULL)
             "lovelace/dashboards/list" -> if (failDashboardList) fail(sock, id, "unknown_error") else ok(sock, id, dashboards)
             "frontend/subscribe_user_data" -> if (m.optString("key") == "theme") {
                 initialThemeEvent?.let { event(sock, id, JSONObject().put("value", it)) }

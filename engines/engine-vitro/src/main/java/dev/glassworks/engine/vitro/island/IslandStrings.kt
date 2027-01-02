@@ -42,7 +42,7 @@ object IslandStrings {
         synchronized(this) {
             last?.let { if (it.textVersion == version && it.labelRevision == labels) return it }
             val all = JSONObject()
-            for ((k, v) in HaText.installed()) all.put(k, v)
+            for ((k, v) in HaText.forAPage()) all.put(k, v)
             // HA's UI strings win a key both have (there are none: the backend's are all `component.*`).
             for ((k, v) in HaDisplay.stateLabels()) if (!all.has(k)) all.put(k, v)
             val body = all.toString().toByteArray(Charsets.UTF_8)

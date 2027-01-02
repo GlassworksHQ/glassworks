@@ -28,6 +28,8 @@ internal class UnfinishedBuild(
     val refreshScreen: FirstScreenPlan? = null,
     /** Set while only some of the cards are built ahead. */
     var partial: PreparedPartial? = null,
+    /** The build its cards belong to ([prepareInHand]). */
+    val tag: ViewBuildTag? = null,
 )
 
 /**

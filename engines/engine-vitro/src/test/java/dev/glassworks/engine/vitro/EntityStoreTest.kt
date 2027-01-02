@@ -1028,4 +1028,27 @@ class EntityStoreTest {
         assertEquals((0x44 + 0xA1 + 1) / 2, LightColor.blue(mid))
         assertEquals(0xFF000000.toInt(), mid and 0xFF000000.toInt())
     }
+
+    /** What a lost connection answered is still known, but it isn't current until the next subscription answers. */
+    @Test
+    fun aLostConnectionsAnswersArentCurrent() {
+        val store = EntityStore()
+        for (filter in listOf(setOf("lock.door"), emptySet())) {
+            val first = Any()
+            store.resetSnapshot(first)
+            store.applyCompressedEvent(JSONObject("""{"a": {"lock.door": {"s": "locked", "a": {}}}}"""), filter)
+            store.markSnapshot(filter, first)
+            assertTrue(store.isCurrent("lock.door"))
+            assertEquals(filter.isEmpty(), store.currentAll)
+            store.connectionLost()
+            assertTrue("still known", store.isSettled("lock.door"))
+            assertFalse("not current", store.isCurrent("lock.door") || store.currentAll)
+            val next = Any()
+            store.resetSnapshot(next)
+            assertFalse("not before its answer", store.isCurrent("lock.door") || store.currentAll)
+            store.markSnapshot(filter, next)
+            assertTrue(store.isCurrent("lock.door"))
+            assertEquals(filter.isEmpty(), store.currentAll)
+        }
+    }
 }

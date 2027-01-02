@@ -64,7 +64,14 @@ internal fun VitroView.rebuildForTheme() {
     if (coverLiveIslandsForRebuild()) scheduler.deferRebuild(replace = false, run) else run()
 }
 
-/** Drops the previous dashboard's views and builds [index], covering live islands one frame ahead when on screen. */
+/** In place of [dev.glassworks.engine.vitro.data.HaText.wording]: a page built while [VitroView.setLocale] is still to come. No count of words is ever this. */
+internal const val OTHER_WORDS = -1L
+
+/**
+ * Drops the previous dashboard's views and builds [index], covering live islands one frame ahead when on screen. An island whose card is
+ * in the new config the same as before keeps its page. New words may still wait for a finger to go ([onceStill]): only
+ * [VitroView.setLocale] is done with those, whatever builds the page meanwhile.
+ */
 internal fun VitroView.rebuildDashboard(index: Int) {
     val run = {
         dropBuiltViews(keepIslands = true, keepShelf = true)
@@ -271,7 +278,7 @@ internal fun VitroView.buildView(
     }
     if (foreground) attach() else trackOffscreenFontAsks(index) { attach() }
     val unfinished = if (deferred.isNotEmpty() || prep.isNotEmpty()) {
-        UnfinishedBuild(viewCfg, ArrayDeque(deferred), layers, guessed, prep, refreshScreen = refresh).also { viewCache.unfinished[index] = it }
+        UnfinishedBuild(viewCfg, ArrayDeque(deferred), layers, guessed, prep, refreshScreen = refresh, tag = cardCtx.scope.build).also { viewCache.unfinished[index] = it }
     } else null
     if (unfinished != null && prep.isEmpty()) viewCache.preparedNative[index]?.partial?.begin(unfinished)
     if (foreground) {
@@ -755,7 +762,7 @@ internal fun VitroView.wrapViewInScroller(view: ViewConfig, ctx: VitroCardContex
     scroll.setOnScrollChangeListener { _, _, _, _, _ ->
         cull?.onScrolled()
         sectionsView?.updateStickyFooter()
-        if (scroll === currentScroll()) idlePreparer.onUserActivity()
+        if (scroll === currentScroll()) { scheduler.hand.moved(); idlePreparer.onUserActivity() }
     }
     if (cull != null || sectionsView?.footer != null) {
         scroll.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
