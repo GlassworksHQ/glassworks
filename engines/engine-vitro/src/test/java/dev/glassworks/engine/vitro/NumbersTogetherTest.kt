@@ -28,6 +28,7 @@ import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowChoreographer
 import java.time.Duration
 
 /** [StateDraws] on a dashboard: which cards' numbers wait for each other, and what shows at once whatever waits. */
@@ -135,6 +136,58 @@ class NumbersTogetherTest {
             assertTrue("with the number that waited", shows(vv, number))
             pass(1_000)
         }
+    }
+
+    @Test
+    fun asMoreInfoComesInNumbersWaitAndWhatSwitchesDoesnt() {
+        val vv = dashboard(waits.getValue("tile"), """{"type": "tile", "entity": "switch.fan"}""", """{"type": "tile", "entity": "lock.door"}""",
+            """{"type": "tile", "entity": "alarm_control_panel.home"}""")
+        // Frame by frame: the looper's own frames run the entrance to its end at once.
+        fun frames(n: Int) = repeat(n) { pass(16) }
+        val coming = { checkNotNull(vv.moreInfo).isEntering }
+        ShadowChoreographer.setPaused(true)
+        ShadowChoreographer.setFrameDelay(Duration.ofMillis(16))
+        try {
+            for ((id, state) in listOf("switch.fan" to "on", "lock.door" to "unlocked", "alarm_control_panel.home" to "triggered")) {
+                val card = all(vv).filterIsInstance<CardSurface>().single { shows(it, id.substringAfter('.')) }
+                vv.openMoreInfo("sensor.other", null)
+                val number = "${400 + id.length}"
+                watts("sensor.power", number)
+                frames(3)
+                assertTrue("it's still coming in", coming())
+                assertFalse("the number waits", shows(vv, number))
+                val renders = card.rendersRun
+                put(id, state)
+                frames(2)
+                assertTrue("and still", coming())
+                assertEquals("$id at once", renders + 1, card.rendersRun)
+                vv.closeMoreInfo()
+                frames(60)
+            }
+        } finally {
+            ShadowChoreographer.setPaused(false)
+        }
+    }
+
+    @Test
+    fun theNumbersThatWaitedForMoreInfoShowBehindItsLastFrame() {
+        val vv = dashboard(waits.getValue("tile"))
+        vv.openMoreInfo("sensor.other", null)
+        watts("sensor.power", "500")
+        val came = SystemClock.uptimeMillis()
+        val sheet = checkNotNull(vv.moreInfo)
+        val end = checkNotNull(sheet.onEnterEnd)
+        var early: Boolean? = null
+        sheet.onEnterEnd = {
+            end()
+            vv.viewTreeObserver.dispatchOnPreDraw()
+            early = shows(vv, "500")
+        }
+        while (sheet.isEntering) pass(5)
+        assertEquals("the number in the entrance's last frame", false, early)
+        pass(40)
+        assertTrue("before the cap", SystemClock.uptimeMillis() - came < StateDraws.HOLD_MAX_MS)
+        assertTrue("the number shows once the dialog is there", shows(vv, "500"))
     }
 
     @Test

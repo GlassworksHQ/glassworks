@@ -23,6 +23,48 @@ internal fun releaseSheetLayer(panel: View) {
 }
 
 /**
+ * Schedules [MoreInfoSheet]'s entrance animation behind frame 1's traversal after frame 0 has uploaded both
+ * [VitroView.shell]'s and [panel]'s hardware layers, avoiding a frame-0/frame-1 stall on low-bandwidth GPUs.
+ */
+internal class SheetEnterMotion {
+    private var prewarm: Runnable? = null
+    private var start: Runnable? = null
+
+    fun schedule(panel: View, onStart: () -> Unit) {
+        cancel(panel)
+        if (!hasLayerUnsafeChild(panel) && panel.layerType != View.LAYER_TYPE_HARDWARE) {
+            panel.setLayerType(View.LAYER_TYPE_HARDWARE, null)
+        }
+        val begin = Runnable {
+            start = null
+            onStart()
+        }
+        val afterFrame0 = Runnable {
+            prewarm = null
+            if (!panel.isAttachedToWindow) return@Runnable
+            panel.invalidate()
+            start = begin
+            panel.post(begin)
+        }
+        prewarm = afterFrame0
+        panel.postOnAnimation(afterFrame0)
+    }
+
+    fun cancel(panel: View) {
+        prewarm?.let(panel::removeCallbacks)
+        prewarm = null
+        start?.let(panel::removeCallbacks)
+        start = null
+    }
+
+    /** Tests: runs queued prewarm + start callbacks synchronously without advancing the looper's animator clock. */
+    internal fun runPendingForTests() {
+        prewarm?.run()
+        start?.run()
+    }
+}
+
+/**
  * Runs [panel]'s enter or exit [ViewPropertyAnimator] on a transient hardware layer without Android's synchronous
  * `View.buildLayer()` (which `ViewPropertyAnimator.withLayer()` triggers on the UI thread, costing 7–9 ms on
  * RenderThread while HWUI still re-rasterizes the layer on Frame 0).

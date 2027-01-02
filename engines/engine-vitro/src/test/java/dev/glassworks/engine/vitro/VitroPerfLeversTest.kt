@@ -1323,4 +1323,22 @@ class VitroPerfLeversTest {
             dev.glassworks.engine.vitro.cards.AnimatorScale.reader = prevScale
         }
     }
+
+    @Test
+    fun inFlightHaMotionSnapsWhenShellLayersOnModalOpen() {
+        val store = EntityStore()
+        put(store, "light.lounge", "on")
+        val vv = vitroView(store, """{"views": [{"title": "Home", "cards": [{"type": "tile", "entity": "light.lounge"}]}]}""")
+        activity.setContentView(vv)
+        vv.measure(View.MeasureSpec.makeMeasureSpec(1280, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(800, View.MeasureSpec.EXACTLY))
+        vv.layout(0, 0, 1280, 800)
+        val tile = all(vv).filterIsInstance<TileCardView>().single()
+        var lastT = 0f
+        val anim = checkNotNull(dev.glassworks.engine.vitro.cards.HaMotion.run(tile, 180L) { lastT = it })
+        assertTrue(anim.isStarted)
+        vv.shell.setLayerType(View.LAYER_TYPE_HARDWARE, null)
+        dev.glassworks.engine.vitro.cards.HaMotion.settleUnder(vv.shell)
+        assertEquals("in-flight transition snaps to end value", 1f, lastT, 0.001f)
+        assertFalse("animator cancelled on settle", anim.isRunning)
+    }
 }
