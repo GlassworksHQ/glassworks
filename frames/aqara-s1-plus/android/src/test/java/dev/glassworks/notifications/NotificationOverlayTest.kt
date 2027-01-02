@@ -43,6 +43,7 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import org.robolectric.Shadows.shadowOf
 import dev.glassworks.KioskPrefs
+import dev.glassworks.testing.EndsScreens
 import dev.glassworks.theme.Themes
 import dev.glassworks.testing.FreshFrames
 import dev.glassworks.ui.Mockup
@@ -55,6 +56,7 @@ import java.util.concurrent.CompletableFuture
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = Application::class, qualifiers = "w960dp-h480dp-land-hdpi")
 class NotificationOverlayTest {
+    @get:Rule val screens = EndsScreens()
     @get:Rule val frames = FreshFrames()
     private val hub = NotificationsHub()
     private val reports = mutableListOf<ActionReport>()

@@ -21,6 +21,7 @@ import android.widget.FrameLayout
 import android.widget.TextView
 import dev.glassworks.VoiceOverlay
 import dev.glassworks.i18n.Language
+import dev.glassworks.testing.EndsScreens
 import dev.glassworks.theme.Themes
 import dev.glassworks.ui.LampLight
 import dev.glassworks.ui.LightInPlace
@@ -50,6 +51,7 @@ import java.time.Duration
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [23, 34], application = Application::class, qualifiers = "w960dp-h480dp-land-hdpi")
 class VoiceOverlayTest {
+    @get:Rule val screens = EndsScreens()
     @get:Rule val light = LightInPlace()
 
     @Before fun setUp() {

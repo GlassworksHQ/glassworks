@@ -18,6 +18,7 @@ import android.widget.FrameLayout
 import dev.glassworks.edge.EdgeLights
 import dev.glassworks.frame.Input
 import dev.glassworks.i18n.Language
+import dev.glassworks.testing.EndsScreens
 import dev.glassworks.timers.Anchor
 import dev.glassworks.timers.BoardView
 import dev.glassworks.timers.DockMath
@@ -27,6 +28,7 @@ import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -39,6 +41,7 @@ import org.robolectric.annotation.GraphicsMode
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = Application::class, qualifiers = "w960dp-h480dp-land-hdpi")
 class VideoOverlayTest {
+    @get:Rule val screens = EndsScreens()
     private class Controls : VideoControls {
         var closed = 0; var toggled = 0; var retried = 0
         val seeks = ArrayList<String>(); var picked = 0f
@@ -137,6 +140,7 @@ class VideoOverlayTest {
             RuntimeEnvironment.setFontScale(scale)
             Language.setProfile(language)
             for (problem in listOf(VideoProblem.UNREACHABLE, VideoProblem.UNSUPPORTED, VideoProblem.DECODE)) {
+                screens.end()
                 val c = Controls()
                 val o = player(w, h, playing.copy(phase = Phase.ERROR, problem = problem, errorDetail = "ERROR_CODE_IO_NETWORK_CONNECTION_FAILED"), c)
                 val texts = drawn(o)
@@ -314,6 +318,7 @@ class VideoOverlayTest {
         val film = playing.copy(item = item.copy(title = "Along the north coast", subtitle = "A slow drive, filmed at dawn"))
         val wrong = ArrayList<String>()
         for (scale in listOf(1f, 1.5f)) for ((w, h) in sizes) for (phase in listOf(Phase.PAUSED, Phase.PLAYING)) {
+            screens.end()
             RuntimeEnvironment.setFontScale(scale)
             val c = Controls()
             lateinit var edge: EdgeLights
@@ -348,6 +353,7 @@ class VideoOverlayTest {
     @Test @Config(qualifiers = "w640dp-h320dp-land-mdpi") @GraphicsMode(GraphicsMode.Mode.NATIVE)
     fun theVolumeSliderFitsAShortScreen() {
         for (scale in listOf(1f, 1.3f, 1.5f)) for ((w, h) in sizes) {
+            screens.end()
             RuntimeEnvironment.setFontScale(scale)
             val volume = Volume()
             val o = player(w, h, playing, volume = volume)

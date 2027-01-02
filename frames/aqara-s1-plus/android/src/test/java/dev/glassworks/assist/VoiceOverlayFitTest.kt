@@ -14,6 +14,7 @@ import android.widget.FrameLayout
 import dev.glassworks.VoiceOverlay
 import dev.glassworks.i18n.Catalog
 import dev.glassworks.i18n.Language
+import dev.glassworks.testing.EndsScreens
 import dev.glassworks.ui.LightInPlace
 import dev.glassworks.ui.Mockup
 import dev.glassworks.ui.OverlayStage
@@ -43,6 +44,7 @@ import java.time.Duration
 @Config(sdk = [34], application = Application::class, qualifiers = "w960dp-h480dp-land-hdpi")
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class VoiceOverlayFitTest {
+    @get:Rule val screens = EndsScreens()
     @get:Rule val light = LightInPlace()
 
     @Before fun setUp() {
