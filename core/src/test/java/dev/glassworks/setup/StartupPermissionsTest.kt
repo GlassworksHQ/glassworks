@@ -207,4 +207,58 @@ class StartupPermissionsTest {
         start().toExplain()
         assertTrue(SetupPrefs(app).refusedPermissions.isEmpty())
     }
+
+    /** Already denied for good (silent auto-denial, rationale false before and after): stops asking instead of looping at every start. */
+    @Test fun aPermanentDenialStopsAskingOnPlainLaunches() {
+        SetupPrefs(app).explainsPermissions = false
+        start().run { askPlain(); assertEquals(listOf(mic), asked); denied(mic) }
+        // Still comes back once (might have been dismissed with Back the first time); a second silent denial is refused for good.
+        start().run { askPlain(); assertEquals(listOf(mic), asked); denied(mic) }
+        assertEquals(setOf(mic), SetupPrefs(app).refusedPermissions)
+        start().run { askPlain(); assertEquals("never asked again", null, asked) }
+    }
+
+    /** Toggling a pane off/on after a no for good still stops after one silent denial instead of looping forever. */
+    @Test @Config(sdk = [29]) fun aPermanentDenialAfterPaneToggleStopsOnAndroid10() {
+        SetupPrefs(app).explainsPermissions = false
+        // First real no, then second no ("Don't ask again" -> rationale false)
+        start().run { askPlain(); rationale(mic, true); denied(mic) }
+        assertEquals(setOf(mic), SetupPrefs(app).refusedPermissions)
+        // Toggle off and on forgets refusal, keeps prior-ask memory
+        val run = start()
+        run.watch()
+        voice.switch.on = false
+        voice.switch.on = true
+        run.unwatch()
+        // Android silently auto-denies (rationale false before and after): immediately refused again
+        rationale(mic, false)
+        start().run { askPlain(); assertEquals(listOf(mic), asked); denied(mic) }
+        assertEquals(setOf(mic), SetupPrefs(app).refusedPermissions)
+        start().run { askPlain(); assertEquals("no infinite re-ask", null, asked) }
+    }
+
+    /** Android 12+ ignores ACCESS_FINE_LOCATION unless ACCESS_COARSE_LOCATION is requested alongside it, even if COARSE is already granted. */
+    @Test fun fineLocationAlwaysRequestsCoarseAlongsideItAndAlreadyGrantedFineSkipsCoarse() {
+        val fine = Manifest.permission.ACCESS_FINE_LOCATION
+        val coarse = Manifest.permission.ACCESS_COARSE_LOCATION
+        shadowOf(app.packageManager).getInternalMutablePackageInfo(app.packageName).requestedPermissions = arrayOf(fine, coarse)
+        val proxy = object : PaneDefinition {
+            override val id = "proxy"
+            override val requires = setOf(Capability.BLUETOOTH_LE)
+            override val switch = PaneSwitch(file, "proxy_enabled", true, "proxy", "proxy", "proxy_pane")
+            override val permissions = setOf(fine, coarse)
+        }
+        SetupPrefs(app).explainsPermissions = false
+        // COARSE already granted, FINE missing: requestPermissions must still include COARSE beside FINE.
+        shadowOf(app).grantPermissions(coarse)
+        activity = Robolectric.buildActivity(Activity::class.java).setup().get()
+        StartupPermissions(activity, 1, { true }, { listOf(proxy) }, { none }, { now }).askPlain()
+        assertEquals(listOf(fine, coarse), asked)
+        // FINE already granted without COARSE (e.g. pre-granted before update): no spurious prompt for COARSE.
+        shadowOf(app).denyPermissions(coarse)
+        shadowOf(app).grantPermissions(fine)
+        activity = Robolectric.buildActivity(Activity::class.java).setup().get()
+        StartupPermissions(activity, 1, { true }, { listOf(proxy) }, { none }, { now }).askPlain()
+        assertEquals(null, asked)
+    }
 }

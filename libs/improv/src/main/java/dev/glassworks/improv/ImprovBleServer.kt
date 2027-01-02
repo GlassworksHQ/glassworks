@@ -129,10 +129,8 @@ public class ImprovBleServer(
             "leExtendedAdvertising=$ext leMaxAdvDataLength=$maxLen permissions=${permissionsOk()}"
     }
 
-    private fun permissionsOk(): Boolean = if (Compat.hasBluetoothRuntimePermissions) {
-        listOf(Manifest.permission.BLUETOOTH_ADVERTISE, Manifest.permission.BLUETOOTH_CONNECT)
-            .all { ctx.checkSelfPermission(it) == PackageManager.PERMISSION_GRANTED }
-    } else true
+    private fun permissionsOk(): Boolean =
+        improvBluetoothPermissions.all { ctx.checkSelfPermission(it) == PackageManager.PERMISSION_GRANTED }
 
     private var btReceiver: BroadcastReceiver? = null
 

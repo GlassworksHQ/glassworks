@@ -11,10 +11,12 @@ import android.content.Intent
 import android.content.pm.ActivityInfo
 import android.content.pm.PackageManager
 import android.graphics.PixelFormat
+import android.net.Uri
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
+import android.provider.Settings
 import android.util.Log
 import android.view.MotionEvent
 import android.view.View
@@ -98,6 +100,7 @@ import dev.glassworks.welcome.WelcomeLevel
 import dev.glassworks.welcome.WelcomeSeen
 import dev.glassworks.welcome.WelcomeShow
 import dev.glassworks.ui.SetupLight
+import dev.glassworks.improv.improvBluetoothPermissions
 import dev.glassworks.provisioning.ImprovController
 import dev.glassworks.provisioning.ImprovWifiStatus
 import dev.glassworks.web.LocalRoute
@@ -1809,9 +1812,25 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
             WifiStep.Action.ALLOW -> ImprovController.authorize("button on the setup screen", byUser = true)
             WifiStep.Action.NOT_NOW -> ImprovController.refuse("dismissed on panel")
             WifiStep.Action.STOP -> ImprovController.refuse("stopped on panel")
-            WifiStep.Action.START, WifiStep.Action.RETRY -> ImprovController.startFromSetup()
+            WifiStep.Action.START, WifiStep.Action.RETRY -> startImprovFromSetup()
         }
         refreshSetup()
+    }
+
+    /** Starts BLE Wi-Fi setup from a tap: asks Android 12+ for Nearby Devices first when missing. */
+    private fun startImprovFromSetup() {
+        val missing = improvBluetoothPermissions.filter { checkSelfPermission(it) != PackageManager.PERMISSION_GRANTED }
+        if (missing.isEmpty() || !touchScreen) {
+            ImprovController.startFromSetup()
+            return
+        }
+        val setup = SetupPrefs(this)
+        if (missing.all { it in setup.askedPermissions } && missing.none(::shouldShowRequestPermissionRationale)) {
+            val intent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", packageName, null))
+            if (intent.resolveActivity(packageManager) != null) runCatching { startActivity(intent) }
+            return
+        }
+        requestPermissions(missing.toTypedArray(), REQ_IMPROV)
     }
 
     private fun onSkipHaSetup() {
@@ -2784,6 +2803,19 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
             if (grantResults.isNotEmpty() && grantResults.all { it == PackageManager.PERMISSION_GRANTED } && !wifiSetupLocked()) glassworks.setupHotspot?.ask()
             refreshSetup()
         }
+        if (requestCode == REQ_IMPROV) {
+            if (permissions.isNotEmpty()) {
+                val setup = SetupPrefs(this)
+                val said = permissions.zip(grantResults.toList())
+                val grantedNow = said.filter { it.second == PackageManager.PERMISSION_GRANTED }.map { it.first }.toSet()
+                val deniedNow = said.filter { it.second != PackageManager.PERMISSION_GRANTED }.map { it.first }.toSet()
+                setup.askedPermissions = (setup.askedPermissions - grantedNow) + deniedNow
+            }
+            if (improvBluetoothPermissions.all { checkSelfPermission(it) == PackageManager.PERMISSION_GRANTED } && !wifiSetupLocked()) {
+                ImprovController.startFromSetup()
+            }
+            refreshSetup()
+        }
         if (requestCode == REQ_STARTUP) this.permissions.result(permissions, grantResults)
         if (requestCode == REQ_GECKO) {
             val cb = pendingAndroidPermission
@@ -3145,6 +3177,7 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
         private const val REQ_STARTUP = 1
         private const val REQ_GECKO = 2
         private const val REQ_HOTSPOT = 3
+        private const val REQ_IMPROV = 4
         private const val RETRY_MS = 10_000L
         /** The most a page may ask for between its "ready" and its frame on the glass (content.js asks 150 ms). */
         private const val SETTLE_MAX_MS = 1_000L

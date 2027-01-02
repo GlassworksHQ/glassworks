@@ -113,6 +113,38 @@ class CameraSetupTest {
         assertEquals(1, r.next)
     }
 
+    @Test fun afterPermanentDenialPrimaryButtonOpensAppSettings() {
+        val r = Rig()
+        r.def.switch.on = true
+        val activity = Mockup.activity()
+        val settings = android.content.ComponentName("com.android.settings", "com.android.settings.AppInfo")
+        shadowOf(activity.packageManager).addActivityIfNotPresent(settings)
+        shadowOf(activity.packageManager).addIntentFilterForActivity(
+            settings,
+            android.content.IntentFilter(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+                addCategory(android.content.Intent.CATEGORY_DEFAULT)
+                addDataScheme("package")
+            },
+        )
+        val screen = r.def.setupSteps.single().screen(activity, r.host())
+        val card = Card()
+        // First ask, followed by a first denial (rationale = true): button stays Allow and asks Android again.
+        screen.bind(card, entered = true)
+        card.primary!!()
+        shadowOf(activity.packageManager).setShouldShowRequestPermissionRationale(android.Manifest.permission.CAMERA, true)
+        screen.bind(card, entered = false)
+        assertEquals(CameraSetupStep.ALLOW, card.primaryText)
+        // Second denial for good (rationale = false): button becomes Open settings and opens Android's app settings.
+        shadowOf(activity.packageManager).setShouldShowRequestPermissionRationale(android.Manifest.permission.CAMERA, false)
+        screen.bind(card, entered = false)
+        assertEquals(CameraSetupStep.OPEN_SETTINGS, card.primaryText)
+        card.primary!!()
+        val launched = shadowOf(activity).nextStartedActivity
+        assertNotNull("opened Android's app settings", launched)
+        assertEquals(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, launched.action)
+        assertEquals("package:${activity.packageName}", launched.dataString)
+    }
+
     @Test fun onceAllowedItContinues() {
         val r = Rig(allowed = true)
         r.def.switch.on = true
@@ -134,7 +166,10 @@ class CameraSetupTest {
         screen.bind(card, entered = true)
         card.pick(1)
         card.primary!!()
+        screen.bind(card, entered = false)
         assertFalse(r.def.prefs.useChosen)
+        assertFalse(r.def.prefs.permissionAsked)
+        assertEquals("preview keeps Allow instead of switching to Open settings", CameraSetupStep.ALLOW, card.primaryText)
         assertNull("Android isn't asked", shadowOf(activity).lastRequestedPermission)
     }
 

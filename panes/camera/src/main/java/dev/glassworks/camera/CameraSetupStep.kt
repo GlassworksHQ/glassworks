@@ -7,6 +7,9 @@ package dev.glassworks.camera
 import android.Manifest
 import android.app.Activity
 import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.provider.Settings
 import android.widget.LinearLayout
 import dev.glassworks.pane.SetupCard
 import dev.glassworks.pane.SetupHost
@@ -49,6 +52,7 @@ class CameraSetupStep(
         /** Android was asked from this screen: a refusal now says what to do. */
         private var asked = false
         private var wasGranted = granted()
+        private var wasBlocked = false
         private var language = cameraText.language()
         private val tiles = listOf(CameraUse.PRESENCE to LineIcon.PERSON, CameraUse.PRESENCE_AND_SNAPSHOTS to LineIcon.CAMERA).map { (use, icon) ->
             use to ChoiceTile(context, icon, wide = true, ChoiceTile.Role.ONE_OF).apply { onTap = { chosen = use; host.redraw() } }
@@ -63,7 +67,10 @@ class CameraSetupStep(
         override fun bind(card: SetupCard, entered: Boolean) {
             if (entered) { chosen = prefs.use; asked = false }
             val allowed = granted()
+            if (allowed && !host.preview && prefs.permissionAsked) prefs.permissionAsked = false
+            val blocked = !allowed && isBlocked()
             wasGranted = allowed
+            wasBlocked = blocked
             language = cameraText.language()
             card.title(TITLE)
             card.body(null)
@@ -77,24 +84,42 @@ class CameraSetupStep(
             card.content(content)
             when {
                 allowed -> card.status(ALLOWED, SetupCard.Tone.GREEN)
-                asked -> card.status(REFUSED, SetupCard.Tone.ROSE)
+                asked || blocked -> card.status(REFUSED, SetupCard.Tone.ROSE)
                 else -> card.status(ASKS_ONCE, SetupCard.Tone.MUTED)
             }
-            if (allowed) {
-                card.primary(cameraText("camera.setup.continue")) { keep(); host.next() }
-            } else {
-                card.primary(ALLOW) {
+            when {
+                allowed -> card.primary(cameraText("camera.setup.continue")) { keep(); host.next() }
+                blocked -> card.primary(OPEN_SETTINGS) {
+                    keep()
+                    if (!host.preview) openAppSettings()
+                }
+                else -> card.primary(ALLOW) {
                     keep()
                     // A preview walks on to the refusal without asking Android, so it can be seen too.
                     asked = true
-                    if (!host.preview) (context as? Activity)?.requestPermissions(arrayOf(Manifest.permission.CAMERA), REQUEST_CODE)
+                    if (!host.preview) {
+                        prefs.permissionAsked = true
+                        (context as? Activity)?.requestPermissions(arrayOf(Manifest.permission.CAMERA), REQUEST_CODE)
+                    }
                     host.redraw()
                 }
             }
-            if (!allowed && asked) {
+            if (!allowed && (asked || blocked)) {
                 card.tightButtons()
                 card.secondary(cameraText("camera.setup.off")) { if (!host.preview) turnOff(); host.next() }
             }
+        }
+
+        /** Android won't ask again: asked before and Android says a rationale wouldn't help. */
+        private fun isBlocked(): Boolean {
+            if (host.preview || !prefs.permissionAsked) return false
+            val activity = context as? Activity ?: return false
+            return !activity.shouldShowRequestPermissionRationale(Manifest.permission.CAMERA)
+        }
+
+        private fun openAppSettings() {
+            val intent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null))
+            if (intent.resolveActivity(context.packageManager) != null) runCatching { context.startActivity(intent) }
         }
 
         /** The picked use, kept; a preview changes nothing. */
@@ -104,13 +129,17 @@ class CameraSetupStep(
 
         /** Android's answer comes back to the activity: draw the card again when it changes. */
         override fun tick(current: Boolean) {
-            if (current && (granted() != wasGranted || language != cameraText.language())) host.redraw()
+            if (!current) return
+            val allowed = granted()
+            val blocked = !allowed && isBlocked()
+            if (allowed != wasGranted || blocked != wasBlocked || language != cameraText.language()) host.redraw()
         }
     }
 
     companion object {
         val TITLE: String get() = cameraText("camera.setup.question")
         val ALLOW: String get() = cameraText("camera.setup.allow")
+        val OPEN_SETTINGS: String get() = cameraText("camera.setup.openSettings")
         val ASKS_ONCE: String get() = cameraText("camera.setup.once")
         val ALLOWED: String get() = cameraText("camera.setup.allowed")
         val REFUSED: String get() = cameraText("camera.setup.refused")

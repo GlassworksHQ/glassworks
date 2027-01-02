@@ -4,6 +4,7 @@
 
 package dev.glassworks.setup
 
+import android.Manifest
 import android.app.Activity
 import android.content.SharedPreferences
 import android.content.pm.PackageManager
@@ -49,8 +50,15 @@ class StartupPermissions(
     /** The app is about to start again, which only an activity in front may do: no question on the way. */
     fun hold() { asking = true }
 
-    private fun granted(permission: String): Boolean =
-        permission in allowed || (activity.checkSelfPermission(permission) == PackageManager.PERMISSION_GRANTED).also { if (it) { allowed += permission; asks.forget(listOf(permission)) } }
+    private fun granted(permission: String): Boolean {
+        if (permission in allowed) return true
+        // Fine location already satisfies coarse: panels that had FINE granted before won't get a new prompt for COARSE.
+        val ok = activity.checkSelfPermission(permission) == PackageManager.PERMISSION_GRANTED ||
+            (permission == Manifest.permission.ACCESS_COARSE_LOCATION &&
+                activity.checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED)
+        if (ok) { allowed += permission; asks.granted(listOf(permission)) }
+        return ok
+    }
 
     private fun missing(): List<String> {
         return panes().permissionsToAsk(touch = touch(), declared = declared, app = own(), granted = ::granted) - answered - asks.refused - asks.waiting
@@ -87,8 +95,13 @@ class StartupPermissions(
     private fun ask(permissions: List<String>, explained: Boolean) {
         asking = true
         this.explained = explained
-        noBefore = permissions.filter(activity::shouldShowRequestPermissionRationale).toSet()
-        activity.requestPermissions(permissions.toTypedArray(), requestCode)
+        // Android 12+ ignores a request for FINE location without COARSE beside it (e.g. if COARSE is already granted).
+        val toAsk = if (Manifest.permission.ACCESS_FINE_LOCATION in permissions &&
+            Manifest.permission.ACCESS_COARSE_LOCATION !in permissions &&
+            Manifest.permission.ACCESS_COARSE_LOCATION in declared
+        ) permissions + Manifest.permission.ACCESS_COARSE_LOCATION else permissions
+        noBefore = toAsk.filter(activity::shouldShowRequestPermissionRationale).toSet()
+        activity.requestPermissions(toAsk.toTypedArray(), requestCode)
     }
 
     /** "Not now" on the card: not again in this run. */
@@ -107,11 +120,21 @@ class StartupPermissions(
         asking = false
         val said = permissions.zip(results.toList())
         answered += said.map { it.first }
+        val grantedNow = said.filter { it.second == PackageManager.PERMISSION_GRANTED }.map { it.first }
+        if (grantedNow.isNotEmpty()) {
+            allowed += grantedNow
+            asks.granted(grantedNow)
+        }
         val denied = said.filter { it.second != PackageManager.PERMISSION_GRANTED }.map { it.first }
         val (no, closed) = denied.partition {
             val reasonHelps = activity.shouldShowRequestPermissionRationale(it)
-            if (it in noBefore) !reasonHelps || !Platform.secondNoIsForGood else reasonHelps
+            when {
+                it in noBefore -> !reasonHelps || !Platform.secondNoIsForGood
+                reasonHelps -> true
+                else -> it in asks.askedBefore
+            }
         }
+        asks.markAsked(denied)
         asks.refuse(no)
         if (explained) asks.later(closed, now())
     }

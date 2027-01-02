@@ -97,5 +97,6 @@
   "camera.setup.use.presenceDetail": "Schaltet den Bildschirm ein, wenn du kommst. Kein Bild verlässt das Panel.",
   "camera.setup.use.camera": "Personen bemerken und Bilder machen",
   "camera.setup.use.cameraDetail": "Home Assistant kann auch zeigen, was die Kamera sieht. Live-Video bleibt aus, bis du es einschaltest.",
-  "camera.setup.recommended": "Empfohlen"
+  "camera.setup.recommended": "Empfohlen",
+  "camera.setup.openSettings": "Einstellungen öffnen"
 }

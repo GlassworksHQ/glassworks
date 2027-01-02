@@ -18,6 +18,9 @@ class PermissionAsks(private val saved: SetupPrefs, private val startedAt: Long)
     /** What somebody said no to. */
     val refused: Set<String> get() = saved.refusedPermissions
 
+    /** Permissions Android has already answered a denial for, kept across pane toggles to spot a no for good. */
+    val askedBefore: Set<String> get() = saved.askedPermissions
+
     /** What was put off once, and when. */
     private val putOff: Map<String, Long> get() = saved.laterPermissions
 
@@ -44,7 +47,18 @@ class PermissionAsks(private val saved: SetupPrefs, private val startedAt: Long)
         if (once.isNotEmpty()) saved.laterPermissions = putOff + once.associateWith { now }
     }
 
-    /** They're allowed, or nobody needs them for now: what was said about them is over. */
+    /** Android answered a denial for these: remembered so a later silent auto-denial isn't mistaken for a first close. */
+    fun markAsked(permissions: Collection<String>) {
+        if (permissions.isNotEmpty() && !askedBefore.containsAll(permissions)) saved.askedPermissions = askedBefore + permissions
+    }
+
+    /** Allowed now: forgets both any refusal and the prior-ask record (a later revoke in Settings starts fresh). */
+    fun granted(permissions: Collection<String>) {
+        forget(permissions)
+        if (askedBefore.any(permissions::contains)) saved.askedPermissions = askedBefore - permissions.toSet()
+    }
+
+    /** Nobody needs them for now: forgets any refusal or put-off, while keeping [askedBefore]. */
     fun forget(permissions: Collection<String>) {
         if (refused.any(permissions::contains)) saved.refusedPermissions = refused - permissions.toSet()
         if (putOff.keys.any(permissions::contains)) saved.laterPermissions = putOff - permissions.toSet()

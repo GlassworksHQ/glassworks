@@ -15,6 +15,11 @@ class CameraPrefs(private val sp: SharedPreferences) {
     /** The pane is on ([CameraDefinition.switch] writes it). Off until someone turns it on. */
     val enabled: Boolean get() = sp.getBoolean(KEY_ENABLED, false)
 
+    /** Setup has asked Android for the camera permission before: tells a fresh ask from "no for good". */
+    var permissionAsked: Boolean
+        get() = sp.getBoolean(KEY_PERMISSION_ASKED, false)
+        set(v) { sp.edit().putBoolean(KEY_PERMISSION_ASKED, v).apply() }
+
     var use: CameraUse
         get() = when (sp.getString(KEY_USE, null)) { STORED_CAMERA -> CameraUse.PRESENCE_AND_SNAPSHOTS; else -> CameraUse.PRESENCE }
         set(v) {
@@ -73,6 +78,7 @@ class CameraPrefs(private val sp: SharedPreferences) {
 
     companion object {
         const val KEY_ENABLED = "camera_enabled"
+        const val KEY_PERMISSION_ASKED = "camera_permission_asked"
         const val KEY_USE = "camera_use"
         const val KEY_PRIVACY = "camera_privacy"
         const val KEY_ONVIF = "onvif_stream"

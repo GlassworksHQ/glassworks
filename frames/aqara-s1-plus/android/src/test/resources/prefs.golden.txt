@@ -24,6 +24,7 @@ kiosk|bluetooth_proxy_adapter_mac|String|null
 kiosk|bluetooth_proxy_connect|Boolean|false
 kiosk|bluetooth_proxy_enabled|Boolean|false
 kiosk|camera_enabled|Boolean|false
+kiosk|camera_permission_asked|Boolean|false
 kiosk|camera_privacy|Boolean|false
 kiosk|camera_sensitivity|Int|5
 kiosk|camera_stream_password|String|null
@@ -153,6 +154,7 @@ sendspin|output_delay_ms|Int|0
 sendspin|pairing_psk|String|null
 sendspin|records|String|null
 sendspin|volume|Int|60
+setup|asked_permissions|StringSet|null
 setup|dashboard_answered|Boolean|false
 setup|explains_permissions|Boolean|false
 setup|extras_answered|Boolean|false

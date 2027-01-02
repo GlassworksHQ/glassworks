@@ -65,6 +65,11 @@ class SetupPrefs(context: Context) {
         get() = sp.getStringSet("refused_permissions", null)?.toSet().orEmpty()
         set(v) { sp.edit().putStringSet("refused_permissions", v).commit() }
 
+    /** Permissions Android has already answered a denial for: tells a fresh ask from a permanent denial. */
+    var askedPermissions: Set<String>
+        get() = sp.getStringSet("asked_permissions", null)?.toSet().orEmpty()
+        set(v) { sp.edit().putStringSet("asked_permissions", v).commit() }
+
     /**
      * The app restarts at setup's very end ([dev.glassworks.Glassworks.restartAfterSetup]): the next start goes on with
      * the dashboard opening, in this light and with this many [shards] on the stack, and not with a step. Taken once.

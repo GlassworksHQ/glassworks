@@ -333,5 +333,35 @@ class StartupPermissionsTest {
         assertNull(asked())
     }
 
+    /** #2: Improv BLE never asks at startup, only when tapped on Android 12+; permanent denial opens Android's app settings. */
+    @Test fun improvBluetoothPermissionsAreAskedOnlyOnTapAndOpenSettingsWhenBlocked() {
+        val adv = Manifest.permission.BLUETOOTH_ADVERTISE
+        val conn = Manifest.permission.BLUETOOTH_CONNECT
+        shadowOf(app).grantPermissions(Manifest.permission.RECORD_AUDIO)
+        shadowOf(app).denyPermissions(adv, conn)
+        val settings = android.content.ComponentName("com.android.settings", "com.android.settings.AppInfo")
+        shadowOf(app.packageManager).addActivityIfNotPresent(settings)
+        shadowOf(app.packageManager).addIntentFilterForActivity(
+            settings,
+            android.content.IntentFilter(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+                addCategory(android.content.Intent.CATEGORY_DEFAULT)
+                addDataScheme("package")
+            },
+        )
+        panel().use { h ->
+            assertNull("not asked at startup", h.request())
+            val action = dev.glassworks.MainActivity::class.java.getDeclaredMethod("onImprovAction", dev.glassworks.setup.WifiStep.Action::class.java).apply { isAccessible = true }
+            action.invoke(h.activity, dev.glassworks.setup.WifiStep.Action.START)
+            assertEquals(listOf(adv, conn), h.request())
+            val req = dev.glassworks.MainActivity::class.java.getDeclaredField("REQ_IMPROV").apply { isAccessible = true }.getInt(null)
+            // Denied for good (rationale stays false): next tap opens Android's app settings page.
+            h.activity.onRequestPermissionsResult(req, arrayOf(adv, conn), intArrayOf(PackageManager.PERMISSION_DENIED, PackageManager.PERMISSION_DENIED))
+            action.invoke(h.activity, dev.glassworks.setup.WifiStep.Action.RETRY)
+            val launched = shadowOf(h.activity).nextStartedActivity
+            assertEquals(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, launched?.action)
+            assertEquals("package:${app.packageName}", launched?.dataString)
+        }
+    }
+
     private companion object { const val HA = "http://192.0.2.10:8123" }
 }

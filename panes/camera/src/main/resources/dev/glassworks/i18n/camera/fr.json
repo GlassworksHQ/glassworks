@@ -97,5 +97,6 @@
   "camera.setup.use.presenceDetail": "Allume l'écran quand tu approches. Aucune image ne quitte le panneau.",
   "camera.setup.use.camera": "Remarquer les personnes et prendre des photos",
   "camera.setup.use.cameraDetail": "Home Assistant peut aussi montrer ce que voit la caméra. La vidéo en direct reste coupée tant que tu ne l'actives pas.",
-  "camera.setup.recommended": "Recommandé"
+  "camera.setup.recommended": "Recommandé",
+  "camera.setup.openSettings": "Ouvrir les paramètres"
 }

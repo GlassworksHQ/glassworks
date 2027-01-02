@@ -139,7 +139,7 @@ class PrefsPinTest {
         dev.glassworks.welcome.WelcomeSeen.run { seen(ctx); due(ctx) { false } } // #1878
         dev.glassworks.welcome.GlassTry.failed(ctx)
         // The end of setup across the restart it needs (#1878): the light the stack had, taken once.
-        dev.glassworks.setup.SetupPrefs(ctx).run { extrasOutcome = "[]"; refusedPermissions = setOf("made.up"); laterPermissions = mapOf("made.up" to 1L); markOpening(dev.glassworks.ui.SetupLight.BRAND, 1); takeOpening() }
+        dev.glassworks.setup.SetupPrefs(ctx).run { extrasOutcome = "[]"; refusedPermissions = setOf("made.up"); askedPermissions = setOf("made.up"); laterPermissions = mapOf("made.up" to 1L); markOpening(dev.glassworks.ui.SetupLight.BRAND, 1); takeOpening() }
         kiosk.clockSeenAt = 1_700_000_000_000L // the clock when Home Assistant last answered, for the offline screen's time
         // VitroSentinel: Vitro turned off after crashes at start, its record, and the one-time notice
         kiosk.turnVitroOffAfterCrashes("ClassCastException in WeatherCardView.showMetric", 1_700_000_000_000L)
@@ -315,7 +315,7 @@ class PrefsPinTest {
         val COMPOSITE = setOf(
             "KioskPrefs.setHaUrl", "KioskPrefs.setUpdateChannel", "KioskPrefs.setScreenRotation", "KioskPrefs.setSaverViewAt", "KioskPrefs.setSaverViewWidth", "KioskPrefs.shownHost", "KioskPrefs.route", "KioskPrefs.baseOf", "KioskPrefs.wouldUse", "KioskPrefs.heardNameInHome", "KioskPrefs.setAuth", "KioskPrefs.storeAuth", "KioskPrefs.remoteDebugging", "PanePrefs.paneFile", "KioskPrefs.registerListener", "KioskPrefs.unregisterListener",
             ".save", "PrefsSsStore.putRecord", "PrefsSsStore.touchRecord", "PrefsSsStore.removeRecord",
-            "CameraPrefs.setUse", "CameraPrefs.setSignIn", "CameraPrefs.onPrivacyChanged", "KioskPrefs.carryOverRefreshToken", "KioskPrefs.carryOverApiKey", "KioskPrefs.markSetupUpAtRestart", "SetupPrefs.markOpening", "SetupPrefs.setRefusedPermissions", "SetupPrefs.setLaterPermissions",
+            "CameraPrefs.setUse", "CameraPrefs.setSignIn", "CameraPrefs.onPrivacyChanged", "KioskPrefs.carryOverRefreshToken", "KioskPrefs.carryOverApiKey", "KioskPrefs.markSetupUpAtRestart", "SetupPrefs.markOpening", "SetupPrefs.setRefusedPermissions", "SetupPrefs.setAskedPermissions", "SetupPrefs.setLaterPermissions",
             "KioskPrefs.checkCornerHint", "KioskPrefs.setClockSeenAt",
             "VoicePrefs.setWakeWords", "VoicePrefs.setReplyAfter",
             "KioskPrefs.setCustomTheme",
