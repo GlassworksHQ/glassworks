@@ -67,7 +67,7 @@ import dev.glassworks.engine.vitro.VitroFailures
  * composites the layers instead of replaying every card's text and shapes. With [CardLayers.ALL] every card gets
  * one (about 11 MB more PSS than no layers on a 2 GB panel, the S1); with [CardLayers.BIG] only a big card (at least
  * [LayerPool.BIG_CARD_SHARE] of the dashboard's area), which holds most of what a frame draws, decided once the card has a
- * size and again when it changes. Never for a card that draws a shadow itself ([spillsPastCard], [CardShadows]), which the layer's
+ * size and again when it changes; what those leave goes to the small cards of the page that's shown. Never for a card that draws a shadow itself ([spillsPastCard], [CardShadows]), which the layer's
  * bounds would clip, nor for one that plays a live camera ([playsLiveVideo]): each video frame would draw its whole
  * layer again, nor for one that never stands still ([keepsMoving]). Sections, masonry and sidebar views alike;
  * a panel view's cards by [layerPanelCards].
@@ -90,17 +90,18 @@ internal fun VitroView.cacheCardAsLayer(
     if (playsLiveVideo(card) || keepsMoving(card, context)) return
     val budget = layers ?: CardLayerBudget(layerPool.budgetBytes())
     val want = { v: View, w: Int, h: Int ->
+        val big = isBigCard(w, h, width, height)
         val wants = when {
             !scrolls() || islandsIn(v).isNotEmpty() || LayerPool.hasLiveSurface(v) || layerPool.hasLayeredAncestor(v) -> false
             // Content that spills past the card, found as it laid out ([CardSurface.spillContent]).
             spillsPastCard(v) || movesInside(v) || layerPool.hasActiveMover(v) -> false
-            else -> layerPool.cardLayers == CardLayers.ALL || (preferLayer && layers != null) || isBigCard(w, h, width, height)
+            else -> layerPool.cardLayers == CardLayers.ALL || (layers != null && (preferLayer || budget.allowSmall && w > 0 && h > 0)) || big
         }
         // One that's refused waits for room; one that wants none gives its share back.
         if (!wants) budget.release(v)
-        if (wants && budget.claim(v, w, h, rank, place)) LAYER_TYPE_HARDWARE else LAYER_TYPE_NONE
+        if (wants && budget.claim(v, w, h, LayerPool.cardLayerRank(layerPool.cardLayers, rank, big, preferLayer), place)) LAYER_TYPE_HARDWARE else LAYER_TYPE_NONE
     }
-    layerPool.watch(cardView, budget, want)
+    layerPool.watch(cardView, budget, place, want)
     if (layerPool.cardLayers == CardLayers.ALL) cardView.setLayerType(want(cardView, 0, 0), null)
     // Again when the card's size changes: a big card by its new size, and an island a card made later (an
     // auto-entities child, a conditional's) takes the card off its layer. A card whose size can't change (a fixed
