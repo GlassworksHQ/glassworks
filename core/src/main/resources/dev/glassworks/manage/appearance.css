@@ -15,6 +15,6 @@
 .th .lamp{left:-44px;right:-44px;top:0;bottom:36px;--gw:100%;--gh:clamp(88px,9.4vw,128px);--u:14px}.th .lamp::after{display:none}
 @media (prefers-color-scheme:light){.th{--a:var(--da);--b:var(--db)}.th.on .sl{width:76%;background:linear-gradient(90deg,rgb(var(--a)),rgb(var(--b)));box-shadow:none}.th .sl{height:2px}}
 @media (max-width:900px){.ths{margin:0 -16px}.ths::after{bottom:auto;top:213px}.thr{grid-template-columns:repeat(3,minmax(0,1fr));height:auto;padding:252px 6px 0;gap:0}
-.th{padding-top:14px;min-height:70px;justify-content:flex-start}.th.on{position:static}.th span{height:auto;min-height:44px;padding:10px 0 0;font-size:13px}.th span{hyphens:auto}.th .lamp{left:0;right:0;bottom:auto;height:229px;--gh:200px;--u:28px}.th .lamp::after{display:block}
+.th{padding-top:14px;min-height:70px;justify-content:flex-start}.th.on{position:static}.th span{height:auto;min-height:44px;padding:10px 0 0;font-size:13px;hyphens:auto}.th .lamp{left:0;right:0;bottom:auto;height:229px;--gh:200px;--u:28px}.th .lamp::after{display:block}
 .row.two{flex-wrap:wrap;row-gap:10px}.row.two>div{flex:1 1 180px}}
 @media (max-width:360px){.thr{grid-template-columns:repeat(2,minmax(0,1fr))}}
