@@ -28,6 +28,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import java.io.File
+import java.io.FileNotFoundException
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 
@@ -100,6 +101,19 @@ class PanelAccountIntegrationTest {
         PanelAccountCoordinator.onFreshSetupSignIn(app, Input.TOUCH, setupPreview = false, inSetupFlow = true)
     }
 
+    /** All settings files. While Android saves one, it swaps it with its backup: then they are all read again. */
+    private fun prefsOnDisk(): String {
+        val dir = File(app.dataDir, "shared_prefs")
+        repeat(100) {
+            try {
+                return dir.listFiles().orEmpty().joinToString("\n") { it.readText() }
+            } catch (_: FileNotFoundException) {
+                Thread.sleep(20)
+            }
+        }
+        throw AssertionError("The settings files never stood still")
+    }
+
     @Test
     fun endToEndSwapProvesTwiceWipesEndingSignInAndNeverStoresPasswordOnDisk() {
         val signInsBefore = HaAuth.signIns
@@ -124,8 +138,7 @@ class PanelAccountIntegrationTest {
 
         // Password and raw refresh tokens NEVER appear in plaintext on disk
         val credPassword = ha.createdCredentials().single().password
-        val prefsDir = File(app.dataDir, "shared_prefs")
-        val allXml = prefsDir.listFiles().orEmpty().joinToString("\n") { it.readText() }
+        val allXml = prefsOnDisk()
         assertFalse("password never on disk", credPassword in allXml)
         assertFalse("old admin token never plaintext", ha.adminAuth.refreshToken in allXml)
         assertFalse("new refresh token never plaintext", current.refreshToken in allXml)
@@ -185,7 +198,7 @@ class PanelAccountIntegrationTest {
             assertEquals(PanelAccountCoordinator.UiState.RevokeUnconfirmed("Wall panel"), PanelAccountCoordinator.state)
 
             // Sealed in auth.xml inside ending_signins, NEVER plaintext
-            val authXml = File(app.dataDir, "shared_prefs/auth.xml").readText()
+            val authXml = prefsOnDisk()
             assertTrue("ending_signins sealed", "name=\"ending_signins\">${SecretStore.MARK}" in authXml)
             assertFalse("admin token not plaintext", ha.adminAuth.refreshToken in authXml)
             assertEquals(listOf(ha.adminAuth), prefs.endingSignIns().orEmpty().map { it.auth })
