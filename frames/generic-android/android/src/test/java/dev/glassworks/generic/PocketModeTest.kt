@@ -4141,6 +4141,34 @@ class PocketModeTest {
         assertEquals("none of them was one of the three tries", denied + 2, refreshes.get())
     }
 
+    /** Each of them counts toward Home Assistant's IP ban. */
+    @Test fun deniedDoubleTapOnTryAgainAsksOnce() = denied { a ->
+        later(1_500) // a tap that was on its way as the button came doesn't count
+        repeat(3) {
+            tap(a, "Try again")
+            later(0)
+        }
+        assertEquals(2, refreshes.get())
+        later(1_000)
+        tap(a, "Try again")
+        later(0)
+        assertEquals("a second later it's another try", 3, refreshes.get())
+    }
+
+    /** A tap on a screen whose activity is gone asks for nothing, and doesn't use up the next one's. */
+    @Test fun deniedTryAgainOnAnActivityThatsGoneLeavesNothingBehind() = denied { a ->
+        later(1_500)
+        val again = views(front(a)).filterIsInstance<android.widget.TextView>().last { it.isShown && it.text.toString() == "Try again" }
+        opened!!.pause().stop().destroy()
+        opened = null
+        again.performClick()
+        later(0)
+        assertEquals(1, refreshes.get())
+        assertTrue("the next screen's button works", HaAuth.retryNow())
+        HaAuth.accessToken(force = true) {}
+        later(0)
+    }
+
     @Test fun deniedFirstSignInWithAnotherAccountGoesThrough() = denied { a ->
         switching(a)
         val login = android.net.Uri.parse(loads().last())
