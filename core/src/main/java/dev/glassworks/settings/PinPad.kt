@@ -213,7 +213,11 @@ internal class PinPad(context: Context) : ViewGroup(context) {
     }
 
     /** A key of a keyboard; true when the pad took it. */
-    fun key(code: Int): Boolean {
+    fun key(code: Int, held: Boolean = false): Boolean {
+        when (code) {
+            // Held down, only Delete goes on.
+            in KeyEvent.KEYCODE_0..KeyEvent.KEYCODE_9, in KeyEvent.KEYCODE_NUMPAD_0..KeyEvent.KEYCODE_NUMPAD_9, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER -> if (held) return true
+        }
         when (code) {
             in KeyEvent.KEYCODE_0..KeyEvent.KEYCODE_9 -> press(code - KeyEvent.KEYCODE_0)
             in KeyEvent.KEYCODE_NUMPAD_0..KeyEvent.KEYCODE_NUMPAD_9 -> press(code - KeyEvent.KEYCODE_NUMPAD_0)
@@ -382,8 +386,12 @@ internal class PinPad(context: Context) : ViewGroup(context) {
     /** A remote or a keyboard goes to what may be off the glass. */
     override fun requestChildFocus(child: View, focused: View) {
         super.requestChildFocus(child, focused)
-        if (scrollRange > 0 && !isLayoutRequested) requestChildRectangleOnScreen(child, Rect(0, 0, child.width, child.height), false)
+        // Where it will stand is only known after the layout that's due.
+        if (isLayoutRequested) showFocus = true else show(child)
     }
+
+    private var showFocus = false
+    private fun show(child: View) = requestChildRectangleOnScreen(child, Rect(0, 0, child.width, child.height), false)
 
     /** TalkBack scrolls by what a scroller says it can do. */
     override fun onInitializeAccessibilityNodeInfo(info: AccessibilityNodeInfo) {
@@ -771,6 +779,7 @@ internal class PinPad(context: Context) : ViewGroup(context) {
     private fun stand(w: Int, h: Int) {
         val clamped = scrollY.coerceIn(0, (contentHeight - h).coerceAtLeast(0))
         if (clamped != scrollY) scrollTo(0, clamped)
+        if (showFocus) { showFocus = false; focusedChild?.let(::show) }
         light.layout(0, 0, w, h)
         light.translationY = scrollY.toFloat()
         val wide = w >= h * 1.2f

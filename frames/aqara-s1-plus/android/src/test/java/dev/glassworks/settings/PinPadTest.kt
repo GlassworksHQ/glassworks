@@ -105,6 +105,24 @@ class PinPadTest {
         assertTrue(words(o).toString(), "Settings PIN" in words(o))
     }
 
+    /** A key held on a keyboard or a remote is one digit; Delete goes on. */
+    @Test fun aHeldKeyIsOneDigit() {
+        lock.set("2580")
+        val o = menu()
+        fun down(code: Int, times: Int) = repeat(times) { assertTrue(o.onKeyDown(code, android.view.KeyEvent(0, 0, android.view.KeyEvent.ACTION_DOWN, code, it))) }
+        fun typed() = views(o).first { it.isShown && it.javaClass.simpleName == "Dots" }.contentDescription.toString()
+        val none = typed()
+        down(android.view.KeyEvent.KEYCODE_2, 6)
+        val one = typed()
+        down(android.view.KeyEvent.KEYCODE_NUMPAD_5, 6)
+        assertTrue("$none, $one, ${typed()}", one != none && typed() != one)
+        down(android.view.KeyEvent.KEYCODE_DEL, 1)
+        assertEquals(one, typed())
+        down(android.view.KeyEvent.KEYCODE_2, 3)
+        down(android.view.KeyEvent.KEYCODE_DEL, 2)
+        assertEquals(none, typed())
+    }
+
     /** Once it saves, it's too late to cancel: the pad must not close as if nothing changed. */
     @Test fun aPinBeingSavedIsNotCanceled() {
         val o = menu()

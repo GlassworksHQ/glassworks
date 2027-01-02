@@ -209,7 +209,7 @@ class PinSquareTest {
         assertTrue(pad.kids().any { it.isClickable && it.contentDescription == settingsText("settings.edit.cancel") })
     }
 
-    /** At 160% and 200% font on the smallest square (480 px at hdpi), keys never drop below 48 dp, digits fit inside keys, and scrolling reaches any overflow. */
+    /** At 160% and 200% font on 480x480 (1.0x, where it holds without scrolling, and S1 hdpi), keys never drop below 48 dp, digits fit inside keys, and scrolling reaches any overflow. */
     private fun checkExtremeFont(px: Int) {
         try {
             for (scale in listOf(1.6f, 2.0f)) {
@@ -242,5 +242,6 @@ class PinSquareTest {
         }
     }
 
+    @Test @Config(qualifiers = "w480dp-h480dp-mdpi") fun square1xAtExtremeFontNeverLocksOut() = checkExtremeFont(480)
     @Test @Config(qualifiers = "w320dp-h320dp-hdpi") fun squareS1AtExtremeFontNeverLocksOut() = checkExtremeFont(480)
 }

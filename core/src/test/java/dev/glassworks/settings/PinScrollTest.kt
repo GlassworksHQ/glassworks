@@ -43,9 +43,13 @@ class PinScrollTest {
         val pad = Robolectric.buildActivity(Activity::class.java).setup().get().let { a -> PinPad(a).also(a::setContentView) }
         pad.ask(lock, null, home = true, opened = {}, canceled = {})
         ShadowLooper.idleMainLooper()
-        pad.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(h, View.MeasureSpec.EXACTLY))
-        pad.layout(0, 0, w, h)
+        pad.lay(w, h)
         return pad
+    }
+
+    private fun PinPad.lay(w: Int, h: Int) {
+        measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(h, View.MeasureSpec.EXACTLY))
+        layout(0, 0, w, h)
     }
 
     private fun PinPad.key(name: String) = List(childCount) { getChildAt(it) }.first { (it as? TextView)?.text?.toString() == name || it.contentDescription == name }
@@ -74,16 +78,36 @@ class PinScrollTest {
         send(MotionEvent.ACTION_UP, to)
     }
 
-    /** A remote goes from key to key: the one it's on is on the glass. */
+    /** A remote goes from key to key: each comes onto the glass, from the other end of the pad. */
     @Test fun aRemoteBringsTheKeyItIsOnIntoView() {
         val pad = pad()
-        for (name in listOf("0", "1", "0")) {
-            val key = pad.key(name)
-            key.isFocusableInTouchMode = true
-            assertFalse("$name is off the glass", pad.shows(key) && name == "0")
-            assertTrue(key.requestFocus())
-            assertTrue("$name is on it", pad.shows(key))
+        val ends = listOf(0, pad.scrollRange)
+        for (name in (1..9).map { "$it" } + "0") {
+            val key = pad.key(name).apply { isFocusableInTouchMode = true }
+            val from = ends.filter { pad.scrollTo(0, it); !pad.shows(key) }
+            assertEquals("$name: off the glass from one end, if it's in the first row or the last", name in listOf("1", "2", "3", "0"), from.isNotEmpty())
+            for (y in from.ifEmpty { ends }) {
+                pad.clearFocus()
+                key.clearFocus()
+                pad.scrollTo(0, y)
+                assertTrue(key.requestFocus())
+                assertTrue("$name is on it", pad.shows(key))
+            }
         }
+    }
+
+    /** With a layout due the key isn't where it will be: it comes into view after that. */
+    @Test fun aKeyFocusedBeforeTheLayoutComesIntoViewWithIt() {
+        val pad = pad()
+        val zero = pad.key("0").apply { isFocusableInTouchMode = true }
+        pad.requestLayout()
+        assertTrue(zero.requestFocus())
+        pad.lay(640, 170)
+        assertTrue(pad.shows(zero))
+        pad.scrollTo(0, 0)
+        pad.requestLayout()
+        pad.lay(640, 170)
+        assertEquals("only once: then a finger may scroll away from it", 0, pad.scrollY)
     }
 
     @Test fun talkBackScrolls() {

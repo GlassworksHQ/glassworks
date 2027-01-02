@@ -594,7 +594,7 @@ class KioskSettingsOverlay(context: Context) : FrameLayout(context) {
     }
 
     override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean =
-        (pad.isOpen && pad.key(keyCode)) || super.onKeyDown(keyCode, event)
+        (pad.isOpen && pad.key(keyCode, held = event.repeatCount > 0)) || super.onKeyDown(keyCode, event)
 
     /** The shape the open page was drawn from ([shape]). */
     private var builtShape: List<Any?> = emptyList()
