@@ -624,6 +624,59 @@ class PocketLoadingTest {
         assertTrue("the page has it back", field.requestFocus())
     }
 
+    /** It's gone at once then, with no frame in between. */
+    @Test fun withAnimationsOffThePageHasTheFocusBackToo() {
+        animations(0f)
+        val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
+        val field = View(activity).apply { isFocusable = true }
+        val under = FrameLayout(activity).apply { addView(field) }
+        loading = PocketLoading(activity, { null }, { tries++ })
+        activity.setContentView(FrameLayout(activity).apply { addView(under); addView(loading) }, ViewGroup.LayoutParams(-1, -1))
+        pass(48)
+        org.robolectric.util.ReflectionHelpers.setField(org.robolectric.util.ReflectionHelpers.getField<Any>(loading, "mAttachInfo"), "mInTouchMode", false)
+        loading.connecting("homeassistant.local")
+        loading.clock.start()
+        loading.stuck("Not allowed", "User is not active", "Try again", 1L, "Use another account", {}) {}
+        pass(500)
+        assertFalse("it's under the refusal", field.requestFocus())
+        loading.hide()
+        pass(100)
+        assertEquals(View.GONE, loading.visibility)
+        assertTrue("for a keyboard", field.requestFocus())
+        assertEquals("for TalkBack", View.IMPORTANT_FOR_ACCESSIBILITY_AUTO, under.importantForAccessibility)
+    }
+
+    /** Insets of a phone held sideways: [left] is its camera, [right] its three buttons. */
+    private fun sideways(left: Int, right: Int) {
+        loading.dispatchApplyWindowInsets(android.view.WindowInsets.Builder()
+            .setDisplayCutout(if (left == 0) null else android.view.DisplayCutout(android.graphics.Insets.of(left, 0, 0, 0), Rect(0, 300, left, 420), null, null, null))
+            .setInsets(android.view.WindowInsets.Type.systemBars(), android.graphics.Insets.of(0, 0, right, 0)).build())
+        pass(100)
+    }
+
+    @Test @Config(qualifiers = "w640dp-h360dp-land-xhdpi") fun theQuestionsAreClearOfACutoutSideways() {
+        withElsewhere("Open another home")
+        pass(2_000)
+        loading.elsewhere("Open another home", true)
+        loading.unreachable("homeassistant.local", SystemClock.elapsedRealtime() + 60_000, "$LONG. $LONG")
+        loading.asks("I'm at home")
+        pass(1_500)
+        fun places() = texts().filter { it.isShown }.map { it.text.toString().filterNot(Char::isDigit) to place(it) }
+        val before = places()
+        assertTrue("words and buttons: $before", before.size >= 5)
+        sideways(0, 0)
+        assertEquals("nothing moves without any", before, places())
+        for ((left, right) in listOf(96 to 0, 0 to 96, 120 to 96)) {
+            sideways(left, right)
+            val edge = maxOf(left, right)
+            for ((words, at) in places()) assertTrue("$left and $right, $words: $at", at.left >= edge && at.right <= loading.width - edge)
+            places().filter { "I'm at home" in it.first || LONG in it.first }.also { assertEquals(2, it.size) }
+                .forEach { (words, at) -> assertTrue("in the middle, $words: $at", Math.abs(at.centerX() - loading.width / 2) <= 1) }
+        }
+        sideways(0, 0)
+        assertEquals("and back", before, places())
+    }
+
     /** A phone held sideways, its camera on the left and three buttons on the right. */
     @Test @Config(qualifiers = "w640dp-h360dp-land-xhdpi") fun aRefusedAccountIsClearOfACutoutSideways() {
         withElsewhere("Open another home")

@@ -3522,6 +3522,87 @@ class HomesSignInTest {
         }
     }
 
+    /** A home opens on a thread of its own, and the last one's request may still be out: its end is none of this one's. */
+    @Test fun anEarlierHomesLateAnswerLeavesTheNewOnesButton() {
+        val realClock = HaAuth.clock
+        val realHttp = HaAuth.http
+        val first = x.signIn("one")
+        val second = y.signIn("two")
+        class Held { val asked = CountDownLatch(1); val go = CountDownLatch(1) }
+        val old = Held()
+        val new = Held()
+        var held = false
+        var nowMs = 10_000L
+        HaAuth.clock = { nowMs }
+        HaAuth.http = object : HttpPoster {
+            override fun postForm(url: String, body: String): Pair<Int, String> {
+                val by = if (first.refreshToken in body) old else new
+                if (by === old || held) { by.asked.countDown(); by.go.await(10, TimeUnit.SECONDS) }
+                return 403 to """{"error":"access_denied"}"""
+            }
+            override fun get(url: String, maxBytes: Int) = -1 to ""
+        }
+        try {
+            val (_, b) = two(first, second)
+            assertTrue(HaAuth.retryNow())
+            val late = ask(force = true)
+            assertTrue(old.asked.await(10, TimeUnit.SECONDS))
+            assertTrue(HaAuth.openHome(b))
+            ask(force = true).get()
+            assertNotNull("the new home is refused too", HaAuth.accessDenied)
+            held = true
+            assertTrue("whatever the old one is at", HaAuth.retryNow())
+            val now = ask(force = true)
+            assertTrue(new.asked.await(10, TimeUnit.SECONDS))
+            old.go.countDown()
+            late.get()
+            nowMs += HaAuth.MANUAL_RETRY_GAP_MS
+            assertFalse("this home's request is still out", HaAuth.retryNow())
+            new.go.countDown()
+            now.get()
+            nowMs += HaAuth.MANUAL_RETRY_GAP_MS
+            assertTrue("and now it has ended", HaAuth.retryNow())
+            ask(force = true).get()
+        } finally {
+            old.go.countDown(); new.go.countDown()
+            HaAuth.http = realHttp
+            HaAuth.clock = realClock
+        }
+    }
+
+    /** Nor does its answer count as this home's last try. */
+    @Test fun anEarlierHomesLateAnswerIsntThisOnesLastTry() {
+        val realClock = HaAuth.clock
+        val realHttp = HaAuth.http
+        val first = x.signIn("one")
+        val asked = CountDownLatch(1)
+        val go = CountDownLatch(1)
+        HaAuth.clock = { 10_000L }
+        HaAuth.http = object : HttpPoster {
+            override fun postForm(url: String, body: String): Pair<Int, String> {
+                if (first.refreshToken in body) { asked.countDown(); go.await(10, TimeUnit.SECONDS) }
+                return 403 to """{"error":"access_denied"}"""
+            }
+            override fun get(url: String, maxBytes: Int) = -1 to ""
+        }
+        try {
+            val (_, b) = two(first, y.signIn("two"))
+            assertTrue(HaAuth.retryNow())
+            val late = ask(force = true)
+            assertTrue(asked.await(10, TimeUnit.SECONDS))
+            assertTrue(HaAuth.openHome(b))
+            ask(force = true).get()
+            go.countDown()
+            late.get()
+            assertTrue("the first tap in this home", HaAuth.retryNow())
+            ask(force = true).get()
+        } finally {
+            go.countDown()
+            HaAuth.http = realHttp
+            HaAuth.clock = realClock
+        }
+    }
+
     /** The key store is out as someone taps: that tap is over, and the button isn't dead after it. */
     @Test fun aTapThatSentNothingIsNotTheLastOne() {
         val aes = javax.crypto.spec.SecretKeySpec(ByteArray(32) { it.toByte() }, "AES")

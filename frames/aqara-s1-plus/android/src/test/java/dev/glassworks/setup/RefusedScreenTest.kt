@@ -9,6 +9,8 @@ import android.content.Context
 import android.content.pm.ApplicationInfo
 import android.graphics.Rect
 import android.os.Looper
+import android.view.Gravity
+import android.view.KeyEvent
 import android.view.View
 import android.view.ViewGroup
 import android.view.accessibility.AccessibilityEvent
@@ -338,7 +340,8 @@ class RefusedScreenTest {
         talkBack()
         val activity = Mockup.activity()
         val keypad = View(activity).apply { isFocusable = true }
-        val o = on(LoadingOverlay(activity), over = keypad)
+        val page = page(activity)
+        val o = on(LoadingOverlay(activity), under = page, over = keypad)
         o.covered = { true }
         after(48)
         org.robolectric.util.ReflectionHelpers.setField(org.robolectric.util.ReflectionHelpers.getField<Any>(o, "mAttachInfo"), "mInTouchMode", false)
@@ -349,6 +352,79 @@ class RefusedScreenTest {
         after(3_000)
         assertTrue(keypad.isFocused)
         assertFalse(read(o)[0].isAccessibilityFocused)
+        page.requestFocus()
+        assertTrue("a page that takes it gives it back", keypad.isFocused)
+    }
+
+    /** A keyboard and no touch, as [o]'s window has it. */
+    private fun keyboard(o: View) {
+        after(48)
+        org.robolectric.util.ReflectionHelpers.setField(org.robolectric.util.ReflectionHelpers.getField<Any>(o, "mAttachInfo"), "mInTouchMode", false)
+    }
+
+    private fun press(o: View, key: Int) {
+        for (action in listOf(KeyEvent.ACTION_DOWN, KeyEvent.ACTION_UP)) o.rootView.dispatchKeyEvent(KeyEvent(action, key))
+        after(500)
+    }
+
+    /** As a browser engine's: the page's own view takes the focus. */
+    private fun page(a: android.app.Activity) = FrameLayout(a).apply { isFocusable = true; addView(View(a).apply { isFocusable = true }) }
+
+    /** A card in a corner, over the screen: its button is a few keys away, and the page under the screen isn't. */
+    @Test fun aKeyboardReachesWhatLiesOverIt() {
+        for (gravity in listOf(Gravity.TOP or Gravity.END, Gravity.BOTTOM or Gravity.START)) {
+            val activity = Mockup.activity()
+            val card = View(activity).apply { isFocusable = true }
+            val page = page(activity)
+            val o = on(LoadingOverlay(activity), under = page, over = FrameLayout(activity).apply { addView(card, FrameLayout.LayoutParams(200, 90, gravity)) })
+            keyboard(o)
+            o.show(connecting)
+            after(3_000)
+            o.show(refused(SHORT))
+            after(3_000)
+            val (retry, switch) = read(o).drop(2)
+            assertTrue(retry.isFocused)
+            fun goes(way: Int, steps: Int = 4) = generateSequence(o.rootView.findFocus()) { at ->
+                val next = at.focusSearch(way)
+                if (at !== card) assertFalse("$way, from $at to $next: under it", next === page || next.parent === page)
+                next?.requestFocus()
+                o.rootView.findFocus().also { assertFalse("$way, from $at by $next to $it: under it", it == null || page.hasFocus()) }
+            }.take(steps + 1).toList()
+            goes(View.FOCUS_FORWARD).let { assertTrue("Tab: $it", card in it) }
+            retry.requestFocus()
+            goes(View.FOCUS_BACKWARD).let { assertTrue("Tab, back: $it", card in it) }
+            switch.requestFocus()
+            assertTrue("an arrow", card in goes(if (gravity and Gravity.TOP == Gravity.TOP) View.FOCUS_UP else View.FOCUS_DOWN, 1))
+            assertTrue("and back", goes(if (gravity and Gravity.TOP == Gravity.TOP) View.FOCUS_DOWN else View.FOCUS_UP, 1).last().let { it === retry || it === switch })
+        }
+    }
+
+    /** In large text on a small screen the buttons are a scroll away, and the words come first. */
+    @Test @Config(qualifiers = "w320dp-h240dp-land-xhdpi") fun aKeyboardDoesntScrollTheWordsAway() {
+        RuntimeEnvironment.setFontScale(1.5f)
+        val activity = Mockup.activity()
+        val page = page(activity)
+        val o = on(LoadingOverlay(activity), under = page)
+        keyboard(o)
+        o.show(connecting)
+        after(3_000)
+        assertTrue(page.requestFocus())
+        o.show(refused(LONG))
+        after(3_000)
+        val scroll = views(o).single { it is ScrollView }
+        assertTrue("more than fits", scroll.canScrollVertically(1))
+        assertEquals("from the heading on", 0, scroll.scrollY)
+        page.requestFocus()
+        after(100)
+        assertFalse("nor is the page under it", page.hasFocus())
+        assertEquals(0, scroll.scrollY)
+        val retry = read(o)[2]
+        assertTrue("Tab goes on to the button", generateSequence(o.rootView.findFocus()) { it.focusSearch(View.FOCUS_FORWARD) }.take(3).any { it === retry })
+        (scroll as ScrollView).isSmoothScrollingEnabled = false // nothing draws here, and it scrolls as it draws
+        repeat(8) { if (!retry.isFocused) press(o, KeyEvent.KEYCODE_DPAD_DOWN) }
+        assertTrue("and so do the arrows, past all the words", retry.isFocused)
+        page.requestFocus()
+        assertTrue("it stays where someone went", retry.isFocused)
     }
 
     /** A phone held sideways, its camera on the left, three buttons on the right and the status bar on top. */

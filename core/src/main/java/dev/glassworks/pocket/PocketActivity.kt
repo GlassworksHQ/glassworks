@@ -326,7 +326,7 @@ class PocketActivity : Activity() {
 
     private var deniedShown = false
     /** What its buttons go by: for a moment the account is allowed again and this screen has yet to hear of it. */
-    private val stillDenied get() = deniedShown && HaAuth.accessDenied != null
+    private val stillDenied get() = deniedShown && !isDestroyed && HaAuth.accessDenied != null
     private var stopped = false
     private val deniedRetry = Runnable { probeDenied() }
     private val switchIdle = Runnable { cancelAccountSwitch() }

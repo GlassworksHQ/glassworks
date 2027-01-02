@@ -415,7 +415,7 @@ class MainActivitySignInTest {
             // Reset to a fresh denial: Vitro's reconnect on signInStored triggers the initial 403 hit,
             // followed by 3 automatic retries at 5 min, 30 min, 2 h.
             val failuresField = HaAuth::class.java.getDeclaredField("authFailures").apply { isAccessible = true }
-            val inFlightField = HaAuth::class.java.getDeclaredField("refreshInFlight").apply { isAccessible = true }
+            val inFlightField = HaAuth::class.java.getDeclaredField("refreshing").apply { isAccessible = true }
             tokenHits.set(0)
             val authA2 = StoredAuth(base, "http://192.0.2.20:8099/", "rt-A2")
             prefs.auth = authA2
@@ -423,7 +423,7 @@ class MainActivitySignInTest {
             awaitMain("initial 403 hit after signInStored") {
                 tokenHits.get() == 1 &&
                     (failuresField.get(HaAuth) as Int) == 1 &&
-                    !(inFlightField.get(HaAuth) as Boolean) &&
+                    inFlightField.get(HaAuth) == null &&
                     HaAuth.accessDenied == "User is not active"
             }
             idleFor(2_000)
@@ -437,7 +437,7 @@ class MainActivitySignInTest {
                 awaitMain("auto retry ${idx + 1}") {
                     tokenHits.get() == before + 1 &&
                         (failuresField.get(HaAuth) as Int) == idx + 2 &&
-                        !(inFlightField.get(HaAuth) as Boolean)
+                        inFlightField.get(HaAuth) == null
                 }
                 idle()
             }
@@ -707,6 +707,65 @@ class MainActivitySignInTest {
         tap(activity, "Try again")
         tokensAnswered()
         assertEquals("a second later it's another try", 3, asked.get())
+    }
+
+    /** A tap on a screen whose activity is gone asks for nothing, and doesn't use up the next one's. */
+    @Test fun deniedTryAgainOnAnActivityThatsGoneLeavesNothingBehind() = denied { activity ->
+        val again = button(activity, "Try again")
+        controller!!.pause().stop().destroy()
+        controller = null
+        again.performClick()
+        tokensAnswered()
+        assertEquals(1, asked.get())
+        assertTrue("the next screen's button works", HaAuth.retryNow())
+    }
+
+    private class Lies(context: Context) : android.view.View(context), dev.glassworks.IdleInterruption, dev.glassworks.CoversScreen {
+        override var interruptsIdle = false
+        override var coversScreen = false
+    }
+
+    private class Shards : dev.glassworks.PanelExtensions.Layer {
+        override var screensaverShowing = false
+        override var coversScreen = false
+        override var urgentShowing = false
+        override fun bindIdle(prefs: KioskPrefs) {}
+        override fun pause() {}
+        override fun dismiss() {}
+        override fun consume(action: Int) = false
+        override fun back() = false
+        override fun languageChanged() {}
+        override fun detach() {}
+    }
+
+    /** Assist, a call, a doorbell's card, a timer or a shard may have the focus as the refusal comes: it leaves it there. */
+    @Test fun deniedKnowsWhatLiesOverIt() = denied { activity ->
+        fun field(name: String) = MainActivity::class.java.getDeclaredField(name).apply { isAccessible = true }
+        val screen = field("loadingOverlay").get(activity) as dev.glassworks.setup.LoadingOverlay
+        val pane = Lies(activity)
+        val shards = Shards()
+        val (panes, own) = field("overlays").get(activity) to field("extensionLayer").get(activity)
+        field("overlays").set(activity, listOf(object : PaneOverlay {
+            override val view = pane
+            override val layoutParams = android.widget.FrameLayout.LayoutParams(1, 1)
+        }))
+        field("extensionLayer").set(activity, shards)
+        try {
+            val all = mapOf<String, (Boolean) -> Unit>(
+                "Assist, a video" to { pane.coversScreen = it }, "a notification, a timer" to { pane.interruptsIdle = it },
+                "a small call" to { shards.urgentShowing = it }, "a shard's screen" to { shards.coversScreen = it }, "the screensaver" to { shards.screensaverShowing = it },
+            )
+            for ((what, shows) in all) {
+                assertFalse("before $what", screen.covered())
+                shows(true)
+                assertTrue(what, screen.covered())
+                shows(false)
+            }
+            assertFalse(screen.covered())
+        } finally {
+            field("overlays").set(activity, panes)
+            field("extensionLayer").set(activity, own)
+        }
     }
 
     @Test fun deniedFollowsTheLanguage() = denied { activity ->

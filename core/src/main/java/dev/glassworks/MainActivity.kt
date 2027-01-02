@@ -220,7 +220,7 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
 
     private var deniedShown = false
     /** What its buttons go by: for a moment the account is allowed again and this screen has yet to hear of it. */
-    private val stillDenied get() = deniedShown && HaAuth.accessDenied != null
+    private val stillDenied get() = deniedShown && !isDestroyed && HaAuth.accessDenied != null
     private var stopped = false
     /** In [onNewIntent]: the activity is paused, also the one in front. */
     private var takingIntent = false
@@ -643,7 +643,7 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
             onAction = ::openWifiSettings
             onRefusedRetry = ::retryDenied
             onSwitchAccount = this@MainActivity::onSwitchAccount
-            covered = { setupShowing || settingsShowing || threadJoinOverlay.isShowing || offlineRelays.showing }
+            covered = { setupShowing || settingsShowing || threadJoinOverlay.isShowing || offlineRelays.showing || screenTaken() != null || urgentShowing() }
         }
         loadingBar = LoadingBar(this)
         pageHold = PageHold(this)
@@ -2335,6 +2335,9 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
         overlays.mapNotNull { o -> o.view?.takeIf { (it as? CoversScreen)?.coversScreen == true } }.maxByOrNull { it.z }
             ?: extensionLayer?.let { if (it.screensaverShowing) "screensaver" else if (it.coversScreen) "shard" else null }
 
+    /** What has only a part of the screen and can't wait: a small call, a notification's card. */
+    private fun urgentShowing() = extensionLayer?.urgentShowing == true || overlays.any { (it.view as? IdleInterruption)?.interruptsIdle == true }
+
     private val secondTap by lazy { SecondTap(this, ::screenTaken) }
 
     private val idleTouch = IdleTouch(
@@ -2436,9 +2439,7 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
         val taken = alone > 0L || setupShowing || loadingOverlay.isShowing || settingsShowing ||
             threadJoinOverlay.isShowing || offlineRelays.showing || glassworks.screen.testDashboard != null || screenTaken() != null
         val dialog = dialogOpen || webDialogOpen
-        // The notes also wait for what has only a part of the screen and can't wait: a small call, a notification's card.
-        if (touchScreen) notes.sync(covered = taken || dialog || setupCarried || extensionLayer?.urgentShowing == true ||
-            overlays.any { (it.view as? IdleInterruption)?.interruptsIdle == true }, drawn = pageShown && !(usePanelLogin && !HaAuth.signedIn) && !FrontendUrls.isAuthorizePage(currentUrl, prefs.haBase))
+        if (touchScreen) notes.sync(covered = taken || dialog || setupCarried || urgentShowing(), drawn = pageShown && !(usePanelLogin && !HaAuth.signedIn) && !FrontendUrls.isAuthorizePage(currentUrl, prefs.haBase))
         val armed = touchScreen && prefs.cornerHintArmed
         if (!armed && !cornerHintAdded) return
         val due = CornerHint.due(touch = touchScreen, armed = armed, covered = taken || notes.up || dialog) // the notes have the same place

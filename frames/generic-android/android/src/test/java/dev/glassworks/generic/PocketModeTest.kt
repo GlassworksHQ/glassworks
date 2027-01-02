@@ -4155,6 +4155,20 @@ class PocketModeTest {
         assertEquals("a second later it's another try", 3, refreshes.get())
     }
 
+    /** A tap on a screen whose activity is gone asks for nothing, and doesn't use up the next one's. */
+    @Test fun deniedTryAgainOnAnActivityThatsGoneLeavesNothingBehind() = denied { a ->
+        later(1_500)
+        val again = views(front(a)).filterIsInstance<android.widget.TextView>().last { it.isShown && it.text.toString() == "Try again" }
+        opened!!.pause().stop().destroy()
+        opened = null
+        again.performClick()
+        later(0)
+        assertEquals(1, refreshes.get())
+        assertTrue("the next screen's button works", HaAuth.retryNow())
+        HaAuth.accessToken(force = true) {}
+        later(0)
+    }
+
     @Test fun deniedFirstSignInWithAnotherAccountGoesThrough() = denied { a ->
         switching(a)
         val login = android.net.Uri.parse(loads().last())

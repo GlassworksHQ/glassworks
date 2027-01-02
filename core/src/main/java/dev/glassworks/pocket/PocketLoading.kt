@@ -486,6 +486,7 @@ internal class PocketLoading(context: Context, private val page: () -> View?, pr
         barRight = right
         barTop = top.toFloat()
         barBottom = bottom.toFloat()
+        maxOf(left, right).let { if (words.paddingLeft != it) words.setPadding(it, 0, it, 0) } // the same on both sides: under the picture
         words.measureAgain()
         return super.onApplyWindowInsets(insets)
     }
@@ -515,13 +516,14 @@ internal class PocketLoading(context: Context, private val page: () -> View?, pr
     }
 
     private fun layoutWords(w: Int, h: Int) {
-        val room = Room(w)
+        val wide = w - words.paddingLeft - words.paddingRight
+        val room = Room(wide)
         low = clock.says && room.whole > h
         val box = minOf(BOX_DP * dp, h - room.words - (WORD_GAP_DP + 2 * EDGE_DP) * dp).coerceAtLeast(MIN_BOX_DP * dp)
         // With large text on a low screen it's the picture that goes over the edge, never the words or a button.
         val top = minOf(MIDDLE * h - box / 2, h - foot - room.words - WORD_GAP_DP * dp - box)
         standAt = Place((w - box) / 2, top, box / 120f)
-        fun put(v: View, y: Float) = ((w - v.measuredWidth) / 2).let { x -> v.layout(x, y.toInt(), x + v.measuredWidth, y.toInt() + v.measuredHeight) }
+        fun put(v: View, y: Float) = ((wide - v.measuredWidth) / 2).let { x -> v.layout(x, y.toInt(), x + v.measuredWidth, y.toInt() + v.measuredHeight) }
         val under = if (low) head else top + box + WORD_GAP_DP * dp
         put(word, under)
         put(line, under + word.measuredHeight + LINE_GAP_DP * dp)
@@ -532,7 +534,7 @@ internal class PocketLoading(context: Context, private val page: () -> View?, pr
         put(mine, row + room.buttons + room.between)
         val middle = other.left
         if (room.beside && other.text.isNotEmpty()) {
-            again.offsetLeftAndRight((w - room.both) / 2 - again.left)
+            again.offsetLeftAndRight((wide - room.both) / 2 - again.left)
             other.offsetLeftAndRight(again.right + room.between - other.left)
         }
         aloneX = (middle - other.left).toFloat()
@@ -568,6 +570,8 @@ internal class PocketLoading(context: Context, private val page: () -> View?, pr
     /** Everything as it is at the clock's time. */
     private fun frame() {
         hush(clock.shown && !clock.through && isAttachedToWindow)
+        // Before this is gone: with animations off that's at once.
+        if (stuckSecond != null) refused.live = clock.waiting && clock.troubled && clock.open < 0f
         val there = 1 - clock.vanished
         if (alpha != there) alpha = there
         val seen = if (clock.shown) VISIBLE else GONE
@@ -635,10 +639,7 @@ internal class PocketLoading(context: Context, private val page: () -> View?, pr
 
         // All of it is out of sight before the page takes touches, for TalkBack too.
         val spoken = if (open >= 0f) 1 - span(open, 0f, 0.25f * clock.unfold) else 1f
-        if (stuckSecond != null) {
-            show(refused, bad * spoken)
-            refused.live = clock.troubled && open < 0f
-        }
+        if (stuckSecond != null) show(refused, bad * spoken)
         val usual = if (stuckSecond != null) 0f else spoken // the words of a refused account are in the place of all these
         show(word, PlateStack.OUT.getInterpolation(span(a, 420f, 820f)) * usual)
         show(line, clock.said * usual)

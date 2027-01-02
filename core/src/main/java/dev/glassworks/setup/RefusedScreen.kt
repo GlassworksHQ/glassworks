@@ -7,6 +7,7 @@ package dev.glassworks.setup
 import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Color
+import android.graphics.Rect
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.StateListDrawable
 import android.view.FocusFinder
@@ -19,6 +20,7 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import dev.glassworks.platform.PaneTitle
+import dev.glassworks.platform.Platform
 import dev.glassworks.pocket.Hush
 import dev.glassworks.pocket.saysButton
 import dev.glassworks.ui.Glass
@@ -69,7 +71,9 @@ internal class RefusedScreen(context: Context, private val picture: View? = null
     init {
         isFillViewport = true
         isScrollbarFadingEnabled = false // there only if there's more to read
-        isFocusable = false // its buttons are the stops for a keyboard
+        isFocusable = false // its buttons are the stops for a keyboard, [takeFocus] aside
+        descendantFocusability = FOCUS_BEFORE_DESCENDANTS
+        Platform.noFocusHighlight(this)
         overScrollMode = OVER_SCROLL_IF_CONTENT_SCROLLS
         addView(column, LayoutParams(-1, -2))
     }
@@ -107,7 +111,7 @@ internal class RefusedScreen(context: Context, private val picture: View? = null
 
     /**
      * As this [comes] up, or says something else, it's at its first word and TalkBack says what's wrong: now, or once it's
-     * in sight and [live]. As it comes up, TalkBack's focus starts at the heading too, and a keyboard's at the first button.
+     * in sight and [live]. As it comes up, TalkBack's focus starts at the heading too, and a keyboard's as [takeFocus] has it.
      */
     fun announce(comes: Boolean = true) {
         scrollTo(0, 0)
@@ -129,8 +133,33 @@ internal class RefusedScreen(context: Context, private val picture: View? = null
 
     /** Whether TalkBack is at the heading now, and so reads it. */
     private fun arrive(): Boolean {
-        if (!isInTouchMode) retry.requestFocus()
+        takeFocus()
         return heading.performAccessibilityAction(AccessibilityNodeInfo.ACTION_ACCESSIBILITY_FOCUS, null)
+    }
+
+    /**
+     * A keyboard starts at the first button. Where that would scroll the words away before anyone has read them it starts
+     * at the screen itself, and the arrows and Tab go on from there.
+     */
+    private fun takeFocus(): Boolean {
+        if (isInTouchMode || !isLaidOut || isLayoutRequested) return false
+        if (!canScrollVertically(1) && !canScrollVertically(-1)) return retry.requestFocus()
+        isFocusable = true
+        return requestFocus()
+    }
+
+    override fun onFocusChanged(gainFocus: Boolean, direction: Int, previouslyFocusedRect: Rect?) {
+        super.onFocusChanged(gainFocus, direction, previouslyFocusedRect)
+        if (!gainFocus) isFocusable = false
+    }
+
+    /** Android would hand the focus of [v] straight on, to the first button or to [v] again. */
+    private fun drop(v: View) {
+        val all = parent?.parent as? ViewGroup ?: return
+        val before = all.descendantFocusability
+        all.descendantFocusability = FOCUS_BLOCK_DESCENDANTS
+        v.clearFocus()
+        all.descendantFocusability = before
     }
 
     private fun sayLater() { if (unsaid) { removeCallbacks(spoken); post(spoken) } }
@@ -172,12 +201,17 @@ internal class RefusedScreen(context: Context, private val picture: View? = null
     /** Nothing under this screen is read out or takes the focus: not a page that comes to be there meanwhile, either. */
     private var hushed: Pair<List<View>, Hush>? = null
     private val watch = ViewTreeObserver.OnGlobalLayoutListener { hush() }
-    private val strays = ViewTreeObserver.OnGlobalFocusChangeListener { _, now ->
-        val under = hushed?.first.orEmpty()
-        if (now != null && generateSequence<Any>(now) { (it as? View)?.parent }.any { it in under }) {
-            if (isInTouchMode) now.clearFocus() else retry.requestFocus()
-        }
+    private val strays = ViewTreeObserver.OnGlobalFocusChangeListener { was, now ->
+        if (now == null || !isUnder(now)) return@OnGlobalFocusChangeListener
+        // Back to where it was: here, or on what's open over this.
+        val back = was?.takeIf { it !== this && it.isShown && !isUnder(it) && (covered() || isIn(it, this)) }
+        if (back?.requestFocus() != true && !takeFocus()) drop(now)
     }
+
+    private fun isIn(v: View, all: Any) = generateSequence<Any>(v) { (it as? View)?.parent }.any { it === all }
+
+    /** What this stands on counts too: that takes every tap, and so a keyboard would stop there, at nothing. */
+    private fun isUnder(v: View) = v === parent || hushed?.first.orEmpty().any { isIn(v, it) }
 
     private fun keep(on: Boolean) {
         viewTreeObserver.run {
@@ -197,10 +231,20 @@ internal class RefusedScreen(context: Context, private val picture: View? = null
         if (under == hushed?.first) return
         hushed?.second?.end()
         hushed = under to Hush(under)
-        for (v in under) v.findFocus()?.clearFocus()
+        for (v in under) v.findFocus()?.let { drop(it); if (!arrives && !covered()) takeFocus() }
     }
 
-    override fun focusSearch(focused: View?, direction: Int): View? = FocusFinder.getInstance().findNextFocus(this, focused, direction) ?: focused
+    /** Around this screen first, then on to what lies over it. Never to what's under it. */
+    override fun focusSearch(focused: View?, direction: Int): View? {
+        val inside = FocusFinder.getInstance().findNextFocus(this, focused, direction)
+        // Tab goes round and round in here by itself.
+        val step = buttons.indexOf(inside) - buttons.indexOf(focused)
+        if (inside != null && !(direction == FOCUS_FORWARD && step <= 0) && !(direction == FOCUS_BACKWARD && step >= 0)) return inside
+        var next = super.focusSearch(focused, direction)
+        // A browser engine's page takes the focus itself, hushed or not.
+        repeat(1 + hushed?.first.orEmpty().size) { next = next?.let { if (isUnder(it)) super.focusSearch(it, direction) else it } }
+        return next?.takeUnless(::isUnder) ?: inside ?: focused
+    }
 
     /** Keeps clear of Android's bars and the cutout. The same on the left and the right, so it stays in the middle. */
     fun keepClear(left: Int, top: Int, right: Int, bottom: Int) {

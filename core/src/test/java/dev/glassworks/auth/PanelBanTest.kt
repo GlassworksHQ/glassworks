@@ -362,6 +362,21 @@ class PanelBanTest {
         assertEquals(5, posts)
     }
 
+    /** Manage reloads a refused panel just as its address changes: nothing goes out, and the next try counts. */
+    @Test fun aReloadGivenUpForAnotherAddressLeavesNoTryBehind() {
+        exhaustSchedule()
+        val thread = HaAuth::class.java.getDeclaredField("exec").apply { isAccessible = true }.get(HaAuth) as java.util.concurrent.ExecutorService
+        val go = java.util.concurrent.CountDownLatch(1)
+        thread.execute { go.await(10, TimeUnit.SECONDS) }
+        assertTrue(HaAuth.reloadDeniedPanel())
+        assertFalse("one is due", HaAuth.retryNow())
+        prefs.setHaUrl("https://other.example", "manual")
+        go.countDown()
+        assertFalse((ask() as HaAuth.Access.Failed).signedOut)
+        assertEquals(4, posts)
+        assertTrue("it isn't any more", HaAuth.retryNow())
+    }
+
     @Test fun aSuccessfulRefreshAndAnotherDenialOfTheSameSignInForgetTheOldCheck() {
         exhaustSchedule()
         val old = checkNotNull(HaAuth.panelManifest(base))
