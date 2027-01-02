@@ -484,6 +484,8 @@ This is the part that removes the login screen. Implemented in `auth/` (`OAuth.k
   clears the person's messages and asks for a new sign-in. Its key, its place in Home Assistant, the address and the settings
   stay. If Home Assistant doesn't confirm, the panel is signed out all the same, and its settings and Manage page say where to
   remove the sign-in there, until somebody signs in or the app restarts.
+  The tap counts at once: the panel's sign-in is gone before Home Assistant is asked. A sign-out is finished after a restart
+  too, and until Home Assistant confirms it the settings say what is left to do.
 - The token goes to no address other than the one the sign-in is for. While the dashboard is elsewhere it
   goes nowhere: no refresh, no cached token, no revoke. Signing in again stores a new sign-in. The old refresh
   token stays in the old Home Assistant, under your profile, Security, Refresh tokens, where you can delete it.

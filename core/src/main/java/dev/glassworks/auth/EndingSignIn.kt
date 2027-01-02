@@ -1,0 +1,27 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
+package dev.glassworks.auth
+
+import org.json.JSONArray
+import org.json.JSONObject
+
+/** A sign-in somebody signed out of, and the Home Assistant it's from by the id it announces ([haId], null if nobody knew it). */
+internal class EndingSignIn(val auth: StoredAuth, val haId: String?) {
+    companion object {
+        /** More than these, and the oldest go: each is a sign-out that Home Assistant never confirmed. */
+        private const val MOST = 5
+
+        fun write(all: List<EndingSignIn>): String = JSONArray(all.takeLast(MOST).map { e ->
+            JSONObject().put("ha_base", e.auth.haBase).put("client_id", e.auth.clientId).put("refresh_token", e.auth.refreshToken).putOpt("ha_id", e.haId)
+        }).toString()
+
+        fun read(text: String): List<EndingSignIn> = runCatching {
+            val a = JSONArray(text)
+            (0 until a.length()).map(a::getJSONObject).map { o ->
+                EndingSignIn(StoredAuth(o.getString("ha_base"), o.getString("client_id"), o.getString("refresh_token")), o.optString("ha_id").ifEmpty { null })
+            }
+        }.getOrDefault(emptyList())
+    }
+}

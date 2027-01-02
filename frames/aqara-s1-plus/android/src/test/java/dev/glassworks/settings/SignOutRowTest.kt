@@ -268,6 +268,23 @@ class SignOutRowTest {
         assertTrue(open("one").isEnabled)
     }
 
+    /** The app ended before Home Assistant had answered: the page says what's left to do there, as it would have without that. */
+    @Test fun afterARestartTheRowSaysWhatIsLeftToDoToo() {
+        signIn()
+        prefs.storeAuth(null, retire = true, ending = prefs.auth)
+        ha.stop(0)
+        fun set(name: String, value: Any) = HaAuth::class.java.getDeclaredField(name).apply { isAccessible = true }.set(HaAuth, value)
+        set("finishAt", 0L); set("signIns", 0)
+        try {
+            assertNull(row())
+            HaAuth.finishSignOuts()
+            assertTrue("Refresh tokens" in (row() as SettingsItem.Info).detail())
+            signIn()
+            HaAuth.signInStored("Signed in again")
+            assertTrue(row() is SettingsItem.Action)
+        } finally { HaAuth.forgetSignOuts(); set("unfinished", false) }
+    }
+
     /** Manage's own page says it in the row: for the browser the sign-out worked. */
     @Test fun onManageASignOutThatHomeAssistantDidntConfirmIsStillDone() {
         signIn()

@@ -118,6 +118,8 @@ class CoreSettings(
         val factoryReset: ((done: (String?) -> Unit) -> Unit)? = null,
         /** Signs the panel out of its Home Assistant; null leaves only who it is. */
         val signOut: ((done: (String?) -> Unit) -> Unit)? = null,
+        /** While that's under way: what the row says in place of who it is. */
+        val signingOut: () -> String? = { null },
         /** After that: what Home Assistant didn't confirm, and somebody has to do there. Null for nothing, and once somebody signs in again. */
         val signInLeft: () -> String? = { null },
         /** The app becomes Glassworks Pocket; null leaves the row out. */
@@ -144,7 +146,7 @@ class CoreSettings(
             leftHome(),
             sameHome(),
             dashboard(),
-            account()?.let { signedIn() } ?: live.signInLeft()?.let { left -> SettingsItem.Info(title = { ACCOUNT_TITLE }, detail = { left }).keyed(ACCOUNT) },
+            (live.signingOut() ?: account())?.let { signedIn() } ?: live.signInLeft()?.let { left -> SettingsItem.Info(title = { ACCOUNT_TITLE }, detail = { left }).keyed(ACCOUNT) },
             vitroTurnedOff(),
             vitro(),
             SettingsItem.Link(VITRO_DETAILS_TITLE, "", section = VITRO_DETAILS),
@@ -595,7 +597,7 @@ class CoreSettings(
         val out = live.signOut ?: return SettingsItem.Info(title = { ACCOUNT_TITLE }, detail = { account().orEmpty() })
         return SettingsItem.Action(
             title = ACCOUNT_TITLE,
-            detail = { account().orEmpty() },
+            detail = { (live.signingOut() ?: account()).orEmpty() },
             label = settingsText("settings.dashboard.signOut"),
             confirm = SettingsItem.Confirm(settingsText("settings.dashboard.signOutAsk"), settingsText("settings.dashboard.signOutDetail"), settingsText("settings.dashboard.signOut")),
             run = out,

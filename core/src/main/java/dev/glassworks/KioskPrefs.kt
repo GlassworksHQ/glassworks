@@ -27,6 +27,7 @@ import dev.glassworks.web.LocalName
 import dev.glassworks.web.LocalRoute
 import dev.glassworks.web.WebContexts
 import dev.glassworks.auth.OAuth
+import dev.glassworks.auth.EndingSignIn
 import dev.glassworks.auth.StoredAuth
 import dev.glassworks.manage.shownName
 
@@ -663,8 +664,11 @@ class KioskPrefs(
          */
         set(v) = storeAuth(v, retire = false)
 
-    /** [auth], and with [retire] the home's web pages start over with nothing saved, in the same edit ([WebContexts]). */
-    fun storeAuth(v: StoredAuth?, retire: Boolean) {
+    /**
+     * [auth], and with [retire] the home's web pages start over with nothing saved, in the same edit ([WebContexts]). [ending] is
+     * the sign-in somebody signs out of, which Home Assistant still has to hear of: kept in that edit too ([endingSignIns]).
+     */
+    fun storeAuth(v: StoredAuth?, retire: Boolean, ending: StoredAuth? = null) {
         homes?.let { h ->
             // Signed in with no home there: its Home Assistant is the first one.
             if (v != null && h.current == null && h.add(v.haBase, "") == null) throw SignInNotStored(T("auth.store.cant_store"))
@@ -683,15 +687,33 @@ class KioskPrefs(
         reset?.save(e)
         if (v == null) e.remove("refresh_token").remove("ha_base").remove("client_id")
         else e.putString("refresh_token", v.refreshToken).putString("ha_base", v.haBase).putString("client_id", v.clientId)
+        if (ending != null) e.putString(KEY_ENDING, EndingSignIn.write(endingSignIns().orEmpty() + EndingSignIn(ending, haUrlId)))
         if (!e.commit()) {
             val back = authSp.raw.edit()
-            for (key in listOf("refresh_token", "ha_base", "client_id")) back.putString(key, before[key] as String?)
+            for (key in listOf("refresh_token", "ha_base", "client_id", KEY_ENDING)) back.putString(key, before[key] as String?)
             reset?.rollback(back)
             back.commit()
             throw SignInNotStored(if (v == null) T("auth.store.cant_remove") else T("auth.store.cant_store"))
         }
         reset?.saved()
         forgetNameInHome()
+    }
+
+    /**
+     * The sign-ins somebody signed out of on this wall panel that aren't ended in Home Assistant yet, sealed. Nobody is signed in
+     * with them. Null while the key store can't open them.
+     */
+    internal fun endingSignIns(): List<EndingSignIn>? = when (val s = authSp.secret(KEY_ENDING)) {
+        SecretPrefs.Secret.Unavailable -> null
+        SecretPrefs.Secret.Absent -> emptyList()
+        is SecretPrefs.Secret.Value -> EndingSignIn.read(s.text)
+    }
+
+    /** Nothing is left to do about those of [endingSignIns] that [which] names. */
+    @JvmSynthetic internal fun forgetEnding(which: (StoredAuth) -> Boolean) {
+        val now = endingSignIns() ?: return
+        val left = now.filterNot { which(it.auth) }
+        if (left.size < now.size) authSp.edit().run { if (left.isEmpty()) remove(KEY_ENDING) else putString(KEY_ENDING, EndingSignIn.write(left)) }.commit()
     }
 
     /** True when a sign-in is stored, readable or temporarily locked behind Keystore ([FirstRun]). */
@@ -1234,6 +1256,7 @@ class KioskPrefs(
         private const val KEY_VITRO_STARTS = "vitro_starts"
         const val KEY_UPDATE_CHANNEL = "update_channel"
         const val KEY_SCREEN_ROTATION = "screen_rotation"
+        private const val KEY_ENDING = "ending_signins"
         const val KEY_HA_SEEN = "ha_seen"
         const val KEY_LEFT_HOME = "left_home"
         private const val KEY_PICKED = "dashboard_picked"

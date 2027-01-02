@@ -116,7 +116,8 @@ object S1Settings {
                 closeSetup = { runtime.lanSetup?.close() },
                 // Pocket has its own, for each of its homes.
                 signOut = if (prefs.homes != null) null else { done -> signOut(signedOut, done) },
-                signInLeft = { if (signInLeftAt == HaAuth.signIns) authText("auth.sign_out.left") else null },
+                signingOut = { if (signingOut > 0) dev.glassworks.manage.manageText("manage.panels.signingOut") else null },
+                signInLeft = { if (signInLeftAt == HaAuth.signIns || HaAuth.signOutUnfinished) authText("auth.sign_out.left") else null },
                 factoryReset = { done -> factoryReset(runtime, prefs, context).run(done) },
                 pocket = toPocket,
             ),
@@ -165,6 +166,10 @@ object S1Settings {
     /** A sign-out from a settings page that Home Assistant didn't confirm, by [HaAuth.signIns]: until somebody signs in or the app restarts. */
     @Volatile private var signInLeftAt = -1
 
+    /** How many of them Home Assistant hasn't answered yet. */
+    private val signingOut get() = signingOuts.get()
+    private val signingOuts = java.util.concurrent.atomic.AtomicInteger()
+
     /**
      * As Home Assistant's *Sign out* button on the panel's device. What's left to do in Home Assistant stays on the page, in this row's
      * place; on the panel it's said at once as well, for a screen reader, and the menu stays open for it.
@@ -172,9 +177,11 @@ object S1Settings {
     private fun signOut(signedOut: (() -> Unit)?, done: (String?) -> Unit) {
         var left = false
         if (HaAuth.signedInBase != null) signInLeftAt = -1 // somebody is signed in, by whatever way: what was left was the last one's
+        signingOuts.incrementAndGet()
         HaAuth.signOut("panel-settings", leftThere = { left = true }) { ok ->
+            signingOuts.decrementAndGet()
             if (ok && left) signInLeftAt = HaAuth.signIns
-            val toDo = ok && signInLeftAt == HaAuth.signIns // also from the press before this one
+            val toDo = ok && (signInLeftAt == HaAuth.signIns || HaAuth.signOutUnfinished) // also from the press before this one
             done(if (!ok) authText("auth.store.cant_remove") else if (toDo && signedOut != null) authText("auth.sign_out.left") else null)
             if (ok && !toDo && signedOut != null) Handler(Looper.getMainLooper()).post(signedOut)
         }

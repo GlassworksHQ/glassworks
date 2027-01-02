@@ -397,7 +397,7 @@ class PanelDevice(
             HaAuth.addPersonListener(personListener)
             Dashboards.addListener(dashboardsListener)
             exec.scheduleWithFixedDelay({ checkDashboards() }, 2, 2, TimeUnit.SECONDS)
-            exec.scheduleWithFixedDelay({ runCatching { followPlace(); HaAuth.personTick() }; server?.publishStates() }, 5, 5, TimeUnit.SECONDS)
+            exec.scheduleWithFixedDelay({ runCatching { followPlace(); HaAuth.finishSignOuts(); HaAuth.personTick() }; server?.publishStates() }, 5, 5, TimeUnit.SECONDS)
             exec.schedule({ voicePlayer.warmUp(); mediaPlayer.warmUp() }, 2, TimeUnit.SECONDS)
             dockWatcher?.let { w -> ui { if (unlessStopped {}) w.start() } }
         }
@@ -642,6 +642,7 @@ class PanelDevice(
             appliedDashboards = emptyList() // the select has the earlier one's names until then
             // The phone that set the new address goes on with it.
             runtime.lanSetup?.closeUnused(SystemClock.elapsedRealtime() - KioskPrefs.movedAt)
+            HaAuth.forgetSignOuts()
             emit(PanelEvent.PersonLeft)
             emit(PanelEvent.HomeLeft)
             prefs.placeFollowed = true // Manage may not come up in this start, and this is for once
