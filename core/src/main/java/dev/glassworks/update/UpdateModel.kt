@@ -28,6 +28,9 @@ class UpdateModel(val currentVersion: String, val title: String = TITLE) {
 
     private val current = AppVersion.parse(currentVersion)
     private var checked = false
+    /** The last check didn't get an answer. */
+    @get:Synchronized var checkFailed = false
+        private set
     private var offer: UpdateOffer? = null
     private var attempt: Attempt? = null
     private var nextId = 1
@@ -50,12 +53,14 @@ class UpdateModel(val currentVersion: String, val title: String = TITLE) {
     /** A check succeeded; [offer] is null when the repo has no usable release. */
     @Synchronized fun onChecked(offer: UpdateOffer?) {
         checked = true
+        checkFailed = false
         this.offer = offer
         if (statusKind == StatusKind.CHECK_ERROR) setStatus("", StatusKind.NONE)
     }
 
     /** A check failed. Keeps what is known; only reported while idle. */
     @Synchronized fun onCheckFailed(reason: String) {
+        checkFailed = true
         if (phase == Phase.IDLE && statusKind != StatusKind.INSTALL_ERROR) {
             setStatus("Update check failed: $reason", StatusKind.CHECK_ERROR)
         }

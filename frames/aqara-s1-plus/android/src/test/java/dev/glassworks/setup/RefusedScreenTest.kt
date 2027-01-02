@@ -169,10 +169,10 @@ class RefusedScreenTest {
         val (title, _, retry, switch) = read(o)
         assertTrue(title.isAccessibilityHeading)
         for (b in listOf(retry, switch)) AccessibilityNodeInfo.obtain().let { b.onInitializeAccessibilityNodeInfo(it); assertEquals("android.widget.Button", it.className); assertTrue(it.isClickable) }
-        o.show(refused("User cannot authenticate remotely"))
+        o.show(refused("Backup refused"))
         after(50)
-        assertTrue("another reason: $spoken", spoken.size == 2 && "remotely" in spoken[1])
-        assertTrue(read(o).any { "remotely" in it.text })
+        assertTrue("another reason: $spoken", spoken.size == 2 && "Backup refused" in spoken[1])
+        assertTrue(read(o).any { "Backup refused" in it.text })
     }
 
     @Test fun itComesOverTheConnectingScreenAndLeavesItAsItWas() {

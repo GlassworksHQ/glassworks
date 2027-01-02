@@ -39,6 +39,7 @@ kiosk|device_mac|String|""
 kiosk|diagnostics_enabled|Boolean|true
 kiosk|dim_brightness|Float|0.05
 kiosk|dock_seen|Boolean|false
+kiosk|ha_removed|Boolean|false
 kiosk|ha_seen|Boolean|false
 kiosk|ha_url|String|""
 kiosk|ha_url_chosen|Boolean|false

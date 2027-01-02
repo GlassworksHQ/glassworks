@@ -286,7 +286,7 @@ class HaDiscovery(
         if (browse != null) return
         val l = object : NsdManager.DiscoveryListener {
             override fun onDiscoveryStarted(serviceType: String) { Log.i(TAG, "browsing for Home Assistant") }
-            override fun onDiscoveryStopped(serviceType: String) { Log.i(TAG, "browse stopped") }
+            override fun onDiscoveryStopped(serviceType: String) { Log.d(TAG, "browse stopped") }
             override fun onStartDiscoveryFailed(serviceType: String, errorCode: Int) {
                 Log.w(TAG, "browse failed ($errorCode)")
                 later { over() }

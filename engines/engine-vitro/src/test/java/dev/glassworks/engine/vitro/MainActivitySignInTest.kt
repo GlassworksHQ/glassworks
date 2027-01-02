@@ -374,7 +374,7 @@ class MainActivitySignInTest {
             assertNull("Vitro dashboard cleared on denial", vv.dashboard)
             assertEquals("Vitro views cleared on denial", 0, vv.contentHost.childCount)
             val texts = visibleTexts(activity).map { it.text.toString() }
-            assertTrue("title & reason visible: $texts", "Not allowed" in texts && texts.any { "User is not active" in it })
+            assertTrue("title & reason visible: $texts", "Not allowed" in texts && HaAuth.deniedMessage("User is not active") in texts)
             assertTrue("Try again visible: $texts", "Try again" in texts)
             assertTrue("Use another account visible: $texts", "Use another account" in texts)
 
@@ -397,7 +397,7 @@ class MainActivitySignInTest {
             app.glassworks.screen.testHold(app, 0)
             idleFor(2_500)
             val afterTest = visibleTexts(activity).map { it.text.toString() }
-            assertTrue("denied returns after test dashboard: $afterTest", "Not allowed" in afterTest && afterTest.any { "User is not active" in it })
+            assertTrue("denied returns after test dashboard: $afterTest", "Not allowed" in afterTest && HaAuth.deniedMessage("User is not active") in afterTest)
             assertTrue("Try again returns: $afterTest", "Try again" in afterTest)
 
             // 5. Activity recreated while denied: shows visible "Not allowed" immediately (not replaced by Connecting).
@@ -406,7 +406,7 @@ class MainActivitySignInTest {
             activity = controller!!.get()
             idleFor(2_000)
             val recreatedTexts = visibleTexts(activity).map { it.text.toString() }
-            assertTrue("recreated activity shows Not allowed: $recreatedTexts", "Not allowed" in recreatedTexts && recreatedTexts.any { "User is not active" in it })
+            assertTrue("recreated activity shows Not allowed: $recreatedTexts", "Not allowed" in recreatedTexts && HaAuth.deniedMessage("User is not active") in recreatedTexts)
             assertTrue("recreated activity shows Try again: $recreatedTexts", "Try again" in recreatedTexts)
             assertTrue("recreated activity shows Use another account: $recreatedTexts", "Use another account" in recreatedTexts)
             assertFalse("recreated activity must not show Connecting", recreatedTexts.any { "Connecting" in it })
@@ -527,7 +527,7 @@ class MainActivitySignInTest {
             assertTrue("GeckoView session restarted to drop content & socket", recPage.restarts >= 1)
             assertTrue("loading overlay stays showing", loadingOverlayOf(activity).isShowing)
             val texts = visibleTexts(activity).map { it.text.toString() }
-            assertTrue("Not allowed & reason stay visible: $texts", "Not allowed" in texts && texts.any { "User is not active" in it })
+            assertTrue("Not allowed & reason stay visible: $texts", "Not allowed" in texts && HaAuth.deniedMessage("User is not active") in texts)
             assertTrue("Try again stays visible: $texts", "Try again" in texts)
             assertTrue("Use another account stays visible: $texts", "Use another account" in texts)
         } finally {

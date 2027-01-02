@@ -959,6 +959,12 @@ class RecordingHost : PageHost {
         androidPermissions += permissions
         answer(androidAnswer)
     }
+    /** What a page asked for that the app has no place for. Null, as a panel: nobody is told. */
+    var unavailable: MutableList<PageHost.Unavailable>? = null
+    override val onUnavailable: ((PageHost.Unavailable) -> Unit)? get() = unavailable?.let { all -> { what -> all += what } }
+    /** Ends what has the whole screen. */
+    var leaveFullScreen: (() -> Unit)? = null
+    override fun onFullScreen(leave: (() -> Unit)?) { leaveFullScreen = leave }
     override fun onConnect(port: PagePort) { ports += port }
     override fun onPortMessage(port: PagePort, message: JSONObject) { if (port !is QuietDocument) portMessages += message }
 

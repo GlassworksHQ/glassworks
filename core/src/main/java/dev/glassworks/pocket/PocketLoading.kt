@@ -27,11 +27,13 @@ import android.view.MotionEvent
 import android.view.SurfaceView
 import android.view.View
 import android.view.ViewGroup
+import android.view.WindowInsets
 import android.view.animation.AnimationUtils
 import android.widget.FrameLayout
 import android.widget.TextView
 import dev.glassworks.i18n.Catalog
 import dev.glassworks.platform.AppWindow
+import dev.glassworks.platform.Platform
 import dev.glassworks.setup.LoadingOverlay
 import dev.glassworks.setup.RefusedScreen
 import dev.glassworks.ui.Glass
@@ -140,6 +142,9 @@ internal class PocketLoading(context: Context, private val page: () -> View?, pr
     private val stack = PlateStack(context)
     private val pocket = PocketMark(context)
 
+    /** All that's said and its buttons, which scroll where they need more than the window has. */
+    private val words = LoadingWords(context, listOf(word, line, wait, other, again, mine), ::fullHeight)
+
     private fun text(sp: Float, weight: Int, color: Int) = TextView(context).apply {
         textSize = sp
         typeface = Inter.typeface(context, weight, sp)
@@ -150,8 +155,7 @@ internal class PocketLoading(context: Context, private val page: () -> View?, pr
 
     init {
         setWillNotDraw(false)
-        // As wide as their words: with a fixed width Android doesn't lay new words out again, and they end up off the middle.
-        for (v in listOf(word, line, wait, other, again, mine)) addView(v, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT))
+        addView(words, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
         for (v in listOf(stack, pocket)) addView(v)
         mine.visibility = GONE
         clock.still = !Motion.animatorsOn(context)
@@ -247,7 +251,7 @@ internal class PocketLoading(context: Context, private val page: () -> View?, pr
             line.text = "" // said again once it's wanted again
             if (refused.say(words, why, act, secondAct) || !was) refused.announce()
             refused.other(other.text.toString(), offered)
-            requestLayout()
+            this.words.measureAgain()
         } else {
             says(words)
             wait.text = why
@@ -258,7 +262,7 @@ internal class PocketLoading(context: Context, private val page: () -> View?, pr
     private fun unstuck() {
         if (stuck == null) return
         stuck = null
-        if (stuckSecond != null) { stuckSecond = null; show(refused, 0f); requestLayout() }
+        if (stuckSecond != null) { stuckSecond = null; show(refused, 0f); words.measureAgain() }
         clock.troubled = false
         again.text = T("pocket.loading.tryNow")
     }
@@ -272,7 +276,11 @@ internal class PocketLoading(context: Context, private val page: () -> View?, pr
     }
 
     /** Setting the same words again would say them again. */
-    private fun says(words: String) { if (line.text.toString() != words) line.text = words }
+    private fun says(words: String) {
+        if (line.text.toString() == words) return
+        line.text = words
+        this.words.scrollTo(0, 0)
+    }
 
     private fun retrying() {
         removeCallbacks(count)
@@ -439,18 +447,53 @@ internal class PocketLoading(context: Context, private val page: () -> View?, pr
     private val above = Pose()
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        if (stuckSecond != null) (refused.layoutParams as LayoutParams).run {
+            topMargin = maxOf(REFUSED_EDGE_DP * dp, barTop).toInt()
+            bottomMargin = maxOf(REFUSED_EDGE_DP * dp, barBottom).toInt()
+        }
         super.onMeasure(widthMeasureSpec, heightMeasureSpec)
-        val room = MeasureSpec.makeMeasureSpec((measuredWidth - 2 * SIDE_DP * dp).toInt().coerceAtLeast(0), MeasureSpec.AT_MOST)
-        val any = MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED)
-        for (v in listOf(word, line, wait, again, other, mine)) v.measure(room, any)
-        if (stuckSecond != null) refused.measure(MeasureSpec.makeMeasureSpec(measuredWidth, MeasureSpec.EXACTLY),
-            MeasureSpec.makeMeasureSpec((measuredHeight - 2 * REFUSED_EDGE_DP * dp).toInt().coerceAtLeast(0), MeasureSpec.AT_MOST))
     }
+
+    /** How high the words and the buttons are in a window [w] wide, once they're measured for it. */
+    private inner class Room(w: Int) {
+        // The words' room is the same whatever they say, so that the stack never moves for them.
+        val lines = line.lineCount * line.lineHeight
+        val between = (BUTTONS_GAP_DP * dp).toInt()
+        val both = again.measuredWidth + between + other.measuredWidth
+        val beside = both <= w - 2 * SIDE_DP * dp
+        val buttons = if (beside) maxOf(again.measuredHeight, other.measuredHeight) else again.measuredHeight + between + other.measuredHeight
+        private val more = if (mine.visibility == GONE) 0 else between + mine.measuredHeight
+        val words = word.measuredHeight + lines + maxOf(wait.measuredHeight, wait.lineHeight) + buttons + more + (LINE_GAP_DP + BUTTON_GAP_DP) * dp
+        val whole = words + head + foot
+    }
+
+    /** What [words] need to show all of it, edges too, or 0 while they say nothing: then there's the picture to see, or [refused]. */
+    private fun fullHeight(w: Int) = if (clock.says && stuckSecond == null) Room(w).whole.toInt() else 0
+
+    /** Where the words may start and end: this is drawn under Android's bars, and a button there couldn't be tapped. */
+    private val head get() = maxOf(EDGE_DP * dp, barTop)
+    private val foot get() = maxOf(EDGE_DP * dp, barBottom)
+    private var barTop = 0f
+    private var barBottom = 0f
+
+    override fun onApplyWindowInsets(insets: WindowInsets): WindowInsets {
+        val (_, top, _, bottom) = Platform.safeAreaInsets(insets, rootView)
+        barTop = top.toFloat()
+        barBottom = bottom.toFloat()
+        words.measureAgain()
+        return super.onApplyWindowInsets(insets)
+    }
+
+    /** The words fill the window by themselves, and scroll. There's no place for the picture. */
+    private var low = false
+    private var saidAtLayout = false
 
     override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
         val w = r - l
         val h = b - t
         if (w <= 0 || h <= 0) return
+        words.layout(0, 0, w, h)
+        saidAtLayout = clock.says
         if (stuckSecond != null) layoutRefused(w, h) else layoutWords(w, h)
         stack.layout(0, 0, w, h)
         for (i in stood.indices) stack.stacked(i, standAt, stood[i])
@@ -466,45 +509,41 @@ internal class PocketLoading(context: Context, private val page: () -> View?, pr
     }
 
     private fun layoutWords(w: Int, h: Int) {
-        // The words' room is the same whatever they say, so that the stack never moves for them.
-        val lines = line.lineCount * line.lineHeight
-        val between = (BUTTONS_GAP_DP * dp).toInt()
-        val both = again.measuredWidth + between + other.measuredWidth
-        val beside = both <= w - 2 * SIDE_DP * dp
-        val buttons = if (beside) maxOf(again.measuredHeight, other.measuredHeight) else again.measuredHeight + between + other.measuredHeight
-        val more = if (mine.visibility == GONE) 0 else between + mine.measuredHeight
-        val words = word.measuredHeight + lines + maxOf(wait.measuredHeight, wait.lineHeight) + buttons + more + (LINE_GAP_DP + BUTTON_GAP_DP) * dp
-        val box = minOf(BOX_DP * dp, h - words - (WORD_GAP_DP + 2 * EDGE_DP) * dp).coerceAtLeast(MIN_BOX_DP * dp)
-        // With large text on a low screen it's the picture that goes over the edge, never the button.
-        val top = minOf(MIDDLE * h - box / 2, h - EDGE_DP * dp - words - WORD_GAP_DP * dp - box)
+        val room = Room(w)
+        low = clock.says && room.whole > h
+        val box = minOf(BOX_DP * dp, h - room.words - (WORD_GAP_DP + 2 * EDGE_DP) * dp).coerceAtLeast(MIN_BOX_DP * dp)
+        // With large text on a low screen it's the picture that goes over the edge, never the words or a button.
+        val top = minOf(MIDDLE * h - box / 2, h - foot - room.words - WORD_GAP_DP * dp - box)
         standAt = Place((w - box) / 2, top, box / 120f)
         fun put(v: View, y: Float) = ((w - v.measuredWidth) / 2).let { x -> v.layout(x, y.toInt(), x + v.measuredWidth, y.toInt() + v.measuredHeight) }
-        val under = top + box + WORD_GAP_DP * dp
+        val under = if (low) head else top + box + WORD_GAP_DP * dp
         put(word, under)
         put(line, under + word.measuredHeight + LINE_GAP_DP * dp)
-        put(wait, (line.top + lines).toFloat())
+        put(wait, (line.top + room.lines).toFloat())
         val row = wait.top + maxOf(wait.measuredHeight, wait.lineHeight) + BUTTON_GAP_DP * dp
         put(again, row)
-        put(other, if (beside) row else row + again.measuredHeight + between)
-        put(mine, row + buttons + between)
+        put(other, if (room.beside) row else row + again.measuredHeight + room.between)
+        put(mine, row + room.buttons + room.between)
         val middle = other.left
-        if (beside && other.text.isNotEmpty()) {
-            again.offsetLeftAndRight((w - both) / 2 - again.left)
-            other.offsetLeftAndRight(again.right + between - other.left)
+        if (room.beside && other.text.isNotEmpty()) {
+            again.offsetLeftAndRight((w - room.both) / 2 - again.left)
+            other.offsetLeftAndRight(again.right + room.between - other.left)
         }
         aloneX = (middle - other.left).toFloat()
         aloneY = row.toInt() - other.top.toFloat()
     }
 
-    /** [refused] under the stack, or in the middle where only the words have room: the stack waits over the edge then. */
+    /** [refused] under the stack, or in the middle where only the words have room. */
     private fun layoutRefused(w: Int, h: Int) {
+        val at = refused.layoutParams as LayoutParams
         val words = refused.measuredHeight
-        val room = h - words - (WORD_GAP_DP + 2 * REFUSED_EDGE_DP) * dp
-        val fits = room >= REFUSED_BOX_DP * dp
-        val box = if (fits) minOf(BOX_DP * dp, room) else MIN_BOX_DP * dp
-        val top = if (fits) minOf(MIDDLE * h - box / 2, h - REFUSED_EDGE_DP * dp - words - WORD_GAP_DP * dp - box) else -2 * box
+        val under = h - at.bottomMargin - words
+        val room = under - at.topMargin - WORD_GAP_DP * dp
+        low = room < REFUSED_BOX_DP * dp
+        val box = minOf(BOX_DP * dp, room).coerceAtLeast(REFUSED_BOX_DP * dp)
+        val top = minOf(MIDDLE * h - box / 2, under - WORD_GAP_DP * dp - box)
         standAt = Place((w - box) / 2, top, box / 120f)
-        val y = (if (fits) top + box + WORD_GAP_DP * dp else (h - words) / 2f).toInt()
+        val y = (if (low) (at.topMargin + under) / 2f else top + box + WORD_GAP_DP * dp).toInt()
         refused.layout(0, y, w, y + words)
     }
 
@@ -534,6 +573,7 @@ internal class PocketLoading(context: Context, private val page: () -> View?, pr
             return
         }
         if (width == 0) return
+        if (saidAtLayout != clock.says) words.measureAgain() // its words may take the picture's place, or give it back
         val at = clock.at
         val open = clock.open
         val lead = clock.lead
@@ -583,6 +623,8 @@ internal class PocketLoading(context: Context, private val page: () -> View?, pr
         top.look.standing = 1 - lying
         top.look.rim *= 1 - way(0.12f, 0.51f) // it grows with the plate, to a thick gray band
         top.look.trouble = bad
+        stack.alpha = if (low) 0f else 1f
+        pocket.alpha *= stack.alpha
         stack.invalidate()
 
         // All of it is out of sight before the page takes touches, for TalkBack too.
@@ -741,7 +783,7 @@ internal class PocketLoading(context: Context, private val page: () -> View?, pr
         private const val MIN_BOX_DP = 72f
         private const val MIDDLE = 280f / 690f
         private const val EDGE_DP = 24f
-        private const val SIDE_DP = 30f
+        internal const val SIDE_DP = 30f
 
         /** A refused account's words come nearer to the edges before they get smaller, and a stack smaller than this isn't worth its room. */
         private const val REFUSED_EDGE_DP = 12f

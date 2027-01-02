@@ -7,6 +7,7 @@ package dev.glassworks.bluetoothproxy
 import android.content.Context
 import android.content.Intent
 import android.graphics.drawable.GradientDrawable
+import android.net.Uri
 import android.provider.Settings
 import android.view.Gravity
 import android.view.View
@@ -15,6 +16,7 @@ import android.widget.TextView
 import dev.glassworks.bluetoothproxy.ProxyPhase.BLUETOOTH_OFF
 import dev.glassworks.bluetoothproxy.ProxyPhase.LOCATION_OFF
 import dev.glassworks.bluetoothproxy.ProxyPhase.NO_BLE
+import dev.glassworks.bluetoothproxy.ProxyPhase.NO_PERMISSION
 import dev.glassworks.bluetoothproxy.ProxyPhase.OFF
 import dev.glassworks.bluetoothproxy.ProxyPhase.RETRYING
 import dev.glassworks.pane.IN_HOME_ASSISTANT
@@ -140,13 +142,14 @@ class BluetoothProxyPage(private val host: SettingsItem.NativeHost, private val 
         if (refused != phase) refused = null
         card.visibility = View.VISIBLE
         cardTitle.text = c.title
-        cardText.text = if (refused == phase) ProxyPage.REFUSED else c.text
+        cardText.text = if (refused == phase) ProxyPage.refused(phase) else c.text
         cardButton.visibility = if (c.action != null) View.VISIBLE else View.GONE
         cardButton.text = c.action ?: ""
         cardButton.setOnClickListener {
             val done = when (phase) {
                 BLUETOOTH_OFF -> proxy.turnBluetoothOn() || open(Settings.ACTION_BLUETOOTH_SETTINGS)
                 LOCATION_OFF -> proxy.turnLocationOn() || open(Settings.ACTION_LOCATION_SOURCE_SETTINGS)
+                NO_PERMISSION -> open(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", this.c.packageName, null))
                 else -> true
             }
             if (!done) refused = phase
@@ -155,8 +158,8 @@ class BluetoothProxyPage(private val host: SettingsItem.NativeHost, private val 
     }
 
     /** Android's own screen for it, where the device has one. The S1 has none. */
-    private fun open(action: String): Boolean {
-        val i = Intent(action).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    private fun open(action: String, data: Uri? = null): Boolean {
+        val i = Intent(action, data).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         if (i.resolveActivity(c.packageManager) == null) return false
         return runCatching { c.startActivity(i) }.isSuccess
     }

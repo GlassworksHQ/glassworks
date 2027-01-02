@@ -52,6 +52,21 @@ class SetupStateTest {
         assertFalse(SetupState.decide(afterRestart).show)
     }
 
+    /** "Show me how" in the menu: the step comes up at once, whatever was answered before, and not over what has to come first. */
+    @Test
+    fun askedHowToAddItTheStepShowsAtOnce() {
+        val panel = fresh.copy(haKnown = true, signedIn = true, paneSteps = emptyList(), uptimeMs = 5_000)
+        assertFalse(SetupState.decide(panel).show)
+        for (p in listOf(panel, panel.copy(haSeen = true), panel.copy(haSkipped = true), panel.copy(haHelloThisProcess = true))) {
+            val d = SetupState.decide(p.copy(addRequested = true))
+            assertTrue(d.show)
+            assertEquals(SetupFlow.HA, d.step)
+            assertFalse("it says how, not that it checks", d.haChecking)
+        }
+        assertEquals(SetupFlow.SIGNIN, SetupState.decide(panel.copy(addRequested = true, signedIn = false, onAuthPage = true)).step)
+        assertFalse("added meanwhile", SetupState.decide(panel.copy(haSeen = true)).show)
+    }
+
     @Test
     fun theSignInCheckEndsWhenThePageAnswersOrAfterAWhile() {
         val up = afterRestart.copy(showing = true, addressIsNew = true)
@@ -507,6 +522,23 @@ class SetupStateTest {
         val improv = ImprovFacts(running = true, byItself = true, state = dev.glassworks.improv.ImprovState.AUTHORIZATION_REQUIRED)
         assertFalse(SetupState.decide(stillAnswers.copy(improv = improv)).show)
         assertTrue(SetupState.decide(stillAnswers.copy(improv = improv, homeAnsweredAgoMs = 1_000)).show)
+    }
+
+    /** "Show me how" on the Overview: Android reports no network, but the dashboard's own connection answers. */
+    @Test
+    fun askedHowToAddItTheStepShowsWhileTheDashboardAnswers() {
+        val panel = stillAnswers.copy(signedIn = true)
+        for (p in listOf(panel, panel.copy(haSeen = false, apiKeySet = false), panel.copy(haSkipped = true))) {
+            val d = SetupState.decide(p.copy(addRequested = true))
+            assertTrue(d.show)
+            assertEquals(SetupFlow.HA, d.step)
+            assertEquals(listOf("not added to home assistant"), d.reasons)
+            assertTrue("and no Wi-Fi setup", d.homeAnswers)
+        }
+        // Somebody who sets up Wi-Fi gets that first, and so does a panel that nothing answers any more.
+        assertEquals(SetupFlow.WIFI, SetupState.decide(panel.copy(addRequested = true, wifiSetupRequested = true)).step)
+        assertEquals(SetupFlow.WIFI, SetupState.decide(panel.copy(addRequested = true, homeAnsweredAgoMs = 30_000)).step)
+        assertFalse("added meanwhile", SetupState.decide(panel).show)
     }
 
     @Test

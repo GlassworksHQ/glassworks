@@ -53,6 +53,8 @@ internal class RefusedScreen(context: Context, private val picture: View? = null
     init {
         isFillViewport = true
         isScrollbarFadingEnabled = false // there only if there's more to read
+        isFocusable = false // its buttons are the stops for a keyboard
+        overScrollMode = OVER_SCROLL_IF_CONTENT_SCROLLS
         addView(column, LayoutParams(-1, -2))
     }
 
@@ -62,7 +64,6 @@ internal class RefusedScreen(context: Context, private val picture: View? = null
     fun say(title: String, why: String, retry: String, switch: String): Boolean {
         val news = heading.text.toString() != title || reason.text.toString() != why
         for ((v, words) in listOf(heading to title, reason to why, this.retry to retry, this.switch to switch)) set(v, words)
-        if (news) scrollTo(0, 0)
         return news
     }
 
@@ -79,8 +80,9 @@ internal class RefusedScreen(context: Context, private val picture: View? = null
         fitted = null
     }
 
-    /** TalkBack says what's wrong as this comes up: now, or once it's in sight. */
+    /** As this comes up it's at its first word, and TalkBack says what's wrong: now, or once it's in sight. */
     fun announce() {
+        scrollTo(0, 0)
         unsaid = true
         removeCallbacks(spoken)
         post(spoken)

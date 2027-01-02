@@ -24,9 +24,9 @@ import android.view.ViewGroup
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityManager
 import android.widget.FrameLayout
-import android.widget.ScrollView
 import android.widget.TextView
 import dev.glassworks.auth.HaAuth
+import dev.glassworks.setup.RefusedScreen
 import dev.glassworks.testing.FreshFrames
 import dev.glassworks.testing.RepoFiles
 import dev.glassworks.ui.Glass
@@ -556,7 +556,7 @@ class PocketLoadingTest {
         shown()
         loading.stuck("Not allowed", "Why", "Try again", 1L, "Use another account", { pressed++ }) { pressed++ }
         pass(64)
-        val buttons = views(loading).single { it is ScrollView }.let(::views).filter { it is TextView && it.isClickable }
+        val buttons = views(loading).single { it is RefusedScreen }.let(::views).filter { it is TextView && it.isClickable }
         assertEquals(3, buttons.size)
         for (b in buttons.take(2)) b.performClick()
         assertEquals(0, pressed)
@@ -590,6 +590,10 @@ class PocketLoadingTest {
     @Test @Config(qualifiers = "w767dp-h360dp-land-xhdpi") fun aRefusedAccountFitsSideways() = refusedFits("sideways")
     @Test @Config(qualifiers = "w360dp-h300dp-land-xhdpi") fun aRefusedAccountInHalfAScreenScrolls() = refusedFits("half") { true }
 
+    /** As small as Android lets a window be beside another app. */
+    @Test @Config(qualifiers = "w220dp-h330dp-xhdpi") fun aRefusedAccountInTheNarrowestWindowScrolls() = refusedFits("220dp") { true }
+    @Test @Config(qualifiers = "w360dp-h220dp-land-xhdpi") fun aRefusedAccountInTheLowestWindowScrolls() = refusedFits("lowest") { true }
+
     /** However much Home Assistant says, in large text and in the languages with the longest buttons, all of it is on the screen or a scroll away. */
     private fun refusedFits(at: String, mayScroll: (String) -> Boolean = { false }) {
         val all = dev.glassworks.i18n.Catalog("pocket")
@@ -609,7 +613,7 @@ class PocketLoadingTest {
                 assertEquals("$what: the whole of ${v.text}", v.text.length, l.getLineEnd(l.lineCount - 1))
                 assertTrue("$what: ${v.text} cut off", (0 until l.lineCount).all { l.getEllipsisCount(it) == 0 } && l.height <= v.height)
             }
-            val scroll = views(loading).filterIsInstance<ScrollView>().single()
+            val scroll = views(loading).filterIsInstance<RefusedScreen>().single()
             val scrolls = mayScroll(what)
             if (!scrolls) assertFalse("$what: fits", scroll.canScrollVertically(1))
             val (retry, switch) = shown.slice(2..3).map(::place)
