@@ -78,12 +78,18 @@ class PanelAccountMockups {
         save("2-working", PanelAccountCoordinator.UiState.Working)
         save("3-done", PanelAccountCoordinator.UiState.Done(name))
         save("4-failed", PanelAccountCoordinator.UiState.FailedClean)
+        save("4b-leftover-uncertain", PanelAccountCoordinator.UiState.FailedLeftover(name, maybeOtherPanel = true))
+        save("4c-superseded-uncertain", PanelAccountCoordinator.UiState.SupersededLeftover(name, maybeOtherPanel = true))
         save("5-not-ended", PanelAccountCoordinator.UiState.RevokeUnconfirmed(name))
+        save("5b-not-ended-uncertain", PanelAccountCoordinator.UiState.RevokeUnconfirmed(name, switchConfirmed = false))
         save("6-admin-dash", PanelAccountCoordinator.UiState.Offer(true, "Admin"))
     }
 
     @Test @Config(qualifiers = "w960dp-h480dp-land-hdpi")
     fun s1() = drawAll(1440, 720, "real-s1", null) { TestFrames.s1() }
+
+    @Test @Config(qualifiers = "w960dp-h480dp-land-hdpi")
+    fun s1De() = drawAll(1440, 720, "real-s1-de", "de") { TestFrames.s1() }
 
     @Test @Config(qualifiers = "w480dp-h480dp-land-mdpi")
     fun squareEn() = drawAll(480, 480, "real-480-en", null) { TestFrames.tablet(it) }

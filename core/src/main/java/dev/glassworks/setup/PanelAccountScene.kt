@@ -61,20 +61,33 @@ internal class PanelAccountScene(
             }
             is PanelAccountCoordinator.UiState.FailedLeftover -> {
                 scenes.title(T("onboarding.account.failed.title"))
-                scenes.body(T("onboarding.account.failed.leftover", "name" to state.displayName))
+                scenes.body(
+                    if (state.maybeOtherPanel) T("onboarding.account.failed.leftover_uncertain", "name" to state.displayName)
+                    else T("onboarding.account.failed.leftover", "name" to state.displayName),
+                )
                 scenes.go(T("onboarding.again"), onCreate)
                 scenes.quiet(T("onboarding.account.use_mine"), onDismiss)
             }
             is PanelAccountCoordinator.UiState.SupersededLeftover -> {
                 scenes.title(T("onboarding.account.failed.title"))
-                scenes.body(T("onboarding.account.failed.superseded_leftover", "name" to state.displayName))
+                scenes.body(
+                    if (state.maybeOtherPanel) T("onboarding.account.failed.superseded_leftover_uncertain", "name" to state.displayName)
+                    else T("onboarding.account.failed.superseded_leftover", "name" to state.displayName),
+                )
                 scenes.go(T("onboarding.continue"), onDismiss)
             }
             is PanelAccountCoordinator.UiState.RevokeUnconfirmed -> {
                 scenes.title(T("onboarding.account.not_ended.title"))
-                scenes.body(T("onboarding.account.not_ended.body"))
-                scenes.go(T("onboarding.again"), onRetryRevoke)
-                scenes.quiet(T("onboarding.continue"), onDismiss)
+                scenes.body(
+                    if (state.switchConfirmed) T("onboarding.account.not_ended.body")
+                    else T("onboarding.account.not_ended.uncertain"),
+                )
+                if (state.busy) {
+                    scenes.seeks()
+                } else {
+                    scenes.go(T("onboarding.again"), onRetryRevoke)
+                    scenes.quiet(T("onboarding.continue"), onDismiss)
+                }
             }
             PanelAccountCoordinator.UiState.Idle -> {
                 scenes.title(T("onboarding.account.title"))

@@ -340,7 +340,10 @@
   "onboarding.account.failed.title": "Non ha funzionato",
   "onboarding.account.failed.body": "L’account non è stato configurato e non ne è rimasto nulla. Il pannello usa ancora il tuo.",
   "onboarding.account.failed.leftover": "Il pannello usa ancora il tuo e in Home Assistant potrebbe essere rimasto l’utente incompleto “{name}”. Puoi eliminarlo in Impostazioni → Persone → Utenti.",
+  "onboarding.account.failed.leftover_uncertain": "Il pannello usa ancora il tuo. In Home Assistant potrebbe essere rimasto un utente “{name}”. Se nessun altro pannello lo usa, puoi eliminarlo.",
   "onboarding.account.not_ended.title": "Resta una cosa da fare",
   "onboarding.account.not_ended.body": "Ora il pannello usa il suo account, ma Home Assistant non ha confermato la chiusura del tuo accesso. Chiudilo nel tuo profilo Home Assistant, in Sicurezza.",
-  "onboarding.account.failed.superseded_leftover": "L'accesso del pannello è cambiato prima della fine della configurazione e Home Assistant non ha potuto confermare la rimozione dell'utente «{name}». Controlla Persone in Home Assistant."
+  "onboarding.account.not_ended.uncertain": "Il pannello non può ancora verificare se il passaggio al suo account è finito. Riprova tra un momento o continua per ora.",
+  "onboarding.account.failed.superseded_leftover": "L'accesso del pannello è cambiato prima della fine della configurazione e Home Assistant non ha potuto confermare la rimozione dell'utente «{name}». Controlla Persone in Home Assistant.",
+  "onboarding.account.failed.superseded_leftover_uncertain": "L’accesso del pannello è cambiato prima della fine. In Home Assistant potrebbe essere rimasto un utente “{name}”. Se nessun altro pannello lo usa, puoi eliminarlo."
 }

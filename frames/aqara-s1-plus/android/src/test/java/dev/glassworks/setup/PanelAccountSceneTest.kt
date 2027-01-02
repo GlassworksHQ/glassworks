@@ -106,8 +106,12 @@ class PanelAccountSceneTest {
             PanelAccountCoordinator.UiState.Done("Wall panel"),
             PanelAccountCoordinator.UiState.FailedClean,
             PanelAccountCoordinator.UiState.FailedLeftover("Wall panel"),
+            PanelAccountCoordinator.UiState.FailedLeftover("Wall panel", maybeOtherPanel = true),
             PanelAccountCoordinator.UiState.SupersededLeftover("Wall panel"),
+            PanelAccountCoordinator.UiState.SupersededLeftover("Wall panel", maybeOtherPanel = true),
             PanelAccountCoordinator.UiState.RevokeUnconfirmed("Wall panel"),
+            PanelAccountCoordinator.UiState.RevokeUnconfirmed("Wall panel", switchConfirmed = false),
+            PanelAccountCoordinator.UiState.RevokeUnconfirmed("Wall panel", switchConfirmed = false, busy = true),
         )
         for (st in states) {
             render(s, st, 480, 480)
@@ -119,18 +123,57 @@ class PanelAccountSceneTest {
         render(s, PanelAccountCoordinator.UiState.Offer(true, "Admin Panel"), 480, 480)
         assertTrue(shownTexts(s).any { "Admin Panel" in it.text.toString() && "administrators" in it.text.toString() })
 
-        // Leftover failure names user and never claims "nothing is left of it"
+        // Leftover failure: confirmed-owned names unfinished user; found-by-name-only warns not to delete another panel's user
         render(s, PanelAccountCoordinator.UiState.FailedLeftover("Wall panel 2"), 480, 480)
         val leftover = shownTexts(s).joinToString(" ") { it.text.toString() }
         assertTrue("names leftover user", "Wall panel 2" in leftover)
+        assertTrue("confirmed-owned keeps unfinished-user wording", "unfinished user" in leftover)
         assertFalse("never claims nothing is left", "nothing is left of it" in leftover)
 
-        // Superseded leftover names user and never falsely claims "The panel still uses yours"
+        render(s, PanelAccountCoordinator.UiState.FailedLeftover("Wall panel 2", maybeOtherPanel = true), 480, 480)
+        val leftoverUncertain = shownTexts(s).joinToString(" ") { it.text.toString() }
+        assertTrue("names possible leftover user", "Wall panel 2" in leftoverUncertain)
+        assertTrue("warns about other panels", "no other panel uses it" in leftoverUncertain)
+        assertFalse("does not call another panel's possible user unfinished", "unfinished user" in leftoverUncertain)
+
+        // Superseded leftover: same distinction when user was only found by name
         render(s, PanelAccountCoordinator.UiState.SupersededLeftover("Wall panel 3"), 480, 480)
         val supLeftover = shownTexts(s).joinToString(" ") { it.text.toString() }
         assertTrue("names superseded leftover user", "Wall panel 3" in supLeftover)
         assertTrue("shows Continue", T("onboarding.continue") in shownTexts(s).map { it.text.toString() })
         assertFalse("never claims panel still uses yours", "still uses yours" in supLeftover)
+
+        render(s, PanelAccountCoordinator.UiState.SupersededLeftover("Wall panel 3", maybeOtherPanel = true), 480, 480)
+        val supUncertain = shownTexts(s).joinToString(" ") { it.text.toString() }
+        assertTrue("names superseded uncertain user", "Wall panel 3" in supUncertain)
+        assertTrue("superseded uncertain warns about other panels", "no other panel uses it" in supUncertain)
+        assertFalse("superseded uncertain never claims panel still uses yours", "still uses yours" in supUncertain)
+
+        // RevokeUnconfirmed: confirmed switch tells user to end their sign-in; unconfirmed switch stays neutral
+        render(s, PanelAccountCoordinator.UiState.RevokeUnconfirmed("Wall panel", switchConfirmed = true), 480, 480)
+        val notEnded = shownTexts(s).joinToString(" ") { it.text.toString() }
+        assertTrue("confirmed switch says panel uses its own account", "uses its own account now" in notEnded)
+        assertTrue("confirmed switch points to Security", "Security" in notEnded)
+
+        render(s, PanelAccountCoordinator.UiState.RevokeUnconfirmed("Wall panel", switchConfirmed = false), 480, 480)
+        val notEndedUncertain = shownTexts(s).joinToString(" ") { it.text.toString() }
+        assertTrue("unconfirmed switch explains panel can't check yet", "can't check yet" in notEndedUncertain)
+        assertFalse("unconfirmed switch never claims panel switched", "uses its own account now" in notEndedUncertain)
+        assertFalse("unconfirmed switch never advises ending sign-in", "Security" in notEndedUncertain || "End it" in notEndedUncertain)
+        assertTrue("unconfirmed switch keeps Try again", T("onboarding.again") in shownTexts(s).map { it.text.toString() })
+        assertTrue("unconfirmed switch keeps Continue", T("onboarding.continue") in shownTexts(s).map { it.text.toString() })
+
+        // Unconfirmed switch while Continue is checking: same neutral text, buttons off, no "Creating the account" words, back disabled
+        render(s, PanelAccountCoordinator.UiState.RevokeUnconfirmed("Wall panel", switchConfirmed = false, busy = true), 480, 480)
+        val waitingLabels = shownTexts(s).map { it.text.toString() }
+        val waitingText = waitingLabels.joinToString(" ")
+        assertTrue("keeps neutral heading", T("onboarding.account.not_ended.title") in waitingLabels)
+        assertTrue("keeps neutral body", "can't check yet" in waitingText)
+        assertFalse("never shows Creating the account", T("onboarding.account.working.title") in waitingLabels)
+        assertFalse("never shows 15 seconds wait text", "15 seconds" in waitingText)
+        assertFalse("Try again hidden while busy", T("onboarding.again") in waitingLabels)
+        assertFalse("Continue hidden while busy", T("onboarding.continue") in waitingLabels)
+        assertFalse("back disabled while busy", s.back())
     }
 
     @Test
@@ -223,7 +266,10 @@ class PanelAccountSceneTest {
                 PanelAccountCoordinator.UiState.Working,
                 PanelAccountCoordinator.UiState.Done(defaultName),
                 PanelAccountCoordinator.UiState.FailedClean,
+                PanelAccountCoordinator.UiState.FailedLeftover(defaultName, maybeOtherPanel = true),
+                PanelAccountCoordinator.UiState.SupersededLeftover(defaultName, maybeOtherPanel = true),
                 PanelAccountCoordinator.UiState.RevokeUnconfirmed(defaultName),
+                PanelAccountCoordinator.UiState.RevokeUnconfirmed(defaultName, switchConfirmed = false),
             )) {
                 render(s, st, 480, 480)
                 assertTrue("$lang $st rendered", shownTexts(s).isNotEmpty())

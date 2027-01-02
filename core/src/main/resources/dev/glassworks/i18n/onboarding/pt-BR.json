@@ -340,7 +340,10 @@
   "onboarding.account.failed.title": "Isso não funcionou",
   "onboarding.account.failed.body": "A conta não foi configurada e não sobrou nada dela. O painel continua usando a sua.",
   "onboarding.account.failed.leftover": "O painel continua usando a sua conta, e o Home Assistant ainda pode ter o usuário incompleto “{name}”. Você pode excluí-lo em Configurações → Pessoas → Usuários.",
+  "onboarding.account.failed.leftover_uncertain": "O painel continua usando a sua conta. Pode ter sobrado um usuário “{name}” no Home Assistant. Se nenhum outro painel o usar, você pode excluí-lo.",
   "onboarding.account.not_ended.title": "Falta uma coisa",
   "onboarding.account.not_ended.body": "O painel já usa a própria conta, mas o Home Assistant não confirmou que seu login foi encerrado. Encerre-o no seu perfil do Home Assistant, em Segurança.",
-  "onboarding.account.failed.superseded_leftover": "O login do painel mudou antes do fim da configuração, e o Home Assistant não conseguiu confirmar se o usuário “{name}” foi removido. Verifique Pessoas no Home Assistant."
+  "onboarding.account.not_ended.uncertain": "O painel ainda não consegue verificar se a troca para a própria conta terminou. Tente de novo em instantes ou continue por enquanto.",
+  "onboarding.account.failed.superseded_leftover": "O login do painel mudou antes do fim da configuração, e o Home Assistant não conseguiu confirmar se o usuário “{name}” foi removido. Verifique Pessoas no Home Assistant.",
+  "onboarding.account.failed.superseded_leftover_uncertain": "O login do painel mudou antes do fim da configuração. Pode ter sobrado um usuário “{name}” no Home Assistant. Se nenhum outro painel o usar, você pode excluí-lo."
 }

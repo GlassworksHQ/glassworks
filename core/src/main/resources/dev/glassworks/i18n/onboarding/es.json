@@ -340,7 +340,10 @@
   "onboarding.account.failed.title": "No ha funcionado",
   "onboarding.account.failed.body": "No se ha configurado la cuenta y no ha quedado nada de ella. El panel sigue usando la tuya.",
   "onboarding.account.failed.leftover": "El panel sigue usando la tuya y puede que en Home Assistant haya quedado el usuario sin terminar «{name}». Puedes eliminarlo en Configuración → Personas → Usuarios.",
+  "onboarding.account.failed.leftover_uncertain": "El panel sigue usando la tuya. Puede que haya quedado un usuario «{name}» en Home Assistant. Si ningún otro panel lo usa, puedes eliminarlo.",
   "onboarding.account.not_ended.title": "Queda una cosa por hacer",
   "onboarding.account.not_ended.body": "El panel ya usa su propia cuenta, pero Home Assistant no confirmó que tu sesión se haya cerrado. Ciérrala en tu perfil de Home Assistant, en Seguridad.",
-  "onboarding.account.failed.superseded_leftover": "La sesión del panel cambió antes de terminar la configuración y Home Assistant no pudo confirmar que se eliminara el usuario «{name}». Comprueba Personas en Home Assistant."
+  "onboarding.account.not_ended.uncertain": "El panel aún no puede comprobar si terminó el cambio a su propia cuenta. Inténtalo de nuevo en un momento o continúa por ahora.",
+  "onboarding.account.failed.superseded_leftover": "La sesión del panel cambió antes de terminar la configuración y Home Assistant no pudo confirmar que se eliminara el usuario «{name}». Comprueba Personas en Home Assistant.",
+  "onboarding.account.failed.superseded_leftover_uncertain": "La sesión del panel cambió antes de terminar la configuración. Puede que haya quedado un usuario «{name}» en Home Assistant. Si ningún otro panel lo usa, puedes eliminarlo."
 }

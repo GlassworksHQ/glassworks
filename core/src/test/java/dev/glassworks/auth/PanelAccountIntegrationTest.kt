@@ -494,16 +494,19 @@ class PanelAccountIntegrationTest {
         PanelAccountCoordinator.createAccount(app)
         assertEquals(PanelAccountCoordinator.UiState.RevokeUnconfirmed("Wall panel"), PanelAccountCoordinator.state)
 
-        // Simulate restart with Android Keystore unavailable
+        // Simulate cold restart with Android Keystore unavailable (fresh KioskPrefs has no cached open secret)
         PanelAccountCoordinator.resetForTests()
         FakeAndroidKeyStore.down = true
+        prefs = KioskPrefs(app)
+        prefsField.set(HaAuth, prefs)
+        assertEquals(AuthRead.Unavailable, HaAuth.authState)
         PanelAccountCoordinator.recoverOnStartup(app)
         assertNotNull("recovery record NOT dropped during real Keystore outage", SetupPrefs(app).panelAccountPending)
-        assertEquals(PanelAccountCoordinator.UiState.RevokeUnconfirmed("Wall panel"), PanelAccountCoordinator.state)
+        assertEquals(PanelAccountCoordinator.UiState.RevokeUnconfirmed("Wall panel", switchConfirmed = false), PanelAccountCoordinator.state)
 
-        // Tapping Try again during real Keystore outage NEVER returns Done
+        // Tapping Try again during real Keystore outage NEVER returns Done and stays neutral
         PanelAccountCoordinator.retryRevoke(app)
-        assertEquals(PanelAccountCoordinator.UiState.RevokeUnconfirmed("Wall panel"), PanelAccountCoordinator.state)
+        assertEquals(PanelAccountCoordinator.UiState.RevokeUnconfirmed("Wall panel", switchConfirmed = false), PanelAccountCoordinator.state)
         assertNotNull("recovery record still present", SetupPrefs(app).panelAccountPending)
         FakeAndroidKeyStore.down = false
     }
@@ -911,5 +914,403 @@ class PanelAccountIntegrationTest {
         assertFalse("failed disk commit returns false", flakyPrefs.forgetEnding { it == ha.adminAuth })
         failCommit = false
         assertEquals("previous sealed ending restored in memory after failed commit", listOf(ha.adminAuth), flakyPrefs.endingSignIns().orEmpty().map { it.auth })
+    }
+
+    @Test
+    fun writePanelAccountPendingRestoresPreviousValueInMemoryWhenCommitFails() {
+        val realSetup = app.getSharedPreferences("setup", Context.MODE_PRIVATE)
+        var failCommit = false
+        val flakyCtx = object : android.content.ContextWrapper(app) {
+            override fun getApplicationContext(): Context = this
+            override fun getSharedPreferences(name: String, mode: Int): android.content.SharedPreferences {
+                if (name != "setup") return super.getSharedPreferences(name, mode)
+                return object : android.content.SharedPreferences by realSetup {
+                    override fun edit(): android.content.SharedPreferences.Editor {
+                        val e = realSetup.edit()
+                        return object : android.content.SharedPreferences.Editor by e {
+                            override fun remove(key: String?): android.content.SharedPreferences.Editor { e.remove(key); return this }
+                            override fun putString(key: String?, value: String?): android.content.SharedPreferences.Editor { e.putString(key, value); return this }
+                            override fun commit(): Boolean {
+                                // Android SharedPreferencesImpl publishes edits in memory even when disk flush fails
+                                e.commit()
+                                return !failCommit
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        val sp = SetupPrefs(flakyCtx)
+
+        // Prior null stays null when write fails
+        failCommit = true
+        assertFalse("failed commit returns false", sp.writePanelAccountPending("first-record"))
+        failCommit = false
+        assertNull("null restored in memory after failed first write", sp.panelAccountPending)
+
+        // Prior value stays intact when overwrite or clear fails
+        assertTrue(sp.writePanelAccountPending("prev-record"))
+        failCommit = true
+        assertFalse(sp.writePanelAccountPending("next-record"))
+        failCommit = false
+        assertEquals("previous record restored in memory after failed overwrite", "prev-record", sp.panelAccountPending)
+
+        failCommit = true
+        assertFalse(sp.writePanelAccountPending(null))
+        failCommit = false
+        assertEquals("previous record restored in memory after failed clear", "prev-record", sp.panelAccountPending)
+    }
+
+    @Test
+    fun continueOnPreSwapRevokeUnconfirmedCleansUpAndShowsFailedClean() {
+        val panelUser = ha.addUser(id = "p-preswap", name = "Wall panel", groupIds = listOf("system-users"), username = "wall_panel_pre1")
+        HaAuth.storeSignIn(ha.adminAuth, "test", notify = false)
+        SetupPrefs(app).panelAccountPending = PanelAccountRecovery(
+            step = PanelAccountRecovery.Step.REVOKING_ADMIN,
+            haBase = ha.base,
+            adminMark = PanelAccountRecovery.tokenMark(ha.adminAuth.refreshToken),
+            displayName = "Wall panel",
+            username = "wall_panel_pre1",
+            userId = panelUser.id,
+            knownUserIds = setOf(ha.adminUser.id),
+            loginOwned = true,
+            newTokenMark = "unused-new-mark",
+        ).encode()
+
+        // Cold startup while Keystore is down -> RevokeUnconfirmed(switchConfirmed = false)
+        FakeAndroidKeyStore.down = true
+        prefs = KioskPrefs(app)
+        prefsField.set(HaAuth, prefs)
+        PanelAccountCoordinator.recoverOnStartup(app)
+        assertEquals(PanelAccountCoordinator.UiState.RevokeUnconfirmed("Wall panel", switchConfirmed = false), PanelAccountCoordinator.state)
+
+        // Keystore returns; user taps Continue -> cleans up half-made user and shows FailedClean (not silent Idle)
+        FakeAndroidKeyStore.down = false
+        PanelAccountCoordinator.dismiss(app)
+        assertNull("half-made user cleaned up on Continue", ha.users[panelUser.id])
+        assertNull("recovery record cleared after cleanup", SetupPrefs(app).panelAccountPending)
+        assertEquals("Continue after pre-swap cleanup shows FailedClean", PanelAccountCoordinator.UiState.FailedClean, PanelAccountCoordinator.state)
+        assertNull("admin sign-in not marked answered while FailedClean is shown", SetupPrefs(app).panelAccountAnswered)
+
+        // User can tap Try again from FailedClean and finish creating the account
+        PanelAccountCoordinator.createAccount(app)
+        assertEquals(PanelAccountCoordinator.UiState.Done("Wall panel"), PanelAccountCoordinator.state)
+    }
+
+    @Test
+    fun continueOnRevokeUnconfirmedAlwaysRunsCleanupOffMainThreadEvenWhenKeystoreReturnsBetweenReads() {
+        val panelUser = ha.addUser(id = "p-bgclean", name = "Wall panel", groupIds = listOf("system-users"), username = "wall_panel_bg1")
+        HaAuth.storeSignIn(ha.adminAuth, "test", notify = false)
+        SetupPrefs(app).panelAccountPending = PanelAccountRecovery(
+            step = PanelAccountRecovery.Step.REVOKING_ADMIN,
+            haBase = ha.base,
+            adminMark = PanelAccountRecovery.tokenMark(ha.adminAuth.refreshToken),
+            displayName = "Wall panel",
+            username = "wall_panel_bg1",
+            userId = panelUser.id,
+            knownUserIds = setOf(ha.adminUser.id),
+            loginOwned = true,
+            newTokenMark = "unused-new-mark",
+        ).encode()
+
+        FakeAndroidKeyStore.down = true
+        prefs = KioskPrefs(app)
+        prefsField.set(HaAuth, prefs)
+        PanelAccountCoordinator.recoverOnStartup(app)
+        assertEquals(PanelAccountCoordinator.UiState.RevokeUnconfirmed("Wall panel", switchConfirmed = false), PanelAccountCoordinator.state)
+
+        val callerThread = Thread.currentThread()
+        val deleteThread = java.util.concurrent.atomic.AtomicReference<Thread?>()
+        val doneLatch = CountDownLatch(1)
+        ha.onDeleteUser = { _, del ->
+            deleteThread.set(Thread.currentThread())
+            if (del()) FakeHaAccountServer.WsOutcome.Result(null) else FakeHaAccountServer.WsOutcome.Error("not_found", "User not found")
+        }
+
+        // Flip Keystore back on right after dismiss's initial caller-thread auth read, before workflow runs
+        PanelAccountCoordinator.background = { name, work ->
+            Thread({
+                try {
+                    FakeAndroidKeyStore.down = false
+                    work()
+                } finally {
+                    doneLatch.countDown()
+                }
+            }, name).apply { isDaemon = true }.start()
+        }
+        // Also flip Keystore on if authState is queried a second time on caller thread (reproduces old else-branch race)
+        val origPrefs = prefs
+        var authReadsOnCaller = 0
+        val flippingCtx = object : android.content.ContextWrapper(app) {
+            override fun getApplicationContext(): Context = this
+            override fun getSharedPreferences(name: String, mode: Int): android.content.SharedPreferences {
+                val base = super.getSharedPreferences(name, mode)
+                if (name != "auth") return base
+                return object : android.content.SharedPreferences by base {
+                    override fun getString(key: String?, defValue: String?): String? {
+                        if (Thread.currentThread() === callerThread && key == "refresh_token" && ++authReadsOnCaller >= 3) {
+                            FakeAndroidKeyStore.down = false
+                        }
+                        return base.getString(key, defValue)
+                    }
+                }
+            }
+        }
+        prefsField.set(HaAuth, KioskPrefs(flippingCtx))
+        try {
+            PanelAccountCoordinator.dismiss(app)
+            assertTrue("background cleanup thread ran", doneLatch.await(5, TimeUnit.SECONDS))
+            assertNotNull("deleteUser was called", deleteThread.get())
+            assertTrue("cleanup must not run on caller/main thread", deleteThread.get() !== callerThread)
+            assertEquals("panel-account-cleanup", deleteThread.get()?.name)
+            assertEquals(PanelAccountCoordinator.UiState.FailedClean, PanelAccountCoordinator.state)
+        } finally {
+            prefsField.set(HaAuth, origPrefs)
+            FakeAndroidKeyStore.down = false
+        }
+    }
+
+    @Test
+    fun lostCreateReplyMatchingUserSetsMaybeOtherPanelTrueWhileCreatedUserLeavesItFalse() {
+        // Case 1: createUser answer lost while a user with matching display name appears -> found by name only -> maybeOtherPanel = true
+        freshSignInAsAdmin()
+        PanelAccountCoordinator.onHaStepDone(app)
+        ha.onCreateUser = { _, _, create ->
+            create()
+            FakeHaAccountServer.WsOutcome.DropConnection
+        }
+        PanelAccountCoordinator.createAccount(app)
+        assertEquals(
+            PanelAccountCoordinator.UiState.FailedLeftover("Wall panel", maybeOtherPanel = true),
+            PanelAccountCoordinator.state,
+        )
+
+        // Signing out / switching sign-in carries maybeOtherPanel = true into SupersededLeftover
+        val other = ha.addUser(id = "other-uncertain", name = "Sam", groupIds = listOf("system-admin"), username = "sam")
+        val (otherAuth, _) = ha.issueTokens(other.id)
+        HaAuth.storeSignIn(otherAuth, "test", notify = false)
+        PanelAccountCoordinator.onSignInChanged(app)
+        assertEquals(
+            PanelAccountCoordinator.UiState.SupersededLeftover("Wall panel", maybeOtherPanel = true),
+            PanelAccountCoordinator.state,
+        )
+
+        // Case 2: this panel really created the user (received its id), then createLogin + rollback delete fail -> maybeOtherPanel = false
+        PanelAccountCoordinator.dismiss(app)
+        PanelAccountCoordinator.resetForTests()
+        val (admin2Auth, _) = ha.issueTokens(ha.adminUser.id)
+        freshSignInAsAdmin(admin2Auth)
+        ha.onCreateUser = null
+        ha.onCreateCredentials = { _, _, _, _ -> FakeHaAccountServer.WsOutcome.Error("unknown_error", "refused") }
+        ha.onDeleteUser = { _, _ -> FakeHaAccountServer.WsOutcome.DropConnection }
+        PanelAccountCoordinator.onHaStepDone(app)
+        PanelAccountCoordinator.createAccount(app)
+        assertEquals(
+            PanelAccountCoordinator.UiState.FailedLeftover("Wall panel 2", maybeOtherPanel = false),
+            PanelAccountCoordinator.state,
+        )
+    }
+
+    @Test
+    fun startupRevokeUnconfirmedWithAdminStillActiveUsesUnconfirmedSwitch() {
+        val panelUser = ha.addUser(id = "p-admin-active", name = "Wall panel", groupIds = listOf("system-users"), username = "wall_panel_act1")
+        HaAuth.storeSignIn(ha.adminAuth, "test", notify = false)
+        SetupPrefs(app).panelAccountPending = PanelAccountRecovery(
+            step = PanelAccountRecovery.Step.REVOKING_ADMIN,
+            haBase = ha.base,
+            adminMark = PanelAccountRecovery.tokenMark(ha.adminAuth.refreshToken),
+            displayName = "Wall panel",
+            username = "wall_panel_act1",
+            userId = panelUser.id,
+            knownUserIds = setOf(ha.adminUser.id),
+            loginOwned = true,
+            newTokenMark = "unused-new-mark",
+        ).encode()
+
+        // Keystore is down when workflow.recoverOnStartup() checks currentSignIn(), then comes back (showing adminAuth)
+        // right when PanelAccountCoordinator reads currentTokenMark() to pick UiState.
+        FakeAndroidKeyStore.down = true
+        val origPrefs = prefs
+        val testThread = Thread.currentThread()
+        var refreshReads = 0
+        val recoveringCtx = object : android.content.ContextWrapper(app) {
+            override fun getApplicationContext(): Context = this
+            override fun getSharedPreferences(name: String, mode: Int): android.content.SharedPreferences {
+                val base = super.getSharedPreferences(name, mode)
+                if (name != "auth") return base
+                return object : android.content.SharedPreferences by base {
+                    override fun getString(key: String?, defValue: String?): String? {
+                        if (Thread.currentThread() === testThread && key == "refresh_token" && ++refreshReads >= 2) {
+                            FakeAndroidKeyStore.down = false
+                        }
+                        return base.getString(key, defValue)
+                    }
+                }
+            }
+        }
+        prefsField.set(HaAuth, KioskPrefs(recoveringCtx))
+        try {
+            PanelAccountCoordinator.recoverOnStartup(app)
+            assertEquals(
+                PanelAccountCoordinator.UiState.RevokeUnconfirmed("Wall panel", switchConfirmed = false),
+                PanelAccountCoordinator.state,
+            )
+        } finally {
+            prefsField.set(HaAuth, origPrefs)
+            FakeAndroidKeyStore.down = false
+        }
+    }
+
+    @Test
+    fun continueOnConfirmedRevokeUnconfirmedAdvancesImmediatelyWhileFinishingInBackground() {
+        ha.onRevoke = { _, _ -> 200 to "" }
+        freshSignInAsAdmin()
+        PanelAccountCoordinator.onHaStepDone(app)
+        PanelAccountCoordinator.createAccount(app)
+        assertEquals(PanelAccountCoordinator.UiState.RevokeUnconfirmed("Wall panel", switchConfirmed = true), PanelAccountCoordinator.state)
+        val panelMark = PanelAccountRecovery.tokenMark(HaAuth.stored!!.refreshToken)
+
+        val release = CountDownLatch(1)
+        val finished = CountDownLatch(1)
+        val bgThread = java.util.concurrent.atomic.AtomicReference<Thread?>()
+        PanelAccountCoordinator.background = { name, work ->
+            Thread({
+                try {
+                    assertTrue(release.await(5, TimeUnit.SECONDS))
+                    bgThread.set(Thread.currentThread())
+                    work()
+                } finally {
+                    finished.countDown()
+                }
+            }, name).apply { isDaemon = true }.start()
+        }
+
+        PanelAccountCoordinator.dismiss(app)
+        // Confirmed switch advances setup at once (Idle, never Working) before background completes
+        assertEquals(PanelAccountCoordinator.UiState.Idle, PanelAccountCoordinator.state)
+        assertFalse("setup moves on immediately", PanelAccountCoordinator.isPending)
+
+        release.countDown()
+        assertTrue(finished.await(5, TimeUnit.SECONDS))
+        assertEquals("panel-account-cleanup", bgThread.get()?.name)
+        assertEquals("stays Idle after background cleanup", PanelAccountCoordinator.UiState.Idle, PanelAccountCoordinator.state)
+        assertNull("recovery record cleared in background", SetupPrefs(app).panelAccountPending)
+        assertEquals("panel account marked answered", panelMark, SetupPrefs(app).panelAccountAnswered)
+        assertEquals(listOf(ha.adminAuth), prefs.endingSignIns().orEmpty().map { it.auth })
+    }
+
+    @Test
+    fun continueOnUnconfirmedRevokeWaitsWithNeutralBusyStateAndNeverPullsOutAfterSetupEnds() {
+        fun setupPreSwapKeystoreOutage(userId: String, username: String) {
+            PanelAccountCoordinator.resetForTests()
+            SetupPrefs(app).dashboardAnswered = false
+            ha.addUser(id = userId, name = "Wall panel", groupIds = listOf("system-users"), username = username)
+            HaAuth.storeSignIn(ha.adminAuth, "test", notify = false)
+            SetupPrefs(app).panelAccountPending = PanelAccountRecovery(
+                step = PanelAccountRecovery.Step.REVOKING_ADMIN,
+                haBase = ha.base,
+                adminMark = PanelAccountRecovery.tokenMark(ha.adminAuth.refreshToken),
+                displayName = "Wall panel",
+                username = username,
+                userId = userId,
+                knownUserIds = setOf(ha.adminUser.id),
+                loginOwned = true,
+                newTokenMark = "unused-new-mark",
+            ).encode()
+            FakeAndroidKeyStore.down = true
+            prefs = KioskPrefs(app)
+            prefsField.set(HaAuth, prefs)
+            PanelAccountCoordinator.background = { _, work -> work() }
+            PanelAccountCoordinator.recoverOnStartup(app)
+            assertEquals(PanelAccountCoordinator.UiState.RevokeUnconfirmed("Wall panel", switchConfirmed = false), PanelAccountCoordinator.state)
+        }
+
+        // Part 1: While setup is still on, Continue holds neutral busy state (never Working), then shows FailedClean
+        setupPreSwapKeystoreOutage("p-neutral-1", "wall_panel_neu1")
+        FakeAndroidKeyStore.down = false
+        val release1 = CountDownLatch(1)
+        val done1 = CountDownLatch(1)
+        PanelAccountCoordinator.background = { name, work ->
+            Thread({
+                try {
+                    assertTrue(release1.await(5, TimeUnit.SECONDS))
+                    work()
+                } finally {
+                    done1.countDown()
+                }
+            }, name).apply { isDaemon = true }.start()
+        }
+        PanelAccountCoordinator.dismiss(app)
+        assertEquals(
+            "holds same neutral screen with busy=true instead of Working",
+            PanelAccountCoordinator.UiState.RevokeUnconfirmed("Wall panel", switchConfirmed = false, busy = true),
+            PanelAccountCoordinator.state,
+        )
+        release1.countDown()
+        assertTrue(done1.await(5, TimeUnit.SECONDS))
+        assertEquals(PanelAccountCoordinator.UiState.FailedClean, PanelAccountCoordinator.state)
+        assertNull("half-made user cleaned up", ha.users["p-neutral-1"])
+
+        // Part 2: If setup finishes before background cleanup returns, it does NOT pull the user back into setup
+        setupPreSwapKeystoreOutage("p-neutral-2", "wall_panel_neu2")
+        FakeAndroidKeyStore.down = false
+        val release2 = CountDownLatch(1)
+        val done2 = CountDownLatch(1)
+        PanelAccountCoordinator.background = { name, work ->
+            Thread({
+                try {
+                    assertTrue(release2.await(5, TimeUnit.SECONDS))
+                    work()
+                } finally {
+                    done2.countDown()
+                }
+            }, name).apply { isDaemon = true }.start()
+        }
+        PanelAccountCoordinator.dismiss(app)
+        assertEquals(
+            PanelAccountCoordinator.UiState.RevokeUnconfirmed("Wall panel", switchConfirmed = false, busy = true),
+            PanelAccountCoordinator.state,
+        )
+        SetupPrefs(app).dashboardAnswered = true
+        release2.countDown()
+        assertTrue(done2.await(5, TimeUnit.SECONDS))
+        assertEquals("never pulls back into setup after setup finished", PanelAccountCoordinator.UiState.Idle, PanelAccountCoordinator.state)
+        assertNull("half-made user still cleaned up", ha.users["p-neutral-2"])
+    }
+
+    @Test
+    fun doubleDismissAfterKeystoreOutageContinueKeepsRecoveryRecord() {
+        val panelUser = ha.addUser(id = "p-dbltap", name = "Wall panel", groupIds = listOf("system-users"), username = "wall_panel_dbl1")
+        HaAuth.storeSignIn(ha.adminAuth, "test", notify = false)
+        val encoded = PanelAccountRecovery(
+            step = PanelAccountRecovery.Step.REVOKING_ADMIN,
+            haBase = ha.base,
+            adminMark = PanelAccountRecovery.tokenMark(ha.adminAuth.refreshToken),
+            displayName = "Wall panel",
+            username = "wall_panel_dbl1",
+            userId = panelUser.id,
+            knownUserIds = setOf(ha.adminUser.id),
+            loginOwned = true,
+            newTokenMark = "unused-new-mark",
+        ).encode()
+        SetupPrefs(app).panelAccountPending = encoded
+
+        // Startup while Keystore is down -> RevokeUnconfirmed(switchConfirmed = false)
+        FakeAndroidKeyStore.down = true
+        prefs = KioskPrefs(app)
+        prefsField.set(HaAuth, prefs)
+        PanelAccountCoordinator.recoverOnStartup(app)
+        assertEquals(PanelAccountCoordinator.UiState.RevokeUnconfirmed("Wall panel", switchConfirmed = false), PanelAccountCoordinator.state)
+
+        // First Continue while Keystore is still down: keeps recovery record and moves to Idle
+        PanelAccountCoordinator.dismiss(app)
+        assertEquals(PanelAccountCoordinator.UiState.Idle, PanelAccountCoordinator.state)
+        assertEquals("recovery record preserved after first Continue during outage", encoded, SetupPrefs(app).panelAccountPending)
+
+        // Second (double-tap) Continue while already Idle: returns immediately without clearing recovery record
+        PanelAccountCoordinator.dismiss(app)
+        assertEquals(PanelAccountCoordinator.UiState.Idle, PanelAccountCoordinator.state)
+        assertEquals("double-tap Continue must not clear recovery record", encoded, SetupPrefs(app).panelAccountPending)
+        FakeAndroidKeyStore.down = false
     }
 }

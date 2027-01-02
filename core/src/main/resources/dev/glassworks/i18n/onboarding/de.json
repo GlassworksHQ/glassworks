@@ -340,7 +340,10 @@
   "onboarding.account.failed.title": "Das hat nicht geklappt",
   "onboarding.account.failed.body": "Das Konto wurde nicht eingerichtet, und es ist nichts davon übrig. Das Panel verwendet weiter deins.",
   "onboarding.account.failed.leftover": "Das Panel verwendet weiter deins, und in Home Assistant ist möglicherweise noch der unfertige Benutzer „{name}“ vorhanden. Du kannst ihn unter Einstellungen → Personen → Benutzer löschen.",
+  "onboarding.account.failed.leftover_uncertain": "Das Panel verwendet weiter deins. In Home Assistant ist vielleicht ein Benutzer „{name}“ übrig. Wenn ihn kein anderes Panel nutzt, kannst du ihn löschen.",
   "onboarding.account.not_ended.title": "Eins ist noch zu tun",
   "onboarding.account.not_ended.body": "Das Panel verwendet jetzt sein eigenes Konto. Home Assistant hat aber nicht bestätigt, dass deine Anmeldung beendet ist. Beende sie in deinem Home-Assistant-Profil unter Sicherheit.",
-  "onboarding.account.failed.superseded_leftover": "Die Anmeldung des Panels hat sich während der Einrichtung geändert, und Home Assistant konnte nicht bestätigen, dass der Benutzer „{name}“ entfernt wurde. Prüfe „Personen“ in Home Assistant."
+  "onboarding.account.not_ended.uncertain": "Das Panel kann noch nicht prüfen, ob der Wechsel zum eigenen Konto fertig ist. Versuche es gleich noch einmal oder fahre erstmal fort.",
+  "onboarding.account.failed.superseded_leftover": "Die Anmeldung des Panels hat sich während der Einrichtung geändert, und Home Assistant konnte nicht bestätigen, dass der Benutzer „{name}“ entfernt wurde. Prüfe „Personen“ in Home Assistant.",
+  "onboarding.account.failed.superseded_leftover_uncertain": "Die Anmeldung des Panels hat sich vor Abschluss geändert. In Home Assistant ist vielleicht ein Benutzer „{name}“ übrig. Wenn ihn kein anderes Panel nutzt, kannst du ihn löschen."
 }

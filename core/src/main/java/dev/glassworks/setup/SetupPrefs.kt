@@ -91,8 +91,14 @@ class SetupPrefs(context: Context) {
         set(v) { writePanelAccountPending(v) }
 
     /** Persists or clears `panel_account_pending`, returning whether `commit()` succeeded. */
-    @JvmSynthetic internal fun writePanelAccountPending(v: String?): Boolean =
-        sp.edit().run { if (v == null) remove("panel_account_pending") else putString("panel_account_pending", v) }.commit()
+    @JvmSynthetic internal fun writePanelAccountPending(v: String?): Boolean {
+        val before = sp.getString("panel_account_pending", null)
+        val ok = sp.edit().run { if (v == null) remove("panel_account_pending") else putString("panel_account_pending", v) }.commit()
+        if (!ok) {
+            sp.edit().run { if (before == null) remove("panel_account_pending") else putString("panel_account_pending", before) }.commit()
+        }
+        return ok
+    }
 
     /** Non-reversible token fingerprint of the sign-in for which the panel-account screen was already answered. */
     var panelAccountAnswered: String?
