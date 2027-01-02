@@ -36,10 +36,10 @@ class PanesQuestion(
     fun pick(offer: PanelExtensions.Offer, on: Boolean, preview: Boolean) { shards?.pick(offer.id, on, preview) }
 
     /**
-     * Turns on what's [wanted] of the panes and adds the shards that were picked, both at once, and calls [done]. A download
+     * Turns on what's [wanted] of the panes, touching only those that [changed] (null: all), and adds the shards that were picked, both at once, and calls [done]. A download
      * that takes longer than [ShardsStep.WAIT_MS] goes on by itself, and the dashboard says how it ended ([ShardsNote]).
      */
-    fun answer(wanted: BooleanArray, budgetMs: Long, done: (Outcome) -> Unit) {
+    fun answer(wanted: BooleanArray, budgetMs: Long, changed: BooleanArray? = null, done: (Outcome) -> Unit) {
         var panesDone: PanesStep.Outcome? = null
         var shardsDone = shards == null || extras.isEmpty() || shards.nothingToAdd
         val told = AtomicBoolean()
@@ -55,6 +55,6 @@ class PanesQuestion(
             shards?.add { shardsDone = true; end() }
             later(ShardsStep.WAIT_MS) { shardsDone = true; end() }
         }
-        background { val o = panes.attempt(wanted, budgetMs); post { panesDone = o; end() } }
+        background { val o = panes.attempt(wanted, budgetMs, changed); post { panesDone = o; end() } }
     }
 }

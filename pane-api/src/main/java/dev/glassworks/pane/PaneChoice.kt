@@ -8,7 +8,7 @@ package dev.glassworks.pane
  * A pane's card on setup's Panes step ("What should it do?"): its name, a line under it and a switch.
  * The step only chooses which panes are on. A pane that is on then shows its own [SetupStep]s under
  * Panes in the setup rail, where it is configured (the radio's mode). Continue on the Panes step applies
- * every card.
+ * the cards that were changed.
  */
 class PaneChoice(
     private val titleProvider: () -> String,
@@ -16,8 +16,8 @@ class PaneChoice(
     /** On now. Cheap, main thread. */
     val on: () -> Boolean,
     /**
-     * Applies the switch. Runs off the main thread and may block. Called on every Continue, also when
-     * nothing changed. Turning a pane on only says so: its own steps configure it. Null when it worked,
+     * Applies the switch. Runs off the main thread and may block. Called on a Continue
+     * that changed it, and by an older Kiln on every one. Turning a pane on only says so: its own steps configure it. Null when it worked,
      * else why not, in words for the person at the panel.
      */
     val apply: (on: Boolean) -> String?,

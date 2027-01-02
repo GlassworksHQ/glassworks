@@ -37,7 +37,8 @@ private val T = Catalog("onboarding")
  * first names (`set_ha`, `set_radio`, `set_radio_allow`) still work: Kiln sends them.
  * `pairing.arm` opens pairing over the LAN again for a while (dev.glassworks.setup.LanSetup).
  * The Panes step ([PanesStep]) is the state's `panes`, one card per pane (`id`, `title`, `detail`, `on`), and
- * `panes.set` (`on`: the ids to turn on, comma-separated) answers it as the panel's Continue does: every other card off.
+ * `panes.change` (`on` and `off`: the ids to turn on and off, comma-separated) answers it as the panel's Continue does: every
+ * other card stays as it is. Its first version, `panes.set` (`on` only), turns every other card off.
  * `wifi.scan` answers with the networks the panel sees (`networks`, besides the state), and `wifi.join` (`ssid`,
  * `password`) joins one, after the reply is written: the panel's screen shows how it goes (#197).
  * The same loop serves the LAN's WebSocket (LanSetup), where [mayChange] is false until the browser
@@ -268,9 +269,9 @@ class SetupChannel(
             } to null
             WIFI_SCAN -> reply(id, state = state(), networks = WifiNetwork.list(backend.hotspotNetworks() ?: backend.scanWifi())) to null
             WIFI_JOIN -> joinWifi(id, req)
-            PANES_SET -> if (panes == null) reply(id, error = "Unknown request '$asked'.") to null else {
-                val on = req.optString("on", "").split(',').map { it.trim() }.filter { it.isNotEmpty() }.toSet()
-                when (val err = panes.set(on)) {
+            PANES_SET, PANES_CHANGE -> if (panes == null) reply(id, error = "Unknown request '$asked'.") to null else {
+                fun ids(key: String) = req.optString(key, "").split(',').map { it.trim() }.filter { it.isNotEmpty() }.toSet()
+                when (val err = if (op == PANES_CHANGE) panes.change(ids("on"), ids("off")) else panes.set(ids("on"))) {
                     null -> { backend.panesAnswered(); reply(id, state = state()) }
                     else -> reply(id, error = err)
                 } to null
@@ -400,13 +401,14 @@ class SetupChannel(
         const val PANES = "panes"
         const val SHARDS_INSTALL = "shards.install"
         const val PANES_SET = "panes.set"
+        const val PANES_CHANGE = "panes.change"
         const val WIFI_OFF = "The panel's Wi-Fi is turned off, and it can't turn it on itself. Turn on Wi-Fi on the panel first."
         const val ON_A_NETWORK = "The panel is on a network already. Change its Wi-Fi on the panel's screen."
         const val NOT_PAIRED = "Pair with the panel first: enter the code it shows."
         /** The core's keys in the state; no step may take them. */
         val CORE_KEYS = setOf("ip", "ha", "online", "shards", PANES)
         /** The core's requests, by every name they have. */
-        val CORE_OPS = setOf("state", HA_SET_URL, HA_SET_DASHBOARD, "set_ha", PAIRING_ARM, WIFI_SCAN, WIFI_JOIN, PANES_SET, SHARDS_INSTALL)
+        val CORE_OPS = setOf("state", HA_SET_URL, HA_SET_DASHBOARD, "set_ha", PAIRING_ARM, WIFI_SCAN, WIFI_JOIN, PANES_SET, PANES_CHANGE, SHARDS_INSTALL)
 
         /**
          * No network takes a longer password: at most 63 bytes of UTF-8, or 64 ASCII hex digits (a raw WPA key). Shorter ones go

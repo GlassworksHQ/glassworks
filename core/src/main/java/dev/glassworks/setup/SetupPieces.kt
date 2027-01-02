@@ -173,13 +173,15 @@ internal class SetupGo(context: Context) : TextView(context) {
         // How far it's on from what it was to what it is, whichever way it goes.
         val k = if (!moves) 1f else if (waits) part else 1 - part
         val wide = if (moves) StagePaint.mix(wasWide.toFloat(), width.toFloat(), StagePaint.smooth(k)).toInt() else width
-        for ((d, a) in listOf(white to 1 - part, dim to part)) if (a > 0f) { d.alpha = (a * 255 + .5f).toInt(); d.setBounds(0, 0, wide, height); d.draw(c) }
+        // Its step needs something first: quiet too, and nothing turns.
+        val off = !isEnabled && !waits && !moves
+        for ((d, a) in listOf(white to if (off) 0f else 1 - part, dim to if (off) 1f else part)) if (a > 0f) { d.alpha = (a * 255 + .5f).toInt(); d.setBounds(0, 0, wide, height); d.draw(c) }
         was?.takeIf { moves }?.let { old ->
             old.paint.color = SetupLight.fade(if (waits) INK else Glass.TX, 1 - StagePaint.smooth(k / .6f))
             c.save(); c.translate((wide - old.width) / 2f, (height - old.height) / 2f); old.draw(c); c.restore()
         }
         val a = if (moves) StagePaint.smooth((k - .4f) / .6f) else 1f
-        setInk(SetupLight.fade(if (waits) Glass.TX else INK, a))
+        setInk(if (off) OFF_INK else SetupLight.fade(if (waits) Glass.TX else INK, a))
         c.save()
         c.translate((wide - width) / 2f, 0f)
         super.onDraw(c)
@@ -206,6 +208,7 @@ internal class SetupGo(context: Context) : TextView(context) {
     companion object {
         const val CHANGE_MS = 200L
         private const val INK = 0xFF0D0F15.toInt()
+        private val OFF_INK = 0xFFA9ABB6.toInt()
     }
 }
 

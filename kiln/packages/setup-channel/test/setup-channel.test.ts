@@ -74,6 +74,56 @@ describe('setup channel', () => {
     expect(c.state?.radio.threadJoin).toEqual({ phase: 'joined', role: 'child' });
   });
 
+  it('radio.answer asks nothing of the radio, and an older app is told nothing for it', async () => {
+    const answer = async (radio: Partial<SetupState['radio']>, old: boolean, error = `Unknown request 'radio.answer'.`) => {
+      const sent: string[] = [];
+      let cb: (c: Uint8Array) => void = () => {};
+      const c = new SetupChannel({
+        onData: (f) => { cb = f; }, close: async () => {},
+        write: async (d) => {
+          const m = JSON.parse(new TextDecoder().decode(d));
+          sent.push(m.mode ? `${m.op} ${m.mode}` : m.op);
+          const r = old && m.op === 'radio.answer' ? { id: m.id, ok: false, error } : { id: m.id, ok: true, state: { ...base, radio: { ...base.radio, ...radio } } };
+          queueMicrotask(() => cb(new TextEncoder().encode(`${JSON.stringify(r)}\n`)));
+        },
+      });
+      await c.answerRadio().catch((e: Error) => sent.push(e.message));
+      return sent;
+    };
+    expect(await answer({ mode: 'thread', answered: false }, false)).toEqual(['radio.answer']);
+    // An older app is told nothing at all, in Off either: a role on its way there says "Off, not answered" too.
+    for (const radio of [{ mode: 'off', answered: false }, { mode: 'thread', answered: false }, { mode: 'off', answered: true }, { mode: 'off' }]) {
+      expect(await answer(radio, true)).toEqual(['radio.answer', 'state']);
+    }
+    expect(await answer({}, true, 'Pair with the panel first.')).toEqual(['radio.answer', 'Pair with the panel first.']);
+  });
+
+  it('panes.change names only what was changed, and an older app gets the whole list with the radio left alone', async () => {
+    const change = async (changed: Record<string, boolean>, old: boolean) => {
+      const sent: string[] = [];
+      let cb: (c: Uint8Array) => void = () => {};
+      const panes = [['assist', true], ['sendspin', false], ['radio', false]].map(([id, on]) => ({ id: String(id), title: '', detail: '', on: !!on }));
+      const c = new SetupChannel({
+        onData: (f) => { cb = f; }, close: async () => {},
+        write: async (d) => {
+          const m = JSON.parse(new TextDecoder().decode(d));
+          if (m.op !== 'state') sent.push(`${m.op} +${m.on}${m.off === undefined ? '' : ` -${m.off}`}`);
+          const r = old && m.op === 'panes.change' ? { id: m.id, ok: false, error: `Unknown request 'panes.change'.` } : { id: m.id, ok: true, state: { ...base, panes } };
+          queueMicrotask(() => cb(new TextEncoder().encode(`${JSON.stringify(r)}\n`)));
+        },
+      });
+      await c.changePanes(changed);
+      return sent;
+    };
+    expect(await change({}, false)).toEqual(['panes.change + -']);
+    expect(await change({ sendspin: true, assist: false, radio: false }, false)).toEqual(['panes.change +sendspin -assist,radio']);
+    // "on" asks nothing of an older app's radio; off the list it would turn off a role that only waits for its agent.
+    expect((await change({}, true)).at(-1)).toBe('panes.set +assist,radio');
+    expect((await change({ sendspin: true, assist: false }, true)).at(-1)).toBe('panes.set +sendspin,radio');
+    expect((await change({ radio: true }, true)).at(-1)).toBe('panes.set +assist,radio');
+    expect((await change({ radio: false }, true)).at(-1)).toBe('panes.set +assist');
+  });
+
   it('wifi.scan answers with the networks; wifi.join sends the network and is refused while online', async () => {
     const app = fakeApp();
     const c = new SetupChannel(app);

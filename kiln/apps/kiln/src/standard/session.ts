@@ -7,7 +7,7 @@ import { AdbAuthTimeout, AdbBusy, type AdbKey, type PanelShell } from '@glasswor
 import type { DetectedFrame } from '@glassworks/frames/catalog';
 import { IMPROV_SOCKET, Steps, applySettings, canJudge, compileInBackground, kioskVersion, readFastStart, type FastStartJob } from '@glassworks/app-adb';
 import { fmtSize, type AppPhase, type AppResult, type AppSettings, type BackupFile, type Devices, type InstallStop } from '@glassworks/kiln-core';
-import { type DashboardEngine, openSignInWindow } from '@glassworks/setup-channel';
+import { type DashboardEngine, openSignInWindow, type PaneChanges } from '@glassworks/setup-channel';
 import { kilnText as t } from '../i18n/kiln';
 import { usbKey } from '../device/usbKey';
 import { AdbSetUp } from '../setup/adbSetUp';
@@ -655,8 +655,8 @@ export class StandardSession implements SetupSteps, WifiSteps {
   scanWifi(): Promise<void> { return this.setUp.scanWifi(); }
   joinWifi(ssid: string, psk: string): Promise<void> { return this.setUp.joinWifi(ssid, psk); }
   get fresh(): number { return this.setUp.fresh; }
-  get panesDraft(): Record<string, boolean> | undefined { return this.setUp.panesDraft; }
-  set panesDraft(v: Record<string, boolean> | undefined) { this.setUp.panesDraft = v; }
+  get panesDraft(): PaneChanges | undefined { return this.setUp.panesDraft; }
+  set panesDraft(v: PaneChanges | undefined) { this.setUp.panesDraft = v; }
   get haAddress(): string | undefined { return this.setUp.haAddress; }
   set haAddress(v: string | undefined) { this.setUp.haAddress = v; }
   dashboardVisible(first: number) { this.setUp.dashboardVisible(first); }
@@ -668,9 +668,10 @@ export class StandardSession implements SetupSteps, WifiSteps {
   skipHa(url: string): Promise<void> { return this.setUp.skipHa(url); }
   installShards(ids: readonly string[]): Promise<void> { return this.steps.installShards(ids); }
   panes(): Promise<void> { return this.setUp.panes(); }
-  applyPanes(on: readonly string[]): Promise<void> { return this.setUp.applyPanes(on); }
+  applyPanes(changed: PaneChanges): Promise<void> { return this.setUp.applyPanes(changed); }
   radio(): Promise<void> { return this.setUp.radio(); }
   applyRadio(mode: string): Promise<void> { return this.setUp.applyRadio(mode); }
+  answerRadio(): Promise<void> { return this.setUp.answerRadio(); }
 
   /** Apps the App step found that may take the screen from ours, for Done (AppResult). */
   private otherLaunchers?: string[];

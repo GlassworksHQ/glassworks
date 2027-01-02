@@ -44,7 +44,9 @@ class SetupPictureClearTest {
         val words = SetupEyes.views(column).filter { it.isShown && (it is TextView && it.text.isNotBlank() || it.isClickable || it.background != null) }
             .map { it to SetupEyes.seen(s, it) }.filter { (_, r) -> !r.isEmpty }.toList()
         val wrong = ArrayList<String>()
-        if (tiles.size != if (on.over) 4 else 5) wrong += "$at: ${tiles.size} devices"
+        // The question fills a square screen: nothing stands around the small stack there.
+        val none = page == RadioPages.Page.QUESTION && on.over && on.w > on.h * .8f
+        if (tiles.size != if (none) 0 else if (on.over) 4 else 5) wrong += "$at: ${tiles.size} devices"
         for ((what, r) in picture) for ((v, w) in words) if (RectF.intersects(r, RectF(w))) wrong += "$at: $what $r is behind ${(v as? TextView)?.text ?: v.javaClass.simpleName} $w"
         for ((i, r) in tiles.withIndex()) {
             if (r.left < 0 || r.top < 0 || r.right > on.w || r.bottom > on.h) wrong += "$at: a device $r is past the edge"

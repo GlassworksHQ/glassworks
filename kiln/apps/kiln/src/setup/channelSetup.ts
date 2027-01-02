@@ -2,7 +2,7 @@
 // panel's own page) and the radio role. The same code whether the channel comes over USB (Kiln's wizard,
 // through adb) or the LAN (the panel's own page, #34): only `open` differs.
 import { DEFAULT_PANEL } from '@glassworks/frames/words';
-import { candidates, DEFAULT_DASHBOARD, type DashboardEngine, kilnSignInUrl, NoAnswer, NOT_PAIRED, NotSent, openSignInWindow, Refused, serverPart, validHaUrl, type SetupChannel, type SetupState, type WifiNetwork } from '@glassworks/setup-channel';
+import { candidates, DEFAULT_DASHBOARD, type DashboardEngine, kilnSignInUrl, NoAnswer, NOT_PAIRED, NotSent, openSignInWindow, Refused, serverPart, validHaUrl, type SetupChannel, type SetupState, type WifiNetwork, type PaneChanges } from '@glassworks/setup-channel';
 import type { Setup, SetupOffers } from '../wizard/state';
 import { setupText as t } from '../i18n/setup';
 import { panelSaid } from '../lan/panelSaid';
@@ -49,8 +49,8 @@ export interface SetupSteps {
   click(name: string, run: () => Promise<void> | void): Promise<void>;
   /** The Home Assistant address as the person typed it, shown again if they come back to the step. */
   haAddress?: string;
-  /** The Panes switches as the person set them, kept if the step's screen goes and comes back (pairing again). */
-  panesDraft?: Record<string, boolean>;
+  /** The Panes switches the person changed, by id, kept if the step's screen goes and comes back (pairing again). */
+  panesDraft?: PaneChanges;
   /** Unsaved dashboard and display mode choices, kept across Back navigation until saved. */
   dashboardDraft?: { dashboard?: string; engine?: DashboardEngine };
   dashboardVisible?(first: number): void;
@@ -62,10 +62,12 @@ export interface SetupSteps {
   skipHa(url: string): Promise<void>;
   /** The Panes step, when the app offers it; else on to the radio. */
   panes(): Promise<void>;
-  /** Continue on Panes: the cards whose ids are in `on` on, every other off. */
-  applyPanes(on: readonly string[]): Promise<void>;
+  /** Continue on Panes, with the cards that were changed: on or off, by id. Every other pane is left alone. */
+  applyPanes(changed: PaneChanges): Promise<void>;
   radio(): Promise<void>;
   applyRadio(mode: string): Promise<void>;
+  /** Not now: the step is answered, and the radio stays as it is. */
+  answerRadio(): Promise<void>;
   /** Ends setup; a promise keeps the button that ran it busy until it settles. */
   finish(): void | Promise<void>;
 }
@@ -95,6 +97,8 @@ export const joinNote = (ssid: string) => t('wifi.lan.joinNote', { ssid });
 
 /** Done's look at the panel: how often it reads, and how many tries (a second each) an app that restarts gets. */
 const FOLLOW_MS = 5000, FOLLOW_TRIES = 60;
+/** How often Off is asked of an agent that gave up, which looks every 3 s, and until when: one answer can take the panel 10 s. */
+const OFF_EVERY_MS = 1000, OFF_FOR_MS = 12_000;
 
 /** How long after a join the page asks whether the panel is still on its setup Wi-Fi (the join didn't happen). */
 export const JOIN_CHECK_MS = 45_000;
@@ -133,6 +137,11 @@ const homeOrigin = (url?: string) => url && validHaUrl(url) ? new URL(url).origi
 
 // The radio's status text, as the app reads it (RadioStep.classify). Neither: it is still starting, or doesn't say.
 const radioFailed = (r: SetupState['radio']) => /^\s*error|needs the root helper/.test(r.status);
+/**
+ * The frame's agent gave up on the role and put the vendor's Zigbee back. Some do nothing for the same role again until they
+ * have seen another one (zr_give_up in glassworks_radio.sh). Nothing of the role runs any more.
+ */
+const radioGaveUp = (r: SetupState['radio']) => radioFailed(r) && /; stock Zig/.test(r.status);
 const radioWorks = (r: SetupState['radio']) => !radioFailed(r) && ((r.mode === 'off' && /^\s*Off/.test(r.status)) ||
   (/^\s*ok (?!.*\(wanted)/.test(r.status) && r.options.some(o => o.id === r.mode && r.status.includes(o.label))));
 
@@ -151,7 +160,7 @@ export class ChannelSetup {
     const s = this.d.phase();
     if (s.phase === 'ha' && s.error) this.d.show({ ...s, error: undefined });
   }
-  panesDraft?: Record<string, boolean>;
+  panesDraft?: PaneChanges;
   dashboardDraft?: { dashboard?: string; engine?: DashboardEngine };
   /** The panel's address on Wi-Fi, from the last state it sent. */
   ip?: string;
@@ -647,28 +656,29 @@ export class ChannelSetup {
   }
 
   /** Continue on Panes. The radio's own step follows only while its card is on; a refusal stays on Panes, saying why. */
-  async applyPanes(on: readonly string[]): Promise<void> {
+  async applyPanes(changed: PaneChanges): Promise<void> {
     const s = this.d.phase();
     if (s.phase !== 'panes') return;
     const wanted = this.begin('panes');
     const stale = () => !wanted();
     this.d.show({ ...s, busy: true, error: undefined });
-    let st: SetupState;
     try {
-      st = await this.save(c => c.setPanes(on), wanted, () => {
+      await this.save(c => c.changePanes(changed), wanted, () => {
         this.fresh++;
         this.panesDraft = undefined;
         return t('setup.dropped');
       });
     } catch (e) {
-      if (!stale()) this.d.show({ ...s, panes: this.channel?.state?.panes ?? s.panes, busy: false, error: this.why(e) });
+      const refused = e instanceof Refused && e.message !== NOT_PAIRED ? changed : s.refused;
+      if (!stale()) this.d.show({ ...s, panes: this.channel?.state?.panes ?? s.panes, busy: false, error: this.why(e), refused });
       return;
     }
     if (stale()) return;
     this.panesDraft = undefined; // applied: the app's state says it now
-    const radioCard = st.panes?.find((p) => p.id === 'radio');
-    if (radioCard && !radioCard.on) { await this.d.done(); return; }
-    await this.radio();
+    const radio = s.panes.find((p) => p.id === 'radio');
+    if (!radio || (changed.radio ?? radio.on)) { await this.radio(); return; }
+    if (changed.radio === false) { await this.d.done(); return; }
+    await this.answerRadio(); // left off: as "Not now", so the panel doesn't ask for it again
   }
 
   /** The radio role. */
@@ -690,10 +700,30 @@ export class ChannelSetup {
     this.ip = st.ip ?? this.ip; // also when setup starts here (#/radio): Done's hand-off needs it
     // A frame without a radio (any Android device) has no radio step: straight to Done.
     if (!st.radio) { await this.d.done(); return; }
+    const { mode, helper, status, options } = st.radio;
+    // A role that doesn't run is no choice to go on with unasked: it opens as what it is, to try again or turn off.
+    const failed = helper && mode !== 'off' && radioFailed(st.radio) && options.some((o) => o.id === mode);
     this.d.show({
       phase: 'radio', radio: st.radio,
-      note: st.radio.helper ? radioNote(st.radio) : t('radio.onlyOff'),
+      note: helper ? radioNote(st.radio) : t('radio.onlyOff'),
+      ...(failed ? { failed: mode, error: panelSaid(status) } : {}),
     });
+  }
+
+  async answerRadio(): Promise<void> {
+    const s = this.d.phase();
+    if (s.phase !== 'radio' && s.phase !== 'panes') return;
+    const wanted = this.begin(s.phase);
+    this.d.show({ ...s, busy: true, error: undefined });
+    try {
+      await this.request((c) => c.answerRadio(), undefined, wanted);
+    } catch (e) {
+      if (!wanted()) return;
+      if (e instanceof Refused && e.message === NOT_PAIRED) { this.d.show({ ...s, busy: false, error: e.message }); return; }
+      // Nothing was to change, so nothing keeps them here: the panel asks on its own screen.
+      this.why(e); // for the log
+    }
+    if (wanted()) await this.d.done();
   }
 
   async applyRadio(mode: string): Promise<void> {
@@ -702,27 +732,46 @@ export class ChannelSetup {
     let now = this.channel?.state;
     if (!now) { this.d.unreachable(); return; }
     const was = now.radio;
+    // Its agent went away while the page was open: there is no radio to ask, and the page starts over with what's left.
+    if (!was.helper && mode !== 'off') {
+      this.fresh++;
+      this.d.show({ phase: 'radio', radio: was, note: t('radio.onlyOff') });
+      return;
+    }
+    // The role this page showed, and somebody chose another one meanwhile (on the panel, in Home Assistant): nobody asked for
+    // the old one back. The page shows the new one.
+    if (mode === s.radio.mode && mode !== was.mode) {
+      this.d.show({ phase: 'radio', radio: was, note: radioNote(was) });
+      return;
+    }
     // the answer can come after the person has moved on (Done, another route): then it changes nothing here
     const wanted = this.begin('radio');
     const stale = () => !wanted();
-    // keeping the mode still answers the panel's radio step (a fresh panel left on Off); an app that
+    // keeping the mode still answers the panel's radio step; an app that
     // doesn't say whether it's answered restarts the radio on a same-mode request, so it's left alone. A mode that
     // doesn't work is asked for again: the panel stored it, and calls that answered.
     // After a dropped connection the state doesn't say whether this step is done, so the person's press always counts.
     if (this.radioDropped || mode !== was.mode || (was.answered === undefined ? radioFailed(was) : !was.answered || !radioWorks(was))) {
-      this.d.show({ ...s, busy: true, note: mode !== was.mode ? t('radio.switching') : s.note, error: undefined });
+      this.d.show({ ...s, busy: true, note: mode !== was.mode ? t('radio.switching') : s.note, error: undefined, failed: undefined });
       try {
-        now = await this.save(c => c.setRadio(mode), wanted, ({ radio }) => {
+        // A role that works is kept by answering the step, not by asking for it again.
+        const keep = !this.radioDropped && mode !== 'off' && mode === was.mode && radioWorks(was);
+        now = await this.save(c => keep ? c.answerRadio() : !radioGaveUp(was) ? c.setRadio(mode)
+          : mode === 'off' ? this.offSeen(c) : this.startAgain(c, mode), wanted, ({ radio }) => {
           this.fresh++;
           this.radioDropped = true;
           return t('setup.droppedRadio', { status: radioSaid(radio?.status ?? '') }, ['status']);
         });
         this.radioDropped = false;
         if (stale()) return;
-        this.d.show({ ...s, radio: now.radio, busy: false, note: radioNote(now.radio) });
+        this.d.show({ ...s, radio: now.radio, busy: false, note: radioNote(now.radio), failed: undefined });
       } catch (e) {
+        // A no carries no state, and the panel may have stored the mode: its state follows in a message of its own.
+        if (e instanceof Refused) await this.channel?.getState().catch(() => undefined);
         if (stale()) return;
-        this.d.show({ ...s, radio: this.channel?.state?.radio ?? s.radio, busy: false, error: this.why(e) });
+        const radio = this.channel?.state?.radio ?? s.radio;
+        const failed = (e instanceof Refused ? e.message !== NOT_PAIRED : radioFailed(radio)) ? mode : undefined;
+        this.d.show({ ...s, radio, busy: false, error: this.why(e), failed });
         return;
       }
     }
@@ -730,6 +779,27 @@ export class ChannelSetup {
     if (stale()) return;
     if (plan) { this.d.show({ phase: 'radio-next', plan }); return; }
     await this.d.done();
+  }
+
+  /**
+   * Off where the agent gave up ([radioGaveUp]). It looks every 3 s, and until then the panel reads the old error and answers
+   * with that. Asking again makes the panel look again, and tells this agent nothing new.
+   */
+  private async offSeen(c: SetupChannel): Promise<SetupState> {
+    const until = Date.now() + OFF_FOR_MS;
+    for (;;) {
+      try { return await c.setRadio('off'); } catch (e) { if (!(e instanceof Refused) || e.message === NOT_PAIRED || Date.now() > until) throw e; }
+      await new Promise((r) => setTimeout(r, OFF_EVERY_MS));
+    }
+  }
+
+  /**
+   * Try again where the agent gave up: Off first, and the role once the agent has seen that. A connection that drops in
+   * between leaves the radio off, as it is then anyway, and the page asks.
+   */
+  private async startAgain(c: SetupChannel, mode: string): Promise<SetupState> {
+    await this.offSeen(c).catch((e: unknown) => { if (!(e instanceof Refused) || e.message === NOT_PAIRED) throw e; });
+    return c.setRadio(mode);
   }
 
   private async followUp(st: SetupState, mode: string) {

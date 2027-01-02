@@ -267,9 +267,10 @@ The core puts a *Blueprints for Home Assistant* card on the pane's page (`Settin
 buttons open Home Assistant's own import dialog; the panel never writes to Home Assistant
 ([docs/blueprints.md](../../../../../../docs/blueprints.md)).
 
-The core raises `HomeAssistantSubscribed(address, authenticated)` each time Home Assistant subscribes
+The core raises `HomeAssistantSubscribed(address, authenticated, holds)` each time Home Assistant subscribes
 to the states. `authenticated` is true when the connection uses the key Home Assistant provisioned.
 Only then is the address proven to be Home Assistant's, so a pane that trusts the address checks it.
+`holds()` says whether the panel still has that Home Assistant: ask it where the address is kept, which may be later.
 The radio ([`RadioPane.kt`](../../../../../../panes/zigbee-thread/src/main/java/dev/glassworks/radio/RadioPane.kt)) does: it lets only that
 address reach its TCP services.
 

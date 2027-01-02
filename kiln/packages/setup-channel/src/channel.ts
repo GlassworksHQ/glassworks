@@ -13,6 +13,7 @@
 //     ← {"id":10,"ok":true,"state":SetupState}           or {"id":10,"ok":false,"error":"…"}
 //     → {"id":3,"op":"set_radio","mode":"zigbee_tcp"}
 //     ← {"id":3,"ok":true,"state":SetupState}            or {"id":3,"ok":false,"error":"…"}
+//     → {"id":3,"op":"radio.answer"}   (the radio step is answered, and the radio stays as it is; older apps: "Unknown request")
 //     → {"id":4,"op":"set_radio_allow","allow":"192.0.2.10 198.51.100.0/24"}   ("" = Home Assistant only, "any")
 //     ← {"id":4,"ok":true,"state":SetupState}            or {"id":4,"ok":false,"error":"…"}
 //     → {"id":5,"op":"radio.thread_join"}   (apps after 0.4.3; the radio must be in thread_router and signed in)
@@ -23,7 +24,8 @@
 //       Opens pairing over the LAN again for 30 minutes, once Home Assistant has adopted the panel.
 //     → {"id":7,"op":"wifi.scan"}   (apps with the setup hotspot, #197)
 //     ← {"id":7,"ok":true,"state":SetupState,"networks":[{"ssid":"…","rssi":-50,"secure":true}]}
-//     → {"id":9,"op":"panes.set","on":"assist,sendspin"}   (apps whose state has `panes`, #621)
+//     → {"id":9,"op":"panes.change","on":"assist","off":"sendspin"}   (the others stay as they are; older apps: "Unknown request")
+//     → {"id":9,"op":"panes.set","on":"assist,sendspin"}   (apps whose state has `panes`, #621: every other one off)
 //     ← {"id":9,"ok":true,"state":SetupState}            or {"id":9,"ok":false,"error":"…"}
 //       Answers the Panes step as the panel's own Continue does, for the panel's screen too: the ids in `on` are on,
 //       every other card off, through the same switch as the pane's settings and its Home Assistant switch. A card
@@ -66,6 +68,9 @@ export interface WifiNetwork { ssid: string; rssi: number; secure: boolean }
 
 /** A card on setup's Panes step (the app's PaneChoice): what the pane does, and whether it is on now. */
 export interface PaneCard { id: string; title: string; detail: string; on: boolean }
+
+/** The panes somebody switched, by id: on or off. One that isn't here stays as it is. */
+export type PaneChanges = Readonly<Partial<Record<string, boolean>>>;
 
 export type DashboardEngine = 'browser' | 'vitro';
 
@@ -173,6 +178,9 @@ export class NoAnswer extends Error {
   override name = 'NoAnswer';
 }
 
+/** The app is older than the request. */
+const unknownRequest = (e: unknown) => e instanceof Refused && e.message.startsWith('Unknown request');
+
 export class SetupChannel {
   private buf = '';
   private nextId = 1;
@@ -234,11 +242,36 @@ export class SetupChannel {
   /** Install and enable all selected shards in one request. */
   installShards(ids: readonly string[]): Promise<SetupState> { return this.request('shards.install', { ids }, 180_000); }
   setRadio(mode: string): Promise<SetupState> { return this.request('set_radio', { mode }, 30_000); }
+  /**
+   * The radio step is answered, and nothing is asked of the radio. An app from before `radio.answer` is only asked for its
+   * state, and asks once more on its own screen: it has no other way to take the answer than a mode, and its "Off, not
+   * answered" can also be a role that is still on its way, which that Off would end (old-panels.test.ts).
+   */
+  async answerRadio(): Promise<SetupState> {
+    try { return await this.request('radio.answer'); } catch (e) {
+      if (!unknownRequest(e)) throw e;
+      return this.getState();
+    }
+  }
   // TODO(#166): once a release has radio.thread_join, use it in Kiln's Thread step instead of sending the
   // person to Home Assistant: start it, then follow state.radio.threadJoin. Older apps answer "Unknown request".
   joinThread(): Promise<SetupState> { return this.request('radio.thread_join'); }
   /** Answers setup's Silent updates step, as Not now does (apps with #422). Refused while the app hasn't read the answer. */
   answerSilentUpdates(): Promise<SetupState> { return this.request('silent_updates.answer'); }
+  /**
+   * Answers the Panes step with only what was [changed]: the panes by id, on or off. An app from before `panes.change`
+   * takes a whole list, and turns off what isn't on it: it gets every pane as it is now, with the changes. The radio is on
+   * that list unless somebody turned it off: "on" asks nothing of the radio there, and a role that waits for its agent
+   * shows as off.
+   */
+  async changePanes(changed: PaneChanges): Promise<SetupState> {
+    const ids = (to: boolean) => Object.keys(changed).filter((id) => changed[id] === to).join(',');
+    try { return await this.request('panes.change', { on: ids(true), off: ids(false) }, 35_000); } catch (e) {
+      if (!unknownRequest(e)) throw e;
+      const { panes = [] } = await this.getState();
+      return this.setPanes(panes.filter((p) => changed[p.id] ?? (p.on || p.id === 'radio')).map((p) => p.id));
+    }
+  }
   /** Answers the Panes step (#621): the cards in `on` on, every other off. */
   setPanes(on: readonly string[]): Promise<SetupState> { return this.request('panes.set', { on: on.join(',') }, 35_000); }
   /** Over USB: lets a browser pair over the LAN again after Home Assistant adopted the panel (apps with #34). */

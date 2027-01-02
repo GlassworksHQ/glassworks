@@ -170,12 +170,13 @@ export class SetupRun {
   }
 
   private channel(data: Uint8Array, send: (d: Uint8Array, ms?: number) => void): string {
-    const m = JSON.parse(new TextDecoder().decode(data)) as { id: number; op: string; url?: string; dashboard?: string; engine?: 'vitro' | 'browser'; ids?: string[]; on?: string; mode?: string };
+    const m = JSON.parse(new TextDecoder().decode(data)) as { id: number; op: string; url?: string; dashboard?: string; engine?: 'vitro' | 'browser'; ids?: string[]; on?: string; off?: string; mode?: string };
     const { st } = this.device;
     if (m.op === 'set_ha') { st.ha.url = new globalThis.URL(m.url ?? '').origin; st.ha.dashboard = 'Default'; }
     if (m.op === 'ha.set_dashboard') { st.ha.dashboard = m.dashboard; st.ha.engine = m.engine ?? st.ha.engine; }
     if (m.op === 'shards.install') st.shards = st.shards?.filter((s) => !m.ids?.includes(s.id));
-    if (m.op === 'panes.set') for (const p of st.panes ?? []) p.on = !!m.on?.split(',').includes(p.id);
+    if (m.op === 'panes.change') for (const p of st.panes ?? []) { if (m.on?.split(',').includes(p.id)) p.on = true; else if (m.off?.split(',').includes(p.id)) p.on = false; }
+    if (m.op === 'radio.answer') st.radio.answered = true;
     if (m.op === 'set_radio') { st.radio.mode = m.mode!; st.radio.answered = true; st.radio.status = `ok ${m.mode}`; }
     send(new TextEncoder().encode(`${JSON.stringify({ id: m.id, ok: true, state: st })}\n`), 50);
     return m.op;
@@ -226,7 +227,7 @@ export class SetupRun {
         if (!p.ha.signedIn) return [p.error ? `sign in: ${p.error}` : 'sign in', () => { s.signIn(URL); }];
         return go(p.error ? `dashboard: ${p.error}` : 'dashboard', () => s.saveHa(p.ha.url ?? URL, 'Tablet', 'vitro'));
       case 'shards': return p.busy ? undefined : go(p.error ? `shards: ${p.error}` : 'shards', () => s.installShards(['photos']));
-      case 'panes': return p.busy ? undefined : go(p.error ? `panes: ${p.error}` : 'panes', () => s.applyPanes(['assist', 'radio']));
+      case 'panes': return p.busy ? undefined : go(p.error ? `panes: ${p.error}` : 'panes', () => s.applyPanes({ assist: true, radio: true }));
       case 'radio': return p.busy ? undefined : go(p.error ? `radio: ${p.error}` : 'radio', () => s.applyRadio('zigbee_tcp'));
       case 'radio-next': return go('radio steps', () => { s.finish(); });
       default: return undefined;

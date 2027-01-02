@@ -148,7 +148,7 @@ export class LanRun {
     this.setup('ha');
     if (!await this.act('dashboard', () => this.page.saveHa(address, 'Room'))) return;
     this.setup('panes');
-    if (!await this.act('panes', () => this.page.applyPanes(['assist']))) return;
+    if (!await this.act('panes', () => this.page.applyPanes({ assist: true }))) return;
     this.setup('radio');
     if (!await this.act('radio', () => this.page.applyRadio('zigbee_tcp'))) return;
     this.setup('radio-next');
@@ -182,7 +182,7 @@ export class LanRun {
     check(this.saves.length === saved.length, 'reopening changed panel settings');
     check(p.st.ha.signedIn === saved.includes('sign-in'), 'sign-in changed');
     check(p.st.ha.url === (saved.includes('set_ha') ? address : ''), 'address changed');
-    check(!!p.st.panes?.[0]?.on === saved.includes('panes.set'), 'pane selection changed');
+    check(!!p.st.panes?.[0]?.on === saved.includes('panes.change'), 'pane selection changed');
     check(p.st.radio.mode === (saved.includes('set_radio') ? 'zigbee_tcp' : 'off'), 'radio mode changed');
     if (saved.includes('ha.set_dashboard')) check(p.st.ha.dashboard === 'Room', 'dashboard changed');
     if (saved.includes('done')) return;
@@ -194,7 +194,7 @@ export class LanRun {
       check(s.ha.url === p.st.ha.url && s.ha.signedIn === p.st.ha.signedIn, 'page lost address or sign-in');
       if (saved.includes('ha.set_dashboard')) check(s.ha.dashboard === 'Room', 'lost dashboard');
     }
-    const expected = saved.includes('set_radio') ? 'radio-next' : saved.includes('panes.set') ? 'radio'
+    const expected = saved.includes('set_radio') ? 'radio-next' : saved.includes('panes.change') ? 'radio'
       : saved.includes('ha.set_dashboard') ? 'panes' : 'ha';
     check(s.phase === expected || (s.phase === 'ha' && s.note?.includes('kept what you\'ve set so far')), `expected ${expected} or the kept-settings note after reconnect`);
   }

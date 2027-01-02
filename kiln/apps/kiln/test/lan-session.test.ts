@@ -32,10 +32,10 @@ describe('the panel\'s setup page', () => {
     expect(lan.state.view).toMatchObject({ at: 'setup', setup: { phase: 'ha' } });
     await lan.saveHa('http://192.0.2.20:8123');
     expect(lan.state.view).toMatchObject({ at: 'setup', setup: { phase: 'radio' } });
-    await lan.applyRadio('off');
+    await lan.answerRadio();
     await vi.waitFor(() => expect(lan.state.view).toEqual({ at: 'done', signIn: true }));
     expect(panel.calls.at(-1)).toBe('POST /setup/done');
-    expect(panel.asked).toEqual(['state', 'state', 'set_ha', 'state', 'set_radio']);
+    expect(panel.asked).toEqual(['state', 'state', 'set_ha', 'state', 'radio.answer']);
   });
 
   it('a panel on no network (its setup hotspot) starts with Wi-Fi, and a join leaves the page on "joining"', async () => {
@@ -176,7 +176,7 @@ describe('the panel\'s setup page', () => {
     await lan.saveHa('http://192.0.2.20:8123');
     expect(lan.state.view).toMatchObject({ at: 'setup', setup: { phase: 'panes' } });
     panel.paired = false;
-    await lan.applyPanes(['assist']);
+    await lan.applyPanes({ assist: true });
     expect(lan.state.view).toEqual({ at: 'pair', open: true, shown: false, note: RAN_OUT });
     await lan.showCode();
     await lan.enterCode(CODE);

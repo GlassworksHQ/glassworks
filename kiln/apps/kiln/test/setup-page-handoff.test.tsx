@@ -28,7 +28,7 @@ const steps = (s: Session) => (s as unknown as { steps: Steps }).steps;
 async function toDone(s: Session, before: (s: Session) => void = () => {}) {
   await s.route('radio');
   before(s);
-  await s.click('radio', () => s.applyRadio('off'));
+  await s.click('radio', () => s.answerRadio());
   await vi.waitFor(() => expect(s.store.state.screen).toBe('done'));
 }
 
