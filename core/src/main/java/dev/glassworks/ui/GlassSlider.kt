@@ -23,6 +23,11 @@ import kotlin.math.roundToInt
 
 private val T = Catalog("ui")
 
+/** A slider's node says that it can be set to a value, not only stepped: from Android 7 on. */
+fun AccessibilityNodeInfo.offerProgress() {
+    if (Platform.hasSetProgressAction) addAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_SET_PROGRESS)
+}
+
 /**
  * A slider in the Glassworks look (#63 round 2: the presence range): a hairline track, lit sky to violet
  * up to the value, and a white thumb. [onMove] follows the finger; [onSet] runs once, when it lets go.
@@ -167,7 +172,7 @@ open class GlassSlider(
         if (isEnabled) {
             if (value > min) info.addAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_SCROLL_BACKWARD)
             if (value < max) info.addAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_SCROLL_FORWARD)
-            if (Platform.hasSetProgressAction) info.addAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_SET_PROGRESS)
+            info.offerProgress()
         }
     }
 

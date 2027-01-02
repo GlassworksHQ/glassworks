@@ -190,6 +190,7 @@ class VideoOverlayTest {
         val (rail, timeline) = named(o).getValue("Position, 0:30 of 2:00")
         assertEquals("android.widget.SeekBar", timeline.className)
         assertEquals(listOf(0f, 30f, 120f), timeline.rangeInfo.run { listOf(min, current, max) })
+        assertTrue("it can be set to a value", timeline.actionList.any { it.id == android.R.id.accessibilityActionSetProgress })
         assertFalse("a slider isn't pressed", p.performAction(rail, AccessibilityNodeInfo.ACTION_CLICK, null))
         fun to(value: Float) = android.os.Bundle().apply { putFloat(AccessibilityNodeInfo.ACTION_ARGUMENT_PROGRESS_VALUE, value) }
         p.performAction(rail, AccessibilityNodeInfo.ACTION_SCROLL_FORWARD, null)
