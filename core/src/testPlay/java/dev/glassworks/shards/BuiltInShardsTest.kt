@@ -228,4 +228,23 @@ class BuiltInShardsTest {
         state.set(b.id, true)
         assertEquals(listOf("Configure ${b.name}" to "shard_${b.id}"), links())
     }
+
+    @Test fun factoryResetClearsTheShardSentinel() {
+        val runtime = java.lang.reflect.Proxy.newProxyInstance(
+            javaClass.classLoader,
+            arrayOf(dev.glassworks.Glassworks::class.java),
+        ) { _, _, _ -> error("unexpected") } as dev.glassworks.Glassworks
+        val extensions = dev.glassworks.panelExtensions(runtime)!!
+        ShardFiles.open(app, "glassworks_builtin_shards").edit().putBoolean("photos", true).commit()
+        val sentinelPrefs = ShardFiles.open(app, "glassworks_shard_sentinel")
+        sentinelPrefs.edit().putString("paused", "start").putString("off.photos", "native_crash").commit()
+
+        assertTrue(extensions.clear(app))
+        assertTrue("sentinel prefs cleared", sentinelPrefs.all.isEmpty())
+        val section = extensions.page(app) {}
+        assertTrue("no stale pause banner after reset", section.items.none { it is SettingsItem.Status })
+        val photos = section.items.filterIsInstance<SettingsItem.Group>().first { it.title.startsWith("Photos") }
+        val on = photos.items.filterIsInstance<SettingsItem.Switch>().single()
+        assertEquals(dev.glassworks.i18n.Catalog("settings")("settings.shards.offHint"), on.detail)
+    }
 }

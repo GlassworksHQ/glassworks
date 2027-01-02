@@ -38,6 +38,7 @@ class ApkDownloadTest {
     private val app = RuntimeEnvironment.getApplication()
     private val dir = File(app.filesDir, "update")
     private val kept = File(dir, "pending.apk")
+    private val part = File(dir, "download.part")
     private val apk = ByteArray(200_000) { (it * 31).toByte() }
     private val ours = byteArrayOf(1, 2, 3)
 
@@ -45,6 +46,7 @@ class ApkDownloadTest {
     private class GitHub : UpdateHttp("test") {
         val files = mutableMapOf<String, ByteArray>()
         val lengths = mutableMapOf<String, Int>()
+        val streams = mutableMapOf<String, () -> InputStream>()
         val asked = mutableListOf<String>()
         var opened: () -> Unit = {}
         override fun open(url: String): HttpURLConnection {
@@ -52,9 +54,9 @@ class ApkDownloadTest {
             asked += name
             opened()
             return object : HttpURLConnection(URL(url)) {
-                override fun getResponseCode() = if (name in files) 200 else 404
+                override fun getResponseCode() = if (name in files || name in streams) 200 else 404
                 override fun getContentLength() = lengths[name] ?: files[name]?.size ?: -1
-                override fun getInputStream(): InputStream = files[name]?.inputStream() ?: throw IOException("404")
+                override fun getInputStream(): InputStream = streams[name]?.invoke() ?: files[name]?.inputStream() ?: throw IOException("404")
                 override fun connect() = Unit
                 override fun disconnect() = Unit
                 override fun usingProxy() = false
@@ -210,6 +212,69 @@ class ApkDownloadTest {
         assertEquals(listOf("app.apk.sha256"), github.asked)
         assertSame("in the middle", ApkDownload.Result.Stopped, downloads.get(offer(), Watch { "app.apk" in github.asked }))
         assertFalse(kept.exists())
+    }
+
+    @Test fun partFileIsGoneAfterCancelFailureAndWrongKey() {
+        // Cancel mid-download after bytes have been written to download.part.
+        var sawPartRunning = false
+        var cancel = false
+        val canceled = downloads.get(offer(), object : ApkDownload.Progress {
+            override fun over() = cancel
+            override fun downloaded(fraction: Double) {
+                sawPartRunning = part.isFile && part.length() > 0
+                cancel = true
+            }
+            override fun complete() = Unit
+        })
+        assertSame(ApkDownload.Result.Stopped, canceled)
+        assertTrue("download.part exists while downloading", sawPartRunning)
+        assertFalse("download.part is gone after cancel", part.exists())
+
+        // Mid-stream I/O error (network drop or ENOSPC).
+        github.streams["app.apk"] = {
+            object : InputStream() {
+                private var sent = false
+                override fun read() = -1
+                override fun read(b: ByteArray, off: Int, len: Int): Int {
+                    if (!sent) { sent = true; return minOf(len, 1024) }
+                    throw IOException("connection reset")
+                }
+            }
+        }
+        assertTrue(runCatching { downloads.get(offer(), Watch()) }.exceptionOrNull() is IOException)
+        assertFalse("download.part is gone after IOException", part.exists())
+        github.streams.clear()
+
+        // Truncated stream (Why.SHORT).
+        github.files["app.apk"] = apk.copyOf(1_000)
+        github.lengths["app.apk"] = apk.size
+        refused(downloads.get(offer(), Watch()), ApkDownload.Why.SHORT)
+        assertFalse("download.part is gone after short download", part.exists())
+        github.lengths.clear()
+
+        // SHA-256 mismatch (Why.RELEASE).
+        github.files["app.apk"] = apk.copyOf().also { it[150_000] = (it[150_000] + 1).toByte() }
+        refused(downloads.get(offer(), Watch()), ApkDownload.Why.RELEASE)
+        assertFalse("download.part is gone after SHA-256 mismatch", part.exists())
+
+        // Wrong signing key (Why.KEY).
+        github.files["app.apk"] = apk
+        inside(info("1.3.1", byteArrayOf(9)))
+        refused(downloads.get(offer(), Watch()), ApkDownload.Why.KEY)
+        assertFalse("download.part is gone after wrong key", part.exists())
+
+        // Normal download keeps download.part only while streaming, then renames to pending.apk.
+        inside(info("1.3.1", ours))
+        var sawPartDuringSuccess = false
+        val ready = downloads.get(offer(), object : ApkDownload.Progress {
+            override fun over() = false
+            override fun downloaded(fraction: Double) { if (part.isFile) sawPartDuringSuccess = true }
+            override fun complete() = Unit
+        })
+        assertTrue(ready is ApkDownload.Result.Ready)
+        assertTrue(sawPartDuringSuccess)
+        assertFalse(part.exists())
+        assertTrue(kept.isFile)
     }
 
     @Test fun onlyHttps() {
