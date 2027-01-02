@@ -321,7 +321,7 @@ internal class BubblePopUpSheet(
             return
         }
         if (shell !in budget.roots) budget.roots += shell
-        if (!budget.claim(shell, w, h)) {
+        if (!budget.claimSlide(shell, w, h)) {
             releaseSlideLayer()
             return
         }
@@ -333,14 +333,15 @@ internal class BubblePopUpSheet(
 
     internal fun releaseSlideLayer() {
         pendingSlideLayer = false
-        if (slideLayerClaimed) {
+        val claimed = slideLayerClaimed
+        if (claimed) {
             slideLayerClaimed = false
             slideLayerW = 0
             slideLayerH = 0
             if (shell.layerType == LAYER_TYPE_HARDWARE) shell.setLayerType(LAYER_TYPE_NONE, null)
         }
         slideLayerBudget?.let { budget ->
-            budget.release(shell)
+            if (claimed) budget.slid(shell) else budget.release(shell)
             budget.roots.remove(shell)
         }
     }
