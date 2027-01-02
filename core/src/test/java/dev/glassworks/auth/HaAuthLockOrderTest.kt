@@ -13,6 +13,7 @@ import dev.glassworks.dashboard.Dashboards
 import dev.glassworks.pocket.HomeNetwork
 import dev.glassworks.pocket.HomesMove
 import dev.glassworks.testing.AuthThread
+import dev.glassworks.web.finishPageWrites
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -81,6 +82,7 @@ class HaAuthLockOrderTest {
         Dashboards.clear()
         dev.glassworks.web.HaPageData.space = ""
         context.getSharedPreferences("kiosk", 0).edit().remove("pocket").commit()
+        finishPageWrites()
     }
 
     @Test fun compatibilityChecksAndHomeSwitchOrSignOutNeverDeadlockInEitherOrder() {

@@ -561,4 +561,72 @@ class DashboardShelfReturnTest {
         assertTrue("outgoing header is energy panel", vv.header.isEnergyPanel)
         assertSame("shelved non-energy dashboard stays valid", held, vv.shelf.peekValid(held.key, "main", held.stamp.userId))
     }
+
+    /** A page shelved while a wording-change redraw is still waiting on [onceStill] must not be stamped with the new words. */
+    @Test fun aPageWaitingForWordingRedrawIsNotShelvedWithNewWordStamp() {
+        val key = "ui.card.vitro_test.pending_word"
+        try {
+            go("dash-a/main")
+            val tree = vv.viewCache[0]!!
+            HaText.word(key)
+
+            // User touches/moves the page so onceStill defers setLocale.
+            vv.scheduler.hand.moved()
+            HaText.install(HaText.language ?: "en", HaText.installed() + (key to "Updated"))
+            val listener = HaDashboardClient::class.java.getDeclaredField("listener")
+                .apply { isAccessible = true }.get(client()!!) as HaDashboardClient.Listener
+            listener.onLocaleChanged()
+            idle()
+
+            // Navigate away before onceStill fires: dash-a still holds old words and must not be shelved under the new wording.
+            go("dash-b/main")
+            assertNull("page drawn with old words must not be shelved", vv.shelf.held)
+            go("dash-a/main")
+            assertNotSame("returning builds fresh with the new words", tree, vv.viewCache[0])
+
+            // Once hand goes quiet and onceStill finishes setLocale, shelving works normally again.
+            idle(500)
+            val fresh = vv.viewCache[0]!!
+            go("dash-b/main")
+            assertEquals("dash-a", vv.shelf.held?.key?.dashboardPath)
+            go("dash-a/main")
+            assertSame("after setLocale completes, shelving resumes", fresh, vv.viewCache[0])
+        } finally {
+            HaText.reset()
+        }
+    }
+
+    /** Should 2: Switching from a user with custom time format (24h) to a user with default formats must not leave drawnLocale stuck at OTHER_WORDS. */
+    @Test fun switchingUsersFromCustomFormatToDefaultProfileStillAllowsShelving() {
+        try {
+            // 1. User A signs in with a 24-hour clock override.
+            server.userData["language"] = JSONObject().put("time_format", "24")
+            go("dash-a/main")
+            await("User A 24h format applied") {
+                dev.glassworks.engine.vitro.data.HaLocale.current.timeFormat == "24" &&
+                    vv.drawnLocale?.first?.timeFormat == "24"
+            }
+
+            // 2. User B signs in with the same language and default formats (empty profile -> matches HaLocale.newProfile()).
+            server.userData["language"] = JSONObject()
+            server.currentUser = JSONObject("""{"id":"user-bob","name":"Bob","is_owner":false,"is_admin":true}""")
+            val n = ++ready
+            page.restart()
+            await("User B dash-a ready") {
+                host.messages("ready").size >= n && vv.currentViewBuilt &&
+                    client()?.currentUser?.optString("id") == "user-bob"
+            }
+            idle(400)
+            assertEquals("User B uses default format", "language", dev.glassworks.engine.vitro.data.HaLocale.current.timeFormat)
+
+            // 3. Ordinary dashboards must still be shelvable for User B.
+            val tree = vv.viewCache[0]!!
+            go("dash-b/main")
+            assertEquals("dash-a must shelf for User B", "dash-a", vv.shelf.held?.key?.dashboardPath)
+            go("dash-a/main")
+            assertSame("dash-a returns from shelf for User B", tree, vv.viewCache[0])
+        } finally {
+            dev.glassworks.engine.vitro.data.HaLocale.newProfile()
+        }
+    }
 }

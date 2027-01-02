@@ -111,7 +111,7 @@
   "radio.joiningBadge": "Connexion en cours",
   "radio.late": "Réessaie dans un instant. La radio n’a pas répondu à temps.",
   "radio.later": "Tu pourras choisir un rôle plus tard dans les paramètres du panneau ou dans Home Assistant.",
-  "radio.laterMode": "Tu pourras modifier ce réglage dans Home Assistant avec le sélecteur « Mode radio » du panneau.",
+  "radio.laterMode": "Tu pourras modifier ce paramètre dans Home Assistant avec le sélecteur « Radio mode » du panneau.",
   "radio.leader": "Chef de réseau · relais pour tes appareils Thread",
   "radio.leave": "Quitter",
   "radio.leaveThread": "Quitter le réseau Thread",

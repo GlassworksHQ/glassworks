@@ -149,6 +149,46 @@ class McgTypesTest {
         assertEquals("a tap opens it", listOf("sensor.a"), opened)
     }
 
+    /** `tap_action: { action: none }` without hold or double-tap leaves the gauge non-clickable. */
+    @Test
+    fun aTapActionNoneLeavesTheGaugeInert() {
+        val inert = gauge(", tap_action: {action: 'none'}", sensor("40"))
+        assertFalse(inert.isClickable)
+        assertFalse(inert.isLongClickable)
+        inert.performClick()
+        assertTrue(opened.isEmpty())
+        val holdOnly = gauge(", tap_action: {action: 'none'}, hold_action: {action: 'more-info'}", sensor("40"))
+        assertFalse(holdOnly.isClickable)
+        assertTrue(holdOnly.isLongClickable)
+        val doubleTapOnly = gauge(", tap_action: {action: 'none'}, double_tap_action: {action: 'more-info'}", sensor("40"))
+        assertTrue(doubleTapOnly.isClickable)
+        assertFalse(doubleTapOnly.isLongClickable)
+    }
+
+    /** Equal `min` and `max` (or a zero-duration timer) never produce NaN in the arc or poison later sweeps. */
+    @Test
+    fun equalMinAndMaxProduceFiniteArcs() {
+        val zero = McgDialView.Arc.of(0.0, 0.0, 0.0, false)
+        assertFalse(zero.start.isNaN())
+        assertFalse(zero.end.isNaN())
+        assertFalse(zero.visible)
+        val above = McgDialView.Arc.of(60.0, 50.0, 50.0, false)
+        assertEquals(0f, above.start, 0.001f)
+        assertEquals(1f, above.end, 0.001f)
+        assertTrue(above.visible)
+        val fromZero = McgDialView.Arc.of(50.0, 50.0, 50.0, true)
+        assertFalse(fromZero.start.isNaN())
+        assertFalse(fromZero.end.isNaN())
+        val c = gauge("", timer("idle", "duration" to "0:00:00"))
+        assertFalse(c.dial.shownArc.start.isNaN())
+        assertFalse(c.dial.shownArc.end.isNaN())
+        store.putLocal(timer("active", "duration" to "0:10:00", "finishes_at" to "2026-11-12T16:13:00+00:00"))
+        ShadowLooper.idleMainLooper()
+        assertFalse(c.dial.shownArc.start.isNaN())
+        assertFalse(c.dial.shownArc.end.isNaN())
+        assertEquals(0.5f, c.dial.shownArc.end, 0.01f)
+    }
+
     /** The card shows an icon HA has in its icon data or one that's set, not the frontend's own for a domain without. */
     @Test
     fun aTimerACounterAndTheInputsHaveNoIconOfTheirOwn() {

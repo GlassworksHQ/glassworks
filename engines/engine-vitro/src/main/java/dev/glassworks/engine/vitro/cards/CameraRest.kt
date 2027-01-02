@@ -8,6 +8,7 @@ import android.graphics.Rect
 import android.os.Handler
 import android.view.View
 import dev.glassworks.engine.vitro.camera.CameraStreamKind
+import dev.glassworks.engine.vitro.ui.VitroView
 import dev.glassworks.engine.vitro.ui.onScreenAfterPopUpSlide
 import dev.glassworks.engine.vitro.ui.openingPopUp
 import kotlin.math.max
@@ -132,6 +133,24 @@ internal class CameraRest(private val main: Handler, private val mayRest: () -> 
             }
         }
 
+        /**
+         * True when [view] or any ancestor strictly inside its [VitroView] page root has a pending layout (for example
+         * after `promoteFirstScreen` inserts a tall deferred card above a prepared camera). Toggling `viewRoot` to
+         * `VISIBLE` marks `viewRoot` itself dirty even when pre-laid-out children haven't moved, so we stop there.
+         */
+        internal fun layoutPendingInsideView(view: View): Boolean {
+            var dirty = view.isLayoutRequested
+            var p = view.parent
+            while (p is View) {
+                val gp = p.parent
+                val ggp = gp?.parent
+                if (p is VitroView || gp is VitroView || ggp is VitroView) return dirty
+                if (p.isLayoutRequested) dirty = true
+                p = gp
+            }
+            return false
+        }
+
         /** Shared shown/window visibility step for dashboard camera cards (`PictureCardView`, `PictureImageElement`). */
         fun followShown(
             view: View,
@@ -146,7 +165,7 @@ internal class CameraRest(private val main: Handler, private val mayRest: () -> 
                 if (!stream) {
                     feed.start()
                     feed.setActive(true)
-                } else if (view.isLaidOut || view.width > 0 && view.height > 0) {
+                } else if ((view.isLaidOut || view.width > 0 && view.height > 0) && (feed.isRunning || !layoutPendingInsideView(view))) {
                     onSized()
                     if (feed.isRunning) feed.setActive(true)
                 } else if (feed.isRunning) {

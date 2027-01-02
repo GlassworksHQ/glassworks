@@ -6,8 +6,13 @@ package dev.glassworks.engine.vitro
 
 import dev.glassworks.engine.vitro.compat.IslandScripts
 import dev.glassworks.engine.vitro.data.HaDashboardClient
+import dev.glassworks.engine.vitro.data.StrategyToken
+import dev.glassworks.engine.vitro.data.panelListed
+import dev.glassworks.engine.vitro.energy.EnergyPrefs
 import dev.glassworks.engine.vitro.model.CardRouter
 import dev.glassworks.engine.vitro.model.DashboardConfig
+import dev.glassworks.engine.vitro.model.HomeDashboardStrategy
+import dev.glassworks.engine.vitro.model.StrategyPanels
 import dev.glassworks.engine.vitro.scripts.ScriptCards
 import dev.glassworks.engine.vitro.ui.OpenWindows
 import dev.glassworks.engine.vitro.ui.ShelfKey
@@ -42,6 +47,7 @@ internal class VitroShelfHost(
 
     init {
         shelf.onEvicted = { entities.onShelvedEntitiesChanged() }
+        shelf.onDropped = { entry -> entry.config.strategyToken?.let { client()?.strategyShelf()?.stop(it) } }
     }
 
     /**
@@ -90,13 +96,26 @@ internal class VitroShelfHost(
             }
             ?: MAX_DASHBOARD_ENTITIES
 
+    private fun HaDashboardClient.canShelvePath(path: String?): Boolean = when {
+        path == HomeDashboardStrategy.PANEL -> panels()?.components?.get(path) == HomeDashboardStrategy.PANEL
+        path in StrategyPanels.SINGLE -> panelListed(path!!)
+        else -> isPanel(path)
+    }
+
     private fun shelveOutgoing(outgoing: Pair<String?, String?>?, budget: Int): Boolean {
         val origin = outgoing?.first ?: return false
-        val c = client()?.takeIf { it.accessKnown() && it.mayOpen(outgoing.second) && it.isPanel(outgoing.second) } ?: return false
+        val c = client()?.takeIf { it.accessKnown() && it.mayOpen(outgoing.second) && it.canShelvePath(outgoing.second) } ?: return false
         val idx = vitroView.currentViewIndex
+        val cfg = vitroView.dashboard
+        val resolvedToken = c.strategyShelf().latestToken(cfg?.strategyPanel, cfg?.source) ?: cfg?.strategyToken
         return shelf.shelveCurrent(
             ShelfKey(origin, outgoing.second), getWalkGen(), idx in walkedViews,
             entities.runtimeEntitiesFor(idx), entities.selectedFollowsAll && !c.everyEntityTooLarge, budget,
+            panels = c.panels()?.components,
+            resolvedToken = resolvedToken,
+            watchStrategy = { token, followsAll ->
+                c.strategyShelf().watch(token, followsAll) { vitroView.mainHandler.post { shelf.evictStrategy(token) } }
+            },
         )
     }
 
@@ -104,11 +123,15 @@ internal class VitroShelfHost(
         origin: String, dashPath: String?, viewPath: String?, pageUrl: String, editable: Boolean,
     ): Boolean {
         val c = client() ?: return false
-        if (!c.accessKnown() || !c.mayOpen(dashPath) || !c.isPanel(dashPath)) {
+        if (!c.accessKnown() || !c.mayOpen(dashPath) || !c.canShelvePath(dashPath)) {
             shelf.evict(ShelfKey(origin, dashPath))
             return false
         }
-        val entry = shelf.peekValid(ShelfKey(origin, dashPath), viewPath, currentUserId()) ?: return false
+        val entry = shelf.peekValid(
+            ShelfKey(origin, dashPath), viewPath, currentUserId(),
+            panels = c.panels()?.components, connection = c.connection,
+            isStrategyFresh = { c.strategyShelf().isFresh(it) },
+        ) ?: return false
         val viewCfg = entry.config.views[entry.viewIndex]
         if ('#' in pageUrl && FrontendLinks.targetsView(pageUrl, viewCfg, entry.config, currentUserId(), dashPath) &&
             !vitroView.popUps.draws(viewCfg, pageUrl) &&
@@ -116,10 +139,15 @@ internal class VitroShelfHost(
         ) return false
         val outgoing = displayedDashboard()
         val shelveOut = configConfirmed && !editable && outgoing != null && outgoing != (origin to dashPath)
+        val restoredToken = entry.config.strategyToken
         shelf.completeRestore(entry) {
             vitroView.popUps.reset()
             OpenWindows.leave(vitroView)
             if (shelveOut) shelveOutgoing(outgoing, incomingBudget(entry.config, viewPath))
+            if (restoredToken != null) {
+                c.seedStrategySettings(restoredToken)
+                c.strategyShelf().stop(restoredToken)
+            }
             vitroView.viewCache.forgetViewState()
             vitroView.dropBuiltViews(keepIslands = false, keepShelf = true)
             setDisplayedDashboard(origin to dashPath)
@@ -139,9 +167,22 @@ internal class VitroShelfHost(
     fun evictInaccessible() {
         val c = client()?.takeIf { it.accessKnown() } ?: return
         val admin = vitroView.isAdminForBuild()
+        val panelsNow = c.panels()?.components
         // Gone from the panels: an integration can register it again with another config, and no `lovelace_updated` says so.
-        if (displayedDashboard()?.let { c.isPanel(it.second) } == false) configConfirmed = false
-        shelf.evictIf { e -> !c.mayOpen(e.key.dashboardPath) || !c.isPanel(e.key.dashboardPath) || e.stamp.isAdmin != admin }
+        if (displayedDashboard()?.let { c.canShelvePath(it.second) } == false) configConfirmed = false
+        shelf.evictIf { e ->
+            !c.mayOpen(e.key.dashboardPath) || !c.canShelvePath(e.key.dashboardPath) || e.stamp.isAdmin != admin ||
+                e.strategyStamp?.let { it.panels != panelsNow } == true
+        }
+    }
+
+    fun evictStaleStrategy() = shelf.evictStaleStrategy(client()?.panels()?.components)
+
+    fun onEnergyPrefs(prefs: EnergyPrefs?) = shelf.evictForEnergyPrefs(StrategyToken.energyDigest(prefs?.raw))
+
+    fun onFallbackUrl(url: String) {
+        val path = runCatching { java.net.URI(url).path }.getOrNull().orEmpty()
+        if (path == "/config/energy" || path.startsWith("/config/energy/")) shelf.evictEnergyDependent()
     }
 
     fun evictFollowsAll() = shelf.evictIf { it.followsAll }

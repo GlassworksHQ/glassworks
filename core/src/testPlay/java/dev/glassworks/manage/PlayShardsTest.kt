@@ -49,7 +49,7 @@ class PlayShardsTest {
 
     @Test fun refuseBeforeReadingAnUploadAndExplainInThePanelLanguage() {
         Language.setProfile("de")
-        val expected = "In der Google Play-Version von Glassworks kannst du keine Shards installieren."
+        val expected = "In der Google-Play-Version von Glassworks kannst du keine Shards installieren."
         for (path in listOf("/shards/upload", "/shards/link", "/shards/update", "/shards/install", "/shards/cancel", "/manage/api/shards/upload")) {
             val head = "POST $path HTTP/1.1\r\nHost: 192.0.2.1\r\nContent-Length: 1048576\r\n\r\n"
             val input = ByteArrayInputStream((head + "unread").toByteArray())

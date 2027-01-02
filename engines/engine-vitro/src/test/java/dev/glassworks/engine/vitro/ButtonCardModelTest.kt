@@ -400,6 +400,8 @@ class ButtonCardModelTest {
         assertTrue("after its `;`" in reasons("""{"type": "custom:button-card", "styles": {"icon": [{"width": "24px; color: red"}]}}"""))
         // A value the browser rejects is dropped natively too, and `variables` without JavaScript reading them is ignored.
         assertEquals(CardRoute.NATIVE, card("""{"type": "custom:button-card", "variables": {"v": "[[[ return 1 ]]]"}, "styles": {"card": [{"padding": "0;"}]}}""").compat.route)
+        // `operator: null` in a state entry falls back to equality in button-card and stays native.
+        assertEquals(CardRoute.NATIVE, card("""{"type": "custom:button-card", "entity": "light.a", "state": [{"value": "on", "operator": null, "color": "yellow"}]}""").compat.route)
     }
 
     @Test

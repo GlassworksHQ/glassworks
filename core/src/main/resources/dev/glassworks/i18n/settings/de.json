@@ -254,7 +254,7 @@
   "settings.screen.range": "Erfassungsbereich",
   "settings.screen.rotation": "Ausrichtung",
   "settings.screen.returnToDashboard": "Bei Inaktivität zum Dashboard zurückkehren",
-  "settings.screen.returnToDashboardHint": "Öffne die Startansicht nur, wenn eine Inaktivitätszeit festgelegt ist",
+  "settings.screen.returnToDashboardHint": "Öffnet die Startansicht nur, wenn eine Inaktivitätszeit festgelegt ist",
   "settings.screen.seconds": "Nach {sec} s",
   "settings.screen.sensorDefault": "Aktuelle Sensoreinstellung",
   "settings.screen.title": "Bildschirm",

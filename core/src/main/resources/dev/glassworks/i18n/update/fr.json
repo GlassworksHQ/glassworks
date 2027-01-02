@@ -6,7 +6,7 @@
   "update.silent.allow.body": "Laisse le panneau installer seul les nouvelles versions. Android appelle ça « Installer des applis inconnues ». Glassworks n'installe que ses propres mises à jour signées.",
   "update.silent.off": "Désactivé pour l'instant : chaque mise à jour te demande avant.",
   "update.silent.on": "Activé : les nouvelles versions s'installent toutes seules.",
-  "update.silent.no_settings": "Android n'a pas ouvert cette page. Elle est dans les réglages d'Android, sous Applis, Glassworks, « Installer des applis inconnues ».",
+  "update.silent.no_settings": "Android n'a pas ouvert cette page. Elle est dans les paramètres d’Android, sous Applis, Glassworks, « Installer des applis inconnues ».",
   "update.silent.open_settings": "Ouvrir les paramètres Android",
   "update.silent.owner.title": "Les mises à jour te demanderont avant",
   "update.silent.optional": "Facultatif",

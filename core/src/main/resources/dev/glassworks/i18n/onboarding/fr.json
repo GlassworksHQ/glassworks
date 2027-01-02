@@ -103,7 +103,7 @@
   "onboarding.signin.title": "Scanne pour te connecter",
   "onboarding.signin.body": "Vise le code avec l'appareil photo de ton téléphone. C'est lui qui écrit.",
   "onboarding.signin.moved": "Home Assistant a une nouvelle adresse, alors le panneau a encore besoin de toi. Scanne le code avec ton téléphone.",
-  "onboarding.signin.on_panel": "Me connecter directement sur ce panneau",
+  "onboarding.signin.on_panel": "Se connecter directement sur ce panneau",
   "onboarding.signin.done.title": "Connecté",
   "onboarding.signin.done.body": "Ce panneau est prêt à afficher ton tableau de bord Home Assistant.",
   "onboarding.panes.title": "Que doit-il faire ?",

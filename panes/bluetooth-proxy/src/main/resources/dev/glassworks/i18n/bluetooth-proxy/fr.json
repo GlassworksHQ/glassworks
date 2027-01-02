@@ -40,7 +40,7 @@
   "bluetooth-proxy.off": "Désactivé",
   "bluetooth-proxy.offNote": "Le proxy Bluetooth est désactivé. Le panneau ne recherche plus d’appareils et Home Assistant ne les détecte plus par son intermédiaire.",
   "bluetooth-proxy.on": "Activé",
-  "bluetooth-proxy.perMinute": "une minute",
+  "bluetooth-proxy.perMinute": "par minute",
   "bluetooth-proxy.permission": "Il manque une autorisation",
   "bluetooth-proxy.rate": "{count} par minute",
   "bluetooth-proxy.refused": "Ce panneau ne permet pas aux applications d’activer cette option. Active-la directement dans les paramètres du panneau.",

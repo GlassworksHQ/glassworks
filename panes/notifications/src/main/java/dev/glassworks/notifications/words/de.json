@@ -1,5 +1,5 @@
 {
-  "name": "Mitteilungen",
+  "name": "Benachrichtigungen",
   "does": "Zeigt Benachrichtigungen von Home Assistant mit Bild, Schaltflächen und Ton über dem Dashboard an.",
   "blueprints": [
     {

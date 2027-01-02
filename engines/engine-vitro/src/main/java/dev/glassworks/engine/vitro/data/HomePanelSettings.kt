@@ -20,6 +20,8 @@ internal data class HomePanelSettings(
     val hidden: Map<String, Set<String>>? = null,
     /** The code Home Assistant refused a panel's settings with. Its page tells an administrator, so theirs is that one. */
     val refused: String? = null,
+    /** Canonical JSON per `frontend/subscribe_system_data` key seen by [Feed], for [StrategyToken] shelf invalidation. */
+    val rawValues: Map<String, String?> = emptyMap(),
 ) {
     fun withSecurity(security: JSONObject?): HomePanelSettings {
         val lists = hidden ?: return this
@@ -40,11 +42,12 @@ internal data class HomePanelSettings(
         // Called under GeneratedDashboards' lock. An immediate send failure can race a different key's first event.
         fun update(key: String, event: JSONObject?): HomePanelSettings? {
             pending.remove(key)
+            val raw = latest.rawValues + (key to StrategyToken.canonicalValue(event?.opt("value")))
             latest = if (key == "light") {
-                latest.copy(lights = RoomLights.from(event))
+                latest.copy(lights = RoomLights.from(event), rawValues = raw)
             } else {
                 val hidden = HomeSummaries.ids(event?.optJSONObject("value")?.optJSONArray("hidden"))
-                latest.copy(hidden = latest.hidden.orEmpty() + (key to hidden))
+                latest.copy(hidden = latest.hidden.orEmpty() + (key to hidden), rawValues = raw)
             }
             event?.optString(REFUSED)?.ifEmpty { null }?.let { latest = latest.copy(refused = it) }
             return ready

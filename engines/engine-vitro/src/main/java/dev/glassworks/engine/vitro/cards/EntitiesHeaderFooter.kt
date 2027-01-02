@@ -104,8 +104,8 @@ internal object EntitiesHeaderFooter {
      */
     private fun headerFooter(ctx: VitroCardContext, config: JSONObject, footer: Boolean, observe: (String, (EntityState?) -> Unit) -> Unit): View? =
         when (config.optString("type")) {
-            "graph" -> config.optString("entity").takeIf { it.isNotBlank() }?.let { GraphFooterView(ctx, config) }
-            "picture" -> config.optString("image").takeIf { it.isNotBlank() }?.let { PictureHeaderFooterView(ctx, config) }
+            "graph" -> config.text("entity")?.takeIf { it.isNotBlank() }?.let { GraphFooterView(ctx, config) }
+            "picture" -> config.text("image")?.takeIf { it.isNotBlank() }?.let { PictureHeaderFooterView(ctx, config) }
             else -> buttonsHeaderFooter(ctx, config, footer, observe)
         }
 
@@ -148,7 +148,7 @@ internal object EntitiesHeaderFooter {
                 is JSONObject -> e
                 else -> return null
             }
-            val entity = given.optString("entity", "")
+            val entity = given.text("entity").orEmpty()
             val conf = JSONObject()
                 .put("tap_action", JSONObject().put("action", "toggle"))
                 .put("hold_action", JSONObject().put("action", "more-info"))

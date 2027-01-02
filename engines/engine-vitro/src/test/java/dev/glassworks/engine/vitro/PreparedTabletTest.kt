@@ -213,7 +213,7 @@ class PreparedTabletTest {
     }
 
     @Test fun controlsAreReadyWhole() = opensAsAFreshOne("controls", emptyList())
-    @Test fun theCameraWaitsAndTheRestIsReady() = opensAsAFreshOne("camera", listOf("picture-entity"))
+    @Test fun theCameraIsReadyQuietlyWithTheRest() = opensAsAFreshOne("camera", emptyList())
     @Test fun roomsAreReadyWhole() = opensAsAFreshOne("rooms", emptyList())
     @Test fun shoppingIsReadyWhole() = opensAsAFreshOne("shopping", emptyList())
     @Test fun mediaStacksAreReadyWhole() = opensAsAFreshOne("media", emptyList())

@@ -219,7 +219,7 @@ class PreparedCardsTest {
 
         /** The types that are only made as their page opens. A new type belongs here only on purpose. */
         val ON_OPENING = setOf(
-            "calendar", "custom:auto-entities", "discovered-devices", "entity-filter", "history-graph", "iframe",
+            "calendar", "custom:auto-entities", "discovered-devices", "history-graph", "iframe",
             "logbook", "repairs", "statistics-graph", "updates", "weather-forecast",
         )
 

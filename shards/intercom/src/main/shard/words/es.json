@@ -95,7 +95,7 @@
   "intercom.panel.unreachable": "No se pudo contactar con {name}. Comprueba que esté encendido y en la misma red que este panel.",
   "intercom.panel.failed": "No se pudo llamar a {name}. Inténtalo de nuevo en un momento.",
   "intercom.ended.hung_up": "{name} ha colgado.",
-  "intercom.ended.lost": "Se perdió la conexión. Revisa el wifi y vuelve a llamar.",
+  "intercom.ended.lost": "Se perdió la conexión. Revisa el Wi-Fi y vuelve a llamar.",
   "intercom.ended.no_answer": "{name} no contestó.",
   "intercom.ended.unreachable": "No se puede contactar con tu videoportero o centralita. Comprueba que esté encendido y conectado a tu red.",
   "intercom.ended.unknown": "Tu centralita no conoce {name}. Revisa el número.",

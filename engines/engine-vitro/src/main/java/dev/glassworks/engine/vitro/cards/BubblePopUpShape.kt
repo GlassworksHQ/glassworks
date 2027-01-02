@@ -21,6 +21,8 @@ internal class BubblePopUpShape(
     contentGap: Float = CONTENT_GAP,
     /** `.bubble-pop-up-container`'s `gap` in CSS px: sits between the grid and the 66 px `::after` spacer (`styles.css:9, 313`). */
     containerGap: Float = contentGap,
+    /** Whether the page reads right to left (`styles.css:147-148, 732-846`). */
+    private val rtl: Boolean = false,
 ) {
     /** From 600 px the pop-up has its own width, centred; below it fills the window. */
     private val window = width + aside
@@ -28,7 +30,7 @@ internal class BubblePopUpShape(
     private fun css(key: String, default: Float) = length(raw.opt(key), window, height) ?: default
 
     val popUpWidth: Float = if (desktop) css("width_desktop", 540f) else width
-    val left: Float = if (desktop) (width - popUpWidth) / 2f else 7f - css("margin", 7f)
+    val left: Float = if (desktop) (width - popUpWidth) / 2f else if (rtl) css("margin", 7f) - 7f else 7f - css("margin", 7f)
     val top: Float = 56f + safeTop + css(if (window >= 768f) "margin_top_desktop" else "margin_top_mobile", 0f)
 
     /** The old format's shell is as tall as the window, so its end hangs below it. */
@@ -37,10 +39,11 @@ internal class BubblePopUpShape(
     val showsHeader = raw.optBoolean("show_header", true)
     val showsClose = showsHeader && raw.optBoolean("show_close_button", true)
     private val closeFirst = raw.text("buttons_position") == "left"
+    private val closeAtLeft = closeFirst != rtl
 
     val headerTop = top + PADDING
-    val closeLeft: Float = if (closeFirst) left + PADDING else left + popUpWidth - PADDING - button
-    val headerLeft: Float = if (closeFirst && showsClose) closeLeft + button + CLOSE_GAP else left + PADDING
+    val closeLeft: Float = if (closeAtLeft) left + PADDING else left + popUpWidth - PADDING - button
+    val headerLeft: Float = if (closeAtLeft && showsClose) closeLeft + button + CLOSE_GAP else left + PADDING
     val headerWidth: Float = popUpWidth - 2 * PADDING - if (showsClose) button + CLOSE_GAP else 0f
 
     /**

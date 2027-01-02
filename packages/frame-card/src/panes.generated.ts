@@ -351,7 +351,7 @@ export const PANE_FILES: readonly PaneInfo[] = [
     "source": "panes/notifications/src/main/java/dev/glassworks/notifications",
     "words": {
       "de": {
-        "name": "Mitteilungen",
+        "name": "Benachrichtigungen",
         "does": "Zeigt Benachrichtigungen von Home Assistant mit Bild, Schaltflächen und Ton über dem Dashboard an.",
         "blueprints": [
           {

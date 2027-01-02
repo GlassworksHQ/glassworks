@@ -704,7 +704,7 @@ class MushroomChipsCardView(private val ctx: VitroCardContext, config: CardConfi
                 syncChipVisibility(chip)
             } else {
                 icon.setIcon(if (c.isNull("icon")) "mdi:home" else c.optString("icon", "mdi:home"), staticColor ?: ctx.theme.primaryColor)
-                setLabel(c.optString("content", "").takeUnless(::isTemplate).orEmpty())
+                setLabel(c.text("content").orEmpty().takeUnless(::isTemplate).orEmpty())
             }
         }
         return chip

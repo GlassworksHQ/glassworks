@@ -195,7 +195,7 @@
   "ha.default.detail": "Home Assistant sceglie la plancia da aprire per questo account.",
   "ha.unchecked.detail": "Alcune schede potrebbero aprirsi nel modo familiare.",
   "ha.dashboard": "Plancia",
-  "ha.dashboard.hint": "Lascia su Predefinito per la tua plancia predefinita di Home Assistant.",
+  "ha.dashboard.hint": "Lascia su Default per la tua plancia predefinita di Home Assistant.",
   "ha.skip": "Accedi {the.su}",
   "ha.skipLater": "Accedi più tardi",
   "ha.signIn": "Accedi",

@@ -363,9 +363,9 @@ internal fun VitroView.showView(
     if (firstShow) keptViews.built(index)
     if (wasPrepared) {
         if (viewCache.preparedFontWaiters.remove(index)) viewCache.shownWaitsForFont = true
-        // Unpause cards before opening the view gate so whileShown callbacks see isShown && !paused.
+        // Unpause cards and catch up time/filter checks before promoteFirstScreen; open the gate after cards are placed.
         updateCardsHidden()
-        viewCache.viewGates[index]?.show()
+        viewCache.viewGates[index]?.catchUpBeforeShow()
     }
     // Shown again while it's still adding its cards: its build goes on, and finishes the view ([finishBuild]).
     if (cached && scheduler.building?.index == index && scheduler.building?.foreground == true) {
@@ -375,6 +375,7 @@ internal fun VitroView.showView(
     }
     val unfinished = viewCache.unfinished[index]
     if (unfinished == null) {
+        if (wasPrepared) viewCache.viewGates[index]?.show()
         val guessed = if (!cached) built?.guessedStates.orEmpty() else emptySet()
         finishBuild(index, viewCfg, t0, cached = cached, guessed = guessed, firstShow = firstShow)
         return
@@ -385,6 +386,7 @@ internal fun VitroView.showView(
         if (viewCache[index] !== viewRoot) return
         if (waitForPanel) applyBackdrop(theme, viewRoot)
     }
+    if (wasPrepared) viewCache.viewGates[index]?.show()
     if (unfinished.steps.isEmpty()) {
         unfinished.needsFinalLayout = false
         viewCache.unfinished.remove(index)
@@ -449,41 +451,49 @@ private fun VitroView.promoteFirstScreen(index: Int, viewRoot: View, unfinished:
         attachPinnedCards(index, viewRoot, prepPinned, unfinished.layers, foreground = true)
         if (prepStepsOut.isNotEmpty()) unfinished.steps.addAll(prepStepsOut)
     }
-    val made = ArrayList<Pair<CardStep, View>>()
-    scheduler.buildingIndex = index
-    layerPool.buildingLayers = unfinished.layers
-    scheduler.pendingGuessed = unfinished.guessedStates
-    val split = buildSplit
-    val from = split?.now() ?: 0L
-    android.os.Trace.beginSection("Vitro.promoteFirstScreen")
     var first: Map<CardConfig, Boolean>? = null
-    try {
-        first = unfinished.refreshScreen?.invoke()
-        val iter = unfinished.steps.iterator()
-        while (iter.hasNext() && viewCache[index] === viewRoot) {
-            val step = iter.next()
-            if (!(first?.get(step.card) ?: step.firstScreen)) continue
-            iter.remove()
-            made += step to step.finishCard()
+    val allMade = ArrayList<View>()
+    while (viewCache[index] === viewRoot) {
+        val made = ArrayList<Pair<CardStep, View>>()
+        scheduler.buildingIndex = index
+        layerPool.buildingLayers = unfinished.layers
+        scheduler.pendingGuessed = unfinished.guessedStates
+        val split = buildSplit
+        val from = split?.now() ?: 0L
+        android.os.Trace.beginSection("Vitro.promoteFirstScreen")
+        try {
+            first = unfinished.refreshScreen?.invoke()
+            val iter = unfinished.steps.iterator()
+            while (iter.hasNext() && viewCache[index] === viewRoot) {
+                val step = iter.next()
+                if (!(first?.get(step.card) ?: step.firstScreen)) continue
+                iter.remove()
+                made += step to step.finishCard()
+            }
+        } finally {
+            android.os.Trace.endSection()
+            if (split != null) split.firstPassNs += split.now() - from
+            scheduler.buildingIndex = -1
+            layerPool.buildingLayers = null
+            scheduler.pendingGuessed = null
         }
-    } finally {
-        android.os.Trace.endSection()
-        if (split != null) split.firstPassNs += split.now() - from
-        scheduler.buildingIndex = -1
-        layerPool.buildingLayers = null
-        scheduler.pendingGuessed = null
-    }
-    if (viewCache[index] !== viewRoot) {
-        made.forEach {
-            releaseBuildListeners(it.second)
-            releaseIslandsIn(it.second)
+        if (viewCache[index] !== viewRoot) {
+            made.forEach { releaseBuildListeners(it.second); releaseIslandsIn(it.second) }
+            return
         }
-        return
+        var hidAny = false
+        HaMotion.settled {
+            for ((step, card) in made) {
+                step.placeCard(card, viewCache.cardsHidden[viewRoot] == true)
+                allMade += card
+                if (card.visibility == GONE) hidAny = true
+            }
+        }
+        if (!hidAny || unfinished.steps.isEmpty() || unfinished.refreshScreen == null) break
     }
-    for ((step, card) in made) step.placeCard(card, viewCache.cardsHidden[viewRoot] == true)
     unfinished.partial?.opened({ first?.get(it) == true }, unfinished.steps)
     if (viewCache.cardsHidden[viewRoot] == true) {
-        for ((_, card) in made) setWaiting(card, true)
+        for (card in allMade) setWaiting(card, true)
     }
 }
 

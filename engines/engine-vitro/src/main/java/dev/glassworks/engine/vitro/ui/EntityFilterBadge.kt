@@ -39,7 +39,10 @@ internal class EntityFilterBadge(
     }
 
     private fun subscribe() {
-        if (unsubs.isEmpty()) unsubs += states.follow(watched, ::follow)
+        if (unsubs.isEmpty()) {
+            unsubs += states.follow(watched, ::follow)
+            ctx.scope.gate?.whenPreparedViewOpens(::follow)?.let { unsubs += it }
+        }
     }
 
     private fun follow() {

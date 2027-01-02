@@ -11,6 +11,7 @@ import dev.glassworks.engine.vitro.model.LovelaceResource
 import dev.glassworks.engine.vitro.model.LovelaceResourceList
 import dev.glassworks.engine.vitro.theme.ProfileTheme
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
+import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.web.HaPageData
 import dev.glassworks.web.HaPageStorage
 import org.json.JSONObject
@@ -422,5 +423,24 @@ class WarmDashboardCacheTest {
         c.putDashboard(key, "wall-test", FakeHaServer.DASHBOARD_JSON)
         assertEquals("security", load(c, key, "security").config?.strategyPanel)
         assertNull(load(c, key, "wall-test").config?.strategyPanel)
+    }
+
+    @Test
+    fun legacyCachedLiteralNullDefaultDarkThemeIsReadAsAbsent() {
+        val c = cache()
+        c.putThemes(key, ThemeCatalog.parse(JSONObject("""{"default_theme":"Ocean","themes":{"Ocean":{"primary-color":"#112233"}}}""")))
+        val server = files().single { it.name.startsWith("s-") }
+        val raw = JSONObject(server.readText())
+        raw.getJSONObject("themes").getJSONObject("catalog").put("default_dark_theme", "null")
+        server.writeText(raw.toString())
+
+        val restored = load(cache()).themes!!
+        assertNull("cached literal 'null' must be treated as absent", restored.defaultDarkTheme)
+        assertEquals("Ocean", ThemeResolver.pickedName(restored, dark = true, overrideTheme = null))
+
+        // A real theme literally named "null" is still preserved.
+        raw.getJSONObject("themes").getJSONObject("catalog").getJSONObject("themes").put("null", JSONObject().put("primary-color", "#223344"))
+        server.writeText(raw.toString())
+        assertEquals("null", load(cache()).themes!!.defaultDarkTheme)
     }
 }

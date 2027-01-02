@@ -396,4 +396,43 @@ class ThermostatFeaturesTest {
         idle()
         assertEquals(before, store.listenerCount("climate.hall"))
     }
+
+    @Test
+    fun thermostatCardUpdatesDialUnitWhenHaConfigArrives() {
+        var config = JSONObject()
+        val unitCtx = testContext(activity, store, session = testSession(store, haConfig = { config },
+            callServiceThen = { domain, service, data, _, done -> calls += "$domain.$service $data"; done(true) }))
+        store.putLocal(EntityState("climate.f_room", "heat", mapOf(
+            "supported_features" to 1, "hvac_modes" to listOf("off", "heat"),
+            "min_temp" to 50, "max_temp" to 90, "temperature" to 70, "current_temperature" to 68,
+        )))
+        store.putLocal(EntityState("water_heater.f_tank", "eco", mapOf(
+            "supported_features" to 3, "operation_list" to listOf("off", "eco"),
+            "min_temp" to 100, "max_temp" to 140, "temperature" to 120, "current_temperature" to 118,
+        )))
+        val climateCard = ThermostatCardView(unitCtx, LovelaceParser.parseCard(JSONObject("""{"type": "thermostat", "entity": "climate.f_room"}""")))
+        val heaterCard = ThermostatCardView(unitCtx, LovelaceParser.parseCard(JSONObject("""{"type": "thermostat", "entity": "water_heater.f_tank"}""")))
+        host.removeAllViews()
+        host.addView(climateCard, FrameLayout.LayoutParams(400, 400))
+        host.addView(heaterCard, FrameLayout.LayoutParams(400, 400))
+        showWindow(activity.window.decorView)
+        idle()
+        val climateDial = all(climateCard).filterIsInstance<ThermostatDialView>().single()
+        val heaterDial = all(heaterCard).filterIsInstance<ThermostatDialView>().single()
+        assertTrue("before config: ${climateDial.contentDescription}", climateDial.contentDescription.toString().contains("°C"))
+        assertTrue("before config: ${heaterDial.contentDescription}", heaterDial.contentDescription.toString().contains("°C"))
+
+        config = JSONObject().put("version", "2027.1.0").put("unit_system", JSONObject().put("temperature", "°F"))
+        store.renotifyAll()
+        idle()
+
+        assertTrue("climate dial after config: ${climateDial.contentDescription}", climateDial.contentDescription.toString().contains("°F"))
+        assertFalse("climate dial must not keep °C: ${climateDial.contentDescription}", climateDial.contentDescription.toString().contains("°C"))
+        assertTrue("water heater dial after config: ${heaterDial.contentDescription}", heaterDial.contentDescription.toString().contains("°F"))
+        assertFalse("water heater dial must not keep °C: ${heaterDial.contentDescription}", heaterDial.contentDescription.toString().contains("°C"))
+
+        climateDial.nudge(1)
+        idle(1100)
+        assertEquals("""climate.set_temperature {"entity_id":"climate.f_room","temperature":71}""", calls.last())
+    }
 }

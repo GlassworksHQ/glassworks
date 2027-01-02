@@ -58,7 +58,12 @@ internal class McgDialView(private val ctx: VitroCardContext, private val shape:
     internal data class Arc(val start: Float, val end: Float, val visible: Boolean) {
         companion object {
             /** `valueToPercentage` (utils/gauge.ts l. 99-105): [value]'s share of min..max, clamped. */
-            private fun pct(value: Double, min: Double, max: Double): Double = ((value.coerceIn(minOf(min, max), maxOf(min, max)) - min) / (max - min))
+            private fun pct(value: Double, min: Double, max: Double): Double =
+                if (max == min) {
+                    if (value > min) 1.0 else 0.0
+                } else {
+                    (value.coerceIn(minOf(min, max), maxOf(min, max)) - min) / (max - min)
+                }
 
             /**
              * `currentDashArc` (utils/gauge.ts l. 111-117) as `strokeDashArc` draws it (l. 81-93): the dash starts at

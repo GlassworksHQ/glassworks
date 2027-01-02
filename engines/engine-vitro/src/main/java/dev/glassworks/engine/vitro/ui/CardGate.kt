@@ -70,6 +70,7 @@ class CardGate internal constructor(
     private var open = shown && outerOpen
     private var shelved = false
     private var returning = false
+    private var shelvedListeners: MutableSet<() -> Unit>? = null
     private var unshelved: MutableSet<() -> Unit>? = null
 
     private fun root(): CardGate = outer?.root() ?: this
@@ -91,9 +92,19 @@ class CardGate internal constructor(
             r.returning = false
             prev
         }
+        if (!was && value) {
+            r.shelvedListeners?.toList()?.forEach { it() }
+        }
         if (was && !value && r.isOpen) {
             r.unshelved?.toList()?.forEach { it() }
         }
+    }
+
+    internal fun onShelved(action: () -> Unit): () -> Unit {
+        val r = root()
+        val listeners = r.shelvedListeners ?: linkedSetOf<() -> Unit>().also { r.shelvedListeners = it }
+        listeners += action
+        return { listeners.remove(action) }
     }
 
     internal fun onUnshelved(action: () -> Unit): () -> Unit {
@@ -127,12 +138,17 @@ class CardGate internal constructor(
     internal val holds: Int get() = synchronized(this) { held.size }
     internal val within: Int get() = inner.size
 
-    internal fun show() {
+    /** Runs prepared-view catch-ups (time/filter checks, runtime entity watches) before opening the gate. */
+    internal fun catchUpBeforeShow() {
         val waiting = synchronized(this) { pendingEntities.also { pendingEntities = null } }
         val checks = beforeShow
         beforeShow = null
         checks?.toList()?.forEach { it() }
         if (waiting != null) waiting.forEach(checkNotNull(onEntity))
+    }
+
+    internal fun show() {
+        catchUpBeforeShow()
         set { shown = true }
     }
 
@@ -225,6 +241,7 @@ internal class CardAsks(private val session: VitroSession, private val gate: Car
     /** Whether the card asks now: false while it's hidden. For one that asks as it shows, or on a timer. */
     val now: Boolean get() = gate?.isOpen != false
     val isShelved: Boolean get() = gate?.isShelved == true
+    internal fun onShelved(action: () -> Unit): () -> Unit = gate?.onShelved(action) ?: {}
     internal fun onUnshelved(action: () -> Unit): () -> Unit = gate?.onUnshelved(action) ?: {}
 
     internal fun hold(start: () -> (() -> Unit)): () -> Unit = gate?.hold(start) ?: start()

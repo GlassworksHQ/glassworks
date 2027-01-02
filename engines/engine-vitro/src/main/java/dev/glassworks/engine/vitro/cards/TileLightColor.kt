@@ -69,6 +69,7 @@ internal class TileLightColor(
     private var before: List<*>? = null
 
     private val showPending = HaRelease.has(HaChange.LIGHT_PENDING_COLOR, ctx.haConfig())
+    private val rtlSaturationGradient = HaRelease.has(HaChange.LIGHT_COLOR_RTL_GRADIENT, ctx.haConfig())
     private val forgetSent = Runnable { discard() }
 
     init {
@@ -230,6 +231,7 @@ internal class TileLightColor(
         private var shaderSpan = 0f
         private var shaderInactive = false
         private var shaderHue: Float? = null
+        private var shaderFlipped = false
         private val cursor = if (isHue) null else ColorSliderCursor(ctx)
         private val round = RoundClip(this)
         private val window = if (isHue) HueWindow(ctx) else null
@@ -312,6 +314,11 @@ internal class TileLightColor(
             if (!gainFocus) access.cancel()
         }
 
+        override fun onRtlPropertiesChanged(layoutDirection: Int) {
+            super.onRtlPropertiesChanged(layoutDirection)
+            invalidate()
+        }
+
         // ha-control-scrubber pans the spectrum under a fixed window. Taps instead move the window
         // to the tapped color. ha-control-slider uses the absolute position for both gestures.
         private fun at(x: Float, panning: Boolean): Float {
@@ -363,13 +370,15 @@ internal class TileLightColor(
             // Pan the repeating spectrum under the marker without rebuilding it on every move.
             val span = if (isHue) trackWidth else w
             val hue = if (isHue) null else liveHue ?: reportedHue
-            if (span != shaderSpan || hue != shaderHue || inactive != shaderInactive) {
+            val flipGradient = !isHue && rtlSaturationGradient && pageRtl(this)
+            if (span != shaderSpan || hue != shaderHue || inactive != shaderInactive || flipGradient != shaderFlipped) {
                 shaderSpan = span
                 shaderHue = hue
                 shaderInactive = inactive
+                shaderFlipped = flipGradient
                 val colors = if (isHue) SPECTRUM else {
                     val end = if (hue == null) Color.rgb(128, 128, 128) else Color.HSVToColor(floatArrayOf(hue % 360f, 1f, 1f))
-                    intArrayOf(Color.WHITE, end)
+                    if (flipGradient) intArrayOf(end, Color.WHITE) else intArrayOf(Color.WHITE, end)
                 }
                 val stops = if (inactive) IntArray(colors.size) { HaColorTempBarView.saturate(colors[it], 0.5f) } else colors
                 gradient.shader = LinearGradient(0f, 0f, span, 0f, stops, null, Shader.TileMode.REPEAT)
@@ -378,9 +387,8 @@ internal class TileLightColor(
                 val position = if (preview) reportedHue ?: 0f else value
                 translation.setTranslate(center.toFloat() - position * span / 360f, 0f)
             } else {
-                // `linear-gradient(to right, ...)` with no `:dir(rtl)` rule (unlike the colour temperature feature): the
-                // gradient stays white on the left in a right-to-left page; only ha-control-slider's value runs from the
-                // right ([mirrored], #3104).
+                // HA 2027.1 flips the saturation slider and preview gradient `to left` in RTL; earlier releases keep `to right`
+                // while ha-control-slider's value still runs from the right ([mirrored], #3104).
                 translation.reset()
             }
             gradient.shader?.setLocalMatrix(translation)

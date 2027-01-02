@@ -640,7 +640,7 @@ class VitroView(
         val changed = HaRelease.drawnBy(before) != HaRelease.drawnBy(config)
         // Nothing to draw again, but only a known release can say that a view needs Home Assistant's page.
         if (!changed && HaRelease.knownVersion(before) == null) leaveForFrontend()
-        if (warning == warningTheme && !changed) return
+        if (warning == warningTheme && !changed) return if (!dev.glassworks.engine.vitro.data.HaCoreConfig.sameUnitSystem(before, config)) store.renotifyAll() else Unit
         warningTheme = warning
         // The release's base theme now, with everything else of it: the themes, asked for apart, then change nothing.
         updateTheme(if (changed) themeCatalog.forRelease(config) else themeCatalog, changed)
@@ -681,7 +681,7 @@ class VitroView(
     internal var onRestyled: (() -> Unit)? = null
 
     /** The language, formats, time zone and words the built views were drawn with; [OTHER_WORDS] while [setLocale] is still to come for some. */
-    private var drawnLocale: Triple<FrontendLocale, String, Long>? = null
+    internal var drawnLocale: Triple<FrontendLocale, String, Long>? = null
 
     /** How many times [setLocale] built the dashboard again (tests: a reconnect with nothing changed builds nothing). */
     internal var localeRebuilds = 0

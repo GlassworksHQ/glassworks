@@ -345,6 +345,8 @@ class VitroSession(
 
     /** By the view that asked: one beside the page (over the photos) has its own, and takes only that along. Main thread. */
     internal val energyChecks = LinkedHashMap<Any, () -> Unit>()
+    /** Notified on the main thread when any EnergyCollection or Energy panel reads fresh [EnergyPrefs]. */
+    internal var onEnergyPrefsChanged: ((EnergyPrefs?) -> Unit)? = null
 
     /** Per view beside the page: has it read again, when a card in it turned out to need a browser. */
     internal val viewReads = HashMap<VitroView, () -> Unit>()
@@ -395,6 +397,7 @@ class VitroSession(
             energyCollections[key] = collection
             collection.onPreferences = { read ->
                 energyPrefs = read
+                onEnergyPrefsChanged?.invoke(read)
                 if (energyResources != null) energyChecks.values.toList().forEach { it() }
             }
         }
@@ -404,6 +407,7 @@ class VitroSession(
     /** Only the generated Energy panel owns all its runtime lookups. Its cards can stay mounted across a meter change. */
     internal fun updateEnergyPrefs(prefs: EnergyPrefs, retainRuntime: (Set<String>) -> Unit) {
         energyPrefs = prefs
+        onEnergyPrefsChanged?.invoke(prefs)
         val collections = energyCollections.values
         val info = collections.firstNotNullOfOrNull { it.state?.info } ?: EnergyInfo.EMPTY
         retainRuntime(EnergyPanel.runtimeEntities(prefs, co2Entities(), info))

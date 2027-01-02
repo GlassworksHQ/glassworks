@@ -4,6 +4,7 @@
 
 package dev.glassworks.engine.vitro.cards
 
+import dev.glassworks.engine.vitro.model.text
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.whileShown
 import org.json.JSONObject
@@ -65,15 +66,15 @@ internal fun withTemplateCardVariables(template: String, entityId: String?, area
  */
 internal fun templateCardConfigVariable(raw: JSONObject): JSONObject {
     val c = JSONObject(raw.toString())
-    if (c.optString("icon_color").isNotEmpty()) {
+    if (c.text("icon_color") != null) {
         val old = c.opt("icon_color")
         c.remove("icon_color")
         if (!c.has("color") || c.isNull("color")) c.put("color", old)
     }
-    if (c.optString("layout").isNotEmpty()) {
-        val old = c.optString("layout")
+    val oldLayout = c.text("layout")
+    if (oldLayout != null) {
         c.remove("layout")
-        if (!c.has("vertical") || c.isNull("vertical")) c.put("vertical", old == "vertical")
+        if (!c.has("vertical") || c.isNull("vertical")) c.put("vertical", oldLayout == "vertical")
     }
     c.remove("fill_container")
     val entity = if (c.isNull("entity")) "" else c.optString("entity")

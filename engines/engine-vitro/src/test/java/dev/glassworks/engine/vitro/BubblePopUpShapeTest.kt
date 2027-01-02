@@ -58,4 +58,32 @@ class BubblePopUpShapeTest {
         assertEquals(null, px(null))
         assertEquals(null, px("calc(100vh - 400px)"))
     }
+
+    @Test
+    fun rtlMirrorsHeaderCloseButtonAndMobileMargin() {
+        val base = JSONObject("""{"type": "custom:bubble-card", "card_type": "pop-up", "hash": "#room", "name": "Room"}""")
+        // Default RTL: header sits at inline-start (right), close button at inline-end (left).
+        val rtlDefault = BubblePopUpShape(base, old = false, width = 1080f, height = 720f, rtl = true)
+        assertEquals(rtlDefault.left + 18f, rtlDefault.closeLeft, 0.05f)
+        assertEquals(rtlDefault.closeLeft + 50f + 14f, rtlDefault.headerLeft, 0.05f)
+        assertEquals(rtlDefault.left + rtlDefault.popUpWidth - 18f, rtlDefault.headerLeft + rtlDefault.headerWidth, 0.05f)
+
+        // buttons_position: left sets order: -1 (inline-start = right in RTL).
+        val leftBtn = JSONObject(base.toString()).put("buttons_position", "left")
+        val rtlLeftBtn = BubblePopUpShape(leftBtn, old = false, width = 1080f, height = 720f, rtl = true)
+        assertEquals(rtlLeftBtn.left + rtlLeftBtn.popUpWidth - 18f - 50f, rtlLeftBtn.closeLeft, 0.05f)
+        assertEquals(rtlLeftBtn.left + 18f, rtlLeftBtn.headerLeft, 0.05f)
+        assertEquals(rtlLeftBtn.closeLeft - 14f, rtlLeftBtn.headerLeft + rtlLeftBtn.headerWidth, 0.05f)
+
+        // Hidden close button keeps full header width from PADDING to PADDING in RTL too.
+        val noClose = JSONObject(base.toString()).put("show_close_button", false)
+        val rtlNoClose = BubblePopUpShape(noClose, old = false, width = 1080f, height = 720f, rtl = true)
+        assertEquals(rtlNoClose.left + 18f, rtlNoClose.headerLeft, 0.05f)
+        assertEquals(rtlNoClose.popUpWidth - 36f, rtlNoClose.headerWidth, 0.05f)
+
+        // Mobile margin uses inset-inline-start: 7px; margin-inline-start: -margin (mirrors shift in RTL).
+        val wideMargin = JSONObject(base.toString()).put("margin", "14px")
+        assertEquals(-7f, BubblePopUpShape(wideMargin, old = false, width = 400f, height = 800f, rtl = false).left, 0.05f)
+        assertEquals(7f, BubblePopUpShape(wideMargin, old = false, width = 400f, height = 800f, rtl = true).left, 0.05f)
+    }
 }

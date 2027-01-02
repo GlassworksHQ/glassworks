@@ -452,13 +452,13 @@ object WebFallback {
     private fun shortcutReason(card: CardConfig): String? {
         val raw = card.raw
         val tap = raw.actionOf("tap_action")
-        val action = tap?.optString("action", "none") ?: "none"
+        val action = tap?.text("action") ?: "none"
         val needsLabel = raw.truthyText("label") == null
         val needsIcon = raw.truthyText("icon") == null
         if (!needsLabel && !needsIcon) return null
         return when (action) {
             "perform-action", "call-service" -> "a `shortcut` card that shows its action's name or icon"
-            "navigate" -> if (ShortcutDefaults.navigation(tap?.optString("navigation_path", "").orEmpty()) == null) {
+            "navigate" -> if (ShortcutDefaults.navigation(tap?.text("navigation_path").orEmpty()) == null) {
                 "a `shortcut` card that shows the page it opens by its title or icon"
             } else {
                 null
@@ -495,10 +495,10 @@ object ShortcutDefaults {
     )
 
     /** The default for [tap] (the card's `tap_action`), or null when only HA's frontend knows it. */
-    fun of(tap: org.json.JSONObject?): Default? = when (tap?.optString("action", "none") ?: "none") {
-        "navigate" -> navigation(tap?.optString("navigation_path", "").orEmpty())
+    fun of(tap: org.json.JSONObject?): Default? = when (tap?.text("action") ?: "none") {
+        "navigate" -> navigation(tap?.text("navigation_path").orEmpty())
         "assist" -> Default("ui.panel.lovelace.editor.action-editor.actions.assist", "mdi:microphone", kind = "key")
-        "url" -> Default(tap?.optString("url_path", "").orEmpty(), "mdi:open-in-new")
+        "url" -> Default(tap?.text("url_path").orEmpty(), "mdi:open-in-new")
         "perform-action", "call-service" -> null
         else -> NONE
     }

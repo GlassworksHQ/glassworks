@@ -47,6 +47,7 @@ import dev.glassworks.engine.vitro.ui.MdiIcons
 import dev.glassworks.engine.vitro.ui.MediaSourceResolver
 import dev.glassworks.engine.vitro.ui.VitroAccess
 import dev.glassworks.engine.vitro.ui.VitroCardContext
+import dev.glassworks.engine.vitro.ui.whileShown
 import dev.glassworks.engine.vitro.ui.findVitroView
 import dev.glassworks.engine.vitro.ui.isCoveredByOverlay
 import dev.glassworks.engine.vitro.ui.ActionGestures
@@ -632,7 +633,7 @@ class PictureCardView(ctx: VitroCardContext, private val config: CardConfig) : C
     }
 
     private val media = feed?.let { DashboardCover.Media(::followShown) }
-    private val windowAwake get() = windowVisible && media?.asleep != true
+    private val windowAwake get() = windowVisible && media?.asleep != true && ctx.whileShown.now
 
     override fun setCoveredBySheet(covered: Boolean) {
         feed?.setCovered(covered)
@@ -659,22 +660,32 @@ class PictureCardView(ctx: VitroCardContext, private val config: CardConfig) : C
             ExactOrigin.snap(ExactOrigin.ofY(this), paddingTop + (inner / (slotAspect ?: imageAspect ?: aspect)).coerceAtLeast(1.0))
         }
 
+    private var unwatchGate: (() -> Unit)? = null
+
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
         // Android calls onWindowVisibilityChanged on attach only when the window isn't GONE: read it here, so a card
         // attached to a hidden window starts nothing, and one attached to a visible window starts now.
         windowVisible = windowVisibility == VISIBLE
+        var gateRan = false
         if (feed != null) {
             val owner = findVitroView()
             media?.attach(owner)
             feed.setCovered(owner?.isCoveredByOverlay(this) == true)
             viewTreeObserver.addOnScrollChangedListener(onScrolled)
             viewTreeObserver.addOnGlobalLayoutListener(onLaidOut)
+            unwatchGate?.invoke()
+            unwatchGate = ctx.whileShown.eachTime {
+                gateRan = true
+                if (isAttachedToWindow) followShown()
+            }
         }
-        followShown()
+        if (!gateRan) followShown()
     }
 
     override fun onDetachedFromWindow() {
+        unwatchGate?.invoke()
+        unwatchGate = null
         media?.detach()
         if (feed != null) {
             viewTreeObserver.removeOnScrollChangedListener(onScrolled)
@@ -716,6 +727,7 @@ class PictureCardView(ctx: VitroCardContext, private val config: CardConfig) : C
 
     private fun followShown() {
         val f = feed ?: return
+        if (!cameraUnavailable && isShown && windowAwake) guarded("camera") { f.prefetchOnOpen() }
         guarded("camera") { CameraRest.followShown(this, f, stream, cameraUnavailable, windowAwake) { followOnScreen(scrolled = false) } }
     }
 
@@ -727,7 +739,7 @@ class PictureCardView(ctx: VitroCardContext, private val config: CardConfig) : C
      */
     internal fun startEarly() {
         val f = feed ?: return
-        if (isAttachedToWindow || !f.capabilitiesKnown || cameraUnavailable) return
+        if (isAttachedToWindow || !ctx.whileShown.now || !f.capabilitiesKnown || cameraUnavailable) return
         earlyStarted = true
         guarded("camera") { f.start() }
         ctx.main.post {

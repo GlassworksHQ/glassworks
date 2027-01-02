@@ -20,6 +20,7 @@ import android.view.animation.PathInterpolator
 import dev.glassworks.engine.vitro.data.HaFormat
 import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.model.jsTruthy
+import dev.glassworks.engine.vitro.model.text
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.DashboardCamera
@@ -64,7 +65,8 @@ class SwipeCardView(private val ctx: VitroCardContext, private val config: CardC
     private val loop = params.optBoolean("loop", false) && slides.size > 1
     private val speedMs = (params.opt("speed") as? Number)?.toLong() ?: 300L
     private val pagination: String? = if (params.has("pagination")) {
-        (params.opt("pagination") as? JSONObject)?.optString("type", "bullets")?.ifEmpty { "bullets" } ?: "bullets"
+        val p = params.opt("pagination") as? JSONObject
+        if (p != null && p.has("type")) p.text("type") else "bullets"
     } else null
     private val clickable = (params.opt("pagination") as? JSONObject)?.optBoolean("clickable", false) == true
     private val initial: Int = (config.raw.opt("start_card") as? Number)?.toInt()?.minus(1)
@@ -659,10 +661,11 @@ internal object SwipeCardSpec : CardSpec(
             if (k !in VitroSupport.SWIPE_CARD_PARAMETERS) reasons += "swipe-card has a Swiper parameter Vitro doesn't run natively" + (if (k in KNOWN_SWIPER_NAMES) " (`$k`)" else "")
         }
         params.opt("pagination")?.let { p ->
-            val type = (p as? JSONObject)?.optString("type", "bullets")?.ifEmpty { "bullets" } ?: "bullets"
-            if (type !in SwipeCardView.DRAWN_PAGINATION) web("pagination.type")
-            if ((p as? JSONObject)?.optBoolean("dynamicBullets") == true) web("dynamicBullets")
-            if (jsTruthy((p as? JSONObject)?.opt("hideOnClick"))) web("hideOnClick")
+            val obj = p as? JSONObject
+            val type = if (obj != null && obj.has("type")) obj.text("type") else "bullets"
+            if (type != null && type !in SwipeCardView.DRAWN_PAGINATION) web("pagination.type")
+            if (obj?.optBoolean("dynamicBullets") == true) web("dynamicBullets")
+            if (jsTruthy(obj?.opt("hideOnClick"))) web("hideOnClick")
         }
         params.opt("slidesPerView")?.let { v ->
             if (v != "auto" && (v as? Number)?.toDouble()?.takeIf { it > 0 } == null) web("slidesPerView")

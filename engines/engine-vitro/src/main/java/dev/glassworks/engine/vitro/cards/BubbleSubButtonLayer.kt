@@ -235,7 +235,7 @@ internal class BubbleSubButtonView(
     }
     private val slider: BubbleSliderFrame? = if (inlineSub) {
         val id = entity.orEmpty()
-        val model = BubbleSlider(raw, id, ctx.haConfig().optJSONObject("unit_system")?.optString("temperature") == "°C")
+        val model = BubbleSlider(raw, id) { ctx.haConfig().optJSONObject("unit_system")?.optString("temperature") != "°F" }
         BubbleSliderFrame(ctx, raw, model, colors, radius * ctx.dp, id,
             { resolvedName ?: ctx.store[id]?.friendlyName ?: id }, role = BubbleSliderFrame.Role.INLINE, look = look, host = blockingHost, inPopUp = card.opt("card_type") == "pop-up")
     } else null
@@ -308,7 +308,7 @@ internal class BubbleSubButtonView(
         val group = if (inBottom) layer.bottomGroupOf(button) else null
         val radius = colors.overlayRadius(layer.large, layer.rowHeight) * ctx.dp
         val slider = BubbleSliderFrame(ctx, raw,
-            BubbleSlider(raw, id, ctx.haConfig().optJSONObject("unit_system")?.optString("temperature") == "°C"),
+            BubbleSlider(raw, id) { ctx.haConfig().optJSONObject("unit_system")?.optString("temperature") != "°F" },
             colors, radius, id, { resolvedName ?: id.takeIf { it.isNotEmpty() }?.let { ctx.store[it]?.friendlyName ?: it } },
             role = BubbleSliderFrame.Role.OVERLAY, look = look, host = blockingHost, inPopUp = card.opt("card_type") == "pop-up")
         val host = cardEntity?.let { ctx.store[it] }

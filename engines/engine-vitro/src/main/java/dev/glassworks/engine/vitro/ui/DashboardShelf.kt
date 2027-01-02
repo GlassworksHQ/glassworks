@@ -18,15 +18,20 @@ import dev.glassworks.engine.vitro.compat.IslandScripts
 import dev.glassworks.engine.vitro.data.FrontendLocale
 import dev.glassworks.engine.vitro.data.HaLocale
 import dev.glassworks.engine.vitro.data.HaText
+import dev.glassworks.engine.vitro.data.StrategyStamp
+import dev.glassworks.engine.vitro.data.StrategyToken
 import dev.glassworks.engine.vitro.model.CardRouter
 import dev.glassworks.engine.vitro.model.CoreRules
 import dev.glassworks.engine.vitro.model.DashboardConfig
 import dev.glassworks.engine.vitro.model.EnergyPanel
+import dev.glassworks.engine.vitro.model.HomeOverviewStrategy
 import dev.glassworks.engine.vitro.model.LovelaceResource
 import dev.glassworks.engine.vitro.model.LovelaceResourceList
+import dev.glassworks.engine.vitro.model.StrategyPanels
 import dev.glassworks.engine.vitro.model.ViewConfig
 import dev.glassworks.engine.vitro.model.text
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
+import org.json.JSONObject
 
 /** [KeptViews] holds it, as what else is kept of views nobody looks at. */
 internal val VitroView.shelf: DashboardShelf get() = keptViews.shelf
@@ -38,6 +43,15 @@ internal data class ShelfKey(val origin: String, val dashboardPath: String?)
  * subscriptions kept open, card renders paused, and GPU layers parked (`0 KB`). Shares half of [IdleViewPreparer]'s
  * memory budget so linked views are never crowded out, and reuses [VitroView.showView] and [LayerPool.CardLayerBudget]
  * directly on shelve and restore. Main thread only.
+ *
+ * Generated strategy panels ([StrategyPanels.SHELVABLE]: Home, Lights, Climate, Security, Maintenance; Energy stays
+ * off the shelf) carry a generation-time [StrategyToken] validated both on shelve and on return. Known limits within
+ * the 2-minute window (reconciled on the background refetch after return):
+ * - Entities without a registry entry (YAML groups/templates) added or structurally altered with no registry event are
+ *   caught immediately for Home (which follows every state), but not for Lights/Climate/Security/Maintenance (which
+ *   follow only their own entities, matching Home Assistant's frontend).
+ * - Energy preference edits (`energy/save_prefs`) have no HA push event: edits on this panel (`/config/energy` or
+ *   session energy reads) evict Home/Maintenance immediately, while edits from another browser reconcile on refetch.
  */
 internal class DashboardShelf(private val owner: VitroView) {
     internal class Meta(
@@ -46,18 +60,21 @@ internal class DashboardShelf(private val owner: VitroView) {
     )
 
     internal data class Stamp(
-        val locale: Triple<FrontendLocale, String, Long>, val userId: String?, val isAdmin: Boolean,
+        val locale: Triple<FrontendLocale, String, Long>, val user: Pair<String?, String?>, val isAdmin: Boolean,
         val unitSystem: String?, val resources: List<LovelaceResource>, val bubbleModules: Boolean,
         val viewportWidthPx: Int, val viewportHeightPx: Int, val dark: Boolean, val userTheme: String?,
         /** Written on cards as they're built: the home's currency and its name. */
         val home: Pair<String?, String?>,
-    )
+    ) {
+        val userId: String? get() = user.first
+    }
 
     internal class Entry(
         val key: ShelfKey, val config: DashboardConfig, val viewIndex: Int, val walkGen: Int,
         val followsAll: Boolean, val walkedView: Boolean, entities: Set<String>, runtimeEntities: Set<String>,
         val tree: View, val overlay: FrameLayout?, val meta: Meta, val stamp: Stamp,
     ) {
+        val strategyStamp: StrategyStamp? get() = config.strategyToken?.stamp
         val roots: List<View> get() = listOfNotNull(tree, overlay)
         var entities: Set<String> = entities
             private set
@@ -87,6 +104,7 @@ internal class DashboardShelf(private val owner: VitroView) {
     internal var restoring = false
         private set
     internal var onEvicted: (() -> Unit)? = null
+    internal var onDropped: ((Entry) -> Unit)? = null
     internal val totalBytes: Long get() = held?.meta?.estimatedBytes ?: 0L
 
     private var pinnedForSwap: Set<View> = emptySet()
@@ -122,6 +140,8 @@ internal class DashboardShelf(private val owner: VitroView) {
     fun shelveCurrent(
         key: ShelfKey, walkGen: Int, walkedView: Boolean, runtimeEntities: Set<String>,
         clientFollowsAll: Boolean, incomingBudgetCount: Int,
+        panels: Map<String, String>? = null, resolvedToken: StrategyToken? = null,
+        watchStrategy: (StrategyToken, Boolean) -> Boolean = { _, _ -> true },
     ): Boolean {
         VitroThreads.assertMain("DashboardShelf.shelveCurrent")
         val config = owner.dashboard ?: return false
@@ -129,12 +149,20 @@ internal class DashboardShelf(private val owner: VitroView) {
         val viewCfg = config.views.getOrNull(idx) ?: return false
         val vc = owner.viewCache
         val sch = owner.scheduler
+        val token = (resolvedToken ?: config.strategyToken).takeIf { config.strategyPanel in StrategyPanels.SHELVABLE }
+        val isShelvableStrategy = config.strategyPanel in StrategyPanels.SHELVABLE && token != null
+        val isSavedDashboard = config.strategyPanel == null && config.homeAccess == null
         if (owner.clarity != null || owner.webViewIndex != null || !owner.currentViewBuilt ||
-            config.strategyPanel != null || config.homeAccess != null || key.dashboardPath == EnergyPanel.PANEL ||
+            (!isSavedDashboard && !isShelvableStrategy) || key.dashboardPath == EnergyPanel.PANEL ||
             idx in vc.unfinished || idx in vc.preparedViews || idx in vc.staleViews || idx in sch.stateRebuilds ||
             sch.isHoldingForStates || sch.resourceHold != null || sch.hasDeferredRebuild ||
-            sch.building?.index == idx || sch.loading.waits[idx]?.pending?.isNotEmpty() == true
+            sch.building?.index == idx || sch.loading.waits[idx]?.pending?.isNotEmpty() == true ||
+            owner.drawnLocale != Triple(HaLocale.current, HaLocale.timeZone().id, HaText.wording)
         ) return false
+        // A generated page must still match the hour, config, panels and words it was made with.
+        if (token != null && token.stamp != StrategyStamp.capture(owner.session?.haConfig?.invoke() ?: JSONObject(), panels)) {
+            return false
+        }
 
         val followsAll = walkedView || CardRouter.followsAllEntities(viewCfg)
         if (followsAll && !clientFollowsAll) return false
@@ -148,6 +176,10 @@ internal class DashboardShelf(private val owner: VitroView) {
         val bytes = owner.idlePreparer.estimateTreeBytes(idx, includeLayers = false)
         val maxBytes = maxShelfBytes()
         if (maxBytes <= 0L || bytes > maxBytes) {
+            dropHeld(notify = false)
+            return false
+        }
+        if (token != null && !watchStrategy(token, followsAll)) {
             dropHeld(notify = false)
             return false
         }
@@ -165,8 +197,9 @@ internal class DashboardShelf(private val owner: VitroView) {
         // Before GONE: what Home Assistant pushes (a calendar, a logbook, templates) goes on. What's asked for by the clock
         // (energy, statistics) rests, and is asked for once as the dashboard is back.
         meta.viewGate?.setShelved(true)
+        val storedConfig = if (token != null && token !== config.strategyToken) config.copy(strategyToken = token) else config
         val entry = Entry(
-            key, config, idx, walkGen, followsAll, walkedView, allEntities, runtimeEntities,
+            key, storedConfig, idx, walkGen, followsAll, walkedView, allEntities, runtimeEntities,
             tree, overlay, meta, currentStamp(owner.currentUserId()),
         )
         // Posted: a card says it in the middle of its own build.
@@ -188,13 +221,19 @@ internal class DashboardShelf(private val owner: VitroView) {
         return true
     }
 
-    fun peekValid(key: ShelfKey, viewPath: String?, userId: String?): Entry? {
+    fun peekValid(
+        key: ShelfKey, viewPath: String?, userId: String?,
+        panels: Map<String, String>? = held?.strategyStamp?.panels,
+        connection: Int? = held?.config?.strategyToken?.connection,
+        isStrategyFresh: (StrategyToken) -> Boolean = { true },
+    ): Entry? {
         VitroThreads.assertMain("DashboardShelf.peekValid")
         val e = held?.takeIf { it.key == key } ?: return null
         val viewCfg = e.config.views.getOrNull(e.viewIndex)
         val valid = viewCfg != null && !e.outdated && e.config.viewIndex(viewPath, userId) == e.viewIndex &&
             e.tree.parent === owner.contentHost && (e.overlay == null || e.overlay.parent === owner.overlayLayer) &&
             e.stamp == currentStamp(userId) && (e.meta.themeCatalog === owner.themeCatalog || e.meta.themeCatalog == owner.themeCatalog) &&
+            strategyStillValid(e, panels, connection, isStrategyFresh) &&
             fallbackStillClear(viewCfg)
         if (!valid) {
             dropHeld(notify = true)
@@ -202,6 +241,18 @@ internal class DashboardShelf(private val owner: VitroView) {
         }
         return e
     }
+
+    internal fun evictStaleStrategy(panels: Map<String, String>?) = evictIf { e ->
+        e.strategyStamp != null && e.strategyStamp != StrategyStamp.capture(owner.session?.haConfig?.invoke() ?: JSONObject(), panels)
+    }
+
+    internal fun evictStrategy(token: StrategyToken) = evictIf { it.config.strategyToken === token }
+
+    internal fun evictForEnergyPrefs(digest: String) = evictIf { e ->
+        e.config.strategyToken?.energyPrefsDigest?.let { it != digest } == true
+    }
+
+    internal fun evictEnergyDependent() = evictIf { e -> e.config.strategyToken?.energyPrefsDigest != null }
 
     fun completeRestore(e: Entry, beforeSwap: () -> Unit) {
         VitroThreads.assertMain("DashboardShelf.completeRestore")
@@ -279,16 +330,32 @@ internal class DashboardShelf(private val owner: VitroView) {
             (root.parent as? ViewGroup)?.removeView(root)
             releaseBuildListeners(root)
         }
+        onDropped?.invoke(e)
         if (notify) onEvicted?.invoke()
     }
 
     private fun currentStamp(userId: String?) = Stamp(
-        Triple(HaLocale.current, HaLocale.timeZone().id, HaText.wording), userId, owner.isAdminForBuild(),
+        Triple(HaLocale.current, HaLocale.timeZone().id, HaText.wording),
+        userId to owner.session?.haUser?.invoke()?.optString("name", "")?.ifEmpty { null }, owner.isAdminForBuild(),
         owner.session?.haConfig?.invoke()?.optJSONObject("unit_system")?.toString(), owner.resourcesList,
         (owner.resourcesList as? LovelaceResourceList)?.bubbleModules == true, owner.viewport.widthPx, owner.viewport.heightPx,
         owner.darkMode, owner.userThemeName,
         owner.session?.haConfig?.invoke().let { it?.text("currency") to it?.text("location_name") },
     )
+
+    private fun strategyStillValid(
+        e: Entry, panels: Map<String, String>?, connection: Int?, isStrategyFresh: (StrategyToken) -> Boolean,
+    ): Boolean {
+        val token = e.config.strategyToken ?: return e.config.strategyPanel !in StrategyPanels.SHELVABLE
+        if (!isStrategyFresh(token) || token.stamp != StrategyStamp.capture(owner.session?.haConfig?.invoke() ?: JSONObject(), panels)) return false
+        if (e.config.homeAccess?.matches(owner.session?.haUser?.invoke(), connection) == false) return false
+        val alerts = token.alertStrategy ?: return true
+        return HomeOverviewStrategy.alertSeverities(
+            alerts,
+            { owner.store[it] != null },
+            { owner.store[it]?.attributes?.get("device_class") },
+        ) == token.alertSeverities
+    }
 
     private fun fallbackStillClear(viewCfg: ViewConfig): Boolean =
         AttributeValues.reason(viewCfg, owner.store::get) == null &&

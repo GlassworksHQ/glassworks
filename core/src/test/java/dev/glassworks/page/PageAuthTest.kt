@@ -88,6 +88,7 @@ class PageAuthTest {
         HaAuth.clearSignIn("test over") // drops the cached token: HaAuth lives as long as the process
         server.stop()
         Dashboards.clear()
+        finishPageWrites()
         FakeAndroidKeyStore.uninstall()
     }
 

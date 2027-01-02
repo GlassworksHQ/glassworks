@@ -1719,7 +1719,7 @@ class NotificationOverlayTest {
         for (title in listOf("Paket an der Haustür", "Garage offen", "Fenster offen")) center.handle("Seit 20 Minuten.", title, "")
         overlay.openList()
         Mockup.layout(overlay.rootView, 480, 480)
-        val heading = views(overlay).filterIsInstance<TextView>().first { it.text.toString() == "Mitteilungen" }
+        val heading = views(overlay).filterIsInstance<TextView>().first { it.text.toString() == "Benachrichtigungen" }
         assertEquals("in one piece", 1, heading.lineCount)
         val list = views(overlay).filterIsInstance<android.widget.ScrollView>().first { it.isShown && it.width > 300 }
         assertTrue("the list has ${list.height} px", list.height >= 240)

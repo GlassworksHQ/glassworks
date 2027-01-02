@@ -7,6 +7,8 @@ package dev.glassworks.auth
 import android.app.Application
 import dev.glassworks.testing.AuthThread
 import dev.glassworks.web.HaPageData
+import dev.glassworks.web.finishPageWrites
+import org.junit.After
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -27,6 +29,7 @@ import java.util.concurrent.TimeUnit
 @Config(sdk = [34], application = Application::class)
 class SignOutWarmStartTest {
     @Before fun setUp() = AuthThread.renew()
+    @After fun tearDown() = finishPageWrites()
 
     @Test
     fun signingOutRemovesTheWarmStart() {

@@ -277,9 +277,13 @@ internal class LiveCameraFeed(
 
     private val recomputeTask = Runnable { recomputePosted = false; recompute() }
 
-    init {
-        // A prepared view waits until it opens to ask for camera capabilities.
-        if (stream && ctx.whileShown.now && preparation.offersStream()) preparation.prefetch(knowledge)
+    private var prefetched = false
+    init { prefetchOnOpen() }
+
+    /** Prefetches capabilities and warms WebRTC once on open; never while a prepared view is hidden. */
+    internal fun prefetchOnOpen() {
+        if (prefetched || !stream || !ctx.whileShown.now || !preparation.offersStream()) return
+        prefetched = true; preparation.prefetch(knowledge)
     }
 
     val isPolling: Boolean get() = polling

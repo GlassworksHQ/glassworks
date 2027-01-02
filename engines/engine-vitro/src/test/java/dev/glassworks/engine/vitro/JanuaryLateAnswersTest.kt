@@ -30,6 +30,7 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNotSame
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
@@ -315,6 +316,130 @@ class JanuaryLateAnswersTest {
             answer(januaryWithAnUnknownSource())
             assertEquals("closed $closed", 1, left)
             page.session = null
+        }
+    }
+
+    @Test fun unitSystemArrivalRebindsThermostatCardAndOpenMoreInfoWithoutRebuilding() {
+        val store = EntityStore().apply {
+            putLocal(EntityState("climate.hall", "heat", mapOf(
+                "supported_features" to 1, "hvac_modes" to listOf("off", "heat"),
+                "min_temp" to 50.0, "max_temp" to 90.0, "temperature" to 70.0, "current_temperature" to 68.0,
+            )))
+        }
+        var config: JSONObject = dev.glassworks.engine.vitro.data.HaRelease.KnownRelease("2027.1.0", JSONObject())
+        val view = VitroView(activity, store, Color.BLACK).apply {
+            useTestSession(haConfig = { config })
+            holdFirstBuildForStatesMs = 0
+        }
+        HaLocale.reset()
+        activity.setContentView(view)
+        view.setDashboard(LovelaceParser.parseDashboard(JSONObject("""{"views":[{"cards":[{"type":"thermostat","entity":"climate.hall"}]}]}""")), null)
+        main.idle()
+        val cardBefore = all(view).filterIsInstance<dev.glassworks.engine.vitro.cards.ThermostatCardView>().single()
+        val cardDial = all(cardBefore).filterIsInstance<dev.glassworks.engine.vitro.cards.ThermostatDialView>().single()
+        assertTrue("card before config: ${cardDial.contentDescription}", cardDial.contentDescription.toString().contains("°C"))
+
+        view.openMoreInfo("climate.hall")
+        main.idle()
+        val moreInfo = all(view).filterIsInstance<dev.glassworks.engine.vitro.cards.MoreInfoClimateView>().single()
+        val moreInfoDial = all(moreInfo).filterIsInstance<dev.glassworks.engine.vitro.cards.ThermostatDialView>().single { it.isShown }
+        assertTrue("more info before config: ${moreInfoDial.contentDescription}", moreInfoDial.contentDescription.toString().contains("°C"))
+        assertTrue("more info current before config", all(moreInfo).filterIsInstance<TextView>().any { it.text.toString().contains("°C") })
+
+        config = JSONObject().put("version", "2027.1.0").put("unit_system", JSONObject().put("temperature", "°F"))
+        view.applyThemeConfig(config)
+        main.idle()
+
+        val cardAfter = all(view).filterIsInstance<dev.glassworks.engine.vitro.cards.ThermostatCardView>().single()
+        assertSame("unit_system arrival rebinds without rebuilding the view", cardBefore, cardAfter)
+        assertTrue("card after config: ${cardDial.contentDescription}", cardDial.contentDescription.toString().contains("°F"))
+        assertTrue("card must not keep °C: ${cardDial.contentDescription}", !cardDial.contentDescription.toString().contains("°C"))
+        assertTrue("more info after config: ${moreInfoDial.contentDescription}", moreInfoDial.contentDescription.toString().contains("°F"))
+        assertTrue("more info current after config", all(moreInfo).filterIsInstance<TextView>().any { it.text.toString().contains("°F") })
+    }
+
+    @Test fun metricWarmStartSkipsExtraCardRebindWhileFahrenheitRebindsOnce() {
+        fun metricUnits() = JSONObject()
+            .put("temperature", "°C").put("length", "km").put("wind_speed", "m/s")
+            .put("accumulated_precipitation", "mm").put("pressure", "Pa")
+            .put("area", "m²").put("mass", "g").put("volume", "L")
+        fun usUnits() = JSONObject()
+            .put("temperature", "°F").put("length", "mi").put("wind_speed", "mph")
+            .put("accumulated_precipitation", "in").put("pressure", "psi")
+            .put("area", "ft²").put("mass", "lb").put("volume", "gal")
+
+        // Metric home: warm start already drew °C, so get_config triggers zero extra store notifications.
+        run {
+            val store = EntityStore().apply {
+                putLocal(EntityState("climate.hall", "heat", mapOf(
+                    "supported_features" to 1, "hvac_modes" to listOf("off", "heat"),
+                    "min_temp" to 10.0, "max_temp" to 30.0, "temperature" to 21.0, "current_temperature" to 20.0,
+                )))
+            }
+            var binds = 0
+            val unsub = store.subscribe("climate.hall") { binds++ }
+            var config: JSONObject = dev.glassworks.engine.vitro.data.HaRelease.KnownRelease("2027.1.0", JSONObject())
+            val view = VitroView(activity, store, Color.BLACK).apply {
+                useTestSession(haConfig = { config })
+                holdFirstBuildForStatesMs = 0
+            }
+            HaLocale.reset()
+            activity.setContentView(view)
+            view.setDashboard(LovelaceParser.parseDashboard(JSONObject("""{"views":[{"cards":[
+                {"type":"thermostat","entity":"climate.hall"},
+                {"type":"custom:bubble-card","card_type":"button","button_type":"slider","entity":"climate.hall"}
+            ]}]}""")), null)
+            main.idle()
+            val bindsBefore = binds
+            config = JSONObject().put("version", "2027.1.0").put("unit_system", metricUnits())
+            view.applyThemeConfig(config)
+            main.idle()
+            unsub()
+            assertEquals("metric warm start must not trigger extra card rebinds", bindsBefore, binds)
+            val dial = all(view).filterIsInstance<dev.glassworks.engine.vitro.cards.ThermostatDialView>().single()
+            assertTrue("metric dial stays °C: ${dial.contentDescription}", dial.contentDescription.toString().contains("°C"))
+        }
+
+        // Fahrenheit home: gets one extra bind round, switching card and open More Info to °F; duplicate config does not rebind again.
+        run {
+            val store = EntityStore().apply {
+                putLocal(EntityState("climate.hall", "heat", mapOf(
+                    "supported_features" to 1, "hvac_modes" to listOf("off", "heat"),
+                    "min_temp" to 50.0, "max_temp" to 90.0, "temperature" to 70.0, "current_temperature" to 68.0,
+                )))
+            }
+            var binds = 0
+            val unsub = store.subscribe("climate.hall") { binds++ }
+            var config: JSONObject = dev.glassworks.engine.vitro.data.HaRelease.KnownRelease("2027.1.0", JSONObject())
+            val view = VitroView(activity, store, Color.BLACK).apply {
+                useTestSession(haConfig = { config })
+                holdFirstBuildForStatesMs = 0
+            }
+            HaLocale.reset()
+            activity.setContentView(view)
+            view.setDashboard(LovelaceParser.parseDashboard(JSONObject("""{"views":[{"cards":[
+                {"type":"thermostat","entity":"climate.hall"},
+                {"type":"custom:bubble-card","card_type":"button","button_type":"slider","entity":"climate.hall"}
+            ]}]}""")), null)
+            main.idle()
+            view.openMoreInfo("climate.hall")
+            main.idle()
+            val bindsBefore = binds
+            config = JSONObject().put("version", "2027.1.0").put("unit_system", usUnits())
+            view.applyThemeConfig(config)
+            main.idle()
+            assertEquals("fahrenheit warm start triggers exactly one extra rebind", bindsBefore + 1, binds)
+            val cardDial = all(all(view).filterIsInstance<dev.glassworks.engine.vitro.cards.ThermostatCardView>().single())
+                .filterIsInstance<dev.glassworks.engine.vitro.cards.ThermostatDialView>().single()
+            assertTrue("card dial switches to °F: ${cardDial.contentDescription}", cardDial.contentDescription.toString().contains("°F"))
+            val moreInfo = all(view).filterIsInstance<dev.glassworks.engine.vitro.cards.MoreInfoClimateView>().single()
+            val moreInfoDial = all(moreInfo).filterIsInstance<dev.glassworks.engine.vitro.cards.ThermostatDialView>().single { it.isShown }
+            assertTrue("open more info switches to °F: ${moreInfoDial.contentDescription}", moreInfoDial.contentDescription.toString().contains("°F"))
+
+            view.applyThemeConfig(JSONObject(config.toString()))
+            main.idle()
+            unsub()
+            assertEquals("duplicate config does not rebind again", bindsBefore + 1, binds)
         }
     }
 }

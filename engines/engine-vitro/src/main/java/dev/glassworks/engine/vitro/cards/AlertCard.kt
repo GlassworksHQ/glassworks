@@ -15,6 +15,7 @@ import dev.glassworks.engine.vitro.data.HaDisplay
 import dev.glassworks.engine.vitro.model.ActionConfig
 import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.model.actionOf
+import dev.glassworks.engine.vitro.model.text
 import dev.glassworks.engine.vitro.ui.A11yRole
 import dev.glassworks.engine.vitro.ui.MdiIcons
 import dev.glassworks.engine.vitro.ui.PausableTimer
@@ -108,7 +109,7 @@ class AlertCardView(ctx: VitroCardContext, private val config: CardConfig) :
             return
         }
         val active = isAlertActive(s)
-        val spec = if (active) raw.optString("alert_color", "").ifEmpty { "state" } else raw.optString("clear_color", "").ifEmpty { "none" }
+        val spec = if (active) raw.text("alert_color") ?: "state" else raw.text("clear_color") ?: "none"
         val color = when (spec) {
             "none" -> null
             "state" -> HaStateColor.of(ctx, s)

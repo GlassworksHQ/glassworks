@@ -1395,4 +1395,27 @@ class ClockWeatherCardTest {
             shadow("none"); layer("without it", true)
         }
     }
+
+    @Test
+    fun temperatureUnitUpdatesWhenHaConfigArrives() {
+        val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
+        val store = EntityStore()
+        var config = JSONObject()
+        store.putLocal(EntityState("weather.home", "sunny", mapOf("temperature" to 72, "temperature_unit" to "°F", "supported_features" to 0)))
+        val view = ClockWeatherCardView(
+            testContext(activity, store, session = testSession(store = store, now = { now }, haConfig = { config })),
+            CardConfig("custom:clock-weather-card", JSONObject(base).put("time_zone", "UTC")),
+        )
+        activity.setContentView(FrameLayout(activity).apply { addView(view) })
+        ShadowLooper.idleMainLooper()
+        assertEquals("°C", view.temperatureUnitView.text.toString())
+        assertEquals("22", view.temperatureView.text.toString())
+
+        config = JSONObject().put("version", "2027.1.0").put("unit_system", JSONObject().put("temperature", "°F"))
+        store.renotifyAll()
+        ShadowLooper.idleMainLooper()
+
+        assertEquals("°F", view.temperatureUnitView.text.toString())
+        assertEquals("72", view.temperatureView.text.toString())
+    }
 }

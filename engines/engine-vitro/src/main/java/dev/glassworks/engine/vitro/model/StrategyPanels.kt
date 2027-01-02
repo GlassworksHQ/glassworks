@@ -23,6 +23,9 @@ object StrategyPanels {
     val SINGLE: Set<String> = setOf(LightPanel.PANEL, ClimatePanel.PANEL, SecurityPanel.PANEL, MaintenancePanel.PANEL)
     val ALL: Set<String> = SINGLE + EnergyPanel.PANEL
 
+    /** Generated panels allowed on [dev.glassworks.engine.vitro.ui.DashboardShelf]. Energy stays off the shelf. */
+    val SHELVABLE: Set<String> = SINGLE + HomeDashboardStrategy.PANEL
+
     /**
      * [panel]'s config as Vitro reads it: `{views: [{strategy: {type: panel}}]}` (`LIGHT_LOVELACE_VIEW_CONFIG`,
      * `CLIMATE_LOVELACE_VIEW_CONFIG`), the `rawConfig` HA's panel gives its `hui-view`.

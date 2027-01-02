@@ -42,15 +42,22 @@ internal const val BUBBLE_MAX_ROWS = 24f
 /** A large separator's `rows`, unless it says. */
 internal const val BUBBLE_SEPARATOR_ROWS = 0.8f
 
-/** Bubble Card 3.4.3, `getGridOptions`. One Bubble column spans three grid columns.
- * A separator defaults to 0.8 rows. Giving it its own size lets the grid fit its height.
- * [HaGridSize.of] applies the view's grid overrides afterward.
+/** Bubble Card 3.4.3, `getGridOptions` (`src/index.js:563-576`). One Bubble column spans three grid columns.
+ * `horizontal-buttons-stack` defaults to 1.3 rows; a separator defaults to 0.8 rows whenever `rows` is falsy.
+ * [HaGridSize.of] applies the view's `grid_options` overrides afterward.
  */
 internal fun bubbleGridSize(raw: JSONObject): HaGridSize {
     val columns = raw.optInt("columns", 4).takeIf { it in 1..4 } ?: 4
     val rows = (raw.opt("rows") as? Number)?.toDouble()?.takeIf { it > 0 }
-    val asked = if (raw.opt("card_type") == "separator") {
-        if (raw.isNull("rows")) 0.8 else null
-    } else rows
+    val asked = when (raw.opt("card_type")) {
+        "horizontal-buttons-stack" -> 1.3
+        "separator" -> {
+            val v = raw.opt("rows")
+            val falsy = v == null || v === JSONObject.NULL || v == false || v == "" ||
+                (v is Number && (v.toDouble() == 0.0 || v.toDouble().isNaN()))
+            if (falsy) 0.8 else null
+        }
+        else -> rows
+    }
     return HaGridSize(columns * 3, asked?.toInt()?.coerceAtLeast(1), asked)
 }

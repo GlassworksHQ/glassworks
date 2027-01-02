@@ -397,8 +397,8 @@ class PreparedStackTest {
         assertTrue(cold.frames.isEmpty())
         for (late in listOf(
             """{"type":"history-graph","entities":["sensor.row_1"]}""",
-            """{"type":"picture-entity","entity":"camera.door"}""",
-            """{"type":"entity-filter","entities":["light.test"],"state_filter":["on"]}""",
+            """{"type":"custom:auto-entities","card":{"type":"entities"},"filter":{}}""",
+            """{"type":"entity-filter","card":{"type":"history-graph"},"entities":["sensor.row_1"],"state_filter":["on"]}""",
             """{"type":"iframe","url":"/"}""",
         )) {
             val page = Page("""{"type":"vertical-stack","cards":[$stack,$late]}""")

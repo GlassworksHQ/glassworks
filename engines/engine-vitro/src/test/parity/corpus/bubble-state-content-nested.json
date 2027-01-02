@@ -1,0 +1,82 @@
+{
+ "title": "Bubble Card nested attribute paths on cards and sub-buttons (#3363)",
+ "frames": [],
+ "dark": false,
+ "route": "native",
+ "card": {
+  "type": "vertical-stack",
+  "cards": [
+   {
+    "type": "custom:bubble-card",
+    "card_type": "button",
+    "button_type": "state",
+    "entity": "sensor.weather_detail",
+    "name": "Dot & bracket",
+    "show_state": false,
+    "show_attribute": true,
+    "attribute": "days[0].high"
+   },
+   {
+    "type": "custom:bubble-card",
+    "card_type": "button",
+    "button_type": "state",
+    "entity": "sensor.weather_detail",
+    "name": "Quoted & dot index",
+    "state_content": [
+     "days[0]['temp-zone']",
+     "days[0][\"a.b\"]",
+     "days.1.high"
+    ]
+   },
+   {
+    "type": "custom:bubble-card",
+    "card_type": "button",
+    "button_type": "state",
+    "entity": "sensor.weather_detail",
+    "name": "List & fallback",
+    "state_content": [
+     "meta.room",
+     "days[1].tags",
+     "days[9].high"
+    ],
+    "sub_button": [
+     {
+      "entity": "sensor.weather_detail",
+      "show_icon": false,
+      "show_attribute": true,
+      "attribute": "days[0].label"
+     }
+    ]
+   }
+  ]
+ },
+ "fixture": {
+  "states": {
+   "sensor.weather_detail": {
+    "state": "ok",
+    "attributes": {
+     "friendly_name": "Weather Detail",
+     "days": [
+      {
+       "high": 28,
+       "label": "Sunny",
+       "temp-zone": "Warm",
+       "a.b": "Dotted"
+      },
+      {
+       "high": 0,
+       "tags": [
+        "clear",
+        null,
+        "calm"
+       ]
+      }
+     ],
+     "meta": {
+      "room": "Patio"
+     }
+    }
+   }
+  }
+ }
+}

@@ -11,6 +11,7 @@ import dev.glassworks.engine.vitro.model.SectionConfig
 import dev.glassworks.engine.vitro.model.ViewConfig
 import dev.glassworks.engine.vitro.model.text
 import dev.glassworks.engine.vitro.theme.CssMedia
+import dev.glassworks.engine.vitro.theme.ResolvedTheme
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -79,9 +80,36 @@ internal fun VitroView.buildViewForSize(view: ViewConfig, ctx: VitroCardContext)
     val pinned = if (now.layoutCardType == null) emptyList() else now.cards.filter {
         it.raw.optJSONObject("view_layout")?.opt("show") is JSONObject && layoutStyle(it, ctx).positionFixed
     }
-    val built = buildViewTree(now, ctx)
     val builtThemes = themes()
-    fun answer() = media.answers() + builtThemes.mediaAnswers(viewport.mediaEnv()) + pinned.map { layoutCardShows(ctx, it) }
-    if (answer().isNotEmpty()) rebuildWhenOther(built, scheduler.buildingIndex, ::answer)
+    val themeQueries = LinkedHashMap<String, Boolean?>(builtThemes.queriesOf(ctx.theme))
+    var watchLateTheme: (() -> Unit)? = null
+    // Wrap in place so PreparedViewInputs and UnfinishedBuild keep the same ViewBuildTag identity (parts, onPageRefused).
+    ctx.scope.build.cardTheme?.let { base ->
+        ctx.scope.build.cardTheme = { parent, name, vars ->
+            base(parent, name, vars).also { resolved ->
+                val added = builtThemes.queriesOf(resolved)
+                if (added.isNotEmpty()) {
+                    val wasEmpty = themeQueries.isEmpty()
+                    for ((q, v) in added) if (q !in themeQueries) themeQueries[q] = v
+                    if (wasEmpty) watchLateTheme?.invoke()
+                }
+            }
+        }
+    }
+    val built = buildViewTree(now, ctx)
+    val viewIndex = scheduler.buildingIndex
+    fun answer(): Any {
+        val env = viewport.mediaEnv()
+        val themeChanged = themeQueries.any { (q, was) -> env.matches(q) != was }
+        return Triple(media.answers(), pinned.map { layoutCardShows(ctx, it) }, themeChanged)
+    }
+    var watching = false
+    fun watch() {
+        if (watching) return
+        watching = true
+        rebuildWhenOther(built, viewIndex, ::answer)
+    }
+    watchLateTheme = ::watch
+    if (media.answers().isNotEmpty() || pinned.isNotEmpty() || themeQueries.isNotEmpty()) watch()
     return built
 }

@@ -230,7 +230,7 @@ internal fun CardScope.withCardTheme(override: ResolvedTheme): CardScope {
 
 /** The view's own theme named again is set on the card too, over what the cards around it hand down. */
 internal fun VitroView.effectiveTheme(card: CardConfig, ctx: VitroCardContext) =
-    if (card.theme == null) ctx.theme else themes().card(ctx.theme, card.theme, ctx.cardVars).let { t ->
+    if (card.theme == null) ctx.theme else (ctx.scope.build.cardTheme ?: themes()::card).invoke(ctx.theme, card.theme, ctx.cardVars).let { t ->
         if (t === ctx.theme) t else ctx.scope.beside?.clear?.let(t::withoutCardSurface) ?: t
     }
 

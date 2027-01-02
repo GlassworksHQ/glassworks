@@ -104,7 +104,13 @@ internal class WarmDashboardCache(
     fun load(key: Key, path: String?, done: (Bundle) -> Unit) = onIo {
         val server = readServer(key)
         val themes = server?.optJSONObject("themes")?.let { t ->
-            runCatching { ThemeCatalog.parse(t.optJSONObject("catalog"), t.optString("ha_version", "").ifEmpty { null }) }.getOrNull()
+            runCatching {
+                ThemeCatalog.parse(t.optJSONObject("catalog"), t.optString("ha_version", "").ifEmpty { null })
+                    .let { c ->
+                        // Older versions stored a blank default_dark_theme as the literal text "null".
+                        if (c.defaultDarkTheme == "null" && "null" !in c.themes) c.copy(defaultDarkTheme = null) else c
+                    }
+            }.getOrNull()
         }
         val userTheme = server?.optJSONObject("user_theme")?.let { u ->
             // Earlier cache files called the theme field "name".

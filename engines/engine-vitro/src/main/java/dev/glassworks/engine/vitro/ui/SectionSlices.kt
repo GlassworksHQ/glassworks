@@ -266,6 +266,7 @@ internal fun VitroView.settleHiddenSections(
     var plan = first
     val gone = HashSet<Int>()
     val at = IdentityHashMap<CardConfig, Pair<Int, Int>>()
+    val partial = if (scheduler.sliceAll) viewCache.preparedNative[scheduler.buildingIndex]?.partial else null
     while (true) {
         val newly = view.sections.indices.filter { plan[it].placed && sectionViews[it].visibility == View.GONE }
         if (newly.isEmpty()) return
@@ -277,11 +278,11 @@ internal fun VitroView.settleHiddenSections(
         while (queued.hasNext()) {
             val step = queued.next().second
             val (i, k) = at[step.card] ?: continue
-            if (!plan[i].later[k]) {
+            if (!plan[i].later[k] && partial?.waits(step.card) != true) {
                 queued.remove()
                 now += step
             } else {
-                queued.set(plan[i].queueAt[k] to CardStep(step.card, step.make, step.place, plan[i].joinsNext[k], slot = step.slot))
+                queued.set(plan[i].queueAt[k] to CardStep(step.card, step.make, step.place, plan[i].joinsNext[k], firstScreen = !plan[i].later[k], slot = step.slot))
             }
         }
         for (step in now) step.make().let { card -> step.place(card); waitAsPageDoes(card) }
@@ -319,6 +320,104 @@ internal fun VitroView.sectionGrid(ctx: VitroCardContext, span: Int): HaGridLayo
     return HaGridLayout(context, 12 * span, colGap * dp, rowGap * dp, stretch = true).apply { cullsChildren = true }
 }
 
+internal fun VitroView.prepareSectionsPartial(view: ViewConfig) {
+    if (!scheduler.sliceAll) return
+    val inputs = viewCache.preparedNative[scheduler.buildingIndex] ?: return
+    val ahead = cardsAhead(view, inputs.web)
+    val total = view.allSections.sumOf { it.cards.size }
+    inputs.partial = if (ahead.size < total) PreparedSections(ahead) else null
+}
+
+internal fun VitroView.sidebarScreenRefresher(
+    view: ViewConfig,
+    sideView: ViewConfig,
+    ctx: VitroCardContext,
+    rowGap: Float,
+    stacked: Boolean,
+    tabbed: Boolean,
+    sideViews: List<HaGridLayout>,
+    sideSlices: () -> List<SectionSlices>?,
+): (List<HaGridLayout>, IdentityHashMap<CardConfig, Boolean>) -> Unit = { mainViews, first ->
+    val sb = view.sidebar
+    if (sb != null) {
+        val showSide = ctx.holds(sb.visibility) && (!tabbed || viewCache.viewKey(view) in viewCache.sidebarTabs)
+        val hidden = if (showSide) sideViews.indices.filterTo(HashSet()) { sideViews[it].visibility == View.GONE } else sb.sections.indices.toSet()
+        val start = if (stacked && !tabbed) {
+            val mainGone = mainViews.indices.filterTo(HashSet()) { mainViews[it].visibility == View.GONE }
+            val none = dev.glassworks.engine.vitro.model.ViewHeader.NONE
+            IntArray(1).also { sectionSlices(view.copy(sidebar = null, header = none), ctx, { 1 }, rowGap, gone = mainGone, bottom = it) }[0]
+        } else 0
+        val latest = sectionSlices(sideView, ctx, { 1 }, rowGap, gone = hidden, startPx = start, quiet = if (showSide) emptySet() else sb.sections.indices.toSet())
+        val existing = sideSlices()
+        sb.sections.forEachIndexed { i, section ->
+            val plan = latest[i]
+            existing?.getOrNull(i)?.let { plan.earlyCamera.copyInto(it.earlyCamera) }
+            section.cards.forEachIndexed { k, card -> first[card] = !plan.later[k] }
+        }
+    }
+}
+
+/**
+ * Builds the `sidebar:` column of a sections view. During an off-screen prepared build with [BuildScheduler.pendingPrep],
+ * planning and per-section slot placement are split into quiet-time prep steps just like [populateSections], keeping
+ * the first build step bounded even on large sidebars.
+ */
+internal fun VitroView.buildSectionsSidebar(
+    view: ViewConfig,
+    ctx: VitroCardContext,
+    rowGap: Float,
+    stacked: Boolean,
+    tabbed: Boolean,
+    sideTabChosen: Boolean,
+    sideSteps: MutableList<Pair<Int, CardStep>>,
+): Pair<SidebarColumn, ((List<HaGridLayout>, IdentityHashMap<CardConfig, Boolean>) -> Unit)?>? {
+    val sb = view.sidebar ?: return null
+    val drawSidebarBackground = dev.glassworks.engine.vitro.data.HaRelease.has(dev.glassworks.engine.vitro.data.HaChange.SECTION_SIDEBAR_BACKGROUND, ctx.haConfig())
+    val none = dev.glassworks.engine.vitro.model.ViewHeader.NONE
+    val sideSections = if (drawSidebarBackground) sb.sections else sb.sections.map { it.copy(background = null) }
+    val sideView = view.copy(sections = sideSections, sidebar = null, header = none, badges = if (stacked) emptyList() else view.badges)
+    val slicing = scheduler.pendingSteps != null && scheduler.sliceSections && sb.sections.isNotEmpty()
+    val prep = scheduler.pendingPrep?.takeIf { scheduler.sliceAll && slicing }
+    fun step(action: () -> Unit) { if (prep == null) action() else prep.addLast(action) }
+    var sideStart = 0
+    var sideSlices: List<SectionSlices>? = null
+    if (slicing) {
+        step {
+            sideStart = if (stacked && !tabbed) {
+                IntArray(1).also { sectionSlices(view.copy(sidebar = null, header = none), ctx, { 1 }, rowGap, bottom = it) }[0]
+            } else 0
+            val hidden = if (ctx.holds(sb.visibility) && (!tabbed || sideTabChosen)) emptySet() else sb.sections.indices.toSet()
+            sideSlices = sectionSlices(sideView, ctx, { 1 }, rowGap, gone = hidden, startPx = sideStart, quiet = hidden)
+        }
+    }
+    val sideViews = ArrayList<HaGridLayout>(sb.sections.size)
+    // Built first, but numbered after the main grid in CardRouter.viewRoots.
+    var cardOffset = view.sections.sumOf { it.cards.size }
+    val sectionCtx = VitroCardContext(ctx.session, ctx.scope.inGridSection())
+    val column = SidebarColumn(context, rowGap * dp).apply {
+        for ((i, sec) in sb.sections.withIndex()) {
+            val offset = cardOffset
+            cardOffset += sec.cards.size
+            val inner = sectionGrid(ctx, 1)
+            step {
+                buildSection(
+                    sec, sectionCtx, 1, offset, sideSlices?.get(i), sideSteps,
+                    existingGrid = inner, outerVisibility = sb.visibility, drawBackground = drawSidebarBackground,
+                )
+                wrapConditions(sec.visibility, inner, ctx, contentShown = { !sectionContentHidden(sec, inner) }, onRecheck = { r -> inner.onChildVisibilityChanged = { snap -> r(snap) } })
+                waitAsPageDoes(inner)
+            }
+            addView(inner, android.widget.LinearLayout.LayoutParams(android.view.ViewGroup.LayoutParams.MATCH_PARENT, android.view.ViewGroup.LayoutParams.WRAP_CONTENT))
+            sideViews += inner
+        }
+        wrapConditions(sb.visibility, this, ctx)
+        // A sidebar section that hid itself as it built: the ones below come up, as the sections' do.
+        step { sideSlices?.let { settleHiddenSections(sideView, ctx, { 1 }, rowGap, sideViews, it, sideSteps, sideStart) } }
+    }
+    val refresher = if (slicing && scheduler.sliceAll) sidebarScreenRefresher(view, sideView, ctx, rowGap, stacked, tabbed, sideViews) { sideSlices } else null
+    return column to refresher
+}
+
 /**
  * Both builds use the same grid and column rules. A foreground build fills each section immediately.
  * An idle build inserts empty grids now and schedules planning, each section and final placement separately.
@@ -334,6 +433,7 @@ internal fun VitroView.populateSections(
     prep: ArrayDeque<() -> Unit>?,
     extraSteps: List<Pair<Int, CardStep>>,
     onCardBuilt: ((Int, Int, View) -> Unit)? = null,
+    refreshSideScreen: ((List<HaGridLayout>, IdentityHashMap<CardConfig, Boolean>) -> Unit)? = null,
     onReady: () -> Unit,
 ) {
     fun step(action: () -> Unit) {
@@ -341,22 +441,20 @@ internal fun VitroView.populateSections(
     }
     val steps = ArrayList<Pair<Int, CardStep>>()
     var slices: List<SectionSlices>? = null
-    // The sidebar's cards come with the frame, in slots already.
-    val inputs = viewCache.preparedNative[scheduler.buildingIndex].takeIf { scheduler.sliceAll && prep != null }
-    val ahead = if (inputs != null) cardsAhead(view, inputs.web) else emptySet()
-    val mixed = inputs != null && ahead.size < view.sections.sumOf { it.cards.size }
-    if (mixed) inputs?.partial = PreparedSections(ahead)
+    if (viewCache.preparedNative[scheduler.buildingIndex]?.partial == null) prepareSectionsPartial(view)
     if (scheduler.pendingSteps != null && scheduler.sliceSections) {
         step { slices = sectionSlices(view, ctx, columnsFor, rowGap).numberPlaces() }
         if (scheduler.sliceAll) {
             scheduler.pendingScreen = {
-                val latest = sectionSlices(view, ctx, columnsFor, rowGap)
+                val gone = sectionViews.indices.filterTo(HashSet()) { sectionViews[it].visibility == View.GONE }
+                val latest = sectionSlices(view, ctx, columnsFor, rowGap, gone = gone)
                 val first = IdentityHashMap<CardConfig, Boolean>()
                 view.sections.forEachIndexed { i, section ->
                     val plan = latest[i]
                     slices?.get(i)?.let { plan.earlyCamera.copyInto(it.earlyCamera) }
                     section.cards.forEachIndexed { k, card -> first[card] = !plan.later[k] }
                 }
+                refreshSideScreen?.invoke(sectionViews, first)
                 first
             }
         }

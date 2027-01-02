@@ -505,7 +505,7 @@ private fun TileCardView.buildFeatureView(
                     data().put("volume_level", vol),
                 )
             }.apply { keepBar = true }
-            val mute = ButtonGroup(ctx)
+            val mute = ButtonGroup(ctx, guardTap = true, absorbDisabled = true)
             // A flex row: the mute button on the left in a right-to-left page (#3104).
             val bar = MirrorLinearLayout(ctx.context).apply {
                 orientation = LinearLayout.HORIZONTAL
@@ -535,7 +535,7 @@ private fun TileCardView.buildFeatureView(
                                 if (muted) HaText.ui("ui.card.media_player.media_volume_unmute") else HaText.ui("ui.card.media_player.media_volume_mute"),
                                 unavailable,
                             ) {
-                                ctx.store[entityId]?.let { cur ->
+                                ctx.store[entityId]?.takeIf { it.state != "unavailable" && supports(it, MEDIA_VOLUME_MUTE) }?.let { cur ->
                                     ctx.callService("media_player", "volume_mute", data().put("is_volume_muted", cur.attributes["is_volume_muted"] != true), null)
                                 }
                             },
@@ -691,20 +691,23 @@ private fun TileCardView.buildFeatureView(
         "media-player-playback" -> {
             val controls = cfg.configuredStringList("controls")?.filter { it in MEDIA_CONTROL_FEATURES }
             val hideDisabled = cfg.optBoolean("hide_disabled_controls") == true
-            val group = ButtonGroup(ctx, forWidth = ::playbackForWidth)
+            val group = ButtonGroup(ctx, guardTap = true, absorbDisabled = true, forWidth = ::playbackForWidth)
             featureBinders += { s ->
                 val supported = s != null && s.domain == "media_player"
                 group.visibility = if (supported) VISIBLE else GONE
                 if (s != null && supported) {
                     var buttons = (controls ?: defaultMediaControls(s))
                         .filter { c -> MEDIA_CONTROL_FEATURES.getValue(c).any { supports(s, it) } }
-                        .map { mediaPlaybackButton(s, it) }
-                    if (hideDisabled) buttons = buttons.filter { !it.disabled }
+                        .map { c -> c to mediaPlaybackButton(s, c) }
+                    if (hideDisabled) buttons = buttons.filter { (_, b) -> !b.disabled }
                     group.bind(
-                        buttons.map { b ->
+                        buttons.map { (c, b) ->
                             GroupButton(b.key, b.icon, mediaControlLabel(b.key), b.disabled) {
                                 val cur = ctx.store[entityId]
-                                if (cur != null) when (b.key) {
+                                if (cur != null && cur.domain == "media_player" &&
+                                    MEDIA_CONTROL_FEATURES.getValue(c).any { supports(cur, it) } &&
+                                    mediaPlaybackButton(cur, c).let { it.key == b.key && !it.disabled }
+                                ) when (b.key) {
                                     "volume_mute" -> ctx.callService("media_player", "volume_mute", data().put("is_volume_muted", cur.attributes["is_volume_muted"] != true), null)
                                     "shuffle" -> ctx.callService("media_player", "shuffle_set", data().put("shuffle", cur.attributes["shuffle"] != true), null)
                                     "repeat" -> {
@@ -723,7 +726,7 @@ private fun TileCardView.buildFeatureView(
         "vacuum-commands" -> {
             val commands = cfg.configuredStringList("commands")?.filter { it in VACUUM_COMMAND_FEATURES }
                 ?: VACUUM_DEFAULT_COMMANDS
-            val group = ButtonGroup(ctx)
+            val group = ButtonGroup(ctx, guardTap = true, absorbDisabled = true)
             featureBinders += { s ->
                 fun supportsCommand(st: EntityState, cmd: String) = VACUUM_COMMAND_FEATURES.getValue(cmd).any { supports(st, it) }
                 val supported = s != null && s.domain == "vacuum" && VACUUM_COMMAND_FEATURES.keys.any { supportsCommand(s, it) }
@@ -733,7 +736,10 @@ private fun TileCardView.buildFeatureView(
                         commands.filter { supportsCommand(s, it) }.map { cmd ->
                             val b = vacuumButton(s, cmd)
                             GroupButton(cmd, b.icon, b.label, b.disabled || s.state == "unavailable") {
-                                ctx.callService("vacuum", b.service, data(), null)
+                                val now = ctx.store[entityId]
+                                if (now != null && now.domain == "vacuum" && now.state != "unavailable" && supportsCommand(now, cmd) &&
+                                    vacuumButton(now, cmd).let { it.service == b.service && !it.disabled }
+                                ) ctx.callService("vacuum", b.service, data(), null)
                             }
                         },
                     )

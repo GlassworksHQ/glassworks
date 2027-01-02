@@ -10,6 +10,7 @@ import android.graphics.Paint
 import android.graphics.Rect
 import android.view.View
 import dev.glassworks.engine.vitro.model.actionOf
+import dev.glassworks.engine.vitro.model.text
 import dev.glassworks.engine.vitro.ui.A11yRole
 import dev.glassworks.engine.vitro.ui.BigPictures
 import dev.glassworks.engine.vitro.ui.PictureBox
@@ -55,7 +56,7 @@ class PictureHeaderFooterView(private val ctx: VitroCardContext, config: JSONObj
         val alt = if (config.has("alt_text") && !config.isNull("alt_text")) config.optString("alt_text") else null
         contentDescription = when {
             alt != null -> alt.ifEmpty { null }
-            clickable -> fileName(config.optString("image"))
+            clickable -> fileName(config.text("image").orEmpty())
             else -> null
         }
         if (!clickable) {
@@ -63,7 +64,7 @@ class PictureHeaderFooterView(private val ctx: VitroCardContext, config: JSONObj
             isLongClickable = false
             isFocusable = false
         }
-        sized.load(config.optString("image")) { bmp ->
+        sized.load(config.text("image").orEmpty()) { bmp ->
             if (bmp != null && !bmp.isRecycled) {
                 val had = bitmap != null
                 bitmap = bmp

@@ -25,6 +25,7 @@ import dev.glassworks.engine.vitro.data.HaRelease
 import dev.glassworks.engine.vitro.data.HaEntityName
 import dev.glassworks.engine.vitro.model.ActionConfig
 import dev.glassworks.engine.vitro.model.EntityRowConfig
+import dev.glassworks.engine.vitro.model.text
 import dev.glassworks.engine.vitro.model.truthy
 import dev.glassworks.engine.vitro.model.truthyText
 import dev.glassworks.engine.vitro.ui.GeckoCutText
@@ -476,7 +477,7 @@ internal object SpecialRows {
         layout.strut = name
         val value = EndText(ctx)
         text(ctx, body, ctx.cardInk, view = value).apply {
-            text = row.raw?.optString("text", "").orEmpty()
+            text = row.raw?.text("text").orEmpty()
             gravity = Gravity.END
         }
         ctx.onColors(value) { value.setTextColor(ctx.cardInk) }
@@ -509,7 +510,7 @@ internal object SpecialRows {
         layout.addView(name, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
         layout.strut = name
         ctx.onColors(name) { name.setTextColor(linkInk()) }
-        val url = row.raw?.optString("url", "").orEmpty()
+        val url = row.raw?.text("url").orEmpty()
         val download = row.raw?.opt("download") == true
         layout.setGuardedClickListener {
             if (download) ctx.showToast(HaToast.unsupported())
@@ -661,7 +662,7 @@ internal object SpecialRows {
     }
 
     private fun chip(ctx: VitroCardContext, conf: JSONObject, observe: (String, (EntityState?) -> Unit) -> Unit): ButtonChip {
-        val entity = conf.optString("entity", "").ifEmpty { null }
+        val entity = conf.text("entity")
         val showIcon = conf.opt("show_icon") != false
         val icon = MdiIconView(ctx.context)
         // `.label`: 0.875rem (ha-chip-base.ts:408; fixed rem, ignores --ha-font-size-m / -scale) on a 1.25rem line.
@@ -705,7 +706,7 @@ internal object SpecialRows {
             val configName = when {
                 structured -> HaEntityName.format(nameSpec, entity, s?.friendlyName)
                 explicitEmpty -> ""
-                else -> conf.optString("name", "").ifEmpty { null }
+                else -> conf.text("name")
             }
             // `(show_name && stateObj) || (name && show_name !== false)`: HA's entity name, else the configured name.
             // In JS `""` is falsy in the condition, while `formatEntityName(stateObj, "")` returns `""` from 2026.11.

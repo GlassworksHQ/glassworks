@@ -20,7 +20,7 @@ internal class DashboardThemes(
     private val catalog: ThemeCatalog,
     private val dark: Boolean,
     private val user: String?,
-    private val media: MediaEnv? = null,
+    private var media: MediaEnv? = null,
 ) {
     private class Recent<K, V>(private val limit: Int) : LinkedHashMap<K, V>(limit, 0.75f, true) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<K, V>?) = size > limit
@@ -40,35 +40,65 @@ internal class DashboardThemes(
         }
     }
 
+    private class Entry(val theme: ResolvedTheme, val queries: Map<String, Boolean?>)
+
     // A cached routing decision can remember this identity without retaining the dashboard.
     val identity = Any()
-    private val views = Recent<ViewKey, ResolvedTheme>(8)
-    private val cards = Recent<CardKey, ResolvedTheme>(32)
+    private val views = Recent<ViewKey, Entry>(8)
+    private val cards = Recent<CardKey, Entry>(32)
     private val rules = Recent<String, Map<String, String>>(8)
     private val mediaQueries = LinkedHashMap<String, Boolean?>()
-    private val mediaAnswer: ((String) -> Boolean?)? = media?.let { env -> { q -> env.matches(q).also { mediaQueries[q] = it } } }
+    private fun resolveEntry(
+        inherit: Map<String, Boolean?> = emptyMap(),
+        build: (((String) -> Boolean?)?) -> ResolvedTheme,
+    ): Entry {
+        val env = media ?: return Entry(build(null), emptyMap())
+        var asked: LinkedHashMap<String, Boolean?>? = null
+        val resolved = build { q ->
+            env.matches(q).also {
+                mediaQueries[q] = it
+                (asked ?: LinkedHashMap<String, Boolean?>(inherit).also { m -> asked = m })[q] = it
+            }
+        }
+        return Entry(resolved, asked ?: inherit)
+    }
     private fun declarations(name: String): Map<String, String> {
         if (name.isEmpty()) return emptyMap()
         val def = catalog.themes[name]
         val key = if (def == null || def.base.isEmpty() && (if (dark) def.dark else def.light).isEmpty()) "default" else name
         return rules.getOrPut(key) { ElementThemes.rules(catalog, dark, key) }
     }
-    val profile by lazy { ThemeResolver.resolve(catalog, dark, user, mediaAnswer = mediaAnswer) }
+    private val profileEntry by lazy { resolveEntry { ThemeResolver.resolve(catalog, dark, user, mediaAnswer = it) } }
+    val profile: ResolvedTheme get() = profileEntry.theme
 
-    fun mediaAnswers(now: MediaEnv): List<Boolean?> =
-        if (mediaQueries.isEmpty()) emptyList() else mediaQueries.keys.map(now::matches)
+    /** The `@media` queries and answers recorded for [theme] (and its parent theme chain), by reference. */
+    fun queriesOf(theme: ResolvedTheme): Map<String, Boolean?> {
+        if (mediaQueries.isEmpty()) return emptyMap()
+        if (theme === profileEntry.theme) return profileEntry.queries
+        views.values.firstOrNull { it.theme === theme }?.let { return it.queries }
+        cards.values.firstOrNull { it.theme === theme }?.let { return it.queries }
+        return emptyMap()
+    }
 
-    fun matches(input: ThemeCatalog, mode: Boolean, profileName: String?, now: MediaEnv? = null) =
-        catalog === input && dark == mode && user == profileName &&
-            (mediaQueries.isEmpty() || now == null || mediaQueries.all { (q, was) -> now.matches(q) == was })
+    fun matches(input: ThemeCatalog, mode: Boolean, profileName: String?, now: MediaEnv? = null): Boolean {
+        if (catalog !== input || dark != mode || user != profileName) return false
+        if (now != null) {
+            if (mediaQueries.any { (q, was) -> now.matches(q) != was }) return false
+            media = now
+        }
+        return true
+    }
 
     fun view(name: String?, background: String? = null, image: JSONObject? = null): ResolvedTheme {
         if (name.isNullOrEmpty() && background == null && image == null) return profile
         return views.getOrPut(ViewKey(name, background, image?.toString())) {
             val local = name?.let(::declarations).orEmpty()
-            if (name != null && local.isNotEmpty()) ElementThemes.resolve(profile, name, local, emptyMap(), background, image, mediaAnswer = mediaAnswer)
-            else withBackground(background, image)
-        }
+            if (name != null && local.isNotEmpty()) {
+                resolveEntry(profileEntry.queries) { ElementThemes.resolve(profile, name, local, emptyMap(), background, image, mediaAnswer = it) }
+            } else {
+                Entry(withBackground(background, image), profileEntry.queries)
+            }
+        }.theme
     }
 
     private fun withBackground(css: String?, image: JSONObject?): ResolvedTheme {
@@ -86,8 +116,10 @@ internal class DashboardThemes(
         if (local.isEmpty()) return parent
         // hui-view-container sets variables, not color or font-size. Only an enclosing ha-card changes inherited text.
         return cards.getOrPut(CardKey(parent, name, vars)) {
-            ElementThemes.resolve(parent, name, local, vars, hostText = parent.hostText, hostFontPx = parent.inheritedFontPx, mediaAnswer = mediaAnswer)
-        }
+            resolveEntry(queriesOf(parent)) {
+                ElementThemes.resolve(parent, name, local, vars, hostText = parent.hostText, hostFontPx = parent.inheritedFontPx, mediaAnswer = it)
+            }
+        }.theme
     }
 }
 

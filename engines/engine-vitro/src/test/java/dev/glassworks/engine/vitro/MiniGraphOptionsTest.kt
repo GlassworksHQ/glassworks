@@ -217,4 +217,19 @@ class MiniGraphOptionsTest {
         )) assertNull(json, error(json))
         assertFalse(LovelaceParser.parseCard(JSONObject("""{"type": "custom:mini-graph-card", "entity": "sensor.a"}""")).inIsland())
     }
+
+    @Test fun nullEntityColorAndAggregateFuncAreTreatedAsUnset() {
+        val raw = JSONObject("""{"type": "custom:mini-graph-card", "aggregate_func": "max",
+            "color_thresholds": [{"value": 10, "color": "#0000ff"}, {"value": 30, "color": "#ff0000"}],
+            "entities": [{"entity": "sensor.s0", "color": null, "aggregate_func": null}]}""")
+        assertFalse("null entity color stays native", LovelaceParser.parseCard(raw).inIsland())
+        val mg = MiniGraphConfig(raw)
+        assertNull(mg.entities[0].color)
+        assertNull(mg.entities[0].aggregate)
+        assertEquals("max", dev.glassworks.engine.vitro.cards.MiniGraphData.graphs(mg)[0].aggregate)
+        val colors = MiniGraphColors(mg) { dev.glassworks.engine.vitro.cards.ButtonCardCss.color(it) }
+        assertEquals(0xFFFF0000.toInt(), colors.of(35.0, 0))
+        val topNull = MiniGraphConfig(JSONObject("""{"entities": ["sensor.s0"], "aggregate_func": null}"""))
+        assertEquals("avg", topNull.aggregate)
+    }
 }

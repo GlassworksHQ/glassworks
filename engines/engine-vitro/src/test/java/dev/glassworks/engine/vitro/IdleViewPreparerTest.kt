@@ -2047,8 +2047,10 @@ class IdleViewPreparerTest {
         vv.setDashboard(dash, null)
         idleMs(IdleViewPreparer.IDLE_DELAY_MS + 50)
         while (frames.isNotEmpty() && vv.viewCache.unfinished[1]?.prepSteps?.isEmpty() != true) frames.removeFirst().run()
-        assertNull(vv.viewCache[1])
+        val prepared = vv.viewCache[1]
+        assertNotNull(prepared)
         vv.navigateToView("next")
+        assertTrue(prepared === vv.viewCache[1])
         assertTrue(collectTexts(vv.viewCache.getValue(1)).any { "Control 0" in it })
     }
 

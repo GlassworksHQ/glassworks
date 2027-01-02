@@ -145,7 +145,6 @@ class PreparedPanelTest {
         assertTrue(p.frames.isEmpty())
         for (late in listOf(
             """{"type":"iframe","url":"/"}""",
-            """{"type":"picture-entity","entity":"camera.door"}""",
             """{"type":"history-graph","entities":["sensor.row_2"]}""",
             """{"type":"custom:unknown"}""",
         )) {

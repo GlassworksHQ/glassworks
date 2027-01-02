@@ -5,6 +5,7 @@
 package dev.glassworks.engine.vitro.theme
 
 import dev.glassworks.engine.vitro.model.actionOf
+import dev.glassworks.engine.vitro.model.defaultOn
 import dev.glassworks.engine.vitro.model.text
 import org.json.JSONArray
 import org.json.JSONObject
@@ -25,7 +26,7 @@ internal object CardModClasses {
             is String -> addAll(names.split(' '))
             is JSONArray -> for (i in 0 until names.length()) (names.opt(i) as? String)?.let(::add)
         }
-        card?.optString("type")?.takeIf { it.isNotEmpty() }?.let { add("type-" + it.replaceFirst(':', '-')) }
+        card?.text("type")?.let { add("type-" + it.replaceFirst(':', '-')) }
     }
 
     // These are the classes the cards render on ha-card itself. HA's hui-stack-card.ts:88
@@ -51,16 +52,16 @@ internal object CardModClasses {
                 "custom:modern-circular-gauge" -> {
                     if (card.optString("header_position") == "top") add("flex-column-reverse")
                     if (card.hasAction()) add("action")
-                    if (!card.optBoolean("show_state") && card.optBoolean("show_icon", true)) add("icon-center")
+                    if (!card.defaultOn("show_state") && card.optBoolean("show_icon", true)) add("icon-center")
                 }
                 "custom:mushroom-title-card" -> {
                     add("header")
-                    card.optString("alignment").takeIf { it.isNotEmpty() }?.let { add("align-$it") }
+                    card.text("alignment")?.let { add("align-$it") }
                 }
                 "custom:mushroom-chips-card", "custom:mushroom-empty-card", "custom:mushroom-template-card" -> Unit
                 "markdown" -> {
                     if (card.optBoolean("text_only")) add("text-only")
-                    if (card.optString("title").isNotEmpty()) add("with-header")
+                    if (card.text("title") != null) add("with-header")
                     if (card.hasAction(defaultTap = false)) add("action")
                 }
                 "clock", "date" -> if (card.optBoolean("no_background")) add("no-background")
@@ -70,7 +71,7 @@ internal object CardModClasses {
                 "weather-forecast" -> if (!card.hasAction()) add("no-action")
                 "home-summary" -> if (card.optString("summary") == "alerts") add("alert")
                 "iframe" -> if (card.optBoolean("hide_background")) add("hide-background")
-                "logbook" -> if (card.optString("title").isEmpty()) add("no-header")
+                "logbook" -> if (card.text("title") == null) add("no-header")
                 "todo-list", "shopping-list" -> if (card.has("title")) add("has-header")
                 else -> if (type.startsWith("custom:mushroom-") && card.optBoolean("fill_container")) add("fill-container")
             }
@@ -85,7 +86,7 @@ internal object CardModClasses {
         enabled("tap_action", defaultTap) || enabled("hold_action") || enabled("double_tap_action")
 
     private fun buttonClickable(card: JSONObject): Boolean {
-        if (card.hasAction(defaultTap = card.optString("entity").isNotEmpty())) return true
+        if (card.hasAction(defaultTap = card.text("entity") != null)) return true
         if (card.enabled("press_action") || card.enabled("release_action")) return true
         val fields = card.optJSONObject("custom_fields") ?: return false
         return fields.keys().asSequence().any { fields.optJSONObject(it)?.has("card") == true }
@@ -93,7 +94,7 @@ internal object CardModClasses {
 
     private fun MutableSet<String>.addMediaClasses(card: JSONObject) {
         if (card.optBoolean("group")) add("--group")
-        if (card.optString("background").isNotEmpty()) add("--bg")
+        if (card.text("background") != null) add("--bg")
         if (card.enabled("tap_action", true)) add("--more-info")
         val hide = card.optJSONObject("hide") ?: return
         if (hide.optBoolean("controls") || hide.optBoolean("volume")) add("--collapse")

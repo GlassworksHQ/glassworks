@@ -234,4 +234,43 @@ class IdentifyThenWatchedTest {
         idle()
         assertTrue(policy.screenOn)
     }
+
+    @Test fun tappingIdentifyClosesItEarlyAndRestoresTheDarkScreen() {
+        policy.setManualBrightness(0.05f)
+        var window = -1f
+        policy.onBrightness = { window = it }
+        nameOnADarkPanel()
+        val shown = WindowInspector.getGlobalWindowViews().last()
+        assertTrue(shown.isAttachedToWindow)
+        assertEquals(0.1f, window, 0f)
+        shown.performClick()
+        idle()
+        assertFalse("tap closed Identify before 12 s", shown.isAttachedToWindow)
+        assertFalse("dark screen went dark again", policy.screenOn)
+        assertTrue("still off by request", policy.offByRequest)
+        policy.wake(ScreenReason.TOUCH)
+        assertEquals("readable floor released", 0.05f, window, 0f)
+    }
+
+    @Test fun watchingADarkPanelNeverWakesIt() {
+        policy.sleep(ScreenReason.HOME_ASSISTANT)
+        assertFalse(policy.screenOn)
+        assertNull(panel.watched("Alex") {})
+        idle()
+        assertEquals(1, banners().size)
+        assertFalse("watching leaves a dark screen dark", policy.screenOn)
+        assertTrue(policy.offByRequest)
+    }
+
+    @Test fun withoutOverlayPermissionIdentifyAndRemoteBannerRefuseWithoutWaking() {
+        ShadowSettings.setCanDrawOverlays(false)
+        policy.sleep(ScreenReason.HOME_ASSISTANT)
+        val before = WindowInspector.getGlobalWindowViews()
+        assertNotNull(panel.identify("Kitchen panel"))
+        assertNotNull(panel.controlled("Alex") {})
+        assertNotNull(panel.watched("Alex") {})
+        idle()
+        assertEquals(before, WindowInspector.getGlobalWindowViews())
+        assertFalse(policy.screenOn)
+    }
 }

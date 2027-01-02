@@ -92,7 +92,7 @@
       "keep.steps": "Conecta el cable micro-USB del Mirror a este ordenador con Glassworks ejecutándose.",
       "community.ifVendor": "Si el Mirror sigue ejecutando el software de lululemon, ese software no se puede restaurar después. Con esta imagen se pierde la decodificación de vídeo por hardware del Mirror, así que el vídeo se decodifica por software, que es más lento.",
       "app.pick.release": "Kiln instala la última versión de Glassworks por USB y la establece como la única pantalla de inicio del Mirror.",
-      "app.pick.local": "Elige la versión de Glassworks for Android para dispositivos antiguos. Kiln la configurará como única pantalla de inicio del Mirror.",
+      "app.pick.local": "Elige la versión de Glassworks para Android para dispositivos antiguos. Kiln la configurará como única pantalla de inicio del Mirror.",
       "app.connectHelp": "Conecta el Mirror a este ordenador, pulsa Conectar y elígelo en la lista. Después elige **Permitir** en el Mirror con un ratón USB.",
       "app.toImage": "¿El Mirror sigue ejecutando el software de lululemon?",
       "fastboot.notLetIn": "El Mirror no ha permitido que este navegador se conecte. Es posible que aún use el software de lululemon o que se haya instalado Glassworks desde otro navegador. Sigue los pasos anteriores para ponerlo en modo fastboot.",
@@ -113,7 +113,7 @@
     },
     "silent": {
       "on": {
-        "word": "Activado",
+        "word": "Activadas",
         "line": "Las actualizaciones de Home Assistant se instalan automáticamente en segundo plano."
       },
       "normal-app": {
@@ -121,11 +121,11 @@
         "line": "Android pregunta antes de cada actualización, lo que requiere un ratón USB porque el Mirror no tiene pantalla táctil. Si instalas mediante fastboot, las actualizaciones son automáticas."
       },
       "not-granted": {
-        "word": "No concedido",
+        "word": "No concedidas",
         "line": "Android no permitió que Glassworks instalara sus propias actualizaciones automáticamente, así que cada una pregunta primero. Reinstalar la imagen lo soluciona."
       },
       "unknown": {
-        "word": "No confirmado",
+        "word": "No confirmadas",
         "line": "Kiln no pudo comprobarlo automáticamente — míralo en Ajustes → Dispositivo en el Mirror."
       }
     },

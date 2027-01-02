@@ -5800,8 +5800,8 @@
         "why": "a kind of entity Vitro hasn't checked on a Bubble Card"
       },
       "bubbleAttribute": {
-        "pattern": "^(?![\\s\\S]*forecast)[A-Za-z0-9_]+$",
-        "why": "Bubble formats a forecast or a nested attribute its own way"
+        "pattern": "^(?!(?:[\\s\\S]*[\\s.\\['\"])?(?:__proto__|constructor|prototype|toString|valueOf|hasOwnProperty)(?:$|[\\s.\\]'\"]))[A-Za-z0-9_]+(?:\\.[A-Za-z0-9_-]+|\\[(?:[0-9]+|'[^'\\s\\[\\]]+'|\"[^\"\\s\\[\\]]+\")\\])*$",
+        "why": "Bubble resolves a nested attribute path with dots, numeric indices or quoted keys without spaces"
       },
       "bubblePopUpLength": {
         "anyOf": [
@@ -5933,8 +5933,8 @@
         }
       },
       "bubbleSubAttribute": {
-        "pattern": "^(?![\\s\\S]*forecast)(?!fan_modes$)[A-Za-z0-9_]+$",
-        "why": "Bubble formats a forecast or a nested attribute its own way"
+        "pattern": "^(?!fan_modes$)(?!(?:[\\s\\S]*[\\s.\\['\"])?(?:__proto__|constructor|prototype|toString|valueOf|hasOwnProperty)(?:$|[\\s.\\]'\"]))[A-Za-z0-9_]+(?:\\.[A-Za-z0-9_-]+|\\[(?:[0-9]+|'[^'\\s\\[\\]]+'|\"[^\"\\s\\[\\]]+\")\\])*$",
+        "why": "Bubble resolves a nested attribute path with dots, numeric indices or quoted keys without spaces, and handles a sub-button's `fan_modes` attribute in the web card"
       },
       "bubbleSubConditions": {
         "list": "@bubbleSubCondition"
@@ -8839,8 +8839,8 @@
         }
       },
       "bubbleStateContent": {
-        "why": "Bubble formats nested attributes and forecasts in the web card",
-        "pattern": "^(?:(?![\\s\\S]*(?:\\$\\{|\\[\\[\\[))[\\s\\S]*\\{(?:\\{|%)[\\s\\S]*|\\s*(?![\\s\\S]*forecast)(?:[A-Za-z0-9_]*|entity-id|last-(?:changed|updated|triggered))\\s*)$"
+        "why": "Bubble handles unsupported attribute paths and JavaScript templates in the web card",
+        "pattern": "^(?:(?![\\s\\S]*(?:\\$\\{|\\[\\[\\[))[\\s\\S]*\\{(?:\\{|%)[\\s\\S]*|\\s*(?:|entity-id|last-(?:changed|updated|triggered)|(?!(?:[\\s\\S]*[\\s.\\['\"])?(?:__proto__|constructor|prototype|toString|valueOf|hasOwnProperty)(?:$|[\\s.\\]'\"]))[A-Za-z0-9_]+(?:\\.[A-Za-z0-9_-]+|\\[(?:[0-9]+|'[^'\\s\\[\\]]+'|\"[^\"\\s\\[\\]]+\")\\])*)\\s*)$"
       },
       "bubbleJinja": {
         "pattern": "^(?![\\s\\S]*(?:\\$\\{|\\[\\[\\[))[\\s\\S]*\\{(?:\\{|%)[\\s\\S]*$"

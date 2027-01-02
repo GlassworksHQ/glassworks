@@ -38,7 +38,7 @@ import dev.glassworks.engine.vitro.model.text
  */
 class LegacyWeatherCardView(ctx: VitroCardContext, private val config: CardConfig) : CardSurface(ctx) {
     private val raw = config.raw
-    private val entityId = raw.optString("entity")
+    private val entityId = raw.text("entity").orEmpty()
     private val body = Body()
     private var current: EntityState? = null
     private var sun: EntityState? = null
@@ -84,7 +84,7 @@ class LegacyWeatherCardView(ctx: VitroCardContext, private val config: CardConfi
 
     private fun iconUrl(condition: String, night: Boolean): String? {
         val name = (if (night) NIGHT[condition] ?: DAY[condition] else DAY[condition]) ?: return null
-        val base = raw.optString("icons", "").ifEmpty { "https://cdn.jsdelivr.net/gh/bramkragten/weather-card/dist/icons/" }
+        val base = raw.text("icons") ?: "https://cdn.jsdelivr.net/gh/bramkragten/weather-card/dist/icons/"
         return "$base$name.svg"
     }
 
@@ -336,6 +336,6 @@ internal object LegacyWeatherCardSpec : CardSpec(
     masonry = MasonrySize.Static { 3 },
     optionCheck = {
         // The forecast comes from the entity's `forecast` attribute, which HA no longer sets: Vitro draws what HA draws.
-        if (raw.optString("entity").isEmpty()) reasons += "weather-card needs an `entity` (HA shows an error)"
+        if (raw.text("entity") == null) reasons += "weather-card needs an `entity` (HA shows an error)"
     },
 )

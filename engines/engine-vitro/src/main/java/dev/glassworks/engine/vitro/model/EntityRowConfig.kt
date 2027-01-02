@@ -126,7 +126,7 @@ data class EntityRowConfig(
             for (i in 0 until (own?.length() ?: 0)) (own?.opt(i) as? String ?: own?.optJSONObject(i)?.str("entity"))?.takeIf { it.isNotEmpty() }?.let { out += it }
             raw?.optJSONObject("secondary_info")?.str("entity")?.let { out += it }
         }
-        buttons.forEach { b -> b.optString("entity", "").takeIf { it.isNotEmpty() }?.let { out += it } }
+        buttons.forEach { b -> b.text("entity")?.let { out += it } }
     }
 
     companion object {

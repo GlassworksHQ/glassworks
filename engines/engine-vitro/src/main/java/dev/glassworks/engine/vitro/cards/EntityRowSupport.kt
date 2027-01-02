@@ -23,6 +23,7 @@ import dev.glassworks.engine.vitro.data.HaRelease
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.model.ActionConfig
 import dev.glassworks.engine.vitro.model.EntityRowConfig
+import dev.glassworks.engine.vitro.model.text
 import dev.glassworks.engine.vitro.ui.GeckoUnderlineText
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.rtlByHand
@@ -436,7 +437,7 @@ internal object EntityRowSupport {
         haConfig: JSONObject,
     ): HaStateDisplay.Display {
         val raw = rowCfg.raw
-        val attrName = raw?.optString("attribute", "").orEmpty()
+        val attrName = raw?.text("attribute").orEmpty()
         // hui-attribute-row.ts:70-73: `suffix !== undefined && suffix !== ""` (JSON `null` also hides the unit).
         val hideUnit = raw != null && raw.has("suffix") && (raw.isNull("suffix") || raw.optString("suffix", "").isNotEmpty())
         val timeFormat = rowCfg.timeFormat

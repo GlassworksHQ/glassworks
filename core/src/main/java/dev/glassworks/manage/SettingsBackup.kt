@@ -193,6 +193,7 @@ class SettingsBackup(val name: String, val version: String, val savedMs: Long?, 
             val o = runCatching { JSONObject(text) }.getOrElse { return Read.NotOne }
             if (o.opt(MARK) != FILE) return Read.NotOne
             val format = o.opt(FORMAT_KEY) as? Int ?: return Read.NotOne
+            if (format < 1) return Read.NotOne
             if (format > FORMAT) return Read.Newer
             val list = o.optJSONArray(SETTINGS) ?: return Read.NotOne
             val entries = (0 until minOf(list.length(), MAX_ENTRIES)).mapNotNull { i ->
@@ -208,8 +209,10 @@ class SettingsBackup(val name: String, val version: String, val savedMs: Long?, 
                 .groupBy { it.section }.values.flatMap { s -> s.sortedBy { ManageApi.setLast(it.section, it.key) } }
             val panel = o.optJSONObject("panel")
             return Read.Ok(SettingsBackup(
-                panel?.optString("name").orEmpty().take(100), panel?.optString("version").orEmpty().take(100),
-                runCatching { utc().parse(o.optString("saved"))?.time }.getOrNull(), entries,
+                (panel?.opt("name") as? String).orEmpty().take(100),
+                (panel?.opt("version") as? String).orEmpty().take(100),
+                runCatching { (o.opt("saved") as? String)?.let { utc().parse(it)?.time } }.getOrNull(),
+                entries,
             ))
         }
 

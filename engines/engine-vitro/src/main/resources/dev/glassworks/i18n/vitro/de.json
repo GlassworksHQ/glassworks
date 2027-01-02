@@ -56,7 +56,7 @@
   "vitro.handoff.pop_up_modules": "Pop-ups von Bubble Card mit den in Home Assistant eingerichteten Modulen",
   "vitro.handoff.pop_up_trigger": "ein automatisch geöffnetes Pop-up von Bubble Card (`trigger`)",
   "vitro.handoff.opening": "{name} wird geöffnet",
-  "vitro.handoff.opening_page": "Öffne Seite",
+  "vitro.handoff.opening_page": "Seite wird geöffnet",
   "vitro.handoff.page_tab": "Mehr Infos ({tab})",
   "vitro.handoff.pop_up": "ein Pop-up von Bubble Card",
   "vitro.handoff.script_fields": "das Formular für ein Skript mit Eingabefeldern",

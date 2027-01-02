@@ -274,6 +274,8 @@ class HaDashboardClient(
     internal fun fetchResources() = metadata.fetchResources()
     internal fun seedExtraModules(urls: List<String>) = metadata.seedExtraModules(urls)
     internal fun panels() = metadata.panels
+    internal fun strategyShelf() = metadata.strategyShelf
+    internal fun seedStrategySettings(token: StrategyToken?) = metadata.seedStrategySettings(token)
 
     /**
      * Whether HA's frontend opens the dashboard at [urlPath] (the default one, `lovelace`, for none) for the signed-in

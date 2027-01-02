@@ -351,7 +351,7 @@ class VitroEngine(
             override fun onPageStart(url: String) {
                 if (fallbackInFront()) {
                     handBack.loading = true
-                    recorder.frontend(url, newDocument = true)
+                    recorder.frontend(url, newDocument = true); shelf.onFallbackUrl(url)
                     trip.started(url); vitroView.cover.webDialog = false
                     host.onPageStart(url)
                 }
@@ -785,7 +785,7 @@ class VitroEngine(
                 showToast = { toast -> if (!disposed && sameSignIn(sessionSignIn)) vitroView.showToast(toast) },
                 openAssist = { listen, pipe -> if (sameSignIn(sessionSignIn)) vitroView.openAssist(listen, pipe) },
                 signIn = sessionSignIn,
-            ).also { it.cameraTalk = cameraTalk; it.page = vitroView.pageControls(host); it.bindScriptForms(vitroView, { sameSignIn(sessionSignIn) }, ::fallbackInFront) }
+            ).also { it.cameraTalk = cameraTalk; it.page = vitroView.pageControls(host); it.onEnergyPrefsChanged = shelf::onEnergyPrefs; it.bindScriptForms(vitroView, { sameSignIn(sessionSignIn) }, ::fallbackInFront) }
         }
 
         private val history = ArrayDeque<String>()
@@ -1096,6 +1096,7 @@ class VitroEngine(
             // Islands holding the registries keep them, now from this Home Assistant.
             if (registryFeed.held) registryFeed.attach()
             wsClient.start(dashPath)
+            if (vitroView.drawnLocale != null) main.post { vitroView.onceStill { if (!disposed) vitroView.setLocale(HaLocale.current, HaLocale.timeZone().id, HaText.wording) } }
         }
 
         /**
@@ -1426,7 +1427,7 @@ class VitroEngine(
          */
         private fun openInFallback(rawUrl: String, why: ViewDrawing, viewIndex: Int = -1, title: String? = null, decision: WebFallback.Decision? = null) {
             val url = linkState.takeFallbackUrl(rawUrl).also { if (it != rawUrl) currentUrl = it }
-            recorder.frontend(url, newDocument = true)
+            recorder.frontend(url, newDocument = true); shelf.onFallbackUrl(url)
             Log.i(logTag, fallbackLog(url, decision, logParityScreens))
             fallbackLocation = url
             labs.frontend(why, viewIndex)
@@ -1650,7 +1651,7 @@ class VitroEngine(
             // The islands' hass.config follows it: a page made before it arrived has none.
             override fun onConfig(config: JSONObject) {
                 if (currentDashboardPath == HomeDashboardStrategy.PANEL) warm.homeRequested()
-                post { vitroView.refreshHeader(); root.serverState(config) }
+                post { vitroView.refreshHeader(); root.serverState(config); shelf.evictStaleStrategy() }
                 if (generation == clientGeneration) configWatchers.forEach { runCatching { it(config) } }
                 post { vitroView.applyThemeConfig(config) }
             }

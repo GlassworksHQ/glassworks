@@ -435,4 +435,7 @@ enum class HaChange(val year: Int, val month: Int) {
 
     /** Light tiles display the pending hue and saturation together. Earlier tiles display the latest entity state. */
     LIGHT_PENDING_COLOR(2027, 1),
+
+    /** Light color saturation slider and preview flip their gradient right-to-left in RTL. Earlier releases stay left-to-right. */
+    LIGHT_COLOR_RTL_GRADIENT(2027, 1),
 }

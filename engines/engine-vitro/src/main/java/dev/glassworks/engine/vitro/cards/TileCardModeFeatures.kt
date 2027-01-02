@@ -5,6 +5,7 @@
 package dev.glassworks.engine.vitro.cards
 
 import android.text.TextUtils
+import dev.glassworks.engine.vitro.model.text
 import android.graphics.drawable.GradientDrawable
 import android.view.Gravity
 import android.view.View
@@ -149,8 +150,8 @@ internal fun JSONObject?.configuredStringList(key: String): List<String>? {
  */
 internal fun TileCardView.buildAlarmModesFeature(cfg: JSONObject?, entityId: String): View {
     val configured = cfg.configuredStringList("modes")
-    val select = HaControlSelect(ctx)
-    val disarmGroup = ButtonGroup(ctx)
+    val select = HaControlSelect(ctx, guardTap = true)
+    val disarmGroup = ButtonGroup(ctx, guardTap = true, absorbDisabled = true)
     val holder = FrameLayout(ctx.context).apply {
         addView(select, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
         addView(disarmGroup, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
@@ -312,7 +313,7 @@ internal fun TileCardView.buildLockCommandsFeature(entityId: String): View {
  * `ha-control-select-menu` (`style: dropdown`, default).
  */
 internal fun TileCardView.buildSelectOptionsFeature(cfg: JSONObject?, entityId: String): View {
-    val style = cfg?.optString("style", "").orEmpty().ifEmpty { "dropdown" }
+    val style = cfg?.text("style") ?: "dropdown"
     val configured = cfg.configuredStringList("options")
 
     fun supported(s: EntityState): List<String> =
@@ -384,7 +385,7 @@ internal fun TileCardView.buildSelectOptionsFeature(cfg: JSONObject?, entityId: 
  * mode's icon (falling back to `mdi:thermostat` when no option matches).
  */
 internal fun FeatureHost.buildClimateHvacModesFeature(cfg: JSONObject?, entityId: String): View {
-    val style = cfg?.optString("style", "").orEmpty().ifEmpty { "icons" }
+    val style = cfg?.text("style") ?: "icons"
     val configured = cfg.configuredStringList("hvac_modes")
 
     fun pickMode(mode: String) {

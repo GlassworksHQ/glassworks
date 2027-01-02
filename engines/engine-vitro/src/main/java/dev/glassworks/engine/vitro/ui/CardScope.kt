@@ -34,7 +34,7 @@ data class ViewBuildTag(
     /** Custom cards routed to web islands for this build because their icon set cannot be read natively (#4356). */
     val iconWebCards: List<dev.glassworks.engine.vitro.model.CardConfig> = emptyList(),
     /** Resolve the themes on cards produced by auto-entities after this view opened. */
-    val cardTheme: ((ResolvedTheme, String, Map<String, String>) -> ResolvedTheme)? = null,
+    var cardTheme: ((ResolvedTheme, String, Map<String, String>) -> ResolvedTheme)? = null,
     /** The view's own resolved theme (`hui-view-container`), which `hui-grid-section`'s `haStyle` inherits. */
     val viewTheme: ResolvedTheme? = null,
 ) {

@@ -39,14 +39,14 @@ private fun num(s: EntityState?, key: String): Double? = (s?.attributes?.get(key
  */
 internal fun FeatureHost.buildTargetTemperatureFeature(cfg: JSONObject?, entityId: String): View {
     val isSlider = cfg?.optString("style") == "slider" && HaRelease.has(HaChange.TARGET_TEMPERATURE_SLIDER, ctx.haConfig())
-    val unit = ThermostatCardView.temperatureUnit(ctx)
+    // Asked at each bind or edit: a tile can be built before Home Assistant says its config.
+    fun unit() = ThermostatCardView.temperatureUnit(ctx)
     var targets = ClimateTargets(null, null, null)
     var waiting = false
     var detached = false
     /** The ends the user chose, not one that only got pushed along, and the targets their edit began from. */
     val edited = mutableSetOf<ClimateHandle>()
     var start = targets
-    // Asked at each edit: a tile can be built before Home Assistant says its version.
     fun pushRange() = HaRelease.has(HaChange.CLIMATE_RANGE_PUSH, ctx.haConfig())
     var show: () -> Unit = {}
 
@@ -142,7 +142,7 @@ internal fun FeatureHost.buildTargetTemperatureFeature(cfg: JSONObject?, entityI
                 if (st.state == "unavailable") return@HaHorizontalSliderView
                 val min = num(st, "min_temp") ?: 0.0
                 val max = num(st, "max_temp") ?: 100.0
-                val step = ClimateTargets.stepOf(st.attributes, unit)
+                val step = ClimateTargets.stepOf(st.attributes, unit())
                 schedule(handle, steppedSliderValue(frac, min, max, step))
             }.apply { keepBar = true }
 
@@ -170,7 +170,8 @@ internal fun FeatureHost.buildTargetTemperatureFeature(cfg: JSONObject?, entityI
             s.inactiveColor = bgColor
             s.isEnabled = !disabled
             s.contentDescription = HaDisplay.attributeName(st, attribute)
-            s.scale = SliderScale(min, max, ClimateTargets.stepOf(st.attributes, unit), unit, v) { schedule(handle, it) }
+            val u = unit()
+            s.scale = SliderScale(min, max, ClimateTargets.stepOf(st.attributes, u), u, v) { schedule(handle, it) }
             val frac = if (v != null && max > min) ((v.coerceIn(min, max) - min) / (max - min)).toFloat() else 0f
             s.setValue(frac, active = v != null && !disabled)
         }
@@ -239,7 +240,8 @@ internal fun FeatureHost.buildTargetTemperatureFeature(cfg: JSONObject?, entityI
         if (st != null && supported) {
             val t = targets
             val unavailable = st.state == "unavailable"
-            val step = ClimateTargets.stepOf(st.attributes, unit)
+            val u = unit()
+            val step = ClimateTargets.stepOf(st.attributes, u)
             val digits = ClimateTargets.decimalsOf(step)
             val min = num(st, "min_temp")
             val max = num(st, "max_temp")
@@ -248,7 +250,7 @@ internal fun FeatureHost.buildTargetTemperatureFeature(cfg: JSONObject?, entityI
             single.visibility = if (asRange) GONE else VISIBLE
             rangeRow.visibility = if (asRange) VISIBLE else GONE
             fun fill(g: ControlNumberButtons, v: Double?, attribute: String, lo: Double?, hi: Double?, disabled: Boolean) =
-                g.bind(HaDisplay.attributeName(st, attribute), v, v?.let { HaDisplay.formatFixed(it, digits) }, unit, lo, hi, disabled, step)
+                g.bind(HaDisplay.attributeName(st, attribute), v, v?.let { HaDisplay.formatFixed(it, digits) }, u, lo, hi, disabled, step)
             when {
                 asSingle -> fill(single, t.value, "temperature", min, max, false)
                 asRange -> {

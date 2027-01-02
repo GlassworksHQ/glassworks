@@ -44,7 +44,7 @@
   "notifications.nothing": "Nada en el panel.",
   "notifications.now": "ahora",
   "notifications.off": "Desactivado",
-  "notifications.offNote": "Las notificaciones están desactivadas. La acción de notificación del panel permanece en Home Assistant y responde “Las notificaciones están desactivadas en este panel” hasta que las actives.",
+  "notifications.offNote": "Las notificaciones están desactivadas. La acción de notificación del panel permanece en Home Assistant y responde «Notifications are off on this panel» hasta que las actives.",
   "notifications.oneTap": "Toca una vez para volver al panel de control",
   "notifications.openList": "{count} · abre la lista",
   "notifications.openPage": "Abrir la página ›",

@@ -159,11 +159,14 @@ internal class BubbleSliderFrame(
         // A key's edit goes on over a new value, but doesn't turn on what has just been turned off.
         if (track.editing) if (!isEnabled || wasOn && !on) track.stopEditing() else return
         // A slide leaves it where the finger did until Home Assistant answers (`_sliderSyncedState`).
-        if (!dragging && (!shown || s !== applied)) sync()
+        if (!dragging && (!shown || s !== applied || slider.temperatureUnit != appliedUnit)) sync()
     }
+
+    private var appliedUnit: String? = null
 
     private fun sync() {
         applied = state
+        appliedUnit = slider.temperatureUnit
         numberAtRest()
         moveTo(slider.percentage(state, on), animate = shown, roundFill = shown)
         shown = true

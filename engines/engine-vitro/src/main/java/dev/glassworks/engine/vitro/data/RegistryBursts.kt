@@ -20,6 +20,8 @@ internal class RegistryBursts(
     private val transport: HaWsTransport,
     /** Reads [HassRegistries.Kind] again on connection `gen`, if anyone still wants it there. */
     private val read: (kind: HassRegistries.Kind, gen: Int) -> Unit,
+    /** Notified immediately when any registry change event arrives, before debounce. */
+    private val onEvent: () -> Unit = {},
 ) {
     /**
      * A burst of one registry's update events on one connection ([refetch]): [events] counts them, so only the
@@ -42,6 +44,9 @@ internal class RegistryBursts(
         registryBursts.keys.none { it.second == gen } && revisions.contentEquals(confirmed)
     }
 
+    /** True while any registry update burst is waiting out its debounce on connection [gen]. */
+    fun hasPending(gen: Int): Boolean = burstLock.locked { registryBursts.keys.any { it.second == gen } }
+
     /** Guards [registryBursts]: a leaf, taken alone or inside `registryLock`, with nothing taken or called inside it. */
     private val burstLock = OrderedLock(OrderedLock.LEAF, "burstLock", leaf = true)
 
@@ -52,6 +57,7 @@ internal class RegistryBursts(
      * The transport's timer can't cancel, so each event's timer checks whether it's still the last ([settleRegistry]).
      */
     fun refetch(kind: HassRegistries.Kind, gen: Int) {
+        onEvent()
         val due = kind to gen
         val (burst, event) = burstLock.locked {
             val b = registryBursts.getOrPut(due) { RegistryBurst() }

@@ -39,7 +39,7 @@
   "vitro.error.entity_unavailable": "Entità non disponibile: {entity}",
   "vitro.error.main_entity": "Specifica un’entità principale.",
   "vitro.error.row_entity": "Per configurare l’entità, usa una stringa con un ID entità valido o un oggetto entità.",
-  "vitro.error.unknown_rule": "Regola sconosciuta \"{rule}\" nel filtro {index} di {list}",
+  "vitro.error.unknown_rule": "Regola sconosciuta “{rule}” nel filtro {index} di {list}",
   "vitro.error.unknown_type": "Tipo sconosciuto: {type}",
   "vitro.fallback.analogFaceBackground": "una sfumatura o un’immagine sul quadrante dell’orologio analogico",
   "vitro.fallback.attributeValue": "un attributo che contiene un oggetto",

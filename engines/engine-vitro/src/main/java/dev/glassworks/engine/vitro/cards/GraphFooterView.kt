@@ -6,6 +6,7 @@ package dev.glassworks.engine.vitro.cards
 
 import dev.glassworks.engine.vitro.data.HaChange
 import dev.glassworks.engine.vitro.data.HaRelease
+import dev.glassworks.engine.vitro.model.text
 import dev.glassworks.engine.vitro.data.HaText
 import android.graphics.Canvas
 import android.graphics.Paint
@@ -28,7 +29,7 @@ import org.json.JSONObject
  * (and each minute, as the window moves), never while drawing: the view draws the last path built for its width.
  */
 class GraphFooterView(private val ctx: VitroCardContext, config: JSONObject) : android.widget.FrameLayout(ctx.context) {
-    private val entityId: String? = config.optString("entity").takeIf { it.isNotBlank() }
+    private val entityId: String? = config.text("entity")?.takeIf { it.isNotBlank() }
     private val hoursToShow: Double = config.optDouble("hours_to_show", 24.0).takeIf { !it.isNaN() && it != 0.0 } ?: 24.0
     private val detail: Int = config.optInt("detail", 1).takeIf { it == 1 || it == 2 } ?: 1
     private val limits = config.optJSONObject("limits")
@@ -345,7 +346,7 @@ class GraphFooterView(private val ctx: VitroCardContext, config: JSONObject) : a
         /** The footer config the sensor card builds (`hui-sensor-card`'s setConfig), or null for `graph: none`. */
         fun sensorFooter(raw: JSONObject): JSONObject? {
             if (raw.optString("graph") != "line") return null
-            val footer = JSONObject().put("type", "graph").put("entity", raw.optString("entity"))
+            val footer = JSONObject().put("type", "graph").put("entity", raw.text("entity").orEmpty())
             val detail = raw.optInt("detail", 0)
             footer.put("detail", if (detail != 0) detail else 1)
             val hours = raw.optDouble("hours_to_show", Double.NaN)

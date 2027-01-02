@@ -104,7 +104,7 @@
   "intercom.problem.no_address": "Dieses Panel hat noch keine Adresse.",
   "intercom.camera.title": "Kamera bei Anrufen",
   "intercom.camera.detail": "Zeigt das Kamerabild dieses Panels, wenn du hier anrufst oder abhebst. Du kannst es im Gespräch beenden.",
-  "intercom.camera.unavailable": "Die Kamera ist nicht verfügbar. Prüfe, ob Glassworks sie verwenden darf und der Kamera-Datenschutz aus ist.",
+  "intercom.camera.unavailable": "Die Kamera ist nicht verfügbar. Prüfe, ob Glassworks sie verwenden darf und die Kamera-Privatsphäre aus ist.",
   "intercom.camera.will_show": "Man sieht dich, sobald das Gespräch beginnt.",
   "intercom.camera.start": "Video starten",
   "intercom.camera.stop": "Video beenden",

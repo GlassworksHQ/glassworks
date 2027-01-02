@@ -28,7 +28,9 @@ import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.MasonryColumnsLayout
 import dev.glassworks.engine.vitro.ui.ViewMedia
 import dev.glassworks.engine.vitro.ui.VitroView
+import dev.glassworks.engine.vitro.ui.buildView
 import dev.glassworks.engine.vitro.ui.renderView
+import dev.glassworks.engine.vitro.ui.resolveViewTheme
 import dev.glassworks.testing.RepoFiles
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
@@ -318,6 +320,120 @@ class HostViewportTest {
         (vv.parent as ViewGroup).removeView(vv)
         settle()
         assertEquals("listener unregistered on detach", 1, unregistrations)
+    }
+
+    /** Preparing another view whose theme asks a new `@media` query must not rebuild the view on screen. */
+    @Test fun preparingAnotherViewWithANewThemeMediaQueryDoesNotRebuildTheViewOnScreen() {
+        val catalog = dev.glassworks.engine.vitro.theme.ThemeCatalog(
+            defaultTheme = "A",
+            themes = mapOf(
+                "A" to dev.glassworks.engine.vitro.theme.ThemeCatalog.ThemeDefinition(
+                    base = mapOf(
+                        "card-mod-theme" to "A",
+                        "card-mod-card" to "ha-card { background: #112233; } @media (width <= 600px) { ha-card { background: #00aa44; } }",
+                    ),
+                ),
+                "B" to dev.glassworks.engine.vitro.theme.ThemeCatalog.ThemeDefinition(
+                    base = mapOf(
+                        "card-mod-theme" to "B",
+                        "card-mod-card" to "ha-card { background: #223344; } @media (width <= 900px) { ha-card { background: #aa4400; } }",
+                    ),
+                ),
+                "C" to dev.glassworks.engine.vitro.theme.ThemeCatalog.ThemeDefinition(
+                    base = mapOf(
+                        "card-mod-theme" to "C",
+                        "card-mod-card" to "ha-card { background: #334455; } @media (prefers-color-scheme: dark) { ha-card { background: #440088; } }",
+                    ),
+                ),
+            ),
+        )
+        val viewAJson = """{"title": "A", "theme": "A", "cards": [{"type": "tile", "entity": "light.l0"}]}"""
+        val viewBJson = """{"title": "B", "theme": "B", "cards": [{"type": "tile", "entity": "light.l1", "theme": "C"}]}"""
+        val vv = VitroView(activity, store, Color.BLACK).apply {
+            holdFirstBuildForStatesMs = 0
+            useTestSession(accessToken = { FakeHaServer.TOKEN })
+            viewport.prefersDark = { false }
+            viewport.canHover = { false }
+            setThemes(catalog)
+            setUserTheme("A", dark = false)
+        }
+        activity.setContentView(FrameLayout(activity).apply { addView(vv, FrameLayout.LayoutParams(1000 * 3 / 2, 800 * 3 / 2)) })
+        settle()
+        vv.setDashboard(LovelaceParser.parseDashboard(JSONObject("""{"views": [$viewAJson, $viewBJson]}""")), null)
+        settle()
+
+        val viewA = vv.viewCache[0]
+        assertEquals(0x112233, fills(vv)["Lamp 0"])
+
+        // Prepare view B in the background: it evaluates B's and C's new theme @media queries on the shared DashboardThemes.
+        val viewBCfg = vv.dashboard!!.views[1]
+        vv.buildView(1, viewBCfg, vv.resolveViewTheme(viewBCfg))
+        settle()
+        assertNotSame(null, vv.viewCache[1])
+
+        // A layout pass on view A — at a width where nothing flipped, and crossing B's 900px breakpoint — must NOT rebuild view A.
+        vv.requestLayout()
+        settle()
+        vv.resize(950, 800)
+        assertSame("layout pass after preparing B keeps view A", viewA, vv.viewCache[0])
+        vv.resize(800, 800)
+        assertSame("crossing B's breakpoint does not rebuild view A", viewA, vv.viewCache[0])
+
+        // Crossing A's own 600px breakpoint rebuilds view A once.
+        vv.resize(500, 800)
+        val rebuilt = vv.viewCache[0]
+        assertNotSame("crossing A's own breakpoint rebuilds A", viewA, rebuilt)
+        assertEquals(0x00AA44, fills(vv)["Lamp 0"])
+        vv.requestLayout()
+        settle()
+        assertSame("rebuilt once", rebuilt, vv.viewCache[0])
+    }
+
+    /** Rotating while no theme has asked an `@media` query yet must update DashboardThemes' MediaEnv for later views. */
+    @Test fun rotatingBeforeAnyThemeAsksMediaGivesLaterThemeTheNewOrientation() {
+        val catalog = dev.glassworks.engine.vitro.theme.ThemeCatalog(
+            defaultTheme = "Plain",
+            themes = mapOf(
+                "Plain" to dev.glassworks.engine.vitro.theme.ThemeCatalog.ThemeDefinition(
+                    base = mapOf("card-background-color" to "#111111"),
+                ),
+                "Orient" to dev.glassworks.engine.vitro.theme.ThemeCatalog.ThemeDefinition(
+                    base = mapOf(
+                        "card-mod-theme" to "Orient",
+                        "card-mod-card" to "ha-card { background: #112233; } @media (orientation: landscape) { ha-card { background: #00aa44; } }",
+                    ),
+                ),
+            ),
+        )
+        val vv = VitroView(activity, store, Color.BLACK).apply {
+            holdFirstBuildForStatesMs = 0
+            useTestSession(accessToken = { FakeHaServer.TOKEN })
+            viewport.prefersDark = { false }
+            viewport.canHover = { false }
+            setThemes(catalog)
+            setUserTheme("Plain", dark = false)
+        }
+        // Start in portrait (400 x 800 dp) on a view whose theme asks no @media queries.
+        activity.setContentView(FrameLayout(activity).apply { addView(vv, FrameLayout.LayoutParams(400 * 3 / 2, 800 * 3 / 2)) })
+        settle()
+        vv.setDashboard(
+            LovelaceParser.parseDashboard(
+                JSONObject(
+                    """{"views":[
+                      {"path":"plain","theme":"Plain","cards":[{"type":"tile","entity":"light.l0"}]},
+                      {"path":"orient","theme":"Orient","cards":[{"type":"tile","entity":"light.l1"}]}
+                    ]}""",
+                ),
+            ),
+            "plain",
+        )
+        settle()
+
+        // Rotate to landscape (800 x 400 dp), then open the first view whose theme asks @media (orientation: landscape).
+        vv.resize(800, 400)
+        vv.navigateToView("orient")
+        settle()
+        assertEquals("landscape view gets the landscape @media answer", 0x00AA44, fills(vv)["Lamp 1"])
     }
 
     /** #3883: a pinned card that a turn shows or takes is in the overlay, once, or nowhere. */
