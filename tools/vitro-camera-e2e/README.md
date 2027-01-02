@@ -71,6 +71,9 @@ emulator 127.0.0.1:8090 ──adb reverse──▶ adb host 127.0.0.1:8090 ─�
   relay's media address is WSL's own `eth0` address (`172.x`), which stays inside WSL. This needs WSL's default
   `localhostForwarding`, and mirrored networking works too.
 - **CI runs everything on one Linux runner**, so both hops are plain loopback.
+- **Wi-Fi is off while the test runs**, and on again after it if it was. An emulator joins its Wi-Fi about 20 s after it
+  starts and leaves mobile data for it. Android's HTTP client then starts a new connection pool beside the old one,
+  which looks like a stream's leak in step 5.
 - **One device at a time.** Every device reaches the fake as `127.0.0.1`, so the fake can't tell two clients
   apart. An emulator left on a camera view with its own `adb reverse` would count as the device under test.
   The test refuses to start while the fake already serves a stream, and `run.sh` passes `-s` itself, because

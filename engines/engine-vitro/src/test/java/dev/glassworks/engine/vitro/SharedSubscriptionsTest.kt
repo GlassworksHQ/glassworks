@@ -284,11 +284,14 @@ class SharedSubscriptionsTest {
         val c = connected()
         val before = server.commands(feed).size
         server.notLoaded = setOf(feed)
-        if (late) server.holdTypes += feed
+        // Unanswered until both wait for it: one that joins after the refusal asks for itself ([whoeverJoinsAfterARefusalAsksForAll]).
+        server.holdTypes += feed
         val errors = CopyOnWriteArrayList<String?>()
         repeat(2) { c.subscribeWsFresh({ JSONObject().put("type", feed) }, { _, _ -> }, { errors += it?.optString("code") }) }
+        if (!late) server.release(feed)
         settled(c)
         assertEquals(0, errors.size)
+        assertEquals(before + 1, server.commands(feed).size)
         state("RUNNING")
         server.pushEvent(server.eventSubscriptionId("core_config_updated")!!, JSONObject().put("event_type", "core_config_updated"))
         settled(c)
@@ -302,4 +305,35 @@ class SharedSubscriptionsTest {
 
     @Test fun aRefusalWhileHomeAssistantStartsIsAskedOnceMore() = refusedFromTheStart(late = false)
     @Test fun aRefusalFromTheStartThatComesOnceItRunsIsAskedOnceMore() = refusedFromTheStart(late = true)
+
+    /** Refused while Home Assistant starts, then loaded: a card that joins asks at once, and the one that waits has the answer too. */
+    @Test
+    fun whoeverJoinsAfterARefusalAsksForAll() {
+        val feed = "persistent_notification/subscribe"
+        server.haConfig = JSONObject(server.haConfig.toString()).put("state", "NOT_RUNNING")
+        server.notLoaded = setOf(feed)
+        val c = connected()
+        val before = server.commands(feed).size
+        val heard = CopyOnWriteArrayList<String>()
+        val errors = CopyOnWriteArrayList<String?>()
+        fun join(name: String) = c.subscribeWsFresh({ JSONObject().put("type", feed) }, { _, _ -> heard += name }, { errors += it?.optString("code") })
+        fun settled() = repeat(2) {
+            val answered = java.util.concurrent.CountDownLatch(1)
+            c.callWs(JSONObject().put("type", "get_config")) { _, _, _ -> answered.countDown() }
+            assertTrue(answered.await(10, TimeUnit.SECONDS))
+        }
+        join("first")
+        settled()
+        server.notLoaded = emptySet()
+        join("second")
+        settled()
+        assertEquals(before + 2, server.commands(feed).size)
+        server.pushEvent(server.commands(feed).last().getInt("id"), JSONObject("{\"type\":\"current\",\"notifications\":{}}"))
+        awaitCondition("both have it") { heard.toSet() == setOf("first", "second") }
+        server.haConfig = JSONObject(server.haConfig.toString()).put("state", "RUNNING")
+        server.pushEvent(server.eventSubscriptionId("core_config_updated")!!, JSONObject().put("event_type", "core_config_updated"))
+        settled()
+        assertEquals("nothing waits anymore", before + 2, server.commands(feed).size)
+        assertEquals(0, errors.size)
+    }
 }
