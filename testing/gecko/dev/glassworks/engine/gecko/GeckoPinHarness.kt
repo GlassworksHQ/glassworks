@@ -19,10 +19,15 @@ import dev.glassworks.KioskPrefs
 import dev.glassworks.MainActivity
 import dev.glassworks.glassworks
 import dev.glassworks.auth.HaAuth
+import dev.glassworks.auth.HttpPoster
 import dev.glassworks.auth.StoredAuth
+import dev.glassworks.auth.UrlConnectionPoster
 import dev.glassworks.dashboard.Dashboards
+import dev.glassworks.manage.WhoIs
 import dev.glassworks.provisioning.ImprovController
 import dev.glassworks.ui.Uplight
+import dev.glassworks.web.HaPageData
+import java.net.URI
 import java.time.Duration
 
 /**
@@ -44,13 +49,22 @@ class GeckoPinHarness(
     /** The light is baked in place: on a thread of its own it now and then ended the test run, in Robolectric's native code. */
     private val bakeOn = Uplight.bakeOn.also { Uplight.bakeOn = { it.run() } }
 
+    /**
+     * HaAuth is process-wide: another class in the same JVM can leave it bound to an earlier test's
+     * KioskPrefs (e.g. Pocket mode with a homeId), with denial/backoff state, or with a request to an
+     * RFC 5737 address hanging the single `ha-auth` thread for 10 s on networks that drop it silently.
+     * Isolate HaAuth's prefs, worker thread, and non-loopback network calls for the duration of this harness.
+     */
+    private val savedHaAuth = HA_AUTH_FIELDS.associateWith { haAuthField(it).get(HaAuth) }
+
     init {
         GeckoShadows.reset()
         shadows()
         Dashboards::class.java.getDeclaredField("latest").apply { isAccessible = true }.set(null, null)
-        haAuthPrefs()?.auth = null
+        isolateHaAuth(app)
         holdRestarts()
         prefs(KioskPrefs(app))
+        HaAuth.init(app)
         ShadowLog.clear()
         controller = (if (startIntent == null) Robolectric.buildActivity(main)
             else Robolectric.buildActivity(main, startIntent)).setup()
@@ -185,14 +199,37 @@ class GeckoPinHarness(
         haAuthPrefs()?.auth = null
         controller.pause().stop().destroy()
         if (haAuthPrefs() != null) HaAuth.signInStored("test over") // read again, as gone: what Home Assistant said of it isn't the next test's
+        savedHaAuth.forEach { (name, prev) -> haAuthField(name).set(HaAuth, prev) }
+        HaPageData::class.java.getDeclaredField("space").apply { isAccessible = true }.set(HaPageData, "")
         Uplight.bakeOn = bakeOn
     }
 
     companion object {
+        private val HA_AUTH_FIELDS = listOf("http", "dashboardClient", "personClient", "homeFactsClient", "homeProofClient")
+        private fun haAuthField(name: String) = HaAuth::class.java.getDeclaredField(name).apply { isAccessible = true }
+
         /** HaAuth's own prefs (process-wide, bound to the first context that initialised it). */
-        fun haAuthPrefs(): KioskPrefs? {
-            val f = HaAuth::class.java.getDeclaredField("prefs").apply { isAccessible = true }
-            return f.get(HaAuth) as KioskPrefs?
+        fun haAuthPrefs(): KioskPrefs? = haAuthField("prefs").get(HaAuth) as KioskPrefs?
+
+        private fun isolateHaAuth(app: Application) {
+            val real = UrlConnectionPoster()
+            fun loopback(url: String) = runCatching { URI(url).host }.getOrNull().let { it == "127.0.0.1" || it == "localhost" }
+            haAuthField("http").set(HaAuth, object : HttpPoster {
+                override fun postForm(url: String, body: String) = if (loopback(url)) real.postForm(url, body) else -1 to ""
+                override fun get(url: String, maxBytes: Int) = if (loopback(url)) real.get(url, maxBytes) else -1 to ""
+            })
+            for (name in listOf("dashboardClient", "homeFactsClient", "homeProofClient")) {
+                haAuthField(name).set(HaAuth, { _: String, _: String -> null })
+            }
+            haAuthField("personClient").set(HaAuth, { _: String, _: String -> WhoIs.NoAnswer })
+            val lock = haAuthField("homeLock").get(HaAuth)!!
+            synchronized(lock) {
+                haAuthField("exec").set(HaAuth, HaAuth::class.java.getDeclaredMethod("authThread").apply { isAccessible = true }.invoke(HaAuth))
+            }
+            haAuthPrefs()?.auth = null
+            haAuthField("prefs").set(HaAuth, KioskPrefs(app))
+            HaAuth.init(app)
+            HaAuth.signInStored("test start")
         }
 
         /**
