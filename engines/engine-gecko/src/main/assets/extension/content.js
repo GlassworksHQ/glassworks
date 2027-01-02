@@ -368,6 +368,31 @@
       if (!tag || tag === "notification-manager") return;
       seen.delete(tag); // the last one's
       dialogs.add(tag);
+      up.set(tag, performance.now() + DIALOG_LOADS_MS);
+      tell();
+      if (!following) { following = true; setTimeout(follow, IDLE_CHECK_MS); }
+    };
+    // What the app lays over the page waits while a dialog is open, and hears of it at once. One whose code never came, or
+    // that went without a word, doesn't hold it for good: HA keeps a closed dialog's element, with nothing in it.
+    const DIALOG_LOADS_MS = 10_000;
+    const up = new Map(); // until when each may still be loading. 0: it has been there
+    let told = false;
+    let following = false;
+    const tell = () => {
+      if (told === up.size > 0) return;
+      told = !told;
+      port?.postMessage({ type: "dialog", open: told });
+    };
+    const follow = () => {
+      const ha = sr(document.querySelector("home-assistant"));
+      for (const [tag, until] of up) {
+        const el = ha?.querySelector(tag);
+        if (el && (sr(el) ?? el).firstElementChild) up.set(tag, 0);
+        else if (performance.now() > until) up.delete(tag);
+      }
+      tell();
+      following = up.size > 0;
+      if (following) setTimeout(follow, IDLE_CHECK_MS);
     };
     window.addEventListener("show-dialog", (e) => opened(e.wrappedJSObject?.detail?.dialogTag), true);
     // The older way (dialog-manager-mixin.ts), which Take control still uses: a dialog registered with the event that shows it.
@@ -379,7 +404,10 @@
       const path = e.composedPath();
       const tag = e.wrappedJSObject?.detail?.dialog ?? path[0]?.localName;
       // From the dialog itself: a card can send the same detail.
-      if (path.some((el) => el?.localName === tag)) dialogs.delete(tag);
+      if (!path.some((el) => el?.localName === tag)) return;
+      dialogs.delete(tag);
+      up.delete(tag);
+      tell();
     }, true);
     const textField = (el) => el.localName === "input" ? !["checkbox", "radio", "range", "button"].includes(el.type)
       : el.localName === "textarea" || !!el.isContentEditable;

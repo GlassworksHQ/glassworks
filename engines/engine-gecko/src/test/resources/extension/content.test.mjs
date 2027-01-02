@@ -1163,6 +1163,43 @@ test("a closed More Info says whether Home Assistant goes on to another page", (
   assert.deepEqual(said(stuck), [{ type: "moreInfoClosed", visit: 7, to: null }], "an entry that never goes doesn't hold it for ever");
 });
 
+test("the app hears at once when one of Home Assistant's dialogs opens and when the last is gone", () => {
+  const start = () => page({ hui: true, search: "" });
+  const said = (p) => p.posted.filter((m) => m.type === "dialog").map((m) => m.open);
+  const open = { shadowRoot: { firstElementChild: {} } };
+  const info = "ha-more-info-dialog";
+
+  const p = start();
+  assert.deepEqual(said(p), []);
+  p.emit("show-dialog", { dialogTag: info });
+  assert.deepEqual(said(p), [true], "before its code is even here");
+  p.haHolds[info] = open;
+  p.advance(60_000);
+  p.emit("show-dialog", { dialogTag: "dialog-box" });
+  p.haHolds["dialog-box"] = open;
+  p.emit("dialog-closed", { dialog: info }, "custom-card");
+  p.emit("dialog-closed", { dialog: info }, info);
+  assert.deepEqual(said(p), [true], "another is still open");
+  p.emit("dialog-closed", { dialog: "dialog-box" }, "dialog-box");
+  assert.deepEqual(said(p), [true, false]);
+
+  const never = start();
+  never.emit("show-dialog", { dialogTag: info });
+  never.advance(5_000);
+  assert.deepEqual(said(never), [true], "a slow start");
+  never.advance(6_000);
+  never.advance(600);
+  assert.deepEqual(said(never), [true, false], "its code never came");
+
+  const gone = start();
+  gone.emit("show-dialog", { dialogTag: info });
+  gone.haHolds[info] = open;
+  gone.advance(600);
+  gone.haHolds[info] = { shadowRoot: { firstElementChild: null } };
+  gone.advance(600);
+  assert.deepEqual(said(gone), [true, false], "closed without a word: Home Assistant keeps the empty element");
+});
+
 test("the app may take the page back only once nothing of the user's is open in it", () => {
   const start = () => page({ hui: true, search: "" });
   const idle = (p) => p.posted.filter((m) => m.type === "frontendIdle").length;

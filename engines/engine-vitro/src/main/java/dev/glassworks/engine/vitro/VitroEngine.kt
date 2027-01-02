@@ -351,7 +351,7 @@ class VitroEngine(
                 if (fallbackInFront()) {
                     handBack.loading = true
                     recorder.frontend(url, newDocument = true)
-                    trip.started(url)
+                    trip.started(url); vitroView.cover.webDialog = false
                     host.onPageStart(url)
                 }
             }
@@ -402,7 +402,7 @@ class VitroEngine(
                 recorder.disconnect()
                 // In front, it's the page the user sees: the activity starts it over, as for any engine's page.
                 if (fallbackInFront()) {
-                    curtain.finish()
+                    curtain.finish(); vitroView.cover.webDialog = false
                     host.onContentGone(killed)
                     return
                 }
@@ -455,6 +455,7 @@ class VitroEngine(
                         }
                     }
                     if (message.optString("type") == "headerClosed") return
+                    if (message.optString("type") == "dialog") { if (port.topLevel && PanelOrigin.same(currentOrigin, port.url)) vitroView.cover.webDialog = message.optBoolean("open"); return }
                     host.onPortMessage(port, message)
                 }
             }
@@ -1380,7 +1381,7 @@ class VitroEngine(
         private fun showVitroLayer() {
             val left = fallbackInFront()
             labs.native()
-            fallbackFront = false
+            fallbackFront = false; vitroView.cover.webDialog = false // its dialog went with it
             edited.nativeIsBack()
             if (left) container.hideKeyboard()
             vitroView.apply { visibility = View.VISIBLE; dashboardShown = true }
