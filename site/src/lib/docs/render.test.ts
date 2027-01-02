@@ -51,8 +51,8 @@ describe("docs render header extraction", () => {
     expect(html).toContain("<td>Yes</td>");
 
     const css = fs.readFileSync(path.join(REPO, "site/src/components/docs/prose.css"), "utf8");
-    expect(css).toMatch(/\.md \.md-cell-text \{\s*min-width: 12em;/);
-    expect(css).toMatch(/\.md \.md-cell-long \{\s*min-width: 20em;/);
+    expect(css).toMatch(/\.md \.md-cell-text \{\s*min-width: 7em;/);
+    expect(css).toMatch(/\.md \.md-cell-long \{\s*min-width: 11em;/);
     expect(css).toContain("code:not(.md-code-long)");
   });
 
