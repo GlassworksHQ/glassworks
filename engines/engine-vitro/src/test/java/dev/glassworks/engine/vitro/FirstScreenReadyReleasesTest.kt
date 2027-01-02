@@ -147,7 +147,13 @@ class FirstScreenReadyReleasesTest(private val release: String) {
         ready.clear()
         fun find(v: View): TileCardView? = v as? TileCardView
             ?: (v as? ViewGroup)?.let { g -> (0 until g.childCount).firstNotNullOfOrNull { find(g.getChildAt(it)) } }
-        requireNotNull(find(page)).loadingSlot?.release()
+        val card = requireNotNull(find(page))
+        if (release.startsWith("2027")) {
+            requireNotNull(card.loadingSlot) { "it waits in place" }.release()
+            assertEquals("it lets go", null, card.loadingSlot)
+        } else {
+            assertEquals("none waits in place", null, card.loadingSlot)
+        }
         answer(listOf("sensor.t_1"))
         FirstScreenReady(
             view = page, post = { it() }, later = { _, _ -> {} }, active = { true }, hasClient = { true }, onReady = { ready += it },
