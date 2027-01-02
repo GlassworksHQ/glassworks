@@ -73,11 +73,14 @@ internal class ViewChecks(
 }
 
 /** What Vitro can't read in the energy settings still counts on Home: its energy summary shows them. */
-private fun VitroView.hasGeneratedViews(): Boolean = header.isEnergyPanel ||
+internal fun VitroView.hasGeneratedViews(): Boolean = header.isEnergyPanel ||
     session?.energyResources == null && drawnDashboard().let { it == HomeDashboardStrategy.PANEL || it in StrategyPanels.ALL }
 
 /** The [ViewChecks] of this page as it is now. [themes]: the page's own, for its main thread. */
-internal fun VitroView.viewChecks(themes: () -> DashboardThemes = ::themes): ViewChecks = ViewChecks(
-    IslandScripts.of(resourcesList), hasGeneratedViews(), session?.haConfig?.invoke(), session?.energyResources,
+internal fun VitroView.viewChecks(
+    generated: Boolean = hasGeneratedViews(),
+    themes: () -> DashboardThemes = ::themes,
+): ViewChecks = ViewChecks(
+    IslandScripts.of(resourcesList), generated, session?.haConfig?.invoke(), session?.energyResources,
     viewport.widthCss, viewport.heightCss, entityReason, themes,
 )
