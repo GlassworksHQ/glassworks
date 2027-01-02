@@ -847,6 +847,31 @@ class HaFrontendTest {
         assertTrue("offline load still works", HaFrontend.loadCached(origin, "de"))
     }
 
+    /** No room for the new words on the disk: they show, and a start offline still has the last ones that are on it. */
+    @Test
+    fun wordsThatCouldntBeWrittenDontTakeTheLastOnesPlaceOffline() {
+        assertTrue(HaFrontend.load(origin, "de"))
+        served["$origin/"] = served.getValue("$origin/").replace("abc123", "bcd234")
+        served["$origin/frontend_latest/app.bcd234.js"] = served.getValue("$origin/frontend_latest/app.abc123.js").replace("\"d1\"", "\"d2\"")
+        listOf("", "lovelace/", "history/", "logbook/", "map/").forEach {
+            served["$origin/static/translations/${it}de-d2.json"] = served.getValue("$origin/static/translations/${it}de-d1.json").replace("Abbrechen", "Zurück")
+        }
+        HaFrontend.maxCacheFiles = 1
+        for (blocked in listOf("strings-v7-de-d2.json.tmp", "meta-bcd234.json.tmp")) {
+            File(cache, "meta-bcd234.json").delete()
+            File(cache, "strings-v7-de-d2.json").delete()
+            val block = File(cache, blocked).apply { mkdir() }
+            assertTrue(HaFrontend.load(origin, "de"))
+            assertEquals("Zurück", HaText.ui("ui.common.cancel"))
+            assertTrue("$blocked: ${cache.list()?.toList()}", HaFrontend.loadCached(origin, "de"))
+            assertEquals(blocked, "Abbrechen", HaText.ui("ui.common.cancel"))
+            block.delete()
+        }
+        assertTrue(HaFrontend.load(origin, "de"))
+        assertTrue(HaFrontend.loadCached(origin, "de"))
+        assertEquals("written at last", "Zurück", HaText.ui("ui.common.cancel"))
+    }
+
     /** Another person's language, read before, and one that an older app of ours read and nobody has asked for since. */
     @Test
     fun theRunningVersionsOtherLanguagesStayThereForAStartOffline() {

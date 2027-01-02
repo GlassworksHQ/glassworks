@@ -102,15 +102,26 @@ object HaLocale {
             version++
             current.timeZone == "local" || serverTimeZone == null
         }
+        clockChanged()
         if (notify) notifyListeners()
     }
+
+    private val clockWatchers = CopyOnWriteArrayList<() -> Unit>()
+
+    /** [set] hears that the panel's clock or its zone was set, whatever zone the user's times are in, until the handle is called. */
+    internal fun watchClock(set: () -> Unit): () -> Unit {
+        clockWatchers += set
+        return { clockWatchers -= set }
+    }
+
+    internal fun clockChanged() = clockWatchers.forEach { runCatching { it() } }
 
     /** The application the zone receiver is registered with ([watchDeviceZone]). */
     private var zoneWatchedBy: java.lang.ref.WeakReference<android.content.Context>? = null
 
     /**
-     * Hears the device's zone change from now on, for the process: once per application (a process has one; tests
-     * make a new one per test, and a receiver on an earlier one would hear nothing). Main thread.
+     * Hears the device's zone change, and its clock being set, from now on, for the process: once per application (a process
+     * has one; tests make a new one per test, and a receiver on an earlier one would hear nothing). Main thread.
      */
     fun watchDeviceZone(context: android.content.Context) {
         val app = context.applicationContext ?: context
@@ -118,10 +129,12 @@ object HaLocale {
         zoneWatchedBy = java.lang.ref.WeakReference(app)
         val receiver = object : android.content.BroadcastReceiver() {
             override fun onReceive(c: android.content.Context?, intent: android.content.Intent?) {
+                if (intent?.action == android.content.Intent.ACTION_TIME_CHANGED) return clockChanged()
                 deviceZoneChanged(intent?.getStringExtra(android.content.Intent.EXTRA_TIMEZONE))
             }
         }
         val filter = android.content.IntentFilter(android.content.Intent.ACTION_TIMEZONE_CHANGED)
+        filter.addAction(android.content.Intent.ACTION_TIME_CHANGED)
         // A protected system broadcast: Android 14's exported flag isn't needed for a receiver that hears only those
         // (as ScreenPolicy's screen on and off).
         app.registerReceiver(receiver, filter)

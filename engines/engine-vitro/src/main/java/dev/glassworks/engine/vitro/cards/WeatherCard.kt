@@ -33,7 +33,6 @@ import dev.glassworks.engine.vitro.ui.HaGridSize
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.MirrorFrameLayout
 import dev.glassworks.engine.vitro.ui.PageHorizontalScrollView
-import dev.glassworks.engine.vitro.ui.PausableTimer
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.WaitingRoom
 import dev.glassworks.engine.vitro.ui.VitroFonts
@@ -111,8 +110,7 @@ class WeatherCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(c
      */
     private var firstRead = false
     private var request: ForecastRequest? = null
-    private var renderedDayKey: String? = null
-    private val midnight = PausableTimer(ctx.main) { if (failure == null) guarded("midnight") { refreshForecast(); scheduleMidnight() } }
+    private val day = DayTurn(ctx) { if (failure == null) guarded("midnight") { refreshForecast() } }
     internal val standIn: View get() = forecastScroll
     internal override val room = WaitingRoom(this) { forecastScroll }
 
@@ -374,20 +372,13 @@ class WeatherCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(c
         }
     }
 
-    private fun scheduleMidnight() { if (isAttachedToWindow && failure == null) midnight.schedule(WeatherForecastHelpers.msUntilMidnight(ctx.now())) else midnight.cancel() }
-    override fun onAttachedToWindow() { super.onAttachedToWindow(); midnight.setPaused(paused); scheduleMidnight() }
-    override fun onDetachedFromWindow() { midnight.cancel(); super.onDetachedFromWindow() }
-    override fun onCardFailed() { midnight.cancel(); super.onCardFailed() }
-    override fun onPausedChanged(paused: Boolean) {
-        super.onPausedChanged(paused)
-        if (!paused && renderedDayKey != null && WeatherForecastHelpers.dayKey(ctx.now()) != renderedDayKey) {
-            midnight.cancel(); midnight.setPaused(false); guarded("midnight") { refreshForecast(); scheduleMidnight() }
-        } else midnight.setPaused(paused)
-    }
+    override fun onAttachedToWindow() { super.onAttachedToWindow(); day.start(paused) }
+    override fun onDetachedFromWindow() { day.stop(); super.onDetachedFromWindow() }
+    override fun onCardFailed() { day.stop(); super.onCardFailed() }
+    override fun onPausedChanged(paused: Boolean) { super.onPausedChanged(paused); day.setPaused(paused) }
 
     /** Re-resolves the displayed forecast from socket/legacy data, toggles `.content` / `.forecast`, and re-renders. */
     private fun refreshForecast() {
-        renderedDayKey = WeatherForecastHelpers.dayKey(ctx.now())
         val resolved = when {
             !showForecast -> null
             isHaWeatherCard -> WeatherForecastHelpers.resolveForecast(

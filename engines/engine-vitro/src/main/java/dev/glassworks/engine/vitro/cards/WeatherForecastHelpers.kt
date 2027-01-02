@@ -189,16 +189,6 @@ internal object WeatherForecastHelpers {
         return "${cal.get(Calendar.YEAR)}-${cal.get(Calendar.MONTH)}-${cal.get(Calendar.DAY_OF_MONTH)}"
     }
 
-    /** Milliseconds until the next local midnight in [tz], handling 23 h and 25 h DST days. */
-    fun msUntilMidnight(nowMs: Long, tz: TimeZone = HaLocale.deviceTimeZone()): Long {
-        val cal = Calendar.getInstance(tz).apply {
-            timeInMillis = nowMs
-            set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0); set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0)
-            add(Calendar.DAY_OF_YEAR, 1)
-        }
-        return (cal.timeInMillis - nowMs).coerceAtLeast(1_000L)
-    }
-
     /** `_groupForecastByDay` (`hui-weather-forecast-card.ts:581-596`): preserves insertion order. */
     fun groupForecastByDay(items: List<ForecastDay>, tz: TimeZone = HaLocale.deviceTimeZone()): List<List<ForecastDay>> {
         val grouped = LinkedHashMap<String, MutableList<ForecastDay>>()

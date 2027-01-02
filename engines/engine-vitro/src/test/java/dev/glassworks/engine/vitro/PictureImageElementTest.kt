@@ -667,6 +667,58 @@ class PictureImageElementTest {
         }
     }
 
+    private fun pushOutOfTheStore() {
+        val bytes = Base64.decode(loop.substringAfter(','), Base64.NO_WRAP)
+        repeat(5) { AnimatedWebp.remember(Bitmap.createBitmap(256, 256, Bitmap.Config.ARGB_8888), bytes, bytes.size, 4, 4) }
+    }
+
+    /** Its first frame is in the cache for longer than the small store has its bytes: alone it would be a still picture for good. */
+    @Test
+    fun aFirstFrameWithoutItsAnimationIsNoCacheHit() {
+        val bytes = Base64.decode(loop.substringAfter(','), Base64.NO_WRAP)
+        val key = VitroImageCache.accessKey("http://homeassistant.local/local/fan.webp", false)
+        val first = Bitmap.createBitmap(4, 4, Bitmap.Config.ARGB_8888)
+        try {
+            AnimatedWebp.remember(first, bytes, bytes.size, 4, 4)
+            VitroImageCache.putBitmap(key, first, VitroImageCache.generation)
+            assertEquals(first, VitroImageCache.forRequest(key, key, key, null))
+            pushOutOfTheStore()
+            assertNull(VitroImageCache.forRequest(key, key, key, null))
+            VitroImageCache.trim(ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW)
+            assertNull("nor after low memory", VitroImageCache.forRequest(key, key, key, null))
+            val still = Bitmap.createBitmap(4, 4, Bitmap.Config.ARGB_8888)
+            VitroImageCache.putBitmap(key, still, VitroImageCache.generation)
+            assertEquals("any other picture is", still, VitroImageCache.forRequest(key, key, key, null))
+        } finally {
+            VitroImageCache.clear()
+        }
+    }
+
+    @Test
+    fun anAnimatedWebpOutlivesItsPlaceInTheStore() {
+        store.putLocal(EntityState("fan.den", "on", mapOf("percentage" to 30)))
+        val card = buildCard("""{"type":"image","entity":"fan.den","image":"$loop","style":{"left":"50%","top":"50%","width":"40px"}}""")
+        val floor = all(card).first { it.javaClass.simpleName == "FloorplanLayout" } as ViewGroup
+        val image = all(floor.getChildAt(1)).filterIsInstance<ImageView>().single()
+        try {
+            await("plays") { image.drawable is Animatable }
+            val playing = image.drawable
+            pushOutOfTheStore()
+            store.putLocal(EntityState("fan.den", "on", mapOf("percentage" to 60)))
+            idleMainLooper()
+            assertTrue("it goes on undisturbed", image.drawable === playing)
+            card.setViewHidden(true)
+            card.setViewHidden(false)
+            await("plays again after a pause") { image.drawable is Animatable }
+            pushOutOfTheStore()
+            VitroImageCache.trim(ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW)
+            org.robolectric.shadows.ShadowLooper.idleMainLooper(AnimatedWebp.RELOAD_MS, java.util.concurrent.TimeUnit.MILLISECONDS)
+            await("and after low memory") { image.drawable is Animatable }
+        } finally {
+            VitroImageCache.clear()
+        }
+    }
+
     /**
      * More animated pictures on screen than play at a time, and the memory runs low or another person signs in: [VitroImageCache]
      * holds its lock then, and the loader's own comes before it. A load begun in there waits for ever for a download that's ending.

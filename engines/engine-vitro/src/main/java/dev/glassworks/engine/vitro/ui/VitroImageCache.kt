@@ -242,7 +242,10 @@ internal object VitroImageCache {
         }
     }
 
-    fun getBitmap(key: String): Bitmap? = synchronized(bitmaps) { (if (BOX in key) large[key]?.get() else bitmaps.get(key) as? Bitmap)?.takeIf { !it.isRecycled } }
+    /** An animation's first frame whose other ones are gone is no hit: it would stand still for as long as it's cached. */
+    fun getBitmap(key: String): Bitmap? = synchronized(bitmaps) {
+        (if (BOX in key) large[key]?.get() else bitmaps.get(key) as? Bitmap)?.takeIf { !it.isRecycled && !AnimatedWebp.isCut(it) }
+    }
 
     fun putBitmap(key: String, bitmap: Bitmap, gen: Int, trim: Int = trimEpoch): Unit = synchronized(bitmaps) {
         if (gen != generation || trim != trimEpoch) return@synchronized
@@ -367,7 +370,6 @@ internal object VitroImageCache {
         if (level == ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN) return@synchronized
         for ((key, value) in bitmaps.snapshot()) if (value is Encoded) bitmaps.remove(key)
         if (level >= ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW) {
-            for ((key, value) in bitmaps.snapshot()) if (value is Bitmap && AnimatedWebp.hasSource(value)) bitmaps.remove(key)
             AnimatedWebp.clear(again = true)
             PlanPng.lowMemory()
             WeatherPictures.evictAll()

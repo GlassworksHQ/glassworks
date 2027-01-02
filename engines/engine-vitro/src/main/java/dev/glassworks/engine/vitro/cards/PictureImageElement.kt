@@ -320,8 +320,8 @@ internal class PictureImageElement(
         val request = ++imageRequest
         broken.asked(url)
         // Asked for again after another state was requested in between: ask `sized` again so it cancels the other
-        // load and resumes sharpening this one (#4500). Reload if an animated WebP lost its source to low memory.
-        if (url == shownUrl && url == askedUrl && playback?.lostSource != true) {
+        // load and resumes sharpening this one (#4500).
+        if (url == shownUrl && url == askedUrl) {
             loadingUrl = null
             return
         }

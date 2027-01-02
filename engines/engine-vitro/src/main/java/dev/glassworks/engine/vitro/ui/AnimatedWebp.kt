@@ -42,7 +42,6 @@ internal class AnimatedWebp private constructor(
         }
     }
 
-    val lostSource: Boolean get() = sources.get(first) == null
     // Each drawable is used once. An end callback posted before stop must neither keep the card
     // alive nor stop a replacement that has taken its place.
     private class End(player: AnimatedWebp) : Animatable2.AnimationCallback() {
@@ -172,14 +171,19 @@ internal class AnimatedWebp private constructor(
             override fun sizeOf(key: Bitmap, value: Source) = value.cost
         }
 
+        /** Every first frame of an animation there is, also once its bytes had to make room for another's. */
+        private val frames = Collections.synchronizedSet(Collections.newSetFromMap(WeakHashMap<Bitmap, Boolean>()))
+
+        /** [bitmap] is an animation's first frame without the rest of it: only loading it again brings that back. */
+        fun isCut(bitmap: Bitmap): Boolean = bitmap in frames && sources.get(bitmap) == null
+
         /** The WebP decoder has already recognized the container. Bit 1 in the VP8X flags means animation. */
         fun remember(first: Bitmap, bytes: ByteArray, length: Int, w: Int, h: Int) {
             if (!Platform.hasImageDecoder || length !in 30..(256 * 1024) || w <= 0 || h <= 0 || w.toLong() * h > MAX_PIXELS) return
             if (bytes[20].toInt() and 2 == 0 || String(bytes, 12, 4, Charsets.US_ASCII) != "VP8X") return
+            frames += first
             sources.put(first, Source(if (bytes.size == length) bytes else bytes.copyOf(length), first.allocationByteCount + length))
         }
-
-        fun hasSource(first: Bitmap): Boolean = sources.get(first) != null
 
         fun forImage(view: ImageView, first: Bitmap, main: Handler, onEvicted: () -> Unit = {}): AnimatedWebp? =
             sources.get(first)?.let { AnimatedWebp(view, first, main, onEvicted) }
