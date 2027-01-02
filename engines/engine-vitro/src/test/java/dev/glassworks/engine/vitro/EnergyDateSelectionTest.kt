@@ -42,6 +42,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.After
 import org.junit.Before
+import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
@@ -58,6 +59,7 @@ import java.util.concurrent.TimeUnit
 @Config(sdk = [34], application = Application::class, qualifiers = "w1080dp-h900dp-hdpi")
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class EnergyDateSelectionTest {
+    @get:Rule val graphWork = GraphWorkDrainRule()
     private val activity: Activity by lazy { Robolectric.buildActivity(Activity::class.java).setup().get() }
     private val now = Instant.parse("2026-11-12T16:08:00Z").toEpochMilli()
 
@@ -790,7 +792,7 @@ class EnergyDateSelectionTest {
         graphAnswer = JSONObject().put("sensor.in", JSONArray().put(row("2026-11-12T12:00:00Z")).put(row("2026-11-12T13:00:00Z")))
         val card = StatisticsGraphCardView(ctx, LovelaceParser.parseCard(JSONObject("{type:'statistics-graph',entities:['sensor.in'],energy_date_selection:true}")))
         // The chart is worked out on a thread of its own.
-        fun settle() = repeat(20) { idle(); Thread.sleep(10) }
+        fun settle() { idle(); awaitGraphWork(graphWork.before); idle() }
         show(card)
         settle()
         // A new one after the words: with the old one goes its zoom.

@@ -36,6 +36,7 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNotSame
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
@@ -50,6 +51,7 @@ import java.time.Duration
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [34], application = Application::class, qualifiers = "w1000dp-h700dp-mdpi")
 class StatisticsZoomTest {
+    @get:Rule val graphWork = GraphWorkDrainRule()
     private val hour = 3_600_000L
     private val start = 1_790_000_000_000L / hour * hour
 
@@ -201,12 +203,15 @@ class StatisticsZoomTest {
     private fun all(v: View): List<View> = listOf(v) + ((v as? ViewGroup)?.let { g -> (0 until g.childCount).flatMap { all(g.getChildAt(it)) } } ?: emptyList())
     private fun host(card: View) = all(card).filterIsInstance<ZoomableChart>().single()
     private fun settle(what: () -> Boolean = { true }) {
-        repeat(200) {
+        val until = System.nanoTime() + java.util.concurrent.TimeUnit.SECONDS.toNanos(10)
+        while (true) {
+            awaitGraphWork(graphWork.before)
             shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(20))
-            if (it > 6 && what()) return
+            awaitGraphWork(graphWork.before)
+            if (what()) return
+            if (System.nanoTime() > until) error("never came")
             Thread.sleep(5)
         }
-        error("never came")
     }
 
     private fun card(type: String, height: Int = ViewGroup.LayoutParams.WRAP_CONTENT, more: JSONObject = JSONObject()): StatisticsGraphCardView {

@@ -45,6 +45,7 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.time.Duration
+import org.junit.Rule
 
 /**
  * [ScrollPath.contentClip] on the Android versions the panels run (the S1's Android 10, Android 8), not only the
@@ -56,6 +57,7 @@ import java.time.Duration
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [26, 29], application = Application::class, qualifiers = "w960dp-h480dp-land-hdpi")
 class OutlineClipSdkTest {
+    @get:Rule val graphWork = GraphWorkDrainRule()
     private val activity: Activity by lazy { Robolectric.buildActivity(Activity::class.java).setup().get() }
     private val store = EntityStore()
 

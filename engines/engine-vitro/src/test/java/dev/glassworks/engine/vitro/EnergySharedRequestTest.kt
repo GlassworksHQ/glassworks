@@ -34,11 +34,13 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import java.time.Duration
 import java.time.Instant
+import org.junit.Rule
 
 /** 2027.1 reads several resources with one request (getEnergyStatisticsBatches): what a refused one takes from each card. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = Application::class, qualifiers = "w1000dp-h900dp-hdpi")
 class EnergySharedRequestTest {
+    @get:Rule val graphWork = GraphWorkDrainRule()
     private val activity: Activity by lazy { Robolectric.buildActivity(Activity::class.java).setup().get() }
     private val now = Instant.parse("2027-01-15T16:08:00Z").toEpochMilli()
     private val midnight = Instant.parse("2027-01-15T00:00:00Z").toEpochMilli()

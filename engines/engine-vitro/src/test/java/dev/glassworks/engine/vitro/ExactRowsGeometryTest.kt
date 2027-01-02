@@ -56,6 +56,7 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import org.robolectric.shadows.ShadowLooper
 import java.util.TimeZone
+import org.junit.Rule
 
 /**
  * Fractional CSS row and baseline geometry for #4767 (Energy Sources table at 1x, 4/3x, 1.5x, 2x)
@@ -65,6 +66,7 @@ import java.util.TimeZone
 @Config(sdk = [34], application = Application::class, qualifiers = "w1000dp-h900dp-mdpi")
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class ExactRowsGeometryTest {
+    @get:Rule val graphWork = GraphWorkDrainRule()
     private val now = 1_794_499_680_000L
     private val nowSec = now / 1000.0
     private val savedZone = TimeZone.getDefault()

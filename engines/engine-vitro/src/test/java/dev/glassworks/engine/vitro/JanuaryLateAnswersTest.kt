@@ -37,11 +37,13 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import java.time.Duration
+import org.junit.Rule
 
 /** What Home Assistant 2027.1 says after a view is drawn: its version, and the Energy settings. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = Application::class, qualifiers = "w960dp-h800dp-mdpi")
 class JanuaryLateAnswersTest {
+    @get:Rule val graphWork = GraphWorkDrainRule()
     private val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
     private val main = shadowOf(Looper.getMainLooper())
     private val item = """{"type":"markdown","content":"One","card_size":1}"""

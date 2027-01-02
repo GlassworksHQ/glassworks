@@ -1214,7 +1214,7 @@ internal fun awaitGraphWork(before: Int, timeoutMs: Long = 30_000) {
  * main looper. With [failOnLeak], fails naming the test when jobs were still pending at teardown (after draining them
  * so later tests in the same process are not poisoned, #4577).
  */
-internal class GraphWorkDrainRule(private val failOnLeak: Boolean = false) : org.junit.rules.TestWatcher() {
+class GraphWorkDrainRule(private val failOnLeak: Boolean = false) : org.junit.rules.TestWatcher() {
     var before: Int = 0
         private set
 

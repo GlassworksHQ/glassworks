@@ -58,6 +58,7 @@ import java.util.concurrent.TimeUnit
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = Application::class)
 class VitroPerfLeversTest {
+    @get:Rule val graphWork = GraphWorkDrainRule()
     /** VitroView's collaborators are changed on the main thread only ([MainThreadChecks]). */
     @get:Rule val mainThread = MainThreadChecks()
 

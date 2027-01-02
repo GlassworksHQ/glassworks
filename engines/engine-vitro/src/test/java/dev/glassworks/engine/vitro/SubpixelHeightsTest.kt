@@ -28,6 +28,7 @@ import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import org.junit.Rule
 
 /**
  * Heights Chrome lays out at fractional CSS px and snaps to device pixels by their edges, where Vitro rounded each
@@ -38,6 +39,7 @@ import org.robolectric.annotation.GraphicsMode
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = Application::class)
 class SubpixelHeightsTest {
+    @get:Rule val graphWork = GraphWorkDrainRule()
     private val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
 
     private fun context(store: EntityStore = EntityStore(), dark: Boolean = true) = VitroCardContext(

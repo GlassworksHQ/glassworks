@@ -62,6 +62,7 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowDialog
 import org.robolectric.shadows.ShadowLooper
+import org.junit.Rule
 
 /**
  * What each window of its own does as its dashboard goes out of sight (#3981). Closed counts as cancelled: what's left of
@@ -70,6 +71,7 @@ import org.robolectric.shadows.ShadowLooper
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = Application::class, qualifiers = "w480dp-h800dp-port-mdpi")
 class HiddenWindowsTest {
+    @get:Rule val graphWork = GraphWorkDrainRule()
     private val activity: Activity by lazy { Robolectric.buildActivity(Activity::class.java).setup().get() }
     private val did = ArrayList<String>()
     private val connection = ArrayList<(Boolean) -> Unit>()

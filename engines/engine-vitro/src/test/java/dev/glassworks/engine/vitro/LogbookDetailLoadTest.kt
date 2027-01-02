@@ -31,11 +31,13 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowLooper
+import org.junit.Rule
 
 /** What an opened logbook entry reads of Home Assistant ([LogbookDetailLoad]), and what ends it. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = Application::class)
 class LogbookDetailLoadTest {
+    @get:Rule val graphWork = GraphWorkDrainRule()
     private class Call(val message: JSONObject, val done: (Boolean, Any?, JSONObject?) -> Unit) {
         val type: String = message.getString("type")
     }

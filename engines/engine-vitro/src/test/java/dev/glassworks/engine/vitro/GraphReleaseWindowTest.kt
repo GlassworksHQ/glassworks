@@ -25,6 +25,7 @@ import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Before
+import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
@@ -43,6 +44,7 @@ import java.util.TimeZone
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = Application::class)
 class GraphReleaseWindowTest {
+    @get:Rule val graphWork = GraphWorkDrainRule()
     private val before = "2026.12.4"
     private val january = "2027.1.0"
     private val zone = TimeZone.getDefault()
@@ -102,12 +104,14 @@ class GraphReleaseWindowTest {
 
     private fun show(card: View, until: () -> Boolean) {
         activity.setContentView(FrameLayout(activity).also { it.addView(card, FrameLayout.LayoutParams(500, ViewGroup.LayoutParams.WRAP_CONTENT)) })
-        repeat(200) {
+        val deadline = System.nanoTime() + java.util.concurrent.TimeUnit.SECONDS.toNanos(10)
+        while (true) {
             shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(20))
-            if (it > 6 && until()) return
+            awaitGraphWork(graphWork.before)
+            if (until()) return
+            if (System.nanoTime() > deadline) error("never came")
             Thread.sleep(5)
         }
-        error("never came")
     }
 
     @Test fun aHistoryGraphAsksAndLinksAsItsRelease() {
