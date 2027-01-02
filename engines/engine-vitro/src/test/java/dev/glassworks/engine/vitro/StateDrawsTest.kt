@@ -77,8 +77,23 @@ class StateDrawsTest {
         }
         pass(300)
         assertEquals("every one is drawn, once", (0 until 50).map { "card $it" }, drawn.map { it.first })
-        assertTrue("${drawn.map { it.second }.distinct().size} frames", drawn.map { it.second }.distinct().size <= 21)
-        for ((card, at) in drawn) assertTrue("$card waited ${at - came.getValue(card)} ms", at - came.getValue(card) <= 250)
+        assertTrue("${drawn.map { it.second }.distinct().size} frames", drawn.map { it.second }.distinct().size <= 26)
+        for ((card, at) in drawn) assertTrue("$card waited ${at - came.getValue(card)} ms", at - came.getValue(card) <= StateDraws.WINDOW_MS)
+    }
+
+    @Test
+    fun fiveHzNumbersDoNotPhaseBeatIntoWaitingAFullWindow() {
+        val came = HashMap<String, Long>()
+        for (i in 0 until 20) {
+            came["sensor $i"] = now()
+            change("sensor $i")
+            pass(200)
+        }
+        pass(StateDraws.WINDOW_MS)
+        assertEquals(20, drawn.size)
+        for ((card, at) in drawn) {
+            assertEquals("$card draws without phase-beat stall", 0L, at - came.getValue(card))
+        }
     }
 
     @Test
@@ -143,7 +158,7 @@ class StateDrawsTest {
         pass(60)
         val first = now()
         change("b")
-        // One every 20 ms, for a second: the first that waits is still drawn 250 ms after it came at the latest.
+        // One every 20 ms, for a second: the first that waits is still drawn WINDOW_MS after it came at the latest.
         for (i in 1..50) {
             pass(20)
             change("c$i")
@@ -248,5 +263,49 @@ class StateDrawsTest {
     fun aCardItsNumbersMayStyleDoesntWait() {
         assertTrue(StateDraws.mayWait(LovelaceParser.parseCard(JSONObject("""{"type": "tile", "entity": "sensor.power"}"""))))
         assertFalse(StateDraws.mayWait(LovelaceParser.parseCard(JSONObject("""{"type": "tile", "entity": "sensor.power", "card_mod": {"style": "ha-card { color: red }"}}"""))))
+    }
+
+    @Test
+    fun aHoldKeepsNumbersUntilItsReleaseOrTheCap() {
+        var held = true
+        draws.hold = { held }
+        change("sensor")
+        assertTrue("a number waits", drawn.isEmpty())
+        assertFalse("no frame takes it along", draws.frame())
+        draws.acted()
+        shadowOf(Looper.getMainLooper()).idle()
+        assertTrue("nor does a touch", drawn.isEmpty())
+        held = false
+        draws.releaseHold()
+        assertEquals(listOf("sensor"), drawn.map { it.first })
+
+        drawn.clear()
+        held = true
+        change("never released")
+        assertTrue(drawn.isEmpty())
+        pass(StateDraws.HOLD_MAX_MS)
+        assertEquals(listOf("never released"), drawn.map { it.first })
+    }
+
+    @Test
+    fun whatSwitchesIsDrawnAtOnceDuringAHold() {
+        draws.hold = { true }
+        change("sensor")
+        pass(20)
+        change("lock", waits = false)
+        assertEquals("with the number that waited", setOf("sensor" to 20L, "lock" to 20L), drawn.toSet())
+    }
+
+    @Test
+    fun aWaitThatBeganBeforeTheHoldGoesOnWithIt() {
+        change("a")
+        pass(100)
+        change("b")
+        draws.hold = { true }
+        pass(StateDraws.WINDOW_MS)
+        assertEquals("its window ended during the hold", listOf("a"), drawn.map { it.first })
+        pass(StateDraws.HOLD_MAX_MS)
+        assertEquals("b", drawn.last().first)
+        assertTrue("b waited ${drawn.last().second - 100} ms", drawn.last().second - 100 <= StateDraws.HOLD_MAX_MS)
     }
 }

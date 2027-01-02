@@ -918,7 +918,7 @@ export function WizardReadingGuide({
               </ul>
             </section>
 
-            {renderRecoverySection('guide-connect', t('connect.title'), installLede)}
+            {renderRecoverySection('guide-connect', t('connect.title'))}
 
             <section id="guide-install" className={g.section} aria-labelledby="guide-install-h">
               <div className={g.sectionHead}>
@@ -1106,7 +1106,11 @@ export function DeviceReadingGuide({
           <h1>{undo ? t('image.restoreOriginal') : t('guide.title.install', { name: frame.name })}</h1>
           {(undo || appOnly || !info.printing) && (
             <p className={g.lede}>
-              {undo ? inPlaceWayBack : appOnly ? (w['app.pick.release'] ?? inPlaceStageLede) : inPlaceStageLede}
+              {undo
+                ? inPlaceWayBack
+                : appOnly
+                  ? (w['app.pick.release'] ?? inPlaceStageLede)
+                  : (pathTab === 'inPlace' ? inPlaceStageLede : (w['image.lede'] ?? inPlaceStageLede))}
             </p>
           )}
           {!undo && !appOnly && !info.printing && totalTime && (
@@ -1186,7 +1190,6 @@ export function DeviceReadingGuide({
             <section id="guide-restore" className={g.section} aria-labelledby="guide-restore-h">
               <div className={g.sectionHead}>
                 <h2 id="guide-restore-h" tabIndex={-1}>{`3. ${t('wizard.rail.restore')}`}</h2>
-                <p>{inPlaceWayBack}</p>
               </div>
               <p className="small">{cap(t('image.undo.done.unreadable', { the: frame.the }))}</p>
             </section>
@@ -1242,7 +1245,6 @@ export function DeviceReadingGuide({
             <section id="guide-install" className={g.section} aria-labelledby="guide-install-h">
               <div className={g.sectionHead}>
                 <h2 id="guide-install-h" tabIndex={-1}>{t('guide.install.title')}</h2>
-                <p>{forReader(w['app.pick.release'] ?? '', info.handheld)}</p>
               </div>
               {inst?.touch === false && (
                 <Note tone="info" title={t('guide.device.appNote')}>
@@ -1312,9 +1314,6 @@ export function DeviceReadingGuide({
                     {t('choice.mode.replace')}
                   </button>
                 </div>
-                <span className={g.methodDetail}>
-                  {pathTab === 'inPlace' ? inPlaceStageLede : w['image.lede']}
-                </span>
               </div>
 
               {pathTabs.filter(path => info.printing || path === pathTab).map(path => (
@@ -1378,7 +1377,6 @@ export function DeviceReadingGuide({
             <section id="guide-install" className={g.section} aria-labelledby="guide-install-h">
               <div className={g.sectionHead}>
                 <h2 id="guide-install-h" tabIndex={-1}>{t('guide.install.title')}</h2>
-                {!info.printing && <p>{pathTab === 'inPlace' ? inPlaceStageLede : w['image.lede']}</p>}
               </div>
               {info.printing && <><h3>{t('choice.mode.inPlace')}</h3><p>{inPlaceStageLede}</p></>}
               {(info.printing || pathTab === 'inPlace') && (
@@ -1421,7 +1419,7 @@ export function DeviceReadingGuide({
                       <span className={g.mNum} aria-hidden="true">1</span>
                       <span>
                         <b>{t('image.rail.download')}</b>
-                        <span className={g.mNote}>{w['image.lede']}</span>
+                        {info.printing && <span className={g.mNote}>{w['image.lede']}</span>}
                       </span>
                     </li>
                     <li>

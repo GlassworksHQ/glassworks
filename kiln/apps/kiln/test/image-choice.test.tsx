@@ -297,9 +297,6 @@ describe('Lemon Glass Panes', () => {
     const bad = d === 'image-download-bad';
     const what = bad ? 'Kiln couldn’t verify userdata.sparse for Lemon Glass Panes.' : 'Kiln couldn’t download system.img for Lemon Glass Panes.';
     expect(await screen.findByDisplayValue(what)).toBeTruthy();
-    const summary = screen.getByRole('checkbox');
-    expect((summary as HTMLInputElement).checked).toBe(false);
-    fireEvent.click(summary);
     fireEvent.click(screen.getByText('Preview'));
     const preview = document.querySelector('.report-preview')?.textContent;
     expect(preview).toContain(bad ? "didn't pass its check" : 'download stopped');

@@ -52,6 +52,16 @@ class SleepSoundsShardTest {
     /** The players' threads: one is gone only once the shard has heard that it ended. */
     private fun players() = Thread.getAllStackTraces().keys.count { it.name == "sleep-sounds" && it.isAlive }
 
+    /** An automation goes by these, so they don't follow the panel's language. */
+    @Test fun `Home Assistant has it in English, every sound among them`() = panel.runShard(shard()) { shard ->
+        assertEquals(listOf("Sleep sounds", "Sleep sound", "Sleep sound level", "Sleep sound time"), shard.entities().map { it.name })
+        val sound = shard.entity("sound")
+        val options = ProtoMessage(sound.info().toByteArray()).strings(6)
+        assertEquals(listOf("White noise", "Pink noise", "Brown noise", "Rain", "Waves"), options)
+        val picked = options.map { o -> sound.command(ProtoMessage(ProtoWriter().string(2, o).toByteArray())); assertEquals(o, sound.shownState()); panel.prefs.getString("sound", null) }
+        assertEquals(Sound.ALL.keys, picked.toSet())
+    }
+
     @Test fun `the switch plays and stops, and gives the speaker back`() = panel.runShard(shard()) { shard ->
         shard.switch(true)
         assertTrue(panel.speaker.isHeld)
@@ -95,7 +105,7 @@ class SleepSoundsShardTest {
     @Test fun `turned on during a call, it waits for the call to end`() = panel.runShard(shard()) { shard ->
         panel.claimHeld(shard, Claim.Kind.SPEAKER, true)
         shard.switch(true)
-        shard.entity("sound").command(ProtoMessage(ProtoWriter().string(2, "sleep.sound.rain").toByteArray()))
+        shard.entity("sound").command(ProtoMessage(ProtoWriter().string(2, "Rain").toByteArray()))
         assertEquals("the panel would give it the speaker, over the call", 0, panel.speaker.takes)
         assertEquals("sleep.status.waiting", panel.status.current?.text)
         assertTrue(speakers.isEmpty())
@@ -107,7 +117,7 @@ class SleepSoundsShardTest {
     @Test fun `however fast it's changed, the speaker goes with the last sound, and stopping leaves no thread`() {
         panel.runShard(shard()) { shard ->
             shard.switch(true)
-            for (sound in listOf("rain", "waves", "brown")) shard.entity("sound").command(ProtoMessage(ProtoWriter().string(2, "sleep.sound.$sound").toByteArray()))
+            for (sound in listOf("Rain", "Waves", "Brown noise")) shard.entity("sound").command(ProtoMessage(ProtoWriter().string(2, sound).toByteArray()))
             shard.switch(false)
             until("quiet") { players() == 0 }
             assertFalse(panel.speaker.isHeld)
@@ -139,10 +149,10 @@ class SleepSoundsShardTest {
 
     @Test fun `a new sound takes over and the old one doesn't take the speaker with it`() = panel.runShard(shard()) { shard ->
         shard.switch(true)
-        shard.entity("sound").command(ProtoMessage(ProtoWriter().string(2, "sleep.sound.rain").toByteArray()))
+        shard.entity("sound").command(ProtoMessage(ProtoWriter().string(2, "Rain").toByteArray()))
         until("the first is gone") { speakers.size == 2 && players() == 1 }
         assertTrue(panel.speaker.isHeld)
-        assertEquals("sleep.sound.rain", shard.entity("sound").shownState())
+        assertEquals("Rain", shard.entity("sound").shownState())
     }
 
     @Test fun `it follows the panel's volume`() = panel.runShard(shard()) { shard ->

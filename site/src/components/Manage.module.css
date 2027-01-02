@@ -92,7 +92,14 @@ a.row:hover .rt > b {
 }
 
 .fact .rt {
+  flex: 0 0 auto;
   color: var(--muted);
+}
+
+.fact em {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: break-word;
 }
 
 .fact .rt svg {

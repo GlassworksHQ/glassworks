@@ -108,6 +108,7 @@ class MoreInfoScrimTest {
         activity.setContentView(it)
         it.show("switch.study")
         it.viewTreeObserver.dispatchOnPreDraw()
+        it.enterMotion.runPendingForTests()
     }
 
     // Seek the real ValueAnimator without depending on the test looper's frame boundaries.

@@ -3,7 +3,13 @@
 import { readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { BACKUP_PREFIXES, ENGINE, FRAMES, INSTALLERS, deriveClarity, detectFrameFromIdentity } from '../src/catalog';
+import { VTH_LAYOUT } from '@glassworks/dahua-vth5341g-installer';
+import { X1I_LAYOUT } from '@glassworks/shelly-wall-display-x1i-installer';
+import { X2I_LAYOUT } from '@glassworks/shelly-wall-display-x2i-installer';
+import { XL_LAYOUT } from '@glassworks/shelly-wall-display-xl-installer';
+import { LAYOUT as NSPANEL_120_LAYOUT } from '@glassworks/sonoff-nspanel-pro-120-installer';
+import { GEN2_LAYOUT } from '@glassworks/sonoff-nspanel-pro-gen2-installer';
+import { BACKUP_PREFIXES, ENGINE, FRAMES, INSTALLERS, LOADER_CHIPS, deriveClarity, detectFrameFromIdentity } from '../src/catalog';
 import { KILN } from '../src/kiln';
 
 const repo = join(import.meta.dirname, '../../..');
@@ -41,6 +47,15 @@ describe('the frames registry', () => {
       }
     }
     expect(BACKUP_PREFIXES).toEqual(expected);
+  });
+
+  it('has the chips each RockUSB installer checks, for every one of them', () => {
+    expect(LOADER_CHIPS).toEqual({
+      'dahua-vth5341g': VTH_LAYOUT.chips, 'shelly-wall-display-x1i': X1I_LAYOUT.chips, 'shelly-wall-display-x2i': X2I_LAYOUT.chips,
+      'shelly-wall-display-xl': XL_LAYOUT.chips, 'sonoff-nspanel-pro-120': NSPANEL_120_LAYOUT.chips, 'sonoff-nspanel-pro-gen2': GEN2_LAYOUT.chips,
+    });
+    const rockusb = Object.entries(INSTALLERS).filter(([, i]) => Object.values(i.flows ?? {}).some((f) => f.steps.some((s) => s.transport === 'rockusb'))).map(([id]) => id);
+    expect(Object.keys(LOADER_CHIPS).sort()).toEqual(rockusb.sort());
   });
 
   it('gives each route to one frame', () => {

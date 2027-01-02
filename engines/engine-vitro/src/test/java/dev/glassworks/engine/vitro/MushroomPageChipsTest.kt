@@ -96,8 +96,9 @@ class MushroomPageChipsTest {
 
     /** The chip at [index] on the visible view, even when other views have been kept. */
     private fun chip(index: Int): View = view.all().filterIsInstance<MushroomChipsCardView>()
-        .single { card -> generateSequence(card as View) { it.parent as? View }.takeWhile { it !== view }.all { it.visibility == View.VISIBLE } }
-        .getChildAt(index)
+        .single(::onThePage).getChildAt(index)
+
+    private fun onThePage(card: View) = generateSequence(card) { it.parent as? View }.takeWhile { it !== view }.all { it.visibility == View.VISIBLE }
 
     /** Taps the chip; the pages it started. */
     private fun tap(index: Int): List<String> {
@@ -131,6 +132,8 @@ class MushroomPageChipsTest {
         server.resources.put(JSONObject().put("url", "/hacsfiles/lovelace-mushroom/mushroom.js").put("type", "module"))
         open("home")
         go("updated")
+        // The page waits for its sensor's state, which the server sends from a thread of its own.
+        awaitCondition("the page is there", tick = { idle() }) { view.all().any { it is MushroomChipsCardView && onThePage(it) } }
         layout()
         assertTrue(chip(2).isShown)
         tap(1)

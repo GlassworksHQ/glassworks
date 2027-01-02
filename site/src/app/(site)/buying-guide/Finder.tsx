@@ -89,7 +89,6 @@ function DeviceArtwork({
 }
 
 const GUIDE_HASH_EVENT = "glassworks-guide-hash";
-const noopSubscribe = () => () => {};
 
 function subscribeHash(cb: () => void) {
   window.addEventListener("popstate", cb);
@@ -106,11 +105,6 @@ export function Finder({ frames, catalogContent, otherDevices }: Props) {
   const t = useT();
   const at = useAt();
 
-  const mounted = useSyncExternalStore(
-    noopSubscribe,
-    () => true,
-    () => false,
-  );
   const hash = useSyncExternalStore(
     subscribeHash,
     () => window.location.hash,
@@ -125,7 +119,6 @@ export function Finder({ frames, catalogContent, otherDevices }: Props) {
   const doneRef = useRef<HTMLElement>(null);
   const lostRef = useRef<HTMLElement>(null);
   const headingRef = useRef<HTMLHeadingElement>(null);
-  const catalogRef = useRef<HTMLDetailsElement>(null);
   const dialogRef = useRef<HTMLDialogElement>(null);
   const orbRefs = useRef<Map<GuideDeviceId, HTMLButtonElement>>(new Map());
   const lastInputWasKeyboardRef = useRef(false);
@@ -157,11 +150,6 @@ export function Finder({ frames, catalogContent, otherDevices }: Props) {
     window.dispatchEvent(new Event(GUIDE_HASH_EVENT));
   }, []);
 
-  // Collapse the SSR no-JS catalog once client JS boots (the reader can re-open it anytime)
-  useEffect(() => {
-    if (catalogRef.current) catalogRef.current.open = false;
-  }, []);
-
   const positionOrbs = useCallback(() => {
     const wrap = wrapRef.current;
     if (!wrap) return;
@@ -182,6 +170,7 @@ export function Finder({ frames, catalogContent, otherDevices }: Props) {
           const y = cloudRect.top - wrapRect.top + pos.y - 75;
           btn.style.transform = `translate3d(${x.toFixed(1)}px, ${y.toFixed(1)}px, 0) scale(${scale.toFixed(3)})`;
           btn.style.setProperty("--inv", (1 / Math.max(0.45, scale)).toFixed(2));
+          btn.style.setProperty("--hit", Math.max(1, 44 / Math.max(1, pos.r * 2)).toFixed(3));
           btn.style.opacity = "1";
         }
       }
@@ -195,6 +184,7 @@ export function Finder({ frames, catalogContent, otherDevices }: Props) {
         const x = r.left - wrapRect.left + r.width / 2 - 75;
         const y = r.top - wrapRect.top + r.height / 2 - 75;
         btn.style.transform = `translate3d(${x.toFixed(1)}px, ${y.toFixed(1)}px, 0) scale(${scale.toFixed(3)})`;
+        btn.style.setProperty("--hit", Math.max(1, 44 / Math.max(1, r.width)).toFixed(3));
         btn.style.opacity = "1";
       }
     }
@@ -210,13 +200,13 @@ export function Finder({ frames, catalogContent, otherDevices }: Props) {
         const y = r.top - wrapRect.top + r.height / 2 - 75;
         btn.style.transform = `translate3d(${x.toFixed(1)}px, ${y.toFixed(1)}px, 0) scale(${scale.toFixed(3)})`;
         btn.style.setProperty("--inv", (1 / Math.max(0.24, scale)).toFixed(2));
+        btn.style.setProperty("--hit", Math.max(1, 44 / Math.max(1, r.width)).toFixed(3));
         btn.style.opacity = "1";
       }
     }
   }, [step, evaluated.active, dockedIds, goneIds]);
 
   useLayoutEffect(() => {
-    if (!mounted) return;
     positionOrbs();
     const raf = requestAnimationFrame(positionOrbs);
     if (pendingFocusRef.current) {
@@ -226,10 +216,9 @@ export function Finder({ frames, catalogContent, otherDevices }: Props) {
     return () => {
       cancelAnimationFrame(raf);
     };
-  }, [mounted, positionOrbs]);
+  }, [positionOrbs]);
 
   useEffect(() => {
-    if (!mounted) return;
     let raf = 0;
     const schedule = () => {
       cancelAnimationFrame(raf);
@@ -247,7 +236,7 @@ export function Finder({ frames, catalogContent, otherDevices }: Props) {
       window.removeEventListener("resize", schedule);
       ro?.disconnect();
     };
-  }, [mounted, positionOrbs]);
+  }, [positionOrbs]);
 
   // Open/close native <dialog> when infoDevId changes
   useEffect(() => {
@@ -435,7 +424,7 @@ export function Finder({ frames, catalogContent, otherDevices }: Props) {
 
   return (
     <div ref={wrapRef} className={s.wrap}>
-      <div id="experience" hidden={!mounted}>
+      <div id="experience" className={s.experience}>
         <div className={s.topbar}>
           <nav aria-label={t("guide.nav.answers")} className={s.crumbs}>
             {answeredKeys.map((k) => {
@@ -706,9 +695,7 @@ export function Finder({ frames, catalogContent, otherDevices }: Props) {
       </div>
 
       <details
-        ref={catalogRef}
         className={s.fold}
-        open
         onToggle={() => {
           requestAnimationFrame(positionOrbs);
         }}

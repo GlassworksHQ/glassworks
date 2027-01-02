@@ -12,6 +12,12 @@ export const wait = 5 * minute;
 export const linkLife = 7 * 24 * 60 * minute;
 /** `report`: mails about one report until its owner answers by email, which shows that the address is theirs. */
 export const limits = { report: 5, address: 5, day: 50 };
+/**
+ * A confirmation that a report came is the least important mail, and anybody can type in any address. So there are at most
+ * `address` a day for one, and none once `day` mails of any kind went out: replies always have the rest. It isn't kept for
+ * tomorrow, and not tried for longer than `tryFor`. One report confirms to `report` addresses at most, however often it changes.
+ */
+export const confirmLimits = { report: 2, address: 2, day: 25, tryFor: 60 * minute };
 /** Answers by email: in a report, and in all of them on a UTC day. */
 export const answerLimits = { report: 20, day: 200 };
 /** Resend forgets an idempotency key after a day, so no mail is tried for longer. */
@@ -65,49 +71,18 @@ function same(a, b) {
   return left.length === right.length && crypto.subtle.timingSafeEqual(left, right);
 }
 
-/** A domain's records of one type. Only the domain is asked for, never an address, and nothing of it is logged or stored. */
-async function records(type, name, ask) {
-  const url = 'https://cloudflare-dns.com/dns-query?type=' + type + '&name=' + encodeURIComponent(name);
-  const r = await ask(url, { headers: { accept: 'application/dns-json' }, signal: AbortSignal.timeout(2000) });
-  if (!r.ok) throw Error('DNS ' + r.status);
-  const { Status: status, Answer: answers = [] } = await r.json();
-  const number = { MX: 15, TXT: 16 }[type];
-  return { status, data: answers.filter((a) => a.type === number).map((a) => String(a.data).trim()) };
-}
-
-/** Whether a domain says it takes no mail, or doesn't exist. Any doubt is a no: only a bounce can tell then. */
+/**
+ * Whether a domain says it takes no mail, or doesn't exist. Any doubt is a no: only a bounce can tell then. Only the domain is
+ * asked for, never an address, and nothing of it is logged or stored.
+ */
 export async function noMail(address, ask = fetch) {
   try {
-    const { status, data: mx } = await records('MX', address.split('@')[1], ask);
+    const url = 'https://cloudflare-dns.com/dns-query?type=MX&name=' + encodeURIComponent(address.split('@')[1]);
+    const r = await ask(url, { headers: { accept: 'application/dns-json' }, signal: AbortSignal.timeout(2000) });
+    if (!r.ok) return false;
+    const { Status: status, Answer: answers = [] } = await r.json();
+    const mx = answers.filter((a) => a.type === 15).map((a) => String(a.data).trim());
     return status === 3 || (mx.length > 0 && mx.every((data) => /^\d+ \.$/.test(data)));
-  } catch {
-    return false;
-  }
-}
-
-/**
- * Whether an answer from this address can prove its sender (isGenuine in mail-answer.mjs). That takes a DMARC record of its
- * domain or, when there is none, of the organization's domain above it (RFC 7489, 6.6.3). Any doubt is a no: nobody should
- * be invited to write something that is dropped.
- *
- * Which domain is the organization's takes the Public Suffix List, and this has none. So it is the last two labels, such as
- * example.com for mail.example.com. Never below a country (.uk), and never when the first of the two has three letters or
- * fewer (uk.com): those may be endings that many share, and some of them have a DMARC record that counts for nobody else.
- */
-export async function canProve(address, ask = fetch) {
-  const labels = lowerAscii(address.split('@')[1]).split('.');
-  const [name, ending] = labels.slice(-2);
-  const policies = async (domain) => {
-    const { status, data } = await records('TXT', '_dmarc.' + domain, ask);
-    if (status !== 0 && status !== 3) throw Error('DNS status ' + status);
-    // A long record comes in pieces, each in quotes.
-    return data.map((text) => text.replace(/^"|"$/g, '').replace(/"\s+"/g, '')).filter((text) => /^v=DMARC1\s*(?:;|$)/.test(text));
-  };
-  try {
-    let found = await policies(labels.join('.'));
-    if (!found.length && labels.length > 2 && name.length > 3 && ending.length > 2) found = await policies(name + '.' + ending);
-    // With two records none counts.
-    return found.length === 1 && /;\s*p\s*=\s*(?:none|quarantine|reject)\s*(?:;|$)/i.test(found[0]);
   } catch {
     return false;
   }

@@ -96,6 +96,7 @@
     "usbConnectStep": "**Steck ein Micro-USB-Datenkabel** von diesem Computer in die interne Buchse unten auf der Platine (lass die hintere Stromversorgung getrennt) und **warte, bis das Panel gestartet ist**."
   },
   "picker": {
+    "tell": "Hochformat, und der Modellname beginnt mit NSPanel120.",
     "needs": [
       "Ein Micro-USB-auf-USB-A-Datenkabel (die einzige USB-Buchse sitzt im Gehäuse)",
       "Ein kleiner Kreuzschlitzschraubendreher und ein Kunststoff-Spudger für die hintere Abdeckung",

@@ -50,7 +50,7 @@ export type Setup =
       status: string;
       hint?: string;
       unreachable?: boolean;
-      joining?: { ssid: string; step: 'sent' | 'join' | 'ok' | 'err'; error?: string };
+      joining?: { ssid: string; step: 'sent' | 'join' | 'ok' | 'err'; error?: string; /** it never left this page */ unsent?: boolean };
       /** `lan`: on the panel's own page, over its setup channel (issue 197). Kiln's wizard sends it over USB. */
       over?: 'lan';
       /** Once sent on the panel's own page: what happens next, as this page can't see the outcome. */
@@ -103,6 +103,8 @@ export interface Failure {
   connectHelp?: boolean;
   /** Show the frame’s recovery steps. Android is a wrong pick, MaskROM is a hint from an unanswered chip query. */
   startOver?: 'android' | 'maskrom' | 'again';
+  /** The chip a panel in its Loader named, when it isn't the chosen frame's and nothing was written (wrongChip.ts). */
+  otherChip?: string;
   /** Set when Keep or Install stopped for a waiting bootloader command in `misc` (no write, no restart). */
   pendingReset?: { kind: PendingResetKind; command: string };
   /** True when a flash temporary loader stayed on the panel because boot may not start. */

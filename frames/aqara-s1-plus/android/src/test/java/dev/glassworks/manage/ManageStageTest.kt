@@ -70,12 +70,72 @@ class ManageStageTest {
         }.status)
         set("30")
         assertEquals(30, (volume.level * 100).roundToInt())
-        val after = page(b, "sound")
-        assertTrue("a little lower and higher", after.contains("""value="25" aria-label="Lower"""") && after.contains("""value="35" aria-label="Higher""""))
         set("100")
-        assertTrue("no higher than the top", page(b, "sound").contains(""""100" aria-label="Higher" disabled"""))
+        assertTrue("no higher than the top", page(b, "sound").contains("""value="higher" aria-label="Higher" disabled"""))
         set("0")
-        assertTrue(page(b, "sound").contains(""""0" aria-label="Lower" disabled"""))
+        assertTrue(page(b, "sound").contains("""value="lower" aria-label="Lower" disabled"""))
+    }
+
+    /** What a press of [button] (Lower, Higher) on the page [html] sends: its form's fields and its own, as a browser does without a script. */
+    private fun press(html: String, button: String): Map<String, String> {
+        val form = Regex("""<form class="stp".*?</form>""").find(html)!!.value
+        val fields = Regex("""<input type="hidden" name="([^"]+)" value="([^"]*)">""").findAll(form).associate { it.groupValues[1] to it.groupValues[2] }
+        val (name, value) = Regex("""<button type="submit" name="([^"]+)" value="([^"]+)" aria-label="$button"""").find(form)!!.destructured
+        return fields + (name to value)
+    }
+
+    /** Two browsers with the same page open: a step on the older one starts from what the panel has now. */
+    @Test fun aStepStartsFromWhatThePanelHasNow() {
+        volume = MenuFixture.volume(index = 9)
+        fun now() = (volume.level * 100).roundToInt()
+        val a = open()
+        val other = open()
+        fun set(b: ManageFixture.Browser, value: String) = b.post("/settings", mapOf("csrf" to b.csrf(), "section" to "sound", "key" to key(page(b, "sound")), "value" to value))
+        set(other, "60")
+        val old = page(a, "sound")
+        set(other, "10")
+        assertEquals("/sound#" + Regex("""class="stp" id="([^"]+)"""").find(old)!!.groupValues[1], a.post("/settings", press(old, "Lower")).headers["Location"])
+        assertEquals("a little lower than 10, never back up near 60", 5, now())
+        set(other, "90")
+        a.post("/settings", press(old, "Higher"))
+        assertEquals(95, now())
+        repeat(3) { a.post("/settings", press(old, "Higher")) }
+        assertEquals("no higher than the top", 100, now())
+        set(other, "0")
+        a.post("/settings", press(old, "Lower"))
+        assertEquals(0, now())
+        assertEquals("only the two ways there are", 422, a.post("/settings", press(old, "Lower") + ("step" to "5")).status)
+        assertEquals(0, now())
+    }
+
+    /** A value that can't be read for a moment is an answer on the page, not the end of the app: it's read on its main thread. */
+    @Test fun aStepFromAValueThatCantBeReadIsRefused() {
+        var broken = false
+        val level = SettingsItem.Slider("Level", { if (broken) error("no reading") else 50f }, 0f, 100f, 1f, { "$it" }) { _, d -> d(null) }
+        f.statusFn = { f.status.copy(sections = f.status.sections + SettingsSection("level", "Level", listOf(level))) }
+        val b = f.Browser().also { it.signInWithHa() }
+        val form = mapOf("csrf" to b.csrf(), "section" to "level", "key" to "Level", "step" to "lower")
+        broken = true
+        val r = b.post("/settings", form)
+        assertEquals(422, r.status)
+        assertTrue(r.text().contains("class=\"err\" role=\"alert\""))
+        broken = false
+        assertEquals(303, b.post("/settings", form).status)
+    }
+
+    @Test fun aBrightnessStepStartsFromWhatThePanelHasNow() {
+        val prefs = KioskPrefs(app)
+        prefs.autoBrightness = false
+        val a = open()
+        fun set(value: String) = a.post("/settings", mapOf("csrf" to a.csrf(), "section" to "screen", "key" to key(page(a, "screen")), "value" to value))
+        set("80")
+        val old = page(a, "screen")
+        set("30")
+        a.post("/settings", press(old, "Lower"))
+        assertTrue(stage(page(a, "screen")), stage(page(a, "screen")).contains(">25</div>"))
+        prefs.autoBrightness = true
+        a.post("/settings", press(old, "Lower"))
+        assertTrue("the room sets it since: a step does nothing", prefs.autoBrightness)
     }
 
     @Test fun mutedTheLampIsOutAndTheNumberStays() {

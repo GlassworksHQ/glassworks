@@ -12,6 +12,12 @@
   overflow-x: clip;
 }
 
+@media (scripting: none) {
+  .experience {
+    display: none;
+  }
+}
+
 @media (max-width: 1260px) {
   .wrap {
     --bleed: 28px;
@@ -338,6 +344,18 @@
     opacity 0.26s;
   transform-origin: center;
   opacity: 0;
+}
+
+/* Invisible touch target expansion so small scaled orbs (such as "Didn't fit" on phones) stay at least 44x44 px without moving or growing the drawn circle. */
+.orb::after {
+  content: "";
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: calc(100% * var(--hit, 1));
+  height: calc(100% * var(--hit, 1));
+  transform: translate(-50%, -50%);
+  border-radius: 50%;
 }
 
 .lens {

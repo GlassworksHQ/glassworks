@@ -19,15 +19,13 @@ export function replyToken(env, address) {
 }
 
 const domainOf = (address) => lowerAscii(address.slice(address.lastIndexOf('@') + 1));
+/** Resend's words for a DMARC check that found nothing wrong: `gray` is also what a domain without DMARC gets. */
+const noObjection = ['pass', 'gray', 'none', undefined, null];
 /**
- * Whether the sender is who From says, by what the server that took the mail found out itself. Both have to pass: DMARC, and a
- * signature of the domain in From. SPF alone is about another address, the envelope's. A check that didn't work and any word
- * that isn't known here are no proof.
- *
- * `gray` for DMARC isn't either, although it is also what a domain without DMARC gets. It can mean that the mail has more than
- * one From as well, and Resend's list of headers has only one value for each name, so nobody here could tell.
+ * Whether a mail passes the sender checks, by what the server that took it found out itself: DMARC didn't fail, and DKIM or SPF
+ * passed. That is on top of our mail's own secret address and the one sender it went to. A word that isn't known here is no pass.
  */
-export const isGenuine = (auth) => auth?.dmarc === 'pass' && auth?.dkim === 'pass';
+export const isGenuine = (auth) => noObjection.includes(auth?.dmarc) && (auth?.dkim === 'pass' || auth?.spf === 'pass');
 
 /** An automatic answer, a mailing list or a bounce: nobody wrote it. `headers`: names in lower case, and their values. */
 export function isAutomatic(headers) {
@@ -167,7 +165,7 @@ const bare = (line) => line.toLowerCase().replace(/[\s>*_|]+/g, '');
 /** The fixed words of our mails. Some of them share a line. */
 const fixedWords = languages
   .map((language) => mailWords(language))
-  .flatMap((w) => [...Object.values(w), w.where + w.once, w.rest + w.once])
+  .flatMap((w) => [...Object.values(w), w.where + w.once, w.opens + w.idle])
   .filter((words) => typeof words === 'string')
   .map(bare)
   .join('\n');
@@ -263,14 +261,15 @@ export const isFile = ({ name, type, id }) =>
 
 /**
  * Puts a mail that came in for the address with this `token` into its report, or drops it. `mail`, as whoever received it
- * read it: `from` (the one address in From), `auth` ({ dmarc, dkim }, what the receiving server found out), `headers`,
+ * read it: `from` (the one address in From), `auth` ({ dmarc, dkim, spf }, what the receiving server found out), `headers`,
  * `messageId`, `key`, the same when the same mail comes again, `text`, `html`, `files` (how many were added) and `wrote`, what
  * we may have written in the mail it answers. Resolves to 'later' when it has to come again because the day is full.
  */
 export async function takeMail(env, box, token, { from, auth, headers, messageId, key, text, html, files, wrote }) {
   // Our own mails never come back in as an answer.
   const ours = [replyDomain(env), 'help.glassworks.dev'];
-  if (!from || ours.includes(domainOf(from)) || !isGenuine(auth) || isAutomatic(headers)) return;
+  const why = !from ? 'from' : ours.includes(domainOf(from)) ? 'own' : !isGenuine(auth) ? 'checks' : isAutomatic(headers) ? 'automatic' : undefined;
+  if (why) return box.dropped(why);
   let answer;
   try {
     const all = await textOf({ text, html });

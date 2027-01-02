@@ -79,6 +79,7 @@
     }
   },
   "picker": {
+    "tell": "Quadratisch, und der Modellname endet auf „Relay“. Ohne „Relay“ ist es das erste NSPanel Pro, auf dem Kiln noch nicht installieren kann.",
     "needs": [
       "Ein USB-C-Datenkabel (kommt in den internen Anschluss, sobald die Platine leicht gekippt ist)",
       "Ein kleiner Kreuzschlitzschraubendreher, um die 4 Schrauben der Rückplatte zu entfernen und die 4 oberen Platinenschrauben zu lösen",

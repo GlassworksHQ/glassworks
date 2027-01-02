@@ -137,6 +137,7 @@ object SettingsChange {
                     }
                     return Validation.Invalid(code, msg)
                 }
+                item.problem(v)?.let { return Validation.Invalid("out_of_range", it) }
                 val normalized = if (item.kind == SettingsItem.TextKind.COLOR) "#" + v.removePrefix("#").lowercase() else v
                 val display = runCatching { if (normalized.isBlank()) item.shown(normalized).ifBlank { item.hint } else item.shown(normalized) }.getOrDefault(normalized)
                 Validation.Ok(normalized, display)
@@ -149,14 +150,14 @@ object SettingsChange {
             is SettingsItem.Slider -> {
                 val f = v.toFloatOrNull()?.takeIf { it.isFinite() } ?: return Validation.Invalid("invalid_number", T("pane.change.not_number"))
                 if (f < item.min - EPS || f > item.max + EPS) {
-                    return Validation.Invalid("out_of_range", T("pane.change.range", "min" to plain(item.min), "max" to plain(item.max)))
+                    return Validation.Invalid("out_of_range", outOfRange(item.min, item.max))
                 }
                 val snapped = snap(f, item.min, item.max, item.step)
                 Validation.Ok(plain(snapped), runCatching { item.shown(snapped) }.getOrDefault(plain(snapped)))
             }
             is SettingsItem.Duration -> {
                 val s = v.toIntOrNull()
-                if (s == null || (s !in item.choices && s != runCatching { item.value() }.getOrNull())) {
+                if (s == null || (!takes(item, s) && s != runCatching { item.value() }.getOrNull())) {
                     return Validation.Invalid("invalid_option", PICK)
                 }
                 Validation.Ok(s.toString(), runCatching { item.shown(s) }.getOrDefault(s.toString()))
@@ -180,6 +181,9 @@ object SettingsChange {
             else -> Validation.Invalid("unsupported_item", CANT_HERE)
         }
     }
+
+    /** Whether [item] can be [seconds] long: one of its choices, or what it takes from elsewhere ([SettingsItem.Duration.takes]). */
+    fun takes(item: SettingsItem.Duration, seconds: Int): Boolean = seconds in item.choices || item.takes?.contains(seconds) == true
 
     /**
      * Applies [raw], the value as text, to [item]: checked, then the item's `save`. [done] gets null when
@@ -278,7 +282,22 @@ object SettingsChange {
     fun snap(v: Float, min: Float, max: Float, step: Float): Float {
         if (step <= 0f) return v.coerceIn(min, max)
         val n = ((v.coerceIn(min, max) - min) / step).roundToInt()
-        return (min + n * step).coerceIn(min, max)
+        // In the numbers as they're written: in floats, 13 steps of 0.1 are 1.3000001, another value than the 1.3 someone else has.
+        return (exact(min) + n * exact(step)).toFloat().coerceIn(min, max)
+    }
+
+    private fun exact(f: Float): Double = f.toString().toDouble()
+
+    /** "Pick from 0.5 to 3." */
+    fun outOfRange(min: Float, max: Float): String = T("pane.change.range", "min" to plain(min), "max" to plain(max))
+
+    /** [i] as a field to type it in, for a slider with too many steps to slide ([SettingsItem.Slider.typed]). It takes what the slider does. */
+    fun typed(i: SettingsItem.Slider): SettingsItem.Text {
+        val whole = i.min >= 0f && i.min % 1f == 0f && i.step % 1f == 0f
+        return SettingsItem.Text(
+            i.title, outOfRange(i.min, i.max), if (whole) SettingsItem.TextKind.NUMBER else SettingsItem.TextKind.PLAIN,
+            value = { plain(i.value()) }, shown = { v -> v.toFloatOrNull()?.let(i.shown) ?: v },
+        ) { v, done -> change(i, v, done) }
     }
 
     /** 2.5, 0.1, 100: as typed. */

@@ -6,7 +6,7 @@
 <!--@done--><div class="notice" role="status"><i class="dot ok"></i>{{text}}</div>
 <!--@restart--><div class="banner"><i class="dot work"></i><span>{{text}}</span><form method="post" action="/action/restart"><input type="hidden" name="csrf" value="{{csrf}}"><button class="pill primary" type="submit">{{label}}</button></form></div>
 <!--@card--><section class="card list"><div class="lh hd"><h2>{{title}}</h2><span>{{side}}</span></div>{{rows_html}}</section>
-<!--@pick--><label class="row bkp"><input type="checkbox" name="r{{id}}" value="1"{{checked}}><div><b>{{label}}</b><span>{{change}}</span>{{ask_html}}</div></label>
+<!--@pick--><label class="row bkp"><input type="checkbox" name="r{{id}}" value="1"{{checked}}><div><b>{{label}}</b><span>{{change}}</span>{{ask_html}}</div><input type="hidden" name="w{{id}}" value="{{words}}"></label>
 <!--@ask--><span class="fix">{{title}} {{detail}}</span><input type="hidden" name="a{{id}}" value="{{answer}}">
 <!--@line--><div class="row static quiet"><div><b>{{label}}</b><span>{{text}}</span></div></div>
 <!--@note--><div class="row static note"><span>{{text}}</span></div>

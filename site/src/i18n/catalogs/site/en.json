@@ -681,7 +681,7 @@
   "vitro.grades.title": "How does your device compare?",
   "vitro.grades.lede": "On the {frame}, the Clarity grade went from {web} to {vitro}. Select a device to see the full results for taps, scrolling, cameras and memory.",
   "vitro.try.title": "Try Vitro Beta.",
-  "vitro.try.lede": "Wall panels start with Browser. Glassworks Pocket starts with Vitro. Your dashboard stays in Home Assistant, so you can switch between the two at any time.",
+  "vitro.try.lede": "Most wall panels start with Browser. The Shelly Wall Display X1i and Glassworks Pocket start with Vitro. Your dashboard stays in Home Assistant, so you can switch between the two at any time.",
   "vitro.try.guide": "Setup guide →",
   "vitro.try.install": "Install on Android",
   "vitro.try.1": "Check your cards",
@@ -1239,5 +1239,8 @@
   "guide.other.ipad.body": "No. Glassworks is an Android app.",
   "guide.other.ask": "Have one we should support?",
   "guide.other.tellUs": "Tell us.",
-  "device.kiln.readable": "Installs in Chrome or Edge on a computer — open on your phone or another browser to read every step first."
+  "device.kiln.readable": "Installs in Chrome or Edge on a computer — open on your phone or another browser to read every step first.",
+  "notFound.title": "Page not found",
+  "notFound.lede": "We couldn’t find a page at this address. Head back home or browse supported devices and docs.",
+  "notFound.home": "Home"
 }

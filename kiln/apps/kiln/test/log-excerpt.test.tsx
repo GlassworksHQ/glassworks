@@ -4,8 +4,13 @@ import { cleanup, fireEvent, render, screen, within } from '@testing-library/rea
 import { logExcerpt, reviewedLog } from '../../../../tools/remote-bench/log-excerpt.mjs';
 import { StoppedInstall } from '../src/report/CheckDetails';
 import { previewFacts } from '../src/report/handoff';
+import { drafts } from '../src/report/ReportForm';
+import { ReportProblem } from '../src/report/ReportButtons';
 
 const log = ['10:12:34 Connected', 'File /Users/example/private', 'Device serial: sample', '10:12:35 Read interrupted'];
+const page = <><StoppedInstall frame="generic-android" log={log} /><ReportProblem where={() => ''} browser={() => ''} /></>;
+globalThis.ResizeObserver = class { observe() {} disconnect() {} } as never;
+afterEach(() => { drafts.clear(); });
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
@@ -42,22 +47,20 @@ it('has no automatic excerpt and refuses a private-looking input even with a cal
 });
 
 it('review is local, opt-in clears on removal or close and the public copy excludes the excerpt', async () => {
-  vi.stubGlobal('location', { origin: 'https://kiln.glassworks.dev', search: '' });
+  vi.stubGlobal('location', { origin: 'https://kiln.glassworks.dev', search: '', pathname: '/android' });
   const send = vi.fn().mockRejectedValue(new TypeError('offline'));
   const copy = vi.fn().mockResolvedValue(undefined);
   vi.stubGlobal('fetch', send);
   vi.stubGlobal('navigator', { ...navigator, clipboard: { writeText: copy } });
-  render(<StoppedInstall frame="generic-android" log={log} />);
+  render(page);
   const click = (name: string) => fireEvent.click(screen.getByRole('button', { name }));
   const checked = () => screen.getByRole<HTMLInputElement>('checkbox', { name: /Include these lines/ }).checked;
-  click('Review for Gather');
+  click('Report a problem');
   const contact = screen.getByRole<HTMLInputElement>('textbox', { name: 'How can we reach you? (optional)' });
-  expect(contact.closest('details')).toBeNull();
-  expect(contact.placeholder).toMatch(/email.*GitHub.*Discord/);
+  expect(contact.placeholder).toMatch(/^Email.*GitHub.*Discord/);
   expect(contact.value).toBe('');
   expect(contact.maxLength).toBe(120);
-  expect(screen.getByText(/Maintainers and their coding agents can see what you enter here/)).toBeTruthy();
-  expect(screen.queryByText(/It appears with the report, in public/)).toBeNull();
+  expect(screen.getByText(/Leave it blank to check for replies on your receipt/)).toBeTruthy();
   fireEvent.change(contact, { target: { value: 'owner@example.invalid' } });
   expect(screen.queryByText('Read interrupted')).toBeNull();
   click('Review log excerpt');
@@ -70,12 +73,15 @@ it('review is local, opt-in clears on removal or close and the public copy exclu
   expect(checked()).toBe(false);
   expect(dialog.queryByText('Connected')).toBeNull();
   fireEvent.click(screen.getByRole('checkbox'));
-  fireEvent.click(screen.getByRole('button', { name: /Copy report/ }));
+  click('Preview');
+  expect(dialog.getByText('Read interrupted')).toBeTruthy();
+  click('Copy report');
   await vi.waitFor(() => expect(copy).toHaveBeenCalledOnce());
   expect(copy.mock.calls[0]?.[0]).not.toContain('Read interrupted');
   expect(copy.mock.calls[0]?.[0]).not.toContain('owner@example.invalid');
-  click('Close');
-  click('Review for Gather');
+  click('Edit report');
+  click('Not now');
+  click('Report a problem');
   expect(screen.getByRole<HTMLInputElement>('textbox', { name: 'How can we reach you? (optional)' }).value).toBe('');
   click('Review log excerpt');
   expect(checked()).toBe(false);
@@ -87,69 +93,51 @@ it('review is local, opt-in clears on removal or close and the public copy exclu
 });
 
 it('accepts ordinary writing characters and names the offending field when a character is still refused', async () => {
-  vi.stubGlobal('location', { origin: 'https://kiln.glassworks.dev', search: '' });
+  vi.stubGlobal('location', { origin: 'https://kiln.glassworks.dev', search: '', pathname: '/android' });
   const send = vi.fn(async () => new Response(JSON.stringify({ field: 'contact' }), { status: 400 }));
   vi.stubGlobal('fetch', send);
-  render(<StoppedInstall frame="generic-android" log={log} />);
-  fireEvent.click(screen.getByRole('button', { name: 'Review for Gather' }));
-  const contact = screen.getByRole<HTMLInputElement>('textbox', { name: 'How can we reach you? (optional)' });
-  const note = screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'Note' });
-  const sendBtn = () => screen.getByRole<HTMLButtonElement>('button', { name: 'Send privately to Gather' });
+  render(page);
+  const click = (name: string) => fireEvent.click(screen.getByRole('button', { name }));
+  click('Report a problem');
+  const deliver = async () => { await vi.waitFor(() => expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Send private report' }).disabled).toBe(false)); click('Send private report'); };
+  const contact = () => screen.getByRole<HTMLInputElement>('textbox', { name: 'How can we reach you? (optional)' });
+  const note = () => document.querySelector<HTMLTextAreaElement>('.report-form textarea')!;
+  const type = (field: HTMLElement, value: string) => fireEvent.change(field, { target: { value } });
+  const badNote = () => screen.queryByText(/Remove any emoji or special characters from your note/);
+  const badContact = () => screen.queryByText(/Remove any emoji or special characters from your contact info/);
 
   // Joined emoji, tab, ZWNJ, and weak direction marks stay sendable (and tab in contact previews as space).
-  fireEvent.change(contact, { target: { value: 'owner\t👩‍💻\u200e' } });
-  fireEvent.change(note, { target: { value: 'Step 1\t🤷‍♂️\nمی‌خواهم\u200f\u061c' } });
-  expect(sendBtn().disabled).toBe(false);
+  type(contact(), 'owner\t👩‍💻\u200e');
+  type(note(), 'Step 1\t🤷‍♂️\nمی‌خواهم\u200f\u061c');
+  click('Preview');
   expect(screen.getByText(/owner 👩‍💻/)).toBeTruthy();
+  click('Edit report');
 
-  // Refused character in note opens the section and stays visible outside <details> even if collapsed.
-  fireEvent.change(note, { target: { value: 'bad\u202enote' } });
-  const details = note.closest('details')!;
-  expect(details.open).toBe(true);
-  details.open = false;
-  fireEvent(details, new Event('toggle'));
-  const noteAlert = screen.getByText(/Remove any emoji or special characters from your note/);
-  expect(noteAlert.closest('details')).toBeNull();
-  expect(noteAlert.closest('details:not([open])')).toBeNull();
-  expect(noteAlert.hidden).toBe(false);
-  expect(getComputedStyle(noteAlert).display).not.toBe('none');
-  expect(sendBtn().disabled).toBe(true);
+  // A refused character is named at its field, and holds the preview until it's gone.
+  type(note(), 'bad\u202enote');
+  expect(badNote()).toBeTruthy();
+  click('Preview');
+  expect(screen.queryByRole('button', { name: 'Send private report' })).toBeNull();
+  type(note(), 'clean note');
+  expect(badNote()).toBeNull();
+  type(contact(), 'bad\u2066contact');
+  expect(badContact()).toBeTruthy();
 
-  // Reopening and fixing the note clears the error without collapsing the section or stealing focus.
-  details.open = true;
-  fireEvent(details, new Event('toggle'));
-  note.focus();
-  expect(document.activeElement).toBe(note);
-  fireEvent.change(note, { target: { value: 'clean note' } });
-  expect(screen.queryByText(/Remove any emoji or special characters from your note/)).toBeNull();
-  expect(details.open).toBe(true);
-  expect(document.activeElement).toBe(note);
-
-  // Refused character in contact names the contact field.
-  fireEvent.change(contact, { target: { value: 'bad\u2066contact' } });
-  expect(screen.getByText(/Remove any emoji or special characters from your contact info/)).toBeTruthy();
-  expect(sendBtn().disabled).toBe(true);
-
-  // If Gather still refuses with 400 { field }, Kiln names that field; editing it clears the error without showing a connection error.
-  fireEvent.change(contact, { target: { value: 'owner@example.invalid' } });
-  expect(sendBtn().disabled).toBe(false);
-  fireEvent.click(sendBtn());
-  await vi.waitFor(() => expect(screen.getByText(/Remove any emoji or special characters from your contact info/)).toBeTruthy());
-  fireEvent.change(contact, { target: { value: 'owner-fixed@example.invalid' } });
-  expect(screen.queryByText(/Remove any emoji or special characters from your contact info/)).toBeNull();
-  expect(screen.queryByText(/Check your connection/)).toBeNull();
+  // If Gather still refuses with 400 { field }, Kiln goes back to that field; editing it clears the error.
+  type(contact(), 'owner@example.invalid');
+  click('Preview');
+  await deliver();
+  await vi.waitFor(() => expect(badContact()).toBeTruthy());
+  type(contact(), 'owner-fixed@example.invalid');
+  expect(badContact()).toBeNull();
 
   // An older Gather worker returning a bare 400 without { field } still points at the field holding newly allowed marks or a tab.
   send.mockResolvedValueOnce(new Response('', { status: 400 }));
-  fireEvent.change(note, { target: { value: 'Step 1\t🤷‍♂️' } });
-  fireEvent.click(sendBtn());
-  await vi.waitFor(() => expect(screen.getByText(/Remove any emoji or special characters from your note/)).toBeTruthy());
+  type(note(), 'Step 1\t🤷‍♂️');
+  click('Preview');
+  await deliver();
+  await vi.waitFor(() => expect(badNote()).toBeTruthy());
+  type(note(), 'Step 1');
+  expect(badNote()).toBeNull();
   expect(screen.queryByText(/Check your connection/)).toBeNull();
-  expect(details.open).toBe(true);
-  note.focus();
-  fireEvent.change(note, { target: { value: 'Step 1' } });
-  expect(screen.queryByText(/Remove any emoji or special characters from your note/)).toBeNull();
-  expect(screen.queryByText(/Check your connection/)).toBeNull();
-  expect(details.open).toBe(true);
-  expect(document.activeElement).toBe(note);
 });

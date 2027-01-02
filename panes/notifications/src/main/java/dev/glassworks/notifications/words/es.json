@@ -1,5 +1,5 @@
 {
-  "name": "Notifications",
+  "name": "Notificaciones",
   "does": "Notificaciones de Home Assistant en el panel de control, con una imagen, botones y un sonido.",
   "blueprints": [
     {

@@ -84,7 +84,7 @@ Key behaviors to know on non-rooted Android tablets and phones:
 |---|---|---|
 | `applicationId` | `sh.edm.s1kiosk` | `dev.glassworks.generic_android` |
 | Home Assistant model | `<Model> (Glassworks)` | `<Model> (Glassworks)` |
-| Included panes | All S1 panes supported by hardware | Assist, Timers, Sendspin, Notifications, Bluetooth proxy, Camera, Diagnostics |
+| Included panes | All S1 panes supported by hardware | Assist, Timers, Sendspin, Notifications, Video, Bluetooth proxy, Camera, Diagnostics |
 | Presence & ambient light | None | Android proximity and light sensors |
 
 Both apps keep separate data and keys, so both can coexist on a test device—just stop one (`adb shell am force-stop <package>`) before launching the other since both listen on ports `6053` and `8099`.

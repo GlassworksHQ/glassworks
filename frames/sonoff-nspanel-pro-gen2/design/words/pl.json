@@ -81,6 +81,7 @@
     }
   },
   "picker": {
+    "tell": "Kwadratowy, a nazwa modelu kończy się na „Relay”. Bez „Relay” to pierwszy NSPanel Pro, na którym Kiln nie może jeszcze instalować.",
     "needs": [
       "Kabel USB-C z przesyłem danych (podłączany do wewnętrznego portu po lekkim odchyleniu płytki)",
       "Mały śrubokręt krzyżakowy do wykręcenia 4 śrub tylnej płyty i poluzowania 4 górnych śrub płytki",

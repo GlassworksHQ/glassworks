@@ -6,6 +6,7 @@ package dev.glassworks.manage
 
 import dev.glassworks.pane.SettingsChange
 import dev.glassworks.pane.SettingsItem
+import dev.glassworks.settings.CoreSettings
 import dev.glassworks.web.HttpRequest
 import dev.glassworks.web.HttpResponse
 import dev.glassworks.web.MultipartFile
@@ -23,7 +24,7 @@ import java.util.Locale
  * A restore goes in steps. The upload is read and kept in memory for the browser that sent it, and the page shows what
  * would change, read from the panel each time. Then the picked changes are made, each as the settings pages make one
  * ([apply]); one that asks first on the panel needs its question's answer ([ask], [answered]). The file stays until the
- * person is done with it: a pane it turned on has its settings to restore only after that.
+ * person is done with it: what came up only after a change and asks first, or is one panel's own, is theirs to pick then.
  *
  * The server checks the session and the form's token first; anyone who may change settings here may restore them.
  */
@@ -39,6 +40,7 @@ class ManageBackup(
     private val answered: (token: String?, session: String, section: String, key: String, value: String) -> Boolean,
     private val monoMs: () -> Long,
     private val now: () -> Long = System::currentTimeMillis,
+    private val pause: (Long) -> Unit = Thread::sleep,
 ) {
     /** A file a browser is restoring. [token] changes with each restore, so a form sent twice restores once. */
     private class Waiting(val backup: SettingsBackup, @Volatile var token: String, @Volatile var at: Long, @Volatile var result: Result? = null)
@@ -111,7 +113,11 @@ class ManageBackup(
         return null
     }
 
-    fun cancel(session: String): HttpResponse { forget(session); return HttpResponse.seeOther(PATH) }
+    /** Cancel on a review: the file it shows goes, never one uploaded since in another tab. */
+    fun cancel(req: HttpRequest, session: String): HttpResponse {
+        synchronized(waiting) { if (waiting[session]?.token == req.form["t"]) waiting.remove(session) }
+        return HttpResponse.seeOther(PATH)
+    }
 
     /** Makes the changes the form picked (`r<id>`), in the file's order: a pane's on/off comes before its settings. */
     fun restore(req: HttpRequest, session: String, who: String): HttpResponse {
@@ -119,28 +125,119 @@ class ManageBackup(
         synchronized(w) {
             // The same form again (a double click): the page shows what the first one did.
             if (req.form["t"] != w.token) return HttpResponse.seeOther(PATH)
-            var done = 0
-            var restart = false
-            val problems = ArrayList<Pair<String, String>>()
-            for (row in w.backup.plan(host.status()).rows) {
-                if (req.form["r${row.id}"] != "1") continue
-                val item = row.item ?: continue
-                val e = row.entry
-                if (row.ask != null && !answered(req.form["a${row.id}"], session, e.section, e.key, e.value)) {
-                    problems += row.label to manageText("manage.backup.askAgain")
-                    continue
-                }
-                when (val why = apply(item, e.value)) {
-                    null -> { done++; restart = restart || SettingsChange.restarts(item); log("$who changed ${row.label} from a backup") }
-                    pending -> { problems += row.label to manageText("manage.panels.pending"); log("$who changed ${row.label} from a backup (still applying)") }
-                    else -> { problems += row.label to why; log("$who couldn't change ${row.label} from a backup: $why") }
-                }
-            }
-            w.result = Result(done, problems, restart || w.result?.restart == true)
+            w.result = Restoring(w.backup, req.form, session, who, w.result?.restart == true).run()
             w.at = monoMs()
             w.token = token()
         }
         return HttpResponse.seeOther(PATH)
+    }
+
+    /**
+     * One press of Restore. What the form picked is set, then the panel is read again: a change can bring up others that were
+     * picked along ([SettingsBackup.State.LATER], [SettingsBackup.State.WITH]), or set one that was right back to something
+     * else. Nothing is set that the review didn't list, or that turns out to be something else than it said there: for what the
+     * panel didn't show yet, those were the file's own words, and the form says which ones were ([FILES]): the panel may have
+     * changed since the page was made. It ends: a change is made once, and one the panel refused is tried once more, after
+     * another went through.
+     */
+    private inner class Restoring(val backup: SettingsBackup, val form: Map<String, String>, val session: String, val who: String, var restart: Boolean) {
+        private val first = backup.plan(host.status())
+        private val listed = first.rows.filter { form["r${it.id}"] == "1" }.map { it.id }.toSet()
+        private val done = HashSet<Int>()
+        /** The sections something was set in: only those can bring up more. */
+        private val changed = HashSet<String>()
+        private val refused = HashMap<Int, Refusal>()
+        private val theme = theme()
+        private val sleep = sleep()
+        private var count = 0
+
+        private inner class Refusal(val label: String, val why: String, val after: Int, val again: Boolean)
+
+        fun run(): Result {
+            var plan = first
+            var waits = WAITS
+            while (true) {
+                val next = plan.rows.filter(::due)
+                next.forEach(::set)
+                // A pane starts and a shard draws its rows a moment after the change that does it.
+                if (next.isEmpty() && (waits-- == 0 || plan.rows.none(::coming))) break
+                if (next.isEmpty()) pause(WAIT_MS)
+                plan = backup.plan(host.status())
+            }
+            keepTheme()
+            // Checked, and still not set: it never came up, or it's for the person to look at first.
+            val left = plan.rows.filter { it.id in listed && it.id !in done && it.id !in refused }
+                .map { it.label to if (it.item == null) manageText("manage.backup.missing") else manageText("manage.backup.again") }
+            return Result(count, refused.values.map { it.label to it.why } + left, restart)
+        }
+
+        /** Checked, and it may still show up. The app's own sections have all they'll have the moment they're read again. */
+        private fun coming(row: SettingsBackup.Row) =
+            row.id in listed && row.id !in done && row.state in COMING && row.entry.section in changed && SettingsBackup.startsLater(row.entry)
+
+        private fun due(row: SettingsBackup.Row): Boolean {
+            if (row.item == null || row.id in done) return false
+            refused[row.id]?.let { if (!it.again || it.after == done.size) return false }
+            val words = form["w${row.id}"]
+            return when {
+                // "The same already" stays what it was, unless the page still listed it and the person left it out.
+                row.id !in listed -> row.id in first.same && row.ask == null && words == null
+                words == PANELS -> true
+                // It was listed without its question, and in an older file without saying it's one panel's own: then it's for the person to pick now.
+                else -> row.ask == null && (row.state == SettingsBackup.State.CHANGE || row.entry.own) && backup.asListed(row)
+            }
+        }
+
+        private fun set(row: SettingsBackup.Row) {
+            val e = row.entry
+            if (row.ask != null && !answered(form["a${row.id}"], session, e.section, e.key, e.value)) {
+                refused[row.id] = Refusal(row.label, manageText("manage.backup.askAgain"), done.size, again = false)
+                return
+            }
+            val item = row.item ?: return
+            val why = apply(item, e.value)
+            if (why != null && why != pending) {
+                log("$who couldn't change ${row.label} from a backup: $why")
+                refused[row.id] = Refusal(row.label, why, done.size, again = row.id !in refused)
+                return
+            }
+            done += row.id
+            changed += e.section
+            refused.remove(row.id)
+            if (e.section == CoreSettings.SCREEN && e.key == CoreSettings.IDLE_KEY) keepSleep()
+            if (why == pending) refused[row.id] = Refusal(row.label, manageText("manage.panels.pending"), done.size, again = false)
+            else if (row.id in listed) { count++; restart = restart || SettingsChange.restarts(item) }
+            log("$who changed ${row.label} from a backup" + if (why == pending) " (still applying)" else "")
+        }
+
+        /** The theme and its control now, or null on a panel without one. */
+        private fun theme() = choice(CoreSettings.APPEARANCE, CoreSettings.THEME_KEY)
+
+        /** Sleep mode, the same way. */
+        private fun sleep() = choice(CoreSettings.SCREEN, CoreSettings.SLEEP_KEY)
+
+        private fun choice(section: String, key: String) = ManageApi.copySections(host.status()).firstOrNull { it.id == section }
+            ?.let { ManageApi.find(it, key) as? SettingsItem.Choice }?.let { it to it.value() }
+
+        /**
+         * A time to turn off after takes the screen out of None as it's set: not here, where a person left Sleep mode out. The
+         * time stays for later. Right after it, or a screen nobody touched for that long would go off until the rest is set.
+         */
+        private fun keepSleep() {
+            val was = sleep?.second ?: return
+            if (first.rows.none { it.id !in listed && it.entry.section == CoreSettings.SCREEN && it.entry.key == CoreSettings.SLEEP_KEY }) return
+            val (item, now) = sleep() ?: return
+            if (now != was) apply(item, was)
+        }
+
+        /** The custom colors pick the Custom theme as they're set: not here, where a person left the theme out. */
+        private fun keepTheme() {
+            val was = theme?.second ?: return
+            val set = backup.entries.filterIndexed { id, e -> id in done && e.section == CoreSettings.APPEARANCE }
+            if (set.none { it.kind == "text" } || set.any { ManageApi.setLast(it.section, it.key) }) return
+            val (item, now) = theme() ?: return
+            if (now != was) apply(item, was)
+        }
     }
 
     // ------------------------------------------------------------------ the page
@@ -174,21 +271,25 @@ class ManageBackup(
     private fun review(w: Waiting, status: PanelStatus, session: String, viewer: ManagePages.Viewer): String {
         val plan = w.backup.plan(status)
         fun rows(vararg states: SettingsBackup.State) = plan.rows.filter { it.state in states }
-        val changes = rows(SettingsBackup.State.CHANGE)
-        val own = rows(SettingsBackup.State.OWN)
-        val rest = rows(SettingsBackup.State.LATER, SettingsBackup.State.SIGN_IN, SettingsBackup.State.ADDRESS, SettingsBackup.State.CANT, SettingsBackup.State.MISSING)
+        fun isOwn(r: SettingsBackup.Row) = r.state == SettingsBackup.State.OWN || r.entry.own
+        val (own, changes) = rows(SettingsBackup.State.CHANGE, SettingsBackup.State.LATER, SettingsBackup.State.WITH, SettingsBackup.State.OWN).partition(::isOwn)
+        val rest = rows(SettingsBackup.State.SIGN_IN, SettingsBackup.State.ADDRESS, SettingsBackup.State.CANT, SettingsBackup.State.MISSING)
         fun pick(r: SettingsBackup.Row): String {
             val q = r.ask
             return HTML.fill(
-                "pick", "id" to r.id.toString(), "label" to r.label, "change" to manageText("manage.backup.change", "now" to r.now, "then" to r.then),
-                "checked" to if (q == null && r.state == SettingsBackup.State.CHANGE) " checked" else "",
+                "pick", "id" to r.id.toString(), "words" to if (r.item == null) FILES else PANELS, "label" to r.label, "change" to when (r.state) {
+                    SettingsBackup.State.LATER -> manageText("manage.backup.withPane", "then" to r.then)
+                    SettingsBackup.State.WITH -> manageText("manage.backup.withOthers", "then" to r.then)
+                    else -> manageText("manage.backup.change", "now" to r.now, "then" to r.then)
+                },
+                "checked" to if (q == null && !isOwn(r)) " checked" else "",
                 "ask_html" to if (q == null) "" else HTML.fill("ask", "id" to r.id.toString(), "title" to q.title, "detail" to q.detail,
                     "answer" to ask(session, r.entry.section, r.entry.key, r.entry.value)),
             )
         }
         val saved = w.backup.savedMs?.let { manageText("manage.backup.saved", "date" to pages.date(it), "version" to w.backup.version) }.orEmpty()
         val title = if (w.backup.name.isBlank()) manageText("manage.nav.backup") else manageText("manage.backup.from", "name" to w.backup.name)
-        val same = if (plan.same == 0) "" else note(manageText("manage.panels.same", "n" to plan.same, "count" to plan.same))
+        val same = if (plan.same.isEmpty()) "" else note(manageText("manage.panels.same", "n" to plan.same.size, "count" to plan.same.size))
         val nothing = if (changes.isEmpty() && own.isEmpty()) note(manageText("manage.backup.nothing")) else ""
         val body = card(title, saved, nothing + changes.joinToString("", transform = ::pick) + same) +
             (if (own.isEmpty()) "" else card(manageText("manage.backup.own"), "", note(manageText("manage.backup.ownHint")) + own.joinToString("", transform = ::pick))) +
@@ -201,7 +302,6 @@ class ManageBackup(
     }
 
     private fun why(r: SettingsBackup.Row) = when (r.state) {
-        SettingsBackup.State.LATER -> manageText("manage.backup.later")
         SettingsBackup.State.SIGN_IN -> manageText("manage.backup.signIn")
         SettingsBackup.State.ADDRESS -> manageText("manage.backup.address")
         SettingsBackup.State.CANT -> manageText("manage.backup.cant")
@@ -226,6 +326,15 @@ class ManageBackup(
         /** The upload form's file. */
         const val FIELD = "backup"
         private const val GONE = "gone"
+
+        /** Whose words the review had for a row (`w<id>` in its form): this panel's, or the file's while the panel didn't show it. */
+        private const val PANELS = "panel"
+        private const val FILES = "file"
+
+        /** What a restore waits for after a change, and how long in all: 3 s. */
+        private val COMING = setOf(SettingsBackup.State.LATER, SettingsBackup.State.WITH, SettingsBackup.State.MISSING)
+        private const val WAITS = 15
+        private const val WAIT_MS = 200L
 
         /** How long a file waits since the browser last restored from it, and how many wait at once. */
         const val KEEP_MS = 30 * 60_000L

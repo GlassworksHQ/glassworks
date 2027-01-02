@@ -106,7 +106,7 @@ test('dashboard uses frame metadata and scopes linked work and files to the sele
       {
         frame: 'aqara-s1-plus',
         created: Date.now(),
-        expires: Date.now() + 7 * 24 * 60 * 60_000,
+        expires: new Date(2027, 1, 9, 12).getTime(),
         key: crypto.randomUUID(),
         pending: true,
         artifacts: [{ name: 'boot.img', size: 500 }],
@@ -125,7 +125,7 @@ test('dashboard uses frame metadata and scopes linked work and files to the sele
   assert.match(el('frameWork').textContent, /PR #42/);
   assert.match(el('frameFiles').querySelector('a').href, /files#/);
   assert.match(el('directory').textContent, /Review pending/);
-  assert.match(el('directory').textContent, /Ends after a week idle/);
+  assert.match(el('directory').textContent, /Ends Feb 9 unless somebody uses it/);
   el('metrics').querySelector('[data-view=files]').click();
   assert.ok(el('sessionsView').hidden);
   assert.equal(el('filesView').hidden, false);
@@ -176,7 +176,7 @@ test('a remembered seat outlasts the room, and one the server calls over is forg
   const at = (days) => Date.now() - days * 86400000;
   const asked = [];
   const seat = (key, days) => [key.slice(0, 24), { key, name: 'Seat ' + key[0], at: at(days) }];
-  w.localStorage.setItem('gather.seats', JSON.stringify(Object.fromEntries([seat(open, 20), seat(over, 9), seat(old, 90), seat(moved, 3)])));
+  w.localStorage.setItem('gather.seats', JSON.stringify(Object.fromEntries([seat(open, 20), seat(over, 9), seat(old, 190), seat(moved, 3)])));
   w.fetch = async (url, init) => {
     if (url !== '/seat') return new Response(null, { status: 401 });
     const key = init.headers.Authorization.slice(7);
@@ -801,6 +801,206 @@ test('maintainers get three tabs and a count of the reports that wait for them, 
   assert.deepEqual([open(), path(), state.calls.length], [['start'], '/', before]);
 });
 
+test('a report that stays for a month is still on screen, and a long list can be searched by its short names', async (t) => {
+  const state = server();
+  const month = 30 * 86400000;
+  const row = (n, more) => ({ ...state.rows[0], id: String(n).repeat(32), title: 'Panel ' + n, created: Date.now(), expires: Date.now() + month, reference: 'K-23456' + n, ...more });
+  state.rows = [3, 4, 5, 6, 7, 8].map((n) => row(n, { frame: 'Panel ' + n, ...(n === 4 && { unlisted: true }) }));
+  const { el } = visit(t, 'inbox', state);
+  await delay(20);
+  const rows = () => [...el('kilnList').querySelectorAll('.row')].filter((r) => !r.parentElement.hidden).map((r) => r.querySelector('small:last-child').textContent);
+  assert.deepEqual(rows().slice(0, 2), ['K-234563', 'K-234564 · New device']);
+  const asked = state.calls.length;
+  el('kilnList').querySelector('.row').click();
+  await delay(50);
+  // A browser runs a timer that is too long at once, and then it would say that the report is gone.
+  assert.equal(el('kilnView').querySelector('h1').textContent, 'Panel 3');
+  assert.match(el('kilnView').textContent, /· K-234563/);
+  assert.match(el('kilnView').textContent, /a month after the last activity\. Reading it here doesn’t count\./);
+  assert.ok(state.calls.length - asked <= 2, 'no list after list');
+  const find = el('kilnList').querySelector('input');
+  find.value = ' k-234567 ';
+  find.oninput();
+  assert.deepEqual(rows(), ['K-234567']);
+  el('kilnRefresh').click();
+  await delay(20);
+  assert.deepEqual(rows(), ['K-234567'], 'a refresh keeps the search');
+});
+
+test('the inbox says what becomes of a report’s public issue, and a maintainer opens one with a press', async (t) => {
+  const state = server();
+  const issues = [{ state: 'can' }, { state: 'waits', down: true }, { state: 'completed', number: 81 }, { state: 'open', number: 82 }];
+  state.rows = state.rows.map((r, n) => ({ ...r, status: 'opened', reference: 'K-23456' + n, issue: issues[n], ...(n === 0 && { issueText: { title: 'Panel: a problem', body: 'Exactly this.' } }) }));
+  const { el } = visit(t, 'inbox', state);
+  await delay(20);
+  const rows = () => [...el('kilnList').querySelectorAll('.row')];
+  assert.deepEqual(rows().map((r) => r.querySelector('small:last-child').textContent), ['K-234560', 'K-234561 · Issue not opened yet', 'K-234562 · #81 fixed, not told yet', 'K-234563 · #82']);
+  const read = async (n) => {
+    rows()[n].click();
+    await delay(20);
+    return [...el('kilnView').querySelectorAll('.block')].find((b) => b.querySelector('h2')?.textContent === 'Public issue');
+  };
+  const can = await read(0);
+  assert.match(can.textContent, /It would say exactly this:Panel: a problem\s+Exactly this\./);
+  can.querySelector('button').click();
+  await delay(20);
+  assert.deepEqual(state.calls.filter(([, body]) => body), [['/kiln-reports/' + '1'.repeat(32), { op: 'issue' }]]);
+  const waits = await read(1);
+  assert.match(waits.textContent, /GitHub didn’t answer/);
+  assert.equal(waits.querySelector('button').textContent, 'Try again now');
+  const fixed = await read(2);
+  assert.match(fixed.textContent, /wasn’t told yet/);
+  assert.equal(fixed.querySelector('a').href, 'https://github.com/GlassworksHQ/glassworks/issues/81');
+  assert.equal(fixed.querySelector('button'), null);
+});
+
+test('a maintainer deletes a report with a second press, and it leaves the page and the list', async (t) => {
+  const state = server();
+  const works = state.answer;
+  state.answer = (url, init) => {
+    if (!init?.body || JSON.parse(init.body).op !== 'delete') return works(url, init);
+    state.calls.push([url, JSON.parse(init.body)]);
+    state.rows = state.rows.filter((r) => r.id !== url.slice(14));
+    return new Response(null, { status: 204 });
+  };
+  const { el } = visit(t, 'inbox', state);
+  await delay(20);
+  el('kilnList').querySelector('.row').click();
+  await delay(20);
+  const press = async (label) => {
+    [...el('kilnView').querySelectorAll('button')].find((b) => b.textContent === label).click();
+    await delay(20);
+  };
+  const sent = () => state.calls.filter(([, body]) => body?.op === 'delete');
+  await press('Delete report');
+  assert.match(el('kilnView').textContent, /for its owner too\?/);
+  await press('Keep it');
+  await press('Delete report');
+  assert.deepEqual(sent(), []);
+  await press('Delete now');
+  assert.equal(sent().length, 1);
+  assert.equal(el('kilnView').querySelector('h1').textContent, 'Kiln reports');
+  assert.equal(el('kilnState').textContent, 'The report is deleted.');
+  assert.equal(el('kilnList').querySelectorAll('.row').length, 3);
+});
+
+test('a report deleted while another one is opened leaves that one alone', async (t) => {
+  for (const arrived of [true, false]) {
+    const state = server();
+    const works = state.answer;
+    let deleted, opened;
+    state.answer = (url, init) => {
+      if (init?.body && JSON.parse(init.body).op === 'delete') return new Promise((resolve) => (deleted = () => {
+        state.rows = state.rows.filter((r) => r.id !== url.slice(14));
+        resolve(new Response(null, { status: 204 }));
+      }));
+      if (!arrived && url.endsWith('/' + state.rows.at(-1).id)) return new Promise((resolve) => (opened = () => resolve(works(url, init))));
+      return works(url, init);
+    };
+    const { el } = visit(t, 'inbox', state);
+    await delay(20);
+    el('kilnList').querySelector('.row').click();
+    await delay(20);
+    for (const label of ['Delete report', 'Delete now']) [...el('kilnView').querySelectorAll('button')].find((b) => b.textContent === label).click();
+    [...el('kilnList').querySelectorAll('.row')].at(-1).click();
+    await delay(20);
+    deleted();
+    await delay(20);
+    opened?.();
+    await delay(20);
+    assert.equal(el('kilnView').querySelector('h1').textContent, 'Panel 4');
+    assert.equal(el('kilnState').textContent, '');
+    assert.equal(el('kilnList').querySelectorAll('.row').length, 3);
+  }
+});
+
+test('a report that ends while another one is on its way doesn’t take its place', async (t) => {
+  for (const fails of [false, true]) {
+    const state = server();
+    const works = state.answer;
+    const first = state.rows[0];
+    first.expires = Date.now() + 150;
+    first.created = first.expires - 30 * 86400000;
+    let arrive;
+    state.answer = (url, init) =>
+      url.endsWith('/' + state.rows[1].id) ? new Promise((resolve) => (arrive = () => resolve(fails ? new Response(null, { status: 503 }) : works(url, init)))) : works(url, init);
+    const { el } = visit(t, 'inbox', state);
+    await delay(20);
+    const row = (n) => el('kilnList').querySelectorAll('.row')[n];
+    row(0).click();
+    await delay(20);
+    row(1).click();
+    // Its owner used the first one meanwhile.
+    first.expires = Date.now() + 1e6;
+    await delay(250);
+    const asked = () => state.calls.filter(([url]) => url.endsWith('/' + first.id)).length;
+    assert.equal(asked(), 1);
+    arrive();
+    await delay(30);
+    assert.equal(el('kilnView').querySelector('h1').textContent, fails ? 'Panel 1' : 'Panel 2');
+    // If the other one doesn't come, the first is looked at again then.
+    assert.equal(asked(), fails ? 2 : 1);
+  }
+});
+
+test('a computer whose clock runs ahead doesn’t ask for the reports again and again', async (t) => {
+  const state = server();
+  const month = 30 * 86400000;
+  // As this computer sees it, they all ended a minute ago.
+  state.rows = state.rows.map((r, n) => ({ ...r, expires: Date.now() - 60_000, created: Date.now() - 60_000 - (n ? month : 7 * 86400000) }));
+  const { el } = visit(t, 'inbox', state);
+  await delay(20);
+  el('kilnList').querySelectorAll('.row')[1].click();
+  await delay(20);
+  const asked = state.calls.length;
+  await delay(400);
+  assert.equal(state.calls.length, asked);
+  assert.equal(el('kilnView').querySelector('h1').textContent, 'Panel 2');
+});
+
+test('sessions that were quiet for a week fold away, unless one waits for a review', async (t) => {
+  const state = server();
+  const day = 86400000,
+    idle = 30 * day;
+  const session = (title, days, more) => ({ frame: 'example', title, key: crypto.randomUUID(), idle, expires: Date.now() + idle - days * day, ...more });
+  state.rooms = [session('Yesterday', 1), session('To review', 20, { pending: true }), session('Long ago', 20)];
+  const { el } = visit(t, '', state);
+  await delay(20);
+  const list = el('directory');
+  const names = (box) => [...box.children].filter((row) => row.className === 'session').map((row) => row.querySelector('strong').textContent);
+  const quiet = list.querySelector('details');
+  assert.deepEqual(names(list), ['Yesterday', 'To review']);
+  assert.deepEqual(names(quiet), ['Long ago']);
+  assert.equal(quiet.open, false);
+  assert.equal(quiet.querySelector('summary').textContent, 'Quiet for more than a week · 1');
+});
+
+test('after a move the focus is on the session’s button again, also in the folded list', async (t) => {
+  const state = server();
+  const day = 86400000,
+    idle = 30 * day;
+  const session = (title, frame) => ({ frame, title, key: crypto.randomUUID(), idle, expires: Date.now() + idle - 20 * day });
+  state.rooms = [session('First', 'example'), session('Second', 'other')];
+  const works = state.answer;
+  state.answer = (url, init) => {
+    if (url !== '/rooms/frame') return works(url, init);
+    state.rooms[1].frame = JSON.parse(init.body).frame;
+    return Response.json({});
+  };
+  const { el, w } = visit(t, '', state);
+  await delay(20);
+  el('frames').querySelector('.new').click();
+  await delay(20);
+  el('directory').querySelector('.session button').click();
+  await delay(0);
+  [...el('sheetBody').querySelectorAll('.framelist label')].find((l) => l.textContent.includes('Example panel')).querySelector('input').click();
+  el('sheet').querySelector('form').dispatchEvent(new w.Event('submit', { cancelable: true }));
+  await delay(40);
+  const card = w.document.activeElement.closest('.session');
+  assert.equal(card?.querySelector('strong').textContent, 'Second');
+  assert.ok(card.closest('details').open);
+});
+
 test('what an owner answered by email is in its report, and we can write again', async (t) => {
   const state = server();
   const row = state.rows[0];
@@ -877,6 +1077,9 @@ test('the inbox says above its list when answers by email can’t be read', asyn
     [{ since, lost: 3, last }, now],
     [{ since, lost: 3, last }, before],
     [{ since: null, lost: 1, last }, before, now],
+    [{ above: 2, aboveLast: last }, /^2 answers by email came when Resend’s quota was used up, the last one on .*Jan 5, 2027.*doesn’t let us read them\. That may take a bigger plan/, now],
+    [{ dropped: { checks: 2, sender: 1 } }, /^3 answers by email were dropped in the last 30 days: 2 didn’t pass the sender checks, 1 from an address other than the one we wrote to\.$/],
+    [{ dropped: { later: 1 } }, /^1 answer by email was dropped in the last 30 days: 1 for another reason\.$/],
   ]) {
     const state = server();
     state.unread = unread;

@@ -74,6 +74,7 @@
     }
   },
   "picker": {
+    "tell": "Vierkant, en de modelnaam eindigt op “Relay”. Zonder “Relay” is het de eerste NSPanel Pro, waarop Kiln nog niet kan installeren.",
     "needs": [
       "Een USB-C-datakabel (gaat in de interne poort zodra de printplaat iets gekanteld is)",
       "Een kleine kruiskopschroevendraaier om de 4 schroeven van de achterplaat te verwijderen en de 4 bovenste printplaatschroeven los te draaien",

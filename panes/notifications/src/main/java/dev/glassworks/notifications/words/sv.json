@@ -1,5 +1,5 @@
 {
-  "name": "Notifications",
+  "name": "Aviseringar",
   "does": "Visar aviseringar från Home Assistant med bild, knappar och ljud ovanpå kontrollpanelen.",
   "blueprints": [
     {
