@@ -6,6 +6,7 @@ import { Mark } from "@/components/Mark";
 import { MARK_SPEC, markPlates } from "@/lib/markGeometry";
 import { Switch } from "@/components/Switch";
 import { CopySnippet } from "@/components/CopySnippet";
+import { UplightDemo } from "./UplightDemo";
 import Link from "next/link";
 import {
   BaseGlyph,
@@ -25,7 +26,7 @@ import s from "./brand.module.css";
 export const metadata = pageMetadata({
   title: "Brand",
   description:
-    "The Glassworks mark, colors, typography, and motion—plus downloadable SVGs, badges, and banners for READMEs.",
+    "The Glassworks mark, Uplight surfaces and lamp, colors, typography, and motion, plus downloadable SVGs, badges, and banners for READMEs.",
   path: "/brand",
 });
 
@@ -710,10 +711,84 @@ export default function BrandPage() {
       </Section>
 
       <Section
+        id="uplight"
+        label="Uplight"
+        title="One lamp, and when to use each surface."
+        lede="Uplight is the material, the glass stack is its signature. Light always comes from somewhere: a thin line on an edge that says this is on, and how much."
+      >
+        <UplightDemo />
+        <div className={s.rules}>
+          <div className={s.rule}>
+            <span className={s.ruleK}>open screen + lamp</span>
+            <p>
+              <strong>Use</strong> on screens you glance at: setup, offline clock
+              and relays, Manage overview, settings headers.{" "}
+              <strong>Not</strong> squeezed into a narrow box, cut off mid-page,
+              or colored amber, rose, or green.
+            </p>
+          </div>
+          <div className={s.rule}>
+            <span className={s.ruleK}>boxed glass</span>
+            <p>
+              <strong>Use</strong> only around things you tap or set: switches,
+              rows, pickers, frame cards. <strong>Not</strong> around
+              glance-only screens, and never with drop shadows.
+            </p>
+          </div>
+          <div className={s.rule}>
+            <span className={s.ruleK}>3-pane stack</span>
+            <p>
+              <strong>Use</strong> for first-run setup, boot, and Kiln install or
+              undo. <strong>Not</strong> for everyday navigation or repeated
+              screen changes.
+            </p>
+          </div>
+        </div>
+        <div className={`glass ${s.upTable}`}>
+          <div className={s.upRow}>
+            <span className={s.upKey}>What the lamp shows</span>
+            <span>
+              Setup progress · Offline relay or clock · Screen brightness · Sound
+              volume · Wi-Fi signal · Pane on/off · Appearance theme · Manage
+              online status.
+            </span>
+          </div>
+          <div className={s.upRow}>
+            <span className={s.upKey}>One per page</span>
+            <span>
+              The only exception is a row of equal on/off items, such as offline
+              relays or Appearance themes.
+            </span>
+          </div>
+          <div className={s.upRow}>
+            <span className={s.upKey}>Daylight vs. night</span>
+            <span>
+              On night, a wide, soft glow with no sharp edge. In daylight, no
+              glow: a 2 px colored line whose length follows the level, over a 4
+              to 6% tint.
+            </span>
+          </div>
+          <div className={s.upRow}>
+            <span className={s.upKey}>Status &amp; actions</span>
+            <span>
+              When something&rsquo;s wrong, the lamp goes low or dark, and a 6 to
+              8 px dot beside the words says why. At most one white main button
+              per screen (ember in Kiln).
+            </span>
+          </div>
+        </div>
+        <p className={s.note}>
+          Live styles come from <code>@glassworks/brand/uplight.css</code> (
+          <Link href="/docs/libraries/brand">package docs</Link>); Android panels
+          share <code>dev.glassworks.ui.Uplight</code>.
+        </p>
+      </Section>
+
+      <Section
         id="glass"
         label="Glass"
-        title="One surface."
-        lede="Faint fill, hairline edge, blur. Light from top-left (sky) and bottom-right (violet). No drop shadows."
+        title="Boxed glass, only for controls."
+        lede="Faint fill, 1 px edge, and blur, only for things you tap or set. Screens you only glance at stay open on Uplight. No drop shadows."
       >
         <pre className={s.recipe}>
           <code>{`.glass {
@@ -866,9 +941,9 @@ export default function BrandPage() {
             <p>A diagonal sheen on boot, sign-in and install.</p>
           </div>
           <div className={`glass ${s.mo}`}>
-            <span className={s.ruleK}>flow · 2.4 s · loop</span>
+            <span className={s.ruleK}>lamp · 400 to 550 ms · settle</span>
             <h3>Alive</h3>
-            <p>Light runs up the stack and out along its wires. Glows drift slowly enough to miss.</p>
+            <p>The Uplight lamp rises and settles calmly (950 ms on a relay) and drifts slowly only on wall screens. Settings and Manage stay still until something changes.</p>
           </div>
           <div className={`glass ${s.mo}`}>
             <span className={s.ruleK}>lift · 0.85 s · spring</span>
