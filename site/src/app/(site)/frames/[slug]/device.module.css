@@ -144,8 +144,9 @@
   .install .acts { justify-content: flex-start; }
 }
 @media (max-width: 600px) {
-  .highlights { grid-template-columns: 1fr; gap: 14px; }
-  .highlights > div { display: grid; grid-template-columns: 34% 1fr; padding: 0; border: 0; align-items: start; }
+  .highlights { grid-template-columns: 1fr; gap: 16px; }
+  .highlights > div { display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; padding: 0; border: 0; align-items: start; }
+  .highlights dt, .highlights dd { min-width: 0; }
   .highlights dd { margin: 0; }
   .copy .acts a:first-child { padding-inline: 15px; }
   .copy .acts a { min-height: 44px; }
