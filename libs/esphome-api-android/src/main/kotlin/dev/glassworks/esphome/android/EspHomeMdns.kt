@@ -4,8 +4,8 @@ import dev.glassworks.esphome.*
 import android.content.Context
 import android.net.nsd.NsdManager
 import android.net.nsd.NsdServiceInfo
-import android.os.Handler
-import android.os.Looper
+import java.util.Timer
+import kotlin.concurrent.schedule
 
 /**
  * Advertises `<name>._esphomelib._tcp` with Android [NsdManager], with the TXT records ESPHome
@@ -30,7 +30,8 @@ import android.os.Looper
  */
 public class EspHomeMdns(context: Context, private val board: String? = null) {
     private val app = context.applicationContext ?: context
-    private val main by lazy { Handler(Looper.getMainLooper()) }
+    /** For the tries after a failed one. Made with the first. */
+    private val timer by lazy { Timer("esphome-mdns", true) }
 
     /**
      * Made on the first [start], on its thread: NsdManager's constructor waits for its channel to Android's NsdService
@@ -74,9 +75,8 @@ public class EspHomeMdns(context: Context, private val board: String? = null) {
             unregister
         },
         schedule = { delayMs, action ->
-            val r = Runnable { action() }
-            main.postDelayed(r, delayMs)
-            val cancel: () -> Unit = { main.removeCallbacks(r) }
+            val task = timer.schedule(delayMs) { action() }
+            val cancel: () -> Unit = { task.cancel() }
             cancel
         },
     )

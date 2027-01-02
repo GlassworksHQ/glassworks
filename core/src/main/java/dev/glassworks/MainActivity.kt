@@ -596,7 +596,7 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
         startLanguage()
         intent?.let { screenExtras(it, runtime.app::trustsExtras) }
         applyIntent(intent, fromNewIntent = false)
-        runtime.takePanelCommands { applyIntent(it, fromNewIntent = false) }
+        runtime.takePanelCommands { applyIntent(it, fromNewIntent = false, queued = true) }
         // The frame's orientation, or the user's Screen → Rotation override. The S1's manifest already asks for
         // landscape, so Default makes no change there.
         val orientation = glassworks.frame.orientation
@@ -2024,7 +2024,8 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
 
     private var restartScheduled = false
 
-    private fun applyIntent(intent: Intent?, fromNewIntent: Boolean) {
+    /** [queued]: a command of the app's own that waited for this activity. The one it was started with restarts nothing: it starts right now. */
+    private fun applyIntent(intent: Intent?, fromNewIntent: Boolean, queued: Boolean = false) {
         intent ?: return
         var needsRestart = false
         var newUrl = false
@@ -2128,10 +2129,8 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
             intent.removeExtra(SettingsMenu.LEGACY_EXTRA) // not again when the activity is recreated
             handler.post { if (!isFinishing && !isDestroyed && ::root.isInitialized) showSettings() }
         }
-        val restart = intent.getBooleanExtra("restart", false)
-        if (restart) intent.removeExtra("restart")
-        if (engineChoiceChanged || (fromNewIntent && needsRestart) || restart) {
-            if (fromNewIntent || engineChoiceChanged) {
+        if (engineChoiceChanged || (fromNewIntent || queued) && (needsRestart || intent.getBooleanExtra("restart", false))) {
+            if (!queued) {
                 restartProcess()
             } else if (!restartScheduled) {
                 restartScheduled = true

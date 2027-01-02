@@ -80,11 +80,13 @@ class MasterVolume(
             if (started) return
             started = true
             val old = store.takeOldVolume()?.takeIf { it.isFinite() }
-            if (!store.level.isFinite()) store.level = -1f
+            // A build before kept a level that is no number. The stream says what it was, unless it's at full for an alert, at 0
+            // for a mute, or doesn't move at all: then a moderate level, never full and never silent.
+            if (!store.level.isFinite()) store.level = if (store.raised || store.muted || fixed()) MODERATE else -1f
             when {
-                // The app stopped mid-alert: the stream is still at full.
+                // The app stopped mid-alert: the stream is still at full, and says nothing about the level.
                 store.raised -> {
-                    if (store.level < 0f) store.level = if (fixed()) 1f else streamLevel()
+                    if (store.level < 0f) store.level = MODERATE
                     settle()
                 }
                 // The old volume scaled voice and announcements on top of the stream: keep them as loud as they were.
@@ -230,6 +232,9 @@ class MasterVolume(
 
         /** [step] moves a fifteenth of the range: one step of the usual 15-step media stream. */
         const val STEPS = 15
+
+        /** The level where nothing says what it was. */
+        private const val MODERATE = 0.5f
 
         /** Below this, a sound across the room doesn't count as heard: 1 % is a real step on the Shelly Wall Display XL. */
         const val AUDIBLE = 0.1f

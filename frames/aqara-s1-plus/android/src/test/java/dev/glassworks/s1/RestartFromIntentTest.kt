@@ -216,21 +216,34 @@ class RestartFromIntentTest {
         assertEquals("once", 1, exits)
     }
 
-    @Test fun aQueuedRestartCommandRestartsOnceAndCannotLoop() {
-        settleUntil.setLong(ImprovController, 0)
+    /** Starts the app's activity with [command] waiting for it, as Home Assistant's button leaves it, or with [started] as its own intent. */
+    private fun start(command: Intent? = null, started: Intent? = null, block: (GeckoPinHarness) -> Unit) {
         val app = org.robolectric.RuntimeEnvironment.getApplication() as KioskApp
-        val runtime = app.glassworks
-        runtime.queuePanelCommand(Intent().putExtra("restart", true))
-        GeckoPinHarness(prefs = { it.urlSetting = "http://192.0.2.10:8123/lovelace/0"; it.haSeen = true }).use { h ->
+        command?.let(app.glassworks::queuePanelCommand)
+        GeckoPinHarness(started, prefs = { it.urlSetting = "http://192.0.2.10:8123/lovelace/0"; it.haSeen = true }).use { h ->
+            settleUntil.setLong(ImprovController, 0) // the harness holds restarts back
             h.advance(60_000)
-            assertEquals("queued restart ran once", listOf("RestartActivity"), h.reopenedBy())
-            // Queue is drained so a recreated activity cannot loop.
-            val take = dev.glassworks.GlassworksRuntime::class.java.declaredMethods.single { it.name.startsWith("takePanelCommands") }
-                .apply { isAccessible = true }
-            val leftover = ArrayList<Intent>()
-            take.invoke(runtime, { i: Intent -> leftover += i })
-            assertTrue("nothing left in queue", leftover.isEmpty())
+            block(h)
         }
+    }
+
+    @Test fun aCommandThatWaitedForTheAppRestartsItOnce() {
+        for (command in listOf(Intent().putExtra("restart", true), Intent().putExtra("zoom", 1.25f))) {
+            exits = 0
+            start(command) { h ->
+                assertEquals("${command.extras}", listOf("RestartActivity"), h.reopenedBy())
+                h.controller.recreate()
+                h.advance(60_000)
+                assertEquals("and not again in a new activity", 1, exits)
+            }
+        }
+    }
+
+    /** A cold start is a fresh start already: tools/perf/run.sh sends this to an app that may be stopped. */
+    @Test fun theIntentTheAppStartsWithDoesntRestartIt() = start(started = Intent().putExtra("restart", true)) { h ->
+        h.controller.recreate()
+        h.advance(60_000)
+        assertEquals(0, exits)
     }
 
     @Test fun openSettingsExtraIsConsumedSoRecreationDoesNotReopenIt() = harness().use { h ->

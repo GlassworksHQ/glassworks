@@ -38,6 +38,8 @@ class ExoAudioPlayer(context: Context, name: String, private val usage: Int) : U
     private val playerOnce: Lazy<ExoPlayer> = lazy(LazyThreadSafetyMode.NONE) { build() }
     private val player: ExoPlayer by playerOnce
     private var onDone: ((Boolean) -> Unit)? = null
+    /** [finish] stops what plays: what the player says meanwhile is neither paused nor over. */
+    private var finishing = false
     /** Set by [release]: a task queued behind it still runs ([HandlerThread.quitSafely]), and must not build a player. */
     private var released = false
     /** While something is loaded: an idle player holds no decoder. */
@@ -76,6 +78,7 @@ class ExoAudioPlayer(context: Context, name: String, private val usage: Int) : U
         player.volume = volume
         player.addListener(object : Player.Listener {
             override fun onIsPlayingChanged(playing: Boolean) {
+                if (finishing) return
                 val state = player.playbackState
                 val loaded = state != Player.STATE_IDLE && state != Player.STATE_ENDED
                 val paused = !playing && loaded && !player.playWhenReady
@@ -230,9 +233,11 @@ class ExoAudioPlayer(context: Context, name: String, private val usage: Int) : U
         if (built && (player.mediaItemCount > 0 || player.playbackState != Player.STATE_IDLE)) {
             val was = open
             open = null
+            finishing = true
             player.playWhenReady = false
             player.freeDecoders { was?.close() } // stops it
             player.clearMediaItems()
+            finishing = false
         }
         if (clearActive) {
             setState(playing = false, paused = false, active = false)

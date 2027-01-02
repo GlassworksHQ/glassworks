@@ -310,11 +310,11 @@ class MasterVolumeTest {
         // Simulate a panel whose prefs already hold a stored NaN across restart.
         val stuckStore = FakeStore(level = Float.NaN)
         val stuckStream = FakeStream(max = 15, at = 9)
-        val healed = MasterVolume(stuckStream, stuckStore) { _, _ -> }
-        healed.start()
+        val mended = MasterVolume(stuckStream, stuckStore) { _, _ -> }
+        mended.start()
         assertTrue(stuckStore.level.isFinite())
-        assertEquals(9 / 15f, healed.level, 0.001f)
-        healed.set(0.5f)
+        assertEquals(9 / 15f, mended.level, 0.001f)
+        mended.set(0.5f)
         assertEquals(8, stuckStream.at)
 
         // Also heal when the stored NaN coincided with an interrupted critical alert.
@@ -345,5 +345,28 @@ class MasterVolumeTest {
         v.mute(true)
         assertEquals(0, audio.getStreamVolume(AudioManager.STREAM_MUSIC))
         assertTrue(prefs.speakerMuted)
+    }
+
+    private fun healed(s: FakeStream, muted: Boolean = false, raisedBefore: Boolean = false): MasterVolume {
+        val st = FakeStore(level = Float.NaN, muted = muted).apply { raised = raisedBefore }
+        return MasterVolume(s, st) { _, _ -> }.also { it.start() }
+    }
+
+    @Test fun aBrokenLevelAfterAnInterruptedAlertIsNotFull() {
+        val s = FakeStream(max = 15, at = 15)
+        val v = healed(s, raisedBefore = true)
+        assertTrue("level ${v.level}, stream ${s.at} of 15", v.level < 1f && s.at < 15)
+    }
+
+    @Test fun aBrokenLevelWhereTheVolumeIsFixedIsNotFull() {
+        val v = healed(FakeStream(max = 15, at = 15, fixed = true))
+        assertTrue("gain ${v.gain}", v.gain < 1f)
+    }
+
+    @Test fun aBrokenLevelThatWasMutedUnmutesToSomethingAudible() {
+        val s = FakeStream(max = 15, at = 0)
+        val v = healed(s, muted = true)
+        v.mute(false)
+        assertTrue("level ${v.level}, stream ${s.at} of 15", v.audible)
     }
 }
