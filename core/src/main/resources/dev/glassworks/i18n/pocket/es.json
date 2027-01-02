@@ -178,7 +178,7 @@
   "pocket.setup.pick.open": "Abrir {name}",
   "pocket.setup.opening": "Abriendo {name}",
   "pocket.setup.homeAssistant": "Home Assistant",
-  "pocket.setup.pick.overview": "Resumen",
+  "pocket.setup.pick.overview": "Vista general",
   "pocket.loading.connecting": "Conectando con {home}",
   "pocket.loading.unreachable": "No se puede conectar con {home}",
   "pocket.loading.retryIn": "Nuevo intento en {seconds, plural, one {# segundo} many {# segundos} other {# segundos}}",
