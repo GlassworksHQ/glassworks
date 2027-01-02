@@ -11,7 +11,7 @@
   "photos.nightHint": "Dunkelt Fotos ab und zeigt die Uhr in warmen, gedämpften Ziffern. Auch Home Assistant kann ihn schalten.",
   "photos.nightAuto": "In einem dunklen Raum einschalten",
   "photos.nightAutoHint": "Der Nachtmodus schaltet sich auch selbst ein, wenn der Raum laut Lichtsensor des Panels dunkel ist.",
-  "photos.missingFolder": "Keine Fotos in diesem Ordner. Füge in Home Assistant unter Medien → My media welche hinzu oder wähle einen anderen.",
+  "photos.missingFolder": "Keine Fotos gefunden. Prüfe, ob dieses Panel bei Home Assistant angemeldet ist und der Ordner unter Medien → My media Fotos hat.",
   "photos.missingHa": "Home Assistant antwortet gerade nicht. Die Fotos kommen zurück, sobald es wieder da ist.",
   "photos.missingNetwork": "Dieses Panel ist nicht verbunden. Prüfe das WLAN, dann kommen die Fotos zurück.",
   "photos.missingSetup": "Gib in den Photos-Einstellungen dieses Panels deine Immich-Adresse und den API-Schlüssel ein.",

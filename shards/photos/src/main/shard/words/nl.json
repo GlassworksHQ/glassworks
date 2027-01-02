@@ -11,7 +11,7 @@
   "photos.nightHint": "Dimt foto’s en toont de klok in warme, gedimde cijfers. Home Assistant kan dit ook schakelen.",
   "photos.nightAuto": "Inschakelen in een donkere kamer",
   "photos.nightAutoHint": "De nachtmodus gaat ook vanzelf aan als het volgens de lichtsensor van het paneel donker is in de kamer.",
-  "photos.missingFolder": "Geen foto’s in deze map. Voeg er in Home Assistant toe onder Media → My media, of kies een andere map.",
+  "photos.missingFolder": "Geen foto’s gevonden. Controleer of dit paneel bij Home Assistant is aangemeld en of de map foto’s heeft onder Media → My media.",
   "photos.missingHa": "Home Assistant reageert niet. De foto’s komen terug zodra het weer antwoordt.",
   "photos.missingNetwork": "Dit paneel is niet verbonden. Controleer de wifi, dan komen de foto’s terug.",
   "photos.missingSetup": "Vul je Immich-adres en API-sleutel in bij de Photos-instellingen van dit paneel.",

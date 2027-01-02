@@ -10,7 +10,9 @@ import dev.glassworks.immich.ImmichHttp
 import dev.glassworks.immich.ImmichServer
 import dev.glassworks.immich.ImmichVersion
 import java.io.File
+import java.io.IOException
 import java.net.InetAddress
+import java.util.concurrent.atomic.AtomicBoolean
 
 /**
  * Photos from an Immich album, light on a wall panel: the album's image list is fetched at most every
@@ -47,6 +49,10 @@ internal class ImmichSource(
     private var imagesFor: Pair<String, Boolean>? = null
     private var listedAt = 0L
     private val calls = ArrayDeque<Long>()
+    private val again = AtomicBoolean()
+
+    /** Whether the last address couldn't be looked up, so nobody knows if it's one to use. */
+    private var unresolved = false
 
     /**
      * Connects to [url] with [key]: the version (refused below 2.0.0), the key, then the album list. For the settings.
@@ -54,7 +60,7 @@ internal class ImmichSource(
      */
     @Synchronized fun connect(url: String, key: String?): Status {
         if (url.isBlank() || key.isNullOrBlank()) return Status.NotSet
-        val c = client(url, key) ?: return Status.BadAddress
+        val c = client(url, key) ?: return if (unresolved) Status.Failed(ImmichException.Reason.UNREACHABLE, null) else Status.BadAddress
         return try {
             pace()
             val version = c.connect()
@@ -80,7 +86,8 @@ internal class ImmichSource(
         if (cancelled()) return null
         if (url.isBlank() || key.isNullOrBlank()) return null.also { missing(Missing.NotSet) }
         if (album.isBlank()) return null.also { missing(Missing.NoAlbum) }
-        val c = client(url, key) ?: return null.also { missing(Missing.BadAddress) }
+        val c = client(url, key) ?: return null.also { missing(if (unresolved) Missing.Immich(ImmichException.Reason.UNREACHABLE) else Missing.BadAddress) }
+        if (again.getAndSet(false)) imagesFor = null
         return try {
             if (imagesFor != album to videos || now() - listedAt >= LIST_EVERY_MS || images.isEmpty() && now() - listedAt >= EMPTY_RETRY_MS) {
                 pace()
@@ -126,13 +133,20 @@ internal class ImmichSource(
         return VideoBytes { from -> c.video(id, from) }
     }
 
-    /** The next picture lists its album again, for somebody who just changed it in Immich and asks for it. */
-    @Synchronized fun listAgain() { imagesFor = null }
+    /**
+     * The next picture lists its album again, for somebody who just changed it in Immich and asks for it. Any thread, and
+     * never waits: the others hold this object through the network, and for up to a minute while they pace their calls.
+     */
+    fun listAgain() = again.set(true)
 
     /** One client per address and key; a change of either makes a new one and forgets the list. */
     private fun client(url: String, key: String): ImmichClient? {
         if (clientFor == url to key) return client
-        val server = ImmichServer.parse(url, resolve) ?: return null
+        unresolved = false
+        // A name that can't be looked up, as before the Wi-Fi is up, isn't a bad address: it's worth another try.
+        val server = ImmichServer.parse(url) { host ->
+            try { resolve(host) } catch (_: IOException) { unresolved = true; emptyList() }
+        } ?: return null
         images = emptyList()
         imagesFor = null
         listedAt = 0L

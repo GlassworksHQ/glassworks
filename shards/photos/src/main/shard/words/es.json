@@ -11,7 +11,7 @@
   "photos.nightHint": "Oscurece las fotos y muestra el reloj con dígitos cálidos y tenues. Home Assistant también puede activarlo.",
   "photos.nightAuto": "Activar en una habitación oscura",
   "photos.nightAutoHint": "El modo nocturno también se activa solo cuando el sensor de luz del panel indica que la habitación está a oscuras.",
-  "photos.missingFolder": "No hay fotos en esta carpeta. Añade algunas en Home Assistant, en Medios → My media, o elige otra carpeta.",
+  "photos.missingFolder": "No hay fotos. Comprueba que este panel tenga la sesión iniciada en Home Assistant y que la carpeta tenga fotos en Medios → My media.",
   "photos.missingHa": "Home Assistant no responde. Las fotos volverán cuando lo haga.",
   "photos.missingNetwork": "Este panel no está conectado. Revisa su wifi y las fotos volverán.",
   "photos.missingSetup": "Introduce la dirección de Immich y la clave API en los ajustes de Photos de este panel.",

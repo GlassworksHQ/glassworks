@@ -11,7 +11,7 @@
   "photos.nightHint": "Przyciemnia zdjęcia i pokazuje zegar ciepłymi, przygaszonymi cyframi. Może go też przełączać Home Assistant.",
   "photos.nightAuto": "Włączaj w ciemnym pokoju",
   "photos.nightAutoHint": "Tryb nocny włącza się też sam, gdy według czujnika światła panelu w pokoju jest ciemno.",
-  "photos.missingFolder": "Brak zdjęć w tym folderze. Dodaj je w Home Assistant w Media → My media albo wybierz inny folder.",
+  "photos.missingFolder": "Nie znaleziono zdjęć. Sprawdź, czy ten panel jest zalogowany do Home Assistant i czy folder ma zdjęcia w Media → My media.",
   "photos.missingHa": "Home Assistant nie odpowiada. Zdjęcia wrócą, gdy znów odpowie.",
   "photos.missingNetwork": "Ten panel nie ma połączenia. Sprawdź Wi-Fi, a zdjęcia wrócą.",
   "photos.missingSetup": "Wpisz adres Immich i klucz API w ustawieniach Photos na tym panelu.",

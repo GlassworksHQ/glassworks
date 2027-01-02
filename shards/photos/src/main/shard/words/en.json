@@ -11,7 +11,7 @@
   "photos.nightHint": "Dims photos and gives the clock warm, dim digits. Home Assistant can switch it too.",
   "photos.nightAuto": "Turn on in a dark room",
   "photos.nightAutoHint": "Night mode also turns on by itself when the panel’s light sensor says the room is dark.",
-  "photos.missingFolder": "No photos in this folder. Add some in Home Assistant under Media → My media, or choose another folder.",
+  "photos.missingFolder": "No photos found. Check that this panel is signed in to Home Assistant, and that the folder has photos under Media → My media.",
   "photos.missingHa": "Home Assistant isn’t answering. The photos come back when it does.",
   "photos.missingNetwork": "This panel isn’t connected. Check its Wi-Fi, and the photos come back.",
   "photos.missingSetup": "Enter your Immich address and API key in this panel’s Photos settings.",

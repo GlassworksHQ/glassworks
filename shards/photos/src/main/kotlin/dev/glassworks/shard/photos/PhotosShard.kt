@@ -42,8 +42,8 @@ class PhotosShard internal constructor(
     private var connection: ExecutorService? = null
     /** What the last connection said; null while one runs. */
     @Volatile private var status: ImmichSource.Status? = null
-    /** Counts connections, so an answer for an address or key changed since is dropped. Main thread only. */
-    private var attempt = 0
+    /** Counts connections, so one for an address or key changed since isn't made, and its answer is dropped. Written on the main thread. */
+    @Volatile private var attempt = 0
     /** The wait before trying a failed connection again: doubles from [RETRY_FIRST_MS] up to [ImmichSource.LIST_EVERY_MS]. */
     private var retryMs = RETRY_FIRST_MS
 
@@ -98,10 +98,12 @@ class PhotosShard internal constructor(
     override fun onEvent(event: ShardEvent) {
         if (event is ShardEvent.ButtonPressed && event.key == PhotoKeys.REFRESH) {
             main.post {
-                if (stopped || source() != PhotoKeys.IMMICH) return@post
+                // While it connects it's doing just that: more taps would only queue more of the twelve calls a minute.
+                if (stopped || source() != PhotoKeys.IMMICH || status == null) return@post
                 immich.listAgain()
                 retryMs = RETRY_FIRST_MS
                 connect()
+                showing?.refresh()
             }
             return
         }
@@ -134,6 +136,7 @@ class PhotosShard internal constructor(
         val mine = ++attempt
         val worker = connection ?: newWorker().also { connection = it }
         worker.execute {
+            if (stopped || mine != attempt) return@execute
             val said = runCatching { immich.connect(url, key) }
                 .getOrElse { ImmichSource.Status.Failed(ImmichException.Reason.UNREACHABLE, null) }
             main.post {

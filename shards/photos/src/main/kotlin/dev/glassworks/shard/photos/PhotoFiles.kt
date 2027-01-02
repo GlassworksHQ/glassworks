@@ -23,7 +23,8 @@ internal object PhotoFiles {
         val file = File.createTempFile("photo", ".tmp", cache)
         try {
             val ok = file.outputStream().use { media.copy(photo.id, it) }
-            return (if (ok) decode(file) else null).also { if (it == null) missing(Missing.Broken) }
+            if (!ok) missing(Missing.NotFetched)
+            return if (ok) decode(file).also { if (it == null) missing(Missing.Broken) } else null
         } finally {
             file.delete()
         }

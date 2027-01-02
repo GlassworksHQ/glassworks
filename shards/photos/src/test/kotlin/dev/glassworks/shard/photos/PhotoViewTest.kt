@@ -232,6 +232,40 @@ class PhotoViewTest {
         assertEquals("each asked for once", 2, media.calls.count { it.startsWith("copy") })
     }
 
+    @Test fun `a picture that doesn't come because nothing does isn't called broken`() {
+        /** Lists its pictures, and then the Wi-Fi drops. */
+        val dropping = object : dev.glassworks.shard.HomeAssistantMedia by media {
+            override fun copy(id: String, destination: java.io.OutputStream) = false
+        }
+        photo()
+        fun line(online: Boolean): String {
+            val v = PhotoView(app, context, dropping, ImmichSource(), RoomLight(app) {}, online = { online })
+            lay(v); main.idle()
+            return says(v).also { v.close() }
+        }
+        assertEquals("photos.missingNetwork", line(online = false))
+        context.peers.reachable = false
+        assertEquals("photos.missingHa", line(online = true))
+        context.peers.reachable = true
+        assertEquals("Home Assistant is there, and doesn't give it as a picture", "photos.broken", line(online = true))
+    }
+
+    @Test fun `no interface at all is no network`() {
+        assertFalse(PhotoView.hasAddress(null))
+        assertFalse(PhotoView.hasAddress(java.util.Collections.emptyEnumeration()))
+    }
+
+    @Test fun `with nothing to show it asks no more often than the panel allows`() {
+        context.prefs.edit().putFloat(PhotoKeys.INTERVAL, 10f).commit()
+        repeat(9) { media.add("", "Broken $it", "not a picture".toByteArray()) }
+        val view = show(PhotoKeys.HA)
+        says(view)
+        main.idleFor(Duration.ofSeconds(50))
+        Thread.sleep(200)
+        main.idle()
+        assertTrue("${media.calls.size} in a minute", media.calls.size <= 12)
+    }
+
     @Test fun `an album where nothing opens says so, and isn't read over and over`() {
         repeat(9) { media.add("", "Broken $it", "not a picture".toByteArray()) }
         val view = show(PhotoKeys.HA)

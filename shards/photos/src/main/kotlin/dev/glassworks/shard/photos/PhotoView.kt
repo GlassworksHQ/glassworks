@@ -26,6 +26,7 @@ import dev.glassworks.shard.ShardContext
 import java.io.File
 import java.io.IOException
 import java.net.NetworkInterface
+import java.util.Enumeration
 import java.util.concurrent.Executors
 import java.util.concurrent.Future
 
@@ -172,6 +173,7 @@ internal class PhotoView(
         val album = shard.prefs.getString(PhotoKeys.IMMICH_ALBUM, "").orEmpty()
         val videos = fromImmich && shard.prefs.getBoolean(PhotoKeys.VIDEOS, false)
         val position = index++
+        val empty = photo == null
         pending = worker.submit {
             var asset: ImmichAsset? = null
             var why: Missing? = null
@@ -190,9 +192,10 @@ internal class PhotoView(
                     }
                 }
             }.getOrNull()
-            // No list and no answer without a network: then that's what to say, and not that the folder is empty.
-            if (image == null && why?.skips != true && !online()) why = Missing.Offline
-            else if (why === Missing.NoneInFolder && !homeAssistantAnswers()) why = Missing.NoHomeAssistant
+            // Without a network nothing comes, and then that's what to say: not that the folder is empty, or its photos broken.
+            if (image == null && why !== Missing.Broken && !online()) why = Missing.Offline
+            // Only asked when something has to be said: it's a request of its own.
+            else if (empty && (why === Missing.NoneInFolder || why === Missing.NotFetched) && !homeAssistantAnswers()) why = Missing.NoHomeAssistant
             main.post {
                 if (request != generation) {
                     image?.first?.recycle()
@@ -227,7 +230,8 @@ internal class PhotoView(
                 }
                 broken = 0
                 val clip = asset?.takeIf { image != null && it.video && it.id !in stills }
-                if (clip != null) open(clip.id, url) else later()
+                // With nothing to show, a minute's requests mustn't run out: an empty answer then would read as an empty folder.
+                if (clip != null) open(clip.id, url) else later(if (image == null && photo == null) 60 else 10)
             }
         }
     }
@@ -245,9 +249,9 @@ internal class PhotoView(
         true // No telling.
     }
 
-    /** The next picture, after the time set between two. */
-    private fun later() {
-        val seconds = shard.prefs.getFloat(PhotoKeys.INTERVAL, 60f).toLong().coerceIn(10, 600)
+    /** The next picture, after the time set between two, and no sooner than [least] seconds. */
+    private fun later(least: Long = 10) {
+        val seconds = shard.prefs.getFloat(PhotoKeys.INTERVAL, 60f).toLong().coerceIn(least, 600)
         main.postDelayed(::load, seconds * 1000L)
     }
 
@@ -340,7 +344,7 @@ internal class PhotoView(
         worker.shutdownNow()
     }
 
-    private companion object {
+    internal companion object {
         /**
          * How many pictures in a row are passed over before one waits its time. Home Assistant's take two of the twelve
          * requests a minute the panel allows, so this many leave a few for what comes next.
@@ -348,11 +352,12 @@ internal class PhotoView(
         const val MOST_SKIPPED = 4
 
         /** Whether the panel has an address on some network. Nothing is asked for. */
-        fun hasAddress(): Boolean = runCatching {
-            NetworkInterface.getNetworkInterfaces().toList().any { n ->
-                n.isUp && !n.isLoopback && n.inetAddresses.toList().any { !it.isLoopbackAddress && !it.isLinkLocalAddress }
-            }
-        }.getOrDefault(true)
+        fun hasAddress(): Boolean = runCatching { hasAddress(NetworkInterface.getNetworkInterfaces()) }.getOrDefault(true)
+
+        /** Null, as Java says it, is no interface at all. */
+        fun hasAddress(all: Enumeration<NetworkInterface>?): Boolean = all?.toList().orEmpty().any { n ->
+            n.isUp && !n.isLoopback && n.inetAddresses.toList().any { !it.isLoopbackAddress && !it.isLinkLocalAddress }
+        }
 
         /** Night mode's text: a dim amber, light enough to read across a dark bedroom. */
         const val NIGHT_TEXT = 0xffa85c2c.toInt()
