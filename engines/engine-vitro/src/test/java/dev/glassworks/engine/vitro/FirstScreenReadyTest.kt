@@ -4,6 +4,7 @@
 
 package dev.glassworks.engine.vitro
 
+import android.animation.ValueAnimator
 import android.app.Activity
 import android.app.Application
 import android.graphics.Color
@@ -11,6 +12,7 @@ import android.os.Looper
 import android.view.View
 import android.view.ViewGroup
 import android.widget.LinearLayout
+import dev.glassworks.engine.vitro.cards.HaMotion
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.data.HaDisplay
 import dev.glassworks.engine.vitro.model.LovelaceParser
@@ -18,6 +20,7 @@ import dev.glassworks.engine.vitro.ui.VitroMetrics
 import dev.glassworks.engine.vitro.ui.VitroView
 import org.json.JSONArray
 import org.json.JSONObject
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -29,6 +32,7 @@ import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowChoreographer
 
 /**
  * Verifies [FirstScreenReady]: lifts the loading cover as soon as the first screen is drawn AND its first states
@@ -50,6 +54,27 @@ class FirstScreenReadyTest {
         HaDisplay.reset()
         activity = Robolectric.buildActivity(Activity::class.java).setup().get()
         queue.clear()
+    }
+
+    private val moving = ArrayList<ValueAnimator>()
+
+    /** A layout that still waits for its frame keeps back what's posted after it, a font job's end too: the last frames run. */
+    @After
+    fun tearDown() {
+        moving.forEach { it.cancel() }
+        ShadowChoreographer.setPaused(false)
+        shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(100))
+    }
+
+    /** Something on [view] that moves for as long as the test runs. */
+    private fun neverRests(view: View) {
+        moving += checkNotNull(HaMotion.run(view, 600_000L) {})
+    }
+
+    /** One frame at a time: the looper's own frames run everything that moves to its end at once. */
+    private fun frameByFrame() {
+        ShadowChoreographer.setPaused(true)
+        ShadowChoreographer.setFrameDelay(java.time.Duration.ofMillis(16))
     }
 
     private fun idle() = shadowOf(Looper.getMainLooper()).idle()
@@ -401,6 +426,115 @@ class FirstScreenReadyTest {
         }
     }
 
+    /** A page in front with its real frames, and a second page to prepare: its cover lifts as the engine lifts it. */
+    private inner class Shown(config: JSONObject, store: EntityStore) {
+        val ready = ArrayList<String>()
+        var built = false
+        val vv = VitroView(activity, store, Color.BLACK)
+        val cover = FirstScreenReady(
+            view = vv, post = { it() }, later = { _, _ -> {} }, active = { true }, hasClient = { true }, onReady = { ready += it },
+        )
+
+        init {
+            frameByFrame()
+            var now = 0L
+            vv.scheduler.sliceClock = { now += 25L; now }
+            vv.useTestSession(accessToken = { FakeHaServer.TOKEN })
+            activity.setContentView(vv)
+            idle()
+            vv.onFirstScreenDrawn = { cover.onFirstScreenDrawn(it) }
+            vv.onMetrics = { m -> if (m.viewIndex == 0) built = true; cover.onViewBuilt(m.viewIndex) }
+            config.getJSONArray("views").put(JSONObject().put("title", "Other").put("cards", JSONArray().put(JSONObject().put("type", "markdown").put("content", "Other"))))
+            vv.setDashboard(LovelaceParser.parseDashboard(config), null)
+            cover.whenReady("vitro")
+        }
+
+        /** Runs frames until [done], at most [ms]. Returns how long it took. */
+        fun frames(ms: Long, done: () -> Boolean): Long {
+            var ran = 0L
+            while (ran < ms && !done()) {
+                shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(16))
+                ran += 16
+            }
+            return ran
+        }
+    }
+
+    /** What moves on the page, a gauge on a live meter say, holds back the pages prepared for later. Never the page it's on. */
+    @Test
+    fun aCardThatNeverRestsHoldsBackNeitherTheCoverNorTheCardsBelow() {
+        val store = EntityStore()
+        settleEntities(store, 60)
+        fun run(moves: Boolean): Pair<Long, Long> {
+            val page = Shown(heavyTileDashboard(60), store)
+            if (moves) neverRests(page.vv)
+            val lifted = page.frames(5_000) { page.ready.isNotEmpty() }
+            assertEquals(listOf("vitro"), page.ready)
+            assertTrue("cards are still to come", page.vv.buildInProgress)
+            val rest = page.frames(5_000) { page.built }
+            assertTrue("the whole page is there", page.built)
+            if (moves) {
+                assertTrue(HaMotion.movesOn(page.vv))
+                assertFalse("the other page waits", page.vv.idlePreparer.mayContinueOffscreen())
+            }
+            return lifted to rest
+        }
+        assertEquals("as quick as on a page at rest", run(moves = false), run(moves = true))
+    }
+
+    /** More Info opened as soon as the page shows: the cards below go on coming, and the numbers that waited for it are there after. */
+    @Test
+    fun moreInfoOpenedRightAfterTheCoverLiftsHoldsNoCardBack() {
+        val store = EntityStore()
+        settleEntities(store, 60)
+        val page = Shown(heavyTileDashboard(60), store)
+        page.frames(5_000) { page.ready.isNotEmpty() }
+        assertTrue("cards are still to come", page.vv.buildInProgress)
+        page.vv.openMoreInfo("sensor.t_1", null)
+        assertTrue(checkNotNull(page.vv.moreInfo).isEntering)
+        for (id in listOf(0, 59)) {
+            store.applyCompressedEvent(JSONObject("""{"c": {"sensor.t_$id": {"+": {"s": "${900 + id}"}}}}"""))
+        }
+        val rest = page.frames(5_000) { page.built }
+        assertTrue("the whole page is there", page.built)
+        val plain = Shown(heavyTileDashboard(60), store)
+        plain.frames(5_000) { plain.ready.isNotEmpty() }
+        assertEquals("as quick as without it", plain.frames(5_000) { plain.built }, rest)
+        activity.setContentView(page.vv)
+        page.frames(dev.glassworks.engine.vitro.ui.StateDraws.HOLD_MAX_MS + 100) { false }
+        fun texts(v: View): List<String> = when (v) {
+            is android.widget.TextView -> listOf(v.text.toString())
+            is ViewGroup -> (0 until v.childCount).flatMap { texts(v.getChildAt(it)) }
+            else -> emptyList()
+        } + listOfNotNull(v.contentDescription?.toString())
+        val shown = texts(page.vv.viewCache.getValue(0))
+        for (number in listOf("900", "959")) assertTrue("$number shows", shown.any { number in it })
+        assertEquals("told once", listOf("vitro"), page.ready)
+    }
+
+    /** A pinned card takes no column. The page lifts its cover early all the same, and isn't built again for it. */
+    @Test
+    fun aMasonryPageWithAPinnedCardLiftsItsCoverEarlyAndIsBuiltOnce() {
+        val store = EntityStore()
+        settleEntities(store, 60)
+        val config = heavyTileDashboard(60)
+        config.getJSONArray("views").getJSONObject(0).getJSONArray("cards").put(
+            JSONObject().put("type", "markdown").put("content", "Pinned").put("card_mod", JSONObject().put("style", "ha-card { position: fixed; bottom: 0; }")),
+        )
+        val page = Shown(config, store)
+        page.frames(5_000) { page.ready.isNotEmpty() }
+        assertEquals(listOf("vitro"), page.ready)
+        assertTrue("cards are still to come", page.vv.buildInProgress)
+        val root = page.vv.viewCache.getValue(0)
+        assertTrue("it's pinned from the start", page.vv.viewCache.overlayFrames.containsKey(0))
+        page.frames(5_000) { page.built }
+        assertTrue("the whole page is there", page.built)
+        page.frames(200) { false }
+        assertTrue("the same page", root === page.vv.viewCache[0])
+        val columns = findMasonryColumns(root as ViewGroup)
+        assertEquals("every other card has its place", 60, columns.sumOf { c -> (0 until c.childCount).count { c.getChildAt(it).visibility == View.VISIBLE } })
+    }
+
     /** A pop-up opens over the finished view: a page that starts on its address isn't there to touch without it. */
     @Test
     fun aPageOnAPopUpsAddressIsReadyWithThePopUpOpen() {
@@ -430,6 +564,8 @@ class FirstScreenReadyTest {
                 vv.scheduler.postSlice = { task, _ -> queue.addLast(task); ({ queue.remove(task) }) }
                 page.load(url)
                 awaitCondition("sliced build started", tick = { idle() }) { vv.buildInProgress }
+                frameByFrame()
+                neverRests(vv) // and a card that never rests
                 runNextChunk()
                 assertEquals("the view alone", 0, host.readyMessages().size)
                 assertFalse(vv.popUps.showing)
