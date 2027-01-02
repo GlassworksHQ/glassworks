@@ -38,6 +38,15 @@ class ScriptServiceTest {
             conn.onServiceConnected(ComponentName("dev.glassworks", "ScriptService"), Binder())
             return true
         }
+        /** From Android 10 on: its word comes on a thread of the caller's choice. */
+        override fun bindService(service: Intent, flags: Int, executor: java.util.concurrent.Executor, conn: ServiceConnection): Boolean {
+            var done = false
+            executor.execute { done = bindService(service, conn, flags) }
+            assertTrue("it doesn't wait for another thread", done)
+            direct++
+            return true
+        }
+        var direct = 0
         override fun unbindService(conn: ServiceConnection) { check(bound.remove(conn)) { "it isn't bound" } }
     }
 
@@ -51,7 +60,7 @@ class ScriptServiceTest {
         assertTrue(ShadowProcess.wasKilled(Process.myPid()))
     }
 
-    @Test fun `a process that's gone is let go of, or Android starts an empty one`() {
+    @Test @Config(sdk = [26, 34]) fun `a process that's gone is let go of, or Android starts an empty one`() {
         val system = System(RuntimeEnvironment.getApplication())
         val connection = ScriptConnection(system)
         assertNotNull(connection.open())
@@ -61,5 +70,6 @@ class ScriptServiceTest {
         assertNotNull(connection.open())
         connection.kill()
         assertEquals(0, system.bound.size)
+        assertEquals("the main thread may be busy with the page", if (android.os.Build.VERSION.SDK_INT >= 29) 2 else 0, system.direct)
     }
 }
