@@ -466,9 +466,9 @@ class HiddenCardsAskNothingTest {
         val uses = root.walkTopDown().filter { it.extension == "kt" && it.name != "CardGate.kt" && "whileShown." in it.readText() }
         assertEquals(
             listOf(
-                "AlarmPanelCard", "BubbleTemplates", "CardModSubscription", "ClockWeatherCard", "ForecastRequest", "GraphFooterView", "HistoryGraphCard", "HomeAdminCards", "HomeSummaryCard",
-                "LegacyWeatherCard", "LiveCameraFeed", "MarkdownCard", "MiniGraphCard", "ModernCircularGaugeCard", "MushroomTileLayout", "StatisticCard", "TemplateVariables", "TileButtonFeatures", "TileForecastCommon",
-                "TileLightColorFavoritesFeature", "TileNumericFavoriteFeature", "TileTrendGraphFeature", "TimerListCard", "TodoListCard", "WaitingRoom", "WeatherCard", "WeatherRow",
+                "AlarmPanelCard", "AreaCamera", "BubbleTemplates", "CardModSubscription", "ClockWeatherCard", "ForecastRequest", "GraphFooterView", "HistoryGraphCard", "HomeAdminCards", "HomeSummaryCard",
+                "LegacyWeatherCard", "LiveCameraFeed", "MarkdownCard", "MiniGraphCard", "ModernCircularGaugeCard", "MushroomTileLayout", "PictureCard", "PictureImageElement", "StatisticCard", "TemplateVariables",
+                "TileButtonFeatures", "TileForecastCommon", "TileLightColorFavoritesFeature", "TileNumericFavoriteFeature", "TileTrendGraphFeature", "TimerListCard", "TodoListCard", "WaitingRoom", "WeatherCard", "WeatherRow",
             ),
             uses.map { it.nameWithoutExtension }.sorted().toList(),
         )

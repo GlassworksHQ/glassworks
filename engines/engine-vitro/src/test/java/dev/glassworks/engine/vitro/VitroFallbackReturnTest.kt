@@ -30,6 +30,7 @@ import dev.glassworks.engine.vitro.ui.HeaderAction
 import dev.glassworks.engine.vitro.ui.HeaderActions
 import dev.glassworks.engine.vitro.ui.VitroView
 import dev.glassworks.engine.vitro.ui.fallbackReason
+import dev.glassworks.engine.vitro.ui.shelf
 import dev.glassworks.i18n.Language
 import org.json.JSONObject
 import org.junit.After
@@ -2959,7 +2960,7 @@ class VitroFallbackReturnTest {
 
     /** Security's pencil, or null while its header has none. */
     private fun pencil(page: Page): View? {
-        val bar = all(vitroView(page)).filterIsInstance<dev.glassworks.engine.vitro.ui.SubviewToolbar>().single()
+        val bar = all(vitroView(page)).filterIsInstance<dev.glassworks.engine.vitro.ui.SubviewToolbar>().single { it.isShown }
         vitroView(page).run {
             measure(View.MeasureSpec.makeMeasureSpec(480, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(480, View.MeasureSpec.EXACTLY))
             layout(0, 0, 480, 480)
@@ -3100,6 +3101,7 @@ class VitroFallbackReturnTest {
             val url = "$base/$panel?historyBack=1"
             page.load(url)
             awaitMain("native $panel") { host.locations.last() == url && shows(page, entity) && vitroView(page).currentViewOnScreen }
+            val before = vitroView(page).viewCache[vitroView(page).currentViewIndex]
             pencil(page)!!.performClick()
             awaitMain("HA's $panel") { fb.opens.any { it.background == Color.BLACK } && fb.fallbackPage().loads.lastOrNull() == url }
             val fp = fb.fallbackPage()
@@ -3110,8 +3112,10 @@ class VitroFallbackReturnTest {
             assertFallback(page, fp)
             server.systemData[panel] = JSONObject().put("hidden", org.json.JSONArray().put(entity))
             haHost.onPortMessage(doc, JSONObject().put("type", "headerClosed"))
-            awaitMain("$panel without it") { vitroView(page).isShown && !shows(page, entity) }
+            awaitMain("$panel without it") { vitroView(page).isShown && !shows(page, entity) && vitroView(page).currentViewOnScreen }
             assertNative(page, fp)
+            assertTrue("$panel rebuilt after editor return", vitroView(page).viewCache[vitroView(page).currentViewIndex] !== before)
+            assertTrue("no stale shelved $panel", vitroView(page).shelf.held?.key?.dashboardPath != panel)
             assertEquals(url, host.locations.last())
         }
         assertEquals("Vitro writes nothing itself", 0, server.commands("frontend/set_system_data").size)
@@ -4170,7 +4174,7 @@ class VitroFallbackReturnTest {
             page.load("/$panel")
             awaitMain("native /$panel") { host.messages("ready").size > readies }
             assertEquals("$base/$panel", host.locations.last())
-            val bar = all(view).filterIsInstance<dev.glassworks.engine.vitro.ui.SubviewToolbar>().single()
+            val bar = all(view).filterIsInstance<dev.glassworks.engine.vitro.ui.SubviewToolbar>().single { it.isShown }
             assertEquals(View.GONE, bar.backButton.visibility)
             assertEquals(View.VISIBLE, bar.sidebarToggle?.visibility)
             assertTrue("can return to previous page", page.canGoBack)
@@ -4197,7 +4201,7 @@ class VitroFallbackReturnTest {
         page.post(JSONObject("""{"type":"config","config":{"hideHeader":false,"hideSidebar":false}}"""))
         idle()
         assertFalse("cold bare /light has no back target", page.canGoBack)
-        val bar = all(view).filterIsInstance<dev.glassworks.engine.vitro.ui.SubviewToolbar>().single()
+        val bar = all(view).filterIsInstance<dev.glassworks.engine.vitro.ui.SubviewToolbar>().single { it.isShown }
         assertEquals(View.GONE, bar.backButton.visibility)
         assertEquals(View.VISIBLE, bar.sidebarToggle?.visibility)
 
@@ -4239,7 +4243,7 @@ class VitroFallbackReturnTest {
         val page = readyPage(fb, "$base/light")
         val view = vitroView(page)
         // Cold start in full kiosk (default hideHeader = true, hideSidebar = true): no history -> title only.
-        val bar = all(view).filterIsInstance<dev.glassworks.engine.vitro.ui.SubviewToolbar>().single()
+        val bar = all(view).filterIsInstance<dev.glassworks.engine.vitro.ui.SubviewToolbar>().single { it.isShown }
         assertEquals(View.GONE, bar.backButton.visibility)
         assertEquals(View.GONE, bar.sidebarToggle?.visibility)
 
@@ -4269,7 +4273,7 @@ class VitroFallbackReturnTest {
         val lightFromHome = host.messages("ready").size
         page.load("$base/light")
         awaitMain("bare /light from Home") { host.messages("ready").size > lightFromHome }
-        val lightBar = all(view).filterIsInstance<dev.glassworks.engine.vitro.ui.SubviewToolbar>().single()
+        val lightBar = all(view).filterIsInstance<dev.glassworks.engine.vitro.ui.SubviewToolbar>().single { it.isShown }
         assertEquals("way out in full kiosk", View.VISIBLE, lightBar.backButton.visibility)
         assertEquals(View.GONE, lightBar.sidebarToggle?.visibility)
         val backFromLight = host.messages("ready").size
