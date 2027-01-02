@@ -37,6 +37,19 @@ export function IssuePreview({ title, body }: Preview) {
   );
 }
 
+/** What GitHub's form opens with: its title, and each field it has with the text in it. */
+export interface FormText { title: string; fields: [label: string, text: string][] }
+
+export function FormPreview({ title, fields }: FormText) {
+  const t = useSetupT();
+  return (
+    <div className="report-preview" aria-label={t('report.previewLabel')}>
+      <b className="report-title">{title}</b>
+      {fields.map(([label, text]) => <div key={label}><h5>{label}</h5><pre>{text}</pre></div>)}
+    </div>
+  );
+}
+
 export function CopyReport({ title, body, primary = false }: Preview & { primary?: boolean }) {
   const t = useSetupT();
   const [status, setStatus] = useState<'idle' | 'copied' | 'manual'>('idle');

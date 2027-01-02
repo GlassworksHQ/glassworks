@@ -23,7 +23,8 @@ beforeAll(() => {
 afterEach(() => cleanup());
 
 const read = (ns: string): Record<string, string> => JSON.parse(readFileSync(`${process.cwd()}/src/i18n/catalogs/${ns}/de.json`, 'utf8'));
-const german = { lang: 'de', catalogs: { setup: read('setup'), kiln: read('kiln') } };
+const panel = { text: 'das Panel', forms: { acc: 'das Panel', dat: 'dem Panel' }, en: 'the panel' };
+const german = { lang: 'de', catalogs: { setup: read('setup'), kiln: read('kiln'), names: { the: new Map([['the panel', panel]]) } } };
 
 function wizard(de: boolean) {
   const s = demoSession(s1Demo, 'connect');
@@ -35,13 +36,13 @@ function wizard(de: boolean) {
 describe('the wizard in German', () => {
   it('names its rail and Connect screen in German, and stays English without a provider', () => {
     const s = wizard(true);
-    expect(screen.getByRole('heading', { name: 'Versetzen wir dein Panel in den Wiederherstellungsmodus' })).toBeTruthy();
+    expect(screen.getByRole('heading', { name: 'Versetzen wir das Panel in den Wiederherstellungsmodus' })).toBeTruthy();
     expect(screen.getAllByText('Installieren').length).toBeGreaterThan(0);
     expect(screen.getByRole('button', { name: 'Verbinden' })).toBeTruthy();
     s.close();
     cleanup();
     const en = wizard(false);
-    expect(screen.getByRole('heading', { name: 'Let\'s put your panel in recovery mode' })).toBeTruthy();
+    expect(screen.getByRole('heading', { name: 'Let’s put the panel in recovery mode' })).toBeTruthy();
     en.close();
   });
 

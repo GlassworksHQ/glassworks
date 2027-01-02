@@ -304,7 +304,8 @@ describe('every flash demo screen', () => {
     expect(embers()).toEqual(['Try again']);
     fireEvent.click(screen.getByRole('button', { name: 'Report this' }));
     expect(await screen.findByDisplayValue('Kiln couldn’t download system.img for Glassworks.')).toBeTruthy();
-    const href = screen.getByText('Post it publicly on GitHub instead').getAttribute('href') ?? '';
+    fireEvent.click(screen.getByRole('button', { name: 'Preview' }));
+    const href = screen.getByText('Open it on GitHub').getAttribute('href') ?? '';
     const report = new URL(href);
     expect(report.searchParams.get('template')).toBe('bug.yml');
     expect(report.searchParams.get('what')).toContain('system.img for Glassworks');

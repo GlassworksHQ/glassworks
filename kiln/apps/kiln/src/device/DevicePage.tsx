@@ -27,7 +27,7 @@ import { StandardSession } from '../standard/session';
 import { StandardRoutes } from '../standard/StandardWizard';
 import { ROUTES, status, stepOf, type Step } from '../wizard/routes';
 import { Browser } from '../wizard/screens';
-import type { RailMark, RailStep } from '../wizard/state';
+import type { HomeLeft, RailMark, RailStep } from '../wizard/state';
 import { Fastboot } from '@glassworks/fastboot';
 import { APP_DEMOS, appDemo, type AppDemo } from './demo';
 import type { AdbAsk } from './adbAsk';
@@ -49,7 +49,7 @@ import { cap, useText } from '../i18n/I18n';
 import { kilnText as t, useKilnT } from '../i18n/kiln';
 import { usbKey } from './usbKey';
 import { rich } from '../i18n/rich';
-import { pickingThenAllow } from './say';
+import { checkWords, homeLeftOf, opened, pickingThenAllow } from './say';
 
 /** Demos run in `next dev` and in a build made with NEXT_PUBLIC_KILN_DEMO=1, as the wizard's do. */
 const DEMO_ON = process.env.NODE_ENV === 'development' || process.env.NEXT_PUBLIC_KILN_DEMO === '1';
@@ -127,7 +127,7 @@ export function webUsbAdb(keys: ReturnType<typeof adbKeyHolder>, authMs: number)
  * `o.credits`: the credits the install stood on, by step (an in-place install wrote no one's image: none); without it,
  * the frame's. Other fields (an app install's result) are ignored.
  */
-export type HandOver = (panel: PanelShell, o?: { readonly credits?: StepCredits; readonly keptNewer?: string; readonly [k: string]: unknown }) => StandardSession | undefined;
+export type HandOver = (panel: PanelShell, o?: { readonly credits?: StepCredits; readonly keptNewer?: string; readonly homeLeft?: HomeLeft; readonly [k: string]: unknown }) => StandardSession | undefined;
 
 /** The page's two paths on one adb key: the app over adb (AppSession), or the image over fastboot (ImageSession). */
 function realSessions(frame: DeviceFrame, on: boolean, from: ApkFrom = 'local', handOver?: HandOver, base = ''): { app: AppSession; image: ImageSession } {
@@ -144,7 +144,7 @@ function realSessions(frame: DeviceFrame, on: boolean, from: ApkFrom = 'local', 
     reopen: appAdb.reopen,
     picked: appAdb.picked,
     ...(from === 'release' ? { release: releaseRoute } : {}),
-    handOver: (p, r) => { handOver?.(p, { keptNewer: r.installed.keptNewer }); },
+    handOver: (p, r) => { handOver?.(p, { keptNewer: r.installed.keptNewer, homeLeft: homeLeftOf(r.installed) }); },
     progress: sessionProgress(`kiln:device:${base}:app`),
   }, true);
   const assets = new Assets<string>(withBase('/assets/'));
@@ -196,12 +196,14 @@ function realSessions(frame: DeviceFrame, on: boolean, from: ApkFrom = 'local', 
 function standardEntry(frame: DeviceFrame, base: string, o: { demo?: string; device?: PanelShell; wayBack?: () => void } = {}): Entry {
   const device = o.device;
   const used = usedCredits(base);
+  const homeLeft = homeLeftAt(base);
   const session = new StandardSession({
     standard: { ...standardOfDevice(frame), ...(used ? { credits: used } : {}) },
     devices: device ? { knownAdb: async () => device, requestAdb: async () => device } : webUsbDevices,
     loadKey: device ? async () => ({ publicKey: 'QAAAAdemo kiln@demo' }) as unknown as AdbKey : loadOrCreateAdbKey,
     ...(device ? { simulated: true, sleep: (ms: number) => new Promise<void>((r) => setTimeout(r, Math.min(ms, 800))) } : {}),
     wayBack: o.wayBack,
+    ...(homeLeft && { homeLeft }),
   });
   return { base, name: frame.name, session, demo: o.demo, standard: true };
 }
@@ -303,6 +305,7 @@ const PENDING = new Map<string, { panel: PanelShell; keptNewer?: string }>();
  */
 export const pageHandOver = (base: string): HandOver => (p, o) => {
   setUsedCredits(base, o?.credits);
+  setHomeLeft(base, o?.homeLeft);
   const page = HANDS.get(base);
   if (page) return page(p, o);
   PENDING.set(base, { panel: p, keptNewer: o?.keptNewer });
@@ -339,6 +342,18 @@ function setUsedCredits(base: string, used?: StepCredits): void {
 function usedCredits(base: string): StepCredits | undefined {
   if (USED.has(base)) return USED.get(base);
   try { const v = sessionStorage.getItem(usedKey(base)); return v ? JSON.parse(v) as StepCredits : undefined; } catch { return undefined; }
+}
+
+/** What the last install left undone about the home screen, kept the same way: a reload must not make it look finished. */
+const LEFT = new Map<string, HomeLeft | undefined>();
+const leftKey = (base: string) => `kiln:standard:${base}:home-left`;
+function setHomeLeft(base: string, left?: HomeLeft): void {
+  LEFT.set(base, left);
+  try { if (left) sessionStorage.setItem(leftKey(base), JSON.stringify(left)); else sessionStorage.removeItem(leftKey(base)); } catch { /* storage off */ }
+}
+function homeLeftAt(base: string): HomeLeft | undefined {
+  if (LEFT.has(base)) return LEFT.get(base);
+  try { const v = sessionStorage.getItem(leftKey(base)); return v ? JSON.parse(v) as HomeLeft : undefined; } catch { return undefined; }
 }
 
 /** The standard flow's routes, after any frame's install. */
@@ -379,6 +394,7 @@ function Log({ s }: { s: AppState }) {
     <Collapsible.Root open={open} onOpenChange={setOpen} className="tech">
       <Collapsible.Trigger className="link">{open ? t('log.hide') : t('log.show')}</Collapsible.Trigger>
       <Collapsible.Content className="tech">
+        {s.screen === 'error' && <pre className="raw">{s.error}</pre>}
         <pre className="rawlog">{[...s.log].reverse().join('\n') || t('log.empty')}</pre>
       </Collapsible.Content>
     </Collapsible.Root>
@@ -465,11 +481,14 @@ function Checks({ s, session, f }: { s: AppState; session: AppSession; f: Device
       <TestOnly f={f} />
       <h1 id="h">{r.ok ? t('app.checks.ready', { short: f.short }) : t('app.checks.cant')}</h1>
       <ol className="join">
-        {r.checks.map((c) => (
-          <li key={c.what} className={c.ok ? 'done' : 'fail'}>
-            {t('image.check', { what: c.what, found: c.found })}{!c.ok && <span className="sub-step">{t('app.checks.needs', { need: c.need ?? '' })}</span>}
-          </li>
-        ))}
+        {r.checks.map((c) => {
+          const { what, found, need } = checkWords(c);
+          return (
+            <li key={c.what} className={c.ok ? 'done' : 'fail'}>
+              {t('image.check', { what: tx(what), found: tx(found) })}{!c.ok && <span className="sub-step">{t('app.checks.needs', { need: tx(need) })}</span>}
+            </li>
+          );
+        })}
       </ol>
       <p className="small">
         {r.app ? t('app.checks.installed', { version: String(r.app.name ?? r.app.code) }) : t('app.checks.notInstalled')}{' '}
@@ -509,8 +528,6 @@ function Working({ s, f }: { s: AppState; f: DeviceFrame }) {
   );
 }
 
-const opened = (f?: string) => (!f ? t('app.opened.nothing') : /ResolverActivity|ChooserActivity/.test(f) ? t('app.opened.list') : f.split('/')[0] ?? f);
-
 /** An undo's Done (an install's is the standard flow's, with AppOutcome under it). */
 function Done({ s, session, f }: { s: AppState; session: AppSession; f: DeviceFrame }) {
   const t = useKilnT();
@@ -533,29 +550,13 @@ function Done({ s, session, f }: { s: AppState; session: AppSession; f: DeviceFr
   );
 }
 
-/** What the app's install left to say on the standard flow's Done: a home screen Android didn't take, and why. */
-export function AppOutcome({ s, f }: { s: AppState; f: DeviceFrame }) {
-  const t = useKilnT();
-  const tx = useText();
-  const r = s.result;
-  if (r?.flow !== 'install' || r.installed.home === 'set') return null;
-  const admins = r.installed.heldHomes;
-  return (
-    <p className="small" role="alert">{admins.length
-      ? t('app.outcome.admin', { admins: admins.join(', ') })
-      : r.installed.homeCheck.left.length
-        ? t('app.outcome.openedLeft', { opened: tx(opened(r.installed.homeCheck.focused)), left: r.installed.homeCheck.left.join(', '), the: f.the })
-        : t('app.outcome.opened', { opened: tx(opened(r.installed.homeCheck.focused)), the: f.the })}</p>
-  );
-}
-
 function Failed({ s, session }: { s: AppState; session: AppSession }) {
   const t = useKilnT();
+  const tx = useText();
   return (
     <section className="card err" aria-labelledby="h">
       <h1 id="h">{s.flow === 'undo' ? t('app.failed.undo') : t('app.failed.install')}</h1>
-      <p className="lede">{t('app.failed.lede')}</p>
-      <pre className="raw">{s.error}</pre>
+      <p className="lede">{s.why ? tx(s.why) : t('app.failed.lede')}</p>
       {s.flow === 'install' && <StoppedInstall frame={session.frame.id} log={s.log} stopped={s.stopped} />}
       <Foot back={{ run: () => void session.again() }} backLabel={t('app.failed.back')}>
         <TroubleReport />
@@ -651,14 +652,15 @@ function ActiveDevicePage({ frame, demo: sim, base }: { frame: DeviceFrame; demo
   /** Done's way back on the app alone: its first screen, to connect and undo there */
   /** A change React doesn't see (the entry's `handed`): the page draws again. */
   const [, redraw] = useReducer((n: number) => n + 1, 0);
-  const wayBack = useCallback(() => {
+  const toInstall = useCallback((image: boolean) => {
     // the standard flow lets go of the device first: the app's Connect opens it again (one adb connection at a time)
     const e = current();
     if (e) { e.handed = false; e.session.close(); }
-    setImageMode(false);
+    setImageMode(image);
     go(`${base}${start.search}`);
     redraw();
   }, [current, setImageMode, base, start]);
+  const wayBack = useCallback(() => { toInstall(false); }, [toInstall]);
   /** The image's way back (to the community image) leaves the standard flow's Done for the install's first screen. */
   const away = useCallback(() => {
     const e = current();
@@ -716,8 +718,9 @@ function ActiveDevicePage({ frame, demo: sim, base }: { frame: DeviceFrame; demo
   if (entry && (onStandard || (entry.handed && status(ws) !== 'finished'))) {
     const image = imageMode && live?.image;
     const before = image ? imageSteps(frame, image.state.link, image.inPlace) : appSteps(frame);
-    const outcome = live ? (image ? <LiveImageOutcome image={image} away={away} /> : <LiveAppOutcome app={live.app} />) : undefined;
-    return <StandardRoutes entry={entry} renew={renew} before={before} outcome={outcome} />;
+    const outcome = image ? <LiveImageOutcome image={image} away={away} /> : undefined;
+    const home = { connect: wayBack, ...((live?.image ?? start.m.demo) && { fastboot: () => { toInstall(true); } }) };
+    return <StandardRoutes entry={entry} renew={renew} before={before} outcome={outcome} home={home} />;
   }
   // a standard route whose session the effect above is making: nothing yet, so the install's screens don't move the address
   if (onStandard) return null;
@@ -738,11 +741,6 @@ export function LiveImageOutcome({ image, away }: { image: ImageSession; away: (
   const s = useSyncExternalStore(image.subscribe, image.get, image.get);
   const d = useDisplayFrame(image.frame);
   return image.recipe.community ? null : <ImageOutcome d={d} f={image} s={s} away={away} />;
-}
-
-export function LiveAppOutcome({ app }: { app: AppSession }) {
-  const s = useSyncExternalStore(app.subscribe, app.get, app.get);
-  return <AppOutcome s={s} f={useDisplayFrame(app.frame)} />;
 }
 
 /** `base`: the frame's route, whose step routes the address follows; none in demos and tests. */

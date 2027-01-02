@@ -166,10 +166,10 @@ describe('the screens', () => {
     expect(document.querySelector('.grants')).toBeNull(); // the block replaces the grants list's row
     cleanup();
     await show('done-old', 'You’re all set');
-    expect(block()).toBe('Silent updatesA tap eachAndroid 9 asks for a tap on each update. Updates still come from Home Assistant; someone taps Install on the tablet. Only a device owner skips the tap.');
+    expect(block()).toBe('Silent updatesA tap eachSomeone taps Install on the tablet for each update, because Android 9 asks every time. Updates still come from Home Assistant.');
     cleanup();
     await show('done-refused', 'You’re all set');
-    expect(block()).toBe('Silent updatesThis tablet said noThis tablet\'s software keeps “Install unknown apps” off. Updates still come from Home Assistant, with a tap on the tablet.');
+    expect(block()).toBe('Silent updatesNot allowedEach update waits for a tap on the tablet. Its software keeps “Install unknown apps” off. Updates still come from Home Assistant.');
     expect(document.querySelector('.warnbox')).toBeNull(); // said once, in the block
   });
 
@@ -193,8 +193,13 @@ describe('the screens', () => {
   });
 
   it('a refused install: nothing changed, said so, with Try again', async () => {
-    await show('error', 'Kiln can\'t install on this tablet');
-    expect(document.querySelector('.lede')?.textContent).toMatch(/Install via USB/); // the refusal says why itself, in the lede
+    await show('error', 'Kiln can’t install on the tablet');
+    // what to do, in Kiln's words; what Android answered is only in the details, and no other APK would help
+    expect(document.querySelector('.lede')?.textContent).toMatch(/^Turn on “Install via USB”.* Nothing was changed\.$/);
+    expect(document.querySelector('.lede')?.textContent).not.toContain('INSTALL_FAILED');
+    expect(screen.queryByText('Pick another APK')).toBeNull();
+    fireEvent.click(screen.getByText('Details'));
+    expect(document.querySelector('pre.raw')?.textContent).toContain('INSTALL_FAILED_USER_RESTRICTED');
     expect(rail()).toContain('Install:bad');
     expect(embers()).toEqual(['Try again']);
   });

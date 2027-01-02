@@ -264,7 +264,7 @@ export function Panes({ busy, steps, setup, icons }: StepProps<'panes'> & { icon
   const tx = useText();
   return (
     <section className="card" aria-labelledby="h">
-      <h1 id="h">{t('panes.title')}</h1>
+      <h1 id="h">{t('panes.title', { the: steps.the ?? DEFAULT_PANEL })}</h1>
       <p className="lede">{t('panes.lede')}</p>
       <ul className="panes" aria-label={t('panes.label')}>
         {setup.panes.map((p) => (

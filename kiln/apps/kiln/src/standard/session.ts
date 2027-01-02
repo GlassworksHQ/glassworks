@@ -16,7 +16,7 @@ import { explain, type FailureStop } from '../wizard/explain';
 import type { BootEvidence } from '../report/bootEvidence';
 import { AskBridge, Declined, flowUi } from '../wizard/flowUi';
 import { NotAnswering } from '../setup/notAnswering';
-import { doneHa, initial, reduce, type Action, type FastStartState, type Setup, type WizardState, type SavedBackup } from '../wizard/state';
+import { doneHa, initial, reduce, type Action, type FastStartState, type HomeLeft, type Setup, type WizardState, type SavedBackup } from '../wizard/state';
 import type { StandardFrame } from './frame';
 import { identifyFrame } from './detectFrame';
 import { NeedsInstall } from './ownInstall';
@@ -65,6 +65,8 @@ export interface StandardDeps {
    * none. The wizard's install session has its Undo.
    */
   wayBack?: () => void;
+  /** What the install left undone about the home screen, for Done. */
+  homeLeft?: HomeLeft;
 }
 
 /** What a session knows of the job that has Android prepare the app, for the next one on the same device. Kept in memory only: `serial` is never saved. */
@@ -118,6 +120,7 @@ export class StandardSession implements SetupSteps, WifiSteps {
     this.keyReady.catch(() => {});
     const f = sd.standard;
     this.setUp = new AdbSetUp({
+      the: f.the,
       panel: () => this.panel,
       phase: () => this.s.setup,
       show: (setup) => this.setupPhase(setup),
@@ -687,6 +690,7 @@ export class StandardSession implements SetupSteps, WifiSteps {
         backup: this.s.backup && describeBackup(this.s.backup),
         ...(this.otherLaunchers?.length ? { otherLaunchers: this.otherLaunchers } : {}),
         ...(this.keptNewer ? { keptNewer: this.keptNewer } : {}),
+        ...(this.sd.homeLeft ? { homeLeft: this.sd.homeLeft } : {}),
         ...(this.fastStart ? { fastStart: this.fastStart } : {}),
       },
     });

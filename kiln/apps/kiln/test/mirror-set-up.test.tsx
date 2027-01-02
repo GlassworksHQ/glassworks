@@ -131,7 +131,7 @@ describe('the standard flow after the app alone', () => {
     show(h.standard(), APP);
     await settle();
     expect(subs()).toEqual(['App', 'Wi-Fi', 'Home Assistant', 'Panes']);
-    expect(screen.getByRole('heading', { name: 'Choose what your panel does' })).toBeTruthy();
+    expect(screen.getByRole('heading', { name: 'Choose what the Mirror does' })).toBeTruthy();
     expect(screen.getAllByRole('switch').length).toBe(mirrorEntry.sim.panes!.length);
   });
 

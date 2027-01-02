@@ -13,7 +13,11 @@
     }
   },
   "onDevice": {
-    "title": "Auf dem Tablet"
+    "title": "Auf dem Tablet",
+    "needs": {
+      "generic": "Android 8 oder neuer",
+      "either": "Im nächsten Schritt findest du beide Versionen: eine für Android 8 und neuer, eine für Android 6 und 7. Dieser Browser verrät nicht, welches Android hier läuft."
+    }
   },
   "device": {
     "name": "Android-Gerät",

@@ -72,7 +72,7 @@ describe('the tablet after its install', () => {
     cleanup();
     await show('setup-panes');
     expect(subs()).toEqual(['App', 'Wi-Fi', 'Home Assistant', 'Panes']);
-    expect(screen.getByRole('heading', { name: 'Choose what your panel does' })).toBeTruthy();
+    expect(screen.getByRole('heading', { name: 'Choose what the tablet does' })).toBeTruthy();
   });
 
   it('Done is the S1\'s, with the tablet\'s Manage page', async () => {

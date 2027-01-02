@@ -11,6 +11,7 @@
 // the Mirror had.
 import type { PanelShell } from '@glassworks/adb';
 import { Steps, dropAdmin, grantPermissions, isDowngrade, kioskVersion, q, startApp, type StepFn } from '@glassworks/app-adb';
+import { SaidError, type DeviceCheck } from '@glassworks/kiln-core';
 import { GLASSWORKS, type MirrorApp } from './app';
 import { OTHER_HOMES, focusedActivity, makeOnlyHome, setPortrait, type HomeCheck } from './flash';
 import { checkMirrorApk } from './image';
@@ -28,7 +29,7 @@ const MIN_FREE_MB = 500;
 const COMPONENT = /^[A-Za-z0-9_.]+\/[A-Za-z0-9_.$]+$/;
 
 /** One read-only check, as the checks screen shows it. */
-export interface Check { what: string; found: string; ok: boolean; need: string }
+export type Check = DeviceCheck;
 
 export interface AppVersion { name?: string; code: number }
 
@@ -139,10 +140,10 @@ export async function checkMirror(p: PanelShell, ours: MirrorApp = GLASSWORKS): 
   const free = parseDfFreeMb((await p.run('df /data')).out);
   const abi = abis.find((a) => a === 'arm64-v8a' || a === 'armeabi-v7a');
   const checks: Check[] = [
-    { what: 'Android', found: `${release || '?'} (API ${sdk || '?'})`, ok: sdk >= 23 && sdk <= 25, need: 'Android 6 or 7 (API 23 to 25), for the legacy build' },
-    { what: 'Board', found: platform || 'unknown', ok: platform === 'msm8916', need: 'Qualcomm MSM8916, the original Mirror' },
-    { what: 'Processor', found: abis.join(', ') || 'unknown', ok: !!abi, need: 'arm64-v8a or armeabi-v7a' },
-    { what: 'Free space', found: free === undefined ? 'unknown' : `${Math.round(free)} MB`, ok: (free ?? 0) >= MIN_FREE_MB, need: `${MIN_FREE_MB} MB` },
+    { what: 'Android', found: `${release || '?'} (API ${sdk || '?'})`, ok: sdk >= 23 && sdk <= 25, need: 'Android 6–7 (API 23–25)', id: 'android' },
+    { what: 'Board', found: platform || 'unknown', ok: platform === 'msm8916', need: 'Qualcomm MSM8916', id: 'board' },
+    { what: 'Processor', found: abis.join(', ') || 'unknown', ok: !!abi, need: 'arm64-v8a, armeabi-v7a', id: 'processor' },
+    { what: 'Free space', found: free === undefined ? 'unknown' : `${Math.round(free)} MB`, ok: (free ?? 0) >= MIN_FREE_MB, need: `${MIN_FREE_MB} MB`, id: 'space' },
   ];
   const app = await kioskVersion(p, undefined, ours);
   const home = await preferredHome(p);
@@ -154,10 +155,10 @@ export async function checkMirror(p: PanelShell, ours: MirrorApp = GLASSWORKS): 
 /** pm's refusals that someone testing with the wrong file would hit, said plainly. */
 function installError(out: string, ours: MirrorApp): Error {
   const why = /\[?(INSTALL_[A-Z_]+|Failure \[[^\]]+\])/.exec(out)?.[1] ?? out.trim();
-  if (/OLDER_SDK/.test(out)) return new Error(`this APK needs a newer Android than the Mirror's: pick ${ours.name}'s legacy build. Nothing was changed. (${why})`);
-  if (/NO_MATCHING_ABIS/.test(out)) return new Error(`this APK has no code for the Mirror's processor. Nothing was changed. (${why})`);
+  if (/OLDER_SDK/.test(out)) return new SaidError(`this APK needs a newer Android than the Mirror's: pick ${ours.name}'s legacy build. Nothing was changed. (${why})`, { code: 'otherAndroid', args: { app: ours.name } });
+  if (/NO_MATCHING_ABIS/.test(out)) return new SaidError(`this APK has no code for the Mirror's processor. Nothing was changed. (${why})`, { code: 'otherChip' });
   if (/UPDATE_INCOMPATIBLE|INCONSISTENT_CERTIFICATES/.test(out)) {
-    return new Error(`${ours.name} on the Mirror is signed with another key, so Android won't update it. Undo first, then install this one. Nothing was changed. (${why})`);
+    return new SaidError(`${ours.name} on the Mirror is signed with another key, so Android won't update it. Undo first, then install this one. Nothing was changed. (${why})`, { code: 'undoFirst' });
   }
   return new Error(`installing ${ours.name} failed: ${why}`);
 }

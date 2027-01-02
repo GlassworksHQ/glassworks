@@ -164,12 +164,12 @@ export async function readDevice(p: PanelShell): Promise<DeviceFacts> {
 export async function planInstall(p: PanelShell, apk: Uint8Array): Promise<Plan> {
   const device = await readDevice(p);
   // without ro.hardware Kiln can't rule out a frame of its own (the S1), so it doesn't guess
-  if (!device.hardware) throw new Refused('Kiln couldn\'t read this device\'s hardware (ro.hardware), so it can\'t tell whether it is a panel with its own install, such as the Aqara S1 Plus. Unplug it, plug it in again and try again.');
+  if (!device.hardware) throw new Refused('Kiln couldn\'t read this device\'s hardware (ro.hardware), so it can\'t tell whether it is a panel with its own install, such as the Aqara S1 Plus. Unplug it, plug it in again and try again.', { code: 'hardware' });
   const own = ownFrame(device);
   if (own) throw new OwnFrameRefused(own, `This is an ${own.name}, which has its own install in Kiln (${own.route}). Glassworks for Android would take its app's place as the home screen.`);
   const app = appFor(device.sdk);
   if (!app) {
-    throw new Refused(`Glassworks needs Android 6 (API ${MIN_API}) or newer, and this device runs Android ${device.release || androidName(device.sdk)} (API ${device.sdk || '?'}).`);
+    throw new Refused(`Glassworks needs Android 6 (API ${MIN_API}) or newer, and this device runs Android ${device.release || androidName(device.sdk)} (API ${device.sdk || '?'}).`, { code: 'tooOld', args: { version: device.release || androidName(device.sdk) } });
   }
   let info: ApkInfo;
   try {
@@ -178,15 +178,15 @@ export async function planInstall(p: PanelShell, apk: Uint8Array): Promise<Plan>
     throw new Refused(`${(e as Error).message}.`);
   }
   const which = APPS.find((a) => a.package === info.package);
-  if (!which) throw new Refused(`This APK is ${info.package}, not Glassworks: pick ${app.name} (${app.package}).`);
+  if (!which) throw new Refused(`This APK is ${info.package}, not Glassworks: pick ${app.name} (${app.package}).`, { code: 'otherApp', args: { app: app.name, pkg: info.package } });
   if (which !== app) {
-    throw new Refused(`This APK is ${which.name}, for Android ${androidName(which.apis.min)}${which.apis.max ? ` to ${androidName(which.apis.max)}` : ' and newer'}. This device runs Android ${androidName(device.sdk)}: pick ${app.name} (${app.package}).`);
+    throw new Refused(`This APK is ${which.name}, for Android ${androidName(which.apis.min)}${which.apis.max ? ` to ${androidName(which.apis.max)}` : ' and newer'}. This device runs Android ${androidName(device.sdk)}: pick ${app.name} (${app.package}).`, { code: 'otherAndroid', args: { app: app.name } });
   }
   const min = info.minSdk ?? 1;
-  if (typeof min !== 'number' || min > device.sdk) throw new Refused(`This APK needs Android API ${min}, and this device runs API ${device.sdk}.`);
+  if (typeof min !== 'number' || min > device.sdk) throw new Refused(`This APK needs Android API ${min}, and this device runs API ${device.sdk}.`, { code: 'otherAndroid', args: { app: app.name } });
   const abi = info.abis.length ? device.abis.find((a) => info.abis.includes(a)) : undefined;
   if (info.abis.length && device.abis.length && !abi) {
-    throw new Refused(`This APK has code for ${info.abis.join(', ')}, and this device runs ${device.abis.join(', ')}: pick the APK for ${device.abis[0]}.`);
+    throw new Refused(`This APK has code for ${info.abis.join(', ')}, and this device runs ${device.abis.join(', ')}: pick the APK for ${device.abis[0]}.`, { code: 'otherChip' });
   }
   const installed = await kioskVersion(p, undefined, app);
   return { device, identified: identifyAdb(device), app, apk: info, ...(abi ? { abi } : {}), ...(installed ? { installed } : {}) };
@@ -196,11 +196,11 @@ export async function planInstall(p: PanelShell, apk: Uint8Array): Promise<Plan>
 function installError(out: string, app: GenericApp): Error {
   const why = /\[?(INSTALL_[A-Z_]+|Failure \[[^\]]+\])/.exec(out)?.[1] ?? (out.trim() || 'no answer');
   if (/UPDATE_INCOMPATIBLE|INCONSISTENT_CERTIFICATES/.test(out)) {
-    return new Refused(`${app.name} on this device is signed with another key, so Android won't update it. Uninstall it first (its settings go with it), then install this one. (${why})`);
+    return new Refused(`${app.name} on this device is signed with another key, so Android won't update it. Uninstall it first (its settings go with it), then install this one. (${why})`, { code: 'otherKey', args: { app: app.name } });
   }
-  if (/USER_RESTRICTED/.test(out)) return new Refused(`The device refused an install over USB. Some vendor builds have an "Install via USB" switch in Developer options: turn it on and try again. (${why})`);
-  if (/INSUFFICIENT_STORAGE/.test(out)) return new Refused(`The device is out of space for ${app.name}. (${why})`);
-  if (/NO_MATCHING_ABIS/.test(out)) return new Refused(`This APK has no code for this device's processor. (${why})`);
+  if (/USER_RESTRICTED/.test(out)) return new Refused(`The device refused an install over USB. Some vendor builds have an "Install via USB" switch in Developer options: turn it on and try again. (${why})`, { code: 'usbOff' });
+  if (/INSUFFICIENT_STORAGE/.test(out)) return new Refused(`The device is out of space for ${app.name}. (${why})`, { code: 'noSpace', args: { app: app.name } });
+  if (/NO_MATCHING_ABIS/.test(out)) return new Refused(`This APK has no code for this device's processor. (${why})`, { code: 'otherChip' });
   return new Error(`installing ${app.name} failed: ${why}`);
 }
 
@@ -583,10 +583,10 @@ export async function otherEnabledHome(p: PanelShell, ours: ReadonlySet<string>)
 async function keepLastHome(p: PanelShell): Promise<void> {
   const other = await otherEnabledHome(p, new Set(APPS.map((a) => a.package))).catch((e: unknown) => { unlessLate(e); return 'error' as const; });
   if (other === 'no') {
-    throw new Refused('No other home app is on, so removing Glassworks would leave this device without a home screen. On an Amazon Fire tablet, use Amazon Fire Tablet Undo (/amazon-fire-tablet). On any other device, turn on or install another launcher first, then retry Undo.');
+    throw new Refused('No other home app is on, so removing Glassworks would leave this device without a home screen. On an Amazon Fire tablet, use Amazon Fire Tablet Undo (/amazon-fire-tablet). On any other device, turn on or install another launcher first, then retry Undo.', { code: 'lastHome' });
   }
   if (other === 'error' && !(await isConfirmedNonFireDevice(p))) {
-    throw new Refused('Could not check whether another home app is on. Keeping Glassworks installed so the device is not left without a home screen. Reconnect and retry Undo. On an Amazon Fire tablet, use Amazon Fire Tablet Undo (/amazon-fire-tablet).');
+    throw new Refused('Could not check whether another home app is on. Keeping Glassworks installed so the device is not left without a home screen. Reconnect and retry Undo. On an Amazon Fire tablet, use Amazon Fire Tablet Undo (/amazon-fire-tablet).', { code: 'homeUnknown' });
   }
 }
 
@@ -632,15 +632,15 @@ async function undoWith(p: PanelShell, o: NonNullable<Parameters<typeof undoGene
     }
     const lines = answerLines(prev?.out ?? '');
     if (lines.includes('enabled')) {
-      throw new Refused('Kiln disabled Amazon Fire Launcher when installing Glassworks. Use Amazon Fire Tablet Undo (/amazon-fire-tablet) so the stock launcher is re-enabled before Glassworks is removed.');
+      throw new Refused('Kiln disabled Amazon Fire Launcher when installing Glassworks. Use Amazon Fire Tablet Undo (/amazon-fire-tablet) so the stock launcher is re-enabled before Glassworks is removed.', { code: 'undoThere', args: { name: 'Amazon Fire Tablet' } });
     }
     if (!prev || prev.code !== 0) {
       if (!(await isConfirmedNonFireDevice(p))) {
         const why = readErr ?? lines.at(0) ?? `exit ${prev?.code ?? 'error'}`;
-        throw new Refused(`Could not check whether Kiln disabled Amazon Fire Launcher (${why}). Keeping Glassworks installed so the device is not left without a home screen. Reconnect and retry Undo.`);
+        throw new Refused(`Could not check whether Kiln disabled Amazon Fire Launcher (${why}). Keeping Glassworks installed so the device is not left without a home screen. Reconnect and retry Undo.`, { code: 'homeUnknown' });
       }
     } else if (lines.length !== 1 || lines.at(0) !== 'null') {
-      throw new Refused(`Unexpected saved Amazon Fire Launcher state (${lines.join(', ') || 'empty'}). Use Amazon Fire Tablet Undo (/amazon-fire-tablet) so the stock launcher is checked before Glassworks is removed.`);
+      throw new Refused(`Unexpected saved Amazon Fire Launcher state (${lines.join(', ') || 'empty'}). Use Amazon Fire Tablet Undo (/amazon-fire-tablet) so the stock launcher is checked before Glassworks is removed.`, { code: 'undoThere', args: { name: 'Amazon Fire Tablet' } });
     }
   }
   const left: UsbUndoLeft[] = [];

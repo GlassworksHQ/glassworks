@@ -6,7 +6,7 @@
 import { UndoMeasurement } from '../report/undo';
 import type { PanelShell } from '@glassworks/adb';
 import { apkPackage } from '@glassworks/app-adb';
-import { cap, type DeviceFrame, type DevicePhase, type DeviceReport, type Installed, type Removed } from '@glassworks/kiln-core';
+import { SaidError, cap, type DeviceFrame, type DevicePhase, type DeviceReport, type Installed, type Removed } from '@glassworks/kiln-core';
 import { FRAMES } from '../frames/catalog';
 import { kilnText as t } from '../i18n/kiln';
 import { appFailure, InstallMeasurement } from '../report/installs';
@@ -49,6 +49,8 @@ export interface AppState {
   phases: DevicePhase[];
   result?: Result;
   error?: string;
+  /** why, in Kiln's own words, for an error that has some */
+  why?: string;
   /** what the error was a stop of, for its private report */
   stopped?: Stop;
   log: string[];
@@ -322,7 +324,8 @@ export class AppSession {
       const { phase, code, last } = appFailure(this.state.phases, e);
       const stopped = stats.fail(phase, code, last, undefined, e, { connection: this.panel });
       this.log('Stopped', (e as Error).message);
-      this.set({ screen: 'error', stopped, error: (e as Error).message });
+      const said = e instanceof SaidError ? e.said : undefined;
+      this.set({ screen: 'error', stopped, error: (e as Error).message, why: said && t('usb.refused.nothing', { why: t(`usb.refused.why.${said.code}`, said.args) }, ['why']) });
     }
   }
 
