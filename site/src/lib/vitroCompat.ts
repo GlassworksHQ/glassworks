@@ -698,7 +698,7 @@ const LAYOUT_BREAK = "custom:layout-break";
 const DIVIDER_ROW = "divider";
 
 /** Custom cards Vitro draws as an entities row (EntityRowConfig.CARD_ROWS). */
-const CARD_ROWS = new Set(["custom:mushroom-template-card"]);
+const CARD_ROWS = new Set(["custom:mushroom-template-card", "custom:mini-graph-card"]);
 
 /** The cards among an entities card's rows, a conditional row's included, with the row's index. */
 function rowCards(rows: unknown): [number, Obj][] {
