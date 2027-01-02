@@ -62,7 +62,7 @@ class DashboardShelfReturnTest {
     @Before fun setUp() {
         server.otherPanels = mapOf("light" to "light")
         server.dashboards = JSONArray(
-            listOf("dash-a", "dash-b", "dash-cams", "dash-web", "dash-web2", "dash-tall", "dash-alert", "dash-grid")
+            listOf("dash-a", "dash-b", "dash-cams", "dash-web", "dash-web2", "dash-tall", "dash-alert", "dash-grid", "dash-attr", "dash-affix")
                 .map { JSONObject().put("url_path", it).put("title", it) },
         )
         server.dashboardConfigs = mapOf(
@@ -81,9 +81,17 @@ class DashboardShelfReturnTest {
                     "layout":{"grid-template-columns":"1fr 1fr","mediaquery":{"(max-height: 500px)":{"grid-template-columns":"auto 1fr"}}},
                     "cards":[{"type":"markdown","content":"Hi"}]}]}""",
             ),
+            "dash-attr" to dash(
+                """{"type":"entities","entities":[{"type":"attribute","entity":"sensor.meta","attribute":"details"}]}""",
+            ),
+            "dash-affix" to dash(
+                """{"type":"entities","entities":[{"type":"attribute","entity":"sensor.link","attribute":"info","prefix":"See "}]}""",
+            ),
         )
         server.initialEntities = JSONObject()
             .put("light.a", entity("on")).put("light.b", entity("off")).put("camera.door", entity("idle"))
+            .put("sensor.meta", JSONObject("""{"s":"ok","a":{"details":"plain"},"lc":1700000000.0,"lu":1700000000.0}"""))
+            .put("sensor.link", JSONObject("""{"s":"ok","a":{"info":"plain"},"lc":1700000000.0,"lu":1700000000.0}"""))
         val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
         engine = VitroEngine(
             fallback, { EngineSettings(listOf("192.0.2.10"), 1f, false, "$base/dash-a/main") }, { true },
@@ -389,5 +397,60 @@ class DashboardShelfReturnTest {
         assertNull("vertical resize evicted shelved dashboard", vv.shelf.held)
         page.load("$base/dash-grid/main")
         await("handed to HA frontend") { fallback.opens.size > opensBefore && !vv.dashboardShown }
+    }
+
+    /** A shelved view whose shown entity attribute turns into a YAML object or affixed link falls back to HA's frontend on return. */
+    @Test fun shelvedViewFallsBackWhenShownAttributeBecomesObjectOrAffixedLink() {
+        // 1) Object (YAML block) attribute.
+        go("dash-attr/main")
+        val treeAttr = vv.viewCache[0]!!
+        go("dash-b/main")
+        assertEquals("dash-attr", vv.shelf.held?.key?.dashboardPath)
+        go("dash-attr/main")
+        assertSame("scalar attribute restores from shelf", treeAttr, vv.viewCache[0])
+
+        go("dash-b/main")
+        val opensBeforeObj = fallback.opens.size
+        vv.store.putLocal(dev.glassworks.engine.vitro.data.EntityState("sensor.meta", "ok", mapOf("details" to mapOf("zone" to 1))))
+        idle()
+        assertNull("object attribute rejects shelf restore", vv.shelf.peekValid(vv.shelf.held!!.key, "main", vv.shelf.held!!.stamp.userId))
+        page.load("$base/dash-attr/main")
+        await("handed to HA frontend for YAML attribute") { fallback.opens.size > opensBeforeObj && !vv.dashboardShown }
+
+        // 2) Affixed http(s) link attribute (reuses the fallback browser page).
+        go("dash-affix/main")
+        val treeAffix = vv.viewCache[0]!!
+        go("dash-b/main")
+        assertEquals("dash-affix", vv.shelf.held?.key?.dashboardPath)
+        go("dash-affix/main")
+        assertSame("scalar affixed attribute restores from shelf", treeAffix, vv.viewCache[0])
+
+        go("dash-b/main")
+        vv.store.putLocal(dev.glassworks.engine.vitro.data.EntityState("sensor.link", "ok", mapOf("info" to "https://example.com/path")))
+        idle()
+        assertNull("affixed link rejects shelf restore", vv.shelf.peekValid(vv.shelf.held!!.key, "main", vv.shelf.held!!.stamp.userId))
+        page.load("$base/dash-affix/main")
+        await("handed to HA frontend for affixed link") { !vv.dashboardShown }
+    }
+
+    /** Leaving the Energy panel (when an unsupported energy meter is known) must not falsely evict a normal shelved dashboard. */
+    @Test fun returningFromEnergyPanelDoesNotFalselyEvictShelvedDashboard() {
+        go("dash-a/main")
+        val asked = server.commands("get_config").size
+        server.haConfig = JSONObject(server.haConfig.toString()).put("version", "2027.1.0")
+        server.pushEvent(server.eventSubscriptionId("core_config_updated")!!, JSONObject().put("event_type", "core_config_updated"))
+        await("2027.1 config loaded") {
+            server.commands("get_config").size > asked &&
+                vv.session?.haConfig?.invoke()?.optString("version") == "2027.1.0"
+        }
+        go("dash-b/main")
+        val held = vv.shelf.held!!
+        // Simulate Energy panel currently displayed on screen while an unknown energy resource was learned.
+        vv.drawnDashboard = { dev.glassworks.engine.vitro.model.EnergyPanel.PANEL }
+        val prefs = dev.glassworks.engine.vitro.energy.EnergyPrefs.parse(null, vv.session!!.haConfig())
+        vv.session!!.javaClass.getDeclaredField("energyPrefs").apply { isAccessible = true }.set(vv.session!!, prefs)
+        assertNotNull("energyResources is active", vv.session!!.energyResources)
+        assertTrue("outgoing header is energy panel", vv.header.isEnergyPanel)
+        assertSame("shelved non-energy dashboard stays valid", held, vv.shelf.peekValid(held.key, "main", held.stamp.userId))
     }
 }

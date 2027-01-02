@@ -12,6 +12,7 @@ import android.widget.FrameLayout
 import dev.glassworks.engine.Page
 import dev.glassworks.engine.vitro.MAX_DASHBOARD_ENTITIES
 import dev.glassworks.engine.vitro.MAX_RUNTIME_ENTITIES
+import dev.glassworks.engine.vitro.compat.AttributeValues
 import dev.glassworks.engine.vitro.compat.IslandFrontend
 import dev.glassworks.engine.vitro.compat.IslandScripts
 import dev.glassworks.engine.vitro.data.FrontendLocale
@@ -290,10 +291,12 @@ internal class DashboardShelf(private val owner: VitroView) {
     )
 
     private fun fallbackStillClear(viewCfg: ViewConfig): Boolean =
-        (viewCfg.webFallback == null && !viewCfg.hasAutoEntities && !owner.header.isEnergyPanel &&
-            owner.session?.energyResources == null && IslandFrontend.isEmpty && SvgFallback.isEmpty &&
-            owner.islands.gaveUpIslands.isEmpty() && owner.entityReason(viewCfg) == null) ||
-            owner.fallbackDecision(viewCfg, opening = false) == null
+        AttributeValues.reason(viewCfg, owner.store::get) == null &&
+            ((viewCfg.webFallback == null && !viewCfg.hasAutoEntities &&
+                owner.session?.energyResources == null && IslandFrontend.isEmpty && SvgFallback.isEmpty &&
+                owner.islands.gaveUpIslands.isEmpty() && owner.islands.gaveUpDecision(viewCfg) == null &&
+                owner.entityReason(viewCfg) == null) ||
+                owner.fallbackDecision(viewCfg, opening = false, forCurrentDashboard = false) == null)
 
     companion object {
         internal const val KEEP_MS = 2 * 60_000L
