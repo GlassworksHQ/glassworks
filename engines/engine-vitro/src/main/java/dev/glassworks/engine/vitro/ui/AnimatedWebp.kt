@@ -58,7 +58,8 @@ internal class AnimatedWebp private constructor(
     }
 
     /**
-     * Its bytes are gone: its element loads the picture again, once, unless it's hidden first. Always posted: a caller may hold
+     * Its bytes are gone: its element loads the picture again, once each time it shows, unless it's hidden first, and has a new
+     * player then. This one stays until there is one, also when the picture can't be had now. Always posted: a caller may hold
      * [VitroImageCache]'s lock, and the loader takes its own before that one.
      */
     private fun askForSource(afterMs: Long = 0L) {
@@ -70,6 +71,7 @@ internal class AnimatedWebp private constructor(
     fun show(visible: Boolean) {
         if (!visible || failed || first.isRecycled) {
             main.removeCallbacks(reload)
+            evictedNotified = false
             shown.remove(this)
             if (shown.isEmpty()) {
                 stopWatching?.invoke()
@@ -185,8 +187,9 @@ internal class AnimatedWebp private constructor(
             sources.put(first, Source(if (bytes.size == length) bytes else bytes.copyOf(length), first.allocationByteCount + length))
         }
 
+        /** A player for the animation that [first] begins, or null for any other picture. Without its bytes it asks for them as it shows. */
         fun forImage(view: ImageView, first: Bitmap, main: Handler, onEvicted: () -> Unit = {}): AnimatedWebp? =
-            sources.get(first)?.let { AnimatedWebp(view, first, main, onEvicted) }
+            if (first in frames) AnimatedWebp(view, first, main, onEvicted) else null
 
         /** How long a picture on screen stands still after low memory, before it's loaded and plays again. */
         internal const val RELOAD_MS = 10_000L
@@ -194,6 +197,7 @@ internal class AnimatedWebp private constructor(
         /** [again]: those on screen come back by themselves, a little later. Nothing else would start them on a page left alone. */
         fun clear(again: Boolean = false) {
             sources.evictAll()
+            if (!again) frames.clear() // another person's
             // A token change can originate on a loader thread. Leave any new arrivals alone.
             fun release() {
                 // All of them at once: a place that one of them frees is for a picture that still has its bytes.

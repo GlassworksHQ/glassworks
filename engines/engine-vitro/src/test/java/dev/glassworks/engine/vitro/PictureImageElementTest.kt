@@ -719,6 +719,74 @@ class PictureImageElementTest {
         }
     }
 
+    /** Its entity goes off, which grays it out, and on again while its bytes are gone. */
+    private fun turnedOffAndOnWithoutItsBytes(lose: () -> Unit) {
+        store.putLocal(EntityState("fan.den", "on", emptyMap()))
+        val card = buildCard("""{"type":"image","entity":"fan.den","image":"$loop","style":{"left":"50%","top":"50%","width":"40px"}}""")
+        val floor = all(card).first { it.javaClass.simpleName == "FloorplanLayout" } as ViewGroup
+        val image = all(floor.getChildAt(1)).filterIsInstance<ImageView>().single()
+        try {
+            await("plays") { image.drawable is Animatable }
+            lose()
+            store.putLocal(EntityState("fan.den", "off", emptyMap()))
+            idleMainLooper()
+            assertNotNull("gray", image.colorFilter)
+            store.putLocal(EntityState("fan.den", "on", emptyMap()))
+            idleMainLooper()
+            assertNull(image.colorFilter)
+            await("plays again by itself") { image.drawable is Animatable }
+            store.putLocal(EntityState("fan.den", "off", emptyMap()))
+            await("and in gray") { image.drawable is Animatable && image.colorFilter != null }
+        } finally {
+            VitroImageCache.clear()
+        }
+    }
+
+    @Test fun anAnimatedWebpPlaysOnWhenItsEntityTurnsOffAndOnAfterItsBytesAreGone() = turnedOffAndOnWithoutItsBytes { pushOutOfTheStore() }
+    @Test fun anAnimatedWebpPlaysOnWhenItsEntityTurnsOffAndOnAfterLowMemory() =
+        turnedOffAndOnWithoutItsBytes { VitroImageCache.trim(ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW) }
+
+    /** Home Assistant is away as the bytes are asked for again: the picture stands still, and plays once it can be had. */
+    @Test
+    fun anAnimatedWebpThatCantBeLoadedAgainStaysInPlace() {
+        val bytes = Base64.decode(loop.substringAfter(','), Base64.NO_WRAP)
+        val there = java.util.concurrent.atomic.AtomicBoolean(true)
+        val asked = java.util.concurrent.atomic.AtomicInteger()
+        val server = com.sun.net.httpserver.HttpServer.create(java.net.InetSocketAddress("127.0.0.1", 0), 0).apply {
+            createContext("/fan.webp") { call ->
+                asked.incrementAndGet()
+                if (there.get()) {
+                    call.responseHeaders.add("Content-Type", "image/webp")
+                    call.sendResponseHeaders(200, bytes.size.toLong())
+                    call.responseBody.use { it.write(bytes) }
+                } else call.sendResponseHeaders(503, -1)
+                call.close()
+            }
+            start()
+        }
+        try {
+            val url = "http://127.0.0.1:${server.address.port}/fan.webp"
+            val card = buildCard("""{"type":"image","image":"$url","style":{"left":"50%","top":"50%","width":"40px"}}""")
+            val floor = all(card).first { it.javaClass.simpleName == "FloorplanLayout" } as ViewGroup
+            val image = all(floor.getChildAt(1)).filterIsInstance<ImageView>().first()
+            await("plays") { image.drawable is Animatable }
+            there.set(false)
+            val before = asked.get()
+            VitroImageCache.trim(ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW)
+            org.robolectric.shadows.ShadowLooper.idleMainLooper(AnimatedWebp.RELOAD_MS, java.util.concurrent.TimeUnit.MILLISECONDS)
+            await("asked for") { asked.get() > before }
+            repeat(40) { idleMainLooper(); Thread.sleep(5) }
+            assertTrue("it stands still: ${image.drawable}", image.drawable is BitmapDrawable && image.isShown)
+            there.set(true)
+            card.setViewHidden(true)
+            card.setViewHidden(false)
+            await("plays again") { image.drawable is Animatable }
+        } finally {
+            server.stop(0)
+            VitroImageCache.clear()
+        }
+    }
+
     /**
      * More animated pictures on screen than play at a time, and the memory runs low or another person signs in: [VitroImageCache]
      * holds its lock then, and the loader's own comes before it. A load begun in there waits for ever for a download that's ending.

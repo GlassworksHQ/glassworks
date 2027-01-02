@@ -327,8 +327,10 @@ internal class PictureImageElement(
         }
         loadingUrl = url
         askedUrl = url
+        // An animation on screen that's read again for its bytes: if that fails now, it stands still meanwhile.
+        val again = url == shownUrl && playback != null
         val refused = {
-            if (request == imageRequest) {
+            if (request == imageRequest && !again) {
                 clearShownImage()
                 broken.show(url)
             }
@@ -337,7 +339,7 @@ internal class PictureImageElement(
             if (request != imageRequest) return@load
             loadingUrl = null
             if (bmp == null) {
-                clearShownImage()
+                if (!again) clearShownImage()
                 return@load
             }
             shownUrl = url
@@ -404,12 +406,11 @@ internal class PictureImageElement(
         if (imageView.drawable is Animatable) return
         val next = filtered.source?.let {
             AnimatedWebp.forImage(imageView, it, ctx.main) {
-                shownUrl = null
-                askedUrl = null
-                if (playback != null && isAttachedToWindow) unlinkMedia()
-                playback = null
-                media = null
-                updateVisuals()
+                // One on its way already brings them.
+                if (loadingUrl == null) {
+                    askedUrl = null
+                    updateVisuals()
+                }
             }
         }
         if (playback == null && next == null) return
