@@ -57,7 +57,7 @@ it('review is local, opt-in clears on removal or close and the public copy exclu
   const checked = () => screen.getByRole<HTMLInputElement>('checkbox', { name: /Include these lines/ }).checked;
   click('Report a problem');
   const contact = screen.getByRole<HTMLInputElement>('textbox', { name: 'How can we reach you? (optional)' });
-  expect(contact.placeholder).toMatch(/email.*GitHub.*Discord/);
+  expect(contact.placeholder).toMatch(/^Email.*GitHub.*Discord/);
   expect(contact.value).toBe('');
   expect(contact.maxLength).toBe(120);
   expect(screen.getByText(/Leave it blank to check for replies on your receipt/)).toBeTruthy();

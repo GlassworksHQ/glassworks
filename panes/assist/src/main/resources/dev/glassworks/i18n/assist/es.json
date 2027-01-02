@@ -94,6 +94,7 @@
   "assist.none": "Ninguno",
   "assist.notAllowed": "Sin permiso para usar el micrófono",
   "assist.notSaved": "Modelo no guardado",
+  "assist.notSet": "Sin definir",
   "assist.off": "El control por voz está desactivado. El micrófono está cerrado y las entidades de voz no estarán disponibles en Home Assistant hasta que actives el control por voz.",
   "assist.offline": "El modelo de palabra de activación no se pudo descargar: el panel no puede acceder a GitHub. Asegúrate de que pueda acceder a internet.",
   "assist.overlay": "Capa de voz",

@@ -85,7 +85,7 @@ internal class PocketUpdateCard(context: Context, private val look: OverlayLook,
             else Says(T("pocket.update.allow"), T("pocket.update.allow.body"), T("pocket.update.allow.go"), T("pocket.notNow"))
         is State.Downloading -> {
             val bytes = s.offer.apk?.size ?: 0
-            Says(T("pocket.update.downloading"), closes(T("pocket.update.progress", "done" to PocketUpdates.megabytes((bytes * s.fraction).toLong()), "size" to size(s))), no = T("pocket.update.cancel"), fraction = s.fraction)
+            Says(T("pocket.update.downloading"), closes(T("pocket.update.progress", "done" to PocketUpdates.megabytes((bytes * s.fraction).toLong(), least = 0), "size" to size(s))), no = T("pocket.update.cancel"), fraction = s.fraction)
         }
         is State.Ready -> Says(T("pocket.update.ready"), T("pocket.update.ready.body"), T("pocket.update.install"), T("pocket.notNow"))
         is State.Installing -> Says(T("pocket.update.installing"), T("pocket.update.ready.body"))
@@ -125,6 +125,7 @@ internal class PocketUpdateCard(context: Context, private val look: OverlayLook,
     private fun button(v: TextView) = v.apply {
         textSize = 14f
         setPadding(px(14), px(12), px(14), px(12))
+        minHeight = px(44)
         gravity = Gravity.CENTER
     }
 

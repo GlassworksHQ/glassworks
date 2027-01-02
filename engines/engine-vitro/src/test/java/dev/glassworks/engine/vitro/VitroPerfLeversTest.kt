@@ -1323,4 +1323,64 @@ class VitroPerfLeversTest {
             dev.glassworks.engine.vitro.cards.AnimatorScale.reader = prevScale
         }
     }
+
+    // Beside an animated card a still column is one layer. A finger on a slider in it takes that off, and the big cards beside
+    // the slider's go on their own: without, each frame of the drag drew them all anew.
+    @Test
+    @Config(qualifiers = "w1280dp-h800dp-mdpi")
+    fun aDragInAStillColumnRedrawsOnlyItsOwnBigCard() {
+        val prevScale = dev.glassworks.engine.vitro.cards.AnimatorScale.reader
+        dev.glassworks.engine.vitro.cards.AnimatorScale.reader = { 1f }
+        try {
+            val store = EntityStore()
+            put(store, "weather.home", "rainy", "temperature" to 14.0, "temperature_unit" to "°C", "supported_features" to 3)
+            put(store, "light.kitchen", "on", "brightness" to 128, "supported_color_modes" to listOf("brightness"), "color_mode" to "brightness")
+            for (i in 1..8) put(store, "sensor.s$i", "$i")
+            val rows = (1..8).joinToString(",") { "\"sensor.s$it\"" }
+            val vv = vitroView(store, """{"views": []}""")
+            vv.layerPool.cardLayers = LayerPool.CardLayers.BIG
+            activity.setContentView(vv)
+            idle()
+            vv.setDashboard(LovelaceParser.parseDashboard(JSONObject("""{"views": [{"title": "Home", "type": "sections", "sections": [
+                {"type": "grid", "cards": [{"type": "custom:clock-weather-card", "entity": "weather.home"}]},
+                {"type": "grid", "cards": [{"type": "tile", "entity": "light.kitchen", "features": [{"type": "light-brightness"}]},
+                    {"type": "entities", "entities": [$rows]}, {"type": "entities", "entities": [$rows]}]}]}]}""")), null)
+            vv.measure(View.MeasureSpec.makeMeasureSpec(1280, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(800, View.MeasureSpec.EXACTLY))
+            vv.layout(0, 0, 1280, 800)
+            val slider = all(vv).filterIsInstance<dev.glassworks.engine.vitro.cards.HaHorizontalSliderView>().single()
+            val lists = all(vv).filterIsInstance<EntitiesCardView>()
+            val column = generateSequence(slider as View) { it.parent as? View }.first { it.layerType == View.LAYER_TYPE_HARDWARE }
+            fun layersOf(v: View) = generateSequence(v) { it.parent as? View }.takeWhile { it !== vv }.count { it.layerType == View.LAYER_TYPE_HARDWARE }
+            fun finger(action: Int, at: Float) = android.view.MotionEvent.obtain(0, 16, action, slider.width * at, slider.height / 2f, 0).let { slider.dispatchTouchEvent(it); it.recycle() }
+            assertEquals("at rest each is in the column's layer only", listOf(1, 1), lists.map(::layersOf))
+            finger(android.view.MotionEvent.ACTION_DOWN, 0.2f)
+            finger(android.view.MotionEvent.ACTION_MOVE, 0.6f)
+            assertEquals("the column moves", View.LAYER_TYPE_NONE, column.layerType)
+            assertEquals("the slider's card is drawn straight to the screen", 0, layersOf(slider))
+            assertEquals("the still cards drawn anew in each frame", 0, lists.count { layersOf(it) == 0 })
+            finger(android.view.MotionEvent.ACTION_UP, 0.6f)
+            assertEquals("the column again", View.LAYER_TYPE_HARDWARE, column.layerType)
+            assertEquals("and no layer in a layer", listOf(1, 1), lists.map(::layersOf))
+        } finally {
+            dev.glassworks.engine.vitro.cards.AnimatorScale.reader = prevScale
+        }
+    }
+
+    @Test
+    fun inFlightHaMotionSnapsWhenShellLayersOnModalOpen() {
+        val store = EntityStore()
+        put(store, "light.lounge", "on")
+        val vv = vitroView(store, """{"views": [{"title": "Home", "cards": [{"type": "tile", "entity": "light.lounge"}]}]}""")
+        activity.setContentView(vv)
+        vv.measure(View.MeasureSpec.makeMeasureSpec(1280, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(800, View.MeasureSpec.EXACTLY))
+        vv.layout(0, 0, 1280, 800)
+        val tile = all(vv).filterIsInstance<TileCardView>().single()
+        var lastT = 0f
+        val anim = checkNotNull(dev.glassworks.engine.vitro.cards.HaMotion.run(tile, 180L) { lastT = it })
+        assertTrue(anim.isStarted)
+        vv.shell.setLayerType(View.LAYER_TYPE_HARDWARE, null)
+        dev.glassworks.engine.vitro.cards.HaMotion.settleUnder(vv.shell)
+        assertEquals("in-flight transition snaps to end value", 1f, lastT, 0.001f)
+        assertFalse("animator cancelled on settle", anim.isRunning)
+    }
 }

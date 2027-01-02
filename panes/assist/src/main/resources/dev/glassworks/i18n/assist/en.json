@@ -94,6 +94,7 @@
   "assist.none": "None",
   "assist.notAllowed": "Microphone not allowed",
   "assist.notSaved": "Model not saved",
+  "assist.notSet": "Not set",
   "assist.off": "Voice is off. The microphone is closed, and its entities are unavailable in Home Assistant until you turn it on.",
   "assist.offline": "The wake word model couldn't be downloaded: the panel couldn't reach GitHub. Check that it can reach the internet.",
   "assist.overlay": "Voice overlay",

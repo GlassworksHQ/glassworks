@@ -2,12 +2,12 @@
 import { after, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createHmac, randomBytes, randomUUID } from 'node:crypto';
-import { start } from './raw.mjs';
+import { ownLog, start } from './raw.mjs';
 import { look } from '../src/mail-look.mjs';
 import { languages, mailWords } from '../src/mail-words.mjs';
 import { isAutomatic, isGenuine, keptText, newText, wholeText } from '../src/mail-answer.mjs';
 import { senderOf } from '../src/mail-in.mjs';
-import { canProve, replyReady, who } from '../src/mail.mjs';
+import { replyReady, who } from '../src/mail.mjs';
 import { longestText, open, optionsFor } from '../public/kiln-report.mjs';
 
 const kiln = 'http://127.0.0.1:5174';
@@ -25,21 +25,23 @@ const ok = async (response) => {
 };
 
 const importObject = "import { DurableObject } from 'cloudflare:workers';";
-const clock = 'globalThis.realNow ??= Date.now; Date.now = () => globalThis.realNow() + (globalThis.ahead ?? 0);\n';
+// Every clock here starts at noon of the next UTC day: the limits count by those days, and a test shouldn't depend on when it runs.
+const noon = new Date().setUTCHours(36, 0, 0, 0) - Date.now();
+const clock = `globalThis.realNow ??= Date.now; Date.now = () => globalThis.realNow() + (globalThis.ahead ?? ${noon});\n`;
 const key = 'read-' + random();
 const passed = { spf: 'pass', dkim: 'pass', dmarc: 'pass' };
 /** `answer` is what Resend says to a mail of ours, and `read` what it says when one it received is asked for. */
-async function setup({ patch = [], inbox = [], bindings = {}, hear, answer, read, dns } = {}) {
+async function setup({ patch = [], inbox = [], bindings = {}, hear, answer, read } = {}) {
   const mails = [],
     stored = new Map(),
     /** Every time a received mail was asked for. */
     gets = [],
     /** Whatever else was asked for, and never should be. */
     strange = [],
-    /** The names whose TXT records were asked for. */
+    /** Whatever was asked of the DNS other than where a domain takes its mail. */
     lookups = [],
     secret = randomBytes(24).toString('base64');
-  let ahead = 0;
+  let ahead = noon;
   const s = await start(
     {
       // The same person has many reports here.
@@ -68,9 +70,8 @@ async function setup({ patch = [], inbox = [], bindings = {}, hear, answer, read
         const url = new URL(req.url);
         if (url.hostname === 'cloudflare-dns.com') {
           const [name, type] = ['name', 'type'].map((key) => url.searchParams.get(key));
-          if (type === 'TXT') lookups.push(name);
-          if (type === 'TXT' && dns) return dns(name);
-          return Response.json({ Status: 0, Answer: [type === 'TXT' ? { type: 16, data: '"v=DMARC1; p=none"' } : { type: 15, data: '10 mx.example.' }] });
+          if (type !== 'MX') lookups.push(name);
+          return Response.json({ Status: 0, Answer: [{ type: 15, data: '10 mx.example.' }] });
         }
         const [, id] = /^https:\/\/api\.resend\.com\/emails\/receiving\/([^/?]+)\?html_format=cid$/.exec(req.url) ?? [];
         if (id) {
@@ -261,7 +262,7 @@ test('mail that is none of our business ends with its event: nothing is asked fo
   assert.equal(JSON.stringify(await s.peek('SELECT * FROM reports')), before);
   assert.deepEqual(await s.peek('SELECT * FROM answers'), []);
   await new Promise((resolve) => setTimeout(resolve, 200));
-  assert.equal(log, '');
+  assert.equal(ownLog(log), '');
 });
 
 test('nothing in an event counts before its signature does', async () => {
@@ -291,16 +292,14 @@ test('only the owner gets in: the address, the sender and the sender’s proof',
     'their name only': { from: 'eve@evil.example', headers: { 'reply-to': 'robin@example.com' } },
     // The event names the owner, and the mail is from somebody else.
     'another sender than the event says': { from: 'eve@evil.example', told: { from: 'robin@example.com' } },
-    'SPF alone': { auth: { spf: 'pass', dkim: 'fail', dmarc: 'fail' } },
-    'SPF and DMARC, without a signature': { auth: { spf: 'pass', dkim: 'gray', dmarc: 'pass' } },
-    'a signature, but no DMARC': { auth: { spf: 'pass', dkim: 'pass', dmarc: 'gray' } },
-    // Resend keeps one value for each header, so a second From can only show as a DMARC check that wasn't made.
-    'maybe two From fields, of which one is left': { auth: { spf: 'pass', dkim: 'pass', dmarc: 'gray' }, field: 'Robin <robin@example.com>' },
+    'a failed DMARC check': { auth: { ...passed, dmarc: 'fail' } },
+    'neither DKIM nor SPF': { auth: { spf: 'fail', dkim: 'fail', dmarc: 'gray' } },
+    'no result for either': { auth: { spf: 'gray', dkim: 'gray', dmarc: 'pass' } },
     'a DMARC check that didn’t work': { auth: { ...passed, dmarc: 'processing_failed' } },
-    'a signature check that didn’t work': { auth: { ...passed, dkim: 'processing_failed' } },
+    'checks that didn’t work': { auth: { spf: 'processing_failed', dkim: 'processing_failed', dmarc: 'pass' } },
     'an unknown result': { auth: { ...passed, dmarc: 'unknown' } },
     'a word from the future': { auth: { ...passed, dmarc: 'pass_with_warnings' } },
-    'another spelling': { auth: { ...passed, dkim: 'PASS' } },
+    'another spelling': { auth: { spf: 'PASS', dkim: 'PASS', dmarc: 'pass' } },
     'a list': { auth: { ...passed, dmarc: ['pass'] } },
     'only one result': { auth: { dmarc: 'pass' } },
     'no results': { auth: null },
@@ -336,10 +335,15 @@ test('only the owner gets in: the address, the sender and the sender’s proof',
   await send(r.to, { field: "'robin@example.com' <robin@example.com>", text: 'In quotes' });
   await send(r.to, { field: 'Example, Robin (at home) <robin@example.com>', text: 'Comma' });
   await send(r.to, { auth: { ...passed, spf: 'gray' }, text: 'Forwarded' });
+  // A domain without DMARC, with a signature or without one, and one that only has SPF.
+  await send(r.to, { auth: { ...passed, dmarc: 'gray' }, text: 'No DMARC' });
+  await send(r.to, { auth: { spf: 'fail', dkim: 'pass', dmarc: 'gray' }, text: 'DKIM' });
+  await send(r.to, { auth: { spf: 'pass', dkim: 'gray', dmarc: 'gray' }, text: 'SPF' });
+  await send(r.to, { auth: { spf: 'pass', dkim: 'gray', dmarc: 'pass' }, text: 'SPF and DMARC' });
   // Our address can be among others, or come from a mailbox that forwards to it.
   await send('a@example.com', { told: { to: ['a@example.com'], cc: [r.to] }, text: 'Copy' });
   await send('a@example.com', { told: { received_for: [r.to] }, text: 'For us' });
-  assert.deepEqual(answers(await r.see()), ['It works now.', 'Plain', 'Twice', 'In quotes', 'Comma', 'Forwarded', 'Copy', 'For us']);
+  assert.deepEqual(answers(await r.see()), ['It works now.', 'Plain', 'Twice', 'In quotes', 'Comma', 'Forwarded', 'No DMARC', 'DKIM', 'SPF', 'SPF and DMARC', 'Copy', 'For us']);
 });
 
 test('the address ends with the report, the contact and nothing sooner', async () => {
@@ -398,95 +402,63 @@ test('nobody wrote an automatic answer, and our own mails are none', async () =>
   assert.deepEqual(answers(await own.see()), []);
 });
 
-test('only who can prove an answer is asked for one, and only the domain is looked up', async () => {
-  const record = (...data) => Response.json({ Status: 0, Answer: data.map((text) => ({ type: 16, data: text })) });
-  const none = () => Response.json({ Status: 3 });
-  const names = { '_dmarc.example.com': () => record('"v=DMARC1; p=reject"'), '_dmarc.broken.example': () => new Response(null, { status: 500 }) };
-  let log = '';
-  const hear = (...streams) => streams.forEach((stream) => stream.on('data', (data) => (log += data)));
-  const s = await setup({ hear, dns: (name) => (names[name] ?? none)() });
+test('every mail says it can be replied to, whatever the domain', async () => {
+  const s = await setup({ answer: (n) => (n === 1 ? new Response(null, { status: 500 }) : undefined) });
   const w = mailWords('en');
-  for (const [address, invited, asked] of [
-    ['robin@example.com', true, ['_dmarc.example.com']],
-    ['robin@mail.example.com', true, ['_dmarc.mail.example.com', '_dmarc.example.com']],
-    ['robin@none.example', false, ['_dmarc.none.example']],
-    ['robin@broken.example', false, ['_dmarc.broken.example']],
-  ]) {
-    s.lookups.length = 0;
+  for (const address of ['robin@example.com', 'robin@mail.example.com', 'robin@none.example']) {
     const r = await s.report(address);
-    assert.deepEqual(s.lookups, [], 'not before there is a mail');
     await r.ask('logo');
     await s.later(5 * minute);
     const mail = s.mails.at(-1);
     assert.deepEqual(mail.to, [address]);
-    assert.deepEqual([!!mail.reply_to, mail.text.includes(w.answerMail), mail.text.includes(w.noReply)], [invited, invited, !invited], address);
+    assert.deepEqual([!!mail.reply_to, mail.text.includes(w.answerMail), mail.text.includes(w.noReply)], [true, true, false], address);
     assert.ok(mail.text.includes('#open='), 'the way to answer in Kiln is always there');
-    assert.deepEqual(s.lookups, asked);
-    const rows = await s.peek('SELECT report, answer FROM mails');
-    const row = rows.find((mail) => mail.report === r.id);
-    assert.equal(!!row.answer, invited, 'without an invitation no address leads here');
+    // A retry is the same mail.
+    if (s.mails.length === 1) {
+      await s.later(60 * minute);
+      assert.deepEqual(s.mails[1], s.mails[0]);
+    }
+    await s.send(mail.reply_to[0], { from: address, auth: { spf: 'pass', dkim: 'gray', dmarc: 'gray' } });
+    assert.deepEqual(answers(await r.see()), ['It works now.'], address);
   }
-  assert.equal(log, '');
+  assert.deepEqual(s.lookups, [], 'no domain is asked about its policy');
 });
 
-test('a retry isn’t looked up again, and stays the mail it was', async () => {
-  let record = true;
-  const s = await setup({ answer: (n) => (n < 2 ? new Response(null, { status: 500 }) : undefined), dns: () => Response.json({ Status: 0, Answer: record ? [{ type: 16, data: '"v=DMARC1; p=none"' }] : [] }) });
-  const r = await s.report();
-  await r.ask('logo');
-  await s.later(5 * minute);
-  record = false;
-  await s.later(60 * minute);
-  assert.equal(s.mails.length, 2);
-  assert.deepEqual(s.mails[0], s.mails[1]);
-  assert.equal(s.lookups.length, 1);
-});
-
-test('which domains can prove an answer', async () => {
-  const good = '"v=DMARC1; p=none; rua=mailto:x@example.com"';
-  const can = async (domain, zone, asked) => {
-    const seen = [];
-    const result = await canProve('Robin@' + domain, async (url, { headers }) => {
-      const query = new URL(url).searchParams;
-      assert.deepEqual([query.get('type'), headers.accept, url.toLowerCase().includes('robin')], ['TXT', 'application/dns-json', false]);
-      seen.push(query.get('name').replace('_dmarc.', ''));
-      const found = zone[seen.at(-1)];
-      if (found instanceof Error) throw found;
-      return Response.json(typeof found === 'number' ? { Status: found } : { Status: found ? 0 : 3, Answer: [found ?? []].flat().map((data) => ({ type: 16, data })) });
-    });
-    if (asked) assert.deepEqual(seen, asked, domain);
-    return result;
-  };
-  for (const [domain, zone, asked] of [
-    ['example.com', { 'example.com': good }, ['example.com']],
-    ['Example.COM', { 'example.com': good }],
-    ['a.b.example.com', { 'example.com': good }, ['a.b.example.com', 'example.com']],
-    ['example.co.uk', { 'example.co.uk': good }, ['example.co.uk']],
-    ['example.com', { 'example.com': ['"v=spf1 -all"', '"v=DMARC1;p=quarantine"'] }],
-    ['example.com', { 'example.com': '"v=DMARC1; sp=none; " "p=reject"' }],
-  ]) assert.equal(await can(domain, zone, asked), true, domain);
-  for (const [domain, zone, asked] of [
-    ['example.com', {}, ['example.com']],
-    ['example.com', { com: good }, ['example.com']],
-    // Endings that many share, and that do have such a record.
-    ['school.gov.uk', { 'gov.uk': good }, ['school.gov.uk']],
-    ['firm.uk.com', { 'uk.com': good }, ['firm.uk.com']],
-    ['mail.example.de', { 'example.de': good }, ['mail.example.de']],
-    // The one in between isn't the organization's.
-    ['a.b.example.com', { 'b.example.com': good }, ['a.b.example.com', 'example.com']],
-    // Its own record counts, also when it is no good.
-    ['mail.example.com', { 'mail.example.com': '"v=DMARC1"', 'example.com': good }, ['mail.example.com']],
-    ['example.com', { 'example.com': [good, good] }],
-    ['example.com', { 'example.com': '"v=DMARC1; p=later"' }],
-    ['example.com', { 'example.com': '"v=DMARC10; p=none"' }],
-    ['example.com', { 'example.com': '"x v=DMARC1; p=none"' }],
-    ['example.com', { 'example.com': 2 }],
-    ['example.com', { 'example.com': new Error('offline') }],
-    ['mail.example.com', { 'example.com': 2 }],
-    ['mail.example.com', { 'mail.example.com': 2, 'example.com': good }, ['mail.example.com']],
-  ]) assert.equal(await can(domain, zone, asked), false, `${domain} ${JSON.stringify(zone)}`);
-  assert.equal(await canProve('a@example.com', async () => new Response('no', { status: 503 })), false);
-  assert.equal(await canProve('a@example.com', async () => new Response('<html>')), false);
+test('what is dropped for a check is counted for maintainers: a number for each reason and day, and nothing else', async () => {
+  const s = await setup();
+  const notice = async () => JSON.parse((await s.team()).headers.get('X-Unread-Answers'));
+  const r = await s.asked();
+  await s.send(r.to);
+  await s.send('reply+' + 'a'.repeat(40) + '@' + domain);
+  await s.send('hi@' + domain);
+  assert.equal(await notice(), null, 'not what was taken, and not what was never for a report');
+  const failed = { auth: { ...passed, dmarc: 'fail' } };
+  await s.send(r.to, failed);
+  await s.send(r.to, { auth: null });
+  await s.send(r.to, { from: 'eve@evil.example' });
+  await s.send(r.to, { from: 'eve@evil.example', told: { from: 'robin@example.com' } });
+  await s.send(r.to, { field: 'robin@example.com, eve@evil.example' });
+  await s.send(r.to, { headers: { 'auto-submitted': 'auto-replied' } });
+  const own = await s.asked('hi@' + domain);
+  await s.send(own.to, { from: 'hi@' + domain });
+  // One that is for somebody else's report too is taken there, so it isn't dropped.
+  const other = await s.asked('eve@evil.example');
+  await s.send(r.to, { from: 'eve@evil.example', told: { to: [r.to, other.to] } });
+  assert.deepEqual(answers(await other.see()), ['It works now.']);
+  assert.deepEqual(await notice(), { dropped: { automatic: 1, checks: 2, from: 1, own: 1, sender: 2 } });
+  await s.later(day);
+  await s.send(r.to, failed);
+  assert.equal((await notice()).dropped.checks, 3);
+  const rows = await s.peek('SELECT * FROM dropped');
+  assert.equal(rows.length, 6);
+  for (const row of rows) {
+    assert.deepEqual(Object.keys(row), ['day', 'why', 'n']);
+    assert.equal(row.day % day, 0);
+  }
+  assert.ok(Array.isArray(await ok(s.team())), 'the list itself is as before');
+  await s.later(32 * day);
+  assert.equal(await notice(), null);
+  assert.deepEqual(await s.peek('SELECT * FROM dropped'), []);
 });
 
 test('of many addresses that look like ours, only the first five are looked up', async () => {
@@ -1113,12 +1085,12 @@ test('when in doubt, more is kept', () => {
   }
 });
 
-test('a sender counts with both proofs, and nothing else', () => {
-  // Every pair of Resend's words, whatever SPF says.
-  const words = ['pass', 'fail', 'gray', 'processing_failed', 'unknown', null, undefined, 'new'];
-  for (const spf of ['pass', 'fail'])
-    for (const dmarc of words) for (const dkim of words) assert.equal(isGenuine({ spf, dmarc, dkim }), dmarc === 'pass' && dkim === 'pass', `${spf} ${dmarc} ${dkim}`);
-  for (const bad of [undefined, null, {}, 'pass', { dmarc: 'pass' }, { dkim: 'pass' }, { dmarc: 'gray', dkim: 'pass', spf: 'pass' }]) assert.equal(isGenuine(bad), false, JSON.stringify(bad));
+test('a sender counts unless DMARC failed, with DKIM or SPF, and never by a word we don’t know', () => {
+  const words = ['pass', 'fail', 'gray', 'none', 'processing_failed', 'unknown', null, undefined, 'new'];
+  const fine = ['pass', 'gray', 'none', null, undefined];
+  for (const spf of words) for (const dmarc of words) for (const dkim of words)
+    assert.equal(isGenuine({ spf, dmarc, dkim }), fine.includes(dmarc) && (dkim === 'pass' || spf === 'pass'), `${spf} ${dmarc} ${dkim}`);
+  for (const bad of [undefined, null, {}, 'pass', { dmarc: 'pass' }, { dmarc: ['pass'], dkim: 'pass' }, { dkim: ['pass'] }]) assert.equal(isGenuine(bad), false, JSON.stringify(bad));
   assert.equal(isAutomatic([['return-path', 'a@example.com']]), false);
   assert.equal(isAutomatic([]), false);
 });

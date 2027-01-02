@@ -441,7 +441,9 @@ class VitroSentinel(
                 exitOf = { pid -> Platform.processExit(app, pid) },
                 updatedAt = { updatedAt(app) },
             )
-            if (!sentinel.start()) return false
+            val draws = sentinel.start()
+            dev.glassworks.settings.AtStart.take(prefs)
+            if (!draws) return false
             sentinel.install()
             current = sentinel
             return true

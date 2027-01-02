@@ -53,7 +53,7 @@ export function LibraryBrowser({ packages }: { packages: Library[] }) {
                 </Link>
                 <div className={s.references}>
                   {lib.name === "esphome-api" && <Link href={`${lib.href}#use`}>Example →</Link>}
-                  {lib.api && <a href={lib.api} aria-label={`${lib.name} API reference`}>API ↗</a>}
+                  {lib.api && <a href={lib.api} aria-label={`${lib.name} API reference`}>API {lib.api.startsWith("/") ? "→" : "↗"}</a>}
                 </div>
               </div>
               {lib.install && (

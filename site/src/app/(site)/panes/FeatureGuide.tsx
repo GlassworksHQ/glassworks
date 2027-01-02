@@ -47,7 +47,7 @@ export function FeatureGuide({ devices, panes }: { devices: Device[]; panes: Fea
                   <Icon />
                   <StageChip support={device ? match?.support ?? "unknown" : p.status} t={t} />
                 </div>
-                <h3>{p.name} <span aria-hidden="true">↗</span></h3>
+                <h3>{p.name} <span aria-hidden="true">→</span></h3>
                 <p>{p.does}</p>
                 {note && <small>{note}</small>}
               </Link>

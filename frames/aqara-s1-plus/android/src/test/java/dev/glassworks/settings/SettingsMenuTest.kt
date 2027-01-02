@@ -97,7 +97,7 @@ class SettingsMenuTest {
     fun theS1sSectionsInOrder() {
         assertEquals(listOf("dashboard", "screen", "appearance", "device", "voice", "sendspin", "radio", "security", "about"), menu().map { it.id })
         assertEquals(listOf("Home Assistant & dashboard", "Screen", "Appearance", "S1 Plus", "Voice", "Music", "Radio", "Security", "About"), menu().map { it.title })
-        assertEquals("Zigbee / Thread radio", menu().first { it.id == "radio" }.heading)
+        assertEquals("one name, in the sidebar and on its page", "Radio", menu().first { it.id == "radio" }.heading)
     }
 
     @Test
@@ -132,7 +132,7 @@ class SettingsMenuTest {
         assertEquals(listOf("Home Assistant", "info", "Vitro (Beta)", "Full screen", "Zoom", "Trusted HTTP addresses"), m["dashboard"])
         // What needs someone at the panel (#33's drawing 07): "Allow setup over the network" (#34), the panel's own way to
         // open pairing for the setup page again, and the factory reset. "Close" shows only while pairing is re-armed.
-        assertEquals(listOf("action ${CoreSettings.SETUP_OVER_NETWORK}", "action ${CoreSettings.REMOTE}", "action ${FactoryReset.TITLE}"), m["security"])
+        assertEquals("setup is open by itself: nothing to allow", listOf("info", "action ${CoreSettings.REMOTE}", "action ${FactoryReset.TITLE}"), m["security"])
         assertEquals(
             listOf(
                 "Sleep mode", "Presence range", CoreSettings.AUTO_BRIGHTNESS_TITLE, CoreSettings.MAX_AUTO_TITLE, CoreSettings.ROTATION_TITLE,

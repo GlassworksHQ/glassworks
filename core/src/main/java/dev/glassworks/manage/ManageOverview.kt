@@ -39,7 +39,7 @@ internal class ManageOverview(private val s: PanelStatus, private val update: Pa
      */
     fun html(chip: String, buttons: String, more: String, switch: (PaneRow, SettingsItem.Switch) -> String): String {
         val head = OVERVIEW.fill(
-            "head", "title" to health.headline, "dot_html" to if (health.fine) dot("ok") else "", "legacy" to if (chip.isEmpty()) "" else " lgm",
+            "head", "title" to health.headline, "dot_html" to if (health.allFine) dot("ok") else "", "legacy" to if (chip.isEmpty()) "" else " lgm",
             "line" to manageText("manage.overview.uptime", "version" to s.version, "duration" to ManagePages.duration(s.uptimeMs)), "chip_html" to chip,
             "buttons_html" to buttons + OVERVIEW.fill("more", "label" to manageText("manage.overview.more"), "items_html" to more),
         )
@@ -51,7 +51,7 @@ internal class ManageOverview(private val s: PanelStatus, private val update: Pa
         )
         // One white button a page: the first problem's that has a page to open.
         val main = troubles.firstOrNull { it.href != null }
-        return head + troubles.joinToString("") { alert(it, main = it === main) } + wall + panes(switch)
+        return head + troubles.joinToString("") { alert(it, main = it === main) } + health.toAdd?.let(::add).orEmpty() + wall + panes(switch)
     }
 
     /** The line under the drawing. Without scripts the link to Remote is the way to the screen, as for anyone who may only look once. */
@@ -69,6 +69,12 @@ internal class ManageOverview(private val s: PanelStatus, private val update: Pa
             "buttons_html" to OVERVIEW.fill("link", "style" to "", "href" to "/log?level=warning", "label" to manageText("manage.overview.seeLog")) + open,
         )
     }
+
+    /** Not in Home Assistant yet: where it's added, and the way there. */
+    private fun add(t: PanelHealth.Trouble) = OVERVIEW.fill(
+        "add", "title" to t.title, "detail_html" to OVERVIEW.fill("line", "text" to t.detail),
+        "buttons_html" to t.href?.let { OVERVIEW.fill("link", "style" to " primary", "href" to it, "label" to manageText("manage.oauth.ha.open")) }.orEmpty(),
+    )
 
     private fun fact(t: Tile): String {
         // All fine needs no dot of its own: the headline has it.

@@ -68,7 +68,7 @@ describe('the setup page wears the panel\'s look', () => {
     const go = (view: LanView) => act(() => { now = { ...state, view }; told(); });
     c.querySelector<HTMLElement>('main .btn.ember')!.focus();
     go(setup('radio'));
-    expect(document.activeElement!.textContent).toBe('What should the radio do?');
+    expect(document.activeElement?.textContent).toBe('Got smart lights or sensors?');
     const report = c.querySelector<HTMLElement>('.report-problem')!;
     report.focus();
     go({ at: 'done' });

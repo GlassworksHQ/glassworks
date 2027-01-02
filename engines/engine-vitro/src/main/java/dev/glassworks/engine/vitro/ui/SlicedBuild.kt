@@ -5,6 +5,7 @@
 package dev.glassworks.engine.vitro.ui
 
 import android.view.View
+import dev.glassworks.engine.vitro.cards.HaMotion
 import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.model.ViewConfig
 import dev.glassworks.engine.vitro.ui.BuildScheduler.Companion.FRAME_TARGET_MS
@@ -132,5 +133,58 @@ internal class SlicedBuild(
     fun unschedule() {
         scheduled?.invoke()
         scheduled = null
+    }
+}
+
+/**
+ * Tracks foreground main-thread frame time before an off-screen slice or step so idle preparation yields when a
+ * live-update frame is busy instead of stacking onto the same 16.7 ms vsync window.
+ */
+internal class OffscreenFramePace(private val scheduler: BuildScheduler) {
+    private var consecutiveYields = 0
+
+    fun reset() {
+        consecutiveYields = 0
+    }
+
+    /** Main-thread ms already spent by the frame that just finished, or 0 when unknown (tests). */
+    fun takeFrameSpent(now: Long = scheduler.sliceClock()): Long {
+        val start = scheduler.frameWorkStartedAt
+        scheduler.frameWorkStartedAt = -1L
+        return if (start < 0L) 0L else (now - start).coerceAtLeast(0L)
+    }
+
+    /** True when the frame just finished spent at least [FRAME_YIELD_MS], capped at [MAX_YIELDS] consecutive skips. */
+    fun shouldYield(frameSpent: Long): Boolean {
+        if (frameSpent >= FRAME_YIELD_MS && consecutiveYields < MAX_YIELDS) {
+            consecutiveYields++
+            return true
+        }
+        consecutiveYields = 0
+        return false
+    }
+
+    fun budgetFor(frameSpent: Long): Long =
+        (BuildScheduler.OFFSCREEN_SLICE_BUDGET_MS - frameSpent).coerceAtLeast(1L)
+
+    /** When cards began to move with no [MOTION_CALM_MS] of rest since, and when one was last seen moving. */
+    private var movingSince = 0L
+    private var movedAt = Long.MIN_VALUE / 2
+
+    /** A card on [page] moves, which preparation waits for, but not forever: a gauge on a live meter sweeps all day. */
+    fun waitsForMotion(page: VitroView, now: Long): Boolean {
+        if (!HaMotion.movesOn(page)) return false
+        if (now - movedAt > MOTION_CALM_MS) movingSince = now
+        movedAt = now
+        return now - movingSince < MOTION_WAIT_MAX_MS
+    }
+
+    companion object {
+        const val FRAME_YIELD_MS = 3L
+        const val MAX_YIELDS = 3
+
+        /** The longest that cards which keep moving hold preparation back, and the rest after which that counts anew. */
+        const val MOTION_WAIT_MAX_MS = 3_000L
+        const val MOTION_CALM_MS = 2_000L
     }
 }

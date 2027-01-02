@@ -96,7 +96,11 @@ class PocketLoadingTest {
     }
 
     private fun said() = texts().filter { it.isShown && it.alpha > 0.5f }.map { it.text.toString() }
-    private fun texts() = (0 until loading.childCount).map(loading::getChildAt).filterIsInstance<TextView>().filter { it.text.isNotEmpty() }
+    private fun texts(v: View = loading): List<TextView> = when (v) {
+        is TextView -> listOf(v).filter { it.text.isNotEmpty() }
+        is ViewGroup -> (0 until v.childCount).flatMap { texts(v.getChildAt(it)) }
+        else -> emptyList()
+    }
     private val name = "Glassworks Pocket"
 
     @Test fun onlyASlowConnectionNeedsWords() {

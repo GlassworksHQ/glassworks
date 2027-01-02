@@ -134,9 +134,14 @@ internal fun CardStep.placeCard(view: View, hidden: Boolean) {
 }
 
 /** Null yields the same step to the next frame, or ends the build when the card asked for a browser page. */
-internal fun VitroView.prepareCard(build: SlicedBuild, step: CardStep, from: Long): View? {
+internal fun VitroView.prepareCard(
+    build: SlicedBuild,
+    step: CardStep,
+    from: Long,
+    budgetMs: Long = BuildScheduler.OFFSCREEN_SLICE_BUDGET_MS,
+): View? {
     val inputs = viewCache.preparedNative[build.index] ?: return step.make()
-    val card = prepareCard(build, step, from, inputs.tag)
+    val card = prepareCard(build, step, from, inputs.tag, budgetMs)
     if (!inputs.pageRefused) return card
     if (card != null) {
         releaseBuildListeners(card)
@@ -147,7 +152,7 @@ internal fun VitroView.prepareCard(build: SlicedBuild, step: CardStep, from: Lon
 }
 
 /** Never leave a build hook installed between frames. */
-private fun VitroView.prepareCard(build: SlicedBuild, step: CardStep, from: Long, tag: ViewBuildTag): View? {
+private fun VitroView.prepareCard(build: SlicedBuild, step: CardStep, from: Long, tag: ViewBuildTag, budgetMs: Long): View? {
     val previous = step.parts
     if (previous == null && !step.card.needsParts()) return step.make()
     if (previous != null && previous.displayGeneration != store.displayGeneration) {
@@ -166,7 +171,7 @@ private fun VitroView.prepareCard(build: SlicedBuild, step: CardStep, from: Long
         }
         var count = if (previous == null) 1 else 0
         val complete = work.advance {
-            val spent = count > 0 && scheduler.sliceClock() - from >= BuildScheduler.OFFSCREEN_SLICE_BUDGET_MS
+            val spent = count > 0 && scheduler.sliceClock() - from >= budgetMs
             scheduler.building !== build || spent || count++ >= MOST_AT_ONCE
         }
         if (scheduler.building !== build) return null

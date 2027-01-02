@@ -13,6 +13,7 @@ import android.graphics.drawable.GradientDrawable
 import android.os.SystemClock
 import android.text.InputType
 import android.text.TextUtils
+import android.text.method.DigitsKeyListener
 import android.view.Gravity
 import android.view.KeyEvent
 import android.view.MotionEvent
@@ -45,7 +46,9 @@ import dev.glassworks.pane.SettingsChange
 import dev.glassworks.pane.SettingsChange.couldNot
 import dev.glassworks.pane.SettingsChange.hhmm
 import dev.glassworks.pane.SettingsChange.parseRange
+import dev.glassworks.pane.copyKey
 import dev.glassworks.pane.shown
+import dev.glassworks.platform.Platform
 import dev.glassworks.ui.DetailRow
 import dev.glassworks.ui.NameValueRow
 import dev.glassworks.ui.Glass
@@ -123,6 +126,16 @@ class KioskSettingsOverlay(context: Context) : FrameLayout(context) {
     /** "Restart now": a change waits for the app to start again. */
     var onRestart: (() -> Unit)? = null
 
+    /** How to add the panel to Home Assistant: setup's own step, once the menu has closed. */
+    var onAdd: (() -> Unit)? = null
+        set(v) { field = v; overviewPage.onAdd = v?.let { how -> { hide(); how() } } }
+
+    /**
+     * Whether what the app reads only as it starts is something else by now ([AtStart]), whoever changed it. Null where nothing was
+     * kept: then only this menu's own changes count.
+     */
+    var changedSinceStart: (() -> Boolean)? = null
+
     /**
      * The model as it is now. After a pane is turned on or off its page changes (#212: an off pane's page
      * says what that means), so the menu asks again.
@@ -147,8 +160,19 @@ class KioskSettingsOverlay(context: Context) : FrameLayout(context) {
 
     private var model: Model? = null
     private var current: String? = null
+    /** What each other setting that waits for a restart was when this menu first changed it, and is now: put back, it waits for nothing. */
+    private val waiting = HashMap<String, Pair<String, String>>()
+    private var previewsRestart = false
     /** A change that needs a restart was made since the app started. */
-    private var restartPending = false
+    private val restartPending get() = previewsRestart || changedSinceStart?.invoke() == true || waiting.values.any { (first, now) -> first != now }
+
+    /** The setting [key] went from [was] to [now], and the app reads it only as it starts. */
+    private fun waits(key: String, was: String, now: String) {
+        if (changedSinceStart != null && AtStart.knows(key.substringAfter('/'))) return
+        waiting[key] = (waiting[key]?.first ?: was) to now
+    }
+
+    private fun keyOf(i: SettingsItem) = "$current/${i.copyKey ?: titleOf(i)}"
 
     private val listDone = g.primary("").apply {
         setPadding(0, px(12f), 0, px(12f))
@@ -176,7 +200,7 @@ class KioskSettingsOverlay(context: Context) : FrameLayout(context) {
     /** The pane's on/off, at top right ([SettingsSection.master]). */
     private val masterSlot = FrameLayout(context)
     private val unavailable = g.text(15f, MU).apply { setLineSpacing(0f, 1.2f) }
-    private val problem = g.text(15f, ROSE).apply { setLineSpacing(0f, 1.2f) }
+    private val problem = g.text(15f, ROSE).apply { setLineSpacing(0f, 1.2f); accessibilityLiveRegion = ACCESSIBILITY_LIVE_REGION_POLITE }
     private val banner = Banner()
     /** The section's items: cards of rows ([card]), and what sits between them (a status line, tiles, a pane's own view). */
     private val rows = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
@@ -313,6 +337,8 @@ class KioskSettingsOverlay(context: Context) : FrameLayout(context) {
         isClickable = true // nothing reaches the page underneath
         isFocusable = true
         isFocusableInTouchMode = true // takes focus from the page, so its keyboard closes
+        // It holds the focus itself, and after a key press Android would lay its light focus color over all of it, and leave it there.
+        Platform.noFocusHighlight(this)
         elevation = 24 * g.dp // above the setup screen (20 dp) and the voice overlay (16 dp)
         outlineProvider = null // full-screen opaque overlay needs Z-ordering without casting an off-screen 24 dp shadow
         addView(menu.apply {
@@ -428,6 +454,7 @@ class KioskSettingsOverlay(context: Context) : FrameLayout(context) {
         if (current != SettingsNav.OVERVIEW && section(m, current) == null) current = firstPage(m)
         syncScreenShape(bindRail = false, forcePlace = opens)
         sheet.close()
+        if (opens) built = null
         build()
     }
 
@@ -536,13 +563,10 @@ class KioskSettingsOverlay(context: Context) : FrameLayout(context) {
             // the device started): draw it again from the new model. Otherwise only its values move.
             if (current != SettingsNav.OVERVIEW && (s == null || shape(s) != builtShape)) {
                 if (s == null) current = firstPage(next)
-                // The same page drawn again stays where the person had scrolled it.
-                val y = if (s != null) scroll.scrollY else 0
                 // With the same rows (a theme picked: they're drawn in its colors), the one with the keyboard's focus keeps it.
                 val focus = if (s != null && shape(s).drop(LOOKS) == builtShape.drop(LOOKS)) focusables().indexOf(rows.findFocus()) else -1
                 build()
                 if (focus >= 0) focusables().getOrNull(focus)?.requestFocus()
-                if (y > 0) scroll.post { scroll.scrollTo(0, y) }
                 return
             }
         }
@@ -553,7 +577,7 @@ class KioskSettingsOverlay(context: Context) : FrameLayout(context) {
         for (l in live.toList()) { l(); if (pages != page) break }
         if (current == SettingsNav.OVERVIEW || narrow == true && listUp) bindOverview()
         bindRail()
-        if (current != SettingsNav.OVERVIEW) bindLamp()
+        if (current != SettingsNav.OVERVIEW) { bindLamp(); banner.bind(here = false) }
         bindMaster()
     }
 
@@ -616,7 +640,7 @@ class KioskSettingsOverlay(context: Context) : FrameLayout(context) {
         val m = s.master ?: return
         m.confirm(!m.value())?.let { sheet.confirm(it) {} }
     }
-    fun previewRestart() { restartPending = true; banner.bind() }
+    fun previewRestart() { previewsRestart = true; banner.bind() }
     /** The PIN's keypad while it's up, or null. */
     fun previewPad(): View? = pad.takeIf { it.isOpen }
     /** The open sheet's card, or null: where it sits on the screen (#2825). */
@@ -728,6 +752,12 @@ class KioskSettingsOverlay(context: Context) : FrameLayout(context) {
         if (changed) requestLayout()
     }
 
+    /** The page [build] drew last. */
+    private var built: String? = null
+
+    /** Another page starts at its top; the same one drawn again stays where the person had scrolled it. */
+    private fun toTop() { if (built != current) scroll.scrollTo(0, 0); built = current }
+
     private fun build() {
         val m = model ?: return
         if (current == SettingsNav.OVERVIEW) {
@@ -739,7 +769,7 @@ class KioskSettingsOverlay(context: Context) : FrameLayout(context) {
             natives.values.forEach { n -> (n.view.parent as? ViewGroup)?.removeView(n.view); n.reset() }
             bindOverview()
             bindRail()
-            scroll.scrollTo(0, 0)
+            toTop()
             return
         }
         bindRail()
@@ -765,7 +795,7 @@ class KioskSettingsOverlay(context: Context) : FrameLayout(context) {
         pages++
         layOut(s.items)
         fromManage(s.id)
-        scroll.scrollTo(0, 0)
+        toTop()
     }
 
     /** The page [id] of [m]: a section, or the Log, which has the Manage page's lines and no settings. */
@@ -941,7 +971,7 @@ class KioskSettingsOverlay(context: Context) : FrameLayout(context) {
                 masterBusy = false
                 if (why != null) { t.checked = !on; overviewPage.say(why); return@save }
                 // Its page has the banner that offers the restart.
-                if (m.restartsApp) restartPending = true
+                if (m.restartsApp) waits("$id/on", "${!on}", "$on")
                 reload?.invoke()?.let { model = it }
                 // It leaves something to choose on its page (the radio's role): there, as on Manage.
                 val next = m.restartsApp || model?.let { now -> section(now, id) }?.master?.see != null
@@ -995,7 +1025,7 @@ class KioskSettingsOverlay(context: Context) : FrameLayout(context) {
             if (why != null) { masterToggle?.checked = !on; showProblem(why) }
             else {
                 problem.visibility = View.GONE
-                if (m.restartsApp) restartPending = true
+                if (m.restartsApp) waits("$current/on", "${!on}", "$on")
                 reload?.invoke()?.let { model = it }
                 build()
             }
@@ -1042,6 +1072,7 @@ class KioskSettingsOverlay(context: Context) : FrameLayout(context) {
      */
     private fun layOut(items: List<SettingsItem>) {
         if (items is ShardCatalogRows) {
+            items.urgent?.let { addBlock(between(it)) }
             addBlock(g.text(15f, MU).apply { text = items.intro.text() })
             addBlock(shardGrid(g, items.cards, live) { action, prefix ->
                 actionButton(action) { now(prefix + action.title) as? SettingsItem.Action ?: action }
@@ -1437,7 +1468,7 @@ class KioskSettingsOverlay(context: Context) : FrameLayout(context) {
                 if (why != null) { t.checked = !on; showProblem(why) }
                 else {
                     problem.visibility = View.GONE // what went wrong before is over
-                    if (i.restartsApp) { restartPending = true; banner.bind() }
+                    if (i.restartsApp) { waits(keyOf(i), "${!on}", "$on"); banner.bind() }
                     refresh()
                 }
             }
@@ -1598,8 +1629,20 @@ class KioskSettingsOverlay(context: Context) : FrameLayout(context) {
     }
 
     private fun showProblem(why: String) {
-        problem.text = why
+        // Up first, and emptied: a screen reader reads a change of what shows, also when it's refused for the same reason again.
         problem.visibility = View.VISIBLE
+        problem.text = ""
+        problem.text = why
+        bringUp(problem)
+    }
+
+    /** Scrolls up to [v], which has just come up over the rows, when the person is further down and wouldn't see it. */
+    private fun bringUp(v: View) = scroll.post {
+        val r = Rect()
+        if (!isShowing || !v.isShown) return@post
+        v.getDrawingRect(r)
+        runCatching { scroll.offsetDescendantRectToMyCoords(v, r) }.onFailure { return@post }
+        if (r.top < scroll.scrollY) scroll.smoothScrollTo(0, (r.top - px(16f)).coerceAtLeast(0))
     }
 
     /** Scrolls [v] (a native view's field) near the top of the page, above where the keyboard comes up. */
@@ -1619,7 +1662,7 @@ class KioskSettingsOverlay(context: Context) : FrameLayout(context) {
 
     /** #33's "restart needed": an amber line with the one white button, while a change waits for it. */
     private inner class Banner {
-        private val hint = g.text(15.5f, TX).apply { setLineSpacing(0f, 1.2f) }
+        private val hint = g.text(15.5f, TX).apply { setLineSpacing(0f, 1.2f); accessibilityLiveRegion = ACCESSIBILITY_LIVE_REGION_POLITE }
         private val restart = g.primary("").apply {
             setPadding(px(22f), px(11f), px(22f), px(11f))
             setOnClickListener { onRestart?.invoke() }
@@ -1651,10 +1694,15 @@ class KioskSettingsOverlay(context: Context) : FrameLayout(context) {
                 else LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = px(12f) }
         }
 
-        fun bind() {
-            view.visibility = if (restartPending) View.VISIBLE else View.GONE
-            if (restartPending) {
-                hint.text = RESTART_TEXT
+        /** [here]: the change was made in this menu, so the page scrolls to it; not for one made elsewhere while someone reads. */
+        fun bind(here: Boolean = true) {
+            val pending = restartPending
+            val comes = pending && view.visibility != View.VISIBLE
+            view.visibility = if (pending) View.VISIBLE else View.GONE
+            if (comes && here) bringUp(view)
+            if (pending) {
+                if (comes) hint.text = "" // a change of what shows is what a screen reader reads
+                if (hint.text.toString() != RESTART_TEXT) hint.text = RESTART_TEXT
                 restart.text = settingsText("settings.menu.restart")
             }
         }
@@ -1829,12 +1877,14 @@ class KioskSettingsOverlay(context: Context) : FrameLayout(context) {
         private fun busy(on: Boolean) { saveButton.isEnabled = !on; saveButton.alpha = if (on) 0.5f else 1f }
 
         /** Runs [run]; closes the sheet and calls [after] once it applied, or says why not. */
-        private fun commit(restarts: Boolean, after: () -> Unit, run: ((String?) -> Unit) -> Unit) {
+        private fun commit(restarts: SettingsItem.Text?, after: () -> Unit, run: ((String?) -> Unit) -> Unit) {
             busy(true)
+            val was = restarts?.value?.invoke()
+            val key = restarts?.let(::keyOf)
             val open = onSave
             save(run) { problem ->
                 // A change that saved needs its restart, also when the sheet was closed meanwhile.
-                if (problem == null && restarts) { restartPending = true; banner.bind() }
+                if (problem == null && was != null && key != null) { waits(key, was, restarts.value()); banner.bind() }
                 if (onSave !== open || view.visibility != View.VISIBLE) return@save
                 if (problem != null) { why.text = problem; whyRow.visibility = View.VISIBLE; busy(false) }
                 else {
@@ -1854,8 +1904,10 @@ class KioskSettingsOverlay(context: Context) : FrameLayout(context) {
                 SettingsItem.TextKind.COLOR -> InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
             }
             // Checked as the Manage page checks it (#242): one path for a typed value.
-            onSave = { commit(i.restartsApp, after) { done -> SettingsChange.change(i, field.text?.toString().orEmpty(), done) } }
+            onSave = { commit(i.takeIf { it.restartsApp }, after) { done -> SettingsChange.change(i, field.text?.toString().orEmpty(), done) } }
             colour?.release(); colour = null
+            // The decimal keyboard, and both signs for the point: Android's own would drop a comma without a word, and 1,25 was 125.
+            if (i.kind == SettingsItem.TextKind.DECIMAL) { field.keyListener = DigitsKeyListener.getInstance("0123456789.,"); field.setRawInputType(InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL) }
             field.setText(i.value())
             if (i.kind == SettingsItem.TextKind.COLOR) {
                 // Swatches to tap, and the field for an exact color; no keyboard until the field is tapped.
@@ -1896,10 +1948,10 @@ class KioskSettingsOverlay(context: Context) : FrameLayout(context) {
             field.inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
             field.hint = settingsText("settings.edit.user")
             field.setText(i.user().orEmpty())
-            onSave = { commit(false, after) { done -> SettingsChange.signIn(i, field.text?.toString().orEmpty(), password.text?.toString().orEmpty(), done) } }
+            onSave = { commit(null, after) { done -> SettingsChange.signIn(i, field.text?.toString().orEmpty(), password.text?.toString().orEmpty(), done) } }
             if (set) {
                 clearButton.visibility = View.VISIBLE
-                onClear = { commit(false, after) { done -> SettingsChange.clear(i, done) } }
+                onClear = { commit(null, after) { done -> SettingsChange.clear(i, done) } }
             }
             if (i.askUser) field.requestFocus() else password.requestFocus()
         }
@@ -1936,13 +1988,13 @@ class KioskSettingsOverlay(context: Context) : FrameLayout(context) {
             fields.addView(both, LinearLayout.LayoutParams(-1, -2))
             pair = both
             arrange()
-            onSave = { commit(false, after) { done -> SettingsChange.wifi(i, field.text?.toString().orEmpty(), password.text?.toString().orEmpty(), done) } }
+            onSave = { commit(null, after) { done -> SettingsChange.wifi(i, field.text?.toString().orEmpty(), password.text?.toString().orEmpty(), done) } }
             if (near.isEmpty()) field.requestFocus()
         }
 
         /** [options] in a list with [now] marked; Save hands over another one, and closes the sheet when it's still the same. */
-        private fun list(title: String, options: List<Pair<String, String>>, now: String, pick: (String) -> Unit) {
-            val list = OptionList(context, g, options, now)
+        private fun list(title: String, options: List<Pair<String, String>>, now: String, ids: Boolean = false, pick: (String) -> Unit) {
+            val list = OptionList(context, g, options, now, ids)
             open(title, "", list, settingsText("settings.edit.save"))
             onSave = { list.picked.let { if (it == now) close() else pick(it) } }
         }
@@ -1951,7 +2003,7 @@ class KioskSettingsOverlay(context: Context) : FrameLayout(context) {
         fun duration(i: SettingsItem.Duration, after: () -> Unit) {
             val now = i.value()
             val choices = (i.choices + now).distinct().sortedWith(compareBy<Int> { it == 0 }.thenBy { it })
-            list(i.title, choices.map { "$it" to i.shown(it) }, "$now") { sec -> commit(false, after) { done -> i.save(sec.toInt(), done) } }
+            list(i.title, choices.map { "$it" to i.shown(it) }, "$now") { sec -> commit(null, after) { done -> i.save(sec.toInt(), done) } }
         }
 
         /** On or off, then From and To, each a step back or forward; Save applies both. */
@@ -1989,15 +2041,15 @@ class KioskSettingsOverlay(context: Context) : FrameLayout(context) {
                 addView(times, LinearLayout.LayoutParams(-1, -2))
             }
             bind()
-            onSave = { commit(false, after) { done -> i.save(if (on) "${hhmm(from)}-${hhmm(to)}" else "", done) } }
+            onSave = { commit(null, after) { done -> i.save(if (on) "${hhmm(from)}-${hhmm(to)}" else "", done) } }
             open(i.title, "", content, settingsText("settings.edit.save"))
         }
 
         /** The options as a list. */
-        fun choice(i: SettingsItem.Choice, after: () -> Unit) = list(i.title, i.options(), i.value()) { id ->
+        fun choice(i: SettingsItem.Choice, after: () -> Unit) = list(i.title, i.options(), i.value(), ids = i.group != null) { id ->
             // One that asks first (the radio's role, #269): the question replaces the list, then it applies.
             val ask = i.confirm(id)
-            if (ask == null) commit(false, after) { done -> i.save(id, done) }
+            if (ask == null) commit(null, after) { done -> i.save(id, done) }
             else confirm(ask) { save({ done -> i.save(id, done) }) { why -> after(); if (why != null) showProblem(why) } } // rebuild first: it hides the problem line
         }
 

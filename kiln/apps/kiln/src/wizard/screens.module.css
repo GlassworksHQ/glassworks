@@ -299,6 +299,21 @@
   color: var(--muted);
 }
 
+.switchOnDo.switchOnDo.switchOnDo {
+  font-size: 18px;
+  line-height: 1.45;
+  color: var(--fg);
+}
+
+.hears b {
+  font-weight: 500;
+}
+
+.checkTitle {
+  margin: 0 0 10px;
+  font-weight: 500;
+}
+
 /* ---- Firing: big thin tabular percent + elapsed clock + clean Uplight progress list ---- */
 .nums {
   display: flex;

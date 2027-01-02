@@ -131,8 +131,18 @@ internal fun VitroView.blockDashboardFocus(block: Boolean) {
     idlePreparer.onScreenStateChanged()
     updateCamerasCovered()
     updateShellLayer()
+    session?.stateDraws?.let { draws ->
+        draws.hold = { moreInfo?.isEntering == true }
+        moreInfo?.onEnterEnd = {
+            if (isAttachedToWindow) draws.releaseHoldBehind { postOnAnimation(it) } else draws.releaseHold()
+        }
+        if (!block) draws.releaseHold()
+    }
     // Off its layer, the page is drawn again in each frame anyway: there a ripple runs out, as in Home Assistant.
-    if (shell.layerType == View.LAYER_TYPE_HARDWARE) settleRipples(shell)
+    if (shell.layerType == View.LAYER_TYPE_HARDWARE) {
+        settleRipples(shell)
+        dev.glassworks.engine.vitro.cards.HaMotion.settleUnder(shell)
+    }
 }
 
 private const val MAX_SHELL_LAYER_PIXELS = 2_073_600L

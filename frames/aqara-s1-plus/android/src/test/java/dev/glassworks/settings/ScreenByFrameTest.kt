@@ -264,7 +264,7 @@ class ScreenByFrameTest {
     @Test fun eachSleepModeSetsTheScreenModeHomeAssistantHas() {
         prefs.screenMode = "always"; prefs.idleOffSec = 0; prefs.wakeOnApproach = false
         fun sleep() = screen(AqaraS1Plus()).first.sleep()
-        assertEquals(listOf("Off", "Dim", "None"), sleep().options().map { it.second })
+        assertEquals(listOf("Screen off", "Dim", "Stay on"), sleep().options().map { it.second })
         sleep().save("dim") {}
         assertEquals("dim", prefs.screenMode)
         assertEquals("it had none: the panel's own", 120, prefs.idleOffSec)

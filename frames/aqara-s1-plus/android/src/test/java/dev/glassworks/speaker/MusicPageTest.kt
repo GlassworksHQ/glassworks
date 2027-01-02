@@ -1,7 +1,10 @@
 package dev.glassworks.speaker
 
 import android.app.Application
+import dev.glassworks.pane.ChipTone
 import dev.glassworks.pane.PaneContext
+import dev.glassworks.pane.chipTone
+import dev.glassworks.pane.chipWord
 import dev.glassworks.pane.SettingsItem
 import dev.glassworks.platform.AppBuild
 import org.junit.Assert.assertEquals
@@ -64,12 +67,34 @@ class MusicPageTest {
         assertEquals(49, pane.player.volume)
     }
 
+    /** As the Overview, the sidebar and Manage read it: on, without a server, it isn't fine yet. */
+    @Test fun thePaneHasNoGreenDotWithoutMusicAssistant() {
+        val app = RuntimeEnvironment.getApplication()
+        val ctx = PaneContext(
+            app, PanePrefs(app)::paneFile,
+            DeviceIdentity("test", "Test", "02:00:00:00:00:01", "x", "x", "x", "x", 0),
+            publishStates = {}, emit = {}, entitiesChanged = {}, sendEvent = { _, _ -> },
+            build = AppBuild("1.0.0", 10000, debug = false),
+        )
+        val pane = SendspinPane(ctx, haBase = { null })
+        fun state() = SendspinDefinition(PanePrefs(app).paneFile("sendspin")) { it.run() }.settings(pane).single().status!!()!!
+        assertEquals("Not connected to Music Assistant", state().detail)
+        assertEquals(ChipTone.QUIET to null, state().chipTone to state().chipWord)
+        pane.setSendspin(false)
+        assertEquals("nothing to wait for", ChipTone.OK, state().chipTone)
+    }
+
     @Test fun theStatusLine() {
         assertEquals("Connected to Music Assistant · 192.0.2.30",
             SendspinDefinition.status(Status(Phase.PLAYING, serverName = "Music Assistant"), "ws://192.0.2.30:8927/sendspin"))
         assertEquals("Connected to Music Assistant", SendspinDefinition.status(Status(Phase.READY), null))
         assertEquals("Waiting for Living room MA to let the panel in", SendspinDefinition.status(Status(Phase.HELD, serverName = "Living room MA"), null))
         assertEquals("Not connected to Music Assistant", SendspinDefinition.status(Status(Phase.CLOSED), "ws://192.0.2.30:8927/sendspin"))
+        // The Overview's card says so too; connected, it names the sources.
+        assertEquals("Not connected to Music Assistant", SendspinDefinition.line(true, false, Status(Phase.CLOSED), null))
+        assertEquals("Not connected to Music Assistant · AirPlay", SendspinDefinition.line(true, true, Status(Phase.CLOSED), null))
+        assertEquals("Sendspin · Music Assistant", SendspinDefinition.line(true, false, Status(Phase.READY), null))
+        assertEquals("AirPlay", SendspinDefinition.line(false, true, Status(Phase.CLOSED), null))
     }
 
     @Test fun theAudioLine() {

@@ -108,6 +108,17 @@ class ManageStageTest {
         assertEquals(0, now())
     }
 
+    /** It said a new version shows there by itself, on a page that never changed. */
+    @Test fun afterAskingForUpdatesTheOverviewLoadsOnceMore() {
+        val b = f.Browser().also { it.signInWithHa() }
+        val r = b.post("/action/update", mapOf("csrf" to b.csrf()))
+        assertEquals("/?done=update", r.headers["Location"])
+        val page = b.get("/?done=update").text()
+        assertTrue("This page reloads in a few seconds" in page)
+        assertTrue(Regex("<meta http-equiv=\"refresh\" content=\"\\d+;url=/\">").containsMatchIn(page))
+        assertFalse("and only once", "http-equiv=\"refresh\"" in b.get("/").text())
+    }
+
     /** A value that can't be read for a moment is an answer on the page, not the end of the app: it's read on its main thread. */
     @Test fun aStepFromAValueThatCantBeReadIsRefused() {
         var broken = false

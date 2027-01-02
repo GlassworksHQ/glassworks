@@ -439,7 +439,9 @@ class HistoryWorkTest {
             sheet.trace = trace
             sheet.show(ids.first())
             activity.setContentView(sheet)
-            main.idleFor(Duration.ofMillis(32))
+            // The first frame draws the sheet where it starts, and it moves from behind the second ([SheetEnterMotion]). One at a
+            // time: a longer idleFor draws one frame, however long it is.
+            repeat(2) { main.idleFor(Duration.ofMillis(16)) }
             assertTrue("dialog has entered", trace.opened)
             send(true, ids.first(), listOf(minute - 5, minute - 3))
             // Let the posted response get past the traversal barrier while the animation is still running.
@@ -452,6 +454,42 @@ class HistoryWorkTest {
             ShadowChoreographer.setPaused(false)
         }
     }
+
+    /** Frame by frame: it starts right behind the sheet's first frames, and ends as long after as it takes. */
+    private fun entrance() {
+        ShadowChoreographer.setPaused(true)
+        ShadowChoreographer.setFrameDelay(Duration.ofMillis(16))
+        try {
+            val sheet = MoreInfoSheet(ctx) {}
+            val trace = ClaritySheet()
+            sheet.trace = trace
+            sheet.show(ids.first())
+            activity.setContentView(sheet)
+            var frame = 0
+            fun next(what: String, last: Int, there: () -> Boolean) {
+                while (!there()) {
+                    assertTrue("$what by frame $last", frame < last)
+                    main.idleFor(Duration.ofMillis(16))
+                    frame++
+                }
+            }
+            next("it has started", 2) { trace.opened }
+            next("it has ended", frame + (checkNotNull(trace.showMs) / 16).toInt() + 3) { trace.shown }
+            main.idle()
+            assertEquals(1f, sheet.surface.alpha, 0f)
+            assertEquals(1f, sheet.surface.scaleX, 0f)
+            assertEquals(0f, sheet.surface.translationY, 0f)
+            assertEquals(View.LAYER_TYPE_NONE, sheet.surface.layerType)
+        } finally {
+            ShadowChoreographer.setPaused(false)
+        }
+    }
+
+    @Test @Config(qualifiers = "w1280dp-h800dp-land-mdpi")
+    fun theDialogsEntranceEndsOnTime() = entrance()
+
+    @Test @Config(qualifiers = "w390dp-h840dp-port-mdpi")
+    fun theBottomSheetsEntranceEndsOnTime() = entrance()
 
     @Test fun openingSheetKeepsOnlyTheLatestChartUntilThePanelStopsMoving() = opening { sheet, trace ->
         assertTrue(!trace.shown)

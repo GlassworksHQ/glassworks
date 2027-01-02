@@ -222,12 +222,16 @@ class UpdateManager(
                 !appQueued.compareAndSet(false, true) -> Log.i(TAG, "install already queued")
                 else -> if (runCatching { exec.execute { install() } }.isFailure) appQueued.set(false)
             }
-            CMD_CHECK -> exec.execute {
-                if (schedule.tryManual(SystemClock.elapsedRealtime())) check("requested by Home Assistant")
-                else Log.i(TAG, "check requested again within a minute; ignored")
-            }
+            CMD_CHECK -> checkNow {}
             else -> Log.w(TAG, "unknown update command $command")
         }
+    }
+
+    /** Looks for updates, and [done] runs after: what it found is in [model] and [frame]. Within a minute of the last time, that answer stands. */
+    fun checkNow(done: () -> Unit) = exec.execute {
+        if (schedule.tryManual(SystemClock.elapsedRealtime())) check("requested")
+        else Log.i(TAG, "check requested again within a minute; ignored")
+        done()
     }
 
     fun statusText(): String = model.statusText()

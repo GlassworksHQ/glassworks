@@ -94,6 +94,7 @@
   "assist.none": "Nessuna selezione",
   "assist.notAllowed": "Microfono non consentito",
   "assist.notSaved": "Modello non salvato",
+  "assist.notSet": "Non impostato",
   "assist.off": "Il modulo Voce è disattivato. Il microfono resta disattivato e le entità del modulo non sono disponibili in Home Assistant finché non lo riattivi.",
   "assist.offline": "Impossibile scaricare il modello della parola di attivazione: il pannello non riesce a raggiungere GitHub. Verifica che il pannello abbia accesso a Internet.",
   "assist.overlay": "Interfaccia vocale in sovrimpressione",

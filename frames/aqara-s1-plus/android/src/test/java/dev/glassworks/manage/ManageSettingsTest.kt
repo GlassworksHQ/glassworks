@@ -166,10 +166,10 @@ class ManageSettingsTest {
             SettingsItem.Text("Zoom", "Auto", SettingsItem.TextKind.DECIMAL, { "1.5" }) { _, d -> d(null) }))
         f.statusFn = { f.status.copy(sections = listOf(zoom)) }
         val b = signedIn()
-        val r = b.post("/settings", form(b, "dashboard", "Zoom", "value" to "1,25"))
+        val r = b.post("/settings", form(b, "dashboard", "Zoom", "value" to "1.2.5"))
         assertEquals(422, r.status)
         val page = r.text().also { Mockup.page("edit-problem", it) }
-        assertTrue("what was typed, not the stored value", page.contains("name=\"value\" value=\"1,25\""))
+        assertTrue("what was typed, not the stored value", page.contains("name=\"value\" value=\"1.2.5\""))
         assertTrue(page.contains("role=\"dialog\" aria-modal=\"true\" aria-labelledby=\"dlg-t\""))
         assertTrue(page.contains("<aside class=\"side\" inert>") && page.contains("<main class=\"main\" inert>"))
         assertFalse("no dialog, nothing inert", b.get("/dashboard").text().contains(" inert>"))

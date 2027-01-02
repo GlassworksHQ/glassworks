@@ -93,12 +93,12 @@ class VitroDrawingRowsTest {
 
     @Test fun theEngineTileSaysHowTheViewOnScreenIsDrawnAndOpensDetails() {
         val name = "Vitro 0.0.1 (Beta)"
-        assertEquals(Tile("Engine", "Vitro 0", "2 browser views", Tile.Tone.OK, href = "/vitro"),
+        assertEquals(Tile("Engine", "Vitro", "2 browser views", Tile.Tone.OK, href = "/vitro"),
             AppManage.engineTile(name, drawing = Drawing(home)))
         assertEquals("HA's frontend", AppManage.engineTile(name, drawing = Drawing(energy)).detail)
         assertEquals("All native", AppManage.engineTile(name, drawing = Drawing(rooms)).detail)
         // A running renderer has a details page even before the first view appears.
-        assertEquals(Tile("Engine", "Vitro 0", "Version 0.0.1", Tile.Tone.OK, href = "/vitro"), AppManage.engineTile(name, drawing = Drawing(null)))
+        assertEquals(Tile("Engine", "Vitro", "Version 0.0.1", Tile.Tone.OK, href = "/vitro"), AppManage.engineTile(name, drawing = Drawing(null)))
         assertNull(AppManage.engineTile("GeckoView 159.0").href)
         // Turned off after crashes wins.
         assertEquals(AppManage.VITRO_OFF_TILE, AppManage.engineTile(name, vitroTurnedOff = true, drawing = Drawing(home)).detail)

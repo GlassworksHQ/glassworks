@@ -87,7 +87,7 @@ class SettingsBackup(val name: String, val version: String, val savedMs: Long?, 
                 now == null || now.getString(KIND) != e.kind || !carried(item) -> rows += Row(id, e, State.MISSING, label)
                 item is SettingsItem.SignIn -> if (runCatching { item.isSet() }.getOrDefault(false)) same += id else rows += Row(id, e, State.SIGN_IN, label)
                 e.left -> if (keepsToItself(item, now.getString(VALUE))) same += id else rows += Row(id, e, State.ADDRESS, label)
-                now.getString(VALUE) == e.value -> same += id
+                now.getString(VALUE) == kept(item, e.value) -> same += id
                 !accepts(item, e.value) -> rows += Row(id, e, State.CANT, label)
                 else -> rows += Row(
                     id, e, if (perPanel(item)) State.OWN else State.CHANGE, label,
@@ -270,6 +270,9 @@ class SettingsBackup(val name: String, val version: String, val savedMs: Long?, 
             else -> false
         }
 
+        /** What [i] would keep of [v]. */
+        private fun kept(i: SettingsItem, v: String): String = if (i is SettingsItem.Text && i.problem(v) == null) i.saves(v) else v
+
         /** [v] as [i]'s row would show it, in the panel's language. */
         private fun shown(i: SettingsItem, v: String): String = runCatching {
             when (i) {
@@ -278,7 +281,7 @@ class SettingsBackup(val name: String, val version: String, val savedMs: Long?, 
                 is SettingsItem.Duration -> i.shown(v.toInt())
                 is SettingsItem.TimeRange -> i.shown(v)
                 is SettingsItem.Slider -> i.shown(v.toFloat())
-                is SettingsItem.Text -> i.shown(v).ifBlank { manageText("manage.panels.none") }
+                is SettingsItem.Text -> i.shown(kept(i, v)).ifBlank { manageText("manage.panels.none") }
                 else -> v
             }
         }.getOrDefault(v)
