@@ -12,6 +12,7 @@ import dev.glassworks.discovery.HomeMoves
 import dev.glassworks.manage.HaUser
 import dev.glassworks.manage.WhoIs
 import dev.glassworks.secrets.SecretPrefs
+import dev.glassworks.testing.AuthThread
 import dev.glassworks.testing.FakeAndroidKeyStore
 import java.util.Collections
 import java.util.concurrent.CompletableFuture
@@ -47,6 +48,7 @@ class SignInEndsWithThePlaceTest {
     private val asked = CountDownLatch(1)
 
     @Before fun setUp() {
+        AuthThread.renew()
         FakeAndroidKeyStore.install()
         for (f in listOf("kiosk", "auth")) app.getSharedPreferences(f, Context.MODE_PRIVATE).edit().clear().commit()
         realHttp = httpField.get(HaAuth) as HttpPoster

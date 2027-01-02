@@ -26,6 +26,7 @@ import dev.glassworks.pocket.HomeNetwork
 import dev.glassworks.pocket.HomeReach
 import dev.glassworks.pocket.HomesMove
 import dev.glassworks.pocket.Where
+import dev.glassworks.testing.AuthThread
 import dev.glassworks.testing.LoopbackNetwork
 import dev.glassworks.web.WebContexts
 import dev.glassworks.web.HaPageData
@@ -141,6 +142,7 @@ class HomesSignInTest {
     }
 
     @Before fun setUp() {
+        AuthThread.renew()
         dev.glassworks.testing.FakeAndroidKeyStore.install()
         x = Ha("x"); y = Ha("y")
         app.getSharedPreferences("kiosk", 0).edit().putBoolean("pocket", true).commit()
