@@ -697,6 +697,7 @@ object ThemeResolver {
         viewBackground: String? = null,
         viewBackgroundObject: org.json.JSONObject? = null,
         viewTheme: Boolean = false,
+        mediaAnswer: ((String) -> Boolean?)? = null,
     ): ResolvedTheme {
         // HA's own variables for the mode ([HaRootVars], as its frontend declares them).
         val ha = HaRootVars.of(dark)
@@ -729,6 +730,7 @@ object ThemeResolver {
                 declared.putAll(HaPalette.rulesFor(themeVars, dark, ::parseColor))
             }
             declared.putAll(themeVars)
+            if (mediaAnswer != null) declared["card-mod-card"]?.let { declared["card-mod-card"] = CssMedia.resolveTheme(it, mediaAnswer) }
         }
         val derived = derivedRgb(declared)
         raw.putAll(declared)
@@ -1041,8 +1043,8 @@ object ThemeResolver {
         CssBackground.parseThemeBackground(spec, fallbackColor, forceAllFixed)
 
     /** Extracts safe container CSS properties from `card-mod-card` and flags complex rules. [theme]: all the theme's variables. */
-    fun parseCardMod(vars: Map<String, String>, theme: Map<String, String> = vars, parentFontPx: Float = haBodyFontPx(theme)): CardModStyle {
-        val sheet = vars["card-mod-card"].orEmpty()
+    fun parseCardMod(vars: Map<String, String>, theme: Map<String, String> = vars, parentFontPx: Float = haBodyFontPx(theme), mediaAnswer: ((String) -> Boolean?)? = null): CardModStyle {
+        val sheet = vars["card-mod-card"].orEmpty().let { if (mediaAnswer == null) it else CssMedia.resolveTheme(it, mediaAnswer) }
         val complex = "$" in sheet || "::part" in sheet || "@keyframes" in sheet || "{{" in sheet || "ha-state-icon" in sheet
         val css = CardModClasses.defaults(sheet)
         val layer = CardModLayer.background(sheet, theme)

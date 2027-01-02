@@ -183,8 +183,8 @@ class HostViewportTest {
             "card": {"type": "vertical-stack"}, "card_param": "cards"}"""
         val vv = page(1150, 800, """{"cards": [${tile(0, "@media (max-width: 600px) { $green }")},
             {"type": "vertical-stack", "cards": [${tile(1, "@media (orientation: portrait) { $green }")}]},
-            ${tile(2, "ha-card { background: #ff0000; } @media (hover: none) { $green }")}, $auto]}""")
-        assertEquals("at 1150 x 800 none holds, and hover isn't read", listOf(false, false, false, false), (0..3).map { fills(vv)["Lamp $it"] == 0x00FF00 })
+            ${tile(2, "ha-card { background: #ff0000; } @media (prefers-contrast: more) { $green }")}, $auto]}""")
+        assertEquals("at 1150 x 800 none holds, and prefers-contrast isn't read", listOf(false, false, false, false), (0..3).map { fills(vv)["Lamp $it"] == 0x00FF00 })
         assertEquals(0xFF0000, fills(vv)["Lamp 2"])
         val first = vv.viewCache[0]
         vv.resize(1100, 780)
@@ -198,6 +198,54 @@ class HostViewportTest {
         assertNotSame(first, second)
         vv.keyboardOver(500, 780, left = 400)
         assertSame("the keyboard takes nothing from the page", second, vv.viewCache[0])
+    }
+
+    /** Modern `@media` queries (ranges, em/rem, hover, prefers-color-scheme) in card_mod and a theme's `card-mod-card`. */
+    @Test fun modernMediaQueriesAndThemeMediaRulesFollowThePage() {
+        var darkScheme = false
+        var hoverable = false
+        val theme = dev.glassworks.engine.vitro.theme.ThemeCatalog(
+            defaultTheme = "T",
+            themes = mapOf(
+                "T" to dev.glassworks.engine.vitro.theme.ThemeCatalog.ThemeDefinition(
+                    base = mapOf(
+                        "card-mod-theme" to "T",
+                        "card-mod-card" to "ha-card { background: #112233; } " +
+                            "@media (width <= 37.5em) { ha-card { background: #00aa44; } } " +
+                            "@media (prefers-color-scheme: dark) { :host(.type-tile) ha-card { background: #220066; } }",
+                    ),
+                ),
+            ),
+        )
+        val cards = listOf(
+            tile(0, ""),
+            tile(1, "@media (400px <= width <= 800px) { ha-card { background: #00ff00; } }"),
+            tile(2, "@media (hover: none) { ha-card { background: #0000ff; } } @media (hover: hover) { ha-card { background: #ffff00; } }"),
+        ).joinToString()
+        val vv = page(1000, 800, """{"cards": [$cards]}""") {
+            it.viewport.prefersDark = { darkScheme }
+            it.viewport.canHover = { hoverable }
+            it.setThemes(theme)
+            it.setUserTheme("T", dark = false)
+        }
+        assertEquals("wide light touch: theme base", 0x112233, fills(vv)["Lamp 0"])
+        assertEquals("1000px outside 400..800", 0x112233, fills(vv)["Lamp 1"])
+        assertEquals("touch matches hover: none", 0x0000FF, fills(vv)["Lamp 2"])
+        val wide = vv.viewCache[0]
+        vv.resize(900, 800)
+        assertSame("still outside every breakpoint", wide, vv.viewCache[0])
+        vv.resize(500, 800)
+        assertNotSame("crossed 37.5em (600px) and 800px", wide, vv.viewCache[0])
+        assertEquals("500px matches theme width <= 37.5em", 0x00AA44, fills(vv)["Lamp 0"])
+        assertEquals("500px matches 400px <= width <= 800px", 0x00FF00, fills(vv)["Lamp 1"])
+        darkScheme = true
+        vv.dispatchConfigurationChanged(Configuration(activity.resources.configuration))
+        settle()
+        assertEquals("prefers-color-scheme: dark activates theme class rule", 0x220066, fills(vv)["Lamp 0"])
+        darkScheme = false
+        hoverable = true
+        vv.resize(1000, 800)
+        assertEquals("mouse matches hover: hover", 0xFFFF00, fills(vv)["Lamp 2"])
     }
 
     /** #3883: a pinned card that a turn shows or takes is in the overlay, once, or nowhere. */

@@ -21,9 +21,13 @@ import dev.glassworks.frame.Input
  */
 object BrowserPointer {
     private const val POINTER_CLASSES = 0x1E
+    private const val COARSE_BIT = 1
+    private const val FINE_BIT = 2
+    private const val HOVER_BIT = 4
 
     private val FINE = intArrayOf(InputDevice.SOURCE_MOUSE, InputDevice.SOURCE_STYLUS, InputDevice.SOURCE_TOUCHPAD, InputDevice.SOURCE_TRACKBALL)
     private val COARSE = intArrayOf(InputDevice.SOURCE_TOUCHSCREEN, InputDevice.SOURCE_JOYSTICK)
+    private val HOVER = intArrayOf(InputDevice.SOURCE_MOUSE, InputDevice.SOURCE_TOUCHPAD, InputDevice.SOURCE_TRACKBALL, InputDevice.SOURCE_JOYSTICK)
 
     private fun has(sources: Int, source: Int) = sources and source == source
 
@@ -37,6 +41,26 @@ object BrowserPointer {
 
     /** [coarse] for this device's input devices now. */
     fun coarse(): Boolean = coarse(InputDevice.getDeviceIds().toList().mapNotNull { InputDevice.getDevice(it)?.sources })
+
+    /**
+     * Whether a page sees `@media (hover: hover)` on a device whose input devices have these [sources]
+     * (`GeckoAppShell.getPointerCapabilities` + `nsLookAndFeel.cpp` `PrimaryPointerCapabilities`, GeckoView 159).
+     * A stylus is fine but does not hover; any coarse device drops hover from the primary pointer.
+     */
+    fun hover(sources: List<Int>): Boolean {
+        var all = 0
+        for (s in sources) {
+            if (s and POINTER_CLASSES == 0) continue
+            if (FINE.any { has(s, it) }) all = all or FINE_BIT
+            else if (COARSE.any { has(s, it) }) all = all or COARSE_BIT
+            if (HOVER.any { has(s, it) }) all = all or HOVER_BIT
+        }
+        val primary = if (all and COARSE_BIT != 0) COARSE_BIT else all
+        return primary and HOVER_BIT != 0
+    }
+
+    /** [hover] for this device's input devices now. */
+    fun hover(): Boolean = hover(InputDevice.getDeviceIds().toList().mapNotNull { InputDevice.getDevice(it)?.sources })
 }
 
 /**

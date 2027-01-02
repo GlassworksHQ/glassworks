@@ -399,7 +399,7 @@ Each path points to a rule in `native-options.json`. Look up shared rules under 
 | `defs.confirmation.anyOf[2].keys.exemptions.why` | the dialog's words are text, and an exemption names a user by its ID |
 | `defs.confirmation.anyOf[2].why` | the dialog's words are text, and an exemption names a user by its ID |
 | `defs.confirmationText.why` | the dialog's words are text, and an exemption names a user by its ID |
-| `defs.mediaQuery.why` | Vitro reads a width or a height in px and the orientation in a media query |
+| `defs.mediaQuery.why` | Vitro reads width and height (in px, em or rem, or as ranges), orientation, hover and prefers-color-scheme in a media query |
 | `defs.conditionEntityText.why` | an entity named by its registry ID is one only Home Assistant can look up |
 | `defs.condition.cases.time.keys.after.why` | a time from an entity isn't read |
 | `defs.condition.cases.time.keys.before.why` | a time from an entity isn't read |

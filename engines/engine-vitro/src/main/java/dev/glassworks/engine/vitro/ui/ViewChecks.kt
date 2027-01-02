@@ -35,6 +35,8 @@ internal class ViewChecks(
     private val heightCss: Float,
     private val entities: (ViewConfig) -> String?,
     val themes: () -> DashboardThemes,
+    private val canHover: Boolean = false,
+    private val prefersDark: Boolean = false,
 ) {
     /** Why [view] goes, the first reason in the order it's told, or null. [iconSets]: an icon set's, which only the page knows. */
     fun decision(view: ViewConfig, iconSets: WebFallback.Decision? = null): WebFallback.Decision? =
@@ -69,7 +71,8 @@ internal class ViewChecks(
         return null
     }
 
-    fun windowMatches(query: String): Boolean = VisibilityCondition.evaluateMediaQuery(query, widthCss, heightCss) == true
+    fun windowMatches(query: String): Boolean =
+        VisibilityCondition.evaluateMediaQuery(query, widthCss, heightCss, canHover, prefersDark) == true
 }
 
 /** What Vitro can't read in the energy settings still counts on Home: its energy summary shows them. */
@@ -79,5 +82,5 @@ private fun VitroView.hasGeneratedViews(): Boolean = header.isEnergyPanel ||
 /** The [ViewChecks] of this page as it is now. [themes]: the page's own, for its main thread. */
 internal fun VitroView.viewChecks(themes: () -> DashboardThemes = ::themes): ViewChecks = ViewChecks(
     IslandScripts.of(resourcesList), hasGeneratedViews(), session?.haConfig?.invoke(), session?.energyResources,
-    viewport.widthCss, viewport.heightCss, entityReason, themes,
+    viewport.widthCss, viewport.heightCss, entityReason, themes, viewport.canHover(), viewport.prefersDark(),
 )

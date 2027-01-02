@@ -608,7 +608,13 @@ views:
     expect(map("ha-card.compact:focus-visible { opacity: .5; }").warnings).toHaveLength(0);
     // A media query Vitro reads is; another conditional at-rule isn't, even around the card's own rule.
     expect(map("@media (min-width: 1px) { ha-card { opacity: .5; } }").warnings).toHaveLength(0);
-    expect(map("@media (hover: none) { ha-card { opacity: .5; } }").warnings).toHaveLength(1);
+    expect(map("@media (width >= 600px) { ha-card { opacity: .5; } }").warnings).toHaveLength(0);
+    expect(map("@media (400px <= width <= 800px) { ha-card { opacity: .5; } }").warnings).toHaveLength(0);
+    expect(map("@media (max-width: 40em) { ha-card { opacity: .5; } }").warnings).toHaveLength(0);
+    expect(map("@media (hover: none) { ha-card { opacity: .5; } }").warnings).toHaveLength(0);
+    expect(map("@media (prefers-color-scheme: dark) { ha-card { opacity: .5; } }").warnings).toHaveLength(0);
+    expect(map("@media (prefers-contrast: more) { ha-card { opacity: .5; } }").warnings).toHaveLength(1);
+    expect(map("@media (400px < width > 200px) { ha-card { opacity: .5; } }").warnings).toHaveLength(1);
     expect(style("@supports (display: grid) { ha-card { opacity: .5; } }").warnings).toHaveLength(1);
     // An @ inside a quoted attribute value isn't an at-rule, in the engine's scan (CardCompat.topLevelAtRules) either.
     expect(map('ha-card[data-label="@media"] { opacity: .5; }').warnings).toHaveLength(0);
@@ -1285,7 +1291,7 @@ describe("auditDashboard routes cards as the engine's CompatCheckerTest does", (
   // CompatCheckerTest.aQuotedCommentOpenerDoesNotHideTheRulesAfterIt and ThemeResolverTest.aQuotedCommentOpenerIsTextNotAComment.
   it("doesn't let a quoted comment opener hide the rules after it", () => {
     const mushroom = (css: string) => ({ type: "custom:mushroom-template-card", primary: "x", card_mod: { style: css } });
-    island(mushroom('ha-card { --label: "/*"; } @media (hover: none) { ha-card { padding: 0 } } /* note */'), "`@media`");
+    island(mushroom('ha-card { --label: "/*"; } @media (prefers-contrast: more) { ha-card { padding: 0 } } /* note */'), "`@media`");
     island(mushroom("ha-card { --label: '/*'; } ha-card .content { font-size: 20px } /* note */"), "reaches inside the card");
     expect(native(mushroom("/* @media (max-width: 1px) { } */ ha-card { opacity: 0.5 }"))).toEqual([]);
     // Native, and the rule is read (its custom property is noted): the quoted brace doesn't swallow it.
@@ -1304,7 +1310,7 @@ describe("auditDashboard routes cards as the engine's CompatCheckerTest does", (
     expect(native(mushroom('ha-card[data-label="@media"] { opacity: 0.5 }'))).toEqual([]);
     expect(native(mushroom("ha-card[data-label='@supports'] { opacity: 0.5 }"))).toEqual([]);
     expect(native(mushroom("--art: url(/local/a@home.png); ha-card { opacity: 0.5 }"))).toEqual([]);
-    island(mushroom("@media (hover: none) { ha-card { padding: 0 } }"), "`@media`");
+    island(mushroom("@media (prefers-contrast: more) { ha-card { padding: 0 } }"), "`@media`");
     island(mushroom("ha-card { opacity: 0.5 }\n  @supports (display: grid) { ha-card { padding: 0 } }"), "`@supports`");
     island(mushroom('@charset "utf-8"; @layer base { ha-card { padding: 0 } }'), "`@layer`");
     expect(native(mushroom('@charset "utf-8"; ha-card { opacity: 0.5 }'))).toEqual([]);

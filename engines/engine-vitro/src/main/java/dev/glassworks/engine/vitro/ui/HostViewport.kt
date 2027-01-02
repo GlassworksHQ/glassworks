@@ -4,10 +4,14 @@
 
 package dev.glassworks.engine.vitro.ui
 
+import android.content.res.Configuration
 import android.content.res.Resources
 import android.graphics.Rect
 import android.view.View
 import android.view.ViewGroup
+import dev.glassworks.GlassworksApp
+import dev.glassworks.engine.vitro.model.MediaEnv
+import dev.glassworks.frame.Input
 import dev.glassworks.platform.Platform
 
 /**
@@ -26,6 +30,18 @@ class HostViewport internal constructor(private val resources: Resources, intern
 
     /** Whether the soft keyboard is open over the [page] (a test says it itself). */
     internal var keyboardOpen: () -> Boolean = { page?.keyboardOpen() == true }
+
+    /** Whether GeckoView sees `@media (hover: hover)` on this device (a test says it itself). */
+    internal var canHover: () -> Boolean = {
+        (page?.context?.applicationContext as? GlassworksApp)?.glassworks?.frame?.input != Input.NONE && BrowserPointer.hover()
+    }
+
+    /** Whether GeckoView sees `@media (prefers-color-scheme: dark)` (`GeckoSystemStateListener.isNightMode`, app config). */
+    internal var prefersDark: () -> Boolean = {
+        ((page?.context?.applicationContext?.resources ?: resources).configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
+    }
+
+    internal fun mediaEnv(): MediaEnv = MediaEnv(widthCss, heightCss, canHover(), prefersDark())
 
     val widthPx: Int get() = if (laidOutWidth > 0) laidOutWidth else resources.displayWidthPx
     val heightPx: Int get() = if (laidOutHeight > 0) laidOutHeight else resources.displayHeightPx
@@ -103,8 +119,8 @@ internal fun VitroView.rebuildWhenOther(container: View, viewIndex: Int, answer:
     if (viewIndex < 0) return
     val built = answer()
     var asked = false
-    container.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
-        if (asked || answer() == built) return@addOnLayoutChangeListener
+    val check = Runnable {
+        if (asked || answer() == built) return@Runnable
         asked = true
         post {
             asked = false
@@ -112,4 +128,10 @@ internal fun VitroView.rebuildWhenOther(container: View, viewIndex: Int, answer:
             if (container.isAttachedToWindow && answer() != built) rebuildForColumns(viewIndex)
         }
     }
+    container.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> check.run() }
+    if (container.isAttachedToWindow) addScreenCheck(check)
+    container.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
+        override fun onViewAttachedToWindow(v: View) = addScreenCheck(check)
+        override fun onViewDetachedFromWindow(v: View) = removeScreenCheck(check)
+    })
 }

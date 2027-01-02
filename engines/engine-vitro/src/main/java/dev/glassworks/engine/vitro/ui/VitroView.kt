@@ -1032,8 +1032,8 @@ class VitroView(
     private var dashboardThemes: DashboardThemes? = null
 
     internal fun themes(): DashboardThemes =
-        dashboardThemes?.takeIf { it.matches(themeCatalog, darkMode, userThemeName) }
-            ?: DashboardThemes(themeCatalog, darkMode, userThemeName).also { dashboardThemes = it }
+        dashboardThemes?.takeIf { it.matches(themeCatalog, darkMode, userThemeName, viewport.mediaEnv()) }
+            ?: DashboardThemes(themeCatalog, darkMode, userThemeName, viewport.mediaEnv()).also { dashboardThemes = it }
 
     internal fun headerTheme(): ResolvedTheme = themes().profile
 

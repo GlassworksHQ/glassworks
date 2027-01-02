@@ -27,7 +27,8 @@ internal class ViewMedia(private val viewport: HostViewport) {
     fun answers(): List<Boolean> = queries.map(::holds)
 
     // One Vitro can't read isn't known to hold: its rules stay out.
-    private fun holds(query: String) = VisibilityCondition.evaluateMediaQuery(query, viewport.widthCss, viewport.heightCss) == true
+    private fun holds(query: String) =
+        VisibilityCondition.evaluateMediaQuery(query, viewport.widthCss, viewport.heightCss, viewport.canHover(), viewport.prefersDark()) == true
 
     /** [view] as the page's size has it now; [view] itself when no sheet in it asks. */
     fun of(view: ViewConfig): ViewConfig {
@@ -81,7 +82,8 @@ internal fun VitroView.buildViewForSize(view: ViewConfig, ctx: VitroCardContext)
         it.raw.optJSONObject("view_layout")?.opt("show") is JSONObject && layoutStyle(it, ctx).positionFixed
     }
     val built = buildViewTree(now, ctx)
-    fun answer() = media.answers() + pinned.map { layoutCardShows(ctx, it) }
+    val builtThemes = themes()
+    fun answer() = media.answers() + builtThemes.mediaAnswers(viewport.mediaEnv()) + pinned.map { layoutCardShows(ctx, it) }
     if (answer().isNotEmpty()) rebuildWhenOther(built, scheduler.buildingIndex, ::answer)
     return built
 }

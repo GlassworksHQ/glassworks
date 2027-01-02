@@ -109,7 +109,7 @@ internal object CardModClasses {
      * What a theme's `card-mod-card` says about any card, as rules for `ha-card` in their order. card-mod 4.2.1 puts the sheet beside
      * each `ha-card`, in the same shadow root (patch/ha-card.ts, patch/hui-card.ts), so a rule counts here when it ends at the card
      * itself ([everyCard]): not one for a layer or a text in it, a touched card, or some cards only (#4385). `@supports` counts as if
-     * the browser has it. `@media` doesn't: what themes ask there (hover, more contrast, less transparency) isn't so on a panel.
+     * the browser has it. `@media` queries Vitro reads are resolved beforehand ([CssMedia.resolveTheme]); any other stays skipped.
      */
     fun defaults(theme: String): String {
         if ('{' !in theme) return theme
