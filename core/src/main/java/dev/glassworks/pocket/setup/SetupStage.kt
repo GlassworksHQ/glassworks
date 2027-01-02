@@ -84,7 +84,15 @@ internal class SetupStage(context: Context) : FrameLayout(context) {
 
     /** Low and wide, a phone on its side: the plates on one half, the words on the other. */
     val beside: Boolean get() = beside(areaW, areaH)
-    private fun beside(w: Int, h: Int) = w > h && h < 480 * dp
+    private fun beside(w: Int, h: Int) = w > h && h < 480 * dp && !square
+
+    /** About as wide as it's high, without what Android's bars take: a small panel on a wall. Half of that is too narrow for words. */
+    val square: Boolean get() {
+        // Also before it's laid out, when the first question is asked.
+        val w = if (width > 0) width else resources.displayMetrics.widthPixels
+        val h = if (width > 0) height else resources.displayMetrics.heightPixels
+        return w >= h * 0.9f && w <= h * 1.1f
+    }
 
     /** A tall window has room to spare above and below what a phone shows. */
     private val spare get() = if (beside) 0f else maxOf(0f, (areaH - 790 * dp) / 2)

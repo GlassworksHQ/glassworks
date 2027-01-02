@@ -649,6 +649,14 @@
     scroll-padding-bottom: 108px;
   }
 
+  /* A finger's 44 px, as on the install's pages (UplightShell.module.css). */
+  .page :global(a.brand),
+  .page :global(.link):not(p *) {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+  }
+
   .page {
     padding: 0 20px calc(16px + env(safe-area-inset-bottom));
   }

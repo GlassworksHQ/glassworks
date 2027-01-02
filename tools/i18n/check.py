@@ -449,7 +449,7 @@ def usage_problems(c: Catalog, english: set, root: Path) -> list[str]:
 # installer.json's sections with text a person reads, and in each, the keys that aren't: notes for maintainers (`why`),
 # the names a browser's USB list shows (`pick`, `felPick`, `listed`), links and commands, and what the code reads as
 # data (a release line, a board, an ABI, asset and storage names, a status's tone, a row's id). In `flows` and
-# `onDevice`, only a step's `title` is text. And whatever the key, an English value that reads as a link, a path or an
+# `onDevice`, only a step's `title` is text, and what the on-device page says it needs (`onDevice.needs`). And whatever the key, an English value that reads as a link, a path or an
 # identifier (`kiln.mirror.flashed`, `arm64-v8a`, `msm8916`) isn't text either. Two `line`s are text: a Silent updates
 # state's (`silent.on.line`), the sentence Done shows under its word, and the one on Kiln's Screen lock card
 # (`screenLock.line`); elsewhere a `line` is a release line.
@@ -532,7 +532,7 @@ def frame_words_problems(where: str, path: str, value, english, forms: set, titl
                          source: str = 'installer.json') -> list[str]:
     """[value] against [source]'s [english] at [path]: the same shape, text only, and `theForms` beside `the`."""
     if isinstance(english, str):
-        if (titles_only and not path.endswith('.title')) or not is_frame_text(english):
+        if (titles_only and not path.endswith('.title') and not path.startswith('onDevice.needs.')) or not is_frame_text(english):
             return [f'{where}: {path}: not text a person reads']
         return [] if isinstance(value, str) and value.strip() else [f'{where}: {path}: should be text, as in {source}']
     if isinstance(english, list):

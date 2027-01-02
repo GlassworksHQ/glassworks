@@ -100,7 +100,7 @@ describe('Uplight wizard Connect states', () => {
     expect(document.body.textContent).toContain('USB-TTL adapter');
     expect(document.body.textContent).not.toContain('USB device list');
     expect(document.body.textContent).toContain('Use 1.8 V UART only');
-    expect(document.body.textContent).toContain('turn the mirror on so Kiln catches it as it starts');
+    expect(document.body.textContent).toContain('turn the Mirror on so Kiln catches it as it starts');
     expect(document.body.textContent).not.toMatch(/Hold the recovery button/i);
     cleanup();
 
@@ -143,10 +143,10 @@ describe('Uplight wizard Connect states', () => {
     expect(document.body.textContent).not.toMatch(/copying/i);
     expect(screen.getByRole('button', { name: 'Technical log' })).toBeTruthy();
     // at the serial console Kiln waits for the person, and the page says so in its heading; once it's caught, no more of that
-    expect(document.body.textContent).not.toContain('Turn the mirror on now');
+    expect(document.body.textContent).not.toContain('Turn the Mirror on now');
     await act(async () => { m.store.dispatch({ type: 'heard', heard: 'nothing' }); });
-    expect(screen.getByRole('heading', { name: 'Turn the mirror on now' })).toBeTruthy();
-    expect(document.querySelector('[aria-live="polite"]')?.textContent).toMatch(/^Turn the mirror on now\. If it's already on, switch it off/);
+    expect(screen.getByRole('heading', { name: 'Turn the Mirror on now' })).toBeTruthy();
+    expect(document.querySelector('[aria-live="polite"]')?.textContent).toMatch(/^Turn the Mirror on now\. If it's already on, switch it off/);
     await act(async () => { m.store.dispatch({ type: 'heard', heard: undefined }); });
     expect(screen.getByRole('heading', { name: 'Checking your panel' })).toBeTruthy();
     cleanup();
@@ -160,7 +160,7 @@ describe('Uplight wizard Connect states', () => {
       mRetry.store.dispatch({ type: 'heard', heard: 'nothing' });
     });
     expect(document.body.textContent).not.toContain('Nothing written yet');
-    expect(document.body.textContent).toContain('Turn the mirror on now');
+    expect(document.body.textContent).toContain('Turn the Mirror on now');
     expect(document.body.textContent).not.toContain('Kiln handles the rest');
     cleanup();
 
@@ -172,7 +172,7 @@ describe('Uplight wizard Connect states', () => {
     });
     expect(document.querySelector('[aria-live="polite"]')?.textContent).toBe('Checking your panel');
     await act(async () => { mUndo.store.dispatch({ type: 'heard', heard: 'nothing' }); });
-    expect(document.body.textContent).toContain('Turn the mirror on now');
+    expect(document.body.textContent).toContain('Turn the Mirror on now');
     expect(document.body.textContent).not.toContain('Checking every part');
     cleanup();
 
@@ -567,7 +567,7 @@ describe('Uplight wizard Firing, Backup truth, Wi-Fi preview, Undo & Done', () =
 
     // Mirror 1.1 Connect and Installing avoid claiming "original"
     await show('connect', { frame: mirror11Frame, sim: mirror11Sim }, mirror11Frame, '/lululemon-mirror-1.1');
-    expect(document.body.textContent).toContain("First, Kiln saves a backup of what's on your panel now so you can go back.");
+    expect(document.body.textContent).toContain("First, Kiln saves a backup of what’s on the Mirror now so you can go back.");
     expect(document.body.textContent).not.toContain('original software');
     cleanup();
     await show('install', { frame: mirror11Frame, sim: mirror11Sim }, mirror11Frame, '/lululemon-mirror-1.1');
@@ -867,7 +867,7 @@ describe('Part 2a: Mirror choice and Uplight Undo & Remove screens', () => {
     expect(document.body.textContent).not.toContain('App step done');
     expect(document.body.textContent).toContain('Choose how you\'d like to go back and which backup to use.');
     expect(document.body.textContent).not.toContain('Nothing changes on');
-    expect(screen.getByRole('button', { name: 'Choose file' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Use a backup ZIP instead' })).toBeTruthy();
     await act(async () => {
       lockedSess.store.dispatch({ type: 'undo', patch: { appsBack: true } });
     });

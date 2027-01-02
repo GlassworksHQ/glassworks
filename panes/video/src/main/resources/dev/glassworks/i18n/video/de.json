@@ -33,6 +33,7 @@
   "video.senders": "Bereit · {count} Sender verbunden",
   "video.server": "Der Server konnte die Daten nicht senden.",
   "video.shape": "Bildformat",
+  "video.speed": "Geschwindigkeit",
   "video.starting": "Startet",
   "video.status": "Status",
   "video.stillLoading": "Wird noch geladen",

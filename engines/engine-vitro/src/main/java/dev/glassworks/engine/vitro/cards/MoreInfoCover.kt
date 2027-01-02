@@ -30,15 +30,14 @@ import dev.glassworks.engine.vitro.data.HaRelease
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.pageRtl
+import dev.glassworks.engine.vitro.ui.viewport
 import org.json.JSONArray
 import org.json.JSONObject
 import kotlin.math.abs
 import kotlin.math.hypot
 import kotlin.math.min
 import dev.glassworks.engine.vitro.ui.guardedRunnable
-import dev.glassworks.engine.vitro.ui.displayHeightDp
 import dev.glassworks.engine.vitro.ui.displayHeightPx
-import dev.glassworks.engine.vitro.ui.displayWidthDp
 import dev.glassworks.engine.vitro.ui.displayWidthPx
 
 /**
@@ -164,7 +163,7 @@ internal class MoreInfoCoverView(
     private fun maxWidth(): Int {
         val screen = ctx.context.resources
         val window = screen.displayWidthPx
-        val wide = screen.displayWidthDp > 870 && screen.displayHeightDp > 500
+        val wide = ctx.viewport.widthCss > 870f && ctx.viewport.heightCss > 500f
         val sheet = if (wide) min(ctx.px(580f), (window * 0.95f).toInt()) else window
         return (sheet - ctx.px(48f)).coerceAtLeast(0)
     }

@@ -52,6 +52,24 @@ internal class DashboardCover(private val owner: VitroView) {
         for (item in media.toList()) if (item in media) item.refresh()
     }
 
+    /** Something opened over the dashboard that people use before they're back on it: a dialog, a pop-up, a menu, the drawer. */
+    var onDialog: (Boolean) -> Unit = {}
+    private var native = false
+    private var said = false
+
+    /** Home Assistant's own page is in front, with a dialog of its own open. */
+    var webDialog = false
+        set(value) { field = value; sayDialog() }
+
+    fun dialogs(open: Boolean) { native = open; sayDialog() }
+
+    private fun sayDialog() {
+        val open = native || webDialog
+        if (said == open) return
+        said = open
+        onDialog(open)
+    }
+
     /** True while HA's Assist dialog covers the dashboard ([dev.glassworks.engine.vitro.AssistDialog]). */
     var assistCovering = false
         set(value) {

@@ -70,6 +70,7 @@ import dev.glassworks.engine.vitro.ui.HeaderAction
 import dev.glassworks.engine.vitro.ui.HeaderActions
 import dev.glassworks.engine.vitro.ui.MdiIcons
 import dev.glassworks.engine.vitro.ui.VitroCardContext
+import dev.glassworks.engine.vitro.ui.HaFieldFocus
 import dev.glassworks.engine.vitro.ui.HaToast
 import dev.glassworks.engine.vitro.ui.VitroPageCallbacks
 import dev.glassworks.engine.vitro.ui.VitroMetrics
@@ -253,7 +254,7 @@ class VitroEngine(
             fallback.open(activity, it, android.graphics.Color.TRANSPARENT)
         }
         private val container = TouchedFrame(activity).apply { setBackgroundColor(backgroundColor) }
-        private val assist = AssistDialog(activity, host, fallback, container, backgroundColor) { vitroView.cover.assistCovering = it }
+        private val assist = AssistDialog(activity, host, fallback, container, backgroundColor, { HandoffLook.of(vitroView.headerTheme()) }) { vitroView.cover.assistCovering = it }
         /** Which Home Assistant is the panel's own. */
         private val panelHome = PanelHome({ settings(activity.applicationContext).dashboard }, { testDashboard(activity.applicationContext) }, signedInBase)
         private val touchScreen = activity.touchScreen()
@@ -351,7 +352,7 @@ class VitroEngine(
                 if (fallbackInFront()) {
                     handBack.loading = true
                     recorder.frontend(url, newDocument = true)
-                    trip.started(url)
+                    trip.started(url); vitroView.cover.webDialog = false
                     host.onPageStart(url)
                 }
             }
@@ -368,8 +369,9 @@ class VitroEngine(
                 val from = fallbackLocation
                 if (url != null) {
                     fallbackLocation = url; trip.moved(url); recorder.frontend(url)
-                    // HA's dialog opens over the same dashboard. Its initial load isn't a return.
-                    if (toolbarVisit?.let { samePage(it.url, url) } == true) return
+                    // HA's dialog opens over the same dashboard. Its initial load isn't a return, nor is the empty page a new
+                    // browser view starts with, which it can report after the tap it opens for.
+                    if (toolbarVisit?.let { samePage(it.url, url) || url == "about:blank" && !trip.began } == true) return
                     finishToolbarVisit()
                     if (linkState.holdsEdit(url, proxyOrigin, ::isWholeWebDashboard, trip)) {
                         if (FrontendLinks.hasEditParam(url)) host.onLocationChange(url)
@@ -401,7 +403,7 @@ class VitroEngine(
                 recorder.disconnect()
                 // In front, it's the page the user sees: the activity starts it over, as for any engine's page.
                 if (fallbackInFront()) {
-                    curtain.finish()
+                    curtain.finish(); vitroView.cover.webDialog = false
                     host.onContentGone(killed)
                     return
                 }
@@ -454,6 +456,7 @@ class VitroEngine(
                         }
                     }
                     if (message.optString("type") == "headerClosed") return
+                    if (message.optString("type") == "dialog") { if (port.topLevel && PanelOrigin.same(currentOrigin, port.url)) vitroView.cover.webDialog = message.optBoolean("open"); return }
                     host.onPortMessage(port, message)
                 }
             }
@@ -817,6 +820,7 @@ class VitroEngine(
             networkWake.start()
             // The device's zone is read once and kept (HaLocale.deviceTimeZone): this hears it change.
             HaLocale.watchDeviceZone(activity)
+            vitroView.cover.onDialog = host::onDialog
             container.addView(vitroView, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
             vitroView.onMetrics = { m ->
                 lastMetrics = m
@@ -877,7 +881,7 @@ class VitroEngine(
                     handBack.openDialog(url, target, visit.moreInfo, currentUserId())
                 }
                 currentUrl = target
-                if (v == null) openInFallback(target, wholeDashboard(visit.decision.reason))
+                if (v == null) openInFallback(target, wholeDashboard(visit.decision.reason), title = visit.action?.opens)
                 else openInFallback(target, VitroDrawing.frontend(v, visit.decision.reason), v.index, visit.title(vitroView),
                     decision = if (visit.action == null && visit.dialog == null && !visit.popUpOnly) visit.decision else null)
             }
@@ -898,7 +902,7 @@ class VitroEngine(
                 if (disposed || fallbackInFront() || !(nativeActive || NativePanels.isOpen(vitroView))) return@show
                 leaveNativeDashboard()
                 toolbarVisit = HeaderHandoff(url, action)
-                openInFallback(url, VitroDrawing.NOT_A_DASHBOARD_PAGE)
+                openInFallback(url, VitroDrawing.NOT_A_DASHBOARD_PAGE, title = action.opens)
             }
             vitroView.onThemeResolved = {
                 val message = vitroView.themeCatalog.hostThemeMessage(vitroView.headerTheme())
@@ -1151,6 +1155,7 @@ class VitroEngine(
 
         override fun goBack() {
             if (assist.close()) return
+            HaFieldFocus.leaveIn(container) // as a tap on the header's arrow does
             recorder.cancelMount()
             val activeFallback = fallbackPage
             if (activeFallback != null && fallbackInFront()) {
@@ -1379,7 +1384,7 @@ class VitroEngine(
         private fun showVitroLayer() {
             val left = fallbackInFront()
             labs.native()
-            fallbackFront = false
+            fallbackFront = false; vitroView.cover.webDialog = false // its dialog went with it
             edited.nativeIsBack()
             if (left) container.hideKeyboard()
             vitroView.apply { visibility = View.VISIBLE; dashboardShown = true }

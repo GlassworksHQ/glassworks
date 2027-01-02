@@ -21,6 +21,16 @@ class VideoHub {
         private set
     private val listeners = CopyOnWriteArrayList<(VideoState) -> Unit>()
 
+    /** The player stands aside now ([VideoControls.stepAside]): a pane that starts meanwhile knows it too. */
+    @Volatile var aside = false
+        private set
+
+    /** Main thread. */
+    fun stepAside(on: Boolean) {
+        aside = on
+        controls?.stepAside(on)
+    }
+
     /** Where the picture goes: the overlay's surface while the activity shows it. Main thread. */
     var surface: View? = null
         private set

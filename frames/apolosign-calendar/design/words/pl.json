@@ -64,7 +64,11 @@
     }
   },
   "onDevice": {
-    "title": "Z kalendarza"
+    "title": "Z kalendarza",
+    "needs": {
+      "generic": "Android 8 lub nowszy",
+      "either": "Pobierz poniżej Glassworks dla Androida. Cyfrowe kalendarze Apolosign mają Androida 15 lub 16 (64-bitowego)."
+    }
   },
   "frame": {
     "summary": "Ścienne matowe kalendarze z Androidem o przekątnej 15,6, 21,5 i 27 cali bez baterii, z Glassworks dla zwykłego Androida."

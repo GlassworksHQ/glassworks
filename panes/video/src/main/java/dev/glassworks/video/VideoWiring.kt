@@ -70,6 +70,7 @@ object VideoWiring {
         var real: VideoOverlay? = null
         var mount: ((View, FrameLayout.LayoutParams) -> Unit)? = null
         var destroyed = false
+        var aside = false
         val layoutParams = FrameLayout.LayoutParams(-1, -1)
         val shapeChanged = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
             if (key == VideoPrefs.KEY_FIT || key == null) real?.requestLayout()
@@ -90,8 +91,9 @@ object VideoWiring {
                 artwork = Artwork::fetch
                 attachSurface = hub::surface
                 detachSurface = hub::detachSurface
-                onCoverageChanged = onShown
+                onCoverageChanged = { shown, immediate -> onShown(shown, immediate); host.layersChanged() }
                 this.lights = lights
+                this.aside = aside
             }
         }
 
@@ -130,10 +132,18 @@ object VideoWiring {
                 }
                 real?.refresh()
             }
+            override fun makeRoom(card: Boolean, view: Boolean) {
+                val on = card || view
+                if (on == aside) return
+                aside = on
+                hub.stepAside(on)
+                real?.aside = on
+            }
             override fun back() = real?.back() == true
             override fun destroy() {
                 destroyed = true
                 mount = null
+                if (aside) hub.stepAside(false) // what it made room for goes with this activity
                 hub.removeListener(listener)
                 file.unregisterOnSharedPreferenceChangeListener(shapeChanged)
                 real?.release()

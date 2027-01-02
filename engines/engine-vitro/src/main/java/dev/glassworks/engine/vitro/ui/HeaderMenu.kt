@@ -50,7 +50,7 @@ internal class HeaderMenu(private val owner: VitroView) {
         close()
         val layer = HaDropdown(anchor, theme, initialHost = this) { close() }
         for (entry in entries) {
-            layer.addItem(entry.icon, entry.label).setOnClickListener {
+            layer.addItem(entry.icon, entry.label).setGuardedClickListener {
                 close()
                 header.invokeAction(entry)
             }

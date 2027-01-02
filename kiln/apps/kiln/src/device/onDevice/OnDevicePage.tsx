@@ -25,7 +25,8 @@ import { onDeviceDemo } from './demo';
 import {
   SETTINGS_LINKS, abiFor, buildFor, download, firstScreen, loadRelease, rail, type Line, type Release, type TabletScreen,
 } from './model';
-import { useText } from '../../i18n/I18n';
+import { useFrameWords, useText } from '../../i18n/I18n';
+import { overlay } from '@glassworks/frames/words';
 import { useKilnT } from '../../i18n/kiln';
 import { rich } from '../../i18n/rich';
 import '../usb.css';
@@ -78,6 +79,7 @@ export function lookOf(on: OnDevice, page: string, frames: readonly FrameDesign[
 function Device({ on, go, release }: P & { release?: Release }) {
   const t = useKilnT();
   const { dev, base } = useWhere();
+  const needs = overlay(dev.onDevice.needs, useFrameWords(dev.id)?.onDevice?.needs);
   const { uplight } = useContext(NavContext);
   const f = on.identified.model?.frame ? FRAMES.find((x) => x.id === on.identified.model!.frame) : undefined;
   const look = lookOf(on, dev.id);
@@ -87,11 +89,11 @@ function Device({ on, go, release }: P & { release?: Release }) {
   const facts = f ? (
     <div className="fc tab-fc">
       <div className="spread"><b>{f.name}</b><span className="pill soon">{t(`frame.stage.${f.status}`)}</span></div>
-      <span className="kind">{t(`frame.kind.${f.kind}`)} · {versionText(t, on, dev.onDevice.needs)}</span>
+      <span className="kind">{t(`frame.kind.${f.kind}`)} · {versionText(t, on, needs)}</span>
     </div>
   ) : (
     <dl className="kv">
-      <dt>Android</dt><dd>{on.release ?? (on.app === 'generic' ? dev.onDevice.needs.generic.replace(/^Android /, '') : t('onDevice.facts.noVersion'))}</dd>
+      <dt>Android</dt><dd>{on.release ?? (on.app === 'generic' ? needs.generic.replace(/^Android /, '') : t('onDevice.facts.noVersion'))}</dd>
       {on.modelCode && <><dt>{t('onDevice.facts.model')}</dt><dd>{on.identified.model ? `${on.identified.model.name} (${on.modelCode})` : on.modelCode}</dd></>}
       <dt>{t('onDevice.facts.tested')}</dt><dd>{t('onDevice.facts.notYet')} <ReportResult frame={dev.id} device={onDeviceDevice(on, 'device')} /></dd>
     </dl>
@@ -109,7 +111,7 @@ function Device({ on, go, release }: P & { release?: Release }) {
           {facts}
         </div>
       ) : facts}
-      {on.app === 'either' && <p className="small">{dev.onDevice.needs.either}</p>}
+      {on.app === 'either' && <p className="small">{needs.either}</p>}
       {release?.state === 'out' && release.beta && <p className="small">{t('release.beta')}</p>}
       <Foot back={null}>
         {file ? (

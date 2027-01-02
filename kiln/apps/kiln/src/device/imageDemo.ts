@@ -7,6 +7,7 @@ import { ImageSession, type DeviceProgress, type ImageDeps, type ProgressMark } 
 import { fakeReleaseRoute, type FakeRelease } from '../release/demo';
 import { AppSession, releaseLine } from './appSession';
 import type { PanelShell } from '@glassworks/adb';
+import type { HandOver } from './DevicePage';
 import { standardDemo } from '../standard/demo';
 import type { StandardSession } from '../standard/session';
 import { withAppStreams } from '../wizard/demo';
@@ -31,7 +32,7 @@ const REFRACT_DOWN = 'the download proxy answered 502: GitHub answered 503';
  * `handOver`: the page's, which gives the device to the standard flow after the first start (flash-setup is its App step,
  * flash-setup-wifi Wi-Fi, flash-setup-ha Home Assistant, flash-done… its Done).
  */
-export async function imageDemo({ frame, sim }: Pick<DeviceEntry, 'frame' | 'sim'>, name: ImageDemo, fast = false, deps: Partial<ImageDeps> = {}, handOver?: (p: PanelShell) => StandardSession | undefined): Promise<{ image: ImageSession; app: AppSession; standard?: () => StandardSession | undefined }> {
+export async function imageDemo({ frame, sim }: Pick<DeviceEntry, 'frame' | 'sim'>, name: ImageDemo, fast = false, deps: Partial<ImageDeps> = {}, handOver?: HandOver): Promise<{ image: ImageSession; app: AppSession; standard?: () => StandardSession | undefined }> {
   let standard: StandardSession | undefined;
   const tick = (ms: number) => new Promise<void>((r) => setTimeout(r, fast ? 0 : ms));
   // the frame's community image: its id, its files in download order, and the published key its wifi-on step uses, if any
@@ -220,7 +221,7 @@ function heldFetch(f: typeof fetch): typeof fetch {
  * (`sim.inPlace`): its two fastboot sessions, its setup agent on the network and over Bluetooth, and adb after the
  * install. Each name stops on one screen; `place-run` clicks through to the standard flow.
  */
-async function placeDemo({ frame, sim }: Pick<DeviceEntry, 'frame' | 'sim'>, name: ImageDemo, fast: boolean, deps: Partial<ImageDeps>, handOver?: (p: PanelShell) => StandardSession | undefined) {
+async function placeDemo({ frame, sim }: Pick<DeviceEntry, 'frame' | 'sim'>, name: ImageDemo, fast: boolean, deps: Partial<ImageDeps>, handOver?: HandOver) {
   const ip = sim.inPlace;
   const recipe = frame.imageFlow.recipes.find((r) => r.mode === 'in-place');
   if (!ip || !recipe) throw new Error(`${frame.name} has no in-place install to show`);
@@ -286,7 +287,8 @@ async function placeDemo({ frame, sim }: Pick<DeviceEntry, 'frame' | 'sim'>, nam
     bluetooth: reinstall ? { getAvailability: async () => false } as unknown as BluetoothLike : device.bluetooth as BluetoothLike,
     agentFetch: name === 'place-receive-lan' ? heldFetch(device.fetch) : device.fetch,
     localNetworkPermission: async () => (name === 'place-lna-denied' ? 'denied' : 'granted'),
-    handOver: (p) => { standard = handOver?.(p); },
+    // as a real one: it wrote no one's image, so Done credits none
+    handOver: (p) => { standard = handOver?.(p, { credits: {} }); },
     hotspotPollMs: fast ? 5 : 1500,
     ...deps,
   };

@@ -27,6 +27,8 @@ object TimerBoard {
         val active: Boolean,
         val pausedLeft: Int,
         val totalSeconds: Int = 0,
+        /** It's finished and waits behind something else ([waits]): its countdown stays at 0:00. */
+        val over: Boolean = false,
     ) {
         /** What the screen calls it ("Timer" when unnamed). */
         val label: String get() = name.ifBlank { T("timers.unnamed") }
@@ -43,7 +45,7 @@ object TimerBoard {
         }
 
         /** The last 10 seconds of a running timer: the countdown warms up, and hidden timers come back. */
-        fun hot(now: Long): Boolean = active && secondsLeft(now) <= HOT_SECONDS
+        fun hot(now: Long): Boolean = active && !over && secondsLeft(now) <= HOT_SECONDS
     }
 
     /** [at] starts the minute on screen even for a timer missed while the app was off. */
@@ -58,6 +60,26 @@ object TimerBoard {
 
     /** The done screen ended with [timers] on it. [byPerson]: a tap or the wake word, not its time running out. */
     data class Dismissed(val timers: List<Done>, val byPerson: Boolean)
+
+    /** A call is on the screen: what's finished waits for its end, unseen and unheard ([setCall]). */
+    @Volatile var call = false; private set
+
+    /** A notification's view is on the screen: what's finished waits for its end, unseen ([setView]). */
+    @Volatile var view = false; private set
+
+    /** Finished timers stand aside now. Their minute waits too, so none of them runs out behind something else. */
+    val waits: Boolean get() = call || view
+
+    fun setCall(on: Boolean, now: Long = SystemClock.elapsedRealtime()) = stand(on, view, now)
+    fun setView(on: Boolean, now: Long = SystemClock.elapsedRealtime()) = stand(call, on, now)
+
+    @Synchronized
+    private fun stand(forCall: Boolean, forView: Boolean, now: Long) {
+        val before = waits
+        call = forCall
+        view = forView
+        if (before && !waits) done = done.map { it.copy(at = now) } // back with a whole minute
+    }
 
     const val HOT_SECONDS = 10
 
@@ -92,7 +114,8 @@ object TimerBoard {
 
     /**
      * A timer finished. HA's FINISHED event removes it from the list after this runs, so its length is
-     * still in [timers]. Without an [id], the one of that name closest to its end is the one.
+     * still in [timers]. Without an [id], the one of that name closest to its end is the one. One that is told again, as
+     * Assist does with what nobody has heard yet when it's turned on, takes its own place.
      */
     @Synchronized
     fun finished(
@@ -105,7 +128,7 @@ object TimerBoard {
     ) {
         val n = name.trim()
         val match = if (id.isNotEmpty()) timers.find { it.id == id } else timers.filter { it.name == n }.minByOrNull { it.secondsLeft(now) }
-        done = done + Done(n, totalSeconds.takeIf { it > 0 } ?: match?.totalSeconds ?: 0, now, id, silent, missedByMs)
+        done = done.filter { id.isEmpty() || it.id != id } + Done(n, totalSeconds.takeIf { it > 0 } ?: match?.totalSeconds ?: 0, now, id, silent, missedByMs)
     }
 
     /** Home Assistant dismissed the finished timer [id]; others stay on the done screen. False if it isn't there (any more). */
@@ -129,7 +152,7 @@ object TimerBoard {
     }
 
     /** Ends the done screen [DONE_HOLD_MS] after the last finish; true if it did. */
-    fun expire(now: Long = SystemClock.elapsedRealtime()): Boolean = clear(byPerson = false) { now - it.at >= DONE_HOLD_MS }
+    fun expire(now: Long = SystemClock.elapsedRealtime()): Boolean = clear(byPerson = false) { !waits && now - it.at >= DONE_HOLD_MS }
 
     /** [dismissFinished], unless the done screen's time is over ([expire] ends it); true if it did. Any thread. */
     fun dismissInTime(now: Long = SystemClock.elapsedRealtime()): Boolean = clear(byPerson = true) { now - it.at < DONE_HOLD_MS }
@@ -154,6 +177,8 @@ object TimerBoard {
     fun reset() {
         timers = emptyList()
         done = emptyList()
+        call = false
+        view = false
         onDismissed = null
         onShown = null
         onRemove = null

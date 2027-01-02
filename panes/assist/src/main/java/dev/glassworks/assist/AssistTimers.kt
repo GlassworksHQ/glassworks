@@ -27,6 +27,9 @@ interface TimerSession : PanelEvent {
 
     /** Takes the paused timer [id] off this panel. Home Assistant isn't told and may still have it. Never a running one. Main thread. */
     fun removePaused(id: String)
+
+    /** These rang, or were about to, and something cut them off: they're due again, also after a restart. */
+    fun unheard(timers: List<PanelTimer>)
 }
 
 /**
@@ -92,6 +95,18 @@ internal class AssistTimers(
         val pending = ids.filter { timers[it]?.pending == true }
         if (pending.isEmpty()) return
         for (id in pending) remember(id)
+        saveLater()
+    }
+
+    @Synchronized override fun unheard(timers: List<PanelTimer>) {
+        val again = timers.filter { it.id.isNotEmpty() && it.id !in this.timers }
+        if (again.isEmpty()) return
+        val now = clock()
+        for (timer in again) {
+            ended.remove(timer.id)
+            this.timers[timer.id] = Countdown(timer.copy(secondsLeft = 0, active = true, endsAt = now), pending = true)
+        }
+        expireAt = minOf(expireAt, now + RETRY_MS)
         saveLater()
     }
 

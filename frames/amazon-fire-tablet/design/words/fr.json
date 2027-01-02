@@ -66,7 +66,11 @@
     }
   },
   "onDevice": {
-    "title": "Depuis la tablette Fire"
+    "title": "Depuis la tablette Fire",
+    "needs": {
+      "generic": "Fire OS 7 (Android 9) ou Fire OS 8 (Android 11)",
+      "either": "Les Fire HD 8 (dès 2020) et Fire HD 10 (dès 2019) utilisent Fire OS 7 ou Fire OS 8. Certains modèles fonctionnent en 32 bits malgré une puce 64 bits. Télécharge l’APK adapté ci-dessous."
+    }
   },
   "frame": {
     "summary": "Tablettes Fire HD abordables de 8 et 10,1 pouces exécutant Glassworks pour Android générique par WebUSB ADB avec des réglages Fire OS réversibles."

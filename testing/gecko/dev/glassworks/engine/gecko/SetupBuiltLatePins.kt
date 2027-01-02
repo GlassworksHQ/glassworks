@@ -14,6 +14,7 @@ import dev.glassworks.KioskPrefs
 import dev.glassworks.MainActivity
 import dev.glassworks.setup.SetupFlow
 import dev.glassworks.setup.SetupOverlay
+import dev.glassworks.setup.SetupPrefs
 import dev.glassworks.ui.SetupLight
 import java.io.File
 import org.json.JSONObject
@@ -130,6 +131,11 @@ abstract class SetupBuiltLatePins(private vararg val shapes: String, private val
                 GeckoPinHarness().use { h ->
                     assertEquals("$shape: built in onCreate: ${h.why()}", early, h.setupOrNull() != null)
                     assertFalse("$shape, early $early: nothing to ask at the start: ${h.why()}", h.up || h.setupOrNull()?.welcoming == true)
+                    // A welcome to come is a first setup, whose permissions a card explains once it's over. This panel is set up.
+                    SetupPrefs(app).run {
+                        assertEquals("$shape: explained after a first setup only", early, explainsPermissions)
+                        explainsPermissions = false
+                    }
                     h.way { looks += h.looks() }
                 }
                 looks

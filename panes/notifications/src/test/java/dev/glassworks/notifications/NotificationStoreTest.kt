@@ -177,8 +177,9 @@ class NotificationStoreTest {
     fun anActionClosesUnlessSticky() {
         val a = store.post(n("a", tag = "door"), false).entry
         val s = store.post(n("s", sticky = true), false).entry
-        assertEquals(NotificationStore.Acted(NotificationAction("ok", "OK"), "door", closed = true), store.act(a.id, "ok"))
-        assertEquals(NotificationStore.Acted(NotificationAction("ok", "OK"), null, closed = false), store.act(s.id, "ok"))
+        fun act(id: Long) = store.act(id, "ok")!!.run { Triple(action, tag, closed) }
+        assertEquals(Triple(NotificationAction("ok", "OK"), "door", true), act(a.id))
+        assertEquals(Triple(NotificationAction("ok", "OK"), null, false), act(s.id))
         assertNull(store.act(s.id, "nope"))
         assertNull(store.act(a.id, "ok"))
         assertEquals(listOf(s.id), store.list().map { it.id })

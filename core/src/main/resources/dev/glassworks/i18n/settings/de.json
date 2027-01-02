@@ -270,6 +270,8 @@
   "settings.screen.paneProximity": "Verwendet das Modul „{pane}“ und den Näherungssensor",
   "settings.screen.wakeBlocked": "Bildschirm geht nicht automatisch an",
   "settings.screen.wakeBlockedDetail": "Auf diesem Gerät darf {product} den Bildschirm nur einschalten, wenn Benachrichtigungen erlaubt sind. Sonst bleibt er bei Annäherung, Sprachbefehlen und Benachrichtigungen aus. Auch Home Assistant kann ihn dann nicht einschalten. Erlaube Benachrichtigungen in den Android-Einstellungen unter Apps → {product} → Benachrichtigungen.",
+  "settings.screen.notificationsOff": "Benachrichtigungen sind aus",
+  "settings.screen.notificationsOffDetail": "Android zeigt die Benachrichtigung von {product} nicht, mit der du diese Einstellungen öffnest. Du erlaubst sie in den Android-Einstellungen unter Apps → {product} → Benachrichtigungen.",
   "settings.about.star": "Gefällt dir Glassworks?",
   "settings.about.starDetail": "Gib ihm einen Stern auf GitHub, damit andere es leichter finden.",
   "settings.shardSetting.addEntity": "Entität hinzufügen",

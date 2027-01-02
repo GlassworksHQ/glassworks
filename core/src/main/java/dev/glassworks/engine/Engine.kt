@@ -350,6 +350,9 @@ interface PageHost {
     /** Somebody typed in the page: never what, and not what its own scripts write ([countTyping]). Main thread. */
     fun onTyped() {}
 
+    /** A dialog, a pop-up, a menu or the sidebar's drawer opened over the dashboard, or the last of them closed ([open] false). Main thread. */
+    fun onDialog(open: Boolean) {}
+
     fun onPageStart(url: String)
     fun onPageStop(success: Boolean)
 

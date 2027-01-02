@@ -1,7 +1,7 @@
 // The frame's current session, outside React, so it outlives route changes and the picker can see
 // a running install. Type-only imports: the picker reads this without loading the engine.
 import type { KeptFastStart, StandardSession } from '../standard/session';
-import type { Changed, Failure, SavedBackup, WizardState } from './state';
+import type { AppInstall, Changed, Failure, SavedBackup, WizardState } from './state';
 import { kilnText } from '../i18n/kiln';
 import { reportsEnabled } from '../report/gatherService';
 import { detectClientOs, englishKilnT, failureAdvice, isLoaderCopyRefused, type TruthFrame } from './truth';
@@ -135,6 +135,30 @@ function rememberKeptNewer(base: string, version: string | undefined) {
 }
 
 /**
+ * The app install that this tab's set-up follows, by base, as the kept version above: after a reload its page is still the
+ * app's, and Done still says what the install left. `finished` from Done on, when only a reload there needs it. Any write to
+ * the device ends it (forgetAppInstall), so it is never said of another install. A demo's is kept nowhere.
+ */
+const appInstalls = new Map<string, AppInstall>();
+const appInstallKey = (base: string) => `kiln:app-install:${base}`;
+
+function recallAppInstall(base: string): AppInstall | undefined {
+  if (appInstalls.has(base) || seen.has(base)) return appInstalls.get(base);
+  try {
+    const kept = JSON.parse(sessionStorage.getItem(appInstallKey(base)) ?? 'null') as AppInstall | null;
+    if (kept) appInstalls.set(base, kept);
+  } catch { /* storage off: nothing kept */ }
+  return appInstalls.get(base);
+}
+
+function rememberAppInstall(base: string, install: AppInstall | undefined) {
+  if (install) appInstalls.set(base, install); else appInstalls.delete(base);
+  try {
+    if (install) sessionStorage.setItem(appInstallKey(base), JSON.stringify(install)); else sessionStorage.removeItem(appInstallKey(base));
+  } catch { /* this page load still has `appInstalls` */ }
+}
+
+/**
  * What the latest session knew of the job that has Android prepare the app for a fast start (issue 4769), by base: after
  * Back from Done, the next session goes on with it, on the same device only. In memory only, since it holds that device's
  * serial: a reload forgets it.
@@ -181,7 +205,12 @@ function watch(e: Entry) {
     const none = s.setup.phase === 'waiting' || (s.setup.phase === 'later' && !s.setup.written); // no panel yet, as far as anybody knows
     if (s.screen === 'setup' && s.setup !== prev.setup && (!none || e.session.goesOn) && !settingUp.has(e.base)) rememberSetUp(e.base, true);
     if (s.screen === 'setup' && e.session.keptNewer !== recallKeptNewer(e.base)) rememberKeptNewer(e.base, e.session.keptNewer);
-    if (s.screen === 'done' && prev.screen !== 'done') { rememberSetUp(e.base, false); rememberKeptNewer(e.base, undefined); }
+    if (!e.demo && s.screen === 'setup' && e.session.appInstall !== recallAppInstall(e.base)) rememberAppInstall(e.base, e.session.appInstall);
+    if (s.screen === 'done' && prev.screen !== 'done') {
+      rememberSetUp(e.base, false);
+      rememberKeptNewer(e.base, undefined);
+      if (!e.demo) rememberAppInstall(e.base, e.session.appInstall && { ...e.session.appInstall, finished: true });
+    }
     if (s.backup && (s.backup !== prev.backup || s.downloaded !== prev.downloaded)) rememberBackup(e.base, { ...s.backup, ...(s.downloaded === s.backup.id ? { downloaded: true } : {}) });
     if (prev.screen === 'error' && s.screen !== 'error') { keep(e, prev); notify(); }
     if (s.screen === 'firing' && prev.screen !== 'firing' && lastFailure) { lastFailure = undefined; notify(); }
@@ -214,6 +243,7 @@ export const registry = {
     // before it is watched: what the session finds itself replaces it
     if ('keptNewer' in o) rememberKeptNewer(e.base, o.keptNewer);
     if (underWay) e.session.keptNewer ??= recallKeptNewer(e.base);
+    if (underWay && !e.demo) e.session.appInstall ??= registry.appInstall(e.base);
     seen.add(e.base);
     watch(e); // first, so `history` keeps what the session starts from
     if (underWay) { rememberSetUp(e.base, true); e.session.goOnFromEarlier(); }
@@ -226,12 +256,22 @@ export const registry = {
     if (o.quiet) queueMicrotask(notify); else notify();
     return e;
   },
+  /** The app install that set-up at `base` follows; with `done`, also the one whose Done was reached last. */
+  appInstall(base: string, done = false): AppInstall | undefined {
+    const install = recallAppInstall(base);
+    return install?.finished && !done ? undefined : install;
+  },
+  /** An install ended with the app on the device, or (undefined) another way. */
+  keepAppInstall: rememberAppInstall,
+  /** The device is written to: whatever an earlier install left is no longer so. */
+  forgetAppInstall(base: string): void { rememberAppInstall(base, undefined); },
   /** Another panel is set up from here on: nothing this tab knows of the one before goes along, its backup least of all. */
   startOver(base: string): void {
     if (current?.base === base) { unwatch?.(); unwatch = undefined; current.session.close(); }
     remember(base, undefined);
     rememberSetUp(base, false);
     rememberKeptNewer(base, undefined);
+    rememberAppInstall(base, undefined);
     backups.delete(base);
     fastStarts.delete(base);
     try {
@@ -261,8 +301,8 @@ export const registry = {
     unwatch?.(); unwatch = undefined; current = undefined; lastFailure = undefined; seen.clear();
     activities.clear(); activityList = [];
     for (const base of history.keys()) remember(base, undefined);
-    backups.clear(); settingUp.clear(); keptNewer.clear(); fastStarts.clear();
-    try { for (const k of Object.keys(sessionStorage)) if (/^kiln:(changed|backup|set-up|kept-newer):/.test(k)) sessionStorage.removeItem(k); } catch { /* none */ }
+    backups.clear(); settingUp.clear(); keptNewer.clear(); appInstalls.clear(); fastStarts.clear();
+    try { for (const k of Object.keys(sessionStorage)) if (/^kiln:(changed|backup|set-up|kept-newer|app-install):/.test(k)) sessionStorage.removeItem(k); } catch { /* none */ }
   },
 };
 

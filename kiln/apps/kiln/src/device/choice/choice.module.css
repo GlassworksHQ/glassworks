@@ -194,16 +194,10 @@
 .facts {
   display: flex;
   flex-wrap: wrap;
-  gap: 2px 0;
+  gap: 4px 16px;
   margin: 0;
   font-size: 12.5px;
   color: var(--muted);
-}
-
-.facts > span:not(:last-child)::after {
-  content: "·";
-  margin: 0 7px;
-  color: var(--faint);
 }
 
 .facts :global(.link) {
@@ -327,5 +321,11 @@
 @media (prefers-reduced-motion: reduce) {
   .card {
     transition: none;
+  }
+}
+
+@media (max-width: 860px) {
+  .quietLink {
+    min-height: 44px;
   }
 }

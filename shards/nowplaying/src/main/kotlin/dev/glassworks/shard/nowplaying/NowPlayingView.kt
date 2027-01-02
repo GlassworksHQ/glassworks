@@ -337,9 +337,12 @@ internal class NowPlayingView(
         fun View.fit(width: Int, height: Int) = measure(exactly(width), exactly(height))
         art.fit(p.art.width, p.art.height)
         song.fit(p.song.width, p.song.height)
-        // Room for the thumb at both ends lines the bar up with the text.
-        bar.setPadding(thumb, 0, thumb, 0)
-        bar.fit(p.progress.width + 2 * thumb, p.progress.height * 3 / 5)
+        // Room for the thumb at both ends lines the bar up with the text. The padding over and under it takes touches
+        // too: all of the progress area, and at least 24 dp each way from the line.
+        barH = p.progress.height * 3 / 5
+        reach = ((24 * dp).toInt() - barH / 2).coerceAtLeast(0)
+        bar.setPadding(thumb, reach, thumb, p.progress.height - barH)
+        bar.fit(p.progress.width + 2 * thumb, reach + p.progress.height)
         elapsed.fit(p.progress.width / 2, p.progress.height * 2 / 5)
         length.fit(p.progress.width / 2, p.progress.height * 2 / 5)
         for (b in listOf(previous, play, next)) b.fit(p.button, p.button)
@@ -349,6 +352,9 @@ internal class NowPlayingView(
     }
 
     private val thumb get() = (10 * dp).toInt()
+    /** How high [bar] is drawn, and how far over that it takes touches. */
+    private var barH = 0
+    private var reach = 0
     private fun exactly(size: Int) = MeasureSpec.makeMeasureSpec(size.coerceAtLeast(0), MeasureSpec.EXACTLY)
 
     override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
@@ -357,9 +363,9 @@ internal class NowPlayingView(
         whole.set(0, 0, width, height)
         art.at(p.art.left, p.art.top)
         song.at(p.song.left, p.song.top)
-        bar.at(p.progress.left - thumb, p.progress.top)
-        elapsed.at(p.progress.left, p.progress.top + bar.measuredHeight)
-        length.at(p.progress.right - length.measuredWidth, p.progress.top + bar.measuredHeight)
+        bar.at(p.progress.left - thumb, p.progress.top - reach)
+        elapsed.at(p.progress.left, p.progress.top + barH)
+        length.at(p.progress.right - length.measuredWidth, p.progress.top + barH)
         val size = p.button
         val step = minOf(size * 5 / 4, (p.controls.width - size) / 2)
         val middle = p.controls.left + (p.controls.width - size) / 2

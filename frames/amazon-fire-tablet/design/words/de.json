@@ -67,7 +67,11 @@
     }
   },
   "onDevice": {
-    "title": "Auf dem Fire-Tablet"
+    "title": "Auf dem Fire-Tablet",
+    "needs": {
+      "generic": "Fire OS 7 (Android 9) oder Fire OS 8 (Android 11)",
+      "either": "Fire HD 8 (ab 2020) und Fire HD 10 (ab 2019) haben Fire OS 7 oder Fire OS 8. Manche Modelle nutzen trotz 64-Bit-Chip nur 32 Bit. Lade unten die passende APK herunter."
+    }
   },
   "frame": {
     "summary": "Günstige 8- und 10,1-Zoll-Fire-HD-Tablets mit Glassworks für generisches Android über WebUSB-ADB und umkehrbaren Fire-OS-Anpassungen."

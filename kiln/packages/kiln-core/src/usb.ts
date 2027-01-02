@@ -5,7 +5,7 @@
 // removes the app. The frame's code is behind UsbFrame, in frames/<id>/installer; these types are what the engine reads.
 import type { PanelShell } from '@glassworks/adb';
 import type { AppId, FastStartJob } from '@glassworks/app-adb';
-import type { AskCopy, SilentWords } from './frame';
+import type { AskCopy } from './frame';
 
 /** An app the frame installs: its ids, and what the screens call it. */
 export interface UsbApp extends AppId { name: string }
@@ -52,6 +52,8 @@ export interface UsbPlan {
 export interface UsbGrant { what: string; result: 'granted' | 'not-asked' | 'refused'; detail?: string }
 
 /** Whether updates install with nobody at the device, as Kiln left it; `line` is what the app's Device page says. */
+/** The `line`s that tell a `refused` apart: the device kept it off, or kept an earlier permission. Any other: not read. */
+export interface UsbSilentLines { off: string; allowed: string }
 export interface UsbSilentUpdates { state: 'allowed' | 'declined' | 'refused' | 'old-android' | 'not-asked'; line: string; detail?: string }
 
 export interface UsbInstalled {
@@ -97,10 +99,17 @@ export interface UsbInstallOptions {
 /** A device with a frame of its own, which Kiln installs from that frame's page. */
 export interface OwnFrame { frame: string; name: string; route: string; hardware: string }
 
+/** A reason Kiln's page has its own words for, in every language: its catalog's `usb.refused.why.<code>`. */
+export interface Said { code: string; args?: Readonly<Record<string, string>> }
+/** An error with such a reason. Its message is for the log, the command line and the statistics. */
+export class SaidError extends Error {
+  constructor(message: string, readonly said: Said) { super(message); }
+}
+
 /** Refused before anything changed on the device. */
 export class Refused extends Error {
-  /** `why` alone, so a page can show the whole of it in the person's language. */
-  constructor(readonly why: string) { super(`${why} Nothing was changed.`); }
+  /** `why` alone, so a page can show the whole of it in the person's language. `said`: what the page says in its place. */
+  constructor(readonly why: string, readonly said?: Said) { super(`${why} Nothing was changed.`); }
 }
 
 /** Refused because the device has a frame of its own, which installs from its own page in Kiln; `why` is the frame's words. */
@@ -170,6 +179,7 @@ export type UsbHand = 'device-admin';
 /** What the engine's USB-debugging flow needs from a frame: its words and release line in its data, its code here. */
 export interface UsbFrame {
   kind: 'usb';
+  silentLines: UsbSilentLines;
   id: string;
   /** its name, as the picker and the tab's title say it */
   name: string;
@@ -202,8 +212,6 @@ export interface UsbFrame {
   screenLock: { line: string; help: string };
   /** Optional Done wording when Kiln could not set the home screen automatically (for OSes without Default apps → Home app). */
   noHome?: string;
-  /** Done's Silent updates block for what the install read back; without one (a reload), what Kiln can say. Null: say nothing. */
-  silent(u: UsbSilentUpdates | undefined, release: string): SilentWords | null;
   /** An API level's Android version, for a device that doesn't say its release. */
   androidName(sdk: number): string;
   /** The install from the device's own browser, when the frame has one. */

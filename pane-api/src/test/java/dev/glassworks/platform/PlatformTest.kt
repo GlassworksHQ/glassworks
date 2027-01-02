@@ -75,6 +75,7 @@ class PlatformTest {
         Triple("foregroundServiceTypesNeedTheirPermission", 34) { it.foregroundServiceTypesNeedTheirPermission },
         Triple("hasSoftApConfiguration", 30) { it.hasSoftApConfiguration },
         Triple("hasDockPowerSource", 33) { it.hasDockPowerSource },
+        Triple("secondNoIsForGood", 30) { it.secondNoIsForGood },
     )
 
     @Test

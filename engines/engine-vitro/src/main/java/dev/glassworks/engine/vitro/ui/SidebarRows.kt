@@ -376,7 +376,7 @@ internal class SidebarRows(
             }
             if (count > 0) badgeView = badge(this, count)
             isSelected = active
-            setOnClickListener {
+            setGuardedClickListener {
                 owner.sidebar.close()
                 if (path == null) owner.sidebar.frontendAction(HeaderAction.NOTIFICATIONS)
                 else owner.session?.navigate?.invoke("/$path")
@@ -436,7 +436,7 @@ internal class SidebarRows(
                     val trailing = createAppRowTrailing(row).also { trailingView = it }
                     addView(trailing, appRowTrailingParams())
                 }
-                setOnClickListener { owner.sidebar.openAppRow(row) }
+                setGuardedClickListener { owner.sidebar.openAppRow(row) }
             }
             appEntries += AppRowEntry(row, item, labelView, trailingView)
             controls += item

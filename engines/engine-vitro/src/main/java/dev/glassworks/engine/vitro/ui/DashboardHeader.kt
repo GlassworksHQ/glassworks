@@ -34,7 +34,7 @@ import kotlin.math.roundToInt
 
 /** The title or tab group in hui-root's toolbar (frontend 20261125.1). Subviews own their back row. */
 internal class DashboardHeader(private val owner: VitroView) : FrameLayout(owner.context) {
-    private val dp = owner.dp
+    private val dp get() = owner.dp
     private fun px(value: Int) = (value * dp).roundToInt()
     val menu = HeaderMenu(owner)
     var invokeAction: (HeaderAction) -> Unit = {}
@@ -282,7 +282,7 @@ internal class DashboardHeader(private val owner: VitroView) : FrameLayout(owner
                 LayoutParams(LayoutParams.MATCH_PARENT, px(2), Gravity.BOTTOM))
             applyHaRipple(this, 0f, style.dark)
             isFocusable = true
-            setOnClickListener { owner.openViewAsTab(index) }
+            setGuardedClickListener { owner.openViewAsTab(index) }
         }
     }
 }

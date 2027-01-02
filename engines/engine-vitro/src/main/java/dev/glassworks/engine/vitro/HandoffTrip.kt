@@ -38,7 +38,8 @@ internal class HandoffTrip(
     /** This trip's page: where it was sent, and where its load went from there (a redirect). */
     private val urls = LinkedHashSet<String>()
     /** This trip's own load began: what a page says of itself before that is the last one's. */
-    private var began = false
+    var began = false
+        private set
     private var document: PagePort? = null
 
     /** Helpers left behind by a previous trip or a reload, which can still send messages. */
@@ -186,8 +187,9 @@ internal fun HaPanels.nameOf(url: String): String? {
     return name?.takeIf { it.isNotBlank() && it != path }
 }
 
-/** What this visit opens: the entity of a More info dialog, else the view. */
+/** What this visit opens: what was tapped in the header or sidebar, the entity of a More info dialog, else the view. */
 internal fun FrontendVisit.title(native: VitroView): String? {
+    action?.opens?.let { return it }
     val entity = dialog?.substringAfter("more-info-entity-id=", "")?.substringBefore('&')?.let { java.net.URLDecoder.decode(it, "UTF-8") }
     return (entity?.let { native.store[it]?.displayName } ?: view?.title)?.ifBlank { null }
 }
