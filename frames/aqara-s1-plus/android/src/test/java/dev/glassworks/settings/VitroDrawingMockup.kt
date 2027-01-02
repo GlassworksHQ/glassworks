@@ -18,6 +18,12 @@ object VitroDrawingMockup {
         ),
     )
     val drawing = Drawing(home) {
-        listOf(home, ViewDrawing("Rooms"), ViewDrawing("Energy", frontend = "the built-in energy-date-selection card"), ViewDrawing("Cameras"))
+        listOf(
+            home,
+            ViewDrawing("Rooms"),
+            ViewDrawing("Energy", frontend = "the built-in energy-date-selection card"),
+            ViewDrawing("Cameras", subview = true),
+            ViewDrawing("Maintenance", hidden = true),
+        )
     }
 }

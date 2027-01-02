@@ -7,6 +7,7 @@ package dev.glassworks.settings
 import dev.glassworks.engine.CardInBrowser
 import dev.glassworks.engine.Drawing
 import dev.glassworks.engine.ViewDrawing
+import dev.glassworks.i18n.Language
 import dev.glassworks.manage.AppManage
 import dev.glassworks.manage.Tile
 import dev.glassworks.pane.SettingsItem
@@ -125,5 +126,26 @@ class VitroDrawingRowsTest {
         d.views; d.views
         assertEquals(1, calls)
         assertTrue(Drawing(rooms) { error("no config") }.views.isEmpty())
+    }
+
+    @Test fun subviewsAndHiddenViewsCarryQuietBadgesInEachLanguage() {
+        val detail = ViewDrawing("Detail", subview = true)
+        val hidden = ViewDrawing("Maintenance", frontend = "the built-in map card", hidden = true)
+        val both = ViewDrawing("Debug", subview = true, hidden = true)
+        val each = VitroDrawingRows.items { Drawing(rooms) { listOf(rooms, detail, hidden, both) } }[1] as SettingsItem.States
+        try {
+            Language.setProfile("en")
+            assertEquals(
+                listOf(emptyList(), listOf("Subview"), listOf("Hidden"), listOf("Subview", "Hidden")),
+                each.rows().map { it.badges },
+            )
+            Language.setProfile("de")
+            assertEquals(
+                listOf(emptyList(), listOf("Unteransicht"), listOf("Ausgeblendet"), listOf("Unteransicht", "Ausgeblendet")),
+                each.rows().map { it.badges },
+            )
+        } finally {
+            Language.reset()
+        }
     }
 }

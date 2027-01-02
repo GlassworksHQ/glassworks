@@ -26,6 +26,7 @@ import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
+import dev.glassworks.brand.Tokens
 import dev.glassworks.engine.TypingField
 import dev.glassworks.engine.onKeyboardCovers
 import dev.glassworks.pane.BlueprintAction
@@ -1301,7 +1302,7 @@ class KioskSettingsOverlay(context: Context) : FrameLayout(context) {
         fun bind() {
             val now = i.shown()
             val list = now.rows
-            val shape = listOf(now.note, now.dimmed) + list.map { it.name }
+            val shape = listOf(now.note, now.dimmed) + list.map { Triple(it.name, it.badges, it.offByDefault) }
             if (shape == drawn) {
                 list.forEachIndexed { n, r -> if (values[n].text != r.value) values[n].text = r.value }
                 return
@@ -1314,6 +1315,23 @@ class KioskSettingsOverlay(context: Context) : FrameLayout(context) {
                 val dim = r.offByDefault || now.dimmed
                 if (box.childCount > 1) box.addView(View(context).apply { setBackgroundColor(BD) }, LinearLayout.LayoutParams(-1, px(1f).coerceAtLeast(1)))
                 val name = g.text(16f, if (dim) MU else TX).apply { text = r.name }
+                val left: View = if (r.badges.isEmpty()) name else Wrap(context, px(8f), px(4f)).apply {
+                    addView(name)
+                    for (label in r.badges) {
+                        addView(g.text(Tokens.Chip.TEXT.toFloat(), MU).apply {
+                            text = label
+                            setSingleLine()
+                            gravity = Gravity.CENTER
+                            background = g.surface(999f, g.colors.s1, g.colors.bd)
+                            setPadding(
+                                px(Tokens.Chip.PAD_END.toFloat()),
+                                px(Tokens.Chip.PAD_V.toFloat()),
+                                px(Tokens.Chip.PAD_END.toFloat()),
+                                px(Tokens.Chip.PAD_V.toFloat()),
+                            )
+                        })
+                    }
+                }
                 val value = g.text(15f, if (dim) g.colors.fa else MU).apply { text = r.value; gravity = Gravity.END }
                 values += value
                 box.addView(object : LinearLayout(context) {
@@ -1332,7 +1350,8 @@ class KioskSettingsOverlay(context: Context) : FrameLayout(context) {
                     orientation = LinearLayout.HORIZONTAL
                     gravity = Gravity.CENTER_VERTICAL
                     minimumHeight = px(ROW_DP)
-                    addView(name, LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = px(16f) })
+                    setPadding(0, px(8f), 0, px(8f))
+                    addView(left, LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = px(16f) })
                     addView(value)
                 }, LinearLayout.LayoutParams(-1, -2))
             }

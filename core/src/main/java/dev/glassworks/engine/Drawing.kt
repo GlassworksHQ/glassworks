@@ -36,6 +36,10 @@ data class ViewDrawing(
     val frontend: String? = null,
     /** The cards that run in browser views of their own, each with where it sits and why. Empty when [frontend] is set. */
     val islands: List<CardInBrowser> = emptyList(),
+    /** A view opened from a card or link, with no tab of its own (`subview: true`). */
+    val subview: Boolean = false,
+    /** A view hidden from the tab bar (`visible: false`, or hidden from this user while on screen). */
+    val hidden: Boolean = false,
 )
 
 /** A card in a browser view of its own: where it sits (`home › section 2 › card 3 (custom:mushroom-media-player-card)`), and why. */

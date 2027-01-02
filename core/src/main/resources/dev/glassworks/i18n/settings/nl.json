@@ -110,6 +110,8 @@
   "settings.labs.shown": "Nu op het scherm",
   "settings.labs.title": "Vitro-details",
   "settings.labs.views": "Elke weergave",
+  "settings.labs.subview": "Subweergave",
+  "settings.labs.hidden": "Verborgen",
   "settings.labs.vitro": "Vitro (Bèta)",
   "settings.labs.waiting": "Zodra Vitro een weergave toont, staat hier hoe het die tekent.",
   "settings.log.title": "Logboek",

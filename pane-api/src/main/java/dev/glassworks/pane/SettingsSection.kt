@@ -492,7 +492,7 @@ sealed interface SettingsItem {
      */
     class States(val title: String, val link: () -> HaLink = { HaLink.CONNECTED }, val rows: () -> List<StateRow>) : SettingsItem
 
-    class StateRow(val name: String, val value: String, val offByDefault: Boolean = false)
+    class StateRow(val name: String, val value: String, val offByDefault: Boolean = false, val badges: List<String> = emptyList())
 
     /**
      * A line under the page's heading that says how the pane is doing now. [ok]: it works (green), else

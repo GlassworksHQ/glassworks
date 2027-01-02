@@ -21,6 +21,8 @@ object VitroDrawingRows {
     val NOTHING_YET_DETAIL: String get() = settingsText("settings.labs.waiting")
     val NATIVE: String get() = settingsText("settings.labs.native")
     val FRONTEND: String get() = settingsText("settings.labs.frontend")
+    val SUBVIEW: String get() = settingsText("settings.labs.subview")
+    val HIDDEN: String get() = settingsText("settings.labs.hidden")
 
     /**
      * The rows for what [drawing] says now, or none while Vitro is off. Which rows there are follows the drawing when they
@@ -42,7 +44,7 @@ object VitroDrawingRows {
             SettingsItem.Group(SHOWN_TITLE, listOf(head) + cards),
             // One view is the one on screen: listed once.
             if (first.views.size < 2) null
-            else SettingsItem.States(VIEWS_TITLE) { now()?.views.orEmpty().map { SettingsItem.StateRow(it.name, summary(it)) } },
+            else SettingsItem.States(VIEWS_TITLE) { now()?.views.orEmpty().map { SettingsItem.StateRow(it.name, summary(it), badges = badges(it)) } },
             if (sets.isEmpty()) null else SettingsItem.Group(settingsText("settings.labs.iconSets"), sets),
         )
     }
@@ -55,6 +57,12 @@ object VitroDrawingRows {
         view.islands.isEmpty() -> NATIVE
         else -> browserViews(view.islands.size)
     }
+
+    /** Quiet badges for a view that has no tab of its own: [SUBVIEW], [HIDDEN], or both. */
+    fun badges(view: ViewDrawing): List<String> = listOfNotNull(
+        SUBVIEW.takeIf { view.subview },
+        HIDDEN.takeIf { view.hidden },
+    )
 
     /** The line under the view on screen: who draws it, and why when it isn't Vitro. */
     fun detail(view: ViewDrawing): String = when {

@@ -221,14 +221,13 @@ data class ViewConfig(
      * HA's `hui-root` `_isTabHiddenForUser`: `visible: false`, or a list of `{user: id}` without [userId]. Such a
      * view, as a subview, has no tab unless it's the view on screen.
      */
-    fun tabHiddenFor(userId: String?): Boolean {
-        if (!raw.has("visible")) return false
-        return when (val v = raw.opt("visible")) {
-            false -> true
-            is JSONArray -> !listedFor(v, userId)
-            else -> false
-        }
-    }
+    fun tabHiddenFor(userId: String?): Boolean = hidden || hiddenFromUser(userId)
+
+    /** Hidden from everyone's tab bar (`visible: false`), not restricted by a per-user list. */
+    val hidden: Boolean get() = raw.opt("visible") == false
+
+    /** Hidden specifically from [userId] by a per-user `visible` list (`visible: [{user: ...}]` without [userId]). */
+    fun hiddenFromUser(userId: String?): Boolean = (raw.opt("visible") as? JSONArray)?.let { !listedFor(it, userId) } == true
 
     /**
      * `visible.some((e) => e.user === hass.user?.id)`, strictly: an entry with no `user` matches only when no user is
