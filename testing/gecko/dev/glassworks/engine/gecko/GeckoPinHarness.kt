@@ -65,12 +65,14 @@ class GeckoPinHarness(
     private var closed = false
 
     init {
+        var isolated = false
         try {
             Uplight.bakeOn = { it.run() }
             GeckoShadows.reset()
             shadows()
             Dashboards::class.java.getDeclaredField("latest").apply { isAccessible = true }.set(null, null)
             finishAuthWork()
+            isolated = true
             isolateHaAuth(app)
             // Defer a restart instead of letting it exit the test JVM.
             restart.setLong(ImprovController, Long.MAX_VALUE)
@@ -80,7 +82,13 @@ class GeckoPinHarness(
                 else Robolectric.buildActivity(main, startIntent)).setup()
             idle()
         } catch (failure: Throwable) {
-            restore()
+            try {
+                if (isolated) finishAuthWork()
+            } catch (cleanup: Throwable) {
+                failure.addSuppressed(cleanup)
+            } finally {
+                restore()
+            }
             throw failure
         }
     }
