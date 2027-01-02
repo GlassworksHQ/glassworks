@@ -23,6 +23,7 @@ import dev.glassworks.engine.vitro.clarity.ClarityHttp
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.data.HaDashboardClient
+import dev.glassworks.engine.vitro.data.HaLocale
 import dev.glassworks.engine.vitro.data.HaToken
 import dev.glassworks.engine.vitro.model.ActionConfig
 import dev.glassworks.engine.vitro.model.CardConfig
@@ -150,6 +151,24 @@ class VitroEngineTest {
         page.load("$base/wall-test/living")
         awaitMain("first ready") { host.messages("ready").isNotEmpty() }
         return page
+    }
+
+    /** The engine's own listener ([VitroPageCallbacks]): the days and times on the page are the new zone's, and a closed page hears nothing. */
+    @Test fun theDevicesNewTimeZoneBuildsTheOpenPageAgain() {
+        try {
+            HaLocale.deviceZoneChanged("UTC")
+            val page = readyPage()
+            val view = vitroView(page)
+            val before = view.localeRebuilds
+            HaLocale.deviceZoneChanged("Asia/Tokyo")
+            idle()
+            assertEquals(before + 1, view.localeRebuilds)
+            val listeners = HaLocale.listenerCount
+            page.close()
+            assertEquals(listeners - 1, HaLocale.listenerCount)
+        } finally {
+            HaLocale.deviceZoneChanged(null)
+        }
     }
 
     /** Its OK would act over whatever is there next. At once: the dashboard before stays on screen until the next one's config is here. */

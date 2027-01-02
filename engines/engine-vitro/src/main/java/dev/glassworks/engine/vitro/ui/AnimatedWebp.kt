@@ -35,6 +35,7 @@ internal class AnimatedWebp private constructor(
     private var failed = false
     private var finished = false
     private var evictedNotified = false
+    private val reload = Runnable(::askForSource)
 
     val lostSource: Boolean get() = sources.get(first) == null
     // Each drawable is used once. An end callback posted before stop must neither keep the card
@@ -52,9 +53,18 @@ internal class AnimatedWebp private constructor(
         }
     }
 
+    /** Its bytes are gone: its element loads the picture again, once. */
+    private fun askForSource() {
+        main.removeCallbacks(reload)
+        if (evictedNotified) return
+        evictedNotified = true
+        onEvicted()
+    }
+
     /** Main thread. A late decode must never put an animation over a different entity state. */
     fun show(visible: Boolean) {
         if (!visible || failed || first.isRecycled) {
+            main.removeCallbacks(reload)
             shown.remove(this)
             if (shown.isEmpty()) {
                 stopWatching?.invoke()
@@ -82,10 +92,7 @@ internal class AnimatedWebp private constructor(
         if (this in active || active.size >= MAX_ACTIVE || first.isRecycled) return
         val bytes = sources.get(first)?.bytes
         if (bytes == null) {
-            if (!evictedNotified) {
-                evictedNotified = true
-                onEvicted()
-            }
+            askForSource()
             return
         }
         active.add(this)
@@ -171,11 +178,18 @@ internal class AnimatedWebp private constructor(
         fun forImage(view: ImageView, first: Bitmap, main: Handler, onEvicted: () -> Unit = {}): AnimatedWebp? =
             sources.get(first)?.let { AnimatedWebp(view, first, main, onEvicted) }
 
-        fun clear() {
+        /** How long a picture on screen stands still after low memory, before it's loaded and plays again. */
+        internal const val RELOAD_MS = 10_000L
+
+        /** [again]: those on screen come back by themselves, a little later. Nothing else would start them on a page left alone. */
+        fun clear(again: Boolean = false) {
             sources.evictAll()
             // A token change can originate on a loader thread. Leave any new arrivals alone.
             fun release() {
-                for (player in shown.toList()) if (sources.get(player.first) == null) player.show(false)
+                for (player in shown.toList()) if (sources.get(player.first) == null) {
+                    player.show(false)
+                    if (again) player.main.postDelayed(player.reload, RELOAD_MS)
+                }
             }
             if (Looper.myLooper() == Looper.getMainLooper()) release() else Handler(Looper.getMainLooper()).post { release() }
         }

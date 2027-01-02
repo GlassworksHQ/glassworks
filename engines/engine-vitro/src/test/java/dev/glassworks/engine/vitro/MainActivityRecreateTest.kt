@@ -6,6 +6,7 @@ package dev.glassworks.engine.vitro
 
 import dev.glassworks.KioskPrefs
 import dev.glassworks.MainActivity
+import dev.glassworks.screen.ScreenReason
 import dev.glassworks.settings.PanelBlueprints
 import org.junit.After
 import org.junit.Assert.assertFalse
@@ -21,6 +22,7 @@ import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
+import org.robolectric.util.ReflectionHelpers
 import java.util.concurrent.ExecutorService
 
 /**
@@ -82,6 +84,11 @@ class MainActivityRecreateTest {
         assertNotNull(idleTimeout)
         assertNotNull(blackout)
 
+        // What the newer one holds the screen on for, as its own setup says.
+        fun holds() = ReflectionHelpers.getField<Set<ScreenReason>>(screen, "stays")
+        screen.stayOn(ScreenReason.NOT_READY, true)
+        screen.stayOn(ScreenReason.SETUP_HOTSPOT, true)
+
         // Older activity destroys: newer activity's callbacks stay intact, and older blueprints executor stops.
         first.pause().stop().destroy()
         assertSame("onKeepScreenOn preserved", keepOn, screen.onKeepScreenOn)
@@ -90,10 +97,12 @@ class MainActivityRecreateTest {
         assertSame("onTestDashboard preserved", testDash, screen.onTestDashboard)
         assertSame("onIdleTimeout preserved", idleTimeout, screen.onIdleTimeout)
         assertSame("onBlackout preserved", blackout, screen.onBlackout)
+        assertTrue("its holds stay: ${holds()}", holds().containsAll(listOf(ScreenReason.NOT_READY, ScreenReason.SETUP_HOTSPOT)))
         assertTrue("blueprints executor shut down on destroy", exec.isShutdown)
 
         // Destroying the newer (active) activity clears its own callbacks cleanly.
         second.pause().stop().destroy()
+        assertTrue("none is left set for good: ${holds()}", holds().none { it == ScreenReason.NOT_READY || it == ScreenReason.SETUP_HOTSPOT })
         assertNull(screen.onKeepScreenOn)
         assertNull(screen.onBrightness)
         assertNull(screen.onStateChanged)

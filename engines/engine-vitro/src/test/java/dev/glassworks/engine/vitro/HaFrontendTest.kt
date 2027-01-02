@@ -846,4 +846,21 @@ class HaFrontendTest {
         assertTrue("active strings never deleted", "strings-v7-de-d1.json" in afterTight)
         assertTrue("offline load still works", HaFrontend.loadCached(origin, "de"))
     }
+
+    /** Another person's language, read before, and one that an older app of ours read and nobody has asked for since. */
+    @Test
+    fun theRunningVersionsOtherLanguagesStayThereForAStartOffline() {
+        assertTrue(HaFrontend.load(origin, "de"))
+        File(cache, "strings-v7-en-e1.json").writeText("""{"ui.common.cancel":"Cancel"}""")
+        File(cache, "strings-v6-pt-BR-p1.json").writeText("""{"ui.common.cancel":"Cancelar"}""")
+        File(cache, "strings-v6-fr-f0.json").writeText("""{"ui.common.cancel":"Annuler"}""") // no language of this version
+        cache.listFiles()!!.forEach { it.setLastModified(1_000L) }
+        HaFrontend.maxCacheFiles = 1
+        assertTrue(HaFrontend.load(origin, "de"))
+        assertFalse(File(cache, "strings-v6-fr-f0.json").exists())
+        for ((language, cancel) in listOf("en" to "Cancel", "pt-BR" to "Cancelar", "de" to "Abbrechen")) {
+            assertTrue(language, HaFrontend.loadCached(origin, language))
+            assertEquals(cancel, HaText.ui("ui.common.cancel"))
+        }
+    }
 }

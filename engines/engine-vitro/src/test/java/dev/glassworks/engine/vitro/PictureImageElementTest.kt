@@ -649,6 +649,24 @@ class PictureImageElementTest {
         }
     }
 
+    /** A floor plan on the wall that nobody scrolls, covers or leaves: nothing but the card itself can start it again. */
+    @Test
+    fun aVisibleAnimatedWebpPlaysAgainByItselfAfterLowMemory() {
+        val card = buildCard("""{"type":"image","image":"$loop","style":{"left":"50%","top":"50%","width":"40px"}}""")
+        val floor = all(card).first { it.javaClass.simpleName == "FloorplanLayout" } as ViewGroup
+        val image = all(floor.getChildAt(1)).filterIsInstance<ImageView>().single()
+        try {
+            await("animated WebP starts") { image.drawable is Animatable }
+            VitroImageCache.trim(ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW)
+            idleMainLooper()
+            assertTrue("its decoder is let go of", image.drawable is BitmapDrawable)
+            org.robolectric.shadows.ShadowLooper.idleMainLooper(AnimatedWebp.RELOAD_MS, java.util.concurrent.TimeUnit.MILLISECONDS)
+            await("it plays again") { image.drawable is Animatable }
+        } finally {
+            VitroImageCache.clear()
+        }
+    }
+
     @Test
     fun failedStateImageLoadClearsPreviousPicture() {
         val green = pngDataUri(16, 16, Color.GREEN)

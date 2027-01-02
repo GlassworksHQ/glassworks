@@ -549,6 +549,8 @@ object HaFrontend {
             for (lang in translations.keys()) {
                 val hash = translations.optJSONObject(lang)?.optString("hash")?.takeIf { it.isNotEmpty() } ?: continue
                 protected += "$STRINGS-$lang-$hash.json"
+                // A language not read since an update of the app is served from these while offline.
+                OLDER_STRINGS.forEach { protected += "$it-$lang-$hash.json" }
             }
         }
         val candidates = files.filter { it.name !in protected }.sortedWith(compareBy<File>({ it.lastModified() }, { it.name }))
