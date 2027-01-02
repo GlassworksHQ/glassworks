@@ -359,4 +359,91 @@ class PinPadTest {
         o.previewSection(CoreSettings.SECURITY); Mockup.idle()
         Mockup.save("pin-no-touch-security", o)
     }
+
+    /** Captures PinPad at each font scale when -Ps1MockupDir is set (for before/after comparison). */
+    private fun capturePinScales(prefix: String, w: Int, h: Int, scales: List<Float>) {
+        assumeTrue("set -Ps1MockupDir=<dir> to write the mock-ups", Mockup.dir != null)
+        lock.set("2580")
+        try {
+            for (scale in scales) {
+                RuntimeEnvironment.setFontScale(scale)
+                val pct = (scale * 100).toInt()
+                val o = menu()
+                val name = "$prefix-$pct"
+                Mockup.save("pin-scale-$name", o, w, h)
+                val pad = o.previewPad()!!
+                val dp = o.resources.displayMetrics.density
+                val keys = views(pad).filterIsInstance<TextView>().filter { it.isShown && it.text.length == 1 }.toList()
+                val k = keys.first()
+                val last = keys.last()
+                val r0 = android.graphics.Rect(0, 0, k.width, k.height).also { (pad as ViewGroup).offsetDescendantRectToMyCoords(k, it) }
+                val rLast = android.graphics.Rect(0, 0, last.width, last.height).also { (pad as ViewGroup).offsetDescendantRectToMyCoords(last, it) }
+                println("PINPAD $name (${w}x$h dp=$dp): key=${k.width}x${k.height}px (${"%.1f".format(java.util.Locale.ROOT, k.width / dp)}dp) keysY=${r0.top}..${rLast.bottom} scroll=${pad.canScrollVertically(1)}")
+            }
+        } finally {
+            RuntimeEnvironment.setFontScale(1f)
+        }
+    }
+
+    @Test @Config(qualifiers = "w320dp-h320dp-hdpi")
+    fun pinScaleMockupsSquareS1Density() = capturePinScales("square-s1", 480, 480, listOf(1.0f, 1.3f, 1.6f, 2.0f))
+
+    @Test @Config(qualifiers = "w480dp-h480dp-mdpi")
+    fun pinScaleMockupsSquare1xDensity() = capturePinScales("square-1x", 480, 480, listOf(1.0f, 1.3f, 1.6f, 2.0f))
+
+    @Test @Config(qualifiers = "w640dp-h360dp-land-xhdpi")
+    fun pinScaleMockupsPhoneLandscape() = capturePinScales("phone-land", 1280, 720, listOf(1.0f, 2.0f))
+
+    @Test @Config(qualifiers = "w360dp-h320dp-port-xhdpi")
+    fun pinScaleMockupsSplitScreen() = capturePinScales("split", 720, 640, listOf(1.0f, 1.6f, 2.0f))
+
+    @Test @Config(qualifiers = "w360dp-h440dp-port-xhdpi")
+    fun pinScaleMockupsSplitPortrait() = capturePinScales("split-port", 720, 880, listOf(1.0f, 2.0f))
+
+    @Test @Config(qualifiers = "w360dp-h640dp-port-xhdpi")
+    fun pinScaleMockupsPhonePortrait() = capturePinScales("phone-port", 720, 1280, listOf(1.0f, 2.0f))
+
+    @Test @Config(qualifiers = "w960dp-h480dp-land-hdpi")
+    fun pinScaleMockupsS1Baseline() = capturePinScales("s1", 1440, 720, listOf(1.0f))
+
+    /** Even at 200% font in portrait, landscape, or split screen, keys stay >= 48 dp with no overlap and scroll if needed. */
+    private fun assertNeverLocksOut(name: String, w: Int, h: Int, scale: Float = 2.0f) {
+        lock.set("2580")
+        try {
+            RuntimeEnvironment.setFontScale(scale)
+            val dp = app.resources.displayMetrics.density
+            val o = menu()
+            Mockup.layout(o, w, h)
+            val pad = o.previewPad()!! as ViewGroup
+            fun at(v: View) = android.graphics.Rect(0, 0, v.width, v.height).also { pad.offsetDescendantRectToMyCoords(v, it) }
+            val keys = views(pad).filterIsInstance<TextView>().filter { it.isShown && it.text.length == 1 }.toList()
+            assertEquals("$name: 10 digits", 10, keys.size)
+            for (k in keys) {
+                assertTrue("$name: key ${k.width}x${k.height} < 48dp", k.width >= 48 * dp - 1 && k.height >= 48 * dp - 1)
+                assertTrue("$name: digit textSize ${k.textSize} > key height ${k.height}", k.textSize <= k.height)
+            }
+            val textControls = views(pad).filterIsInstance<TextView>().filter { it.isShown && it.text.length > 1 }.toList()
+            for (t in textControls) for (k in keys) {
+                assertFalse("$name: '${t.text}' ${at(t)} overlaps key '${k.text}' ${at(k)}", android.graphics.Rect.intersects(at(t), at(k)))
+            }
+            val maxBottom = (keys + textControls).maxOf { at(it).bottom }
+            if (maxBottom > h) {
+                assertTrue("$name: overflow ($maxBottom > $h) must scroll", pad.canScrollVertically(1))
+            }
+        } finally {
+            RuntimeEnvironment.setFontScale(1f)
+        }
+    }
+
+    @Test @Config(qualifiers = "w360dp-h320dp-port-xhdpi")
+    fun splitScreenAt200PercentNeverLocksOut() = assertNeverLocksOut("split-200", 720, 640)
+
+    @Test @Config(qualifiers = "w360dp-h440dp-port-xhdpi")
+    fun uprightSplitScreenAt200PercentNeverLocksOut() = assertNeverLocksOut("split-port-200", 720, 880)
+
+    @Test @Config(qualifiers = "w640dp-h360dp-land-xhdpi")
+    fun phoneLandscapeAt200PercentNeverLocksOut() = assertNeverLocksOut("phone-land-200", 1280, 720)
+
+    @Test @Config(qualifiers = "w360dp-h640dp-port-xhdpi")
+    fun phonePortraitAt200PercentNeverLocksOut() = assertNeverLocksOut("phone-port-200", 720, 1280)
 }
