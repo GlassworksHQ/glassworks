@@ -574,12 +574,120 @@ describe('the button in a mail', () => {
     expect(calls.every((c) => c.path === 'mine')).toBe(true);
   });
 
+  it('stays open after a reload without putting the token back, and only until the link ends', async () => {
+    const ends = created + 3 * day;
+    const shortShared = { ...shared, expires: ends };
+    const replaceSpy = vi.mocked(history.replaceState);
+    answer = () => Response.json(shortShared);
+    await visit();
+    expect(location.hash).toBe('');
+    await press('Open the report');
+    const { key } = calls[0]!;
+    expect(screen.getByText(reply.text)).toBeTruthy();
+    // The token never comes back into the address, history or localStorage.
+    expect(location.hash).toBe('#shared=' + ticket.id);
+    expect(location.hash).not.toContain(token.slice(32));
+    for (const [, , url] of replaceSpy.mock.calls) expect(String(url ?? '')).not.toContain(token.slice(32));
+    for (const value of Object.values({ ...localStorage })) expect(value).not.toContain(token.slice(32));
+    // Reload the tab with whatever replaceState left in location.hash.
+    cleanup();
+    calls = [];
+    render(<Reports />);
+    await settle();
+    expect(calls).toMatchObject([{ path: 'link', method: 'GET', key }]);
+    expect(screen.getByText(reply.text)).toBeTruthy();
+    // Still works right before the link's own expiry, and ends right after (even before 7 days from opening).
+    cleanup();
+    calls = [];
+    vi.setSystemTime(ends - 60_000);
+    render(<Reports />);
+    await settle();
+    expect(calls).toMatchObject([{ path: 'link', method: 'GET', key }]);
+    expect(screen.getByText(reply.text)).toBeTruthy();
+    cleanup();
+    calls = [];
+    vi.setSystemTime(ends + 1);
+    render(<Reports />);
+    await settle();
+    expect(calls).toEqual([]);
+    expect(localStorage.getItem('kiln:shared-reply:' + ticket.id)).toBeNull();
+    expect(screen.getByText(/This link has ended/)).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Email me a new link' })).toBeTruthy();
+  });
+
+  it('a wrong or expired key on reload shows what the page says today', async () => {
+    answer = () => Response.json(shared);
+    await visit();
+    await press('Open the report');
+    // Gather turns the browser's key away (410): drops it and shows the ended state.
+    cleanup();
+    calls = [];
+    answer = () => new Response('{}', { status: 410 });
+    render(<Reports />);
+    await settle();
+    expect(calls).toMatchObject([{ path: 'link', method: 'GET' }]);
+    expect(localStorage.getItem('kiln:shared-reply:' + ticket.id)).toBeNull();
+    expect(screen.getByText(/This link has ended/)).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Email me a new link' })).toBeTruthy();
+    // Reloading again after the key is gone still shows the ended state without calling Gather.
+    cleanup();
+    calls = [];
+    render(<Reports />);
+    await settle();
+    expect(calls).toEqual([]);
+    expect(screen.getByText(/This link has ended/)).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Email me a new link' })).toBeTruthy();
+  });
+
+  it('keeps two links opened one after the other', async () => {
+    const secondId = 'e'.repeat(32);
+    const secondToken = secondId + 'f'.repeat(48);
+    const secondShared = { id: secondId, frame: 'sonoff-nspanel-pro-120', title: 'Kiln · sonoff-nspanel-pro-120', stopped: 'Kiln stopped.', created, expires: ticket.expires, reply: { text: 'Second reply text.', at: created + 2 } };
+    const byKey = new Map<string, typeof shared>();
+    answer = ({ method, body, key }) => {
+      if (method === 'POST') {
+        const next = body?.token === token ? shared : secondShared;
+        byKey.set(key!, next);
+        return Response.json(next);
+      }
+      const found = byKey.get(key!);
+      return found ? Response.json(found) : new Response('{}', { status: 410 });
+    };
+    await visit();
+    await press('Open the report');
+    expect(screen.getByText(reply.text)).toBeTruthy();
+    cleanup();
+    location.hash = '#open=' + secondToken;
+    render(<Reports />);
+    await settle();
+    await press('Open the report');
+    expect(screen.getByText('Second reply text.')).toBeTruthy();
+    // Reloading keeps the second one open.
+    cleanup();
+    render(<Reports />);
+    await settle();
+    expect(screen.getByText('Second reply text.')).toBeTruthy();
+    // Both stay on /reports, and the first one still opens on reload.
+    cleanup();
+    location.hash = '';
+    render(<Reports />);
+    await settle();
+    expect(screen.getByRole('link', { name: /Aqara S1 Plus/i }).getAttribute('href')).toBe('#shared=' + ticket.id);
+    expect(screen.getByRole('link', { name: /SONOFF NSPanel Pro 120/i }).getAttribute('href')).toBe('#shared=' + secondId);
+    cleanup();
+    location.hash = '#shared=' + ticket.id;
+    render(<Reports />);
+    await settle();
+    expect(screen.getByText(reply.text)).toBeTruthy();
+  });
+
   it('takes nothing else for a link', async () => {
-    for (const hash of ['#open=' + token.slice(1), '#open=' + token + '0', '#open=', '#' + ticket.id]) {
+    for (const hash of ['#open=' + token.slice(1), '#open=' + token + '0', '#open=', '#shared=', '#shared=' + ticket.id.slice(1), '#shared=' + token, '#' + ticket.id]) {
       location.hash = hash;
       render(<Reports />);
       await settle();
       expect(screen.queryByRole('button', { name: 'Open the report' })).toBeNull();
+      expect(screen.queryByRole('button', { name: 'Email me a new link' })).toBeNull();
       cleanup();
     }
   });

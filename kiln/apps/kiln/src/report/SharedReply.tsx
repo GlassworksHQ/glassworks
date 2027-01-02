@@ -12,10 +12,11 @@ const clock = (at: number) => new Date(at).toLocaleString(undefined, { dateStyle
  */
 export function SharedReply({ link }: { link: MailLink }) {
   const t = useKilnT();
+  const expired = !link.token && !link.key;
   const [reply, setReply] = useState<Reply>();
-  const [state, setState] = useState<'idle' | 'busy' | 'ended' | 'asked' | 'failed'>('idle');
+  const [state, setState] = useState<'idle' | 'busy' | 'ended' | 'asked' | 'failed'>(expired ? 'ended' : 'idle');
   // Stays known when asking for a new link fails: the old one won't open anything any more.
-  const [over, setOver] = useState(false);
+  const [over, setOver] = useState(expired);
   const op = useRef<AbortController | null>(null);
   // A button that was pressed is gone or disabled afterwards, so what it led to gets the focus and is read out.
   const told = useRef<HTMLHeadingElement & HTMLParagraphElement>(null);
