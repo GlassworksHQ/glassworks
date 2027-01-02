@@ -93,6 +93,14 @@ internal class ButtonCardScripts private constructor(
     private var askedOf = 0
     private var asked: List<ButtonCardPlaces.Place> = emptyList()
 
+    /** The last answer that was judged, and what it was worked out for. Only on the engine's thread. */
+    private var toldText: String? = null
+    private var toldFor: EntityState? = null
+    private var toldOf: List<ButtonCardPlaces.Place> = emptyList()
+
+    /** The card shows the last judged answer, and nothing waits: the same one again changes nothing. */
+    @Volatile private var showsIt = false
+
     /** The card came on the page. */
     fun start() {
         if (unit != null) return
@@ -142,6 +150,10 @@ internal class ButtonCardScripts private constructor(
     }
 
     private fun answered(answer: CardScriptAnswer) {
+        // A state that many cards read changes all the time, and nearly all of them say the same again.
+        if (showsIt && answer.text != null && answer.text == toldText && askedFor == toldFor && asked == toldOf && answer.reads.isEmpty() && answer.missing.isEmpty()) return
+        showsIt = false
+        toldText = answer.text; toldFor = askedFor; toldOf = asked
         // An answer that's too much for what judges it (brackets in brackets, thousands deep) is one only a browser shows.
         val outcome: () -> Unit = runCatching { judged(answer, askedFor) }.getOrElse { ::leave }
         val seen = maxOf(askedOf, host.listed)
@@ -157,9 +169,8 @@ internal class ButtonCardScripts private constructor(
             when {
                 values == null || placed -> leave()
                 raw == null -> { drawn = true; drawnValues = null; show.failed() }
-                // A state many cards read changes all the time, and most of them show the same.
-                values == drawnValues && s == drawnFor -> Unit
-                else -> { drawn = true; drawnValues = values; drawnFor = s; host.looks[key] = raw; show.draw(raw, s) }
+                values == drawnValues && s == drawnFor -> showsIt = true
+                else -> { drawn = true; drawnValues = values; drawnFor = s; host.looks[key] = raw; show.draw(raw, s); showsIt = true }
             }
             pause(paused)
         }

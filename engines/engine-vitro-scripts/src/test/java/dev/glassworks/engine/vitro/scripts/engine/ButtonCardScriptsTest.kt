@@ -480,6 +480,34 @@ class ButtonCardScriptsTest {
         card.shows("little")
     }
 
+    /** A hundred cards that read one state don't each ask for the main thread's time when it says nothing new to them. */
+    @Test fun `an answer that says the same again never gets to the main thread`() {
+        put("sensor.shared", "1")
+        val cards = List(30) { put("light.l$it", "on"); card("""{"entity":"light.l$it","name":"[[[ void states['sensor.shared'].state; return 'Lamp $it ' + entity.state ]]]"}""") }
+        cards.forEachIndexed { i, c -> c.shows("Lamp $i on") }
+        repeat(20) { shadowOf(Looper.getMainLooper()).idleFor(20, TimeUnit.MILLISECONDS); Thread.sleep(2) }
+        val before = link.runs.get()
+        put("sensor.shared", "2")
+        val end = System.nanoTime() + 10_000_000_000
+        while (link.runs.get() < before + 30 && System.nanoTime() < end) Thread.sleep(5)
+        Thread.sleep(300) // the last one's answer
+        assertEquals("all ran", 30, link.runs.get() - before)
+        assertTrue("nothing waits for the main thread", shadowOf(Looper.getMainLooper()).isIdle)
+        // And each still hears of what's new to it: another word, another state with the same words, and the same again after that.
+        put("light.l3", "off"); cards[3].shows("Lamp 3 off")
+        put("light.l3", "on"); cards[3].shows("Lamp 3 on")
+    }
+
+    @Test fun `the same words for another state of the card's draw it again`() {
+        put("light.a", "on", mapOf("friendly_name" to "Lamp", "icon" to "mdi:lamp"))
+        val card = card("""{"entity":"light.a","name":"[[[ return 'Always' ]]]","show_state":true}""")
+        card.shows("Always", "On")
+        put("light.a", "off", mapOf("friendly_name" to "Lamp", "icon" to "mdi:lamp"))
+        card.shows("Always", "Off")
+        put("light.a", "on", mapOf("friendly_name" to "Lamp", "icon" to "mdi:lamp"))
+        card.shows("Always", "On")
+    }
+
     @Test fun `a gradient that the card also places is the browser's`() {
         put("light.a", "on")
         val config = config("""{"entity":"light.a","styles":{"card":[{"background":"[[[ return 'linear-gradient' + '(red, blue)' ]]]"},{"background-size":"cover"}]}}""")
