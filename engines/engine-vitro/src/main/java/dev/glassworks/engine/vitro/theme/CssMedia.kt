@@ -14,6 +14,7 @@ import org.json.JSONObject
  */
 internal object CssMedia {
     private const val AT_MEDIA = "@media"
+    private const val AT_SUPPORTS = "@supports"
 
     /** Whether a text anywhere in [config] has an `@media`. */
     fun asks(config: Any?): Boolean = when (config) {
@@ -58,13 +59,69 @@ internal object CssMedia {
         return out.append(css, from, css.length).toString()
     }
 
+    /**
+     * [css] for a theme's `card-mod-card` sheet: each `@media` block whose query [answer]s `true` is replaced by its
+     * rules, `false` is dropped so dead rules never affect card-mod layers or class checks, and `null` (unrecognized)
+     * stays for readers to skip. Descends into supported `@supports` blocks so `@supports { @media { … } }` works too.
+     */
+    fun resolveTheme(css: String, answer: (String) -> Boolean?): String {
+        if (!css.contains(AT_MEDIA, ignoreCase = true)) return css
+        val out = StringBuilder(css.length)
+        var from = 0
+        var i = 0
+        var depth = 0
+        var ruleStart = true
+        while (i < css.length) {
+            val past = skip(css, i)
+            if (past > i) {
+                if (css[i] == '"' || css[i] == '\'' || css[i] == '\\' || css.startsWith("{{", i)) ruleStart = false
+                i = past
+                continue
+            }
+            val media = if (depth == 0 && ruleStart) atBlock(css, i, AT_MEDIA) else null
+            if (media != null) {
+                val query = ThemeResolver.stripCssComments(css.substring(i + AT_MEDIA.length, media.first)).trim()
+                val ans = if (query.isEmpty()) true else answer(query)
+                if (ans != null) {
+                    out.append(css, from, i)
+                    if (ans) out.append(resolveTheme(css.substring(media.first + 1, media.last), answer))
+                    else out.append(' ')
+                    from = media.last + 1
+                }
+                i = media.last + 1
+                continue
+            }
+            val supports = if (depth == 0 && ruleStart) atBlock(css, i, AT_SUPPORTS) else null
+            if (supports != null) {
+                val head = ThemeResolver.stripCssComments(css.substring(i, supports.first)).trim()
+                if (CardModClasses.supported(head)) {
+                    val inner = css.substring(supports.first + 1, supports.last)
+                    val resolved = resolveTheme(inner, answer)
+                    if (resolved !== inner) {
+                        out.append(css, from, supports.first + 1).append(resolved).append('}')
+                        from = supports.last + 1
+                    }
+                }
+                i = supports.last + 1
+                continue
+            }
+            val c = css[i]
+            if (c == '{') depth++ else if (c == '}' && depth > 0) depth--
+            if (!c.isWhitespace()) ruleStart = c == '}' || c == ';'
+            i++
+        }
+        return out.append(css, from, css.length).toString()
+    }
+
     /** From the `{` to the `}` of the `@media` block that starts at [at], or null when none does or it isn't closed. */
-    private fun mediaBlock(css: String, at: Int): IntRange? {
-        if (!css.startsWith(AT_MEDIA, at, ignoreCase = true)) return null
-        if (css.getOrNull(at + AT_MEDIA.length)?.let { it.isLetterOrDigit() || it == '-' || it == '_' } != false) return null
+    private fun mediaBlock(css: String, at: Int): IntRange? = atBlock(css, at, AT_MEDIA)
+
+    private fun atBlock(css: String, at: Int, keyword: String): IntRange? {
+        if (!css.startsWith(keyword, at, ignoreCase = true)) return null
+        if (css.getOrNull(at + keyword.length)?.let { it.isLetterOrDigit() || it == '-' || it == '_' } != false) return null
         var open = -1
         var depth = 0
-        var i = at + AT_MEDIA.length
+        var i = at + keyword.length
         while (i < css.length) {
             val past = skip(css, i)
             if (past > i) { i = past; continue }

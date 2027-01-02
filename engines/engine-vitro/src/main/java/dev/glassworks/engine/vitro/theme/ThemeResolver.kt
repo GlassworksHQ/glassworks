@@ -697,6 +697,7 @@ object ThemeResolver {
         viewBackground: String? = null,
         viewBackgroundObject: org.json.JSONObject? = null,
         viewTheme: Boolean = false,
+        mediaAnswer: ((String) -> Boolean?)? = null,
     ): ResolvedTheme {
         // HA's own variables for the mode ([HaRootVars], as its frontend declares them).
         val ha = HaRootVars.of(dark)
@@ -729,6 +730,7 @@ object ThemeResolver {
                 declared.putAll(HaPalette.rulesFor(themeVars, dark, ::parseColor))
             }
             declared.putAll(themeVars)
+            if (mediaAnswer != null) declared["card-mod-card"]?.let { declared["card-mod-card"] = CssMedia.resolveTheme(it, mediaAnswer) }
         }
         val derived = derivedRgb(declared)
         raw.putAll(declared)
@@ -1041,8 +1043,8 @@ object ThemeResolver {
         CssBackground.parseThemeBackground(spec, fallbackColor, forceAllFixed)
 
     /** Extracts safe container CSS properties from `card-mod-card` and flags complex rules. [theme]: all the theme's variables. */
-    fun parseCardMod(vars: Map<String, String>, theme: Map<String, String> = vars, parentFontPx: Float = haBodyFontPx(theme)): CardModStyle {
-        val sheet = vars["card-mod-card"].orEmpty()
+    fun parseCardMod(vars: Map<String, String>, theme: Map<String, String> = vars, parentFontPx: Float = haBodyFontPx(theme), mediaAnswer: ((String) -> Boolean?)? = null): CardModStyle {
+        val sheet = vars["card-mod-card"].orEmpty().let { if (mediaAnswer == null) it else CssMedia.resolveTheme(it, mediaAnswer) }
         val complex = "$" in sheet || "::part" in sheet || "@keyframes" in sheet || "{{" in sheet || "ha-state-icon" in sheet
         val css = CardModClasses.defaults(sheet)
         val layer = CardModLayer.background(sheet, theme)
@@ -1187,7 +1189,8 @@ object ThemeResolver {
                 val (name, value) = decl
                 if (name !in names) continue
                 // An invalid declaration is dropped before the cascade (`border: nonsense` hides no width).
-                if (!borderDeclValid(name, value.replace(IMPORTANT, "").trim())) continue
+                val clean = value.replace(IMPORTANT, "").trim()
+                if (clean.isEmpty() || !borderDeclValid(name, clean) || !CssDropped.keeps(name, clean)) continue
                 val key = IMPORTANT.containsMatchIn(value) to index
                 val b = best
                 if (b == null || key.first && !b.third.first || key.first == b.third.first && key.second > b.third.second) {
@@ -1276,7 +1279,7 @@ object ThemeResolver {
             allowAuto = false,
         )
         val padding = paddingInsets?.top
-        val gap = (prop("gap") ?: prop("grid-gap") ?: prop("row-gap"))
+        val gap = winner("gap", "grid-gap", "row-gap")?.second
             ?.let { splitTopLevelSpaces(it).firstOrNull() }
             ?.let { borderWidthOrLegacy(it, emFontDp) }
         val fontWeight = prop("font-weight")?.let(::parseFontWeight)
@@ -1334,7 +1337,7 @@ object ThemeResolver {
             // An explicit `height: auto` is kept: the card's content height, unlike no height (a 100% card's viewport).
             // `initial` and `unset` are `auto` too: height isn't inherited, so both reset it to its initial value.
             fixedHeight = prop("height")?.let { if (it.trim().lowercase(Locale.ROOT) in NO_INSET) "auto" else it },
-            heightImportant = declList.any { (name, value) -> name == "height" && IMPORTANT.containsMatchIn(value) },
+            heightImportant = declList.any { (name, value) -> name == "height" && IMPORTANT.containsMatchIn(value) && value.replace(IMPORTANT, "").trim().let { it.isNotEmpty() && CssDropped.keeps("height", it) } },
             minHeight = prop("min-height")?.takeUnless { it.trim().lowercase(Locale.ROOT) in NO_INSET || ZERO_LENGTH.matches(it.trim()) },
             maxHeight = prop("max-height")?.takeUnless { it.trim().lowercase(Locale.ROOT).let { v -> v in NO_INSET || v == "none" } },
             fixedToViewport = position == "fixed",
@@ -1347,15 +1350,10 @@ object ThemeResolver {
             rawCustomProperties = rawCustom,
             rawHostCustomProperties = hostRaw,
             rawCardCustomProperties = cardRaw,
-            marginInsets = CssLength.parseEdgeInsets(
-                shorthand = prop("margin"),
-                top = prop("margin-top"),
-                right = prop("margin-right"),
-                bottom = prop("margin-bottom"),
-                left = prop("margin-left"),
-                emFontDp = emFontDp,
-                allowAuto = true,
-            ),
+            marginInsets = prop("margin")?.takeIf { CssLength.parseEdgeInsets(it, null, null, null, null, emFontDp, allowAuto = true) != null }.let { mb ->
+                fun marginSide(name: String) = if (mb == null) prop(name) else winner(name, "margin")?.takeIf { it.first == name }?.second
+                CssLength.parseEdgeInsets(mb, marginSide("margin-top"), marginSide("margin-right"), marginSide("margin-bottom"), marginSide("margin-left"), emFontDp, allowAuto = true)
+            },
             elevationDp = prop("box-shadow")?.let { parseBoxShadowElevationDp(it, emFontDp) },
             boxShadow = prop("box-shadow"),
             borderSides = parseBorderSides(

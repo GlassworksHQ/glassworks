@@ -25,6 +25,7 @@ import dev.glassworks.engine.vitro.ui.hasConfiguredAction
 import dev.glassworks.engine.vitro.ui.pageRtl
 import dev.glassworks.engine.vitro.ui.setCssLetterSpacing
 import dev.glassworks.engine.vitro.ui.whileShown
+import dev.glassworks.engine.vitro.ui.withNoSurfaceCss
 import kotlin.math.roundToInt
 
 /**
@@ -71,7 +72,10 @@ class MarkdownCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(
     private var markdownSheet = MdSheet.EMPTY
 
     init {
-        dropSurfaceIfTextOnly()
+        if (textOnly) {
+            dropSurface()
+            elevation = 0f
+        }
         // Content taller than the card's slot overflows visibly, as `ha-markdown` does in the browser (its padding
         // box is no clip): a 56 px text-only card with a big heading keeps its descenders.
         column = object : LinearLayout(ctx.context) {
@@ -221,13 +225,8 @@ class MarkdownCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(
         return false
     }
 
-    private fun dropSurfaceIfTextOnly() {
-        // HA's `.text-only { background: none; border: none; box-shadow: none }` outranks card-mod's `ha-card`.
-        if (textOnly) {
-            dropSurface()
-            elevation = 0f
-        }
-    }
+    // hui-markdown-card.ts:371: `.text-only` beats plain `ha-card`, yields to `ha-card.text-only` and `!important`.
+    override fun withOwnCss(style: String?): String? = if (textOnly) withNoSurfaceCss(style) else style
 
     private fun setMarkdownCss(css: String) {
         if (css == markdownCss) return
@@ -237,7 +236,6 @@ class MarkdownCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(
     }
 
     override fun onCardModApplied(mod: dev.glassworks.engine.vitro.theme.CardModStyle) {
-        dropSurfaceIfTextOnly()
         val css = activeCardCss
         if (css != cardCss) {
             cardCss = css

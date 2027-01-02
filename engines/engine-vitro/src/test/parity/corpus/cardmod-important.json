@@ -1,0 +1,93 @@
+{
+ "title": "card_mod !important over optional-surface modes (text_only, no_background), class specificity, shadow sheets, and stack-in-card",
+ "frames": [],
+ "card": {
+  "type": "grid",
+  "columns": 2,
+  "square": false,
+  "cards": [
+   {
+    "type": "markdown",
+    "text_only": true,
+    "content": "## Plain\nLoses",
+    "card_mod": {
+     "style": "ha-card { background: #7a1212; border: 2px solid #ef4444; }"
+    }
+   },
+   {
+    "type": "markdown",
+    "text_only": true,
+    "content": "## Important\nWins",
+    "card_mod": {
+     "style": {
+      ".": "ha-card { background: #0a5c36 !important; border: 2px solid #38bdf8 !important; }",
+      "ha-markdown$": "h2 { color: #fde047 !important; }"
+     }
+    }
+   },
+   {
+    "type": "markdown",
+    "text_only": true,
+    "content": "## Class\nWins",
+    "card_mod": {
+     "style": "ha-card.text-only { background: #1e3a5f; border: 2px solid #60a5fa; }"
+    }
+   },
+   {
+    "type": "clock",
+    "no_background": true,
+    "time_format": "24",
+    "card_mod": {
+     "style": {
+      ".": "ha-card { background: #0a5c36 !important; border: 2px solid #38bdf8 !important; }",
+      "hui-clock-card-digital$": ".time-parts { color: #fde047 !important; }"
+     }
+    }
+   },
+   {
+    "type": "date",
+    "no_background": true,
+    "card_mod": {
+     "style": "ha-card { background: #7a1212; border: 2px solid #ef4444; }"
+    }
+   },
+   {
+    "type": "custom:stack-in-card",
+    "cards": [
+     {
+      "type": "tile",
+      "entity": "light.desk_lamp",
+      "name": "Plain in stack",
+      "card_mod": {
+       "style": "ha-card { background: #7a1212; border-radius: 20px; }"
+      }
+     },
+     {
+      "type": "tile",
+      "entity": "light.desk_lamp",
+      "name": "Important in stack",
+      "card_mod": {
+       "style": "ha-card { background: #0a5c36 !important; border-radius: 20px !important; }"
+      }
+     }
+    ]
+   }
+  ]
+ },
+ "fixture": {
+  "states": {
+   "light.desk_lamp": {
+    "state": "off",
+    "last_changed": "-272m",
+    "attributes": {
+     "supported_color_modes": [
+      "onoff"
+     ],
+     "color_mode": null,
+     "friendly_name": "Desk Lamp",
+     "supported_features": 0
+    }
+   }
+  }
+ }
+}

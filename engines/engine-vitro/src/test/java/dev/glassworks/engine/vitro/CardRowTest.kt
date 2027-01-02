@@ -14,6 +14,7 @@ import android.widget.FrameLayout
 import dev.glassworks.engine.vitro.cards.CardRow
 import dev.glassworks.engine.vitro.cards.EntitiesCardView
 import dev.glassworks.engine.vitro.cards.HaSwitchView
+import dev.glassworks.engine.vitro.cards.MiniGraphCardView
 import dev.glassworks.engine.vitro.cards.TileCardView
 import dev.glassworks.engine.vitro.compat.IslandBudget
 import dev.glassworks.engine.vitro.compat.IslandScripts
@@ -115,5 +116,45 @@ class CardRowTest {
         fun toggles(rows: String) = all(show(rows, """"title": "Lights",""")).count { it is HaSwitchView && it.isShown }
         assertEquals("the row's own", 1, toggles(""""light.a", ${template()}"""))
         assertEquals("and the header's", 2, toggles(""""light.a", ${template(""", "entity": "light.b"""")}"""))
+    }
+
+    private fun miniGraph(more: String = "") = """{"type": "custom:mini-graph-card", "entities": ["sensor.temp"]$more}"""
+
+    @Test fun aMiniGraphCardIsDrawnAsAnEntitiesRow() {
+        put("light.a", "on")
+        store.putLocal(EntityState("sensor.temp", "21.5", mapOf("friendly_name" to "Living Room", "unit_of_measurement" to "°C")))
+        val card = show(""""light.a", ${miniGraph(""", "group": true""")}, ${miniGraph()}""")
+        val rows = all(card).filterIsInstance<CardRow>()
+        assertEquals(2, rows.size)
+        for (row in rows) {
+            assertTrue(row.card.toString(), row.card is MiniGraphCardView)
+            assertEquals("16 px in from each side", listOf(16, row.width - 16), listOf(row.card.left, row.card.right))
+            assertEquals("as tall as the card", row.card.height, row.height)
+            assertTrue("${row.height}", row.height > 40)
+        }
+        val grouped = rows[0].card as MiniGraphCardView
+        val standalone = rows[1].card as MiniGraphCardView
+        assertEquals("group: true strips border", 0f, grouped.activeCardMod.borderWidthDp)
+        assertNull("group: false keeps default surface", standalone.activeCardMod.borderWidthDp)
+    }
+
+    @Test fun aMiniGraphRowRoutesAsACardAndSubscribesItsEntities() {
+        val grouped = LovelaceParser.parseCard(JSONObject(config(miniGraph(""", "group": true"""))))
+        assertNull(WebFallback.cardReason(grouped))
+        assertEquals(0, IslandBudget.islandsIn(grouped, IslandScripts.ANY))
+        val view = LovelaceParser.parseView(0, JSONObject("""{"cards": [${config(miniGraph(""", "group": true"""))}]}"""))
+        assertTrue("sensor.temp" in view.referencedEntities)
+        // Unsupported mini-graph option makes only the graph row an island; the entities card and view stay native.
+        val islandRow = LovelaceParser.parseCard(JSONObject(config(miniGraph(""", "group": true, "logarithmic": true"""))))
+        assertNull(WebFallback.cardReason(islandRow))
+        assertEquals(1, IslandBudget.islandsIn(islandRow, IslandScripts.ANY))
+        // Conditional row toggles the graph row cleanly.
+        put("light.a", "off")
+        store.putLocal(EntityState("sensor.temp", "21.5", mapOf("friendly_name" to "Living Room", "unit_of_measurement" to "°C")))
+        val cond = show("""{"type": "conditional", "conditions": [{"entity": "light.a", "state": "on"}], "row": ${miniGraph(""", "group": true""")}}""")
+        assertEquals(false, all(cond).filterIsInstance<CardRow>().single().isShown)
+        put("light.a", "on")
+        idle()
+        assertEquals(true, all(cond).filterIsInstance<CardRow>().single().isShown)
     }
 }

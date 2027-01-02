@@ -1,0 +1,114 @@
+{
+ "title": "Entities rows that are mini-graph-cards: grouped, standalone, and in a conditional row between plain rows",
+ "frames": [],
+ "card": {
+  "type": "entities",
+  "title": "Climate",
+  "entities": [
+   "light.hall",
+   {
+    "type": "custom:mini-graph-card",
+    "group": true,
+    "name": "Living Room Power",
+    "entities": [
+     "sensor.sensor_power"
+    ],
+    "hours_to_show": 24,
+    "points_per_hour": 1,
+    "height": 70,
+    "line_width": 3
+   },
+   {
+    "type": "custom:mini-graph-card",
+    "name": "Standalone Graph",
+    "entities": [
+     "sensor.sensor_power"
+    ],
+    "hours_to_show": 24,
+    "points_per_hour": 1,
+    "height": 60,
+    "show": {
+     "icon": false
+    }
+   },
+   {
+    "type": "conditional",
+    "conditions": [
+     {
+      "entity": "light.hall",
+      "state": "on"
+     }
+    ],
+    "row": {
+     "type": "custom:mini-graph-card",
+     "group": true,
+     "entities": [
+      "sensor.sensor_power"
+     ],
+     "hours_to_show": 24,
+     "points_per_hour": 1,
+     "height": 50,
+     "show": {
+      "name": false,
+      "icon": false,
+      "state": false
+     }
+    }
+   },
+   "sensor.sensor_power"
+  ]
+ },
+ "fixture": {
+  "states": {
+   "light.hall": {
+    "state": "on",
+    "last_changed": -900,
+    "attributes": {
+     "friendly_name": "Hall",
+     "supported_color_modes": [
+      "onoff"
+     ],
+     "color_mode": "onoff"
+    }
+   },
+   "sensor.sensor_power": {
+    "state": "1420.5",
+    "last_changed": -480,
+    "attributes": {
+     "state_class": "measurement",
+     "unit_of_measurement": "W",
+     "device_class": "power",
+     "friendly_name": "Living Room Power"
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "sensor.sensor_power",
+    "pl": "esphome",
+    "di": "dev-living-room",
+    "en": "Power",
+    "np": "device",
+    "dp": 0
+   }
+  ],
+  "devices": [
+   {
+    "id": "dev-living-room",
+    "name": "Living Room"
+   }
+  ],
+  "history": {
+   "sensor.sensor_power": {
+    "wave": {
+     "min": 400,
+     "max": 2200,
+     "period": "48h",
+     "step": "1h",
+     "decimals": 1,
+     "phase": 1.3
+    }
+   }
+  }
+ }
+}
