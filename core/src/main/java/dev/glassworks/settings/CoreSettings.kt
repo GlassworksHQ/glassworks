@@ -596,7 +596,7 @@ class CoreSettings(
     ).joinToString(" ")
 
     /** The panel has another address than the Home Assistant that added it, and only a person knows whether that's another one. */
-    private fun leftHome(): SettingsItem? = prefs.leftHome?.let { left ->
+    private fun leftHome(): SettingsItem? = prefs.leftHomeToAsk()?.let { left ->
         SettingsItem.Action(
             title = settingsText("settings.dashboard.left"),
             detail = { settingsText("settings.dashboard.leftHint", "home" to left.name) },
@@ -606,7 +606,7 @@ class CoreSettings(
     }
 
     /** The other answer to [leftHome]. */
-    private fun sameHome(): SettingsItem? = prefs.leftHome?.let {
+    private fun sameHome(): SettingsItem? = prefs.leftHomeToAsk()?.let {
         SettingsItem.Action(
             title = settingsText("settings.dashboard.leftSame"),
             detail = { settingsText("settings.dashboard.leftSameHint") },

@@ -8,6 +8,8 @@ import android.content.SharedPreferences
 import dev.glassworks.KioskPrefs
 import dev.glassworks.auth.FrontendUrls.sameOrigin
 import dev.glassworks.auth.OAuth
+import java.net.InetAddress
+import java.net.URI
 import java.util.Collections
 import java.util.concurrent.ConcurrentHashMap
 
@@ -87,18 +89,33 @@ class HomeMoves(private val prefs: KioskPrefs) {
         if (to != null && prefs.hasPlace && to(to) == HomeMove.ANOTHER && holder()?.url to OAuth.origin(to) in told) prefs::endPlace else changed(to)
 
     /** The address becomes [to] with nobody told what that means: unless it's the same Home Assistant, [KioskPrefs.leftHome] asks. */
-    fun changed(to: String?): (SharedPreferences.Editor) -> Unit {
+    fun changed(to: String?, waits: Boolean = false): (SharedPreferences.Editor) -> Unit {
         // Removed there already: nobody loses the panel, and another one can add it.
         if (prefs.haRemoved && !prefs.hasPlace && to(to) == HomeMove.ANOTHER) return prefs::endPlace
         val left = holder()?.takeIf { prefs.hasPlace } ?: return {}
         return when (to(to)) {
             HomeMove.STAYS, HomeMove.SAME -> prefs::settle
-            HomeMove.ANOTHER, HomeMove.UNKNOWN -> { e -> prefs.leave(left, e) }
+            HomeMove.ANOTHER -> { e -> prefs.leave(left, e) }
+            HomeMove.UNKNOWN -> { e -> if (!waits || prefs.leftHome == null && prefs.apiEncryption) prefs.leave(left, e, waits) }
         }
     }
 
     /** As [changed], for [url] as the address that was found or typed: with another one set, it changes nothing. */
     fun found(url: String): (SharedPreferences.Editor) -> Unit = if (prefs.wouldUse(url)) changed(url) else { _ -> }
+
+    /**
+     * As [found], with nobody choosing: discovery follows a panel's home to a new address. Where it can't tell that it's the
+     * same one, as on a panel that hasn't learned its id yet, the one with the key gets a while to show it ([heldBy])
+     * before anybody is asked. Without a key there's nothing to end, so nothing is asked.
+     */
+    fun followed(url: String): (SharedPreferences.Editor) -> Unit = if (prefs.wouldUse(url)) changed(url, waits = true) else { _ -> }
+
+    /** A Home Assistant with the panel's key connected from [from]: if that's where the panel's address leads, it's the one that has it. Looks a name up: not on the main thread. */
+    fun heldBy(from: InetAddress?) {
+        if (from == null || prefs.leftHome == null) return
+        val host = prefs.haBase?.let { runCatching { URI(it).host }.getOrNull() }?.removeSurrounding("[", "]") ?: return
+        if (runCatching { InetAddress.getAllByName(host).any { it == from } }.getOrDefault(false)) prefs.answerLeftHome(another = false)
+    }
 
     private fun hostOf(url: String) = url.substringAfter("://").substringBefore('/').let { if (it.startsWith("[")) it.substringBefore(']') + "]" else it.substringBefore(':') }
 }

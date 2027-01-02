@@ -77,7 +77,7 @@ class PersonAtThePanelTest {
 
     private fun settled() {
         signIn("id-alex", "made-up-1")
-        assertTrue("nobody knows who had it before", someoneLeft())
+        assertEquals("nobody had it before", false, someoneLeft(300))
         assertEquals("id-alex", prefs.signedInPerson)
     }
 
@@ -87,7 +87,9 @@ class PersonAtThePanelTest {
         HaAuth.signOut("test") { done.countDown() }
         assertTrue(done.await(5, TimeUnit.SECONDS))
         assertTrue(someoneLeft())
-        assertNull(prefs.signedInPerson)
+        assertEquals("", prefs.signedInPerson)
+        signIn("id-alex", "made-up-2")
+        assertTrue("what came while nobody was signed in goes too", someoneLeft())
     }
 
     @Test fun theSamePersonAfterTheSignInRanOutHasNotLeft() {
@@ -109,7 +111,21 @@ class PersonAtThePanelTest {
         settled()
         signIn(null, "made-up-2")
         assertTrue(someoneLeft())
+        assertEquals("", prefs.signedInPerson)
+        signIn("id-sam", "made-up-3")
+        assertTrue("and whoever comes after them", someoneLeft())
+    }
+
+    /** As above, with Home Assistant down at its first start and the sign-in over before it could learn. */
+    @Test fun anUpdatedPanelThatNeverLearnedItKeepsEverythingAtTheNextSignIn() {
+        prefs.auth = StoredAuth(HOME, "http://192.0.2.41:8099/", "made-up-1")
         assertNull(prefs.signedInPerson)
+        prefs.auth = null // ran out
+        signIn("id-alex", "made-up-2")
+        assertEquals(false, someoneLeft(700))
+        assertEquals("id-alex", prefs.signedInPerson)
+        signIn("id-sam", "made-up-3")
+        assertTrue("from then on it knows", someoneLeft())
     }
 
     /** A panel from before this was kept: it learns who it is, and nobody has left. */

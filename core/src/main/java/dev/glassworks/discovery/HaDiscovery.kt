@@ -138,7 +138,7 @@ class HaDiscovery(
             val known = prefs.haUrl
             if (known.isNotEmpty() && known != url && prefs.signedInAt != null && (!prefs.apiEncryption || answers(known))) return@execute
             // With a key, only the Home Assistant that has it gets this far: it's the same one, wherever it is.
-            val also: (SharedPreferences.Editor) -> Unit = if (prefs.apiEncryption) prefs::settle else moves.found(url)
+            val also: (SharedPreferences.Editor) -> Unit = if (prefs.apiEncryption) prefs::settle else moves.followed(url)
             if (ask(url, SOURCE_ESPHOME) == null) found(url, SOURCE_ESPHOME, prefs.haUrlId.takeIf { known == url }, also = also)
         }
     }
@@ -149,7 +149,7 @@ class HaDiscovery(
         if (url == null) { done(false, null); return }
         exec.execute {
             val ok = ask(url, SOURCE_MANUAL) == null
-            if (ok) store(url, SOURCE_MANUAL)
+            if (ok) store(url, SOURCE_MANUAL, also = moves.found(url))
             done(ok, url)
         }
     }
@@ -208,7 +208,7 @@ class HaDiscovery(
     }
 
     /** False when nothing changed but, at most, the id. */
-    private fun store(url: String, source: String, id: String? = null, chosen: Boolean = false, also: (SharedPreferences.Editor) -> Unit = moves.found(url)): Boolean = synchronized(storing) {
+    private fun store(url: String, source: String, id: String? = null, chosen: Boolean = false, also: (SharedPreferences.Editor) -> Unit = moves.followed(url)): Boolean = synchronized(storing) {
         if (storesNothing) return false
         val changed = prefs.haUrl != url || prefs.haUrlSource != source
         if (changed || prefs.haUrlId != id) prefs.setHaUrl(url, source, id, chosen || url == prefs.haUrl && prefs.haUrlChosen, also)
@@ -217,7 +217,7 @@ class HaDiscovery(
         return changed
     }
 
-    private fun found(url: String, source: String, id: String? = null, chosen: Boolean = false, also: (SharedPreferences.Editor) -> Unit = moves.found(url)) {
+    private fun found(url: String, source: String, id: String? = null, chosen: Boolean = false, also: (SharedPreferences.Editor) -> Unit = moves.followed(url)) {
         if (store(url, source, id, chosen, also)) onChanged(url, source)
     }
 

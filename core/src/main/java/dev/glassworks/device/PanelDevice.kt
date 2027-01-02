@@ -589,6 +589,7 @@ class PanelDevice(
             if (ApiServer.isHomeAssistant(info) && !(authenticated && !prefs.apiEncryption)) {
                 if (prefs.haAdded()) EspHomeLog.i("Home Assistant has added the panel")
                 SetupSignals.onHaSubscribed()
+                if (authenticated) runCatching { exec.execute { (runtime.discovery?.moves ?: dev.glassworks.discovery.HomeMoves(prefs)).heldBy(addr) } }
                 emit(PanelEvent.HomeAssistantSubscribed(addr, authenticated))
             }
         }

@@ -1149,7 +1149,7 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
     private val setupAnswers by lazy { SetupPrefs(this) }
 
     /** Set-up asks it where somebody can tap an answer, and not in front of a settings PIN: there the settings ask. */
-    private fun asksAboutLeftHome() = input == Input.TOUCH && prefs.leftHome != null && !glassworks.pinLock(this).isSet
+    private fun asksAboutLeftHome() = input == Input.TOUCH && prefs.leftHomeToAsk() != null && !glassworks.pinLock(this).isSet
 
     /**
      * This start is a setup's first: "Welcome to Glassworks" comes before its first step, unless this install has shown it,

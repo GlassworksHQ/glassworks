@@ -7,6 +7,7 @@ package dev.glassworks
 import android.content.Context
 import android.content.SharedPreferences
 import android.net.Uri
+import android.os.SystemClock
 import android.util.Base64
 import dev.glassworks.discovery.LeftHome
 import dev.glassworks.i18n.Catalog
@@ -174,9 +175,18 @@ class KioskPrefs(
         set(v) { sp.edit().run { if (v) putBoolean(KEY_PLACE_ENDED, true) else remove(KEY_PLACE_ENDED) }.commit() }
 
     /** The panel goes to another address, and nobody has said whether that's another Home Assistant than [left]: [leftHome] asks. */
-    fun leave(left: LeftHome, e: SharedPreferences.Editor) {
-        e.putString(KEY_LEFT_HOME, left.url).putString("left_home_name", left.name).putString("left_home_id", left.id)
+    fun leave(left: LeftHome, e: SharedPreferences.Editor, waits: Boolean = false) {
+        if (waits) leftSince = SystemClock.elapsedRealtime()
+        e.putString(KEY_LEFT_HOME, left.url).putString("left_home_name", left.name).putString("left_home_id", left.id).putBoolean("left_home_waits", waits)
     }
+
+    /**
+     * [leftHome], once it's time to ask somebody. Where nobody chose the address, the one that has the key first gets [PROOF_MS]
+     * to show that it's the same ([dev.glassworks.discovery.HomeMoves.heldBy]): Home Assistant tries a panel it lost again within
+     * a minute or so. Counted from the app's start at the earliest, and not by the clock, which is wrong after a power cut.
+     */
+    fun leftHomeToAsk(now: Long = SystemClock.elapsedRealtime()): LeftHome? =
+        leftHome?.takeIf { !sp.getBoolean("left_home_waits", false) || now - maxOf(leftSince, Platform.processStartElapsedMs() ?: 0) >= PROOF_MS }
 
     /** Nothing is in question: the panel stays with, or is back at, the one that has it. */
     fun settle(e: SharedPreferences.Editor) = LEFT_HOME.forEach { e.remove(it) }
@@ -189,7 +199,11 @@ class KioskPrefs(
             return LeftHome(url, sp.getString("left_home_name", null).orEmpty(), sp.getString("left_home_id", null))
         }
 
-    /** Who the panel's sign-in is, by Home Assistant's id for them; kept when it runs out, to tell whether the next is the same person. */
+    /**
+     * Who the panel's sign-in is, by Home Assistant's id for them; kept when it runs out, to tell whether the next is the same
+     * person. "" for nobody, or for one nobody could name. Null on a panel that hasn't learned it yet: one from before this was
+     * kept, where nothing is cleared for not knowing.
+     */
     var signedInPerson: String?
         get() = sp.getString("signed_in_person", null)
         set(v) = sp.edit().putString("signed_in_person", v).apply()
@@ -1185,7 +1199,10 @@ class KioskPrefs(
         const val KEY_LEFT_HOME = "left_home"
         private const val KEY_PICKED = "dashboard_picked"
         const val KEY_PLACE_ENDED = "place_ended"
-        private val LEFT_HOME = listOf(KEY_LEFT_HOME, "left_home_name", "left_home_id")
+        private val LEFT_HOME = listOf(KEY_LEFT_HOME, "left_home_name", "left_home_id", "left_home_waits")
+        /** When an address was last followed without knowing whose it is, in this process. */
+        @Volatile private var leftSince = 0L
+        const val PROOF_MS = 10 * 60_000L
         private const val KEY_HA_REMOVED = "ha_removed"
         private const val KEY_HA_SKIPPED = "setup_ha_skipped"
         const val KEY_WIFI_SEEN = "wifi_seen"

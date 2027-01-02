@@ -310,7 +310,7 @@ object HaAuth {
     private fun afterAuthChange(c: AuthChange, notify: Boolean = true) {
         if (!c.changed) return
         DashboardCompatibility.clear()
-        if (c.deliberate && home() == null) { personCheck = null; prefs.signedInPerson = null; personLeft() }
+        if (c.deliberate && home() == null) { personCheck = null; prefs.signedInPerson = ""; personLeft() }
         if (c.forgetWarm) {
             app?.cacheDir?.let(HaPageData::forgetWarmStart)
         } else if (!(c.beforeToken == null && home() != null)) {
@@ -374,28 +374,31 @@ object HaAuth {
         if (home() != null) return
         synchronized(homeLock) {
             if (stored == null) return
-            personCheck = PersonCheck(personCheck?.before ?: prefs.signedInPerson, clock())
-            prefs.signedInPerson = null
+            personCheck = PersonCheck(personCheck.let { if (it != null) it.before else prefs.signedInPerson }, clock())
+            prefs.signedInPerson = ""
         }
     }
 
     /** A wall panel has a token of [from]: asks who that is, unless it's known. */
     private fun askPerson(from: StoredAuth, ok: Access.Ok) {
-        if (prefs.signedInPerson != null) return
+        if (!prefs.signedInPerson.isNullOrEmpty()) return
         Thread({
             val person = if (stillFor(ok, from.haBase, null)) runCatching { (personClient ?: gateway(ok)::currentUser)(from.haBase, ok.accessToken) }.getOrNull()?.id else null
             personIs(from, person)
         }, "ha-person").apply { isDaemon = true }.start()
     }
 
-    /** [from] is [person]'s. After a new sign-in, anybody but the one before is another person, and so is one nobody can name. */
+    /**
+     * [from] is [person]'s. After a new sign-in, anybody but the one before is another person, and so is one nobody can name.
+     * A panel that never learned who had it ([KioskPrefs.signedInPerson]) clears nothing for that.
+     */
     private fun personIs(from: StoredAuth?, person: String?) {
         val another = synchronized(homeLock) {
             if (from == null || stored != from) return // the sign-in that came in between is asked about itself
             val check = personCheck
             personCheck = null
-            prefs.signedInPerson = person
-            check != null && (person == null || person != check.before)
+            if (person != null || check != null) prefs.signedInPerson = person.orEmpty()
+            check?.before != null && (person == null || person != check.before)
         }
         if (another) personLeft()
     }
