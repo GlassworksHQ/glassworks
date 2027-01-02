@@ -38,6 +38,8 @@ class ManageLookMockups {
             val made = b.post("/security/clients/create", form + ("scope.diagnostics" to "1"))
             save("token-made-$language", if (made.status == 303) b.follow(made) else made)
             save("panels-$language", b.get(ManagePages.PANELS))
+            File(out, "secret-$language.html").writeText(ManagePages().section(f.status, ManagePages.Viewer("Alex", "x"), "/shard_mcp", "MCP Server", null, null,
+                cards = ManagePages().addToHomeAssistant("http://192.0.2.40:8100/mcp", "home-assistant", "made-up-secret-".repeat(4))))
             // A made-up long name, in one word as German ones can be.
             f.status = f.status.copy(name = "Erdgeschosswohnzimmerfensterpanel")
             save("long-name-$language", b.get("/"))

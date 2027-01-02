@@ -23,6 +23,7 @@ import java.util.Date
 import java.util.Locale
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
 
 /**
@@ -183,11 +184,13 @@ class ManageServer(
         }
         // A browser can't pile questions up: the oldest go first.
         while (asked.size >= MAX_ASKED) asked.entries.minByOrNull { it.value.untilMs }?.let { asked.remove(it.key) } ?: break
-        val b = ByteArray(18).also(random::nextBytes)
-        val token = Base64.getUrlEncoder().withoutPadding().encodeToString(b)
+        val token = newToken()
         asked[token] = Asked(session, section, key, value, now + ASK_MS)
         return token to (wallClock() + ASK_MS)
     }
+
+    /** A name nobody guesses. */
+    private fun newToken(): String = Base64.getUrlEncoder().withoutPadding().encodeToString(ByteArray(18).also(random::nextBytes))
 
     private fun rememberExpiredAsk(token: String) {
         synchronized(expiredAsked) {
@@ -311,23 +314,27 @@ class ManageServer(
 
     /**
      * What a form's answer has to say on the page it goes back to, once: why it didn't work, or a token just made. In memory
-     * only, for that browser's session, and never in an address. Loading the page again neither shows it nor sends the form again.
+     * only, for that browser's session, and never itself in an address. Loading the page again neither shows it nor sends the form again.
      */
     internal class Flash(val to: String, val problem: String? = null, val token: String? = null, val signIn: Boolean = false)
 
-    private class Waits(val flash: Flash, val untilMs: Long)
+    private class Waits(val session: String, val flash: Flash, val untilMs: Long)
 
+    /** By a name of its own, which is all the address has of it: two tabs of one browser each get their own. */
     private val flashes = java.util.concurrent.ConcurrentHashMap<String, Waits>()
 
     /** Back to [f]'s page, which shows it ([shownOnce]). */
     internal fun backWith(s: Session, f: Flash): HttpResponse {
-        flashes[s.id] = Waits(f, monoMs() + FLASH_MS)
-        return HttpResponse.seeOther(f.to)
+        flashes.entries.filter { it.value.session == s.id }.sortedByDescending { it.value.untilMs }.drop(MAX_FLASHES - 1).forEach { flashes.remove(it.key) }
+        val id = newToken()
+        flashes[id] = Waits(s.id, f, monoMs() + FLASH_MS)
+        return HttpResponse.seeOther(f.to + (if ('?' in f.to) "&" else "?") + "$SAID=$id")
     }
 
     private fun shownOnce(req: HttpRequest, s: Session): Flash? {
-        val w = flashes[s.id] ?: return null
-        if (req.method != "GET" || w.flash.to.substringBefore('?') != req.path || !flashes.remove(s.id, w)) return null
+        val id = req.query[SAID] ?: return null
+        val w = flashes[id]?.takeIf { it.session == s.id } ?: return null
+        if (req.method != "GET" || w.flash.to.substringBefore('?') != req.path || !flashes.remove(id, w)) return null
         return w.flash.takeIf { monoMs() < w.untilMs }
     }
 
@@ -343,7 +350,7 @@ class ManageServer(
         confirmed.remove(session)
         drafts.remove(session)
         signedInDrafts.remove(session)
-        flashes.remove(session)
+        flashes.values.removeAll { it.session == session }
         if (now) {
             val k = kept[session] ?: unrevoked[session]
             val ended = endKept(session)
@@ -457,7 +464,7 @@ class ManageServer(
             for (id in kept.keys.toCollection(ArrayList())) {
                 // Its access token goes with it, and All panels may be halfway through an install on several panels with that
                 // one. It stays in [kept], for a sign-out that's still being answered to end.
-                if (inUse(id)) logInUse()
+                if (inUse(id, kept[id])) logInUse()
                 else kept.remove(id)?.let { take(id, it) }
             }
             for (id in unrevoked.keys.toCollection(ArrayList())) {
@@ -539,7 +546,7 @@ class ManageServer(
      */
     fun sweep() {
         remote.sweep()
-        monoMs().let { now -> flashes.values.removeIf { now >= it.untilMs } }
+        monoMs().let { now -> flashes.values.removeAll { now >= it.untilMs } }
         sessions.dropExpired()
         dropEnded()
     }
@@ -684,7 +691,7 @@ class ManageServer(
             Draft.of(req, page, x.user, monoMs() + DRAFT_MS)?.let { drafts[x.id] = it }
             // An upload goes back to its page, which asks.
             if (req.bodyStream != null) {
-                req.dropBody(MAX_DROP)
+                drop(req)
                 return backWith(x, Flash(page, signIn = true))
             }
         }
@@ -1865,7 +1872,10 @@ class ManageServer(
     /** A backup's upload, its body not yet read: only for a signed-in browser that sent this page's form. */
     private fun backupUpload(req: HttpRequest, s: Session?): HttpResponse {
         if (s == null || !uploadOk(req, s)) return HttpResponse.text(403, manageText("manage.error.expired"))
-        return backup.upload(req, s.id) { why -> backWith(s, Flash(ManageBackup.PATH, problem = why)) }
+        return backup.upload(req, s.id) { why ->
+            drop(req, ManageBackup.MAX_DRAIN)
+            backWith(s, Flash(ManageBackup.PATH, problem = why))
+        }
     }
 
     /** An upload's form is this session's: its token is in the address, since the body comes last. */
@@ -1901,8 +1911,24 @@ class ManageServer(
 
     /** A shard's upload didn't get in: its page says [why]. What's left of the file is read first, or the browser shows a lost connection. */
     internal fun uploadRefused(req: HttpRequest, s: Session, why: String): HttpResponse {
-        req.dropBody(MAX_DROP)
+        drop(req)
         return backWith(s, Flash("/$SHARDS_PAGE", problem = why))
+    }
+
+    private val dropping = AtomicBoolean(false)
+
+    /**
+     * Reads what's left of a refused upload, for [UPLOAD_MS] at most and one at a time: each holds one of the server's few
+     * workers. Another one meanwhile is left unread, and its browser may show a lost connection.
+     */
+    private fun drop(req: HttpRequest, atMost: Long = MAX_DROP) {
+        if (!dropping.compareAndSet(false, true)) return
+        try {
+            req.bodyWithin(UPLOAD_MS)
+            req.dropBody(atMost)
+        } finally {
+            dropping.set(false)
+        }
     }
 
     internal fun shardsPage(s: Session, viewer: ManagePages.Viewer, problem: String?, status: Int): HttpResponse =
@@ -2094,6 +2120,15 @@ class ManageServer(
 
         /** How long a form's answer waits for the page that shows it ([Flash]). */
         private const val FLASH_MS = 60_000L
+
+        /** As many of them wait for one browser; with more, the oldest goes. */
+        private const val MAX_FLASHES = 16
+
+        /** Which of them a page is to show, in its address. */
+        private const val SAID = "said"
+
+        /** How long a backup's upload, or what's left of a refused one, may take in all. */
+        internal const val UPLOAD_MS = 60_000L
 
         /** The most of a refused upload that's read before its answer: about three packages of the largest size (ShardPackage.MAX_ZIP). */
         private const val MAX_DROP = 220L * 1024 * 1024

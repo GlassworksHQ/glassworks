@@ -13,6 +13,9 @@ button.addEventListener('click', async () => {
   if (await copied()) button.textContent = button.dataset.copied;
 });
 
+// Once the page is left it's gone: going back doesn't show it again.
+addEventListener('pagehide', () => document.getElementById('new-token')?.remove());
+
 /** The clipboard's own interface is for https only, and a panel's page is http: there the selection is copied, as Ctrl+C would. */
 async function copied() {
   try {

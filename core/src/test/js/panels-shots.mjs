@@ -437,6 +437,15 @@ try {
   await until("document.querySelector('#gw-list button')", 'the sign-in button');
   assert.equal(await js("getComputedStyle(document.querySelector('#gw-head [role=tablist]')).display"), 'none', 'one part only: nothing to choose');
   await shot('01-signed-out');
+  // On a phone with text twice as big, Continue is still inside the page.
+  await look(390, 'light');
+  await js("for (const [e, f] of [...document.querySelectorAll('body, body *')].map((e) => [e, parseFloat(getComputedStyle(e).fontSize)])) e.style.fontSize = f * 2 + 'px'");
+  assert.ok(await js("document.querySelector('#gw-list button').getBoundingClientRect().right <= 374 && document.documentElement.scrollWidth <= 390"), 'Continue fits a phone with text twice as big');
+  await shot('01b-signed-out-twice');
+  await look(1440, 'dark');
+  await call('Page.navigate', { url: PAGE });
+  await sleep(300);
+  await until("document.querySelector('#gw-list button')", 'the sign-in button again');
   await js("document.querySelector('#gw-list button').click()");
   await until(listed + " && !document.getElementById('gw-copy').hidden", 'the panels and the copy card');
   await shot('02-panels-and-copy');
@@ -449,6 +458,8 @@ try {
   if (!part || part === 'sign-in') await signInAndCopy();
   if (!part || part === 'restart') await overARestart();
   if (!part || part === 'background') await endedInTheBackground();
+  // Last: what it takes away is gone for every page after it.
+  if (!part || part === 'old-browser') await oldBrowser();
 } finally {
   cdp.close();
   // Its folder can go only once it has: on Windows a file in use can't be deleted.
@@ -663,7 +674,8 @@ async function fleet() {
     assert.equal(await onTab(), `tab:${to} ${to} true`, k);
   }
   assert.equal(await js("document.querySelectorAll('[role=tab][tabindex=\"0\"]').length"), 1);
-  assert.ok(await js("[...document.querySelectorAll('[role=tab]')].every((t) => document.getElementById(t.getAttribute('aria-controls')).getAttribute('aria-labelledby') === t.id)"), 'each names its part');
+  assert.equal(await js("document.getElementById('gw-tab-settings').getAttribute('aria-controls')"), 'gw-settings gw-copy', 'the copy card is part of the settings');
+  assert.ok(await js("[...document.querySelectorAll('[role=tab]')].every((t) => t.getAttribute('aria-controls').split(' ').every((id) => document.getElementById(id).getAttribute('aria-labelledby') === t.id))"), 'each names its part');
   await tabTo(part);
   // A panel's menu goes once something is picked in it, with Escape, and with a click elsewhere.
   await tabTo('panels');
@@ -682,6 +694,12 @@ async function fleet() {
   await openIt();
   await js("document.querySelector('#gw-head h1').click()");
   assert.equal(await isOpen(), false, 'after a click elsewhere');
+  // Drawn twice in a row, as when two panels answer at once: the menu is still open after both.
+  await openIt();
+  await js("{ const box = () => document.querySelector('.fcard input[type=checkbox]'); for (let i = 0; i < 2; i++) box().dispatchEvent(new Event('change')); }");
+  await sleep(200);
+  assert.equal(await isOpen(), true, 'still open after two redraws');
+  await js("document.querySelector('#gw-head h1').click()");
   await openIt();
   await js("document.querySelector('.fmenu[open] [data-f$=\":restart\"]').click()");
   assert.equal(await isOpen(), true, 'a question stays to be answered');
@@ -1418,6 +1436,41 @@ async function endedInTheBackground() {
   assert.equal(lefts[2][2], heres[1][2]);
   assert.deepEqual(refused, [], 'the CSP blocked nothing the page did');
   console.log('ok: background');
+}
+
+/** A browser like Safari 15: a regular expression that looks back is an error there, and there's no dialog or findLast. */
+async function oldBrowser() {
+  const tabTo = (id) => js(`document.querySelector('[data-f="tab:${id}"]').click()`);
+  await call('Page.addScriptToEvaluateOnNewDocument', { source: `{ const Real = RegExp;
+    window.RegExp = new Proxy(Real, { construct(t, [p, f]) { if (/\\(\\?<[=!]/.test(String(p))) throw new SyntaxError('invalid group specifier name'); return new t(p, f); } });
+    for (const name of ['at', 'findLast', 'findLastIndex', 'toSorted', 'toReversed', 'toSpliced']) delete Array.prototype[name];
+    delete Object.hasOwn; delete window.structuredClone; delete String.prototype.at;
+    for (const name of ['showModal', 'show', 'close', 'open']) delete HTMLDialogElement.prototype[name];
+    window.gwErrors = []; addEventListener('unhandledrejection', (e) => gwErrors.push(String(e.reason))); addEventListener('error', (e) => gwErrors.push(e.message)); }` });
+  await js('sessionStorage.clear()');
+  await call('Page.navigate', { url: PAGE });
+  await sleep(300);
+  await until(listed + " || document.querySelector('#gw-list button')", 'the page');
+  if (!(await js(listed))) await js("document.querySelector('#gw-list button').click()");
+  await until(listed + " && !document.getElementById('gw-copy').hidden", 'the panels and the copy card');
+  await tabTo('settings');
+  const all = await js("document.querySelectorAll('#gw-settings .pc').length");
+  assert.ok(all > 1, 'the settings are there');
+  for (let i = 0; i < all; i++) {
+    await js("document.querySelectorAll('#gw-settings .pc')[" + i + "].click()");
+    await sleep(100);
+    assert.ok(await js("document.querySelectorAll('#gw-settings .gsr').length > 0"), 'rows in each category');
+  }
+  await shot('95-old-browser');
+  // A screen shown large, and closed again.
+  await tabTo('panels');
+  await js("document.querySelector('button.fscreen').click()");
+  const large = "getComputedStyle(document.querySelector('.fbig')).display !== 'none'";
+  await until(large, 'the screen, large');
+  await js("[...document.querySelectorAll('.fbig button')].pop().click()");
+  assert.ok(!(await js(large)), 'closed again');
+  assert.deepEqual(await js('gwErrors'), []);
+  console.log('ok: old browser');
 }
 
 /** The sign-ins and their ends, the handoff to a panel's own page, and copying settings. */

@@ -26,6 +26,7 @@
   "manage.oauth.ha.id": "ID klienta",
   "manage.oauth.ha.secret": "Sekret klienta",
   "manage.oauth.ha.show": "Pokaż",
+  "manage.oauth.ha.hide": "Ukryj",
   "manage.oauth.ha.open": "Otwórz Home Assistant",
   "manage.oauth.ha.admin": "Zaloguj się przez Home Assistant, aby zobaczyć sekret klienta.",
   "manage.token.title": "Utwórz token",

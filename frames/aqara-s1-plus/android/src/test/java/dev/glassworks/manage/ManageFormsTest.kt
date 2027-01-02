@@ -18,7 +18,11 @@ class ManageFormsTest {
     private val create = "/security/clients/create"
     private fun form(vararg more: Pair<String, String>) = mapOf("csrf" to b.csrf(), "service" to "manage-api", "name" to "Night \"script\"", *more)
     private fun token(html: String) = Regex("gwc_[A-Za-z0-9_-]+").find(html)?.value
+    private fun scopes(token: String?) = (f.clients.lookup(token, f.haBase) as? ClientStore.Lookup.Ok)?.client?.scopes
     private val HttpResponse.to get() = headers["Location"]
+
+    /** Where it goes, without which answer to show there. */
+    private val HttpResponse.page get() = to?.replace(Regex("[?&]said=[A-Za-z0-9_-]{24}$"), "")
 
     // ------------------------------------------------------------------ Create a token
 
@@ -37,8 +41,8 @@ class ManageFormsTest {
 
     @Test fun aNewTokenIsFirstOnItsPageOnceAndLoadingAgainMakesNoSecond() {
         val r = b.post(create, form("scope.diagnostics" to "1"))
-        assertEquals("/security", r.to)
-        assertEquals(null, token(r.text() + r.headers))
+        assertEquals("/security", r.page)
+        assertEquals("the address only names it", null, token(r.text() + r.headers))
         val page = b.follow(r)
         val html = page.text()
         val made = token(html)!!
@@ -47,17 +51,40 @@ class ManageFormsTest {
         assertTrue("/manage/js/copy.js" in html)
         assertTrue(page.headers.getValue("Content-Security-Policy").contains("script-src 'self'"))
         assertEquals(200, f.Browser().get("/manage/js/copy.js").status)
-        repeat(2) { assertEquals(null, token(b.get("/security").text())) }
+        assertEquals("loaded again", null, token(b.follow(r).text()))
+        assertEquals(null, token(b.get("/security").text()))
         assertEquals(1, f.clients.list(f.haBase).size)
         assertTrue(f.events.none { made in it })
     }
 
     @Test fun aNewTokenIsForItsOwnBrowserAndNotForLater() {
         val other = f.Browser(remote = "192.0.2.79").also { it.signInWithHa() }
-        b.post(create, form("scope.diagnostics" to "1"))
-        assertEquals("another browser", null, token(other.get("/security").text()))
+        val r = b.post(create, form("scope.diagnostics" to "1"))
+        assertEquals("another browser, with its address", null, token(other.follow(r).text()))
+        assertEquals("nor another page", null, token(b.get(r.to!!.replace("/security?", "/about?")).text()))
         f.monoMs += 60_000
-        assertEquals("a minute later", null, token(b.get("/security").text()))
+        assertEquals("a minute later", null, token(b.follow(r).text()))
+    }
+
+    @Test fun twoTabsEachShowTheirOwnNewToken() {
+        val first = b.post(create, form("name" to "Reads only", "scope.diagnostics" to "1"))
+        val second = b.post(create, form("name" to "Changes settings", "scope.diagnostics" to "1", "scope.settings" to "1"))
+        assertEquals("a page that isn't either's shows none", null, token(b.get("/security").text()))
+        val inFirst = token(b.follow(first).text())
+        val inSecond = token(b.follow(second).text())
+        assertEquals("the first tab's, which may only read", setOf(ManageScope.DIAGNOSTICS), scopes(inFirst))
+        assertEquals(setOf(ManageScope.DIAGNOSTICS, ManageScope.SETTINGS), scopes(inSecond))
+    }
+
+    @Test fun aSignOutTakesItAlongAndOnlyTheLastFewWait() {
+        val first = b.post(create, form("scope.diagnostics" to "1"))
+        f.actionProblem = "no"
+        repeat(16) { f.monoMs += 1; b.post("/action/reload", mapOf("csrf" to b.csrf())) }
+        assertEquals("the oldest made room", null, token(b.follow(first).text()))
+        val last = b.post(create, form("scope.diagnostics" to "1"))
+        b.post("/manage/signout", mapOf("csrf" to b.csrf()))
+        b.signInWithHa()
+        assertEquals(null, token(b.follow(last).text()))
     }
 
     // ------------------------------------------------------------------ uploads
@@ -69,17 +96,17 @@ class ManageFormsTest {
     @Test fun aRefusedUploadGoesBackToItsPageWhichSaysWhyOnce() {
         val r = upload(ManageBackup.UPLOAD, ManageBackup.FIELD)
         assertEquals(303, r.status)
-        assertEquals("back on its page", ManageBackup.PATH, r.to)
+        assertEquals("back on its page", ManageBackup.PATH, r.page)
         val alert = "<p class=\"err\" role=\"alert\">"
         assertTrue(alert in b.follow(r).text())
-        assertFalse("not again", alert in b.get(ManageBackup.PATH).text())
+        assertFalse("not again", alert in b.follow(r).text())
     }
 
     // ------------------------------------------------------------------ the secret for Home Assistant
 
     @Test fun theSecretIsBehindShow() {
         val html = ManagePages().addToHomeAssistant("http://192.0.2.40:8100/mcp", "home-assistant", "S3CRET")
-        assertTrue(Regex("<details class=\"shw\"><summary[^>]*>Show</summary><span[^>]*>S3CRET</span></details>").containsMatchIn(html))
+        assertTrue(Regex("<details class=\"shw\"><summary class=\"pill sm\">.*>Show</span><span class=\"mk-c\">Hide</span></summary><span[^>]*>S3CRET</span></details>").containsMatchIn(html))
         assertEquals(1, Regex("S3CRET").findAll(html).count())
     }
 
@@ -88,7 +115,7 @@ class ManageFormsTest {
     @Test fun anActionThatFailsSaysItsOwnReasonOnce() {
         f.actionProblem = "The panel can't reboot itself."
         val r = b.post("/action/reload", mapOf("csrf" to b.csrf()))
-        assertEquals("/?done=failed", r.to)
+        assertEquals("/?done=failed", r.page)
         assertTrue("The panel can't reboot itself." in b.follow(r).text())
         assertTrue("without it, where to look", "The Log says why." in b.get("/?done=failed").text())
     }

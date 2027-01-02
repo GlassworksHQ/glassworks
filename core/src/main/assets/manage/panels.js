@@ -68,7 +68,7 @@ function drawTabs() {
   const on = has.some(([id]) => id === want) ? want : 'panels';
   root.dataset.tab = on;
   tabs.hidden = has.length < 2;
-  redraw(tabs, ...has.map(([id, label, card]) => h('button', { type: 'button', role: 'tab', id: 'gw-tab-' + id, 'aria-selected': String(id === on), 'aria-controls': card.id, tabindex: id === on ? '0' : '-1', 'data-f': 'tab:' + id, onclick: () => show(id) }, label)));
+  redraw(tabs, ...has.map(([id, label, card]) => h('button', { type: 'button', role: 'tab', id: 'gw-tab-' + id, 'aria-selected': String(id === on), 'aria-controls': card === settingsCard ? card.id + ' ' + copyCard.id : card.id, tabindex: id === on ? '0' : '-1', 'data-f': 'tab:' + id, onclick: () => show(id) }, label)));
   // A part is a tab's only while there are tabs.
   for (const [id, , card] of TABS) for (const c of card === settingsCard ? [card, copyCard] : [card]) {
     if (tabs.hidden) for (const a of ['role', 'aria-labelledby']) c.removeAttribute(a);

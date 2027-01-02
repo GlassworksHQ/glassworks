@@ -259,7 +259,7 @@ export function plan(from, to) {
   const has = new Map(from.sections.flatMap((s) => s.items.map((i) => [idOf({ section: s.id, key: i.key }), i.value])));
   for (const r of rows) if (r.state === 'with') r.value = has.get(idOf(r));
   const theme = rows.findIndex(isTheme);
-  const end = rows.findLastIndex((r) => r.section === THEME.section);
+  const end = rows.map((r) => r.section).lastIndexOf(THEME.section);
   if (theme >= 0) rows.splice(end, 0, ...rows.splice(theme, 1));
   return { rows, same: kept.size, kept };
 }

@@ -43,13 +43,16 @@ class HttpRequest(
     val rawTarget: String? = null,
     /**
      * A body the server didn't read ([HttpServer]'s `streamed`): exactly [bodyLength] bytes, read by the handler as it
-     * goes. [body] is empty then. A handler that refuses the request never reads it, and the connection closes.
+     * goes. [body] is empty then. A handler that refuses the request leaves it unread, and the connection closes on it, or
+     * drops it first so that its answer arrives ([dropBody]).
      */
     val bodyStream: InputStream? = null,
     /** The body's length as `Content-Length` gives it. */
     val bodyLength: Long = body.size.toLong(),
     /** Snapshot captured when [HttpServer] accepted the connection (e.g. sign-in generation). */
     val acceptedTag: Long = 0L,
+    /** Gives what's left of [bodyStream] this many ms to arrive in all, from now; a later call gives it no more. */
+    val bodyWithin: (ms: Long) -> Unit = {},
 ) {
     /** The `Cookie` header's pairs. */
     val cookies: Map<String, String> by lazy { HttpServer.parseCookies(headers["cookie"]) }
@@ -149,7 +152,8 @@ class HttpServer(
     /**
      * Which requests' bodies the handler reads itself, as a stream ([HttpRequest.bodyStream]), past [maxBody]: asked
      * with the request's line and headers only, before a byte of its body is read. Such a request has no overall
-     * deadline; each read of its body waits at most [streamIdleMs]. The handler caps what it reads.
+     * deadline until the handler sets one ([HttpRequest.bodyWithin]); each read of its body waits at most [streamIdleMs]. The
+     * handler caps what it reads.
      */
     private val streamed: (HttpRequest) -> Boolean = { false },
     private val streamIdleMs: Int = 30_000,
@@ -247,13 +251,13 @@ class HttpServer(
         try {
             val deadline = DeadlineInput(sock, System.nanoTime() + requestDeadlineMs * 1_000_000)
             val input = BufferedInputStream(deadline)
-            val req = try { read(input, maxBody, sock.inetAddress?.hostAddress, streamed, acceptedTag) } catch (e: TooLarge) {
+            val req = try { read(input, maxBody, sock.inetAddress?.hostAddress, streamed, acceptedTag, deadline::within) } catch (e: TooLarge) {
                 write(sock.getOutputStream(), HttpResponse.text(413, T("panel.http.too_large")), head = false); return false
             } catch (e: BadRequest) {
                 log("[$id] refused: ${e.message}")
                 write(sock.getOutputStream(), HttpResponse.text(400, T("panel.http.bad_request")), head = false); return false
             } ?: return false
-            // A streamed body may take minutes to arrive: no deadline for the whole of it, an idle limit on each read.
+            // A streamed body may take minutes to arrive: no deadline for the whole of it but the handler's, an idle limit on each read.
             if (req.bodyStream != null) deadline.idleMs = streamIdleMs
             var res = try { front?.invoke(req) ?: handler(req) } catch (t: Throwable) {
                 log("[$id] ${req.method} ${req.path} failed: $t")
@@ -328,11 +332,17 @@ class HttpServer(
         /** Once set (an upgraded connection), no deadline: each read waits at most this long. */
         @Volatile var idleMs: Int? = null
 
+        /** The end of a streamed body's time, once its handler has set one ([HttpRequest.bodyWithin]). */
+        @Volatile private var bodyNanos: Long? = null
+
+        fun within(ms: Long) { if (bodyNanos == null) bodyNanos = System.nanoTime() + ms * 1_000_000 }
+
         private fun arm() {
-            idleMs?.let { sock.soTimeout = it; return }
-            val left = (deadlineNanos - System.nanoTime()) / 1_000_000
+            val idle = idleMs
+            val until = if (idle == null) deadlineNanos else bodyNanos ?: run { sock.soTimeout = idle; return }
+            val left = (until - System.nanoTime()) / 1_000_000
             if (left <= 0) throw SocketTimeoutException("request took too long")
-            sock.soTimeout = left.coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
+            sock.soTimeout = left.coerceAtMost((idle ?: Int.MAX_VALUE).toLong()).toInt()
         }
 
         override fun read(): Int { arm(); return inp.read() }
@@ -418,7 +428,8 @@ class HttpServer(
         fun reason(status: Int) = REASONS[status] ?: "Status"
 
         /** Reads one request, or null when the connection closed first. Public for tests. */
-        fun read(input: InputStream, maxBody: Int = 16 * 1024, remote: String? = null, streamed: (HttpRequest) -> Boolean = { false }, acceptedTag: Long = 0L): HttpRequest? {
+        fun read(input: InputStream, maxBody: Int = 16 * 1024, remote: String? = null, streamed: (HttpRequest) -> Boolean = { false }, acceptedTag: Long = 0L,
+                 bodyWithin: (Long) -> Unit = {}): HttpRequest? {
             val head = ByteArrayOutputStream()
             var matched = 0
             val end = "\r\n\r\n".toByteArray()
@@ -456,7 +467,7 @@ class HttpServer(
             if (uri != null && declared > 0) {
                 val head = HttpRequest(parts[0], uri.rawPath ?: "/", parseQuery(uri.rawQuery), headers, ByteArray(0), remote, parts[1], acceptedTag = acceptedTag)
                 if (streamed(head)) {
-                    return HttpRequest(head.method, head.path, head.query, headers, ByteArray(0), remote, parts[1], Exactly(input, declared), declared, acceptedTag)
+                    return HttpRequest(head.method, head.path, head.query, headers, ByteArray(0), remote, parts[1], Exactly(input, declared), declared, acceptedTag, bodyWithin)
                 }
             }
             if (declared > maxBody) throw TooLarge()

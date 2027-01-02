@@ -4,7 +4,7 @@
  *
  * All panels' own styles (panels.js and its parts), over the Manage page's (ManagePages.MANAGE_CSS). */
 #gw-list{max-width:none;padding-bottom:22px}:is(#gw-panels,#gw-head) [hidden]{display:none}
-.lh{gap:6px 16px;flex-wrap:wrap}.row .pill{white-space:nowrap}
+.lh{gap:6px 16px;flex-wrap:wrap}.row .pill{white-space:nowrap}.row.note .pill{white-space:normal;max-width:100%}
 .pill.sm:disabled,:is(.pill,.fitem)[aria-disabled=true]{opacity:.45;cursor:not-allowed}.pill.sm{white-space:nowrap}
 .pill:focus-visible,.lk:focus-visible,.fitem:focus-visible,.gsr>.row:focus-visible,#gw-panels input:focus-visible,#gw-panels select:focus-visible{outline:2px solid var(--ink-sky);outline-offset:2px}
 #gw-panels input[type=checkbox]{width:20px;height:20px;accent-color:var(--fg);flex:none;margin:0}
@@ -21,12 +21,12 @@
 .fcard .chip{display:inline;padding:0;border:0;background:none;color:inherit;font-size:inherit}.fcard :is(.chip,.fnotes,.fsaid) .dot{width:7px;height:7px;margin-right:9px;vertical-align:1px}
 .fwhere{margin:2px 0 0;color:var(--muted);font-size:14.5px;line-height:1.4;overflow-wrap:anywhere}
 .fnotes{list-style:none;margin:3px 0 0;padding:0;display:grid;gap:3px}.fnotes li,.fsaid{display:flex;align-items:baseline;color:var(--fg);font-size:14.5px;line-height:1.4;overflow-wrap:anywhere}.fnotes .dot,.fsaid .dot{transform:translateY(-1px)}.fsaid{margin:4px 0 0}
-.facts .mg:disabled,.facts:not(:has(:enabled)){display:none}.facts{flex:none;display:flex;flex-wrap:wrap;justify-content:flex-end;gap:8px}
+.facts .mg:disabled{display:none}.facts:not(:has(:enabled)){display:none}.facts{flex:none;display:flex;flex-wrap:wrap;justify-content:flex-end;gap:8px}
 .fbar{display:flex;flex-wrap:wrap;align-items:center;gap:14px 24px;padding:20px 0 0}.fbar>label{display:flex;align-items:center;gap:16px;cursor:pointer;font-size:15px;min-height:40px}.fbar .fmenu>.pill{padding:10px 18px;font-size:15px}.fbar .fmenu>div{right:auto;left:0}
 .fmenu{position:relative}.fmenu>summary{list-style:none}.fmenu>summary::-webkit-details-marker{display:none}
 .fmenu>div{position:absolute;right:0;top:calc(100% + 6px);z-index:6;min-width:210px;padding:6px;border-radius:16px;border:1px solid var(--edge);background:var(--bg-2)}
 .fitem{display:block;width:100%;padding:10px 14px;border:0;border-radius:11px;background:none;color:var(--fg);font:inherit;font-size:15px;text-align:left;cursor:pointer}.fitem:hover{background:var(--hover)}.fitem.danger{color:var(--bad-ink)}
-.fbig{width:min(1320px,calc(100vw - 32px));max-width:none;max-height:calc(100vh - 32px);padding:16px;border:1px solid var(--edge);border-radius:22px;background:var(--bg-2);color:var(--fg)}.fbig::backdrop{background:rgba(0,0,0,.6)}
+.fbig{position:fixed;inset:0;margin:auto;height:fit-content;z-index:20;width:min(1320px,calc(100vw - 32px));max-width:none;max-height:calc(100vh - 32px);padding:16px;border:1px solid var(--edge);border-radius:22px;background:var(--bg-2);color:var(--fg)}.fbig:not([open]){display:none}.fbig::backdrop{background:rgba(0,0,0,.6)}
 .fbigh{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;padding:2px 4px 14px}.fbigh b{font-weight:500;font-size:18px}.fbigh span{flex:1;color:var(--muted);font-size:14.5px}
 .fbig img{display:block;max-width:100%;max-height:calc(100vh - 140px);margin:0 auto;border-radius:10px;border:1px solid var(--edge)}.fbig p{color:var(--muted);padding:40px 12px;text-align:center}
 .gsb{display:flex;flex-wrap:wrap;gap:12px;align-items:center;padding:16px 0 4px}.gsb .fld{flex:1 1 260px;font-size:16px;padding:11px 16px}.gst{display:flex;gap:8px}

@@ -26,6 +26,7 @@
   "manage.oauth.ha.id": "Klient-ID",
   "manage.oauth.ha.secret": "Klienthemlighet",
   "manage.oauth.ha.show": "Visa",
+  "manage.oauth.ha.hide": "Dölj",
   "manage.oauth.ha.open": "Öppna Home Assistant",
   "manage.oauth.ha.admin": "Logga in med Home Assistant för att se klienthemligheten.",
   "manage.token.title": "Skapa en token",

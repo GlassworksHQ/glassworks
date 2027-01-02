@@ -101,7 +101,7 @@ export function cards(ctx) {
       m.shot = r.blob ? { url: URL.createObjectURL(r.blob), asleep: r.asleep, at: new Date() } : null;
       m.why = r.why;
       draw();
-      if (big.open && big.dataset.of === p.origin) enlarge(p);
+      if (large() && big.dataset.of === p.origin) enlarge(p);
     }));
   }
 
@@ -130,8 +130,11 @@ export function cards(ctx) {
 
   // ------------------------------------------------------------------ one panel's screen, large
 
-  const big = h('dialog', { class: 'fbig', 'aria-label': words.screen, onclick: (e) => { if (e.target === big) big.close(); } });
+  const big = h('dialog', { class: 'fbig', 'aria-label': words.screen, onclick: (e) => { if (e.target === big) shrink(); } });
   ctx.card.after(big);
+  // A Safari before 15.4 doesn't know the element: it shows by its `open` alone there.
+  const large = () => big.hasAttribute('open');
+  const shrink = () => (big.close ? big.close() : big.removeAttribute('open'));
 
   function enlarge(p) {
     const m = of(p);
@@ -139,9 +142,9 @@ export function cards(ctx) {
     big.replaceChildren(
       h('div', { class: 'fbigh' }, h('b', {}, p.name), h('span', {}, m.shot ? when(m.shot) : ''),
         h('button', { class: 'pill sm', type: 'button', disabled: !!m.drawing, onclick: () => look([p], 'full') }, m.drawing ? words.drawing : words.lookAgain),
-        h('button', { class: 'pill sm', type: 'button', onclick: () => big.close() }, words.close)),
+        h('button', { class: 'pill sm', type: 'button', onclick: shrink }, words.close)),
       m.shot ? h('img', { src: m.shot.url, alt: fill(words.screenOf, { name: p.name }) }) : h('p', {}, m.why || words.drawing));
-    if (!big.open) big.showModal();
+    if (!large()) big.showModal ? big.showModal() : big.setAttribute('open', '');
   }
 
   const when = (shot) => [shot.asleep ? words.asleep : '', shot.at.toLocaleTimeString(document.documentElement.lang, { hour: '2-digit', minute: '2-digit' })].filter(Boolean).join(' · ');
@@ -161,7 +164,11 @@ export function cards(ctx) {
   }
 
   addEventListener('click', (e) => { const m = menuOpen(); if (m && !m.contains(e.target) && e.target.isConnected) shut(); });
-  addEventListener('keydown', (e) => { if (e.key === 'Escape' && !big.open) shut(); });
+  addEventListener('keydown', (e) => {
+    if (e.key !== 'Escape') return;
+    if (!large()) shut();
+    else if (!big.showModal) shrink();
+  });
 
   /** A button for [action] on [list]: one that costs the panel a moment turns into its question first, for just these panels. */
   function button(action, label, list, whose, cls = 'pill sm') {
@@ -213,6 +220,8 @@ export function cards(ctx) {
     if (whose !== 'all' && list.some((p) => can(p, 'screen'))) kids.push(h('button', { class: 'fitem', type: 'button', 'data-f': whose + ':control', onclick: () => { shut(); ctx.open(list[0], '/remote'); } }, words.control));
     if (!kids.length) return null;
     return h('details', { class: 'fmenu', open: opened === whose || undefined, ontoggle: (e) => {
+      // It comes a moment later: the page may have been drawn again since, with another menu in this one's place.
+      if (!e.target.isConnected) return;
       if (!e.target.open) { if (opened === whose) opened = null; return; }
       // One at a time: two would lie over each other, and neither says whose it is.
       opened = whose;
@@ -291,7 +300,7 @@ export function cards(ctx) {
 
   /** The list is gone (signed out): the pictures go with it. */
   function clear() {
-    if (big.open) big.close();
+    if (large()) shrink();
     big.replaceChildren();
     for (const m of more.values()) if (m.shot) URL.revokeObjectURL(m.shot.url);
     more.clear();

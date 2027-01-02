@@ -574,11 +574,11 @@ class ManageSignInTimeTest {
         b.keep("refresh" to "TAB-REFRESH")
         b.get(ManageFleet.HEALTH, bearer)
         f.server.stopNow()
-        assertFalse("its token was good for nine more minutes", "REFRESH" in f.revoked)
+        assertEquals("only the newer one, which no page uses: the old one's token was good for nine more minutes", listOf("TAB-REFRESH"), f.revoked)
         // The restart didn't come: it still ends at its time.
         f.monoMs += 9 * 60_000
         f.server.sweep()
-        assertEquals(listOf("REFRESH"), f.revoked)
+        assertEquals(listOf("TAB-REFRESH", "REFRESH"), f.revoked)
     }
 
     @Test fun aReplacedSignInNoPageUsesIsEndedBeforeTheRestart() {

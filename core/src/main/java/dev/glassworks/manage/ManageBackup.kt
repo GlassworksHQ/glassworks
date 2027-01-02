@@ -17,6 +17,7 @@ import java.security.SecureRandom
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import java.util.concurrent.atomic.AtomicBoolean
 
 /**
  * The Manage page's Backup: the panel's settings as a file ([SettingsBackup]) to download, and a file to restore.
@@ -73,9 +74,22 @@ class ManageBackup(
         ) + PageShell.securityHeaders(), backup.write().toByteArray(Charsets.UTF_8))
     }
 
-    /** The upload, its body not yet read ([HttpRequest.bodyStream]): kept for [session], or [refused] with why not. */
+    private val reading = AtomicBoolean(false)
+
+    /**
+     * The upload, its body not yet read ([HttpRequest.bodyStream]): kept for [session], or [refused] with why not. One at a
+     * time and within [ManageServer.UPLOAD_MS], since each holds one of the server's few workers while it comes in.
+     */
     fun upload(req: HttpRequest, session: String, refused: (why: String) -> HttpResponse): HttpResponse {
-        val bytes = try { file(req) } catch (_: IOException) { return refused(manageText("manage.backup.cut")) }
+        if (!reading.compareAndSet(false, true)) return refused(manageText("manage.auth.busy"))
+        val bytes = try {
+            req.bodyWithin(ManageServer.UPLOAD_MS)
+            file(req)
+        } catch (_: IOException) {
+            return refused(manageText("manage.backup.cut"))
+        } finally {
+            reading.set(false)
+        }
         if (bytes == null || bytes.size > SettingsBackup.MAX_BYTES) return refused(manageText("manage.backup.notOne"))
         return when (val r = SettingsBackup.read(bytes.toString(Charsets.UTF_8))) {
             SettingsBackup.Read.NotOne -> refused(manageText("manage.backup.notOne"))
@@ -340,7 +354,7 @@ class ManageBackup(
         private const val MAX_WAITING = 8
 
         /** A wrong file up to this size is read to its end and dropped; a larger one isn't read at all. */
-        private const val MAX_DRAIN = 32L * 1024 * 1024
+        internal const val MAX_DRAIN = 32L * 1024 * 1024
 
         private val HTML = Fragments("/dev/glassworks/manage/backup.html")
     }

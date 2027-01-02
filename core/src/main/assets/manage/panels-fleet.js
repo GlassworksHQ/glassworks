@@ -140,8 +140,9 @@ export function sliding(items) {
     const now = share ? String(Math.round(value * 100)) : String(value);
     for (const comma of [false, true]) {
       const put = (v) => (comma ? String(v).replace('.', ',') : String(v));
-      const parts = shown.split(new RegExp('(?<![\\d.,])' + put(now).replace('.', '\\.') + '(?![\\d]|[.,]\\d)'));
-      if (now !== '' && parts.length === 2) return (v) => parts.join(put(share ? Math.round(v * 100) : v));
+      // What's before the number is matched and kept: Safari before 16.4 has no way to only look back.
+      const parts = shown.split(new RegExp('(^|[^\\d.,])' + put(now).replace('.', '\\.') + '(?![\\d]|[.,]\\d)'));
+      if (now !== '' && parts.length === 3) return (v) => parts[0] + parts[1] + put(share ? Math.round(v * 100) : v) + parts[2];
     }
   }
   return (v) => v;

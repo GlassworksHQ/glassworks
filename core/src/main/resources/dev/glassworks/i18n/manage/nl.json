@@ -26,6 +26,7 @@
   "manage.oauth.ha.id": "Client-ID",
   "manage.oauth.ha.secret": "Clientgeheim",
   "manage.oauth.ha.show": "Tonen",
+  "manage.oauth.ha.hide": "Verbergen",
   "manage.oauth.ha.open": "Home Assistant openen",
   "manage.oauth.ha.admin": "Meld je aan met Home Assistant om het clientgeheim te zien.",
   "manage.token.title": "Token maken",
