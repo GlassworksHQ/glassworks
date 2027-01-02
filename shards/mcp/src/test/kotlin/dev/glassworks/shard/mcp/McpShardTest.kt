@@ -9,6 +9,7 @@ import dev.glassworks.shard.testing.FakeShardContext
 import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -32,6 +33,8 @@ class McpShardTest {
     private lateinit var manage: FakeManageLoopback
     private lateinit var context: FakeShardContext
     private lateinit var shard: McpShard
+    private var address: String? = null
+    private var addressChanged: (() -> Unit)? = null
 
     @Before fun setUp() {
         manage = FakeManageLoopback()
@@ -43,6 +46,8 @@ class McpShardTest {
             bindAddress = InetAddress.getLoopbackAddress(),
             managePort = manage.port,
             bridgeFactory = { p -> ManageApiClient(managePort = p, connectTimeoutMs = 1_000, readTimeoutMs = 1_000) },
+            watchAddresses = { _, changed -> addressChanged = changed; { addressChanged = null } },
+            lanAddress = { address },
         )
     }
 
@@ -62,7 +67,7 @@ class McpShardTest {
 
         val items = context.settings.current
         assertTrue(items.any { it is Setting.Number && it.key == McpShard.KEY_PORT })
-        assertTrue(items.any { it is Setting.Button && it.key == McpShard.KEY_DISCONNECT })
+        assertFalse("nobody to disconnect", disconnect())
         assertTrue(items.any { it is Setting.Note && it.text.contains("mcp.securityHint") })
 
         // Open a real MCP session over loopback.
@@ -70,9 +75,12 @@ class McpShardTest {
         val sessionId = initializeOn(port, token)
         assertEquals("1", context.diagnostics.current?.fields?.get("active_sessions"))
 
+        assertTrue(disconnect())
+
         // Pressing Disconnect all drops active sessions immediately.
         shard.onEvent(ShardEvent.ButtonPressed(McpShard.KEY_DISCONNECT))
         assertEquals("0", context.diagnostics.current?.fields?.get("active_sessions"))
+        assertFalse(disconnect())
         assertEquals(404, pingStatusOn(port, token, sessionId))
 
         // Open a new session, then stop the shard: socket closes immediately and connections fail.
@@ -95,6 +103,25 @@ class McpShardTest {
         assertEquals(-1, shard.boundPort)
         assertNull(context.status.current)
         assertNull(context.diagnostics.current)
+    }
+
+    private fun disconnect() = context.settings.current.any { it is Setting.Button && it.key == McpShard.KEY_DISCONNECT }
+
+    @Test fun `the address shown follows the panel's, and nothing is shown after the stop`() {
+        fun shown() = context.settings.current.filterIsInstance<Setting.Note>().single { "mcp.endpoint" in it.text }.text
+        shard.start(context)
+        assertTrue("no network yet: its name", ".local:" in shown())
+        address = "192.0.2.30"
+        addressChanged!!()
+        assertTrue(shown(), "http://192.0.2.30:" in shown())
+        address = "192.0.2.31"
+        addressChanged!!()
+        assertTrue(shown(), "http://192.0.2.31:" in shown())
+        val late = addressChanged!!
+        shard.stop()
+        assertNull("it stopped watching", addressChanged)
+        late()
+        assertNull(context.status.current)
     }
 
     @Test fun `changing port rebinds listener and reserved manage port reports problem`() {

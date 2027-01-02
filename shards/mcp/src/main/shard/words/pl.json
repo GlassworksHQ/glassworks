@@ -1,15 +1,15 @@
 {
   "mcp.port.title": "Port",
-  "mcp.port.detail": "Lokalny port HTTP dla Streamable HTTP (/mcp). Port 8099 jest zarezerwowany dla strony zarządzania.",
-  "mcp.endpoint": "Punkt końcowy: {url}",
-  "mcp.sessions": "{count, plural, =0 {Brak aktywnych sesji MCP} one {1 aktywna sesja MCP} few {# aktywne sesje MCP} many {# aktywnych sesji MCP} other {# aktywnej sesji MCP}}",
-  "mcp.disconnect.title": "Aktywne sesje",
-  "mcp.disconnect.detail": "Natychmiast kończy wszystkie sesje MCP. Klienci muszą połączyć się ponownie z użyciem ważnego tokenu.",
+  "mcp.port.detail": "Port, z którym łączą się aplikacje AI. Zmień go tylko wtedy, gdy używa go inna aplikacja na tym panelu. Port 8099 należy do strony zarządzania.",
+  "mcp.endpoint": "Dodaj ten adres w swojej aplikacji AI: {url}",
+  "mcp.sessions": "{count, plural, =0 {Żadna aplikacja AI nie jest połączona} one {1 połączona aplikacja AI} few {# połączone aplikacje AI} many {# połączonych aplikacji AI} other {# połączonej aplikacji AI}}",
+  "mcp.disconnect.title": "Połączone aplikacje",
+  "mcp.disconnect.detail": "Rozłącza je teraz. Aplikacja, na którą zezwolono, może połączyć się ponownie.",
   "mcp.disconnect.label": "Rozłącz wszystkich",
-  "mcp.disconnect.done": "Zakończono wszystkie sesje MCP.",
-  "mcp.securityHint": "Aplikacje logują się przez przeglądarkę. Zobaczysz je i unieważnisz w sekcji Bezpieczeństwo na stronie zarządzania.",
-  "mcp.status.listening": "Nasłuchiwanie na porcie {port}",
-  "mcp.status.listeningSessions": "{count, plural, one {Port {port} · 1 aktywna sesja} few {Port {port} · # aktywne sesje} many {Port {port} · # aktywnych sesji} other {Port {port} · # aktywnej sesji}}",
-  "mcp.status.portReserved": "Port 8099 jest zarezerwowany dla strony zarządzania. Wybierz inny port.",
-  "mcp.status.bindFailed": "Nie można otworzyć portu {port}"
+  "mcp.disconnect.done": "Wszystkie aplikacje zostały rozłączone.",
+  "mcp.securityHint": "Aplikacje logują się przez przeglądarkę. Aby je zobaczyć lub odebrać im dostęp, otwórz stronę zarządzania tego panelu w przeglądarce i przejdź do sekcji Bezpieczeństwo.",
+  "mcp.status.listening": "Gotowe na aplikacje AI na porcie {port}",
+  "mcp.status.listeningSessions": "{count, plural, one {Port {port} · 1 połączona aplikacja} few {Port {port} · # połączone aplikacje} many {Port {port} · # połączonych aplikacji} other {Port {port} · # połączonej aplikacji}}",
+  "mcp.status.portReserved": "Port 8099 należy do strony zarządzania. Wybierz inny port.",
+  "mcp.status.bindFailed": "Wybierz inny port: coś innego na tym panelu używa portu {port}."
 }

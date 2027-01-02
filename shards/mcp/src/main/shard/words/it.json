@@ -1,15 +1,15 @@
 {
   "mcp.port.title": "Porta",
-  "mcp.port.detail": "Porta HTTP locale per Streamable HTTP (/mcp). La porta 8099 è riservata alla pagina Gestisci.",
-  "mcp.endpoint": "Endpoint: {url}",
-  "mcp.sessions": "{count, plural, =0 {Nessuna sessione MCP attiva} one {1 sessione MCP attiva} other {# sessioni MCP attive}}",
-  "mcp.disconnect.title": "Sessioni attive",
-  "mcp.disconnect.detail": "Chiude subito tutte le sessioni MCP. I client dovranno riconnettersi con un token valido.",
+  "mcp.port.detail": "La porta a cui si collegano le app di IA. Cambiala solo se un’altra app di questo pannello la usa. La 8099 è della pagina Gestisci.",
+  "mcp.endpoint": "Aggiungi questo indirizzo alla tua app di IA: {url}",
+  "mcp.sessions": "{count, plural, =0 {Nessuna app di IA connessa} one {1 app di IA connessa} other {# app di IA connesse}}",
+  "mcp.disconnect.title": "App connesse",
+  "mcp.disconnect.detail": "Le disconnette subito. Un’app che hai autorizzato può connettersi di nuovo.",
   "mcp.disconnect.label": "Disconnetti tutti",
-  "mcp.disconnect.done": "Tutte le sessioni MCP sono state chiuse.",
-  "mcp.securityHint": "Le app accedono tramite il browser. Puoi vederle e revocarle in Gestisci → Sicurezza.",
-  "mcp.status.listening": "In ascolto sulla porta {port}",
-  "mcp.status.listeningSessions": "{count, plural, one {Porta {port} · 1 sessione attiva} other {Porta {port} · # sessioni attive}}",
-  "mcp.status.portReserved": "La porta 8099 è riservata alla pagina Gestisci. Scegli un’altra porta.",
-  "mcp.status.bindFailed": "Impossibile aprire la porta {port}"
+  "mcp.disconnect.done": "Tutte le app sono disconnesse.",
+  "mcp.securityHint": "Le app accedono tramite il browser. Per vederle o revocare l’accesso, apri la pagina Gestisci di questo pannello in un browser e vai su Sicurezza.",
+  "mcp.status.listening": "Pronto per le app di IA sulla porta {port}",
+  "mcp.status.listeningSessions": "{count, plural, one {Porta {port} · 1 app connessa} other {Porta {port} · # app connesse}}",
+  "mcp.status.portReserved": "La porta 8099 è della pagina Gestisci. Scegli un’altra porta.",
+  "mcp.status.bindFailed": "Scegli un’altra porta: qualcos’altro su questo pannello usa la {port}."
 }
