@@ -10,6 +10,8 @@ export class MaskromPort {
   device: USBDevice;
   /** Every command that reached the panel, by stage: control requests, then RockUSB opcodes. */
   readonly seen: string[] = [];
+  /** Other devices this browser may open, beside this panel. */
+  others: USBDevice[] = [];
   /** `remembers`: this browser may open the panel again without a click. `stays`: usbplug keeps the boot ROM's connection. */
   constructor(private readonly loader: FakeRockUsbDevice, public stage: Stage = 'rom', readonly options: { remembers?: boolean; stays?: boolean } = {}) {
     this.device = this.plug(stage);
@@ -18,7 +20,7 @@ export class MaskromPort {
   /** What `navigator.usb` is while this panel is plugged in. */
   get usb() {
     return {
-      requestDevice: async () => this.device, getDevices: async () => (this.options.remembers ? [this.device] : []),
+      requestDevice: async () => this.device, getDevices: async () => [...this.others, ...(this.options.remembers ? [this.device] : [])],
       addEventListener() {}, removeEventListener() {},
     };
   }

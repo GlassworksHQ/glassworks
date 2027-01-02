@@ -678,11 +678,15 @@ export function webRockUsbMaskrom(l: RockUsbDirectLayout): FrameUsb {
       const d = await pickLoader();
       await beforeOpen?.();
       const open = (x: USBDevice) => openingUsb(x, () => openWebUsbRockUsb(x));
+      const listed = async () => navigator.usb.getDevices();
+      // what this browser sees before anything is sent: none of it can be the panel coming back. Without that list, the person picks.
+      const before = await listed().catch(() => undefined);
       return openingUsb(d, async () => new RockUsbMaskromLoader(await openWebUsbRockUsb(d), undefined, {
-        // the same USB ID, still without a Loader: never another panel that waits in its own
+        // the one device that is new since, with the same USB ID and still without a Loader. Two of them: the person picks.
         known: async () => {
-          const back = (await navigator.usb.getDevices()).find((x) => x !== d && x.productId === d.productId && isMaskromDevice(x));
-          return back && open(back);
+          if (!before) return undefined;
+          const back = (await listed()).filter((x) => x !== d && !before.includes(x) && x.productId === d.productId && isMaskromDevice(x));
+          return back[0] && back.length === 1 ? open(back[0]) : undefined;
         },
         request: async () => open(await pickLoader()),
       }));

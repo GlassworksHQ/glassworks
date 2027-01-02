@@ -55,7 +55,7 @@
    - Send unmodified `px30_ddr_333MHz_v2.12.bin` (`0x0471`, 2048-aligned + Rockchip `P_RC4` + CRC-CCITT) and unmodified `px30_usbplug_v1.42.bin` (`0x0472`, 2048-aligned + `P_RC4` + CRC-CCITT) into RAM.
    - Send **`ResetDevice(6)`** (`0xFF`, subcode `6`). Unmodified `px30_usbplug_v1.42.bin` writes `0x5242c301` (`BOOT_LOADER`) to `PMUGRF_OS_REG0` (`0xff010200`) and soft-resets straight into **stock U-Boot RockUSB `Loader`** (`2207:330d`, `bcdUSB = 0x0201`).
    - **Key finding:** Stock `px30_usbplug_v1.42.bin` has a 32 MiB (`LBA 0x10000`) `0xCC` read wall, **but stock `uboot.img` RockUSB `Loader` has NO 32 MiB read wall!** It reads `boot.img` at `LBA 0x22000` (68 MiB) cleanly as `ANDROID!` with zero `uboot` patches.
-   - **usbplug brings up its own USB (`read`; the click path in a browser is `untested` on a real panel):** once `0x0472` is complete, the boot ROM's USB connection can end and the panel comes back as a new `2207:330d` device, still with an even `bcdUSB`. `rkdeveloptool` opens the device anew for every command, so it never notices. A browser does: `transferOut` on the old device says "The device was disconnected". Kiln opens the new device (with a click where the browser doesn't remember the panel) before `TestUnitReady` and `ResetDevice(6)`. A running usbplug refuses `0x0471` with a stall, which Kiln takes as "already running" and skips the upload, so DDR init never runs twice.
+   - **usbplug brings up its own USB (`verified` on a panel with 2020 firmware by its owner, [#5751](https://github.com/GlassworksHQ/glassworks/issues/5751); Kiln's way through it is `untested` on a real panel):** once `0x0472` is complete, the boot ROM's USB connection ends and the panel is a new `2207:330d` device, still `bcdUSB = 0x0200`. On the old one a browser's `transferOut` says "The device was disconnected". On a new connection `TestUnitReady` and `ReadChipInfo` (`PX30`) answered at once, and `ResetDevice(6)` brought up the stock Loader. Kiln opens the new device, with a click where the browser doesn't remember the panel. `rkdeveloptool` opens the device anew for every command, so it never notices. A running usbplug refuses `0x0471` with a stall, which Kiln takes as "already running" and skips the upload, so DDR init never runs twice.
 2. **Updates & Undo (software-only, zero tweezers):**
    - `svc power reboot loader` (via `syscon-reboot-mode` `mode-loader = 0x5242c301`) enters stock U-Boot RockUSB `Loader` cleanly.
 
@@ -83,6 +83,12 @@
 | 16 | `dhstorage` | `0x0035c000` | `16384` | 8 MiB |
 | 17 | `frp` | `0x00360000` | `1024` | 0.5 MiB |
 | 18 | `userdata` | `0x00360400` | `11729887` | ~5727 MiB |
+
+### Second table: firmware `V4.400.0000000.6.R.20200616` (`read`, from its owner's GPT in [#5751](https://github.com/GlassworksHQ/glassworks/issues/5751))
+
+`uboot` to `security` are the same. From `cache` on the sizes differ: `cache` 786432 sectors, `system` `0x14c000` 3145728, `metadata` `0x44c000`, `vendor` `0x454000` 786432, `oem` `0x514000` 262144, `logo` `0x554000`, `dhstorage` `0x558000`, `frp` `0x55c000`, `userdata` `0x55c400` 9649119. Kiln refuses it (`untested`: nothing was ever installed on it). The owner read Dahua's 2026 update package: it writes `system`, `vendor`, `oem`, `boot` and `trust`, and holds no partition table.
+
+**The table up to `vendor` is also the SONOFF NSPanel Pro 120's** (`frames/sonoff-nspanel-pro-120/installer/src/stock.ts`), which has the same USB ID and a chip id (`3326`) this frame accepts. Only `oem` and what follows it tell the two apart, so a check that merely allows a larger `cache` would take a SONOFF for a Dahua.
 
 ---
 

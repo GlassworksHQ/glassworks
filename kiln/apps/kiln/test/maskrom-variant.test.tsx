@@ -113,6 +113,20 @@ describe('the panel leaves USB as the loader in its RAM starts', () => {
     expect(await b.connect()).toEqual({ end: 'installing', asks: 0 });
   });
 
+  it('never opens another panel by itself that waited beside it', async () => {
+    const b = bench(KNOWN);
+    const other = new MaskromPort(new FakeRockUsbDevice({ gpt: buildGpt(KNOWN), chipInfo: chipInfo('PX30') }));
+    const open = vi.spyOn(other.device, 'open');
+    b.port.others = [other.device];
+    b.session.store.dispatch({ type: 'go', screen: 'connect', flow: 'install' });
+    void b.session.connectFel();
+    for (let i = 0; i < 300 && !b.session.store.state.ask; i++) { await new Promise((r) => { setImmediate(r); }); await vi.advanceTimersByTimeAsync(50); }
+    expect(b.session.store.state.ask?.kind).toBe('fastboot'); // the person picks
+    expect(b.port.stage).toBe('usbplug');
+    expect(open).not.toHaveBeenCalled();
+    expect(other.seen).toEqual([]);
+  });
+
   it('a panel that stays connected goes on as before', async () => {
     const b = bench(KNOWN, 'rom', { stays: true });
     expect(await b.connect()).toEqual({ end: 'installing', asks: 1 });
