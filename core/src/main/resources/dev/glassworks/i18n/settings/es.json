@@ -107,6 +107,8 @@
   "settings.labs.native": "Nativo",
   "settings.labs.notice": "Vitro se ha desactivado porque la aplicación se cerraba repetidamente. Consulta los detalles en Ajustes → {dashboard}.",
   "settings.labs.reason": "{detail} La última vez: {reason}.",
+  "settings.labs.scripts": "JavaScript en button-card (Labs)",
+  "settings.labs.scriptsDetail": "Ejecuta los scripts de button-card en el panel, así que esas tarjetas no necesitan una vista web. Los scripts no pueden acceder a tu sesión ni a la red. Aún es una prueba: todavía no ha funcionado en una casa real y, al iniciar la app, estos textos pueden tardar unos segundos en aparecer (unos 7 en un panel más lento).",
   "settings.labs.shown": "En pantalla ahora",
   "settings.labs.title": "Detalles de Vitro",
   "settings.labs.views": "Cada vista",

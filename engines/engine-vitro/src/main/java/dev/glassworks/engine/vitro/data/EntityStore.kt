@@ -375,6 +375,9 @@ class EntityStore {
     fun size(): Int = states.size
     fun all(): Map<String, EntityState> = states
 
+    /** How many states there are. */
+    internal val count: Int get() = states.size
+
     /** Entity ids in `hass.states` order, cached until an entity is added, removed, renumbered or cleared. */
     fun orderedIds(): List<String> = orderLock.locked {
         cachedOrder ?: arrival.entries.sortedWith(compareBy({ it.value }, { it.key })).map { it.key }.also { cachedOrder = it }

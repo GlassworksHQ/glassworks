@@ -107,6 +107,8 @@
   "settings.labs.native": "Nativt",
   "settings.labs.notice": "Vitro stängdes av eftersom appen fortsatte att stoppas. Inställningar → {dashboard} har detaljerna.",
   "settings.labs.reason": "{detail} Senast: {reason}.",
+  "settings.labs.scripts": "JavaScript i button-card (Labs)",
+  "settings.labs.scriptsDetail": "Kör skripten i button-card på panelen, så att de korten inte behöver någon webbläsarvy. De kommer inte åt din inloggning eller nätverket. Fortfarande ett försök: det har inte körts i ett riktigt hem än, och när appen har startat kan det ta några sekunder innan de här texterna visas (ungefär 7 på en långsammare panel).",
   "settings.labs.shown": "På skärmen nu",
   "settings.labs.title": "Information om Vitro",
   "settings.labs.views": "Varje vy",

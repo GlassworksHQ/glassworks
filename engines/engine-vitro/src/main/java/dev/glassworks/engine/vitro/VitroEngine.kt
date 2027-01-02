@@ -234,7 +234,7 @@ class VitroEngine(
 
         val cfg = settings(activity.applicationContext)
         // The address is still the one the browser under it has, which takes a new one only by [readdress].
-        startedSettings = startedSettings?.let { cfg.copy(secureHosts = it.secureHosts, dashboard = it.dashboard) } ?: cfg
+        startedSettings = (startedSettings?.let { cfg.copy(secureHosts = it.secureHosts, dashboard = it.dashboard) } ?: cfg).also(dev.glassworks.engine.vitro.scripts.ScriptCards::start)
         MdiIcons.init(activity.applicationContext)
         // HA's frontend strings, kept per frontend version and language for a start without HA (HaFrontend).
         HaFrontend.cacheDir = java.io.File(activity.applicationContext.cacheDir, HaPageData.FRONTEND_CACHE)
@@ -679,7 +679,7 @@ class VitroEngine(
             client?.close()
             client = null
             // Nothing builds on the page's session from now on.
-            vitroView.session = null
+            changeSession(null)
             if (activePage === this) activePage = null
         }
         @Volatile private var pendingViewPath: String? = null
@@ -736,7 +736,7 @@ class VitroEngine(
                 haUser = { clientFor(sessionSignIn)?.currentUser ?: JSONObject() }, knownUserId = { clientFor(sessionSignIn)?.knownUserId },
                 callService = { d, s, data, target -> reqs.callService(d, s, data, target) { _, _ -> } },
                 watchEntity = { id -> main.post { if (sameSignIn(sessionSignIn)) watchRuntimeEntity(id) } },
-                watchViewEntity = { view, id -> main.post { if (sameSignIn(sessionSignIn)) shelf.watchEntity(view, id) } },
+                watchViewEntities = { view, ids -> main.post { if (sameSignIn(sessionSignIn)) ids.forEach { shelf.watchEntity(view, it) } } },
                 loadDisplay = { ids -> clientFor(sessionSignIn)?.loadDisplayFor(ids) ?: false },
                 watchAllEntities = { view -> main.post { if (sameSignIn(sessionSignIn)) followAllForIsland(view.viewIndex, view.walkGen) } },
                 watchRegistries = { onChange -> registryFeed.watch(onChange) },
@@ -1029,10 +1029,10 @@ class VitroEngine(
             // New HA origin or new sign-in: start (or restart) the native WebSocket data plane, and drop the old views.
             val nextSignIn = signInNumber?.invoke()
             if (origin != currentOrigin) {
-                if (vitroView.session?.haBase != origin || vitroView.session?.signIn != nextSignIn) vitroView.session = sessionFor(origin, nextSignIn)
+                if (vitroView.session?.haBase != origin || vitroView.session?.signIn != nextSignIn) changeSession(sessionFor(origin, nextSignIn))
                 forgetServer()
             } else if (vitroView.session?.signIn != nextSignIn) {
-                vitroView.session = sessionFor(origin, nextSignIn)
+                changeSession(sessionFor(origin, nextSignIn))
             }
             currentOrigin = origin
             // The sizes this Home Assistant's island cards gave before: the first masonry build places them once.
@@ -1299,10 +1299,14 @@ class VitroEngine(
             frontendDashboards.clear(); start.overviewHome = null; root.forget(); edited.forget()
         }
 
+        /** The last session's scripts end with it. Not in [VitroView.session]: a block over the photos has the page's session too, and lets go of it. */
+        private fun changeSession(next: VitroSession?) { vitroView.session?.closeScripts(); vitroView.session = next }
+
         /** Nothing of the last Home Assistant or sign-in carries over; its client closes first, so the clears stick. */
         private fun forgetServer() {
             islandServer.closeStreams()
-            if (currentOrigin != null) { vitroView.resetForServer(); dev.glassworks.engine.vitro.data.HaDisplay.reset() }
+            if (currentOrigin != null) { vitroView.resetForServer(); dev.glassworks.engine.vitro.data.HaDisplay.reset(); dev.glassworks.engine.vitro.scripts.ScriptCards.forget() }
+            vitroView.session?.closeScripts() // once its cards are gone
             currentOrigin?.let { dev.glassworks.engine.vitro.cards.HaConfirmDialog.forgetServer(activity, it) }
             client?.close()
             clearTransientState()
@@ -1330,7 +1334,7 @@ class VitroEngine(
             vitroView.visibility = View.VISIBLE; vitroView.dashboardShown = false
             closeDialogs()
             if (base != null) dropClient(base) else { follows.settle(); entities.reset(); retireClient(); registryFeed.detach(); client?.close(); client = null }
-            forgetServer(); displayedDashboard = null; currentOrigin = null
+            forgetServer(); dev.glassworks.engine.vitro.scripts.ScriptCards.forget(); displayedDashboard = null; currentOrigin = null
         }
 
         /** The panel signed in again: tear down through the single [clearForSignOut] path, then reconnect. */

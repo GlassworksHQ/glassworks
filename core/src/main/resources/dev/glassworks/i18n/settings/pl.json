@@ -107,6 +107,8 @@
   "settings.labs.native": "Natywnie",
   "settings.labs.notice": "Vitro zostało wyłączone, bo aplikacja ciągle się zatrzymywała. Szczegóły znajdziesz w: Ustawienia → {dashboard}.",
   "settings.labs.reason": "{detail} Ostatnio: {reason}.",
+  "settings.labs.scripts": "JavaScript w button-card (Labs)",
+  "settings.labs.scriptsDetail": "Uruchamia skrypty z button-card na panelu, więc te karty nie potrzebują widoku przeglądarki. Skrypty nie mają dostępu do Twojego logowania ani do sieci. To wciąż próba: nie działało to jeszcze w prawdziwym domu, a po uruchomieniu aplikacji te teksty mogą pojawić się dopiero po kilku sekundach (około 7 na wolniejszym panelu).",
   "settings.labs.shown": "Teraz na ekranie",
   "settings.labs.title": "Szczegóły Vitro",
   "settings.labs.views": "Każdy widok",

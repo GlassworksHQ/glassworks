@@ -139,12 +139,14 @@ jobs:
         with:
           packages: platform-tools
 
-      - name: Android SDK platform
-        run: sdkmanager --install "platforms;android-37.2"
+      # The NDK builds the script engine's library (engines/engine-vitro-scripts), whose process test runs from API 26.
+      - name: Android SDK platform and NDK r27c
+        run: sdkmanager --install "platforms;android-37.2" "ndk;27.2.12479018"
 
       - name: Build the conformance test APK
         run: >-
           ./gradlew ${{ matrix.init }} :glassworks-core:assembleDebugAndroidTest
+          ${{ matrix.api != 23 && ':engine-vitro-scripts:assembleDebugAndroidTest' || '' }}
           ${{ matrix.gecko && format(':engine-conformance:assembleDebugAndroidTest -PengineConformanceGecko={0}', matrix.gecko) || '' }}
 
       - name: Enable KVM
@@ -164,7 +166,7 @@ jobs:
           ram-size: ${{ matrix.ram || '' }}
           emulator-options: -no-window -gpu ${{ matrix.gpu || 'swiftshader_indirect' }} -no-snapshot -noaudio -no-boot-anim
           # One line: the action runs each line of a script on its own.
-          script: ./gradlew ${{ matrix.init }} :glassworks-core:connectedDebugAndroidTest ${{ matrix.gecko && format(':engine-conformance:connectedDebugAndroidTest -PengineConformanceGecko={0}', matrix.gecko) || '' }}
+          script: ./gradlew ${{ matrix.init }} :glassworks-core:connectedDebugAndroidTest ${{ matrix.api != 23 && ':engine-vitro-scripts:connectedDebugAndroidTest' || '' }} ${{ matrix.gecko && format(':engine-conformance:connectedDebugAndroidTest -PengineConformanceGecko={0}', matrix.gecko) || '' }}
 
       - name: Test report
         if: always()
@@ -174,6 +176,7 @@ jobs:
           path: |
             core/build/reports/androidTests/connected/
             engines/conformance/build/reports/androidTests/connected/
+            engines/engine-vitro-scripts/build/reports/androidTests/connected/
             engines/conformance/build/outputs/androidTest-results/connected/
           retention-days: 7
           if-no-files-found: ignore

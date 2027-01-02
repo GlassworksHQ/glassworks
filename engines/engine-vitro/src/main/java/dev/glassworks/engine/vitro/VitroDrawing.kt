@@ -16,6 +16,7 @@ import dev.glassworks.engine.vitro.compat.WebFallback
 import dev.glassworks.engine.vitro.icons.IconSets
 import dev.glassworks.engine.vitro.model.DashboardConfig
 import dev.glassworks.engine.vitro.model.ViewConfig
+import dev.glassworks.engine.vitro.scripts.ScriptCards
 import dev.glassworks.engine.vitro.ui.VitroMetrics
 
 /**
@@ -87,7 +88,7 @@ internal object VitroDrawing {
         val current = if (shown != null && shownView != null) {
             shown.copy(subview = shownView.subview, hidden = shownView.tabHiddenFor(userId))
         } else shown
-        return Drawing(current, IconSets::unreadSets) {
+        return Drawing(current, IconSets::unreadSets, ScriptCards.provider != null) {
             dashboard?.views.orEmpty()
                 .filter { v -> (v.index == shownIndex && current != null) || !v.hiddenFromUser(userId) }
                 .map { v -> if (v.index == shownIndex && current != null) current else planned(v, scripts, budget, haOrigin, learned) }

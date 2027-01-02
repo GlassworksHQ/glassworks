@@ -46,6 +46,7 @@
   "vitro.fallback.autoEntitiesDynamicOptions": "opties van auto-entities met this.entity_id of eval_js",
   "vitro.fallback.autoEntitiesNestedRegex": "een reguliere expressie van auto-entities met geneste kwantoren",
   "vitro.fallback.buttonCardElement": "een `custom:button-card` op een picture-elements-kaart (wijzig dit, dan tekent Vitro hem wel: {why})",
+  "vitro.fallback.buttonCardScript": "JavaScript in een button-card dat alleen een browser kan uitvoeren",
   "vitro.fallback.buttonCardTemplatesUrl": "een button-card-sjabloon dat niet in `button_card_templates` staat (Vitro leest `button_card_templates_url` niet, kopieer het dus daarheen)",
   "vitro.fallback.iconColor": "een niet-ondersteunde themakleur voor een pictogram",
   "vitro.fallback.iconSet": "pictogrammen uit de ontbrekende of onleesbare set `{set}`",

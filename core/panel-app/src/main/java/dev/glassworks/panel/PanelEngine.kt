@@ -13,12 +13,13 @@ import dev.glassworks.engine.gecko.GeckoEngine
 import dev.glassworks.engine.vitro.VitroCompatibility
 import dev.glassworks.engine.vitro.VitroEngine
 import dev.glassworks.engine.vitro.data.HaToken
+import dev.glassworks.engine.vitro.scripts.engine.VitroScripts
 import dev.glassworks.engine.vitro.webrtc.VitroWebRtc
 import dev.glassworks.platform.AppBuild
 
 /** What the engine starts with, from the settings, read once at the first open: as the generic app's. */
 private fun engineSettings(context: Context, build: AppBuild): EngineSettings =
-    KioskPrefs(context).run { EngineSettings(secureHosts(), zoom, remoteDebugging(build.debug), dashboard = url.ifEmpty { null }) }
+    KioskPrefs(context).run { EngineSettings(secureHosts(), zoom, remoteDebugging(build.debug), dashboard = url.ifEmpty { null }, cardScripts = cardScripts) }
 
 /**
  * GeckoView with the kiosk's helper extension: the same engine, extension and page API as the other apps'. With
@@ -35,6 +36,8 @@ fun panelEngine(build: AppBuild, vitro: Boolean = false): Engine {
     if (!vitro) return gecko
     // Its cameras play over WebRTC first, as HA's frontend does, then HLS and MJPEG.
     VitroWebRtc.register()
+    // The JavaScript in its cards, once the setting is on.
+    VitroScripts.register()
     return VitroEngine(
         fallback = gecko,
         settings = { context -> engineSettings(context, build) },

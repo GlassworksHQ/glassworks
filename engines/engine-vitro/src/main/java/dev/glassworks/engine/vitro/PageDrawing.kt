@@ -10,6 +10,7 @@ import dev.glassworks.engine.ViewDrawing
 import dev.glassworks.engine.vitro.compat.IslandScripts
 import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.panels.nativePanel
+import dev.glassworks.engine.vitro.scripts.ScriptCards
 import dev.glassworks.engine.vitro.ui.DashboardThemes
 import dev.glassworks.engine.vitro.ui.VitroMetrics
 import dev.glassworks.engine.vitro.ui.VitroView
@@ -42,7 +43,7 @@ internal class PageDrawing(
     private var frontendIndex = -1
 
     /** What Settings → Labs shows ([Engine.drawing]). Made on the main thread when the page changes, read on any. */
-    @Volatile var drawing: Drawing = Drawing(null)
+    @Volatile var drawing: Drawing = Drawing(null, cardScripts = ScriptCards.provider != null)
         private set
 
     /** The native view [m] tells of was built. */
@@ -78,7 +79,7 @@ internal class PageDrawing(
         val front = frontendDrawn
         val panelName = if (front == null) vitroView.nativePanel?.pageName else null
         if (panelName != null) {
-            drawing = Drawing(ViewDrawing(panelName))
+            drawing = Drawing(ViewDrawing(panelName), cardScripts = ScriptCards.provider != null)
             return
         }
         val index = if (front != null) frontendIndex else nativeIndex

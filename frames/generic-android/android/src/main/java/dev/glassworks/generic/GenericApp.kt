@@ -109,7 +109,7 @@ class GenericApp : Application(), GlassworksApp {
         internal fun engineSettings(context: Context, build: AppBuild, applicationId: String = BuildConfig.APPLICATION_ID): EngineSettings =
             KioskPrefs(context).run {
                 val test = if (legacy(applicationId)) TestHold.dashboard(context) else null
-                EngineSettings(engineHosts(), zoom, remoteDebugging(build.debug) && !legacy(applicationId), dashboard = test ?: url.ifEmpty { null }, quiet = PocketMode.keepsQuiet(context))
+                EngineSettings(engineHosts(), zoom, remoteDebugging(build.debug) && !legacy(applicationId), dashboard = test ?: url.ifEmpty { null }, quiet = PocketMode.keepsQuiet(context), cardScripts = cardScripts)
             }
 
         /**
@@ -158,6 +158,7 @@ class GenericApp : Application(), GlassworksApp {
             if (!vitro) return gecko
             // Its cameras play over WebRTC first, as HA's frontend does, then HLS and MJPEG.
             VitroWebRtc.register()
+            CardScripts.register()
             return VitroEngine(
                 fallback = gecko,
                 settings = { context -> vitroSettings(context, build, applicationId) },

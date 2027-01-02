@@ -18,6 +18,7 @@ import dev.glassworks.engine.vitro.compat.WebFallback
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.HaEntityName
 import dev.glassworks.engine.vitro.data.HaFormat
+import dev.glassworks.engine.vitro.scripts.ScriptCards
 import dev.glassworks.engine.vitro.theme.CssMedia
 import org.json.JSONArray
 import org.json.JSONObject
@@ -147,7 +148,15 @@ data class ViewConfig(
     val layoutCardType: String? get() = type.takeIf { it in LAYOUT_CARD_VIEW_TYPES }?.removePrefix("custom:")
 
     /** Why this view goes to HA's own frontend instead of being drawn ([WebFallback.viewReason]), or null. */
-    internal val webFallback by lazy { WebFallback.viewDecision(this) }
+    internal val webFallback: WebFallback.Decision? get() = ownFallback ?: if (ScriptCards.givenUp == 0) null else scriptFallback()
+    private val ownFallback by lazy { WebFallback.viewDecision(this) }
+    @Volatile private var scriptsGivenUp: Pair<Int, WebFallback.Decision?>? = null
+
+    /** The same once more since a card's scripts turned out to need a browser, which one in a picture can't have for itself. */
+    private fun scriptFallback(): WebFallback.Decision? {
+        val n = ScriptCards.givenUp
+        return (scriptsGivenUp?.takeIf { it.first == n } ?: (n to WebFallback.viewDecision(this)).also { scriptsGivenUp = it }).second
+    }
     val webFallbackReason: String? get() = webFallback?.reason
 
     /** Its layout-card grids whose route the window and the theme decide ([layoutGridsOf]). */
@@ -398,9 +407,10 @@ data class CardConfig(
 
     /**
      * Whether Vitro draws this card natively or sends it to a web island, and why ([CardCompat]). Decided once,
-     * the first time it's asked after the dashboard is parsed, and never per frame.
+     * the first time it's asked after the dashboard is parsed, and never per frame. Only a card whose scripts turned out to need a
+     * browser changes its mind ([ScriptCards]).
      */
-    val compat: CardVerdict by compatHolder
+    val compat: CardVerdict get() = ScriptCards.verdict(this) ?: compatHolder.value
 
     /** Whether [compat] has been computed, without computing it (the warm-up's test reads it). */
     internal val compatComputed: Boolean get() = compatHolder.isInitialized()

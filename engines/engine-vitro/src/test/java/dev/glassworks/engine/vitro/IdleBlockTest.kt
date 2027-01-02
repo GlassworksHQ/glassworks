@@ -18,6 +18,10 @@ import dev.glassworks.engine.ViewProblem
 import dev.glassworks.engine.vitro.cards.CalendarCardView
 import dev.glassworks.engine.vitro.cards.EntitiesCardView
 import dev.glassworks.engine.vitro.data.HaToken
+import dev.glassworks.engine.vitro.scripts.CardScriptAnswer
+import dev.glassworks.engine.vitro.scripts.CardScriptRunner
+import dev.glassworks.engine.vitro.scripts.CardScriptUnit
+import dev.glassworks.engine.vitro.scripts.ScriptCards
 import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.VitroView
 import org.json.JSONObject
@@ -61,6 +65,8 @@ class IdleBlockTest {
         {"title": "Panel", "path": "panel", "type": "panel", "cards": [{"type": "entities", "entities": ["sensor.garden"]}]},
         {"title": "Panel row", "path": "panel-row", "type": "panel", "cards": [{"type": "horizontal-stack", "cards": [{"type": "entities", "entities": ["sensor.garden"]}]}]},
         {"title": "Themed", "path": "themed", "cards": [{"type": "entities", "theme": "night", "entities": ["sensor.garden"]}]},
+        {"title": "Scripted", "path": "scripted", "cards": [{"type": "custom:button-card", "entity": "sensor.garden", "name": "[[[ x ]]]"}]},
+        {"title": "Counted", "path": "counted", "cards": [{"type": "custom:button-card", "entity": "sensor.garden", "name": "[[[ all ]]]"}]},
         {"title": "Made up", "path": "made-up", "strategy": {"type": "original-states"}}]}"""
 
     /** Every view of it hidden from the panel's user. */
@@ -269,6 +275,42 @@ class IdleBlockTest {
         assertTrue("side by side: $grid", grid.all { it in 100..480 })
         assertEquals("both parts", 2, at("side").size)
         assertTrue(all(open("grid", dashboard = "others").view!!).any { it is dev.glassworks.engine.vitro.cards.LayoutCardView })
+    }
+
+    /** A web card isn't for there, and the setting lets a button-card with JavaScript in until its script turns out to need one. */
+    @Test
+    fun aCardWhoseScriptNeedsABrowserAfterAllSaysSoAndLeavesNoEmptyBox() {
+        server.resources = org.json.JSONArray("""[{"id": "1", "type": "module", "url": "/hacsfiles/button-card/button-card.js"}]""")
+        var say: (() -> Unit)? = null
+        ScriptCards.provider = { _, _ -> object : CardScriptRunner {
+            override fun space(name: String, source: ByteArray) = Unit
+            override fun changed(ids: Collection<String>) = Unit
+            override fun close() = Unit
+            override fun unit(space: String, args: () -> ByteArray, answered: (CardScriptAnswer) -> Unit): CardScriptUnit {
+                val all = "all" in args().decodeToString()
+                // Nothing for a browser's, or a count of every state there is, which a view there never has.
+                say = { answered(if (all) CardScriptAnswer("""[{"v":"1 on"}]""", listOf(CardScriptAnswer.EVERY)) else CardScriptAnswer(null, emptyList())) }
+                return object : CardScriptUnit { override fun pause(paused: Boolean) = Unit; override fun end() = Unit }
+            }
+        } }
+        ScriptCards.start(EngineSettings(listOf("192.0.2.10"), 1f, false, cardScripts = true))
+        try {
+            ready()
+            for (view in listOf("scripted", "counted")) {
+                say = null
+                val a = open(view, "others")
+                assertNotNull("it's there until then", a.view)
+                activity.addContentView(a.view, ViewGroup.LayoutParams(400, 400)) // a card starts its scripts on a screen
+                awaitCondition("$view asks", tick = { later(20) }) { say != null }
+                say!!()
+                awaitCondition("$view goes", tick = { later(50) }) { a.times > 1 }
+                assertNull(a.view)
+                assertEquals(ViewProblem.NEEDS_WEB, a.problem)
+                a.handle.close()
+            }
+        } finally {
+            ScriptCards.reset()
+        }
     }
 
     @Test

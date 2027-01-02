@@ -1277,7 +1277,7 @@ class ManageApi(
         // keeps Vitro under "labs". Both sections use the dashboard's current display title.
         internal fun copySections(status: PanelStatus): List<SettingsSection> = status.sections.flatMap { section ->
             if (section.id != "dashboard") return@flatMap listOf(status.apiRows[section.id]?.let { withApiRows(section, it) } ?: section)
-            val (vitro, others) = section.items.partition { it.copyKey == CoreSettings.VITRO_KEY }
+            val (vitro, others) = section.items.partition { it.copyKey == CoreSettings.VITRO_KEY || it.copyKey == CoreSettings.CARD_SCRIPTS_KEY }
             if (vitro.isEmpty()) listOf(section) else listOf(
                 SettingsSection(section.id, section.title, others),
                 SettingsSection("labs", section.title, vitro),

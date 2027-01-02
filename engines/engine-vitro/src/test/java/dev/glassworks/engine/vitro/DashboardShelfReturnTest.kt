@@ -63,11 +63,12 @@ class DashboardShelfReturnTest {
     @Before fun setUp() {
         server.otherPanels = mapOf("light" to "light")
         server.dashboards = JSONArray(
-            listOf("dash-a", "dash-b", "dash-cams", "dash-web", "dash-web2", "dash-tall", "dash-alert", "dash-grid", "dash-attr", "dash-affix")
+            listOf("dash-a", "dash-script", "dash-b", "dash-cams", "dash-web", "dash-web2", "dash-tall", "dash-alert", "dash-grid", "dash-attr", "dash-affix")
                 .map { JSONObject().put("url_path", it).put("title", it) },
         )
         server.dashboardConfigs = mapOf(
             "dash-a" to dash("""{"type":"tile","entity":"light.a"}"""),
+            "dash-script" to dash("""{"type":"custom:button-card","entity":"light.a","name":"[[[ x ]]]"}"""),
             "dash-b" to dash("""{"type":"tile","entity":"light.b"}"""),
             "dash-cams" to dash(
                 """{"type":"picture-entity","entity":"camera.door","camera_view":"live"},
@@ -127,13 +128,97 @@ class DashboardShelfReturnTest {
     private fun webPages() = fallback.opens.indices.filter { fallback.opens[it].background == Color.TRANSPARENT }.map { fallback.pages[it] }
     private fun tagNow() = ViewBuildTag(emptyList(), 0, vv.walkGen(), 0)
 
+    /** Runs nothing by itself: what a card asked for, and whether it's paused. */
+    private class Scripts : dev.glassworks.engine.vitro.scripts.CardScriptRunner {
+        val changes = ArrayList<String>()
+        val units = ArrayList<Unit1>()
+        inner class Unit1(val args: () -> ByteArray, val answered: (dev.glassworks.engine.vitro.scripts.CardScriptAnswer) -> Unit) : dev.glassworks.engine.vitro.scripts.CardScriptUnit {
+            var paused = false
+            var ended = false
+            override fun pause(paused: Boolean) { this.paused = paused }
+            override fun end() { ended = true }
+            fun say(text: String?) { args(); answered(dev.glassworks.engine.vitro.scripts.CardScriptAnswer(text?.let { """[{"v":"$it"}]""" }, listOf("light.a"))) }
+        }
+        override fun space(name: String, source: ByteArray) = Unit
+        override fun close() = Unit
+        override fun changed(ids: Collection<String>) { changes += ids }
+        override fun unit(space: String, args: () -> ByteArray, answered: (dev.glassworks.engine.vitro.scripts.CardScriptAnswer) -> Unit) = Unit1(args, answered).also { units += it }
+    }
+
+    private fun scripts() = Scripts().also {
+        dev.glassworks.engine.vitro.scripts.ScriptCards.provider = { _, _ -> it }
+        dev.glassworks.engine.vitro.scripts.ScriptCards.start(EngineSettings(listOf("192.0.2.10"), 1f, false, cardScripts = true))
+    }
+
+    private fun words() = all(vv.viewCache[0]!!).filterIsInstance<android.widget.TextView>().filter { it.isShown }.map { it.text.toString() }
+
+    @Test fun aCardWithScriptsRunsNothingOnTheShelfAndIsRightAgainOnceItIsBack() {
+        val scripts = scripts()
+        try {
+            go("dash-script/main")
+            val unit = scripts.units.single()
+            unit.say("one")
+            idle(100)
+            assertTrue("${words()}", "one" in words())
+            val tree = vv.viewCache[0]
+            go("dash-b/main")
+            assertTrue("it waits there", unit.paused)
+            assertEquals("and goes on with the same one", false, unit.ended)
+            go("dash-script/main")
+            assertSame("from the shelf", tree, vv.viewCache[0])
+            assertEquals(false, unit.paused)
+            unit.say("two")
+            idle(100)
+            assertTrue("${words()}", "two" in words())
+        } finally {
+            dev.glassworks.engine.vitro.scripts.ScriptCards.reset()
+        }
+    }
+
+    /** Its first answer comes on the shelf all the same. The dashboard it's on isn't the one on screen, which stays as it is. */
+    @Test fun aCardThatGivesUpOnTheShelfIsMadeAnewAndLeavesTheScreenAlone() {
+        val scripts = scripts()
+        try {
+            go("dash-script/main")
+            val tree = vv.viewCache[0]
+            go("dash-b/main")
+            val shown = vv.viewCache[0]
+            assertNotNull(vv.shelf.held)
+            scripts.units.single().say(null)
+            idle(1_000)
+            assertNull("nothing wrong is kept", vv.shelf.held)
+            assertSame(shown, vv.viewCache[0])
+            go("dash-script/main")
+            assertNotSame(tree, vv.viewCache[0])
+            assertEquals(1, scripts.units.size)
+        } finally {
+            dev.glassworks.engine.vitro.scripts.ScriptCards.reset()
+        }
+    }
+
+    /** With the setting off a web card that asks for every state that late changes nothing, as ever. */
+    @Test fun whatAsksForEveryStateOnTheShelfHasItMadeAnewOnlyWithScriptsOn() {
+        fun keptAfter(): Boolean {
+            go("dash-a/main")
+            val a = tagNow()
+            go("dash-b/main")
+            assertNotNull(vv.shelf.held)
+            vv.session!!.watchAllEntities(a)
+            idle(500)
+            return vv.shelf.held != null
+        }
+        assertEquals(true, keptAfter())
+        scripts()
+        try { assertEquals(false, keptAfter()) } finally { dev.glassworks.engine.vitro.scripts.ScriptCards.reset() }
+    }
+
     /** A group gets a new member while its dashboard is on the shelf: a card asks for an entity once. */
     @Test fun anEntityACardAsksForOnTheShelfIsFollowedOnceItIsBack() {
         go("dash-a/main")
         val a = tagNow()
         val tree = vv.viewCache[0]
         go("dash-b/main")
-        vv.session!!.watchViewEntity(a, "sensor.new_member")
+        vv.session!!.watchViewEntities(a, listOf("sensor.new_member"))
         idle(500)
         go("dash-a/main")
         assertSame("from the shelf", tree, vv.viewCache[0])

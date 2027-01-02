@@ -146,7 +146,7 @@ class Rule:
     on_delete: bool = False  # any deleted or renamed file runs it (links to it may break)
 
 
-# Keys are pr.yml's job ids with `_` for `-`, or a step group inside a job (esphome, raop, urlcast, avtransport, perf).
+# Keys are pr.yml's job ids with `_` for `-`, or a step group inside a job (esphome, raop, urlcast, avtransport, script_engine, perf).
 # `app` is the required gate check that waits for whichever of app-tests-kiosk, app-tests-others, app-tests-vitro,
 # vitro-parity-generated, app-apk and size ran.
 RULES = {
@@ -163,6 +163,8 @@ RULES = {
     'raop': Rule('app-apk: AirPlay receiver interop (pyatv)', when=('libs/raop', 'libs/synced-audio', 'build-logic', '!**/*.md')),
     'urlcast': Rule('app-apk: FCast receiver interop (FUTO SDK)', when=('libs/urlcast', 'build-logic', '!**/*.md')),
     'avtransport': Rule('app-apk: DLNA renderer interop (async_upnp_client)', when=('libs/avtransport', 'build-logic', '!**/*.md')),
+    'script_engine': Rule('app-apk: the script engine under sanitizers', when=(
+        'engines/engine-vitro-scripts/native', 'engines/engine-vitro-scripts/src/main/resources')),
     'libs_api23': Rule('libs-api23: lint at minSdk 23', when=LIBS_CODE),
     'api23': Rule('api23 and api23-generic-lint', when=ANDROID_CODE + ('tools/legacy',)),
     # shards/hello: the shard template, which libs-publish builds against the shard libraries from mavenLocal (#940).

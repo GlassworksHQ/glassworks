@@ -8,6 +8,7 @@ import dev.glassworks.engine.vitro.compat.IslandScripts
 import dev.glassworks.engine.vitro.data.HaDashboardClient
 import dev.glassworks.engine.vitro.model.CardRouter
 import dev.glassworks.engine.vitro.model.DashboardConfig
+import dev.glassworks.engine.vitro.scripts.ScriptCards
 import dev.glassworks.engine.vitro.ui.OpenWindows
 import dev.glassworks.engine.vitro.ui.ShelfKey
 import dev.glassworks.engine.vitro.ui.ViewBuildTag
@@ -49,7 +50,13 @@ internal class VitroShelfHost(
      */
     fun followAllForIsland(viewIndex: Int, generation: Int = getWalkGen()) {
         // -1: an island outside any view (More Info's), which no view's subscription follows for.
-        if (disposed() || viewIndex < 0 || generation != getWalkGen() || !walkedViews.add(viewIndex)) return
+        if (disposed() || viewIndex < 0) return
+        // A card with scripts on the shelf asks for all of them only now: what's kept there doesn't follow them, so it's made anew.
+        if (generation != getWalkGen()) {
+            if (ScriptCards.on) shelf.evictIf { it.walkGen == generation && it.viewIndex == viewIndex && !it.followsAll }
+            return
+        }
+        if (!walkedViews.add(viewIndex)) return
         if (client()?.everyEntityTooLarge == true) return vitroView.leaveForFrontend()
         if (viewIndex == vitroView.currentViewIndex) entities.followAllOnActiveView()
     }

@@ -353,6 +353,18 @@ class Patterns(unittest.TestCase):
         self.assertTrue(changes.matches('core/a.kt', ['!core/**', '**/*.kt']))
 
 
+class StepScripts(unittest.TestCase):
+    def test_a_step_reads_only_the_report_it_names_itself_and_checks_that_nothing_skipped(self):
+        steps = re.split(r'\n {6}- ', (ROOT / '.github/workflows/pr.yml').read_text(encoding='utf-8'))
+        named = [s for s in steps if re.search(r'^ +report=\S+TEST-', s, re.M)]
+        self.assertTrue(any('ControlPointInteropTest' in s for s in named))
+        for step in steps:
+            if '"$report"' in step:
+                self.assertRegex(step, r'(?m)^ +(for )?report[= ]', step.splitlines()[0])
+        for step in named:
+            self.assertIn('skipped="0"', step, step.splitlines()[0])
+
+
 class NSPanelRadio(unittest.TestCase):
     def test_inputs_select_the_build(self):
         for path in ('radio/radio-tool.c', 'radio/build-otbr.sh', 'radio/config/zcl/zcl_config.zap',
@@ -661,11 +673,12 @@ class PrYmlFollowsTheTable(unittest.TestCase):
             if key in changes.RULES:
                 job_if = re.search(r'^    if: (.*)$', body, re.M).group(1)
                 if job == 'app-apk':
-                    # app-apk also hosts the per-library interop checks (esphome, raop, urlcast, avtransport).
+                    # app-apk also hosts the per-library interop checks (esphome, raop, urlcast, avtransport, script_engine).
                     expected = (
                         "${{ !cancelled() && (needs.changes.result != 'success' "
                         "|| needs.changes.outputs.esphome != 'false' || needs.changes.outputs.raop != 'false' "
-                        "|| needs.changes.outputs.urlcast != 'false' || needs.changes.outputs.avtransport != 'false') }}"
+                        "|| needs.changes.outputs.urlcast != 'false' || needs.changes.outputs.avtransport != 'false' "
+                        "|| needs.changes.outputs.script_engine != 'false') }}"
                     )
                     self.assertEqual(job_if, expected, job)
                     continue
@@ -1133,12 +1146,12 @@ class PrYmlSpeedUps(unittest.TestCase):
             'engines/engine-vitro/src/main/java/a/B.kt', 'engines/engine-vitro/src/test/parity/corpus/x.json',
             'libs/esphome-api/src/main/kotlin/a/B.kt', 'libs/esphome-api/src/test/kotlin/a/BTest.kt',
             'libs/raop/src/main/java/a/B.kt', 'libs/urlcast/src/main/java/a/B.kt',
-            'libs/avtransport/src/main/java/a/B.kt', 'THIRD-PARTY-NOTICES.md',
+            'libs/avtransport/src/main/java/a/B.kt', 'engines/engine-vitro-scripts/native/src/engine.c', 'THIRD-PARTY-NOTICES.md',
             'tools/release/check-update-compat.sh', 'frames/aqara-s1-plus/tools/radio/hotspot-name/build.sh',
             'tools/vitro-parity/cards.json', 'tools/perf/test/stats-cases.json', 'CHANGELOG.md', 'frames/aqara-s1-plus/budgets.json',
             'frame-agent/x', 'tools/size/parts.json', 'tools/release/frame-abis.sh', 'frames/aqara-s1-plus/tools/radio/firmware/x.gbl',
         ]
-        children = ('app_others', 'app_kiosk', 'app_vitro', 'size', 'esphome', 'raop', 'urlcast', 'avtransport')
+        children = ('app_others', 'app_kiosk', 'app_vitro', 'size', 'esphome', 'raop', 'urlcast', 'avtransport', 'script_engine')
         for f in samples:
             r = running(f)
             if r & set(children):

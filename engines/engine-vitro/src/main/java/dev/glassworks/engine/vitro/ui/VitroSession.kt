@@ -28,6 +28,8 @@ import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.model.CoreRules
 import dev.glassworks.engine.vitro.model.EnergyPanel
 import dev.glassworks.engine.vitro.model.LovelaceParser
+import dev.glassworks.engine.vitro.scripts.CardScriptHost
+import dev.glassworks.engine.vitro.scripts.ScriptCards
 import org.json.JSONObject
 import java.time.ZoneId
 
@@ -139,7 +141,7 @@ class VitroSession(
      */
     val watchEntity: (entityId: String) -> Unit = {},
     /** A cached card can read a state after another view has taken the screen. */
-    val watchViewEntity: (ViewBuildTag, String) -> Unit = { _, id -> watchEntity(id) },
+    val watchViewEntities: (ViewBuildTag, Collection<String>) -> Unit = { _, ids -> ids.forEach(watchEntity) },
     /**
      * Asks Home Assistant now for the display data (state words, icons) of [entityIds] that Vitro doesn't have yet,
      * rather than once a subscription's snapshot brings them (More Info of an entity outside the dashboard's, #1744).
@@ -298,6 +300,15 @@ class VitroSession(
     internal var page: PageControls? = null
     /** The pictures nothing answered for, asked for again when the connection is back. */
     internal val picturesAgain by lazy(LazyThreadSafetyMode.NONE) { PicturesAgain(this) }
+    /** The JavaScript of this page's cards, once one has some Vitro runs; null while nothing here runs any. */
+    private var scriptHost: CardScriptHost? = null
+
+    internal fun cardScripts(context: android.content.Context): CardScriptHost? =
+        scriptHost ?: ScriptCards.provider?.let { CardScriptHost(context, store, it) }?.also { scriptHost = it }
+
+    /** Nobody is at the page any more: what its cards' JavaScript knows goes ([CardScriptHost.close]). */
+    internal fun closeScripts() { scriptHost?.close() }
+
     /** The script files the web cards' pages couldn't load, asked for again (main thread). */
     internal val lateScripts by lazy(LazyThreadSafetyMode.NONE) { LateScripts(this) }
     /** Tests set their own limit. */
@@ -334,6 +345,9 @@ class VitroSession(
 
     /** By the view that asked: one beside the page (over the photos) has its own, and takes only that along. Main thread. */
     internal val energyChecks = LinkedHashMap<Any, () -> Unit>()
+
+    /** Per view beside the page: has it read again, when a card in it turned out to need a browser. */
+    internal val viewReads = HashMap<VitroView, () -> Unit>()
 
     /**
      * The Energy settings as last read, kept when the collection that read them goes: Home Assistant still has them. Those of

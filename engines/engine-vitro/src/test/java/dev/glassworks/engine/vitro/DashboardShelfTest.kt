@@ -118,7 +118,7 @@ class DashboardShelfTest {
         go("dash-a/main")
         assertSame(treeA, vv.viewCache[0])
         assertTrue(server.commands("lovelace/config").size == fetches && !vv.popUps.showing && genField.getInt(p) == genA)
-        vv.session!!.watchViewEntity(ViewBuildTag(emptyList(), 0, genA, 0), "sensor.late_member")
+        vv.session!!.watchViewEntities(ViewBuildTag(emptyList(), 0, genA, 0), listOf("sensor.late_member"))
         idle(300L)
         awaitCondition("late member") {
             idle()

@@ -95,6 +95,9 @@ project(":engine-vitro").projectDir = file("engines/engine-vitro")
 // Vitro's WebRTC cameras on libs/ha-webrtc, for the apps that register them (libwebrtc is big).
 include(":engine-vitro-webrtc")
 project(":engine-vitro-webrtc").projectDir = file("engines/engine-vitro-webrtc")
+// JavaScript from dashboards, in an isolated process, for the apps that depend on it (QuickJS is native code).
+include(":engine-vitro-scripts")
+project(":engine-vitro-scripts").projectDir = file("engines/engine-vitro-scripts")
 // The engine contract on emulators (docs/engine-contract.md): test code only, nothing ships.
 include(":engine-conformance")
 project(":engine-conformance").projectDir = file("engines/conformance")

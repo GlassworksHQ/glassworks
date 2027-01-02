@@ -161,6 +161,17 @@ carry it.
     Mark Olesen), Ooura FFT (Copyright Takuya Ooura, 1996-2001), spl_sqrt_floor (Wilco Dijkstra, public domain).
     Their notices, verbatim, are in `LICENSES/LicenseRef-libwebrtc-notices.txt`.
 
+### QuickJS (scripts in dashboards)
+
+[`engines/engine-vitro-scripts`](engines/engine-vitro-scripts/README.md) runs the JavaScript in people's dashboards. Its native
+library, `libscripts.so` (one per ABI), is QuickJS with a thin layer of our own.
+
+- **quickjs-ng** 0.19.0: `quickjs.c`, `libregexp.c`, `libunicode.c` and `dtoa.c`, compiled unchanged from
+  https://github.com/quickjs-ng/quickjs (tag `v0.19.0`), which `native/build.sh` downloads by hash. MIT,
+  Copyright (c) 2017-2026 Fabrice Bellard, Copyright (c) 2017-2024 Charlie Gordon, Copyright (c) 2023-2026 Ben Noordhuis,
+  Copyright (c) 2023-2026 Saúl Ibarra Corretgé.
+- **Unicode data** in `libunicode.c`: tables made from the Unicode Character Database. Unicode-3.0, Copyright © 1991-2025 Unicode, Inc.
+
 ### Libraries the app uses directly
 
 - **LiteRT** (formerly TensorFlow Lite) 1.4.1: `com.google.ai.edge.litert:litert:1.4.1`,
@@ -213,7 +224,8 @@ carry it.
   `src/styles.ts`, `src/common/state_color.ts`, `src/common/compute_state_display.ts` and what it formats with) to Kotlin in
   `pane-api/src/main/java/dev/glassworks/theme/CssColors.kt` and
   `engines/engine-vitro/src/main/java/dev/glassworks/engine/vitro/cards/ButtonCardModel.kt`, `CustomButtonCard.kt`,
-  `ButtonCardCss.kt`, `ButtonCardGrid.kt`, `ButtonCardLock.kt` and `ButtonCardText.kt`, and to TypeScript in `site/src/lib/vitroButtonCard.ts`. Those files stay under MIT.
+  `ButtonCardCss.kt`, `ButtonCardGrid.kt`, `ButtonCardLock.kt`, `ButtonCardPlaces.kt` and `ButtonCardText.kt`, to JavaScript (how it runs its templates) in
+  `engines/engine-vitro/src/main/resources/dev/glassworks/engine/vitro/scripts/button-card.js`, and to TypeScript in `site/src/lib/vitroButtonCard.ts`. Those files stay under MIT.
 - **clock-weather-card** (its config resolution, forecast rows, temperature bars, number and temperature formatting
   and layout, and its own words in `locales/*.json`, for Vitro's native `custom:clock-weather-card`). MIT, Copyright
   (c) 2026 Patrick Kissling. Ported from https://github.com/pkissling/clock-weather-card at tag `v3.1.0` to Kotlin in

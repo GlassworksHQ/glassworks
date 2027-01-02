@@ -485,6 +485,11 @@ class KioskPrefs(
     private fun keepVitro(e: android.content.SharedPreferences.Editor, on: Boolean): Boolean =
         homes?.takeIf { it.current != null }?.changeCurrent { it.copy(vitro = on) } ?: true.also { e.putBoolean(vitroKey, on) }
 
+    /** Vitro runs the JavaScript in cards itself (EngineSettings.cardScripts). Read once at process start, so it's written with commit(). */
+    var cardScripts: Boolean
+        get() = sp.getBoolean(KEY_CARD_SCRIPTS, false)
+        set(v) { sp.edit().putBoolean(KEY_CARD_SCRIPTS, v).commit() }
+
     /** Seeds Vitro on once for a fresh install on a low-RAM frame, without overriding an explicit choice or sentinel disable. */
     fun defaultVitroEnabled() {
         if (!sp.contains(KEY_VITRO_ENABLED)) sp.edit().putBoolean(KEY_VITRO_ENABLED, true).commit()
@@ -1316,6 +1321,7 @@ class KioskPrefs(
         const val KEY_URL = "url"
         private const val KEY_POCKET = "pocket"
         const val KEY_VITRO_ENABLED = "vitro_enabled"
+        private const val KEY_CARD_SCRIPTS = "vitro_card_scripts"
         internal const val KEY_POCKET_VITRO_ENABLED = "pocket_vitro_enabled"
         private const val KEY_POCKET_TIP_SHOWN = "pocket_tip_shown"
         private const val KEY_VITRO_STRIKES = "vitro_crash_strikes"

@@ -59,7 +59,7 @@ class VitroCardContextShapeTest {
         subscribeTemplate = { _, _ -> {} },
         touch = false,
         watchEntity = { id -> unscoped += id },
-        watchViewEntity = { tag, id -> reads += tag to id },
+        watchViewEntities = { tag, ids -> ids.forEach { reads += tag to it } },
         watchAllEntities = { tag -> seen += "watchAllEntities" to tag },
         needsFrontend = { tag, _, _, _ -> seen += "needsFrontend" to tag },
         islandCardSize = { tag, _, _ -> seen += "islandCardSize" to tag },

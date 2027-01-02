@@ -244,7 +244,7 @@ class DashboardShelfAwayTest {
         go("dash-b")
         go("dash-a")
         assertSame("from the shelf", tree, vv.viewCache[0])
-        vv.session!!.watchViewEntity(here, "sensor.one_more")
+        vv.session!!.watchViewEntities(here, listOf("sensor.one_more"))
         idle(500)
         await("one more is followed") { client()!!.coversEntity("sensor.one_more") }
     }
@@ -256,11 +256,11 @@ class DashboardShelfAwayTest {
         go("dash-b")
         val held = vv.shelf.held!!
         assertEquals("all asked for", MAX_RUNTIME_ENTITIES, held.runtimeEntities.size)
-        vv.session!!.watchViewEntity(here, "sensor.one_more")
+        vv.session!!.watchViewEntities(here, listOf("sensor.one_more"))
         idle(500)
         await("one more is followed on the shelf") { client()!!.coversEntity("sensor.one_more") }
-        for (i in 2..MAX_RUNTIME_ENTITIES) vv.session!!.watchViewEntity(here, "sensor.more_$i")
-        vv.session!!.watchViewEntity(here, "sensor.too_many")
+        for (i in 2..MAX_RUNTIME_ENTITIES) vv.session!!.watchViewEntities(here, listOf("sensor.more_$i"))
+        vv.session!!.watchViewEntities(here, listOf("sensor.too_many"))
         idle(500)
         assertTrue("the last place", "sensor.more_$MAX_RUNTIME_ENTITIES" in held.runtimeEntities)
         assertFalse("none is left", "sensor.too_many" in held.runtimeEntities)
@@ -278,7 +278,7 @@ class DashboardShelfAwayTest {
             .put(JSONObject().put("title", "Zones").put("path", "zones").put("cards", JSONArray().put(JSONObject().put("type", "entities").put("entities", JSONArray(zones)))))))
         go("dash-a")
         val here = ViewBuildTag(emptyList(), 0, vv.walkGen(), 0)
-        zones.forEach { vv.session!!.watchViewEntity(here, it) }
+        zones.forEach { vv.session!!.watchViewEntities(here, listOf(it)) }
         idle(500)
         return here
     }

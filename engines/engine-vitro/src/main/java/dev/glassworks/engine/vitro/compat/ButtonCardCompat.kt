@@ -31,7 +31,7 @@ internal object ButtonCardCompat {
                 "button-card `template:` names a template that isn't in the dashboard's `button_card_templates`"
             }
         }
-        val js = ButtonCardJs.paths(raw)
+        val js = ButtonCardJs.forBrowser(raw)
         if (js.isNotEmpty()) {
             // Only the top-level option holding each one, and only a name button-card reads: never a value or a key
             // the dashboard made up.
@@ -63,10 +63,10 @@ internal object ButtonCardCompat {
         checkWrappedTexts(raw, reasons)
         checkRotatingRoundedCell(raw, reasons)
         val states = raw.opt("state")
-        val cardStyles = listOf(raw) + ((states as? JSONArray)?.let { a -> (0 until a.length()).mapNotNull(a::optJSONObject) }).orEmpty()
+        val cardStyles = withStates(raw)
         val fields = cardStyles.mapNotNull { it.optJSONObject("custom_fields") }
         checkStyles(raw.opt("styles"), "styles", fields, reasons, notes)
-        if (ButtonCardCss.placesGradient(cardStyles.flatMap { ButtonCardCss.declarations(it.optJSONObject("styles")?.opt("card")).orEmpty() })) {
+        if (placesGradient(raw)) {
             reasons += sets("styles.card", ButtonCardCss.notDrawn("background-size"))
         }
         if (states != null && states != JSONObject.NULL) {
@@ -99,6 +99,12 @@ internal object ButtonCardCompat {
             }
         }
     }
+
+    private fun withStates(raw: JSONObject) = listOf(raw) + raw.optJSONArray("state")?.let { a -> (0 until a.length()).mapNotNull(a::optJSONObject) }.orEmpty()
+
+    /** Whether the card's background is a gradient its styles also size or place ([ButtonCardCss.placesGradient]). */
+    fun placesGradient(raw: JSONObject): Boolean =
+        ButtonCardCss.placesGradient(withStates(raw).flatMap { ButtonCardCss.declarations(it.optJSONObject("styles")?.opt("card")).orEmpty() })
 
     /**
      * The button-card option a JavaScript path starts with (`styles.card[0].color` is `styles`), or "an option" for a
