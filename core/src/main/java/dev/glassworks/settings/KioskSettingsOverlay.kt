@@ -428,8 +428,11 @@ class KioskSettingsOverlay(context: Context) : FrameLayout(context) {
         if (current != SettingsNav.OVERVIEW && section(m, current) == null) current = firstPage(m)
         syncScreenShape(bindRail = false, forcePlace = opens)
         sheet.close()
+        if (opens) opened()
         build()
     }
+
+    private fun opened() { model?.let { section(it, current) }?.let { s -> runCatching { s.opened() } } }
 
     /**
      * The panel's language changed (dev.glassworks.i18n.Language): while open, the menu is made again from a new model
@@ -654,6 +657,7 @@ class KioskSettingsOverlay(context: Context) : FrameLayout(context) {
         sheet.close(); hideKeyboard(); current = id
         // What the page before changed can show on this one (a screensaver's page says whether it's in use).
         if (!masterBusy) reload?.invoke()?.let { if (id == SettingsNav.OVERVIEW || section(it, id) != null) model = it }
+        opened()
         build()
     }
 

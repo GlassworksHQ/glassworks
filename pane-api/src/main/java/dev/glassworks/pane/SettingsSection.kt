@@ -51,6 +51,8 @@ class SettingsSection(
      * default): the core adds nothing to this page.
      */
     val covers: Set<String>? = null,
+    /** Somebody opened its page, on the panel or on Manage. Not for a page that's only drawn again. */
+    val opened: () -> Unit = {},
 )
 
 

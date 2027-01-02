@@ -1000,6 +1000,7 @@ class ManageServer(
             path == "/confirm/reboot" -> html(200, rebootDialog(status, viewer, null))
             else -> {
                 val edit = req.query["edit"]?.let { ManagePages.Dialog.Edit(it) }
+                if (ManagePages.LIVE_PARAM !in req.query) status.sections.firstOrNull { it.id == path.removePrefix("/") }?.let { runCatching { it.opened() } }
                 settingsPage(status, viewer, path.removePrefix("/"), dialog = edit, done = req.query["done"],
                     paused = req.query[ManagePages.LIVE_PARAM] == "off", mine = s.id, query = req.query)
                     ?: html(404, pages.notFound(status, viewer))

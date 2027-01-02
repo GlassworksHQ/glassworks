@@ -451,16 +451,35 @@ class OwnHomeAssistantTest {
 
     // ---- the row
 
-    private fun row(pin: PinLock? = null, homeProblem: (String?) -> String? = { null }): SettingsItem.Action? = CoreSettings(
+    private fun row(pin: PinLock? = null, homeProblem: (String?) -> String? = { null }): SettingsItem.Action? =
+        page(pin, homeProblem).items.filterIsInstance<SettingsItem.Action>().singleOrNull { it.copyKey == CoreSettings.OTHER_HOME }
+
+    private fun page(pin: PinLock? = null, homeProblem: (String?) -> String? = { null }) = CoreSettings(
         prefs, "0.4.3", status = { "" }, deviceSettings = null, licences = SettingsItem.Link(CoreSettings.LICENCES_TITLE, "") {},
         hardware = ScreenHardware(ScreenHardware.Presence.Sensor(ranged = true), light = true, touch = true),
         pin = pin, homeProblem = homeProblem, discovery = { d },
-    ).sections().getValue(SettingsPlace.DASHBOARD).items.filterIsInstance<SettingsItem.Action>().singleOrNull { it.copyKey == CoreSettings.OTHER_HOME }
+    ).sections().getValue(SettingsPlace.DASHBOARD)
 
     private fun run(a: SettingsItem.Action): String? {
         val answer = LinkedBlockingQueue<Optional<String>>()
         a.run { answer += Optional.ofNullable(it) }
         return answer.poll(10, TimeUnit.SECONDS)!!.orElse(null)
+    }
+
+    /** Another home may come onto the network long after the app's own look at the start. */
+    @Test fun openingTheSettingsPageLooksAgain() {
+        val looks = HaDiscovery::class.java.getDeclaredField("browse").apply { isAccessible = true }
+        fun looking(): Boolean {
+            val q = LinkedBlockingQueue<Boolean>()
+            d.check(emptyList()) { _, _ -> q += true } // after what's queued
+            q.poll(5, TimeUnit.SECONDS)
+            return looks.get(d) != null
+        }
+        settled()
+        val page = page()
+        assertFalse("not by being made, which Manage and Home Assistant's entities do all the time", looking())
+        page.opened()
+        assertTrue(looking())
     }
 
     /** A dashboard picked in setup is the found address with a path: that isn't somebody's typed address. */
