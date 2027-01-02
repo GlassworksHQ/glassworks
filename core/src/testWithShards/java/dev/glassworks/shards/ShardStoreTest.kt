@@ -388,7 +388,7 @@ class ShardStoreTest {
         val s = ShardStore(root, app.getSharedPreferences("shards-remove-crash", Context.MODE_PRIVATE), panel, {
             if (crashOnce) {
                 crashOnce = false
-                throw RuntimeException("simulated power cut after deleting files")
+                throw IllegalStateException("simulated power cut after deleting files")
             }
             true
         })
@@ -398,7 +398,7 @@ class ShardStoreTest {
         try {
             s.remove("hello")
             fail("expected simulated crash")
-        } catch (_: RuntimeException) {
+        } catch (_: IllegalStateException) {
         }
         assertFalse("files already deleted", installed.dir.exists())
         assertEquals("hidden from ids", emptySet<String>(), s.ids())
