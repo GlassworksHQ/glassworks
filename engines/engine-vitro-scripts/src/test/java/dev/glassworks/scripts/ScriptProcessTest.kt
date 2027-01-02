@@ -226,15 +226,15 @@ class ScriptProcessTest {
         }
     }
 
-    private fun await(what: String, seconds: Int = 5, done: () -> Boolean) {
+    private inline fun await(what: () -> String, seconds: Int = 5, done: () -> Boolean) {
         val until = System.nanoTime() + seconds * 1_000_000_000L
-        while (!done()) { if (System.nanoTime() > until) throw AssertionError(what); Thread.sleep(5) }
+        while (!done()) { if (System.nanoTime() > until) throw AssertionError(what()); Thread.sleep(5) }
     }
     private fun threads() = Thread.getAllStackTraces().keys.count { it.name.startsWith("scripts") }
 
     /** A thread ends by itself after 10 seconds with nothing to do, and after the last unit there's something to do for 30. */
     @Test fun `ten pages that came and went leave no thread behind`() {
-        await("those of other tests", 45) { threads() == 0 }
+        await({ "those of other tests" }, 45) { threads() == 0 }
         repeat(10) {
             start(Link(), ScriptLimits())
             val unit = add("a", "return states['light.a'].state")
@@ -242,7 +242,7 @@ class ScriptProcessTest {
             if (it % 2 == 0) scripts.remove(unit) // as its cards go, or not
             scripts.close()
         }
-        await("${threads()} threads") { threads() == 0 }
+        await({ "${threads()} threads" }) { threads() == 0 }
     }
 
     /** Keeps the process it has, as a page does that another may follow. */
@@ -267,7 +267,7 @@ class ScriptProcessTest {
         inside.await(10, TimeUnit.SECONDS)
         scripts.close() // in the middle of a run
         goOn.countDown()
-        await("it has to be told") { link.keptFor >= 0 }
+        await({ "it has to be told" }) { link.keptFor >= 0 }
         assertEquals("the engine, and every state in it", null, engine.get(link.at))
         assertEquals("as long as after the last card", 20_000L, link.keptFor)
         assertEquals("nobody ended it", 0, real.closed.get())
@@ -280,9 +280,9 @@ class ScriptProcessTest {
         val link = Kept(real)
         start(link, ScriptLimits(idleMs = 20_000))
         add("a", "return states['light.a'].state")
-        await("nobody asked") { real.opened.get() == 1 }
+        await({ "nobody asked" }) { real.opened.get() == 1 }
         scripts.close()
-        await("it isn't kept") { link.keptFor >= 0 }
+        await({ "it isn't kept" }) { link.keptFor >= 0 }
         assertEquals(1 to 0, real.opened.get() to real.closed.get())
         assertQuiet()
     }
@@ -295,7 +295,7 @@ class ScriptProcessTest {
         next()
         real.stop()
         scripts.close()
-        await("it isn't let go of") { real.closed.get() > 0 }
+        await({ "it isn't let go of" }) { real.closed.get() > 0 }
         assertEquals(-1L, link.keptFor)
     }
 
@@ -835,10 +835,28 @@ class ScriptProcessTest {
         for (i in 1..5) { change("light.a", "$i"); next() }
         for (field in listOf("given", "asked", "none", "watched")) {
             val set = ScriptProcess::class.java.getDeclaredField(field).apply { isAccessible = true }.get(scripts) as Set<*>
-            assertTrue("$field: ${set.size}", set.size <= 2)
+            await({ "$field: ${set.size}" }) { set.size <= 2 } // what the last call asked for goes just after its answer
         }
         change("light.late", "here")
         assertEquals(mapOf("u" to "5object"), next())
+    }
+
+    /** Before the script's first run, in the middle of it, between its answer and the next look: the last word is always the newest state's. */
+    @Test fun `a state that comes at any moment around a run is never missed`() {
+        start(Link(), ScriptLimits(hangMs = 20_000, idleMs = 20_000))
+        val last = java.util.concurrent.ConcurrentHashMap<String, String>()
+        val moment = java.util.Random(1)
+        repeat(400) { i ->
+            val id = "light.new$i"
+            scripts.unit("test", { args("const s = states['$id']; return s ? s.state : 'none'") }) { last[id] = it.text ?: it.ending.name }
+            for (state in listOf("1", "2")) {
+                val from = System.nanoTime()
+                val wait = moment.nextInt(1_500_000)
+                while (System.nanoTime() - from < wait) Thread.onSpinWait()
+                change(id, state)
+            }
+        }
+        await({ "missed: ${last.filterValues { it != "2" }}" }, 20) { last.size == 400 && last.values.all { it == "2" } }
     }
 
     @Test fun `long arguments go over in several messages, and those of one unit that fill more than one need a browser`() {
