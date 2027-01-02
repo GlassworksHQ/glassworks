@@ -16,6 +16,10 @@ internal class CardScriptHost(context: Context, private val store: EntityStore, 
 
     /** How many states a script that went through all of them saw at least. */
     val listed: Int get() = states.listed
+
+    /** Scripts have answered here: their process runs, and the next answers take milliseconds. The first ones may take seconds. */
+    @Volatile var quick = false
+        private set
     private val spaces = HashSet<String>()
     private var units = 0
     private var unsubscribe: (() -> Unit)? = null
@@ -33,7 +37,7 @@ internal class CardScriptHost(context: Context, private val store: EntityStore, 
         if (spaces.add(name)) runner.space(name, CardScriptHost::class.java.getResourceAsStream("$name.js")!!.use { it.readBytes() })
         // Before its first run, so a change between the two isn't missed.
         if (units++ == 0) unsubscribe = store.subscribeAny(runner::changed)
-        val unit = runner.unit(name, args, answered)
+        val unit = runner.unit(name, args) { quick = true; answered(it) }
         return object : CardScriptUnit by unit {
             private var ended = false
             override fun end() {

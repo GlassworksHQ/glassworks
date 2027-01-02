@@ -89,6 +89,13 @@ class ButtonCardScriptsTest {
         }
     }
 
+    private fun CustomButtonCardView.tap() {
+        measure(View.MeasureSpec.makeMeasureSpec(300, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(200, View.MeasureSpec.EXACTLY)); layout(0, 0, 300, 200)
+        val at = android.os.SystemClock.uptimeMillis()
+        for (action in listOf(android.view.MotionEvent.ACTION_DOWN, android.view.MotionEvent.ACTION_UP)) android.view.MotionEvent.obtain(at, at + 20, action, 150f, 60f, 0).let { dispatchTouchEvent(it); it.recycle() }
+        shadowOf(Looper.getMainLooper()).idle()
+    }
+
     private fun View.texts(): List<String> = when {
         visibility != View.VISIBLE -> emptyList()
         this is TextView -> listOf(text.toString())
@@ -323,7 +330,7 @@ class ButtonCardScriptsTest {
         val from = System.nanoTime()
         repeat(50) { put("light.a", "s$it"); shadowOf(Looper.getMainLooper()).idle() }
         assertTrue("${(System.nanoTime() - from) / 1_000_000} ms", System.nanoTime() - from < 2_000_000_000)
-        assertEquals("its place is kept, empty", emptyList<String>(), card.texts())
+        assertEquals("it follows its entity without them", listOf("Lamp"), card.texts())
         hold.countDown()
         card.shows("s49")
         assertFalse("nothing of it ran on the main thread", Looper.getMainLooper().thread in slow.threads)
@@ -365,7 +372,7 @@ class ButtonCardScriptsTest {
         user = JSONObject()
         val named = card("""{"entity":"light.a","name":"[[[ return 'Hi ' + user.name ]]]"}""")
         repeat(20) { shadowOf(Looper.getMainLooper()).idle(); Thread.sleep(2) }
-        assertEquals(emptyList<String>(), named.texts())
+        assertEquals(listOf("Lamp"), named.texts())
         card("""{"entity":"light.a","name":"[[[ return entity.state ]]]"}""").shows("on") // one that doesn't ask who it is needn't wait
         user = JSONObject("""{"id":"u1","name":"Bo"}""")
         named.shows("Hi Bo")
@@ -478,19 +485,8 @@ class ButtonCardScriptsTest {
         val json = """{"entity":"light.a","show_label":true,"show_state":true,"name":"[[[ return 'Room' ]]]","label":"[[[ return 'x' ]]]","icon":"[[[ return 'mdi:lamp' ]]]",
             "custom_fields":{"f":"[[[ return 'own' ]]]","g":"fixed"},"styles":{"icon":[{"color":"[[[ return 'red' ]]]"}]},"tap_action":{"action":"more-info"}}"""
         val card = card(json)
-        fun tap() {
-            card.measure(View.MeasureSpec.makeMeasureSpec(300, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(200, View.MeasureSpec.EXACTLY)); card.layout(0, 0, 300, 200)
-            val at = android.os.SystemClock.uptimeMillis()
-            for (action in listOf(android.view.MotionEvent.ACTION_DOWN, android.view.MotionEvent.ACTION_UP)) android.view.MotionEvent.obtain(at, at + 20, action, 150f, 60f, 0).let { card.dispatchTouchEvent(it); it.recycle() }
-            shadowOf(Looper.getMainLooper()).idle()
-        }
-        shadowOf(Looper.getMainLooper()).idle()
-        assertEquals("no other words for a blink", emptyList<String>(), card.texts())
-        tap()
-        assertEquals("nothing to tap yet", emptyList<String>(), opened)
-        shadowOf(Looper.getMainLooper()).idleFor(200, TimeUnit.MILLISECONDS)
-        assertEquals("what only a script knows is an empty line", listOf("Lamp", "On", "\u00A0", "\u00A0", "fixed"), card.texts())
-        tap()
+        assertEquals("with the first frame, and what only a script knows is an empty line", listOf("Lamp", "On", "\u00A0", "\u00A0", "fixed"), card.texts())
+        card.tap()
         assertEquals(listOf("light.a"), opened)
         assertTrue("its own icon", all(card).any { it is dev.glassworks.engine.vitro.ui.MdiIconView && it.isShown })
         assertFalse(all(card).any { it is TextView && "[[[" in it.text })
@@ -504,6 +500,28 @@ class ButtonCardScriptsTest {
         (card.parent as ViewGroup).removeView(card)
         put("light.a", "on")
         assertEquals(emptyList<String>(), CustomButtonCardView(ctx, config(json)).texts())
+    }
+
+    /** Once the process runs, an answer takes milliseconds: a card that's new to the page waits for that, and not longer than a moment. */
+    @Test fun `a card that comes later shows no other words for a blink, and is drawn once for what it shows meanwhile`() {
+        put("light.a", "on")
+        val gate = java.util.concurrent.atomic.AtomicReference<CountDownLatch?>()
+        reset(); on(LocalLink { gate.get()?.await(10, TimeUnit.SECONDS) })
+        card("""{"entity":"light.a","name":"[[[ return 'first' ]]]"}""").shows("first")
+        gate.set(CountDownLatch(1))
+        val card = card("""{"entity":"light.a","name":"[[[ return 'second' ]]]","tap_action":{"action":"more-info"}}""")
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals(emptyList<String>(), card.texts())
+        card.tap()
+        assertEquals("nothing to tap yet", emptyList<String>(), opened)
+        val name = all(card).filterIsInstance<TextView>().first { it.text.toString() == "Lamp" }
+        name.text = "as it was drawn"
+        shadowOf(Looper.getMainLooper()).idleFor(200, TimeUnit.MILLISECONDS)
+        assertEquals("shown, and not drawn again", listOf("as it was drawn"), card.texts())
+        card.tap()
+        assertEquals(listOf("light.a"), opened)
+        gate.getAndSet(null)!!.countDown()
+        card.shows("second")
     }
 
     @Test fun `a script that goes from one state to all of them waits for all`() {

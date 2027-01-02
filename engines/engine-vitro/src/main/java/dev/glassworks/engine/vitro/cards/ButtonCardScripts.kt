@@ -88,6 +88,9 @@ internal class ButtonCardScripts private constructor(
     var drawn = look != null
         private set
 
+    /** The first answer may take seconds: the card shows [first] with its first frame. */
+    val slow: Boolean = look == null && !host.quick
+
     /** An answer is on its way for every change of the card's entity: the card draws that change with it. */
     val running: Boolean get() = unit != null
 

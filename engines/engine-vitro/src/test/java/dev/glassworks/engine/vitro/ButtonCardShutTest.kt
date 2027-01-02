@@ -162,8 +162,12 @@ class ButtonCardShutTest {
         }
     }
 
+    /** Where scripts answer already: there it's an empty box for the moment that takes. */
     @Test fun `a card that waits for its first answer takes no gesture, and runs none of them later`() {
         setting(true)
+        card(""""name":$js""")
+        say("""[{"v":"First"}]""")
+        later(50)
         for ((name, gesture) in gestures) {
             did.clear()
             val card = card("""$everyAction,"name":$js,"label":"$name"""") // another config each: a card of one that was there starts with its last look

@@ -120,11 +120,13 @@ class CustomButtonCardView(private val ctx: VitroCardContext, private val config
     private var rendered = false
 
     /** Its scripts take a while, or need a browser: until they answer, the card shows what it can say without them ([ButtonCardPlaces.meanwhile]), and its actions work. */
-    private var meanwhile = false
+    private var meanwhile = scripts?.slow == true
     private val showMeanwhile = Runnable {
         if (scripts?.drawn != false || surface.failure != null) return@Runnable
         meanwhile = true
-        surface.guardedCallback("script") { render(entityId?.let { ctx.store[it] }) }
+        val s = entityId?.let { ctx.store[it] }
+        // It's drawn, only not shown: to draw it again took 1.5 s for 100 cards on a Shelly XL.
+        if (rendered && s == lastRender) { touch.ready = true; grid.visibility = VISIBLE } else surface.guardedCallback("script") { render(s) }
     }
 
     /**
@@ -208,7 +210,7 @@ class CustomButtonCardView(private val ctx: VitroCardContext, private val config
         rendered = true
         scripts?.drew(s)
         visibility = if (hidden()) GONE else VISIBLE
-        // A moment for its scripts to answer, in which the card is an empty box of about its size: other words for a blink would be worse.
+        // Where its scripts answer at once, the card is an empty box of about its size for that moment: other words for a blink would be worse.
         touch.ready = scripts?.drawn != false || meanwhile
         grid.visibility = if (touch.ready) VISIBLE else INVISIBLE
         val configState = ButtonCardStates.match(states, s)
