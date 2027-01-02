@@ -10,6 +10,7 @@ import dev.glassworks.KioskPrefs
 import dev.glassworks.dashboard.DashboardCompatibility
 import dev.glassworks.dashboard.Dashboards
 import dev.glassworks.pocket.HomeNetwork
+import dev.glassworks.testing.AuthThread
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -41,6 +42,7 @@ class TokenRefreshSingleFlightTest {
 
     @Before
     fun setUp() {
+        AuthThread.renew()
         context = RuntimeEnvironment.getApplication()
         realHttp = httpField.get(HaAuth) as HttpPoster
         realNetwork = HomeNetwork.read
