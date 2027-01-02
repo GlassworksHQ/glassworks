@@ -88,7 +88,7 @@ class JanuaryLateAnswersTest {
         fun says(next: String) = builds({
             version = next
             HaLocale.applyConfig(config())
-            view.setLocale(HaLocale.current, HaLocale.timeZone().id, HaText.version)
+            view.setLocale(HaLocale.current, HaLocale.timeZone().id, HaText.wording)
             view.applyThemeConfig(config())
         })
 

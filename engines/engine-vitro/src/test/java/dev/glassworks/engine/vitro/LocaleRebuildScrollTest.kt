@@ -66,7 +66,7 @@ class LocaleRebuildScrollTest {
         vv.currentScroll()!!.scrollTo(0, 600)
         assertEquals(600, vv.currentScroll()!!.scrollY)
 
-        vv.setLocale(FrontendLocale(language = "de"), "UTC", HaText.version)
+        vv.setLocale(FrontendLocale(language = "de"), "UTC", HaText.wording)
         drawAll(vv)
         assertEquals("the rebuilt card is short for now", 2, built.size)
         // Its height arrives: the view scrolls on to where it was.
@@ -98,7 +98,7 @@ class LocaleRebuildScrollTest {
         before.scrollTo(0, 600)
         assertEquals("the view is tall enough to scroll", 600, before.scrollY)
 
-        vv.setLocale(FrontendLocale(language = "de"), "UTC", HaText.version)
+        vv.setLocale(FrontendLocale(language = "de"), "UTC", HaText.wording)
         drawAll(vv)
         val after = vv.currentScroll()!!
         assertTrue(vv.localeRebuilds >= 1)

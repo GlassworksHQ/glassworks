@@ -126,7 +126,7 @@ class TypedFieldsTest {
         vv.keeps("the theme", "Milk", 2) { vv.rebuildForTheme() }
         vv.keeps("the fonts", "Milk", 3) { vv.rebuildForFonts() }
         vv.keeps("the width", "Milk", 1) { vv.rebuildForColumns(0) }
-        vv.keeps("the language", "Milk", 0) { vv.setLocale(FrontendLocale(language = "de"), "UTC", HaText.version) }
+        vv.keeps("the language", "Milk", 0) { vv.setLocale(FrontendLocale(language = "de"), "UTC", HaText.wording) }
     }
 
     /** Android closes the keyboard once no text field has the focus, and looks at any time in a build. */
@@ -429,7 +429,7 @@ class TypedFieldsTest {
 
     private fun clock(format: String, vv: VitroView? = null) {
         HaLocale.set(FrontendLocale(timeFormat = format))
-        vv?.setLocale(HaLocale.current, "UTC", HaText.version)
+        vv?.setLocale(HaLocale.current, "UTC", HaText.wording)
     }
 
     /** 1:30 PM, and somebody types a 2: it stays the afternoon, though the value is a morning's by now. */

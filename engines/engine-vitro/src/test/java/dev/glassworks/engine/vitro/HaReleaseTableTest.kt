@@ -212,6 +212,7 @@ class HaReleaseTableTest {
             "dev/glassworks/engine/vitro/data/HaDashboardClient.kt" to "the facade's haVersion and onConnected, handed through from HaBootstrapMetadata",
             "dev/glassworks/engine/vitro/theme/ThemeResolver.kt" to "the catalog's version: COVER_ACTIVE_COLOR, THEME_PRIMARY_PALETTE",
             "dev/glassworks/engine/vitro/ui/VitroViewRouting.kt" to "the view cache's theme key (no gate: a new release resolves the theme again)",
+            "dev/glassworks/engine/vitro/data/HaFrontend.kt" to "the release the cached words are of, kept on disk with them (no gate)",
             "dev/glassworks/engine/vitro/data/WarmDashboardCache.kt" to "the theme catalog's version, kept on disk with the themes for the warm start (no gate)",
         )
     }

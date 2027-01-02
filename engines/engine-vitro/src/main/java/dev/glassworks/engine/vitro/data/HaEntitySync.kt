@@ -376,6 +376,7 @@ internal class HaEntitySync(
      */
     fun connectionLost() {
         entitySubs = null
+        store.connectionLost()
     }
 
     /** True when the page names no entity, or only ids HA can't accept: nothing to subscribe. */

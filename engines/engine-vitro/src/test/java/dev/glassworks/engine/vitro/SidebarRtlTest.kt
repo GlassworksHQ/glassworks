@@ -366,7 +366,7 @@ class SidebarRtlTest {
             assertEquals(256, shell.left)
 
             setHebrew()
-            owner.setLocale(HaLocale.current, HaLocale.timeZone().id, HaText.version)
+            owner.setLocale(HaLocale.current, HaLocale.timeZone().id, HaText.wording)
             layout()
             assertEquals("moves to right in Hebrew", 960 - 256, owner.sidebar.left)
             assertEquals(960, owner.sidebar.right)
@@ -374,7 +374,7 @@ class SidebarRtlTest {
             assertEquals(960 - 256, shell.right)
 
             setEnglish()
-            owner.setLocale(HaLocale.current, HaLocale.timeZone().id, HaText.version)
+            owner.setLocale(HaLocale.current, HaLocale.timeZone().id, HaText.wording)
             layout()
             assertEquals("returns to left in English", 0, owner.sidebar.left)
             assertEquals(256, shell.left)
