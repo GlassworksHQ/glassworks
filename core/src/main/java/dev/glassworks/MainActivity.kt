@@ -44,6 +44,7 @@ import dev.glassworks.platform.Platform
 import dev.glassworks.platform.HotspotAddress
 import dev.glassworks.platform.HotspotFailure
 import dev.glassworks.discovery.HaDiscovery
+import dev.glassworks.discovery.HomeMoves
 import dev.glassworks.discovery.NoHome
 import dev.glassworks.setup.HotspotPermission
 import dev.glassworks.setup.HotspotStep
@@ -1021,6 +1022,7 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
             onChoosingNetwork = { if (glassworks.setupHotspot?.view is SetupHotspot.View.Off) glassworks.setupHotspot?.cancel() }
             onTurnOnWifi = { if (wifiSetupLocked()) showSettings() else if (!dev.glassworks.platform.WifiRadio.ensureOn(this@MainActivity)) openWifiSettings() }
             onSkipHa = ::onSkipHaSetup
+            onLeftHome = { another -> prefs.answerLeftHome(another); refreshSetup() }
             onClosePreview = ::closeSetupPreview
             onClose = { closeWifiSetup() }
             onImprovAction = ::onImprovAction
@@ -1075,6 +1077,7 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
             haSeen = prefs.haSeen || SetupSignals.haSubscribed,
             apiKeySet = prefs.apiEncryption,
             haSkipped = prefs.haSetupSkipped,
+            leftHome = asksAboutLeftHome(),
             haHelloThisProcess = SetupSignals.haHello,
             uptimeMs = now - maxOf(Platform.processStartElapsedMs() ?: createdAt, movedAt),
             signedIn = signedInNow,
@@ -1102,6 +1105,9 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
             wifiSetupRequested = wifiSetupUnlocked && !w.online,
         )
     }
+
+    /** Set-up asks it where somebody can tap an answer, and not in front of a settings PIN: there the settings ask. */
+    private fun asksAboutLeftHome() = input == Input.TOUCH && prefs.leftHome != null && !glassworks.pinLock(this).isSet
 
     /**
      * This start is a setup's first: "Welcome to Glassworks" comes before its first step, unless this install has shown it,
@@ -1359,6 +1365,7 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
             signinCode = if (preview) "" else SetupSignals.code,
             adding = !preview && SetupSignals.invitation?.notice is dev.glassworks.auth.PanelApproval.Notice.Working,
             differentEntry = if (preview) null else SetupSignals.differentEntry(setupWindow),
+            leftHome = if (!preview && asksAboutLeftHome()) prefs.leftHome?.name else null,
             helped = SetupChannelServer.inUse,
             closable = !preview && step == SetupFlow.WIFI && !wifiJoinInFlight() && canLeaveWifiSetup(),
         )
@@ -1823,8 +1830,10 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
 
     /** Setup, before the first sign-in: another home than the address that was set. Whoever picked or typed it there means that one. */
     private fun insteadOfTheSetOne(url: String) {
-        if (homeMayChange && !prefs.wouldUse(url)) prefs.urlSetting = KioskPrefs.AUTO
+        if (homeMayChange && !prefs.wouldUse(url)) prefs.setUrlSetting(KioskPrefs.AUTO, homeMoves().changed(prefs.baseOf(KioskPrefs.AUTO)))
     }
+
+    private fun homeMoves() = glassworks.discovery?.moves ?: HomeMoves(prefs)
 
     /** An address that was set stays behind the settings PIN, if there is one. */
     private val homeMayChange: Boolean get() = prefs.isAutoUrl || !glassworks.pinLock(this).isSet
@@ -1988,7 +1997,7 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
         var needsRestart = false
         var newUrl = false
         intent.getStringExtra("url")?.takeIf { it.isNotBlank() }?.let {
-            prefs.urlSetting = it // a URL, or "auto"
+            prefs.setUrlSetting(it, homeMoves().changed(prefs.baseOf(it))) // a URL, or "auto"
             newUrl = fromNewIntent
         }
         intent.getStringExtra("mode")?.let { mode ->

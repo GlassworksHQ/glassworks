@@ -169,6 +169,8 @@ class RadioPane(
     override fun onEvent(event: PanelEvent) {
         // Only Home Assistant may reach the radio's TCP services; only an authenticated one may say where it is.
         if (event is PanelEvent.HomeAssistantSubscribed && event.authenticated) radio.homeAssistantConnected(event.address)
+        // Forgotten with the Home Assistant that had the panel: that one may not reach them any more.
+        if (event is PanelEvent.PersonLeft) radio.allowAgain()
     }
 
     private companion object {

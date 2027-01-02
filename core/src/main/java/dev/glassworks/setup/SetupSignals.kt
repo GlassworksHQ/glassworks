@@ -88,6 +88,9 @@ object SetupSignals {
     /** The code leads to another home now. */
     @Synchronized fun otherHome() { forgetApproval(); phone = null; code = newCode() }
 
+    /** The Home Assistant that had the panel doesn't any more: what comes next is another one's. */
+    fun placeEnded() { haHello = false; haSubscribed = false; notifyChanged() }
+
     /** Called every so often: a phone that opened the page and never came back has run out by itself. */
     fun tick() { phone?.let { if (it.did == SignInServer.Phone.OPENED && SystemClock.elapsedRealtime() - it.at >= SetupTimes.PHONE_MS) onPhone(SignInServer.Phone.RAN_OUT) } }
 

@@ -130,6 +130,7 @@ object HaAuth {
     private const val SIGNIN_DASHBOARDS_WAIT_MS = 2_000L
     /** Minimum wait before [ensureDashboards] retries after a failed lookup (setup polls every 2 s). */
     internal const val DASHBOARDS_RETRY_MS = 30_000L
+    private const val PERSON_WAIT_MS = 30_000L
 
     private lateinit var prefs: KioskPrefs
     private val main = Handler(Looper.getMainLooper())
@@ -176,6 +177,9 @@ object HaAuth {
 
     /** Fetches the user's Lovelace dashboards over HA's websocket; replaceable in tests. */
     @Volatile var dashboardClient: ((base: String, token: String) -> List<Dashboard>?)? = null
+
+    /** Who a token is, as Home Assistant answers; replaceable in tests. */
+    @Volatile internal var personClient: ((base: String, token: String) -> dev.glassworks.manage.HaUser?)? = null
     private var server: HttpServer? = null
     /**
      * The sign-in server's pending sign-ins ([signInStates]), made once per process and kept across server restarts, so
@@ -219,6 +223,8 @@ object HaAuth {
         val changed: Boolean,
         val cleared: Boolean,
         val forgetWarm: Boolean = false,
+        /** Somebody signed out, rather than the sign-in having run out. */
+        val deliberate: Boolean = false,
         val notSaved: Boolean = false,
     )
 
@@ -296,7 +302,7 @@ object HaAuth {
         knownRefreshToken = null
         return AuthChange(
             prev, null, cache.generation(), beforeToken, had || deliberate, wasRefused, wasDenied,
-            changed = true, cleared = true, forgetWarm = true,
+            changed = true, cleared = true, forgetWarm = true, deliberate = deliberate,
         )
     }
 
@@ -304,6 +310,7 @@ object HaAuth {
     private fun afterAuthChange(c: AuthChange, notify: Boolean = true) {
         if (!c.changed) return
         DashboardCompatibility.clear()
+        if (c.deliberate && home() == null) { personCheck = null; prefs.signedInPerson = null; personLeft() }
         if (c.forgetWarm) {
             app?.cacheDir?.let(HaPageData::forgetWarmStart)
         } else if (!(c.beforeToken == null && home() != null)) {
@@ -347,6 +354,56 @@ object HaAuth {
     /** Listener gets the new signed-in state on the main thread. */
     fun addListener(l: (Boolean) -> Unit) { listeners += l }
     fun removeListener(l: (Boolean) -> Unit) { listeners -= l }
+
+    private val personListeners = CopyOnWriteArrayList<() -> Unit>()
+
+    /**
+     * Whoever had the panel doesn't any more: somebody signed out, or another person signed in. Any thread. The same person
+     * signing in again, after the sign-in ran out, isn't one. A wall panel's: Pocket has no list of its own to clear.
+     */
+    fun addPersonListener(l: () -> Unit) { personListeners += l }
+    fun removePersonListener(l: () -> Unit) { personListeners -= l }
+    private fun personLeft() = personListeners.forEach { runCatching { it() } }
+
+    /** A new sign-in, [since] when, and who had the panel [before] it: whether somebody left isn't known yet. */
+    private class PersonCheck(val before: String?, val since: Long)
+    @Volatile private var personCheck: PersonCheck? = null
+
+    /** Somebody signed in. Who, Home Assistant says with the first token the page gets ([askPerson]): this asks for none of its own. */
+    private fun signedInAnew() {
+        if (home() != null) return
+        synchronized(homeLock) {
+            if (stored == null) return
+            personCheck = PersonCheck(personCheck?.before ?: prefs.signedInPerson, clock())
+            prefs.signedInPerson = null
+        }
+    }
+
+    /** A wall panel has a token of [from]: asks who that is, unless it's known. */
+    private fun askPerson(from: StoredAuth, ok: Access.Ok) {
+        if (prefs.signedInPerson != null) return
+        Thread({
+            val person = if (stillFor(ok, from.haBase, null)) runCatching { (personClient ?: gateway(ok)::currentUser)(from.haBase, ok.accessToken) }.getOrNull()?.id else null
+            personIs(from, person)
+        }, "ha-person").apply { isDaemon = true }.start()
+    }
+
+    /** [from] is [person]'s. After a new sign-in, anybody but the one before is another person, and so is one nobody can name. */
+    private fun personIs(from: StoredAuth?, person: String?) {
+        val another = synchronized(homeLock) {
+            if (from == null || stored != from) return // the sign-in that came in between is asked about itself
+            val check = personCheck
+            personCheck = null
+            prefs.signedInPerson = person
+            check != null && (person == null || person != check.before)
+        }
+        if (another) personLeft()
+    }
+
+    /** Nobody has said for a while who signed in: then it counts as another person. Called every few seconds. */
+    fun personOverdue() {
+        if (personCheck?.let { clock() - it.since >= PERSON_WAIT_MS } == true) personIs(stored, null)
+    }
 
     /**
      * Asks [base]'s Home Assistant who the panel's stored sign-in is (`auth/current_user`) and answers
@@ -573,10 +630,12 @@ object HaAuth {
         val change = synchronized(homeLock) { changeAuthLocked(auth, first = first) }
         dashboardsFetchedFor.set(auth)
         // Announce teardown immediately after credentials change, before waiting on B's dashboard list (#4789).
+        signedInAnew() // before the page hears of it and gets a token
         afterAuthChange(change)
         AuthLog.i("Refresh token stored")
         dev.glassworks.setup.SetupSignals.onPhone(null)
         revokeReplaced(change.old, auth, prefs.haBase)
+        if (home() == null) askPerson(auth, Access.Ok(first.accessToken, first.expiresIn, change.epoch, auth.haBase))
         fetchDashboards(auth, Access.Ok(first.accessToken, first.expiresIn, change.epoch, auth.haBase), waitMs = SIGNIN_DASHBOARDS_WAIT_MS, home())
     }
 
@@ -619,6 +678,7 @@ object HaAuth {
         if (home != null) signedInAt(home, auth.haBase, on)
         replaced?.let { (old, net, h) -> revokeApart(old, net, h, "sign-in-replaced") }
         if (change == null) return
+        signedInAnew() // before the page hears of it and gets a token
         afterAuthChange(change, notify = notify)
         AuthLog.i("$how${signedInBase?.takeIf { !inPocket }?.let { " for $it" } ?: ""}")
         if (target.homes == null) revokeReplaced(change.old, auth, target.haBase)
@@ -649,6 +709,7 @@ object HaAuth {
             }
         }
         if (!change.changed) return
+        signedInAnew() // before the page hears of it and gets a token
         afterAuthChange(change)
         AuthLog.i("$how${signedInBase?.takeIf { !inPocket }?.let { " for $it" } ?: ""}")
         ensureDashboards()
@@ -1512,6 +1573,7 @@ object HaAuth {
                         refusedNow(home, false, epoch, issuer.haBase)
                         if (atDashboard) learnt(home, issuer.haBase, net)
                     }
+                    if (kept && home == null) askPerson(signIn, Access.Ok(r.accessToken, r.expiresIn, epoch, signIn.haBase))
                     done(when {
                         !here -> ANOTHER_HOME
                         !kept -> Access.Failed("sign_in_changed", signedOut = false, signIn = epoch)

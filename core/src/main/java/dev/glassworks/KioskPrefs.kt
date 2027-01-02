@@ -8,6 +8,7 @@ import android.content.Context
 import android.content.SharedPreferences
 import android.net.Uri
 import android.util.Base64
+import dev.glassworks.discovery.LeftHome
 import dev.glassworks.i18n.Catalog
 import dev.glassworks.screen.ScreenPolicy
 import dev.glassworks.screen.ScreenSettings
@@ -141,6 +142,57 @@ class KioskPrefs(
     fun setHaUrl(url: String, source: String, id: String? = null, chosen: Boolean = false, also: (SharedPreferences.Editor) -> Unit = {}): Boolean =
         homes?.run { changeCurrent(start = true) { it.copy(address = HomeAddress(url, source, id, chosen)) } }
             ?: sp.edit().putString("ha_url", url).putString("ha_url_source", source).putString("ha_url_id", id).putBoolean("ha_url_chosen", chosen).also(also).commit()
+
+    // ---- the Home Assistant that has this panel, when the address changes ([dev.glassworks.discovery.HomeMove])
+
+    /** As [urlSetting], on a wall panel, with [also] saved in the same step or not at all. */
+    fun setUrlSetting(url: String, also: (SharedPreferences.Editor) -> Unit): Boolean {
+        if (homes != null) { urlSetting = url; return true }
+        return sp.edit().putString(KEY_URL, url.trim().ifEmpty { AUTO }).also(also).commit()
+    }
+
+    /** A Home Assistant has added this panel: with its key, or without one. */
+    val hasPlace: Boolean get() = haSeen || apiEncryption
+
+    /**
+     * The panel's ESPHome key, that it has been added, and what hangs on those, as before the first Home Assistant: the panel
+     * starts afresh for another one. Only with a person's choice of that ([dev.glassworks.discovery.HomeMoves]): an update, a
+     * start or an address that discovery follows never changes who has the panel.
+     */
+    fun endPlace(e: SharedPreferences.Editor) {
+        e.remove("api_key").putBoolean("api_encryption", false).putBoolean(KEY_PLACE_ENDED, true)
+        // The radio's: where Home Assistant was last, which may reach it.
+        for (k in listOf(KEY_HA_SEEN, "setup_ha_skipped", KEY_NAME_IN_HOME, KEY_NAME_HOME, "lan_setup_until", "lan_setup_settings_until", "radio_ha_ipv4", "radio_ha_ipv6") + LEFT_HOME) e.remove(k)
+    }
+
+    /** What runs still has to let go of the Home Assistant whose place ended ([dev.glassworks.device.PanelDevice]). */
+    var placeEnded: Boolean
+        get() = sp.getBoolean(KEY_PLACE_ENDED, false)
+        set(v) { sp.edit().run { if (v) putBoolean(KEY_PLACE_ENDED, true) else remove(KEY_PLACE_ENDED) }.commit() }
+
+    /** The panel goes to another address, and nobody has said whether that's another Home Assistant than [left]: [leftHome] asks. */
+    fun leave(left: LeftHome, e: SharedPreferences.Editor) {
+        e.putString(KEY_LEFT_HOME, left.url).putString("left_home_name", left.name).putString("left_home_id", left.id)
+    }
+
+    /** Nothing is in question: the panel stays with, or is back at, the one that has it. */
+    fun settle(e: SharedPreferences.Editor) = LEFT_HOME.forEach { e.remove(it) }
+
+    /** The one whose place is in question, or null. Gone by itself once the panel is back at its address. */
+    val leftHome: LeftHome?
+        get() {
+            val url = sp.getString(KEY_LEFT_HOME, null) ?: return null
+            if (!hasPlace || haBase?.let { dev.glassworks.auth.FrontendUrls.sameOrigin(it, url) } == true) return null
+            return LeftHome(url, sp.getString("left_home_name", null).orEmpty(), sp.getString("left_home_id", null))
+        }
+
+    /** Who the panel's sign-in is, by Home Assistant's id for them; kept when it runs out, to tell whether the next is the same person. */
+    var signedInPerson: String?
+        get() = sp.getString("signed_in_person", null)
+        set(v) = sp.edit().putString("signed_in_person", v).apply()
+
+    /** Somebody said what [leftHome] is: [another] Home Assistant, or the same one. False when it couldn't be saved. */
+    fun answerLeftHome(another: Boolean): Boolean = sp.edit().also { if (another) endPlace(it) else settle(it) }.commit()
 
     /**
      * The Home Assistant the panel talks to (sign-in, relative media URLs): the origin of the
@@ -1089,6 +1141,9 @@ class KioskPrefs(
         const val KEY_UPDATE_CHANNEL = "update_channel"
         const val KEY_SCREEN_ROTATION = "screen_rotation"
         const val KEY_HA_SEEN = "ha_seen"
+        const val KEY_LEFT_HOME = "left_home"
+        const val KEY_PLACE_ENDED = "place_ended"
+        private val LEFT_HOME = listOf(KEY_LEFT_HOME, "left_home_name", "left_home_id")
         const val KEY_WIFI_SEEN = "wifi_seen"
         const val KEY_CLOCK_SEEN_AT = "clock_seen_at"
         private const val KEY_CORNER_HINT = "corner_hint_armed"

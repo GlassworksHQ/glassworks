@@ -1,0 +1,147 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
+package dev.glassworks.auth
+
+import android.content.Context
+import dev.glassworks.KioskPrefs
+import dev.glassworks.manage.HaUser
+import dev.glassworks.testing.FakeAndroidKeyStore
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.LinkedBlockingQueue
+import java.util.concurrent.TimeUnit
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.annotation.Config
+
+/** When whoever had the panel has gone: after a sign-out and when somebody else signs in, and not when the same person does again. */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34])
+class PersonAtThePanelTest {
+    private val app = RuntimeEnvironment.getApplication()
+    private lateinit var prefs: KioskPrefs
+    private val httpField = HaAuth::class.java.getDeclaredField("http").apply { isAccessible = true }
+    private val prefsField = HaAuth::class.java.getDeclaredField("prefs").apply { isAccessible = true }
+    private lateinit var realHttp: HttpPoster
+    private val left = LinkedBlockingQueue<String>()
+    private val asked = LinkedBlockingQueue<String>()
+    private val listener: () -> Unit = { left += "left" }
+    @Volatile private var person: String? = "id-alex"
+
+    @Before fun setUp() {
+        FakeAndroidKeyStore.install()
+        for (f in listOf("kiosk", "auth")) app.getSharedPreferences(f, Context.MODE_PRIVATE).edit().clear().commit()
+        realHttp = httpField.get(HaAuth) as HttpPoster
+        HaAuth.init(app)
+        prefs = KioskPrefs(app)
+        prefsField.set(HaAuth, prefs)
+        prefs.setHaUrl(HOME, "mdns", "id-home")
+        httpField.set(HaAuth, object : HttpPoster {
+            override fun postForm(url: String, body: String) = 200 to """{"access_token":"made-up","expires_in":1800}"""
+            override fun get(url: String, maxBytes: Int) = -1 to ""
+        })
+        HaAuth.dashboardClient = { _, _ -> emptyList() }
+        HaAuth.personClient = { _, _ -> person.also { asked += "asked" }?.let { HaUser("Alex", isAdmin = false, id = it) } }
+        HaAuth.addPersonListener(listener)
+    }
+
+    @After fun tearDown() {
+        HaAuth.removePersonListener(listener)
+        val drained = CountDownLatch(1)
+        HaAuth.accessToken(force = false) { drained.countDown() }
+        drained.await(5, TimeUnit.SECONDS)
+        httpField.set(HaAuth, realHttp)
+        HaAuth.dashboardClient = null
+        HaAuth.personClient = null
+        runCatching { prefs.auth = null }
+        FakeAndroidKeyStore.uninstall()
+    }
+
+    private fun signIn(as_: String?, token: String) {
+        person = as_
+        HaAuth.storeSignIn(StoredAuth(HOME, "http://192.0.2.41:8099/", token), "test")
+        assertNotNull("asked who it is", asked.poll(10, TimeUnit.SECONDS))
+    }
+
+    /** True once somebody has left; false after a moment without. */
+    private fun someoneLeft(ms: Long = 5_000) = left.poll(ms, TimeUnit.MILLISECONDS) != null
+
+    private fun settled() {
+        signIn("id-alex", "made-up-1")
+        assertTrue("nobody knows who had it before", someoneLeft())
+        assertEquals("id-alex", prefs.signedInPerson)
+    }
+
+    @Test fun signingOutIsLeaving() {
+        settled()
+        val done = CountDownLatch(1)
+        HaAuth.signOut("test") { done.countDown() }
+        assertTrue(done.await(5, TimeUnit.SECONDS))
+        assertTrue(someoneLeft())
+        assertNull(prefs.signedInPerson)
+    }
+
+    @Test fun theSamePersonAfterTheSignInRanOutHasNotLeft() {
+        settled()
+        prefs.auth = null // ran out: nobody signed out
+        assertEquals(false, someoneLeft(300))
+        signIn("id-alex", "made-up-2")
+        assertEquals(false, someoneLeft(700))
+    }
+
+    @Test fun anotherPersonsSignInIs() {
+        settled()
+        signIn("id-sam", "made-up-2")
+        assertTrue(someoneLeft())
+        assertEquals("id-sam", prefs.signedInPerson)
+    }
+
+    @Test fun oneNobodyCanNameCountsAsAnother() {
+        settled()
+        signIn(null, "made-up-2")
+        assertTrue(someoneLeft())
+        assertNull(prefs.signedInPerson)
+    }
+
+    /** A panel from before this was kept: it learns who it is, and nobody has left. */
+    @Test fun anUpdatedPanelLearnsWhoItIsAndKeepsEverything() {
+        prefs.auth = StoredAuth(HOME, "http://192.0.2.41:8099/", "made-up-1")
+        HaAuth.accessToken(force = true) { }
+        assertNotNull(asked.poll(10, TimeUnit.SECONDS))
+        assertEquals(false, someoneLeft(500))
+        assertEquals("id-alex", prefs.signedInPerson)
+    }
+
+    /** Home Assistant is out of reach: nobody can say who signed in, and after a while that's another person. */
+    @Test fun withoutAnAnswerItIsAnotherPersonAfterAWhile() {
+        settled()
+        var now = HaAuth.clock()
+        val clock = HaAuth.clock
+        HaAuth.clock = { now }
+        try {
+            httpField.set(HaAuth, object : HttpPoster {
+                override fun postForm(url: String, body: String) = -1 to ""
+                override fun get(url: String, maxBytes: Int) = -1 to ""
+            })
+            HaAuth.storeSignIn(StoredAuth(HOME, "http://192.0.2.41:8099/", "made-up-2"), "test")
+            HaAuth.personOverdue()
+            assertEquals(false, someoneLeft(300))
+            now += 30_000
+            HaAuth.personOverdue()
+            assertTrue(someoneLeft())
+            HaAuth.personOverdue()
+            assertEquals("once", false, someoneLeft(300))
+        } finally { HaAuth.clock = clock }
+    }
+
+    private companion object { const val HOME = "http://192.0.2.10:8123" }
+}

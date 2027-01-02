@@ -27,6 +27,7 @@ Glassworks uses standard ESPHome Noise encryption (`Noise_NNpsk0_25519_ChaChaPol
 - **Once keyed:** Only encrypted Noise connections using that key are accepted. Logs display only a 4-hex fingerprint, never the key itself.
 - **If Android Keystore is unavailable:** A panel that can’t read its stored key refuses new connections. A panel without a key still accepts plaintext and zero-PSK setup connections, but can’t save a new key during a [Keystore outage](secrets.md#when-the-key-is-gone).
 - **Removing the device:** Deleting the ESPHome integration entry in Home Assistant clears the encryption key only when Home Assistant can reach the panel. If the panel is offline when you delete the entry, the old key remains on the panel and it will refuse automatic re-provisioning until you clear encryption manually (see **Manual key control** below).
+- **Another Home Assistant:** Choosing another one for the panel clears the key, so you can add the panel there. The same one at a new address keeps it. See [onboarding.md](onboarding.md).
 - **Manual key control (adb only):** Set a manual key with `--es api_key $(openssl rand -base64 32) --ez api_encryption true`, or clear encryption to start over with `--ez api_encryption false` (only on a trusted network).
 
 See [onboarding.md](onboarding.md#2-adoption--encryption-esphome-dynamic-keys-) for wire-level provisioning details.

@@ -302,6 +302,7 @@ class PanelDevice(
         if (volume.onChange === volumeListener) volume.onChange = null
         screen.removeListener(screenListener)
         HaAuth.removeListener(authListener)
+        HaAuth.removePersonListener(personListener)
         Dashboards.removeListener(dashboardsListener)
         // Shards first, then panes, while esphome-main still runs: the wall base's thread can still post to it.
         val shardsGone = shards
@@ -393,9 +394,10 @@ class PanelDevice(
             exec.execute { onApiKeyPrefChanged() }
             screen.addListener(screenListener)
             HaAuth.addListener(authListener)
+            HaAuth.addPersonListener(personListener)
             Dashboards.addListener(dashboardsListener)
             exec.scheduleWithFixedDelay({ checkDashboards() }, 2, 2, TimeUnit.SECONDS)
-            exec.scheduleWithFixedDelay({ server?.publishStates() }, 5, 5, TimeUnit.SECONDS)
+            exec.scheduleWithFixedDelay({ runCatching { followPlace(); HaAuth.personOverdue() }; server?.publishStates() }, 5, 5, TimeUnit.SECONDS)
             exec.schedule({ voicePlayer.warmUp(); mediaPlayer.warmUp() }, 2, TimeUnit.SECONDS)
             dockWatcher?.let { w -> ui { if (unlessStopped {}) w.start() } }
         }
@@ -582,7 +584,8 @@ class PanelDevice(
         }
         // HA subscribes only after it has added the panel: remember that (setup screen, step 2).
         s.onStatesSubscribed = { info, addr, authenticated ->
-            if (ApiServer.isHomeAssistant(info)) {
+            // One that came in with a key the panel doesn't have any more is about to be closed.
+            if (ApiServer.isHomeAssistant(info) && !(authenticated && !prefs.apiEncryption)) {
                 if (!prefs.haSeen) { prefs.haSeen = true; EspHomeLog.i("Home Assistant has added the panel") }
                 SetupSignals.onHaSubscribed()
                 emit(PanelEvent.HomeAssistantSubscribed(addr, authenticated))
@@ -623,6 +626,30 @@ class PanelDevice(
         EspHomeLog.i(if (k == null) "API key removed in the panel settings" else "API key set in the panel settings (fingerprint ${NoiseKeys.fingerprint(k)})")
     }
 
+    /**
+     * The panel starts afresh for another Home Assistant ([KioskPrefs.endPlace]): its connections closed with the key; the
+     * browsers, apps and set-up pages let in for it go too, and what's on the panel from it. Manage's once it is up.
+     */
+    private fun followPlace() {
+        if (!prefs.placeEnded) { placeFollowed = false; return }
+        if (!placeFollowed) {
+            placeFollowed = true
+            onApiKeyPrefChanged()
+            SetupSignals.placeEnded()
+            runtime.lanSetup?.close()
+            emit(PanelEvent.PersonLeft)
+        }
+        val manage = HaAuth.manage ?: return
+        manage.homeChanged()
+        prefs.placeEnded = false
+        EspHomeLog.i("Another Home Assistant was chosen: the panel can be added there")
+    }
+
+    /** [followPlace] has done its own part. On [exec]. */
+    private var placeFollowed = false
+
+    private val personListener: () -> Unit = { runCatching { exec.execute { emit(PanelEvent.PersonLeft) } } }
+
     private fun emit(event: PanelEvent) {
         panes.forEachPane("onEvent") { it.onEvent(event) }
         shards.forEachPane("onEvent") { it.onEvent(event) }
@@ -631,6 +658,7 @@ class PanelDevice(
     /** esphome-main thread. */
     private fun onPrefChanged(key: String?) {
         if (key == "api_encryption" || key == "api_key") onApiKeyPrefChanged()
+        if (key == KioskPrefs.KEY_PLACE_ENDED) followPlace()
         // Before the event, so a pane that hears its own switch is already started or stopped.
         if (switches.values.any { it.key == key }) applySwitches()
         emit(PanelEvent.SettingChanged(key))

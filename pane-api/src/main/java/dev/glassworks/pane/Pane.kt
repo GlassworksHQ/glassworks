@@ -63,6 +63,12 @@ interface PanelEvent {
      * connection: a POSIX `TZ` rule like `CET-1CEST,M3.5.0,M10.5.0/3`, not an IANA id.
      */
     data class HomeAssistantTimeZone(val posix: String) : PanelEvent
+
+    /**
+     * Somebody signed out of the panel, or another person or another Home Assistant has it now: what a pane shows or keeps
+     * that was meant for whoever had it goes.
+     */
+    data object PersonLeft : PanelEvent
 }
 
 /** One voice timer. [endsAt] is the elapsedRealtime deadline, when known, so other timers' updates never shift it. */

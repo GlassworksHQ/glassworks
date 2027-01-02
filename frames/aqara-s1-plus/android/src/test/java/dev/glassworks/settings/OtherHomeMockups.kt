@@ -13,7 +13,11 @@ import dev.glassworks.discovery.HaService
 import dev.glassworks.manage.ManageFixture
 import dev.glassworks.radio.FixedReadout
 import dev.glassworks.radio.radioDefinition
+import dev.glassworks.s1.frame.TestFrames
+import dev.glassworks.setup.HaOrderCases
 import dev.glassworks.setup.LoadingOverlay
+import dev.glassworks.setup.SetupFlow
+import dev.glassworks.setup.SetupOverlay
 import dev.glassworks.testing.FakeAndroidKeyStore
 import dev.glassworks.ui.Mockup
 import java.io.File
@@ -50,6 +54,8 @@ class OtherHomeMockups {
             override fun postForm(url: String, body: String) = -1 to ""
             override fun get(url: String, maxBytes: Int) = 200 to """{"name":"Home Assistant"}"""
         }) { _, _ -> }
+        prefs.haSeen = true
+        d.onService(HaService("id-home", "Brightside", listOf("http://192.0.2.10:8123")))
         d.onService(HaService("id-test", "Test bench", listOf("http://192.0.2.66:8123")))
         fun model() = MenuFixture.model(app, radioDefinition(app, FixedReadout(null, running = false)), discovery = d)
 
@@ -79,6 +85,19 @@ class OtherHomeMockups {
         Mockup.idle()
         Mockup.layout(loading)
         Mockup.save("other-03-cant-reach", loading)
+
+        // Nobody knows whether the address the panel has now is another Home Assistant's: setup asks, and the settings.
+        val setup = SetupOverlay(Mockup.activity(), TestFrames.s1())
+        Mockup.show(setup)
+        setup.render(SetupOverlay.Model(SetupFlow.HA, setOf(SetupFlow.WIFI, SetupFlow.SIGNIN), HaOrderCases.online, "http://192.0.2.99:8123", "", "192.0.2.41",
+            signedIn = true, homeChosen = true, leftHome = "Brightside"))
+        Mockup.idle()
+        Mockup.layout(setup)
+        Mockup.save("other-04-setup-asks", setup)
+        prefs.setUrlSetting("http://192.0.2.99:8123", d.moves.changed("http://192.0.2.99:8123"))
+        panel("other-05-settings-ask")
+        panel("other-06-another") { o -> button(o, "End it")!!.performClick() }
+        File(out, "other-05-settings-ask.html").writeBytes(f.Browser().also { it.signInWithHa() }.get("/dashboard").body)
         d.stop()
     }
 

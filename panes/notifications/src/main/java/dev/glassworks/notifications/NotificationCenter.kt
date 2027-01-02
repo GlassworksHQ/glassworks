@@ -173,6 +173,11 @@ class NotificationCenter(
         if (store.show(id) != null) changed()
     }
 
+    /** Whoever they were for has gone ([dev.glassworks.pane.PanelEvent.PersonLeft]). */
+    fun clearAll() {
+        if (store.clearAll()) changed()
+    }
+
     /** [close] was called: the pane stopped. */
     val isClosed: Boolean get() = synchronized(lock) { closed }
 

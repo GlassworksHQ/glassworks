@@ -76,6 +76,9 @@ class HaDiscovery(
 
     private val ctx = context.applicationContext
     private val prefs = KioskPrefs(ctx)
+
+    /** What a new address means for the Home Assistant that has the panel. */
+    val moves = HomeMoves(prefs)
     /**
      * Android's mDNS client, made on first use on [exec]'s thread (only the browse and its resolves use it). Never on
      * the main thread: NsdManager's constructor waits for its channel to system_server's NsdService to connect, which
@@ -126,7 +129,9 @@ class HaDiscovery(
             // Signed in, the panel follows only the Home Assistant that has its key, and only once its own address is silent.
             val known = prefs.haUrl
             if (known.isNotEmpty() && known != url && prefs.signedInAt != null && (!prefs.apiEncryption || answers(known))) return@execute
-            if (ask(url, SOURCE_ESPHOME) == null) found(url, SOURCE_ESPHOME, prefs.haUrlId.takeIf { known == url })
+            // With a key, only the Home Assistant that has it gets this far: it's the same one, wherever it is.
+            val also: (SharedPreferences.Editor) -> Unit = if (prefs.apiEncryption) prefs::settle else moves.found(url)
+            if (ask(url, SOURCE_ESPHOME) == null) found(url, SOURCE_ESPHOME, prefs.haUrlId.takeIf { known == url }, also = also)
         }
     }
 
@@ -154,7 +159,7 @@ class HaDiscovery(
         check(urls) { url, why ->
             when {
                 url == null -> done(Typed.NOT_THERE, null, why)
-                !prefs.setHaUrl(url, SOURCE_MANUAL) -> done(Typed.NOT_SAVED, null, null)
+                !prefs.setHaUrl(url, SOURCE_MANUAL, also = moves.found(url)) -> done(Typed.NOT_SAVED, null, null)
                 else -> done(Typed.FOUND, url, null)
             }
         }
@@ -201,7 +206,7 @@ class HaDiscovery(
     }
 
     /** False when nothing changed but, at most, the id. */
-    private fun store(url: String, source: String, id: String? = null, chosen: Boolean = false, also: (SharedPreferences.Editor) -> Unit = {}): Boolean {
+    private fun store(url: String, source: String, id: String? = null, chosen: Boolean = false, also: (SharedPreferences.Editor) -> Unit = moves.found(url)): Boolean {
         val changed = prefs.haUrl != url || prefs.haUrlSource != source
         if (changed || prefs.haUrlId != id) prefs.setHaUrl(url, source, id, chosen || url == prefs.haUrl && prefs.haUrlChosen, also)
         if (other?.service?.id == id || other?.url == url) other = null
@@ -209,8 +214,8 @@ class HaDiscovery(
         return changed
     }
 
-    private fun found(url: String, source: String, id: String? = null, chosen: Boolean = false) {
-        if (store(url, source, id, chosen)) onChanged(url, source)
+    private fun found(url: String, source: String, id: String? = null, chosen: Boolean = false, also: (SharedPreferences.Editor) -> Unit = moves.found(url)) {
+        if (store(url, source, id, chosen, also)) onChanged(url, source)
     }
 
     /**
@@ -251,7 +256,7 @@ class HaDiscovery(
     fun use(home: Found, done: (Boolean) -> Unit) = if (exec.isShutdown) done(false) else later {
         val s = answered.firstOrNull { it.second.url == home.url }?.first
         val changed = prefs.haUrl != home.url
-        val saved = prefs.setHaUrl(home.url, SOURCE_MDNS, s?.id ?: prefs.haUrlId.takeIf { !changed }, chosen = true)
+        val saved = prefs.setHaUrl(home.url, SOURCE_MDNS, s?.id ?: prefs.haUrlId.takeIf { !changed }, chosen = true, also = moves.found(home.url))
         if (saved && changed) onChanged(home.url, SOURCE_MDNS)
         done(saved)
     }
@@ -274,7 +279,8 @@ class HaDiscovery(
                     return@execute done(gone())
                 }
                 allowed(url)?.let { return@execute done(it) }
-                val changed = store(url, SOURCE_MDNS, chosen.service.id, chosen = true, also = also(url))
+                val leaves = moves.chosen(url)
+                val changed = store(url, SOURCE_MDNS, chosen.service.id, chosen = true) { also(url)(it); leaves(it) }
                 done(null)
                 if (changed) exec.schedule({ onChanged(url, SOURCE_MDNS) }, ANSWER_MS, TimeUnit.MILLISECONDS)
             }
@@ -353,12 +359,12 @@ class HaDiscovery(
             s.urls.filter { !it.startsWith("http://") || TypedAddress.atHome(URI(it).host.orEmpty()) }.firstOrNull(::probe)?.let { found.invoke(Found(s.name.ifEmpty { si.serviceName.orEmpty().trim() }, it)) }
             return
         }
-        if (prefs.haUrlSource == SOURCE_MANUAL) return
         onService(s)
     }
 
     /** One Home Assistant on the network. Asks addresses: on [exec]'s thread, but for tests. */
     fun onService(s: HaService) {
+        moves.hear(s)
         if (prefs.haUrlSource == SOURCE_MANUAL) return
         val known = prefs.haUrl
         when (val step = HaChoice.of(s, known, prefs.haUrlId, prefs.signedInAt, fromMdns = prefs.haUrlSource == SOURCE_MDNS)) {

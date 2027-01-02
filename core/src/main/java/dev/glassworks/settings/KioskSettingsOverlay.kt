@@ -1854,7 +1854,14 @@ class KioskSettingsOverlay(context: Context) : FrameLayout(context) {
                 SettingsItem.TextKind.COLOR -> InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
             }
             // Checked as the Manage page checks it (#242): one path for a typed value.
-            onSave = { commit(i.restartsApp, after) { done -> SettingsChange.change(i, field.text?.toString().orEmpty(), done) } }
+            onSave = {
+                val typed = field.text?.toString().orEmpty()
+                val change = { done: (String?) -> Unit -> SettingsChange.change(i, typed, done) }
+                val ask = runCatching { i.confirm(typed) }.getOrNull()
+                if (ask == null) commit(i.restartsApp, after, change)
+                // The question takes the sheet's place, and an answer that couldn't be saved is said on the page.
+                else confirm(ask) { save(change) { why -> if (why == null && i.restartsApp) { restartPending = true; banner.bind() }; after(); if (why != null) showProblem(why) } }
+            }
             colour?.release(); colour = null
             field.setText(i.value())
             if (i.kind == SettingsItem.TextKind.COLOR) {

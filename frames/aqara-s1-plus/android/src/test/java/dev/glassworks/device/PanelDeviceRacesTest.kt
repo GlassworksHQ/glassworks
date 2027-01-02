@@ -169,6 +169,20 @@ class PanelDeviceRacesTest {
     }
 
     /** The delayed task due before stop() is the normal case: it registers, once. */
+    /** Another Home Assistant was chosen: it finds a panel that waits to be added, as a new one does. */
+    @Test fun startingAfreshAnnouncesAPanelToAdd() {
+        startup()
+        changeTheKey()
+        exec.advance(1500)
+        KioskPrefs(app).run { haSeen = true; setUrlSetting("http://192.0.2.66:8123", ::endPlace) }
+        dev.glassworks.setup.SetupSignals.onHaSubscribed()
+        ShadowLooper.idleMainLooper()
+        exec.runDue()
+        exec.advance(1500)
+        assertEquals(RecordingMdns.Start(mdns.starts.first().port, encrypted = false, provisionable = true), mdns.starts.last())
+        assertFalse("nobody has added it", KioskPrefs(app).haSeen || dev.glassworks.setup.SetupSignals.haSubscribed)
+    }
+
     @Test fun theDelayedReadvertiseBeforeStopRegistersMdns() {
         startup()
         changeTheKey()

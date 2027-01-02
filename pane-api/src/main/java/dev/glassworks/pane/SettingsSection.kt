@@ -260,6 +260,8 @@ sealed interface SettingsItem {
         val problem: (String) -> String? = { null },
         /** Values to offer as well as typing one: a [TextKind.COLOR]'s swatches, `#rrggbb` each. */
         val suggestions: () -> List<String> = { emptyList() },
+        /** Asked before this value is saved, or null to save it at once. */
+        val confirm: (String) -> Confirm? = { null },
         val save: (String, done: (String?) -> Unit) -> Unit,
     ) : SettingsItem
 

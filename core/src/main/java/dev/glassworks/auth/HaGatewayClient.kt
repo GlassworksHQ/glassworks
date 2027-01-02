@@ -42,7 +42,7 @@ class HaGatewayClient(private val tokens: HaTokenClient, private val connect: (S
     override fun whoIs(haBase: String, accessToken: String): WhoIs =
         signedIn<WhoIs>(haBase, accessToken, refusedMeans = WhoIs.Refused) { ws, _ ->
             val u = ask(ws, 1, JSONObject().put("type", "auth/current_user"))?.takeIf { it.optBoolean("success", false) }?.optJSONObject("result")
-            u?.let { WhoIs.Known(HaUser(it.optString("name").ifEmpty { T("auth.user.ha") }, it.optBoolean("is_admin", false))) }
+            u?.let { WhoIs.Known(HaUser(it.optString("name").ifEmpty { T("auth.user.ha") }, it.optBoolean("is_admin", false), it.optString("id").ifEmpty { null })) }
         } ?: WhoIs.NoAnswer
 
     override fun refresh(haBase: String, clientId: String, refreshToken: String): HaGateway.Tokens =

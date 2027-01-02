@@ -405,6 +405,13 @@ class ManageServer(
      * A factory reset (#33): signs every browser out, the one that asked for it too, and ends in Home Assistant the
      * sign-ins All panels kept for them. False when the sign-outs couldn't be saved: they hold until the app restarts.
      */
+    fun homeChanged() {
+        sessions.list(haBase())
+        clients.syncHaBase(haBase())
+        pendingEnrollments.clear()
+        oauth.clear()
+    }
+
     fun signOutAll(): Boolean {
         val (ids, saved) = sessions.revokeAll()
         ids.forEach { endSession(it) }

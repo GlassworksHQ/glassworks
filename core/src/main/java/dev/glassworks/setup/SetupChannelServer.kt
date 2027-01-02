@@ -181,7 +181,7 @@ object SetupChannelServer {
             if (pin != null) dev.glassworks.settings.PinLock.homeProblem(base)?.let { return SetupChannel.Change(error = it) }
             val moved = InstallerGlue.onMain {
                 val before = prefs.engineStart()
-                prefs.urlSetting = url
+                prefs.setUrlSetting(url, (runtime.discovery?.moves ?: dev.glassworks.discovery.HomeMoves(prefs)).changed(base))
                 pin?.trustHome(base)
                 prefs.engineStart() != before
             } ?: return SetupChannel.Change(error = T("onboarding.ha.save_failed"))

@@ -143,6 +143,8 @@ data class SetupInputs(
     val apiKeySet: Boolean,
     /** Persisted: the user chose "Skip" on the Add-to-HA step. */
     val haSkipped: Boolean,
+    /** The panel came from another address, and whether that is another Home Assistant is to be answered ([dev.glassworks.KioskPrefs.leftHome]). */
+    val leftHome: Boolean = false,
     /** A client identifying as Home Assistant said Hello in this process (also HA's discovery probe). */
     val haHelloThisProcess: Boolean,
     /** Time since the app process started, or since the dashboard moved to another address. */
@@ -262,7 +264,7 @@ object SetupState {
         val wantsSignin = !i.signedIn && !i.usePanelLogin && (i.onAuthPage || i.signedOut || i.signinMoved || authUnavailableStuck)
         val haEverRecorded = i.haSeen || i.apiKeySet || i.haSkipped
 
-        val haDone = i.haKnown && haEverRecorded
+        val haDone = i.haKnown && haEverRecorded && !i.leftHome
         val pending = i.paneSteps.firstOrNull { !it.done }
         val panesDone = i.panesChosen || i.paneSteps.none { !it.done && !it.reopened }
         val pendingWanted = i.paneSteps.firstOrNull { (it.wanted || it.reopened) && !it.done }

@@ -64,6 +64,33 @@ class SetupSignalsTest {
         }
     }
 
+    /** Another Home Assistant, or the same one somewhere else: two answers, and Add it once there is one. */
+    @Test fun addItAsksWhoseThePanelIsFirst() {
+        val controller = Robolectric.buildActivity(Activity::class.java).setup()
+        val activity = controller.get()
+        val screen = SetupOverlay(activity, GenericAndroid(activity))
+        activity.setContentView(screen)
+        val answers = ArrayList<Boolean>()
+        screen.onLeftHome = { answers += it }
+        val m = SetupOverlay.Model(SetupFlow.HA, setOf(SetupFlow.WIFI, SetupFlow.SIGNIN),
+            WifiSetupStatus.Snapshot(WifiSetupStatus.State.CONNECTED, "Harbour"),
+            "http://192.0.2.66:8123", "mdns", "192.0.2.41", true, homeChosen = true, leftHome = "Brightside")
+        fun shown(text: String) = arrayListOf<View>().apply { screen.findViewsWithText(this, text, View.FIND_VIEWS_WITH_TEXT) }.filter { it.isShown }
+        try {
+            screen.render(m)
+            assertTrue(shown("Brightside can't use it anymore").isNotEmpty())
+            assertTrue(shown("Settings").isEmpty())
+            assertTrue(shown("It's the same one").single().performClick())
+            assertTrue(shown("It's another one").single().performClick())
+            assertEquals(listOf(false, true), answers)
+            screen.render(m.copy(leftHome = null))
+            assertTrue(shown("Add it in Home Assistant").isNotEmpty())
+            assertTrue(shown("It's another one").isEmpty())
+        } finally {
+            controller.pause().stop().destroy()
+        }
+    }
+
     @Test fun backAndContinueKeepTheRemovalWarningButCloseTheInvitation() = backAndContinue(late = false)
     @Test fun continueShowsTheRemovalWarningThatArrivedAfterBack() = backAndContinue(late = true)
     @Test fun addingTheRightPanelAfterBackShowsNoWarning() = backAndContinue(late = true, different = false)

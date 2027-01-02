@@ -42,6 +42,19 @@ class SetupStateTest {
      */
     private val afterRestart = fresh.copy(haKnown = true, apiKeySet = true, uptimeMs = 3_000, input = Input.NONE, paneSteps = emptyList())
 
+    /** The panel came from another address, and the setup screen can ask whether that's another Home Assistant. */
+    @Test
+    fun addItWaitsForWhoseThePanelIs() {
+        val up = deskPanel(uptimeMs = 5_000, haSeen = true, apiKey = true, hello = false).copy(signedIn = true, showing = true)
+        assertTrue(SetupState.decide(up).haDone)
+        val asks = SetupState.decide(up.copy(leftHome = true))
+        assertEquals(SetupFlow.HA, asks.step)
+        assertTrue(asks.show)
+        assertFalse("it never brings the screen up over a dashboard", SetupState.decide(up.copy(leftHome = true, showing = false)).show)
+        // another one: as before the panel was ever added
+        assertEquals(SetupFlow.HA, SetupState.decide(up.copy(haSeen = false, apiKeySet = false)).step)
+    }
+
     @Test
     fun theSetupScreenCarriedAcrossTheRestartConnectsUntilTheSignInIsKnown() {
         val d = SetupState.decide(afterRestart.copy(showing = true, addressIsNew = true))
