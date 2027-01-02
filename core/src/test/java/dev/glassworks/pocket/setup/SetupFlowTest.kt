@@ -1023,8 +1023,9 @@ class SetupFlowTest {
     @Test fun aSlowSignInNeverShowsTheEmptyPageUnderIt() {
         exchange = CountDownLatch(1)
         open(); type(three)
-        engine.host.onFirstPaint(); idle()
-        assertFalse("the page itself", texts().any { it.startsWith("Opening") })
+        engine.host.onFirstPaint()
+        // Its address is asked first, on another thread, whether that's Home Assistant.
+        until("the page itself") { texts().none { it.startsWith("Opening") } }
         logIn(three)
         engine.host.onLocationChange("about:blank")
         engine.host.onPageStart("about:blank")
