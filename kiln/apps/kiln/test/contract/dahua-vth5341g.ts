@@ -183,7 +183,7 @@ function world(k: Knobs): World {
           // Simulates re-plugging into stock U-Boot Loader or MaskROM on retry.
           mode = x.device.isMaskrom ? 'maskrom' : 'loader';
         }
-        return new RockUsbMaskromLoader(link(x), fastSleep, { known: async () => undefined, request: async () => link(x) });
+        return new RockUsbMaskromLoader(link(x), fastSleep, { restarting: async () => {}, request: async () => link(x) });
       },
       asset: (n, p) => assets.asset(n, p),
       hasAsset: (n) => assets.hasAsset(n),

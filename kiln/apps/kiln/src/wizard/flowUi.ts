@@ -44,14 +44,15 @@ export class AskBridge {
 
   /**
    * Not now, on the set-up's connect ask (kind `connect`) only: the ask ends with `Declined`, and set-up waits on its page
-   * for later. That's no failure. An install's own asks (fastboot, adb, mid-write) can't be declined.
+   * for later. That's no failure. The pick after a reconnect (kind `reconnect`) can be left at any time, which ends the try
+   * like any other stop. An install's other asks (fastboot, adb, mid-write) can't be declined.
    */
   decline(): boolean {
     const p = this.pending;
-    if (!p || p.kind !== 'connect' || this.picking === p) return false;
+    if (!p || !this.declinable()) return false;
     this.pending = undefined;
     this.dispatch({ type: 'ask-end' });
-    p.reject(new Declined());
+    p.reject(p.kind === 'reconnect' ? new LoaderStopped('notPicked', 'the panel reconnected and wasn\'t picked again') : new Declined());
     return true;
   }
 
@@ -69,7 +70,7 @@ export class AskBridge {
   }
 
   /** Whether the open ask can be declined (decline). */
-  declinable(): boolean { return this.pending?.kind === 'connect' && this.picking !== this.pending; }
+  declinable(): boolean { return this.pending?.kind === 'reconnect' || (this.pending?.kind === 'connect' && this.picking !== this.pending); }
 
   /** Call straight from the button's onClick. */
   click(): Promise<void> {
@@ -86,6 +87,7 @@ export class AskBridge {
       },
       (e: unknown) => {
         if (this.pending !== p) return; // a stale picker, from an ask that was called off
+        if (p.kind === 'reconnect' && nothingPicked(e)) { this.decline(); return; }
         this.dispatch({ type: 'ask-error', error: askError(e), notPicked: nothingPicked(e) });
       },
     );

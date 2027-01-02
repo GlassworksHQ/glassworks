@@ -11,7 +11,7 @@
 // - The installer link writes only the partitions the frame names, padded to the whole partition and read back whole,
 //   and Copy A only with bytes equal to Copy B (the stock loader back), read back with Copy B again.
 import {
-  CommandRefused, ControlStalled, MASKROM_REQ_DDR, MalformedResetStatus, RockUsbDevice, SECTOR_SIZE, UnexpectedAnswer, UsbTimeoutError, downloadMaskromBoot, findPartition, isMaskromDevice, isRockchip, openWebUsbRockUsb, parseGpt, rockUsbFilters,
+  CommandRefused, ControlStalled, MalformedResetStatus, RockUsbDevice, SECTOR_SIZE, UnexpectedAnswer, UsbTimeoutError, downloadMaskromBoot, findPartition, isRockchip, openWebUsbRockUsb, parseGpt, rockUsbFilters,
   runsAndroid,
   type Gpt, type GptPartition, type RockUsbTransport,
 } from '@glassworks/rockusb';
@@ -63,9 +63,10 @@ export interface LoaderRead {
 /**
  * Why the connect step couldn't read a panel, before it wrote anything. `android`: it was picked while it still runs
  * Android; `silent`: no answer in time; `garbled`: not the answer to what was asked;
- * `refused`: the Loader said no; `lost`: the connection broke.
+ * `refused`: the Loader said no; `lost`: the connection broke; `warm`: the boot ROM doesn't take the loader for its RAM,
+ * so one from an earlier try may still run there; `notPicked`: it reconnected and the person didn't pick it again.
  */
-export type LoaderStopWhy = 'android' | 'silent' | 'garbled' | 'refused' | 'lost';
+export type LoaderStopWhy = 'android' | 'silent' | 'garbled' | 'refused' | 'lost' | 'warm' | 'notPicked';
 
 /** The connect step's reads stopped. The message is the USB error's own, which is `cause`. */
 export class LoaderStopped extends Error {
@@ -87,36 +88,37 @@ export class LoaderNotStarted extends Error {
   override name = 'LoaderNotStarted';
 }
 
+/** The partition names Kiln knows, with those in the frame's own layout. Any other name could be a unit's own label. */
+const KNOWN_NAMES: ReadonlySet<string> = new Set(['uboot', 'trust', 'misc', 'resource', 'kernel', 'boot', 'recovery', 'backup', 'security', 'cache', 'system', 'metadata',
+  'vendor', 'oem', 'odm', 'product', 'logo', 'dhstorage', 'frp', 'userdata', 'dtb', 'dtbo', 'baseparameter', 'super', 'smatek', 'keypart', 'STSN', 'stback']);
+
+/** The table as an error, a report and the counts may show it: a name Kiln doesn't know is only `other1`, `other2`. */
+function labeled(all: readonly GptPartition[], own: readonly string[]) {
+  let others = 0;
+  return all.slice(0, 40).map(({ name, startLba, sectors }) => ({ name: KNOWN_NAMES.has(name) || own.includes(name) ? name : `other${++others}`, startLba, sectors }));
+}
+
 /**
  * The panel has another partition table than the frame's: nothing is read from its partitions or written. It may be another
  * version of the panel, or another panel with the same chip, so the message names the chip and the whole table: partition
- * names, starts and sizes, which are the same on every unit of a version.
+ * names, starts and sizes.
  */
 export class LayoutMismatch extends Error {
   override name = 'LayoutMismatch';
-  constructor(why: string, readonly chip: string, readonly partitions: readonly GptPartition[]) {
-    super(`${why}; nothing was changed. Chip ${chip || 'unknown'}, partitions in hex sectors: ${shortTable(partitions)}`);
-  }
-
   /** One partition a line, for a report. */
-  get table(): string {
-    return [`Chip ${this.chip || 'unknown'}. Partitions (name, start, sectors, size):`,
-      ...listed(this.partitions).map((p) => `${nameOf(p)} 0x${p.startLba.toString(16)} ${p.sectors} (${Math.round(p.bytes / 104857.6) / 10} MiB)`)].join('\n');
+  readonly table: string;
+  /** `own`: the partition names in the frame's layout. */
+  constructor(why: string, chip: string, partitions: readonly GptPartition[], own: readonly string[] = []) {
+    const all = labeled(partitions, own);
+    // a start only where a partition doesn't follow the one before, so the whole table fits in an error's detail
+    const short = all.map((p, i) => {
+      const before = all[i - 1];
+      return `${before && before.startLba + before.sectors === p.startLba ? '' : `${p.startLba.toString(16)} `}${p.name}+${p.sectors.toString(16)}`;
+    }).join(' ');
+    super(`${why}; nothing was changed. Chip ${chip || 'unknown'}, partitions in hex sectors: ${short}`);
+    this.table = [`Chip ${chip || 'unknown'}. Partitions (name, start, sectors, size):`,
+      ...all.map((p) => `${p.name} 0x${p.startLba.toString(16)} ${p.sectors} (${Math.round(p.sectors / 204.8) / 10} MiB)`)].join('\n');
   }
-}
-
-/** A table's names come from the panel: plain short words only, and no more of them than such a panel has. */
-const listed = (all: readonly GptPartition[]) => all.slice(0, 40);
-const nameOf = (p: GptPartition) => p.name.replace(/[^\w.-]/g, '').slice(0, 20) || 'unnamed';
-
-/** `4000 uboot+2000 trust+2000`: a start only where a partition doesn't follow the one before, so the whole table fits in an error's detail. */
-function shortTable(all: readonly GptPartition[]): string {
-  let next: number | undefined;
-  return listed(all).map((p) => {
-    const start = p.startLba === next ? '' : `${p.startLba.toString(16)} `;
-    next = p.startLba + p.sectors;
-    return `${start}${nameOf(p)}+${p.sectors.toString(16)}`;
-  }).join(' ');
 }
 
 function stoppedBy(e: unknown): LoaderStopWhy | undefined {
@@ -158,11 +160,11 @@ const mib = (n: number) => `${Math.round(n / 1048576)} MiB`;
 function checkParts(gpt: Gpt, parts: RockUsbLayout['parts'], chip: string): void {
   for (const [name, want] of Object.entries(parts)) {
     const p = findPartition(gpt.partitions, name);
-    if (!p) throw new LayoutMismatch(`the partition table has no ${name}. This isn't the device Kiln expects`, chip, gpt.partitions);
+    if (!p) throw new LayoutMismatch(`the partition table has no ${name}. This isn't the device Kiln expects`, chip, gpt.partitions, Object.keys(parts));
     const badSize = want.minSectors ? p.sectors < want.sectors : p.sectors !== want.sectors;
     if (p.startLba !== want.startLba || badSize) {
       const exp = want.minSectors ? `at least ${want.sectors}` : `${want.sectors}`;
-      throw new LayoutMismatch(`${name} is at LBA 0x${p.startLba.toString(16)}, ${p.sectors} sectors, not 0x${want.startLba.toString(16)}, ${exp}. This isn't the layout Kiln expects`, chip, gpt.partitions);
+      throw new LayoutMismatch(`${name} is at LBA 0x${p.startLba.toString(16)}, ${p.sectors} sectors, not 0x${want.startLba.toString(16)}, ${exp}. This isn't the layout Kiln expects`, chip, gpt.partitions, Object.keys(parts));
     }
   }
 }
@@ -460,21 +462,21 @@ export function checkRockUsbDirectLayout(gpt: Gpt, l: RockUsbDirectLayout, chip 
 /** ResetDevice subcode 6: unmodified Rockchip usbplug writes 0x5242c301 (BOOT_LOADER) and reboots into stock U-Boot Loader. */
 export const USBPLUG_RESET_TO_LOADER = 6;
 
-/** Opens the panel again after usbplug took over its USB. `known`: one this browser may open already; `request`: the browser's list, in a click. */
+/** What the connect step needs of the browser once usbplug runs in the panel's RAM, which brings up USB of its own. */
 export interface MaskromReturn {
-  known(): Promise<RockUsbTransport | undefined>;
+  /** The browser's list, in the person's click: the panel, picked again after it reconnected. */
   request(): Promise<RockUsbTransport>;
+  /** Right before the restart into the stock Loader: notes which other devices are there, so none of them is taken for it. */
+  restarting(): Promise<void>;
 }
 
-type AskToPick = <T>(kind: 'fastboot', action: () => Promise<T>, signal: AbortSignal) => Promise<T>;
+type AskToPick = <T>(kind: 'reconnect', action: () => Promise<T>, signal: AbortSignal) => Promise<T>;
 
 /**
  * Connect-step loader for MaskROM-entry Rockchip devices:
  * - In MaskROM (bcdUSB bit 0 == 0): uploads unmodified DDR + usbplug into RAM, waits for usbplug, and sends ResetDevice(6)
- *   to enter stock U-Boot Loader with zero flash writes. usbplug runs its own USB, so the panel may leave the bus as it
- *   starts and come back as a new device, which Kiln opens again (`MaskromReturn`).
- * - Where usbplug already runs (an earlier try stopped there): it looks like MaskROM but refuses the DDR stage, so the
- *   upload is skipped.
+ *   to enter stock U-Boot Loader with zero flash writes. usbplug runs its own USB, so the panel may reconnect as it
+ *   starts. Nothing says which device on USB it is then, so the person picks it again: Kiln never does.
  * - Already in stock U-Boot Loader (e.g. via `adb reboot loader` on Undo): verifies chip and GPT and proceeds directly.
  */
 export class RockUsbMaskromLoader implements LoaderDevice {
@@ -484,7 +486,7 @@ export class RockUsbMaskromLoader implements LoaderDevice {
   constructor(
     public transport: RockUsbTransport,
     private readonly sleep: (ms: number) => Promise<void> = (ms) => new Promise((r) => setTimeout(r, ms)),
-    private readonly again?: MaskromReturn,
+    private readonly browser?: MaskromReturn,
   ) {
     this.dev = new RockUsbDevice(transport);
   }
@@ -493,9 +495,12 @@ export class RockUsbMaskromLoader implements LoaderDevice {
     return this.transport.isMaskrom === true;
   }
 
+  /** Ends the handoff too, wherever it is: a question goes, a panel picked too late is closed, and no restart is sent. */
   close(): Promise<void> {
+    this.ended.abort();
     return this.dev.close();
   }
+  private readonly ended = new AbortController();
 
   async check(l: RockUsbDirectLayout): Promise<string> {
     if (this.inMaskrom) {
@@ -526,13 +531,29 @@ export class RockUsbMaskromLoader implements LoaderDevice {
         return;
       }
       onProgress(0);
-      await reading(() => this.startUsbplug(ddr, usbplug, onProgress));
+      let sent = false;
+      try {
+        await reading(() => downloadMaskromBoot(this.transport, ddr, usbplug, {
+          sleep: this.sleep,
+          onProgress: (p) => { sent = true; onProgress(0.8 * p); },
+        }));
+      } catch (e) {
+        // the boot ROM of a panel that was just switched on takes this. What runs there instead is unknown: send it nothing
+        if (!sent && e instanceof LoaderStopped && e.cause instanceof ControlStalled) throw new LoaderStopped('warm', e.message, { cause: e.cause });
+        throw e;
+      }
+      this.log('DDR and usbplug downloaded to RAM');
       await this.sleep(1_500);
-      try { await this.dev.testUnitReady(); } catch (e) {
-        if (!(e instanceof DOMException)) throw e;
-        if (!await this.reopen(e, ask)) return;
+      this.ended.signal.throwIfAborted();
+      try {
+        await reading(() => this.dev.testUnitReady());
+      } catch (e) {
+        if (!(e instanceof LoaderStopped && e.cause instanceof DOMException && this.browser && ask)) throw e;
+        await this.pickAgain(this.browser, ask);
       }
       onProgress(0.95);
+      await this.browser?.restarting();
+      this.ended.signal.throwIfAborted();
       await this.dev.reset(USBPLUG_RESET_TO_LOADER);
       onProgress(1);
       this.log('restarting from RAM usbplug into stock U-Boot Loader');
@@ -541,45 +562,27 @@ export class RockUsbMaskromLoader implements LoaderDevice {
     }
   }
 
-  private async startUsbplug(ddr: Uint8Array, usbplug: Uint8Array, onProgress: (x: number) => void): Promise<void> {
-    let sent = false;
-    try {
-      await downloadMaskromBoot(this.transport, ddr, usbplug, {
-        sleep: this.sleep,
-        onProgress: (p) => { sent = true; onProgress(0.8 * p); },
-      });
-      this.log('DDR and usbplug downloaded to RAM');
-    } catch (e) {
-      // the boot ROM takes this request; only its very first piece being refused says that usbplug answers already
-      if (sent || !(e instanceof ControlStalled) || e.index !== MASKROM_REQ_DDR) throw e;
-      try { await this.dev.testUnitReady(); } catch { throw e; }
-      this.log('usbplug already runs in RAM; not downloaded again');
-    }
-  }
-
-  /**
-   * usbplug left USB as it started: the panel it comes back as, without a click if this browser may open it, or else with
-   * one. False when that is a Loader already, which `RockUsbDirectInstaller.open` checks.
-   */
-  private async reopen(gone: unknown, ask?: AskToPick): Promise<boolean> {
-    const { again } = this;
-    if (!again) throw gone;
+  /** The connection ended as usbplug started. The person picks the panel again, or the handoff ends here. */
+  private async pickAgain(browser: MaskromReturn, ask: AskToPick): Promise<void> {
+    const { signal } = this.ended;
     await this.dev.close().catch(() => {});
-    this.log('usbplug started and reconnects over USB');
-    let back: RockUsbTransport | undefined;
-    for (let i = 0; i < 3 && !back; i++) {
-      back = await again.known().catch(() => undefined);
-      if (!back) await this.sleep(1_000);
-    }
-    if (!back) {
-      if (!ask) throw gone;
-      back = await ask('fastboot', () => again.request(), new AbortController().signal);
-    }
-    this.transport = back;
-    this.dev = new RockUsbDevice(back);
-    if (!this.inMaskrom) return false;
+    this.log('the panel reconnected over USB; waiting for it to be picked again');
+    let waiting = true;
+    const pick = async () => {
+      const link = await browser.request();
+      if (waiting && !signal.aborted) return link;
+      await link.close().catch(() => {});
+      throw new LoaderStopped('notPicked', 'the panel was picked after this try had ended');
+    };
+    const stopped = new Promise<never>((_, reject) => { signal.addEventListener('abort', () => { reject(signal.reason as Error); }, { once: true }); });
+    try {
+      signal.throwIfAborted();
+      this.transport = await Promise.race([ask('reconnect', pick, signal), stopped]);
+    } finally { waiting = false; }
+    this.dev = new RockUsbDevice(this.transport);
+    // usbplug still looks like the boot ROM. One in its own Loader is another panel, or something restarted it
+    if (!this.inMaskrom) throw new LoaderStopped('notPicked', 'the device picked after the reconnect is in its own Loader already');
     await reading(() => this.dev.testUnitReady());
-    return true;
   }
 }
 
@@ -669,31 +672,50 @@ export class RockUsbDirectInstaller implements InstallerLink {
 }
 
 export function webRockUsbMaskrom(l: RockUsbDirectLayout): FrameUsb {
-  const installer = (d: USBDevice) => openingUsb(d, async () => {
-    const t = await openWebUsbRockUsb(d);
-    try { return await RockUsbDirectInstaller.open(t, l); } catch (e) { await t.close().catch(() => {}); throw e; }
-  });
+  const open = (d: USBDevice) => openingUsb(d, () => openWebUsbRockUsb(d));
+  /** The panel the person picked, as it is on USB now. Gone once it restarts. */
+  let picked: USBDevice | undefined;
+  /** What else this browser saw right before that restart. `unknown`: it couldn't say, so the person picks. */
+  let beside: readonly USBDevice[] | 'unknown' = [];
+  // Kiln's own look and the person's pick take turns, and the first link is the only one: closing a second would end both
+  let turn: Promise<unknown> = Promise.resolve();
+  let linked = false;
+  const installer = (d: USBDevice) => {
+    const run = turn.then(() => openingUsb(d, async () => {
+      if (linked) throw new Error('the panel is connected already');
+      const t = await openWebUsbRockUsb(d);
+      try {
+        const link = await RockUsbDirectInstaller.open(t, l);
+        linked = true;
+        return link;
+      } catch (e) { await t.close().catch(() => {}); throw e; }
+    }));
+    turn = run.catch(() => {});
+    return run;
+  };
   return {
     async requestLoader(beforeOpen?: () => Promise<void>) {
       const d = await pickLoader();
       await beforeOpen?.();
-      const open = (x: USBDevice) => openingUsb(x, () => openWebUsbRockUsb(x));
-      const listed = async () => navigator.usb.getDevices();
-      // what this browser sees before anything is sent: none of it can be the panel coming back. Without that list, the person picks.
-      const before = await listed().catch(() => undefined);
+      [picked, beside, linked] = [d, [], false];
       return openingUsb(d, async () => new RockUsbMaskromLoader(await openWebUsbRockUsb(d), undefined, {
-        // the one device that is new since, with the same USB ID and still without a Loader. Two of them: the person picks.
-        known: async () => {
-          if (!before) return undefined;
-          const back = (await listed()).filter((x) => x !== d && !before.includes(x) && x.productId === d.productId && isMaskromDevice(x));
-          return back[0] && back.length === 1 ? open(back[0]) : undefined;
+        request: async () => {
+          const again = inLoader(await navigator.usb.requestDevice({ filters: [{ vendorId: d.vendorId, productId: d.productId }] }));
+          const link = await open(again);
+          picked = again;
+          return link;
         },
-        request: async () => open(await pickLoader()),
+        restarting: async () => {
+          try { beside = (await navigator.usb.getDevices()).filter((x) => x !== picked); } catch { beside = 'unknown'; }
+        },
       }));
     },
     async knownInstaller() {
-      const d = await knownLoader();
-      return d ? installer(d) : undefined;
+      const here = (await navigator.usb.getDevices()).filter((d) => isRockchip(d) && !runsAndroid(d));
+      if (picked && here.includes(picked)) return installer(picked); // it was in its Loader already
+      // after the restart it is a new device: the only one there, and none that waited beside it
+      const [d, ...more] = here;
+      return d && !more.length && beside !== 'unknown' && !beside.includes(d) ? installer(d) : undefined;
     },
     requestInstaller: async () => installer(await pickLoader()),
   };

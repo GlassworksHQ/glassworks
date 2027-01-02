@@ -16,9 +16,9 @@ export interface AskCopy { title: string; body: string; pick: string }
 
 /**
  * The sheet's words for each ask. The pick after the write (`adb`) has no title of the frame's: the app and the rest of
- * set-up are still to come, and Kiln says so itself on every frame.
+ * set-up are still to come, and Kiln says so itself on every frame. The pick after a reconnect (`reconnect`) is Kiln's own too.
  */
-export type FrameAsks = Record<Exclude<AskKind, 'adb'>, AskCopy> & { adb: Omit<AskCopy, 'title'> };
+export type FrameAsks = Record<Exclude<AskKind, 'adb' | 'reconnect'>, AskCopy> & { adb: Omit<AskCopy, 'title'> };
 
 /** One way to put a device into recovery mode when a frame offers more than one (e.g. ADB vs. hardware bridge). */
 export interface RecoveryMethod {

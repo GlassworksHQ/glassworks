@@ -246,6 +246,8 @@ export function Wizard({ session, frame: source, base }: { session: Session; fra
   const p = { s, session, frame };
   const sp = { s, session, frame: useDisplayFrame(session.standard) };
   const the = frame.the ?? `the ${frame.short}`;
+  // the panel reconnected while only Kiln's loader runs in it: none of the frame's words for its own restarts are true yet
+  const asks = { ...frame.asks, reconnect: { title: frame.asks.fastboot.title, body: t('ask.reconnected'), pick: frame.felPick } };
   const lock = s.screen === 'firing' || s.screen === 'error' ? t('wizard.lock.writing', { the }) : t('wizard.lock', { the });
   const currentPath = typeof window !== 'undefined' ? window.location.pathname : undefined;
   const support = useInstallSupport(frame.id, currentPath);
@@ -304,8 +306,8 @@ export function Wizard({ session, frame: source, base }: { session: Session; fra
         : s.screen === 'undo' ? <Undo {...p} />
         : s.screen === 'undo-remove' ? <UndoRemove {...p} />
         : <Failure s={s} session={session} help={frame.help} frame={frame} base={base} />}
-      <YourTurn s={s} session={session} asks={frame.asks} the={frame.the} frame={frame} />
-      <p className="visually-hidden" aria-live="polite">{announce(t, tx, s, s.ask && { title: askTitle(t, s.ask.kind, frame.asks, the), pick: frame.asks[s.ask.kind].pick }, milestones(s, frame.short, !!frame.recipe.fel.writes, canProveOriginal(frame)).at(-1), sp.frame.silent, frame, session.canUndo, s.failure?.startOver === 'maskrom' && reportAvailability(session, s.flow).enabled)}</p>
+      <YourTurn s={s} session={session} asks={asks} the={frame.the} frame={frame} />
+      <p className="visually-hidden" aria-live="polite">{announce(t, tx, s, s.ask && { title: askTitle(t, s.ask.kind, asks, the), pick: asks[s.ask.kind].pick }, milestones(s, frame.short, !!frame.recipe.fel.writes, canProveOriginal(frame)).at(-1), sp.frame.silent, frame, session.canUndo, s.failure?.startOver === 'maskrom' && reportAvailability(session, s.flow).enabled)}</p>
     </Shell>
   );
 }

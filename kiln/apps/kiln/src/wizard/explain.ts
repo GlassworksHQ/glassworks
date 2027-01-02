@@ -59,6 +59,7 @@ const rules = (): Rule[] => [
   // the connect step's reads, before any write: what to do comes first, and the frame's own steps follow (Failure)
   { test: (e) => e instanceof LoaderStopped && e.why === 'android', title: t('explain.inAndroid.title'), fix: t('explain.inAndroid.fix') },
   { test: (e) => e instanceof LoaderStopped && e.possibleMaskrom, title: t('explain.maskrom.title'), fix: t('explain.maskrom.fix') },
+  { test: (e) => e instanceof LoaderStopped && (e.why === 'warm' || e.why === 'notPicked'), title: t('explain.loaderStopped.title'), fix: t('explain.coldStart.fix') },
   { test: (e) => e instanceof LoaderStopped, title: t('explain.loaderStopped.title'), fix: t('explain.loaderStopped.fix') },
   // the wait at a serial console, before anything is read or written (kiln-core serial.ts)
   ...(['nothing', 'unreadable', 'started', 'passed', 'gone'] as const).map((why) => (

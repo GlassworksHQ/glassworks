@@ -2,10 +2,10 @@
 // @vitest-environment-options { "url": "http://127.0.0.1:5174/dahua-vth5341g" }
 // A panel that installs through its boot ROM: it leaves USB as the loader in its RAM starts, and its partition table may be
 // another version's. The real session, flow, recipe and WebUSB code, with the panel on a simulated port (maskrom-port.ts).
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { LayoutMismatch, webRockUsbMaskrom } from '@glassworks/kiln-core';
+import { LayoutMismatch, LoaderStopped, webRockUsbMaskrom } from '@glassworks/kiln-core';
 import { FakeRockUsbDevice, buildGpt, type GptSpec } from '@glassworks/rockusb/fakes';
 import { VTH_LAYOUT, vthRecipe } from '@glassworks/dahua-vth5341g-installer';
 import { chipInfo } from '@glassworks/dahua-vth5341g-installer/fakes';
@@ -23,22 +23,14 @@ import { MaskromPort, type Stage } from './maskrom-port';
 
 vi.mock('next/link', () => ({ default: ({ href, children, ...p }: { href: string; children: ReactNode }) => <a href={href} {...p}>{children}</a> }));
 
-/** The whole table of the panel Kiln knows (research/hardware.md), and the same one with a larger cache. */
-const KNOWN: GptSpec[] = ([
-  ['uboot', 8192], ['trust', 8192], ['misc', 8192], ['resource', 32768], ['kernel', 65536], ['boot', 65536], ['recovery', 131072], ['backup', 229376], ['security', 8192],
-  ['cache', 131072], ['system', 2375680], ['metadata', 32768], ['vendor', 327680], ['oem', 65536], ['logo', 16384], ['dhstorage', 16384], ['frp', 1024], ['userdata', 11729887],
-] as [string, number][]).reduce<GptSpec[]>((all, [name, sectors]) => {
-  const last = all.at(-1);
-  return [...all, { name, startLba: last ? last.startLba + last.sectors : 0x4000, sectors }];
-}, []);
-const larger = (() => {
-  let moved = 0;
-  return KNOWN.map((p) => {
-    const at = { ...p, startLba: p.startLba + moved, sectors: p.name === 'cache' ? 786432 : p.sectors };
-    moved += at.sectors - p.sectors;
-    return at;
-  });
-})();
+const SAME = [['uboot', 8192], ['trust', 8192], ['misc', 8192], ['resource', 32768], ['kernel', 65536], ['boot', 65536], ['recovery', 131072], ['backup', 229376], ['security', 8192]] as const;
+const table = (rest: readonly (readonly [string, number])[]): GptSpec[] => {
+  let startLba = 0x4000;
+  return [...SAME, ...rest].map(([name, sectors]) => { const at = startLba; startLba += sectors; return { name, startLba: at, sectors }; });
+};
+/** The table Kiln knows, and the one of a panel with 2020 firmware (research/hardware.md). */
+const KNOWN = table([['cache', 131072], ['system', 2375680], ['metadata', 32768], ['vendor', 327680], ['oem', 65536], ['logo', 16384], ['dhstorage', 16384], ['frp', 1024], ['userdata', 11729887]]);
+const larger = table([['cache', 786432], ['system', 3145728], ['metadata', 32768], ['vendor', 786432], ['oem', 262144], ['logo', 16384], ['dhstorage', 16384], ['frp', 1024], ['userdata', 9649119]]);
 
 const counted: Record<string, unknown>[] = [];
 const sessions: Session[] = [];
@@ -66,11 +58,17 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-function bench(table: GptSpec[], stage: Stage = 'rom', options: ConstructorParameters<typeof MaskromPort>[2] = {}) {
+function plugged(table: GptSpec[], stage: Stage = 'rom', options: ConstructorParameters<typeof MaskromPort>[2] = {}) {
   const disk = new FakeRockUsbDevice({ gpt: buildGpt(table), chipInfo: chipInfo('PX30'), bootCopyA: async () => ({ copy: 'copyA', unlocked: true }) });
   disk.unlocked = true;
-  const port = new MaskromPort(disk, stage, options);
-  Object.defineProperty(navigator, 'usb', { configurable: true, get: () => port.usb });
+  return new MaskromPort(disk, stage, options);
+}
+const turn = async (ms = 100) => { await new Promise((r) => { setImmediate(r); }); await vi.advanceTimersByTimeAsync(ms); };
+
+function bench(table: GptSpec[], stage: Stage = 'rom', options: ConstructorParameters<typeof MaskromPort>[2] = {}) {
+  const port = plugged(table, stage, options);
+  let usbNow: () => object = () => port.usb;
+  Object.defineProperty(navigator, 'usb', { configurable: true, get: () => usbNow() });
   const usb = webRockUsbMaskrom(VTH_LAYOUT);
   const reached = vi.fn(() => new Promise<string>(() => {})); // the install's own first step: far enough here
   const session = new Session({
@@ -83,67 +81,172 @@ function bench(table: GptSpec[], stage: Stage = 'rom', options: ConstructorParam
     loadKey: async () => ({ publicKey: 'QAAAAtest kiln@test' }), openTab: () => null, confirm: () => true, download: () => {},
   } as unknown as SessionDeps);
   sessions.push(session);
-  let asks = 0;
-  /** The Connect click, and a click on each question that follows, until the install begins or stops. */
-  const connect = async () => {
+  const asks: string[] = [];
+  const over = () => session.store.state.screen === 'error' || reached.mock.calls.length > 0;
+  /** The Connect click, until the question `kind`, or without one also a click on each question, until the install begins or stops. */
+  const connect = async (until?: string) => {
     session.store.dispatch({ type: 'go', screen: 'connect', flow: 'install' });
-    asks = 0;
     void session.connectFel();
-    for (let i = 0; i < 2000 && session.store.state.screen !== 'error' && !reached.mock.calls.length; i++) {
-      const { ask } = session.store.state;
-      if (ask && !ask.busy && !ask.error) { asks++; void session.asks.click(); }
-      await new Promise((r) => { setImmediate(r); });
-      await vi.advanceTimersByTimeAsync(100);
-    }
-    return { end: session.store.state.screen === 'error' ? 'stopped' : reached.mock.calls.length ? 'installing' : 'stuck', asks };
+    return goOn(until);
   };
-  return { session, port, connect };
+  const goOn = async (until?: string) => {
+    for (let i = 0; i < 1000 && !over(); i++) {
+      const { ask } = session.store.state;
+      if (ask && ask.kind === until) break;
+      if (ask && !ask.busy && !ask.error) { asks.push(ask.kind); void session.asks.click(); }
+      await turn();
+    }
+    return { end: session.store.state.screen === 'error' ? 'stopped' : reached.mock.calls.length ? 'installing' : 'asking', asks };
+  };
+  return { session, port, usb, connect, goOn, show: () => render(<Wizard session={session} frame={kilnFrame} base="/dahua-vth5341g" />), browser: (now: () => object) => { usbNow = now; } };
 }
+const resets = (p: MaskromPort) => p.seen.filter((s) => s.includes('ResetDevice'));
 
-describe('the panel leaves USB as the loader in its RAM starts', () => {
-  it('Kiln opens it again and goes on, with a click for each new connection', async () => {
+describe('the panel reconnects as the loader in its RAM starts', () => {
+  it('the person picks it again, with words that are true then, and Kiln goes on', async () => {
     const b = bench(KNOWN);
-    expect(await b.connect()).toEqual({ end: 'installing', asks: 2 });
+    expect((await b.connect('reconnect')).end).toBe('asking');
+    b.show();
+    const sheet = within(screen.getByRole('dialog'));
+    expect(sheet.getByText('Your panel reconnected. Pick it again to go on.')).toBeTruthy();
+    expect(screen.getByRole('dialog').textContent).not.toMatch(/stock|restarted/);
+    expect(await b.goOn()).toEqual({ end: 'installing', asks: ['reconnect', 'fastboot'] });
     expect(b.port.seen.filter((s) => s.startsWith('usbplug'))).toEqual(['usbplug TestUnitReady', 'usbplug ResetDevice']);
+    expect(b.port.seen.filter((s) => /Write|Erase/.test(s))).toEqual([]);
     expect(counted).toEqual([]);
   });
 
-  it('without a click where the browser remembers the panel', async () => {
-    const b = bench(KNOWN, 'rom', { remembers: true });
-    expect(await b.connect()).toEqual({ end: 'installing', asks: 0 });
+  it('asks even where the browser remembers the panel. After the restart, the only one there needs no click', async () => {
+    expect(await bench(KNOWN, 'rom', { remembers: true }).connect()).toEqual({ end: 'installing', asks: ['reconnect'] });
   });
 
-  it('never opens another panel by itself that waited beside it', async () => {
+  it('a panel that stays connected isn\'t asked about', async () => {
+    expect(await bench(KNOWN, 'rom', { stays: true }).connect()).toEqual({ end: 'installing', asks: ['fastboot'] });
+  });
+});
+
+describe('another panel is never taken for it', () => {
+  it('one that shows up instead, in the same state, gets nothing', async () => {
     const b = bench(KNOWN);
-    const other = new MaskromPort(new FakeRockUsbDevice({ gpt: buildGpt(KNOWN), chipInfo: chipInfo('PX30') }));
-    const open = vi.spyOn(other.device, 'open');
+    const other = plugged(KNOWN, 'usbplug');
+    await b.connect('reconnect');
+    b.port.unplug();
     b.port.others = [other.device];
-    b.session.store.dispatch({ type: 'go', screen: 'connect', flow: 'install' });
-    void b.session.connectFel();
-    for (let i = 0; i < 300 && !b.session.store.state.ask; i++) { await new Promise((r) => { setImmediate(r); }); await vi.advanceTimersByTimeAsync(50); }
-    expect(b.session.store.state.ask?.kind).toBe('fastboot'); // the person picks
-    expect(b.port.stage).toBe('usbplug');
-    expect(open).not.toHaveBeenCalled();
+    for (let i = 0; i < 300; i++) await turn();
+    expect(b.session.store.state.ask?.kind).toBe('reconnect');
     expect(other.seen).toEqual([]);
   });
 
-  it('a panel that stays connected goes on as before', async () => {
-    const b = bench(KNOWN, 'rom', { stays: true });
-    expect(await b.connect()).toEqual({ end: 'installing', asks: 1 });
-    expect(b.port.uploads).toBeGreaterThan(0);
+  it('one that waits in its stock Loader beside it isn\'t opened after the restart, first in the list or alone', async () => {
+    const b = bench(KNOWN, 'rom', { remembers: true });
+    const other = plugged(KNOWN, 'loader');
+    const open = vi.spyOn(other.device, 'open');
+    b.port.others = [other.device];
+    expect((await b.connect('fastboot')).end).toBe('asking');
+    expect(b.port.stage).toBe('loader');
+    b.port.unplug(); // still restarting: only the other one is listed
+    for (let i = 0; i < 100; i++) await turn();
+    expect(b.session.store.state.ask?.kind).toBe('fastboot');
+    expect(open).not.toHaveBeenCalled();
+    expect(other.seen).toEqual([]);
+    expect((await b.goOn()).end).toBe('installing'); // the person's pick
+    expect(other.seen).toEqual([]);
   });
 
-  it('a try that finds that loader running already doesn\'t send it again', async () => {
-    const b = bench(KNOWN, 'usbplug');
-    expect(await b.connect()).toEqual({ end: 'installing', asks: 1 });
-    expect(b.port.uploads).toBe(0);
-    expect(b.port.seen.slice(0, 3)).toEqual(['usbplug 0x471', 'usbplug TestUnitReady', 'usbplug TestUnitReady']);
+  it('with two in their Loader from the start, Kiln stays with the picked one', async () => {
+    const b = bench(KNOWN, 'loader', { remembers: true });
+    const other = plugged(KNOWN, 'loader');
+    b.port.others = [other.device];
+    expect(await b.connect()).toEqual({ end: 'installing', asks: [] });
+    expect(other.seen).toEqual([]);
   });
 
-  it('never writes to the panel on the way', async () => {
+  it('another partition table on one that Kiln looked at by itself doesn\'t end the install', async () => {
     const b = bench(KNOWN);
-    await b.connect();
-    expect(b.port.seen.filter((s) => /Write|Erase/.test(s))).toEqual([]);
+    await b.connect('reconnect');
+    void b.session.asks.click();
+    for (let i = 0; i < 20 && b.port.stage !== 'loader'; i++) await turn(5);
+    const other = plugged(larger, 'loader');
+    b.port.others = [other.device]; // plugged in meanwhile, and allowed before
+    expect((await b.goOn('fastboot')).end).toBe('asking');
+    expect(other.seen).toContain('loader ReadLba');
+    expect((await b.goOn()).end).toBe('installing');
+  });
+
+  it('Kiln\'s own look and the person\'s pick never hold the panel both', async () => {
+    const { port, usb } = bench(KNOWN, 'loader', { remembers: true });
+    const close = vi.spyOn(port.device, 'close');
+    const [known, picked] = await Promise.allSettled([usb.knownInstaller(), usb.requestInstaller()]);
+    expect([known.status, picked.status]).toEqual(['fulfilled', 'rejected']);
+    expect(close).not.toHaveBeenCalled();
+  });
+});
+
+describe('the question can be left', () => {
+  const list = { closed: async () => { throw new DOMException('No device selected.', 'NotFoundError'); } };
+  it.each<[string, (b: ReturnType<typeof bench>) => void]>([
+    ['Escape', () => { fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' }); }],
+    ['Not now', () => { fireEvent.click(screen.getByRole('button', { name: 'Not now' })); }],
+    ['the browser\'s list closed', (b) => { b.browser(() => ({ ...b.port.usb, requestDevice: list.closed })); fireEvent.click(screen.getByRole('button', { name: 'Pick the panel' })); }],
+  ])('%s: the try ends like any other stop, and no restart is sent', async (_how, leave) => {
+    const b = bench(KNOWN);
+    await b.connect('reconnect');
+    b.show();
+    await act(async () => { leave(b); await turn(); await turn(); });
+    expect(b.session.store.state).toMatchObject({ screen: 'error', ask: undefined });
+    expect(screen.queryByRole('dialog')).toBeNull();
+    const page = screen.getByRole('alert').textContent;
+    expect(page).toContain('Unplug your panel, then start again');
+    expect(page).toContain("Don't worry, nothing was written to your panel.");
+    expect(page).toContain("Unplug your panel's power, start it in recovery mode again, then try again.");
+    expect(screen.getByRole('list', { name: 'Recovery mode steps' }).textContent).toContain('Bridge TP1 and TP2');
+    expect(counted).toEqual([expect.objectContaining({ result: 'abandoned', reason: 'usbNotPicked', phase: 'boot' })]);
+    await act(async () => { for (let i = 0; i < 50; i++) await turn(); });
+    expect(resets(b.port)).toEqual([]);
+  });
+
+  it.each<[string, (b: ReturnType<typeof bench>) => void]>([
+    ['it was left', (b) => { b.session.asks.decline(); }], ['the page closed', (b) => { b.session.close(); }],
+  ])('a panel picked after %s is let go of, and gets no command', async (_when, end) => {
+    const b = bench(KNOWN);
+    await b.connect('reconnect');
+    let pick: (d: USBDevice) => void = () => {};
+    b.browser(() => ({ ...b.port.usb, requestDevice: () => new Promise<USBDevice>((done) => { pick = done; }) }));
+    void b.session.asks.click();
+    await turn();
+    const close = vi.spyOn(b.port.device, 'close');
+    const before = b.port.seen.length;
+    end(b);
+    await turn();
+    pick(b.port.device);
+    for (let i = 0; i < 50; i++) await turn();
+    expect(close).toHaveBeenCalled();
+    expect(b.port.seen.slice(before)).toEqual([]);
+  });
+
+  it('after a step before it changed the panel, the page doesn\'t say that nothing was written', async () => {
+    const e = new LoaderStopped('notPicked', 'x');
+    expect(explain(e, 3, 'none', false, 'apps', 2).happened).not.toBe(explain(e, 2, 'none').happened);
+  });
+});
+
+describe('the boot ROM doesn\'t answer', () => {
+  it('a loader that already runs in RAM is unknown: it gets no other command, and the panel needs its power off', async () => {
+    const b = bench(KNOWN, 'usbplug');
+    expect(await b.connect()).toEqual({ end: 'stopped', asks: [] });
+    expect(b.port.seen).toEqual(['usbplug 0x471']);
+    b.show();
+    expect(screen.getByRole('alert').textContent).toContain("Unplug your panel's power, start it in recovery mode again, then try again.");
+    expect(counted).toEqual([expect.objectContaining({ result: 'failure', reason: 'loaderRefused', detail: expect.stringContaining('0x471') })]);
+  });
+
+  it('a panel picked again that is in its own Loader isn\'t the one that was asked for', async () => {
+    const b = bench(KNOWN);
+    await b.connect('reconnect');
+    const other = plugged(KNOWN, 'loader');
+    b.browser(() => ({ ...b.port.usb, requestDevice: async () => other.device }));
+    expect((await b.goOn()).end).toBe('stopped');
+    expect(other.seen).toEqual([]);
   });
 });
 
@@ -157,8 +260,8 @@ describe('a panel with another partition table', () => {
     const detail = String(counted[0]!.detail);
     expect(detail).toContain('cache is at LBA 0x8c000, 786432 sectors, not 0x8c000, 131072.');
     expect(detail).toContain('Chip PX30');
-    expect(detail).toContain('cache+c0000 system+244000');
-    expect(detail).toMatch(/dhstorage\+4000 frp\+400 userdata\+b2fbdf · (?:open · )?USB 2207:330d bcdUSB 0x0201$/);
+    expect(detail).toContain('cache+c0000 system+300000');
+    expect(detail).toMatch(/dhstorage\+4000 frp\+400 userdata\+933bdf · (?:open · )?USB 2207:330d bcdUSB 0x0201$/);
   });
 
   it('says what to do, offers the report with the table in it, and no second try', async () => {
@@ -187,9 +290,17 @@ describe('the table in an error', () => {
     expect(message.length + ' · USB 2207:330d bcdUSB 0x0201'.length + 'LayoutMismatch: '.length).toBeLessThan(detailLimit);
   });
 
-  it('keeps names short and plain, whatever the panel says', () => {
-    const e = new LayoutMismatch('x', '', partitions([{ name: 'a\n<b>@c.d' + 'e'.repeat(40), startLba: 1, sectors: 2 }, { name: '', startLba: 9, sectors: 1 }]));
-    expect(e.message).toBe('x; nothing was changed. Chip unknown, partitions in hex sectors: 1 abc.deeeeeeeeeeeeeee+2 9 unnamed+1');
+  it('names only what Kiln knows, and numbers every other partition', () => {
+    const e = new LayoutMismatch('x', '', partitions([
+      { name: 'boot', startLba: 1, sectors: 2 }, { name: 'unit-7F3K9', startLba: 3, sectors: 1 }, { name: '', startLba: 9, sectors: 1 }, { name: 'userdata', startLba: 10, sectors: 4 },
+    ]));
+    expect(e.message).toBe('x; nothing was changed. Chip unknown, partitions in hex sectors: 1 boot+2 other1+1 9 other2+1 userdata+4');
+    expect(e.table).toContain('\nother1 0x3 1 (0 MiB)\nother2 0x9 1 (0 MiB)\n');
+    expect(JSON.stringify(Object.entries(e)) + e.message).not.toContain('7F3K9');
+  });
+
+  it('knows the name of every partition on the panels we have', () => {
+    for (const all of [KNOWN, larger, Object.keys(NS120.parts).map((name, i) => ({ name, startLba: i, sectors: 1 }))]) expect(new LayoutMismatch('x', '', partitions(all)).table).not.toContain('other');
   });
 
   it('once something was written, the way back is Undo as before', () => {

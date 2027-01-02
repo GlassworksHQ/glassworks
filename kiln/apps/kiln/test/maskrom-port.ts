@@ -20,10 +20,14 @@ export class MaskromPort {
   /** What `navigator.usb` is while this panel is plugged in. */
   get usb() {
     return {
-      requestDevice: async () => this.device, getDevices: async () => [...this.others, ...(this.options.remembers ? [this.device] : [])],
+      requestDevice: async () => this.device, getDevices: async () => [...this.others, ...(this.options.remembers && !this.away ? [this.device] : [])],
       addEventListener() {}, removeEventListener() {},
     };
   }
+
+  /** The cable is out: what was there answers no more. */
+  away = false;
+  unplug() { this.away = true; this.device = this.plug(this.stage); }
 
   private plug(stage: Stage): USBDevice {
     this.stage = stage;

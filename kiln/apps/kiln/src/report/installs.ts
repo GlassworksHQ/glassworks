@@ -98,6 +98,8 @@ const LOADER_STOPS: Record<LoaderStopWhy, string> = {
   garbled: 'usbGarbled',
   refused: 'loaderRefused',
   lost: 'usbLost',
+  warm: 'loaderRefused',
+  notPicked: 'usbNotPicked',
 };
 
 /** The reasons the statistics have already; the error's own sentence tells the causes apart. */
@@ -110,7 +112,7 @@ const SERIAL_STOPS: Record<SerialStopWhy, string> = {
   gone: 'usbLost',
 };
 
-const MASKROM_STOPS: Record<Exclude<LoaderStopWhy, 'android'>, string> = {
+const MASKROM_STOPS: Partial<Record<LoaderStopWhy, string>> = {
   silent: 'maskromSilent',
   garbled: 'maskromGarbled',
   refused: 'maskromRefused',
@@ -129,7 +131,7 @@ export function classifyError(error?: unknown, raw?: string): string | undefined
   if (error instanceof LayoutMismatch) return 'layout';
   if (error instanceof LoaderNotStarted) return 'loaderStart';
   if (error instanceof LoaderStopped) {
-    return failureReason(error.maskromHint && error.why !== 'android' ? MASKROM_STOPS[error.why] : LOADER_STOPS[error.why]);
+    return failureReason((error.maskromHint ? MASKROM_STOPS[error.why] : undefined) ?? LOADER_STOPS[error.why]);
   }
   if (error instanceof SerialStopped) return SERIAL_STOPS[error.why];
   if (error instanceof KeyBlocked) return 'browserKey';
