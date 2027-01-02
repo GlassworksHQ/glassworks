@@ -29,7 +29,7 @@ enum class CallEnd(val key: String) {
         private val RANG_OUT = Regex("local.timeout")
         private val NOBODY_THERE = Regex("timeout|timed.out|unreachable|refused|no.route")
         private val THEY_HUNG_UP = Regex("reset.by.peer")
-        private val NOTHING_TO_SAY = Regex("^$|rejected.by.user|normal|transfer|replaced|user-agent.deleted")
+        private val NOTHING_TO_SAY = Regex("^$|rejected.by.user|\\bnormal\\b|transfer|replaced|user-agent.deleted")
 
         /** A call this panel placed closed with [reason] before it was on. */
         fun ofCall(reason: String): CallEnd {

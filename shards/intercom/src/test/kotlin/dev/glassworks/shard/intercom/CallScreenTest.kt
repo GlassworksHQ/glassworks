@@ -2,8 +2,10 @@
 
 package dev.glassworks.shard.intercom
 
+import android.app.Activity
 import android.graphics.Rect
 import android.os.Looper
+import android.os.SystemClock
 import android.view.View
 import android.view.View.MeasureSpec
 import android.view.ViewGroup
@@ -13,11 +15,10 @@ import android.widget.TextView
 import dev.glassworks.shard.testing.FakeShardContext
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNotNull
-import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
@@ -45,6 +46,8 @@ class CallScreenTest {
 
     private lateinit var context: FakeShardContext
     private lateinit var screen: OverlayCallScreen
+    private lateinit var pairing: PairingCards
+    private var window: Activity? = null
     private fun idle(ms: Long = 50) = shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(ms))
 
     private fun on(stage: Stage, text: Float, language: String) {
@@ -53,14 +56,20 @@ class CallScreenTest {
         context = FakeShardContext(RuntimeEnvironment.getApplication(), "intercom")
         val words = JSONObject(File("src/main/shard/words/$language.json").readText())
         for (k in words.keys()) context.words.messages[k] = words.getString(k)
-        screen = OverlayCallScreen(context, { it.run() }, { error("no calls here") }, CallVolume(context.volume, apply = {}), {})
+        val cards = IntercomCards({ context.overlays })
+        pairing = PairingCards(context, cards) {}
+        screen = OverlayCallScreen(context, cards, { it.run() }, { error("no calls here") }, CallVolume(context.volume, apply = {}), {})
     }
 
     private fun all(v: View): List<View> = listOf(v) + if (v is ViewGroup) (0 until v.childCount).flatMap { all(v.getChildAt(it)) } else emptyList()
     private fun laid(stage: Stage): ViewGroup {
         idle()
         val view = context.overlays.current!!.view as ViewGroup
-        val frame = view.parent as? FrameLayout ?: FrameLayout(context.appContext).also { it.addView(view) }
+        val frame = view.parent as? FrameLayout ?: FrameLayout(context.appContext).also {
+            it.addView(view)
+            // In a window a button can be pressed.
+            window?.setContentView(FrameLayout(context.appContext).apply { addView(it, stage.w, stage.h) })
+        }
         repeat(2) {
             frame.measure(MeasureSpec.makeMeasureSpec(stage.w, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(stage.h, MeasureSpec.EXACTLY))
             frame.layout(0, 0, stage.w, stage.h)
@@ -87,10 +96,10 @@ class CallScreenTest {
             screen.incoming("Front door", camera = true, action = door)
             check(laid(stage), "$what, ringing", "intercom.decline", "intercom.answer", "Open the garden gate")
             screen.dismiss(); idle()
-            screen.inCall("Front door", System.currentTimeMillis(), false, null, null, door)
+            screen.inCall("Front door", SystemClock.elapsedRealtime(), false, null, null, door)
             check(laid(stage), "$what, sound", "intercom.hang_up", "Open the garden gate")
             screen.dismiss(); idle()
-            screen.inCall("Front door", System.currentTimeMillis(), false, CallVideo {}, CameraButton(on = true), door)
+            screen.inCall("Front door", SystemClock.elapsedRealtime(), false, CallVideo {}, CameraButton(on = true), door)
             val frame = laid(stage)
             check(frame, "$what, video", "intercom.hang_up", "Open the garden gate")
             assertTrue("$what: the picture", all(frame).single { it is CallPicture }.height > 0)
@@ -103,7 +112,7 @@ class CallScreenTest {
     @Test fun `with room for everything Hang up stays in one row with the others`() {
         val stage = stages.first { it.name == "1280 x 800" }
         on(stage, 1f, "en")
-        screen.inCall("Front door", System.currentTimeMillis(), false, null, null, null)
+        screen.inCall("Front door", SystemClock.elapsedRealtime(), false, null, null, null)
         val frame = laid(stage)
         val (mute, end) = listOf("Mute mic", "Hang up").map { t -> all(frame).single { it is TextView && it.text.toString() == t } }
         val places = listOf(mute, end).map { v -> Rect(0, 0, v.width, v.height).also { frame.offsetDescendantRectToMyCoords(v, it) } }
@@ -116,20 +125,23 @@ class CallScreenTest {
     @Test fun `a word on the card is never broken, whatever the text's size`() {
         for (stage in stages) for (language in listOf("de", "pt-BR")) {
             on(stage, 2f, language)
-            screen.inCall("Front door", System.currentTimeMillis(), false, null, CameraButton(on = false), null)
+            screen.inCall("Front door", SystemClock.elapsedRealtime(), false, null, CameraButton(on = false), null)
             val frame = laid(stage)
             val volume = all(frame).filterIsInstance<TextView>().single { it.text.startsWith(context.words.messages["intercom.volume"]!!.substringBefore(' ')) }
-            assertEquals("${stage.name}, $language: ${volume.text}", 1, volume.layout.lineCount)
+            assertTrue("${stage.name}, $language: ${volume.text} in ${volume.width}", volume.paint.measureText(volume.text.toString()) <= volume.width - volume.compoundPaddingLeft - volume.compoundPaddingRight + 1)
+            assertTrue("${stage.name}, $language: still large", volume.textSize >= 15 * 1.3f * frame.resources.displayMetrics.density)
             for (button in all(frame).filterIsInstance<TextView>().filter { it.isClickable }) for (line in 0 until button.layout.lineCount - 1) {
                 val end = button.layout.getLineEnd(line)
                 assertTrue("${stage.name}, $language: ${button.text} breaks inside a word", button.text[end - 1].isWhitespace() || button.text[end - 1] == '-')
             }
             screen.dismiss(); idle()
 
-            val cards = PairingCards(context) {}
-            cards.askHere("Hallway", "482915"); idle()
+            pairing.askHere("Hallway", "482915"); idle()
             val card = context.overlays.current!!.view!!
-            card.measure(MeasureSpec.makeMeasureSpec((324 * frame.resources.displayMetrics.density).toInt(), MeasureSpec.EXACTLY), MeasureSpec.UNSPECIFIED)
+            // What a quiet card has inside: 324 dp, or the screen's width less its margins on a small one (OverlayHost).
+            val dp = frame.resources.displayMetrics.density
+            val inside = minOf(324f, frame.resources.displayMetrics.widthPixels / dp - 2 * (12 + 14))
+            card.measure(MeasureSpec.makeMeasureSpec((inside * dp).toInt(), MeasureSpec.EXACTLY), MeasureSpec.UNSPECIFIED)
             card.layout(0, 0, card.measuredWidth, card.measuredHeight)
             val buttons = all(card).filterIsInstance<TextView>().filter { it.isClickable }
             assertEquals(2, buttons.size)
@@ -138,20 +150,58 @@ class CallScreenTest {
         }
     }
 
-    @Test fun `what's said about calls that are over leaves room for the next call's card`() {
-        on(stages[0], 1f, "en")
-        // The panel takes six cards a minute from a shard.
-        repeat(3) {
-            screen.calling("Kitchen", camera = false); idle()
-            screen.failed("Kitchen", "Kitchen didn't answer."); idle()
+    private fun places(frame: ViewGroup) = all(frame).filterIsInstance<TextView>().filter { it.isClickable }
+        .map { v -> Rect(0, 0, v.width, v.height).also { frame.offsetDescendantRectToMyCoords(v, it) } }
+
+    @Test fun `a tap on the door's button moves no other, and neither does Mute or Start video`() {
+        for (stage in stages) for (text in listOf(1f, 2f)) for (language in listOf("de", "pl")) {
+            on(stage, text, language)
+            val what = "${stage.name}, text $text, $language"
+            val labels = context.words.messages
+            val opened = Robolectric.buildActivity(Activity::class.java).setup()
+            window = opened.get()
+            val door = CallAction(CallAction.Config("Tor"), { SystemClock.elapsedRealtime() }) {}
+            screen.incoming("Front door", camera = false, action = door)
+            val before = places(laid(stage))
+            val button = all(laid(stage)).filterIsInstance<TextView>().single { it.text == "Tor" }
+            button.performClick()
+            assertEquals(labels["intercom.action.requested"], button.text.toString())
+            assertEquals("$what: requested", before, places(laid(stage)))
+            idle(2_100)
+            assertEquals("Tor", button.text.toString())
+            assertEquals("$what: and back", before, places(laid(stage)))
+            screen.dismiss(); idle()
+
+            val since = SystemClock.elapsedRealtime()
+            fun on(muted: Boolean, filming: Boolean): List<Rect> {
+                screen.inCall("Front door", since, muted, null, CameraButton(on = filming), null)
+                val frame = laid(stage)
+                val end = all(frame).single { it is TextView && it.text.toString() == labels["intercom.hang_up"] }
+                return listOf(Rect(0, 0, end.width, end.height).also { frame.offsetDescendantRectToMyCoords(end, it) })
+            }
+            val hangUp = on(muted = false, filming = false)
+            for ((muted, filming) in listOf(true to false, true to true, false to true)) assertEquals("$what: Hang up, muted $muted, filming $filming", hangUp, on(muted, filming))
+            screen.dismiss(); idle()
+            opened.pause().stop().destroy()
+            window = null
         }
-        assertEquals(5, context.overlays.shown.size)
-        screen.incoming("Front door", camera = false); idle()
-        assertEquals("the sixth is the call's", 6, context.overlays.shown.size)
-        assertNull(context.overlays.shown.last().title)
-        screen.dismiss(); idle(60_000)
-        screen.incoming("Front door", camera = false); idle()
-        screen.ended("Front door", "Front door ended the call."); idle()
-        assertNotNull("said once there's room", context.overlays.current?.message)
+    }
+
+    @Test fun `a long label of the owner's own leaves every button whole and room to scroll`() {
+        val label = "Open the garden gate for the delivery person and switch on the light over the steps"
+        for (stage in stages) for (text in listOf(1f, 2f)) {
+            on(stage, text, "de")
+            val what = "${stage.name}, text $text"
+            screen.inCall("Front door", SystemClock.elapsedRealtime(), false, CallVideo {}, CameraButton(on = true), CallAction(CallAction.Config(label), { 0L }) {})
+            val frame = laid(stage)
+            for (t in listOf(label, context.words.messages["intercom.hang_up"]!!)) {
+                val button = all(frame).filterIsInstance<TextView>().single { it.text.toString() == t }
+                val at = Rect(0, 0, button.width, button.height).also { frame.offsetDescendantRectToMyCoords(button, it) }
+                assertTrue("$what: $at", Rect(0, 0, frame.width, frame.height).contains(at) && at.height() >= 36 * frame.resources.displayMetrics.density)
+                assertTrue("$what: its lines fit", button.layout.height <= button.height)
+            }
+            assertTrue("$what: room to scroll", all(frame).single { it is ScrollView }.height >= 24 * frame.resources.displayMetrics.density)
+            screen.dismiss(); idle()
+        }
     }
 }

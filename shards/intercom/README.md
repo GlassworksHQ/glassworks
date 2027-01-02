@@ -250,7 +250,8 @@ Android's Do not disturb, silent mode and vibrate mode still silence the ring, a
 - **1.2.0:** Choose the ringtone, a sound of your own included, and how loud it rings. **Hang up**, **Open door**, **Answer**
   and **Decline** stay on the screen with any text size. When a call ends, the panel says why, in its own language. **Add a
   panel** says what went wrong right under the address, has **Cancel**, and gives up after seconds when nobody answers.
-  **Remove** asks first.
+  **Remove** asks first. Only a person ends or declines a call: when the panel needs its screen for something else, or can't
+  show the card yet, the call keeps ringing and its card comes back.
 - **1.1.0:** Video both ways, and a Home Assistant button on door calls.
 
 ## Building it

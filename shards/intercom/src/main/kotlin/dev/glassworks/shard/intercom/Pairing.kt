@@ -83,6 +83,8 @@ class Pairing(
         expire()
         session?.let { s ->
             if (!s.adder || s.otherId != null) return ui.done(null, Outcome.BUSY)
+            // The same one again: its answer is on its way, and couldn't be told from the second's.
+            if (PanelDirectory.same(s.address, address) && s.port == port) return ui.contacting(s.address)
             drop(s)
         }
         val nonce = nonce()
@@ -120,8 +122,13 @@ class Pairing(
             "pair-reveal" -> reveal(address, id, m)
             "pair-confirm" -> confirm(address, id, m)
             "pair-decline" -> session?.takeIf { PanelDirectory.same(it.address, address) }?.let {
-                // Before its answer it's a panel that has another pairing under way.
-                if (it.otherId == id) end(Outcome.DECLINED) else if (it.adder && it.otherId == null) end(Outcome.OTHER_BUSY)
+                when {
+                    // Given up before there was a code: nobody here has seen anything of it.
+                    !it.adder && it.otherId == id && it.code == null -> session = null
+                    it.otherId == id -> end(Outcome.DECLINED)
+                    // Before its answer it's a panel that has another pairing under way.
+                    it.adder && it.otherId == null -> end(Outcome.OTHER_BUSY)
+                }
             }
         }
     }
@@ -161,7 +168,7 @@ class Pairing(
     private fun request(address: String, id: String, m: JSONObject) {
         if (!admit(address)) return
         if (session != null) {
-            send(address, m.optInt("port", DEFAULT_PORT), body("pair-decline").toString())
+            send(address, port(m), body("pair-decline").toString())
             return
         }
         val pk = key(m) ?: return
@@ -171,11 +178,13 @@ class Pairing(
             otherId = id, otherName = name, otherPk = pk, commit = commit)
         session = s
         send(address, s.port, body("pair-reply").put("name", myName()).put("pk", Identity.b64(me.publicKey))
-            .put("port", myPort).put("n", Identity.b64(s.myNonce)).toString())
+            .put("port", myPort).put("n", Identity.b64(s.myNonce)).put("c", m.optString("c")).toString())
     }
 
     private fun reply(address: String, id: String, m: JSONObject) {
         val s = session?.takeIf { it.adder && PanelDirectory.same(it.address, address) && it.otherId == null } ?: return
+        // It says which request it answers, since 1.2: one that was stopped may have crossed it.
+        if (m.has("c") && m.optString("c") != Identity.b64(sha256(s.myNonce))) return
         s.otherId = id
         s.otherName = name(m) ?: return end(Outcome.FAILED)
         s.otherPk = key(m) ?: return end(Outcome.FAILED)
@@ -188,10 +197,11 @@ class Pairing(
 
     private fun reveal(address: String, id: String, m: JSONObject) {
         val s = session?.takeIf { !it.adder && PanelDirectory.same(it.address, address) && it.otherId == id && it.code == null } ?: return
-        val nonce = m.optString("n").let(Identity::unb64)?.takeIf { it.size == NONCE } ?: return end(Outcome.FAILED)
-        if (!MessageDigest.isEqual(sha256(nonce), s.commit)) {
+        val nonce = m.optString("n").let(Identity::unb64)?.takeIf { it.size == NONCE }
+        if (nonce == null || !MessageDigest.isEqual(sha256(nonce), s.commit)) {
             log("pairing: the other panel's nonce didn't match its commitment")
-            return end(Outcome.FAILED)
+            // No code yet, so nobody here knows of it. The other panel hears that it's over.
+            return drop(s)
         }
         s.otherNonce = nonce
         s.code = code(s.otherPk!!, me.publicKey, nonce, s.myNonce)

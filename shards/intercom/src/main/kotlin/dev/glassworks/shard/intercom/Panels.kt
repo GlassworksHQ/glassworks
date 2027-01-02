@@ -21,7 +21,8 @@ class Panels(
     private val sip: () -> Sip?,
     /** Seconds since the epoch: what proofs are dated with. */
     private val nowS: () -> Long,
-    private val nowMs: () -> Long,
+    /** What pairing is timed with: never the wall clock, which the network sets. */
+    private val elapsedMs: () -> Long,
     private val ui: Pairing.Ui,
     private val log: (String) -> Unit = {},
 ) : PanelGate {
@@ -30,7 +31,7 @@ class Panels(
     @Volatile private var addresses: List<String> = emptyList()
 
     val pairing = Pairing(
-        identity, myName, PORT, nowMs,
+        identity, myName, PORT, elapsedMs,
         send = { address, port, body -> sip()?.message(uri(address, port), body) ?: NOT_RUNNING },
         ui = ui,
         isLocal = { directory.local(it) },
@@ -140,20 +141,41 @@ class Panels(
     // Settings
 
     /**
-     * The Panels rows: this panel, every other with Call, Remove for the paired ones, and Add a panel. [pairing] is
-     * where a pairing stands, said under Add a panel, with Confirm and Decline when [askingHere] and Cancel when
-     * [canCancel]: a card can't show above the settings, so the person who added a panel from them still sees how it went.
-     *
-     * [removing] is the panel whose Remove was tapped: its row asks first. Keep stands where Remove was, so a second tap
-     * in the same place removes nothing.
+     * Where a pairing stands, said under Add a panel: a card can't show above the settings, so the person who added a
+     * panel from them still sees how it went. [waits]: what it waits for. [ok] is the key of the row that puts it away once
+     * it's over, which stands where the question did.
      */
-    fun rows(pairing: String? = null, askingHere: Boolean = false, canCancel: Boolean = false, removing: String? = null): List<Setting> {
+    class Line(val text: String, val waits: Waits = Waits.NOTHING, val ok: String? = null)
+
+    enum class Waits {
+        NOTHING,
+        /** The other panel. The person here can cancel. */
+        THERE,
+        /** This panel's person, for Confirm or Decline. */
+        HERE,
+    }
+
+    /** What's asked or said about removing the paired panel [id]: whether to, and then that it's done. */
+    class Removal(val id: String, val name: String, val done: Boolean = false)
+
+    /**
+     * The Panels rows: this panel, every other with Call, Remove for the paired ones, and Add a panel with its [line].
+     *
+     * No row goes away or changes what it does by itself while another that does something could come up into its place: a
+     * tap meant for it would do that instead. A question waits until it's answered, and what's over stays as an OK. In
+     * [removal]'s question, Keep stands where Remove was, so a second tap in the same place removes nothing.
+     */
+    fun rows(line: Line? = null, removal: Removal? = null): List<Setting> {
         val w = words()
         val here = PeerRecord.publishable(addresses).firstOrNull()?.let { "$it:$PORT" } ?: w("intercom.panels.no_address")
         val items = ArrayList<Setting>()
         items += Setting.Note(w("intercom.panels.this", "name" to myName(), "address" to here))
         val entries = directory.entries()
         if (entries.isEmpty()) items += Setting.Note(w("intercom.panels.none"))
+        // Removed, it may be gone from the list: what says so stays on top of the others until it's read.
+        if (removal?.done == true) {
+            items += Setting.Button(REMOVE_NOW + key(removal.id), removal.name, w("intercom.panels.removed"), w("intercom.ok"))
+        }
         for (e in entries) {
             val via = when {
                 PanelDirectory.Via.PAIRED in e.via -> w("intercom.panels.via_paired")
@@ -161,8 +183,8 @@ class Panels(
                 else -> w("intercom.panels.via_network")
             }
             items += Setting.Button(CALL + key(e.id), e.name, via, w("intercom.panels.call"))
-            if (PanelDirectory.Via.PAIRED in e.via && e.id == removing) {
-                items += Setting.Button(KEEP + key(e.id), w("intercom.panels.remove_ask", "name" to e.name),
+            if (PanelDirectory.Via.PAIRED in e.via && removal?.done == false && e.id == removal.id) {
+                items += Setting.Button(REMOVE + key(e.id), w("intercom.panels.remove_ask", "name" to e.name),
                     w("intercom.panels.remove_detail"), w("intercom.panels.keep"))
                 items += Setting.Button(REMOVE_NOW + key(e.id), w("intercom.panels.remove_title", "name" to e.name), "", w("intercom.panels.remove"))
             } else if (PanelDirectory.Via.PAIRED in e.via) {
@@ -171,18 +193,20 @@ class Panels(
             }
         }
         items += Setting.Text(ADD, w("intercom.panels.add_title"), w("intercom.panels.add_detail"), "", dev.glassworks.shard.SettingEntity.NONE)
-        if (pairing != null) items += Setting.Note(pairing)
-        if (pairing != null && askingHere) {
+        if (line == null) return items
+        items += Setting.Note(line.text)
+        if (line.waits == Waits.HERE) {
             items += Setting.Button(PAIR_YES, w("intercom.pair.confirm"), "", w("intercom.pair.confirm"))
             items += Setting.Button(PAIR_NO, w("intercom.pair.decline"), "", w("intercom.pair.decline"))
         }
-        if (pairing != null && canCancel) items += Setting.Button(PAIR_CANCEL, w("intercom.pair.cancel_title"), "", w("intercom.pair.cancel"))
+        if (line.ok != null) items += Setting.Button(line.ok, w("intercom.pair.title"), "", w("intercom.ok"))
+        if (line.waits == Waits.THERE) items += Setting.Button(PAIR_CANCEL, w("intercom.pair.cancel_title"), "", w("intercom.pair.cancel"))
         return items
     }
 
-    /** Which panel a row's button is for: [CALL], [REMOVE], [REMOVE_NOW] or [KEEP] and the panel, or null for another key. */
+    /** Which panel a row's button is for: [CALL], [REMOVE] or [REMOVE_NOW] and the panel, or null for another key. */
     fun button(key: String): Pair<String, PanelDirectory.Entry?>? {
-        val kind = listOf(CALL, REMOVE, REMOVE_NOW, KEEP).firstOrNull { key.startsWith(it) } ?: return null
+        val kind = listOf(CALL, REMOVE, REMOVE_NOW).firstOrNull { key.startsWith(it) } ?: return null
         val short = key.removePrefix(kind)
         val entry = directory.entries().firstOrNull { key(it.id) == short }
             ?: loadPaired().firstOrNull { key(it.id) == short }?.let { PanelDirectory.Entry(it.id, it.name, it.addresses, it.port, it.fp, setOf(PanelDirectory.Via.PAIRED)) }
@@ -241,9 +265,9 @@ class Panels(
     companion object {
         const val PORT = SipConfig.SIP_PORT
         const val CALL = "call_"
+        /** Asks, and while it asks it's Keep. */
         const val REMOVE = "remove_"
         const val REMOVE_NOW = "forget_"
-        const val KEEP = "keep_"
         const val ADD = "add_panel"
         const val PAIR_YES = "pair_confirm"
         const val PAIR_NO = "pair_decline"

@@ -58,15 +58,18 @@ class OwnSound(
     fun set() {
         val address = prefs.getString(ADDRESS, "").orEmpty().trim()
         val next = if (address.isEmpty()) null else Try(address)
-        synchronized(lock) {
-            running?.stop()
+        val before = synchronized(lock) {
+            val before = running
             running = next
             problem = null
             if (next == null) {
                 prefs.edit().remove(KEPT).apply()
                 kept.delete()
             }
+            before
         }
+        // Without the lock, which the settings take on the main thread: closing a connection can wait for the network.
+        before?.stop()
         changed()
         if (next != null) Thread({ run(next) }, "intercom-ringtone").apply { isDaemon = true }.start()
     }
@@ -86,7 +89,9 @@ class OwnSound(
     }
 
     /** Drops a download still going; the next start resumes it. */
-    fun stop() = synchronized(lock) { running?.stop(); running = null }
+    fun stop() {
+        synchronized(lock) { running.also { running = null } }?.stop()
+    }
 
     /** What the settings say: whether there's a sound, one on its way, or why there isn't. */
     fun line(w: Words): String {

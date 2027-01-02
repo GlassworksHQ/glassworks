@@ -97,7 +97,10 @@ class PairingTest {
         }
         a.pairing.start(b.address, 5060)
         assertNull("no card on the other panel", b.askedCode)
-        assertEquals(listOf(Outcome.FAILED), b.outcomes)
+        assertTrue("nobody there has seen anything of it", b.outcomes.isEmpty())
+        assertEquals("and the one who started it hears", listOf(Outcome.DECLINED), a.outcomes)
+        b.pairing.answer(true)
+        assertTrue(b.pinned.isEmpty())
     }
 
     @Test fun `an old confirmation replayed into a new pairing pins nothing`() {
@@ -200,9 +203,13 @@ class PairingTest {
         a.pairing.start(b.address, 5060)
         b.pairing.answer(true)
         assertEquals(Outcome.PAIRED, a.outcomes.last())
-        // Only what this panel started.
+        // Only what this panel started: the one that's asked can say no, and doesn't cancel.
+        a.pairing.start(b.address, 5060)
+        b.outcomes.clear()
         b.pairing.cancel()
-        assertEquals(Outcome.PAIRED, b.outcomes.last())
+        assertTrue(b.outcomes.isEmpty())
+        b.pairing.answer(true)
+        assertEquals(listOf(Outcome.PAIRED), b.outcomes)
     }
 
     @Test fun `a panel busy with another pairing says so at once`() {
@@ -227,6 +234,68 @@ class PairingTest {
         b.deliver = { from, body -> a.pairing.received(from, body) }
         a.pairing.start(b.address, 5060)
         assertEquals(a.shownCode, b.askedCode)
+    }
+
+    @Test fun `a pairing given up before its code says nothing on the other panel`() {
+        val (a, b) = panels()
+        val toA = b.deliver
+        b.deliver = { _, _ -> }
+        a.pairing.start(b.address, 5060)
+        a.pairing.cancel()
+        assertTrue("nobody there saw it", b.outcomes.isEmpty())
+        b.deliver = toA
+        a.pairing.start(b.address, 5060)
+        assertEquals(a.shownCode, b.askedCode)
+    }
+
+    @Test fun `the same address twice, or again after Cancel, shows one code on both, whatever answer comes late`() {
+        val (a, b) = panels()
+        val late = ArrayList<String>()
+        val toA = b.deliver
+        b.deliver = { _, body -> late += body }
+        a.pairing.start(b.address, 5060)
+        a.pairing.start(b.address, 5060)
+        assertEquals("the first goes on", 1, late.size)
+        b.deliver = toA
+        a.pairing.received(b.address, late.single())
+        assertTrue(a.shownCode != null)
+        assertEquals(a.shownCode, b.askedCode)
+        a.pairing.cancel()
+
+        late.clear()
+        b.deliver = { _, body -> late += body }
+        a.pairing.start(b.address, 5060)
+        a.pairing.cancel()
+        a.shownCode = null
+        a.pairing.start(b.address, 5060)
+        b.deliver = toA
+        a.pairing.received(b.address, late[0])
+        assertNull("the answer to the one that was stopped", a.shownCode)
+        a.pairing.received(b.address, late[1])
+        assertEquals(a.shownCode, b.askedCode)
+        b.pairing.answer(true)
+        assertEquals(Outcome.PAIRED, a.outcomes.last())
+    }
+
+    @Test fun `an answer from a panel that doesn't name the request yet still counts`() {
+        val (a, b) = panels()
+        val toA = b.deliver
+        b.deliver = { from, body -> toA(from, JSONObject(body).apply { remove("c") }.toString()) }
+        a.pairing.start(b.address, 5060)
+        assertEquals(a.shownCode, b.askedCode)
+    }
+
+    @Test fun `a busy panel's no goes to a port there is`() {
+        val (a, b) = panels()
+        a.pairing.start(b.address, 5060)
+        val ports = ArrayList<Int>()
+        val c = Panel("Attic", "10.9.0.12")
+        c.pairing = Pairing(c.identity, { c.name }, 5060, { now }, { _, port, _ -> ports += port; 0 }, c, { true })
+        c.pairing.start(a.address, 5060)
+        ports.clear()
+        for (port in listOf(0, 70_000, 5070)) c.pairing.received("10.9.0.66", JSONObject().put("v", 1).put("t", "pair-request").put("id", Identity.newId()).put("port", port).toString())
+        assertEquals(listOf(Pairing.DEFAULT_PORT, Pairing.DEFAULT_PORT, 5070), ports)
+        c.pairing.cancel()
     }
 
     @Test fun `messages from the internet, or from this panel, are ignored`() {

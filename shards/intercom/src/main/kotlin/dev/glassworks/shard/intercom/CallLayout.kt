@@ -3,7 +3,10 @@
 package dev.glassworks.shard.intercom
 
 import android.content.Context
+import android.os.Build
+import android.text.TextUtils
 import android.util.TypedValue
+import android.view.KeyEvent
 import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
@@ -20,9 +23,11 @@ import android.widget.TextView
  * with [loose] (Mute mic, Start video) at its end, scrolls above them when large text or a small panel leaves it no room,
  * with a scroll bar and a faded edge to say so. With room for it all, Hang up stands in one row with [loose].
  */
-internal class CallLayout(
+class CallLayout internal constructor(
     ctx: Context, private val picture: CallPicture?, private val column: LinearLayout, private val name: TextView,
-    private val pinned: CallButtons, private val loose: CallButtons?, private val action: TextView?, private val rowGap: Int,
+    private val pinned: CallButtons, private val loose: CallButtons?, private val action: TextView?,
+    /** Buttons like [action], on no screen, with each thing it may say: it's as high as the higher, so nothing moves when it changes. */
+    private val actionSays: List<TextView>, private val rowGap: Int,
 ) : ViewGroup(ctx) {
     private val density = resources.displayMetrics.density
     private fun dp(n: Int) = (density * n).toInt()
@@ -41,15 +46,52 @@ internal class CallLayout(
 
     /** The text size each of the pinned buttons had before [squeeze] made it smaller, and what it was made for. */
     private val usual = HashMap<TextView, Float>()
-    private var squeezedFor: List<Any?>? = null
+    private var squeezedFor: List<Int>? = null
     private val actionPad = action?.paddingTop ?: 0
+
+    /** Back was pressed in the event that's being handled now. */
+    private var backNow = false
+
+    /** Whether the card left the screen by Back: a person's, and not the panel's doing ([IntercomCards]). */
+    internal var closedByBack = false
+        private set
 
     init {
         layoutParams = FrameLayout.LayoutParams(-1, -1)
         if (picture != null) addView(picture)
         addView(scroll)
         addView(pinned)
-        action?.let(::addView)
+        action?.let {
+            // A label of the owner's own can be any length. TalkBack reads all of it.
+            for (b in actionSays + it) { b.maxLines = ACTION_LINES; b.ellipsize = TextUtils.TruncateAt.END }
+            addView(it)
+        }
+        if (Build.VERSION.SDK_INT >= 28) WatchBack.on(this)
+    }
+
+    /** The panel closes the card, if it does, before the key's event is done: before what's posted here. */
+    private fun backPressed() {
+        backNow = true
+        post { backNow = false }
+    }
+
+    override fun onAttachedToWindow() {
+        super.onAttachedToWindow()
+        closedByBack = false
+    }
+
+    override fun onDetachedFromWindow() {
+        closedByBack = backNow
+        super.onDetachedFromWindow()
+    }
+
+    /** Its own class: Android 8 doesn't have what it names. There, Back only brings the card back. */
+    @android.annotation.TargetApi(28)
+    private object WatchBack {
+        fun on(view: CallLayout) = view.addOnUnhandledKeyEventListener { _, event ->
+            if (event.keyCode == KeyEvent.KEYCODE_BACK && event.action == KeyEvent.ACTION_UP && !event.isCanceled) view.backPressed()
+            false
+        }
     }
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
@@ -75,7 +117,7 @@ internal class CallLayout(
         val fit = if (natural > 0f) minOf(size, maxOf(dp(24).toFloat(), width * 0.96f / natural)) else size
         if (kotlin.math.abs(name.textSize - fit) > 0.5f) name.setTextSize(TypedValue.COMPLEX_UNIT_PX, fit)
         val reserve = if (video != null && !side) minOf(h / 4, dp(96)) + gap else 0
-        val body = controls(width, (h - reserve).coerceAtLeast(0))
+        val body = controls(width, (h - reserve).coerceAtLeast(0), if (reserve == 0) h else h - gap - dp(LEAST_PICTURE_DP))
         val height = when {
             video == null -> body
             side -> {
@@ -91,8 +133,11 @@ internal class CallLayout(
         setMeasuredDimension(w, resolveSize(height, heightMeasureSpec))
     }
 
-    /** Measures the controls for [width] and at most [max], and returns their height. */
-    private fun controls(width: Int, max: Int): Int {
+    /**
+     * Measures the controls for [width] and at most [max], and returns their height. Where that leaves hardly anything for
+     * what scrolls, the picture gives it some of its own room: up to [limit].
+     */
+    private fun controls(width: Int, max: Int, limit: Int): Int {
         squeeze(width, (max * PINNED_MOST).toInt())
         val each = loose?.inOneRow(width, pinned.views)
         oneRow = each != null
@@ -107,14 +152,17 @@ internal class CallLayout(
             measurePinned(width, width)
             whole = natural(width)
         }
-        scroll.measure(exactly(width), atMost(minOf(whole, max - below())))
+        val room = maxOf(max - below(), minOf(dp(LEAST_SCROLL_DP), limit - below()))
+        scroll.measure(exactly(width), atMost(minOf(whole, room)))
         return scroll.measuredHeight + below()
     }
 
     /** [action] is as wide as the controls, also while [pinned] has only a part of its row. */
     private fun measurePinned(pinnedWidth: Int, width: Int) {
         pinned.measure(exactly(pinnedWidth), MeasureSpec.UNSPECIFIED)
-        action?.measure(exactly(width), MeasureSpec.UNSPECIFIED)
+        if (action == null) return
+        actionSays.forEach { it.measure(exactly(width), MeasureSpec.UNSPECIFIED) }
+        action.measure(exactly(width), exactly(actionSays.maxOf { it.measuredHeight }))
     }
 
     /** What scrolls, at its full height. */
@@ -139,24 +187,28 @@ internal class CallLayout(
 
     /**
      * Makes the pinned buttons' text smaller when they'd take more than [most] of the height: a small panel with very
-     * large text and a long label. Done once for each size and label, as a new text size asks for another layout.
+     * large text and a long label. Done once for each size, as a new text size asks for another layout, and never because
+     * the action says something else for a moment: a button mustn't move under a finger.
      */
     private fun squeeze(width: Int, most: Int) {
-        val buttons = pinned.views.filterIsInstance<TextView>() + listOfNotNull(action)
-        val now = listOf(width, most) + buttons.map { it.text.toString() }
+        val doors = actionSays + listOfNotNull(action)
+        val buttons = pinned.views.filterIsInstance<TextView>() + doors
+        val now = listOf(width, most)
         if (now == squeezedFor) return
         squeezedFor = now
         var part = 1f
         while (true) {
             for (b in buttons) {
-                val size = usual.getOrPut(b) { b.textSize } * part
+                // The text stops getting smaller where it would be hard to read, and only the room around it still does.
+                val whole = usual.getOrPut(b) { b.textSize }
+                val size = maxOf(whole * part, minOf(whole, dp(SMALLEST_DP).toFloat()))
                 if (kotlin.math.abs(b.textSize - size) > 0.5f) b.setTextSize(TypedValue.COMPLEX_UNIT_PX, size)
             }
             pinned.squeeze = part
-            action?.let { it.setPadding(it.paddingLeft, (actionPad * part).toInt(), it.paddingRight, (actionPad * part).toInt()) }
+            for (b in doors) b.setPadding(b.paddingLeft, (actionPad * part).toInt(), b.paddingRight, (actionPad * part).toInt())
             oneRow = false
             measurePinned(width, width)
-            if (below() <= most || buttons.all { it.textSize <= dp(SMALLEST_DP) }) return
+            if (below() <= most || part < SMALLEST_PART) return
             part *= 0.9f
         }
     }
@@ -202,5 +254,9 @@ internal class CallLayout(
         /** The most of the height the pinned buttons may take. */
         const val PINNED_MOST = 0.7f
         const val SMALLEST_DP = 14
+        const val SMALLEST_PART = 0.3f
+        const val LEAST_SCROLL_DP = 48
+        const val LEAST_PICTURE_DP = 24
+        const val ACTION_LINES = 2
     }
 }

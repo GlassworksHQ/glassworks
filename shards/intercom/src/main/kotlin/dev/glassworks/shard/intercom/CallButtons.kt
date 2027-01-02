@@ -22,6 +22,8 @@ import kotlin.math.ceil
  */
 internal class CallButtons(
     ctx: Context, buttons: List<View>, private val rowHeight: Int, private val gap: Int, private val air: Int = gap,
+    /** What a button may say instead of its label now: it gets room for either. */
+    private val other: (String) -> String? = { null },
 ) : ViewGroup(ctx) {
     private var rows = listOf(buttons)
 
@@ -52,9 +54,12 @@ internal class CallButtons(
         return each.takeIf { (views + more).all { wanted(it) <= each } }
     }
 
-    /** The width a button's label takes on one line. */
-    private fun wanted(button: View): Int = if (button !is TextView) 0 else
-        maxOf(button.minimumWidth, ceil(Layout.getDesiredWidth(button.text, button.paint)).toInt() + button.compoundPaddingLeft + button.compoundPaddingRight)
+    /** The width a button takes with its label on one line, or with its [other] one. */
+    private fun wanted(button: View): Int {
+        if (button !is TextView) return 0
+        val label = maxOf(Layout.getDesiredWidth(button.text, button.paint), other(button.text.toString())?.let { Layout.getDesiredWidth(it, button.paint) } ?: 0f)
+        return maxOf(button.minimumWidth, ceil(label).toInt() + button.compoundPaddingLeft + button.compoundPaddingRight)
+    }
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         val width = MeasureSpec.getSize(widthMeasureSpec)

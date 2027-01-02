@@ -211,7 +211,7 @@ class CallsTest {
     @Test fun `a call that was on says whether they hung up or it broke off`() {
         // A BYE is ECONNRESET to re's sipsess: the other side's hang-up, not a lost connection.
         assertEquals("Front door ended: HUNG_UP Front door", talked("Connection reset by peer [104]"))
-        for (lost in listOf("rtp stream error", "Connection timed out [110]", "Network is unreachable [101]", "500 Server Internal Error"))
+        for (lost in listOf("rtp stream error", "Abnormal end", "Connection timed out [110]", "Network is unreachable [101]", "500 Server Internal Error"))
             assertEquals(lost, "Front door: LOST Front door", talked(lost))
         for (quiet in listOf("", "Normal", "Call transfered", "User-Agent deleted")) assertNull(quiet, talked(quiet))
     }
@@ -226,6 +226,18 @@ class CallsTest {
         sip.send(SipEvent.Closed("o", "487 Request Terminated"))
         assertTrue(said.toString(), said.isEmpty())
         assertEquals("101: DECLINED 101", unanswered("486 Busy Here"))
+    }
+
+    @Test fun `a panel that answers wrongly after the call was ended here says nothing`() {
+        for (ended in listOf(false, true)) {
+            said.clear()
+            val calls = panelCalls(Gate(trust = false))
+            assertNull(calls.dialPanel("Kitchen", "b000000000000002", "sip:gw-panel@10.0.0.40:5060") { _, _ -> "proof" })
+            sip.send(SipEvent.Outgoing("p", "sip:gw-panel@10.0.0.40:5060"))
+            if (ended) assertNull(calls.hangUp())
+            sip.send(SipEvent.Established("p", PanelCall("10.0.0.40", "forged", "sha-256 BB")))
+            assertEquals(if (ended) emptyList<String>() else listOf("Kitchen: couldn't verify Kitchen"), said)
+        }
     }
 
     @Test fun `a caller who gives up before an answer is no news, and an answer that fails is`() {

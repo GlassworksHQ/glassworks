@@ -92,7 +92,8 @@ class Calls(
     private val gate: PanelGate? = null,
     /** This panel's camera, for the other side to see. */
     private val camera: CallCamera = CallCamera.None,
-    private val clock: () -> Long = System::currentTimeMillis,
+    /** What a call's length is counted with. */
+    private val clock: () -> Long = SystemClock::elapsedRealtime,
     /** The optional button for this SIP address, and the event a person can request on its card. */
     private val actionConfig: (String) -> CallAction.Config? = { null },
     private val actionPressed: () -> Unit = {},
@@ -321,7 +322,7 @@ class Calls(
             ?: PanelGate.Check.Refused(CallSignature.Verdict.NO_HEADER, s.panel)
         if (check is PanelGate.Check.Refused) {
             log("hung up on ${s.panel!!.take(4)}…: its answer didn't prove it (${check.why.name.lowercase()})")
-            screen.failed(s.target, gate?.failed(s.target, "", check.why) ?: s.target)
+            if (!endedHere) screen.failed(s.target, gate?.failed(s.target, "", check.why) ?: s.target)
             sip.hangUp(e.id)
             ended("")
             return
