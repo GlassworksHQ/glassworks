@@ -466,6 +466,7 @@ internal class BuildScheduler(private val view: VitroView) {
      * (tests that post their own chunks). [SlicedBuild.restBudget] reads it once.
      */
     var frameWorkStartedAt = -1L
+    internal val offscreenPace = OffscreenFramePace(this)
 
     /** The message a chunk runs in: an ordinary one, which a pending frame's barrier holds back ([postSlice]). */
     fun chunkMessage(task: Runnable): android.os.Message = android.os.Message.obtain(view.mainHandler, task)
@@ -500,15 +501,10 @@ internal class BuildScheduler(private val view: VitroView) {
     }
 
     /** Continues an off-screen build of [index] in small [OFFSCREEN_SLICE_BUDGET_MS] slices, one per frame. */
-    fun startOffscreenSliced(
-        index: Int,
-        viewCfg: ViewConfig,
-        unfinished: UnfinishedBuild,
-        firstSliceFrom: Long? = null,
-        deferFirstSlice: Boolean = false,
-    ) {
+    fun startOffscreenSliced(index: Int, viewCfg: ViewConfig, unfinished: UnfinishedBuild, firstSliceFrom: Long? = null, deferFirstSlice: Boolean = false) {
         VitroThreads.assertMain("BuildScheduler.startOffscreenSliced")
         frameWorkStartedAt = -1L
+        offscreenPace.reset()
         val b = SlicedBuild(this, index, viewCfg, 0L, unfinished, foreground = false)
         building = b
         if (deferFirstSlice) b.schedule() else runSlice(b, start = firstSliceFrom)
@@ -517,7 +513,7 @@ internal class BuildScheduler(private val view: VitroView) {
     /** Between slices, keep the unfinished steps for a later slice or a foreground opening. */
     fun pauseBuild() {
         VitroThreads.assertMain("BuildScheduler.pauseBuild")
-        frameWorkStartedAt = -1L
+        frameWorkStartedAt = -1L; offscreenPace.reset()
         val b = building ?: return
         // During make or section prep, steps have left the queue but their cards aren't in the tree.
         // A navigation from this same callback must rebuild before the interrupted slice can clean up.
@@ -532,6 +528,7 @@ internal class BuildScheduler(private val view: VitroView) {
      */
     fun cancelBuild(dropPartial: Boolean) {
         VitroThreads.assertMain("BuildScheduler.cancelBuild")
+        offscreenPace.reset()
         val b = building ?: return
         building = null
         b.unschedule()
@@ -555,9 +552,12 @@ internal class BuildScheduler(private val view: VitroView) {
             view.idlePreparer.onOffscreenPaused()
             return
         }
-        if (!b.foreground && runOffscreenPhase(b)) return
+        val frameSpent = if (!b.foreground) offscreenPace.takeFrameSpent() else 0L
+        if (!b.foreground && offscreenPace.shouldYield(frameSpent)) { b.schedule(); return }
+        val offscreenBudgetMs = offscreenPace.budgetFor(frameSpent)
+        if (!b.foreground && runOffscreenPhase(b, offscreenBudgetMs)) return
         val budgetMs = when {
-            !b.foreground -> OFFSCREEN_SLICE_BUDGET_MS
+            !b.foreground -> offscreenBudgetMs
             start == null -> b.restBudget()
             else -> SLICE_BUDGET_MS
         }
@@ -590,10 +590,10 @@ internal class BuildScheduler(private val view: VitroView) {
                 val counted = !typing && (made.isNotEmpty() || from != began)
                 if (made.lastOrNull()?.first?.joinsNext != true) {
                     val spent = if (counted) sliceClock() - from else 0L
-                    if (spent > budgetMs) break
-                    // Leave room for a medium card without paying for a traversal after every one (#5001).
-                    val twoThirdsSpent = spent * 3 >= budgetMs * 2
-                    if (!typing && made.isNotEmpty() && isHeavyCard(b.steps.first().card, twoThirdsSpent)) break
+                    if (if (b.foreground) spent > budgetMs else spent >= budgetMs) break
+                    val twoThirdsSpent = !b.foreground || spent * 3 >= budgetMs * 2
+                    val nextCard = b.steps.first().card
+                    if (!typing && made.isNotEmpty() && (isHeavyCard(nextCard, twoThirdsSpent) || (!b.foreground && nextCard.needsParts()))) break
                 } else if (counted && sliceClock() - from > budgetMs * JOINED_OVERRUN) {
                     // A card that shares a grid row with the one before it comes with it, past the budget, up to
                     // [JOINED_OVERRUN] budgets: a section of staggered multi-row cards is one long chain of shared rows,
@@ -603,7 +603,7 @@ internal class BuildScheduler(private val view: VitroView) {
                 }
                 val step = if (b.foreground) b.steps.removeFirst() else b.steps.first()
                 val card = if (b.foreground) step.finishCard() else view.trackOffscreenFontAsks(b.index) {
-                    view.prepareCard(b, step, from)
+                    view.prepareCard(b, step, from, budgetMs)
                 } ?: break
                 if (!b.foreground && building === b) b.steps.removeFirst()
                 made += step to card
@@ -673,7 +673,7 @@ internal class BuildScheduler(private val view: VitroView) {
      * Handles the non-card-build phases of an off-screen build, each on its own frame so structural prep, incremental
      * pre-layout, and finalization never stack onto a card-build slice. Returns true when this frame was consumed.
      */
-    private fun runOffscreenPhase(b: SlicedBuild): Boolean {
+    private fun runOffscreenPhase(b: SlicedBuild, budgetMs: Long = OFFSCREEN_SLICE_BUDGET_MS): Boolean {
         val timing = view.idlePreparer.onTiming
         if (b.unfinished.prepSteps.isNotEmpty()) {
             chunksRun++
@@ -694,7 +694,7 @@ internal class BuildScheduler(private val view: VitroView) {
                 HaMotion.settled {
                     view.trackOffscreenFontAsks(b.index) {
                         while (building === b && b.unfinished.prepSteps.isNotEmpty()) {
-                            if (ran > 0 && sliceClock() - began > OFFSCREEN_SLICE_BUDGET_MS) break
+                            if (ran > 0 && sliceClock() - began > budgetMs) break
                             b.unfinished.prepSteps.removeFirst().invoke()
                             ran++
                         }

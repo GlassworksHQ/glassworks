@@ -66,6 +66,12 @@ internal object HaMotion {
 
     private val active = WeakHashMap<ValueAnimator, Pair<WeakReference<View>, () -> Unit>>()
 
+    /** Whether something on [page] moves where it's seen. What moves in another window, or on a page that isn't shown, doesn't count. */
+    internal fun movesOn(page: View): Boolean = active.values.any { (moving, _) ->
+        val view = moving.get()
+        view != null && view.isShown && generateSequence(view) { it.parent as? View }.any { it === page }
+    }
+
     fun run(
         view: View,
         durationMs: Long,
