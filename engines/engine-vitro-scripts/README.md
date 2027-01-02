@@ -67,8 +67,7 @@ the process which unit it's at and how much processor time that has had, and end
 once more at once. Cards that were there three times in 10 minutes though none of them stops it alone go on by themselves for a while. All pages share the
 process (`SharedProcess`): its end for one page's card isn't held against another page's, and a card that runs by itself is alone among all pages.
 
-With no unit there is no process, and it ends 30 seconds after the last one. There is one exception: starting it takes seconds on a slow panel, nearly all of it Android's,
-so `ScriptCards.prepare` starts it as soon as the dashboard shows that its first page has such a card (`CompatWarmup`), once, while the page is still being built. An app registers it with `VitroScripts.register()`,
+With no unit there is no process, and it ends 30 seconds after the last one. An app registers it with `VitroScripts.register()`,
 which loads nothing by itself: the setting has to be on, and a card has to have a script. Nothing of a script or a state goes into a log.
 
 ## Before other people's cards run here

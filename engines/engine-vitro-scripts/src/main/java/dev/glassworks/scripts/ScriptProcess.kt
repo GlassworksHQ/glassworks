@@ -183,12 +183,8 @@ class ScriptProcess(private val link: ScriptLink, private val home: ScriptHome, 
     /** Adds the space [name], whose script is [source]. Before the first unit of it. */
     fun space(name: String, source: ByteArray) = on {
         spaces[name] = source
-        // One that has run something may hold what it mustn't see: the next process has it.
-        if (process != null && (used || !give(name, source))) letGo()
+        letGo() // the next process has it
     }
-
-    /** Something will run soon: the process starts, which takes longer than all the rest. It goes again as it would after the last unit. */
-    fun ready() = on { if (units.isEmpty() && up()) idle() }
 
     /** A new unit of [space], which runs now and whenever a state it has read changes. */
     fun unit(space: String, args: () -> ByteArray, answered: (Answer) -> Unit): ScriptUnit =
@@ -348,7 +344,7 @@ class ScriptProcess(private val link: ScriptLink, private val home: ScriptHome, 
         for (i in ran.answers.indices) batch[i].let { it.given = args[i]; it.givenTo = starts; it.ran = true }
         for ((unit, answer) in batch.zip(ran.answers)) {
             // It was there when the process ended again and again, though never alone: others may go wrong with it, so it stays by itself a while.
-            if (recent(unit.amongAt).size < AMONG) suspects -= unit
+            if (unit.amongAt.isEmpty() || recent(unit.amongAt).size < AMONG) suspects -= unit
             if (answer.ending == Ending.MEMORY && ran.spent && !(fresh && batch.size == 1) && mayHaveItsOwn(unit)) {
                 unit.full = true
                 suspects += unit
@@ -452,9 +448,7 @@ class ScriptProcess(private val link: ScriptLink, private val home: ScriptHome, 
 
     private fun start(): Boolean =
         call(Wire.OPEN, { writeStrongBinder(Asked()); writeLong(limits.memory) }) { readInt() == 1 } == true &&
-            spaces.all { (name, source) -> give(name, source) }
-
-    private fun give(name: String, source: ByteArray) = call(Wire.SPACE, { writeByteArray(name.toByteArray()); writeByteArray(source) }) { readInt() == 1 } == true
+            spaces.all { (name, source) -> call(Wire.SPACE, { writeByteArray(name.toByteArray()); writeByteArray(source) }) { readInt() == 1 } == true }
 
     private fun letGo(kill: Boolean = false) {
         if (process == null) return

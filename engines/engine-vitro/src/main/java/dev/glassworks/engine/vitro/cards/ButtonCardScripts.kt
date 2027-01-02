@@ -6,7 +6,6 @@ package dev.glassworks.engine.vitro.cards
 
 import android.os.SystemClock
 import dev.glassworks.engine.vitro.compat.ButtonCardCompat
-import dev.glassworks.engine.vitro.compat.CardRoute
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.HaLocale
 import dev.glassworks.engine.vitro.model.CardConfig
@@ -300,9 +299,6 @@ internal class ButtonCardScripts private constructor(
 
         /** More single states than this, and the card follows all. */
         private const val MOST_FOLLOWED = 200
-
-        /** Whether Vitro runs scripts for [config]. */
-        fun runs(config: CardConfig): Boolean = config.type == "custom:button-card" && config.compat.route == CardRoute.NATIVE && ButtonCardPlaces.of(config.raw) != null
 
         /** [config]'s scripts, or null when it has none Vitro runs, or gave up on them. */
         fun of(ctx: VitroCardContext, config: CardConfig, show: Shown): ButtonCardScripts? {

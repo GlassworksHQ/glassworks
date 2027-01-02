@@ -6,16 +6,13 @@ package dev.glassworks.engine.vitro.scripts
 
 import android.content.Context
 import dev.glassworks.engine.EngineSettings
-import dev.glassworks.engine.vitro.cards.ButtonCardScripts
 import dev.glassworks.engine.vitro.compat.CardRoute
 import dev.glassworks.engine.vitro.compat.CardVerdict
 import dev.glassworks.engine.vitro.model.CardConfig
-import dev.glassworks.engine.vitro.model.CardRouter
 import dev.glassworks.engine.vitro.model.ViewConfig
 import dev.glassworks.i18n.Catalog
 import java.util.Collections
 import java.util.concurrent.ConcurrentHashMap
-import java.util.concurrent.atomic.AtomicBoolean
 
 private val T = Catalog("vitro")
 
@@ -64,11 +61,6 @@ object ScriptCards {
     /** Set by an app that has the engine (VitroScripts.register). */
     @Volatile var provider: ((Context, CardStates) -> CardScriptRunner)? = null
 
-    /** Set with it: starts what the first page with such a card will need, ahead of the page. Waits for nothing. */
-    @Volatile var prepare: ((Context) -> Unit)? = null
-    private var app: Context? = null
-    private val prepared = AtomicBoolean()
-
     /** Read once, before the first dashboard: which cards are native follows from it ([CardConfig.compat]). */
     @Volatile var on = false
         internal set
@@ -79,19 +71,7 @@ object ScriptCards {
     /** How many cards it has given up on: a view's own verdict may be another one since ([ViewConfig.webFallback]). */
     internal val givenUp: Int get() = gaveUp.size
 
-    internal fun start(settings: EngineSettings, context: Context? = null) {
-        app = context?.applicationContext
-        on = settings.cardScripts && provider != null
-    }
-
-    /** [view] is about to open, and its cards are routed. Once: after that there is a page that looks after itself. Any thread. */
-    internal fun expect(view: ViewConfig) {
-        val app = app ?: return
-        if (!on || prepared.get() || view.webFallback != null || CardRouter.viewRoots(view).none { runs(it.card) }) return
-        if (prepared.compareAndSet(false, true)) prepare?.invoke(app)
-    }
-
-    private fun runs(card: CardConfig): Boolean = !card.drawsNothing && (ButtonCardScripts.runs(card) || card.childCards.any(::runs))
+    internal fun start(settings: EngineSettings) { on = settings.cardScripts && provider != null }
 
     /** [card]'s scripts need a browser. */
     fun giveUp(card: CardConfig) {
@@ -107,5 +87,5 @@ object ScriptCards {
         return gaveUp[card.raw.toString()]?.let { CardVerdict(card.type, CardRoute.ISLAND, listOf(it)) }
     }
 
-    internal fun reset() { on = false; provider = null; prepare = null; app = null; prepared.set(false); gaveUp.clear(); types.clear() }
+    internal fun reset() { on = false; provider = null; gaveUp.clear(); types.clear() }
 }

@@ -68,7 +68,7 @@ class ButtonCardScriptsTest {
     }
 
     // ScriptCards' own start and reset are the engine module's.
-    private fun start(settings: EngineSettings) { internal("start", EngineSettings::class.java, android.content.Context::class.java).invoke(ScriptCards, settings, activity) }
+    private fun start(settings: EngineSettings) { internal("start", EngineSettings::class.java).invoke(ScriptCards, settings) }
     private fun reset() { internal("reset").invoke(ScriptCards) }
     private fun internal(name: String, vararg types: Class<*>) = ScriptCards::class.java.declaredMethods.single { it.name.startsWith(name) && it.parameterTypes.contentEquals(types) }.apply { isAccessible = true }
 

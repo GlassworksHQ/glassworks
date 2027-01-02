@@ -208,23 +208,6 @@ class ScriptProcessTest {
         assertEquals(1, link.closed.get())
     }
 
-    /** Started ahead of its page: that runs in it, and if none comes it ends as after the last unit. */
-    @Test fun `a process that was asked for early is there for the first unit, and goes again without one`() {
-        val link = Link()
-        scripts = ScriptProcess(link, home, ScriptLimits(hangMs = 2_000, idleMs = 400))
-        scripts.ready()
-        scripts.space("test", TEST_SPACE)
-        add("a", "return states['light.a'].state")
-        assertEquals(mapOf("a" to "on"), next())
-        assertEquals("the space didn't need another", 1, link.opened.get())
-        scripts.close()
-        val unused = Link()
-        scripts = ScriptProcess(unused, home, ScriptLimits(idleMs = 100)).apply { ready() }
-        val until = System.nanoTime() + 5_000_000_000
-        while (unused.closed.get() == 0 && System.nanoTime() < until) Thread.sleep(10)
-        assertEquals(1 to 1, unused.opened.get() to unused.closed.get())
-    }
-
     @Test fun `a unit that comes after none starts with the states of now`() {
         val link = Link()
         start(link, ScriptLimits(idleMs = 20_000))

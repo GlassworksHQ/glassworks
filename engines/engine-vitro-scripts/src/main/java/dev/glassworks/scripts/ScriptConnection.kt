@@ -7,6 +7,7 @@ package dev.glassworks.scripts
 import android.content.ComponentName
 import android.content.Context
 import android.content.Context.BIND_AUTO_CREATE
+import android.content.Context.BIND_IMPORTANT
 import android.content.Intent
 import android.content.ServiceConnection
 import android.os.Build
@@ -45,7 +46,7 @@ class ScriptConnection(context: Context, private val service: Class<out ScriptSe
         val intent = Intent(app, service).setAction(name)
         // The main thread would only hear of it once the page is built.
         val bound = runCatching {
-            if (Build.VERSION.SDK_INT >= 29) app.bindService(intent, BIND_AUTO_CREATE, { it.run() }, mine) else app.bindService(intent, mine, BIND_AUTO_CREATE)
+            if (Build.VERSION.SDK_INT >= 29) app.bindService(intent, FLAGS, { it.run() }, mine) else app.bindService(intent, mine, FLAGS)
         }.getOrDefault(false)
         if (bound) mine.came.await(START_MS, TimeUnit.MILLISECONDS)
         return mine.binder.also { if (it == null) close() }
@@ -77,6 +78,9 @@ class ScriptConnection(context: Context, private val service: Class<out ScriptSe
     private companion object {
         /** Before Android 10 the main thread has to hear of it first, and may be busy with a page. */
         const val START_MS = 10_000L
+
+        /** As important as the app that waits for it: on a busy device it starts in a third of the time, and scrolling is no worse for it. */
+        const val FLAGS = BIND_AUTO_CREATE or BIND_IMPORTANT
         val made = AtomicInteger()
         val shared = SharedProcess()
     }

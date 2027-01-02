@@ -1,0 +1,5 @@
+# The app's side of the scripts in cards, as an ART baseline profile (human-readable rules; docs/research/art-start-path.md). It runs for
+# every card of a page at each change. Only hot (H), and no class lines: with the setting off none of it is loaded, at the start either.
+# The scripts' own process gains nothing: Android doesn't let it read compiled code.
+HLdev/glassworks/engine/vitro/scripts/**;->**(**)**
+HLdev/glassworks/scripts/**;->**(**)**

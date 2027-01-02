@@ -17,7 +17,6 @@ import dev.glassworks.scripts.ScriptConnection
 import dev.glassworks.scripts.ScriptHome
 import dev.glassworks.scripts.ScriptLink
 import dev.glassworks.scripts.ScriptProcess
-import java.util.concurrent.atomic.AtomicReference
 
 /**
  * JavaScript from Vitro's cards on [ScriptProcess]. An app that ships this module calls [register] once, before Vitro's dashboards
@@ -26,29 +25,17 @@ import java.util.concurrent.atomic.AtomicReference
  */
 object VitroScripts {
     @JvmStatic
-    fun register() {
-        if (Build.VERSION.SDK_INT < OLDEST) return
-        ScriptCards.provider = ::runner
-        ScriptCards.prepare = ::prepare
-    }
+    fun register() { if (Build.VERSION.SDK_INT >= OLDEST) ScriptCards.provider = ::runner }
 
     /** Android 8: what the library is built for. Before it these cards stay web cards, and nobody is offered the setting. */
     private const val OLDEST = 26
 
-    /** One whose process starts before there's a page to run anything for. The first page takes it. */
-    private val early = AtomicReference<Runner?>()
+    private fun runner(context: Context, states: CardStates): CardScriptRunner = Runner(ScriptConnection(context), states)
 
-    private fun prepare(context: Context) {
-        val runner = Runner(ScriptConnection(context))
-        if (early.compareAndSet(null, runner)) runner.process.ready()
-    }
-
-    private fun runner(context: Context, states: CardStates): CardScriptRunner = (early.getAndSet(null) ?: Runner(ScriptConnection(context))).also { it.states = states }
-
-    internal class Runner(link: ScriptLink, @Volatile var states: CardStates? = null) : CardScriptRunner {
+    internal class Runner(link: ScriptLink, states: CardStates) : CardScriptRunner {
         internal val process = ScriptProcess(link, object : ScriptHome {
-            override fun state(id: String) = states?.state(id)
-            override fun ids() = states?.ids().orEmpty()
+            override fun state(id: String) = states.state(id)
+            override fun ids() = states.ids()
         })
 
         override fun space(name: String, source: ByteArray) = process.space(name, source)
