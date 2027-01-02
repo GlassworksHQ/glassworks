@@ -69,11 +69,11 @@ internal class OptionList(context: Context, private val g: Glass, options: List<
         rows.firstOrNull { it.id == picked }?.let { scrollTo(0, it.top - (height - it.height) / 2) }
     }
 
-    /** Shows only the options with [words] in their name or id, whatever the case and the accents. False when there are none. */
+    /** Shows only the options with each of the [words] in what they say, whatever the case and the accents. False when there are none. */
     fun filter(words: String): Boolean {
-        val wanted = plain(words.trim())
+        val wanted = plain(words).split(' ').filter { it.isNotEmpty() }
         used = true
-        rows.forEach { it.visibility = if (wanted.isEmpty() || wanted in it.words) VISIBLE else GONE }
+        rows.forEach { it.visibility = if (wanted.all(it.words::contains)) VISIBLE else GONE }
         scrollTo(0, 0)
         return rows.any { it.visibility == VISIBLE }
     }
@@ -85,7 +85,7 @@ internal class OptionList(context: Context, private val g: Glass, options: List<
 
     private inner class Row(val id: String, name: String, withId: Boolean, private val last: Boolean) : TextView(context) {
         private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
-        val words = plain("$name $id")
+        val words = plain(if (withId) "$name $id" else name)
 
         init {
             text = if (!withId) name else SpannableString("$name\n$id").apply {

@@ -220,7 +220,6 @@ internal abstract class ShardExtensions(protected val runtime: Glassworks) : Pan
                 ShardOverlays.androidQuiet(context) || runtime.panes.any { it is DoNotDisturb && it.doNotDisturb }
             }, { runtime.screen.wake(ScreenReason.SHARD) }, { hideMenu(); shardPanel.cameInFront() })
             overlays.onUrgent = { page?.setUrgent(it) }
-            overlays.onOverMenu = { elevation = (if (overlays.overMenu) OVER_MENU_DP else ELEVATION_DP) * resources.displayMetrics.density }
             shardPanel.page = page
             shardPanel.covered = covered
             fullScreens.attach(root) {
@@ -298,8 +297,5 @@ internal abstract class ShardExtensions(protected val runtime: Glassworks) : Pan
 
     private companion object {
         const val ELEVATION_DP = 8f
-
-        /** Over the settings menu (24 dp), under a critical alert (28 dp) and the camera's dot (30 dp). */
-        const val OVER_MENU_DP = 25f
     }
 }

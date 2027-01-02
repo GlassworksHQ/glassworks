@@ -1717,6 +1717,14 @@ class NotificationOverlayTest {
         org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(61))
         assertTrue("${shownText()}", "Important · 2 min ago" in shownText())
         assertEquals(View.ACCESSIBILITY_LIVE_REGION_NONE, says())
+        // Under the list nobody sees it: it counts on once it's back.
+        fun line() = views(overlay).filterIsInstance<TextView>().single { it.text.startsWith("Important · ") }.text.toString()
+        overlay.openList()
+        t = 300_000
+        org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idleFor(java.time.Duration.ofMinutes(3))
+        assertEquals("Important · 2 min ago", line())
+        overlay.closeList()
+        assertEquals("Important · 5 min ago", line())
     }
 
     /** A shard's pairing code under a card that takes the screen, and a shard's own screen with its close button in the corner. */
@@ -1754,7 +1762,8 @@ class NotificationOverlayTest {
         val told: (() -> Unit) -> Unit = { it() }
         val intercom = Class.forName("dev.glassworks.shards.ShardOverlays\$Host").constructors.single { it.parameterCount == 5 }
             .newInstance(shards, "intercom", "Intercom", null, told) as dev.glassworks.shard.OverlayHost
-        intercom.showText("Pair with Kitchen?", "Both panels show the same code: 482 917. Press Confirm on both of them, here and in the kitchen, within the next two minutes.", dev.glassworks.shard.OverlayOptions(60_000))
+        // A little taller than what the notification leaves of its own accord, whatever the font.
+        intercom.show(View(overlay.context).apply { minimumHeight = 150 }, dev.glassworks.shard.OverlayOptions(60_000))
         val seen = (1..8).map { pass(100); card(overlay, "NotificationCard") to card(layer, "ShardCard") }
         val (note, code) = seen.last()
         assertEquals("$seen", 12 to 468, note.left to note.right)
@@ -1796,7 +1805,7 @@ class NotificationOverlayTest {
     }
 
     /** "+2" is drawn: Android scrolls a single centered line to its words right before the first frame, which a picture taken without one doesn't show. */
-    @Test @Config(qualifiers = "w480dp-h480dp-mdpi") @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Test @Config(qualifiers = "w480dp-h480dp-mdpi", fontScale = 2f) @GraphicsMode(GraphicsMode.Mode.NATIVE)
     fun theNumberOfMoreBadgesIsDrawn() {
         for (n in 1..4) center.handle("", "A washing machine with a long name $n", """{"live_update":true,"tag":"t$n","critical_text":"32:0$n"}""")
         Mockup.layout(overlay.rootView, 480, 480)

@@ -699,6 +699,8 @@ class ShardOverlaysTest {
             layout()
         }
 
+        fun texts(text: String) = texts(root).filter { it.text.toString() == text }
+
         fun layout() {
             root.measure(View.MeasureSpec.makeMeasureSpec(1440, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(720, View.MeasureSpec.EXACTLY))
             root.layout(0, 0, 1440, 720)
@@ -1147,10 +1149,12 @@ class ShardOverlaysTest {
         handle.dismiss()
     }
 
-    /** What a shard says about a tap on its settings page is said there, also under Do not disturb. Another shard's waits. */
+    /** What a shard says about a tap on its settings page is said there, also under Do not disturb. Another shard's card and a call stay under the menu. */
     @Test fun aCardAboutATapInTheSettingsMenuShowsOverIt() {
         val screen = Screen()
-        screen.overlays.onOverMenu = { screen.shards.elevation = (if (screen.overlays.overMenu) 25f else 8f) * screen.activity.resources.displayMetrics.density }
+        fun over(text: String) = screen.texts(text).any { v -> generateSequence(v as View) { it.parent as? View }.first { it.parent === screen.root }.z > screen.menu.z }
+        val call = screen.overlays.Host("phone", "Phone") { it() }.show(TextView(app).apply { text = "On a call" }, urgent)
+        screen.menu.visibility = View.VISIBLE // opened again during the call
         val intercom = screen.overlays.Host("intercom", "Intercom") { it() }
         screen.overlays.asked("intercom") // in Manage, with the menu closed
         screen.overlays.menuShowing(true)
@@ -1163,7 +1167,10 @@ class ShardOverlaysTest {
         val card = intercom.showText("Kitchen", "That's no panel's address", OverlayOptions(60_000))
         loop.idle()
         assertTrue(card.isShowing && screen.overlays.overMenu)
-        val close = texts(screen.shards).last { it.text.toString() == "×" }
+        assertTrue("Kitchen's only", over("That's no panel's address") && !over("Hold a code up") && !over("On a call"))
+        assertTrue("the call goes on", call.isShowing)
+        screen.layout()
+        val close = screen.texts("×").last { v -> generateSequence(v as View) { it.parent as? View }.first { it.parent === screen.root }.z > screen.menu.z }
         screen.tap(close)
         assertFalse("its cross takes the tap", card.isShowing)
         assertEquals(0, screen.menuTouches)
@@ -1172,8 +1179,9 @@ class ShardOverlaysTest {
         screen.overlays.menuShowing(false)
         loop.idle()
         assertFalse("the menu is gone", screen.overlays.overMenu)
-        assertEquals(8f * screen.activity.resources.displayMetrics.density, screen.shards.elevation, 0.01f)
+        assertTrue("it's among the others", screen.texts("That's no panel's address").isNotEmpty() && !over("That's no panel's address"))
         other.dismiss()
+        call.dismiss()
         screen.overlays.detach(screen.shards)
     }
 

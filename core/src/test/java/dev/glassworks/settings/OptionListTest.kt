@@ -47,12 +47,20 @@ class OptionListTest {
         field.setText("garden")
         assertEquals(emptyList<String>(), list.shown())
         assertEquals(View.VISIBLE, none.visibility)
-        field.setText("bedroom tv") // what's picked stays picked, shown or not
+        field.setText("  tv bedróom ") // in any order
+        assertEquals(listOf("Bedroom\nmedia_player.bedroom_tv"), list.shown()) // what's picked stays picked, shown or not
         assertEquals("media_player.cafe", list.picked)
         field.setText("")
         assertEquals(players.size, list.shown().size)
         list.rows()[0].performClick()
         assertEquals("media_player.bedroom_sonos", list.picked)
+    }
+
+    @Test fun idsThatDontShowArentSearched() {
+        val list = OptionList(activity, g, (1..20).map { "secret_$it" to "Album $it" }, "")
+        assertFalse(list.filter("secret"))
+        assertTrue(list.filter("album 7"))
+        assertEquals(listOf("Album 7"), list.shown().filter { it.endsWith(" 7") })
     }
 
     @Test fun aShortOneIsAsItWas() {

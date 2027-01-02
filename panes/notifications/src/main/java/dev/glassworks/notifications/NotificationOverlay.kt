@@ -91,8 +91,7 @@ class NotificationOverlay(
     /** The list, a picture or a critical alert is over everything else here. */
     private fun covered() = listOpen || previewId != null || built && stage.visibility != GONE
 
-    /** A critical alert is all there is, for a screen reader too. */
-    override val hidesBehind: Boolean get() = built && stage.active
+    override val hidesBehind: Boolean get() = covered()
 
     /**
      * A shard's urgent card, a call, has the whole screen under this layer. A half view's picture of the dashboard would lie over
@@ -439,7 +438,7 @@ class NotificationOverlay(
         followView()
         if (!built) return
         live.scheduleTick()
-        ageTick.run() // older than it says, after a night with the screen off
+        age() // older than it says, after a night with the screen off
     }
 
     /** Whether the live clocks tick: the screen is on and the window is shown. */
@@ -593,7 +592,7 @@ class NotificationOverlay(
         for (need in listOfNotNull(timerNeeds, cardNeeds)) {
             if (fitsCard && w - end - width - gap < need.width) bottom = maxOf(bottom, minOf(need.height + gap, h / 2))
         }
-        column.visibility = if (blocked || aside || listOpen || previewId != null) INVISIBLE else VISIBLE
+        showColumn()
         if (lp.width == width && lp.marginEnd == end && lp.topMargin == top && lp.bottomMargin == bottom) return
         lp.width = width
         lp.marginEnd = end
@@ -603,6 +602,11 @@ class NotificationOverlay(
     }
 
     private var blocked = false
+
+    private fun showColumn() {
+        column.visibility = if (blocked || aside || listOpen || previewId != null) INVISIBLE else VISIBLE
+        age()
+    }
 
     /** Insets available to the live badges. Reserve the notification column before fitting the timer dock. */
     internal fun liveSpace(expanded: Boolean): Rect? {
@@ -660,7 +664,7 @@ class NotificationOverlay(
             this, url, onCannot = { currentId()?.let(hub::openLarger) },
             onSheet = { open ->
                 aside = open
-                column.visibility = if (open || blocked || listOpen || previewId != null) INVISIBLE else VISIBLE
+                showColumn()
                 reportBounds()
             },
             // Nobody says when that closes: the card goes to the list, where the person finds it again.
@@ -687,6 +691,7 @@ class NotificationOverlay(
         prunePictures()
         if (kept == null) {
             stack.removeAllViews()
+            ageLine = null
             dropView()
         }
         if (first == null) { stack.visibility = GONE; return }
@@ -1066,7 +1071,6 @@ class NotificationOverlay(
             gravity = Gravity.CENTER_VERTICAL
             addView(House(context, look.glassMu), before(px(16f), px(16f), 0f, px(7f)))
             addView(g.text(14f, look.glassMu, Inter.MEDIUM).apply { text = source(e) }.also { ageLine = it to e }, LinearLayout.LayoutParams(0, -2, 1f))
-            armAge()
             if (n.priority == Priority.LOW) addView(g.text(14f, look.glassMu).apply { text = notificationText("notifications.silent") })
             if (cross) addView(closeButton(notificationText("notifications.close"), close))
         }, 0)
@@ -1137,22 +1141,22 @@ class NotificationOverlay(
 
     /** The card's own line of [source]. */
     private var ageLine: Pair<TextView, Entry>? = null
-    private val ageTick = Runnable {
-        val (view, e) = ageLine ?: return@Runnable
+    private val ageTick = Runnable { age() }
+
+    /** What [ageLine] says now, and again when it's another minute or hour old, while there's a card somebody can see. */
+    private fun age() {
+        main.removeCallbacks(ageTick)
+        val (view, e) = ageLine ?: return
+        if (!canTick() || stack.visibility != VISIBLE || column.visibility != VISIBLE) return
         val text = source(e)
         if (view.text.toString() != text) {
             // The card said its words as it came. A screen reader doesn't hear each minute go by.
             stack.getChildAt(0)?.accessibilityLiveRegion = ACCESSIBILITY_LIVE_REGION_NONE
             view.text = text
         }
-        armAge()
-    }
-
-    /** At the next whole minute of its age, while there's a card somebody can see. */
-    private fun armAge() {
-        main.removeCallbacks(ageTick)
-        val e = ageLine?.second?.takeIf { front?.id == it.id && canTick() } ?: return
-        main.postDelayed(ageTick, 60_000 - (now() - e.postedAt).coerceAtLeast(0) % 60_000)
+        val old = (now() - e.postedAt).coerceAtLeast(0)
+        val step = if (old < 3_600_000) 60_000 else 3_600_000
+        main.postDelayed(ageTick, step - old % step)
     }
 
     private fun View.onClose(close: () -> Unit) = setOnClickListener { close() }
