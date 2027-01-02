@@ -66,7 +66,7 @@ interface PaneDefinition {
 
     /**
      * Android's runtime permissions the pane needs while it is on (`android.permission.CAMERA`). The app asks for them
-     * when it starts ([permissionsToAsk]); a [CantRun] pane needs none.
+     * when it starts, or after a first setup, with the reason ([permissionsToAsk]); a [CantRun] pane needs none.
      */
     val permissions: Set<String> get() = emptySet()
 }

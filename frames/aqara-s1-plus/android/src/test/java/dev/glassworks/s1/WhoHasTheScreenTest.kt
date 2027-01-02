@@ -12,6 +12,8 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
 import android.widget.TextView
+import dev.glassworks.GlassworksRuntime
+import dev.glassworks.PanelExtensions
 import dev.glassworks.TimerBoard
 import dev.glassworks.TimerOverlay
 import dev.glassworks.VoiceOverlay
@@ -19,12 +21,15 @@ import dev.glassworks.assist.VoiceUi
 import dev.glassworks.engine.gecko.GeckoPinHarness
 import dev.glassworks.engine.gecko.GeckoShadows
 import dev.glassworks.glassworks
+import dev.glassworks.glassworksRuntime
 import dev.glassworks.notifications.NotificationCenter
 import dev.glassworks.notifications.NotificationOutputs
 import dev.glassworks.notifications.NotificationOverlay
 import dev.glassworks.notifications.NotificationStore
 import dev.glassworks.notifications.Sound
 import dev.glassworks.pane.PanelEvent
+import dev.glassworks.setup.ShardsInSetup
+import dev.glassworks.setup.ShardsNote
 import dev.glassworks.shard.Claim
 import dev.glassworks.shard.Overlay
 import dev.glassworks.shard.OverlayHost
@@ -261,6 +266,64 @@ class WhoHasTheScreenTest {
         }
 
         fun end() = overlay.dismiss()
+    }
+
+    private fun cards(h: GeckoPinHarness): Any = Class.forName("dev.glassworks.ShardExtensions").getDeclaredField("overlays").apply { isAccessible = true }.get(h.app.glassworks.extensions)!!
+
+    /** A shard's small card of words, which can't wait either. */
+    private fun GeckoPinHarness.smallCall(): Overlay {
+        val host = Class.forName("dev.glassworks.shards.ShardOverlays\$Host").declaredConstructors.single { it.parameterCount == 5 }
+            .newInstance(cards(this), "intercom", "Intercom", null, { run: () -> Unit -> run() }) as OverlayHost
+        return host.showText("Front door", "Someone is there.", OverlayOptions(urgent = true))
+    }
+
+    /** What setup left to say about a shard, on the open dashboard. */
+    private fun GeckoPinHarness.note(): ShardsNote {
+        val offer = PanelExtensions.Offer("tides", "Tides", "When the water comes.", listOf("network"), "Harbour Labs")
+        val shards = ShardsInSetup({ listOf(offer) }, { _, done -> done("It didn't download.") }, post = { it() })
+        shards.pick(offer.id, on = true)
+        shards.add {}
+        GlassworksRuntime::class.java.getDeclaredField("shardsInSetup").apply { isAccessible = true }.set(app.glassworksRuntime, shards)
+        advance(2_500)
+        return layer<ShardsNote>().also { assertTrue("the note is there", it.isShowing) }
+    }
+
+    /**
+     * A card with only a part of the screen: setup's note waits for it, and the dashboard beside it is still the dashboard. A
+     * double tap there that outlives the card is two taps on the dashboard, and not one on a screen that went.
+     */
+    private fun besideASmallCard(h: GeckoPinHarness, dashboard: Dashboard, show: () -> Unit, gone: () -> Unit) {
+        val note = h.note()
+        show()
+        h.advance(2_500)
+        assertFalse("the note waits", note.isShowing)
+        val before = dashboard.taps
+        h.tap(80f, 400f)
+        assertEquals("the dashboard is open beside the card", before + 1, dashboard.taps)
+        gone()
+        h.advance(80)
+        h.tap(82f, 402f)
+        assertEquals("the second tap is for the dashboard too", before + 2, dashboard.taps)
+        h.advance(2_500)
+        assertTrue("still to be read", note.isShowing)
+    }
+
+    @Test fun aNotificationsCardHidesTheNoteAndLeavesTheDashboardItsTaps() = run { h, dashboard ->
+        h.notifications { center ->
+            val notes = h.layer<NotificationOverlay>()
+            notes.dispatchWindowVisibilityChanged(View.VISIBLE)
+            besideASmallCard(h, dashboard, show = {
+                center.handle("The laundry is done", "Washer", "{}")
+                h.pass(300)
+                assertTrue("its card is in front", notes.interruptsIdle)
+                assertFalse("and not the whole screen", notes.coversScreen)
+            }, gone = { h.panes.notifications.update { it.copy(cards = emptyList()) } })
+        }
+    }
+
+    @Test fun aSmallUrgentCardHidesTheNoteAndLeavesTheDashboardItsTaps() = run { h, dashboard ->
+        var card: Overlay? = null
+        besideASmallCard(h, dashboard, show = { card = h.smallCall(); h.pass(300) }, gone = { card!!.dismiss() })
     }
 
     /** What of the player can be seen: nothing of a transparent or hidden layer. */

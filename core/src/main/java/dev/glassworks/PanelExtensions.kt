@@ -134,6 +134,9 @@ interface PanelExtensions {
         /** A call or a shard's own screen has the whole screen now. */
         val coversScreen: Boolean get() = false
 
+        /** A shard's card that can't wait (a call) is on the screen, also a small one. */
+        val urgentShowing: Boolean get() = false
+
         /** A button in the dashboard view over the screensaver is here, in the window's px. */
         fun takesTapOverIdle(x: Float, y: Float): Boolean = false
 

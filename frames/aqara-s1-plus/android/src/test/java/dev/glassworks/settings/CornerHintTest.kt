@@ -168,7 +168,7 @@ class CornerHintTest {
         { photos = true; page.setCovered(true) } to { photos = false; page.setCovered(false) }
     }
 
-    /** What became of a shard picked in setup sits in the same corner, over the panes' layers too: it waits for the same screens. */
+    /** What became of a shard picked in setup sits in the same corner: it waits for the same screens. */
     @Test fun theNoteAboutAShardWaitsForAFinishedTimer() = harness(armed = false).use { h ->
         h.signIn(HA)
         h.dashboardDrawn()

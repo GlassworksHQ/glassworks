@@ -376,7 +376,7 @@ class PocketSetupActivity : Activity() {
         if (to !in SEARCHES) stopLooking()
         when (to) {
             Step.WELCOME -> showWelcome()
-            Step.CHOOSE -> stage.show(scenes.choose(phone = resources.configuration.smallestScreenWidthDp < TABLET_DP), Pose.CHOOSE)
+            Step.CHOOSE -> stage.show(scenes.choose(phone = resources.configuration.smallestScreenWidthDp < TABLET_DP && !stage.square), Pose.CHOOSE)
             Step.LEAVE -> stage.show(scenes.leave(signedIn = home?.auth != null), Pose.CHOOSE)
             Step.FIND -> draw()
             Step.ALREADY -> stage.show(scenes.already(mine().filter { FrontendUrls.sameOrigin(it.base, twice?.url) }, KioskPrefs(this).homes?.all.orEmpty().names()), Pose.FOUND)
@@ -609,6 +609,7 @@ class PocketSetupActivity : Activity() {
 
     private fun loadLogin(url: String) {
         loginFailed = false
+        loginSeen = null
         finishing = false
         sheet.waiting()
         if (page == null) {
@@ -746,7 +747,9 @@ class PocketSetupActivity : Activity() {
         // What the words around it take, more with larger text. A low screen gets a smaller card and scrolls to the rest.
         val high = if (stage.beside) room - 60 * dp else (room - (70 + 215 * large) * dp).coerceIn(200 * dp, 460 * dp)
         val wide = (stage.width - stage.safe.left - stage.safe.right).toFloat()
-        val cardW = minOf(high * maxOf(CARD, minOf(1.2f, wide / room)), wide * 0.68f)
+        // Beside the words it has only the plates' half, and there as well the next one's edge says there are more.
+        val own = if (stage.beside) wide - stage.wordsWidth else wide
+        val cardW = minOf(high * maxOf(CARD, minOf(1.2f, wide / room)), own * 0.68f)
         pick = scenes.pick(who.dashboards, who.look, cardW.toInt(), high.toInt(), wide / dp, at, stage.beside)
         val made = pick!!
         stage.show(made.scene, Pose.PICK, beside = made.row.takeIf { stage.beside })
@@ -870,9 +873,36 @@ class PocketSetupActivity : Activity() {
 
     // ---- Home Assistant's login page
 
+    /** Whether this login page may be seen: null until something has come up, then false while the address is asked about it. */
+    private var loginSeen: Boolean? = null
+
+    /**
+     * A page came up, and the browser doesn't say what it is: a proxy's "502 Bad Gateway", or nothing at all, counts as one
+     * too. So the address is asked as it was when it was found, without a word of anybody's sign-in. An HTTP answer that isn't
+     * Home Assistant's ends here with why, and the way to try again. No answer, or one that broke off, says nothing of the page
+     * that's there. On a thread of its own: a sign-in that's being finished doesn't wait for it.
+     */
+    private fun lookAtLogin() {
+        val url = home?.url ?: return
+        val of = page
+        loginSeen = false
+        fun goesOn() { if (page === of && loginSeen == false) { loginSeen = true; revealLogin() } }
+        later(LOGIN_ASKED_MS) { goesOn() }
+        Thread({
+            var status = 0
+            val why = NoHome.at(url, http(LOGIN_ANSWER_MS)) { status = it }
+            answers.post {
+                if (isDestroyed || page !== of || loginFailed || finishing) return@post
+                if (why != null && status > 0) loginProblem(why.text) else goesOn()
+            }
+        }, "pocket-login-page").apply { isDaemon = true }.start()
+    }
+
     /** Once it's the page itself: Vitro has a word of its own over one the browser still opens, with a way back that isn't this screen's. */
     private fun revealLogin() {
         if (step != Step.SIGN || loginFailed || finishing) return
+        if (loginSeen == null) lookAtLogin()
+        if (loginSeen != true) return
         if (page?.showsLoading == true) later(LOOK_AGAIN_MS) { revealLogin() } else sheet.reveal()
     }
 
@@ -960,6 +990,10 @@ class PocketSetupActivity : Activity() {
         private const val SHEET_MS = 680L
         private const val PAINTED_MS = 1_200L
         private const val LOOK_AGAIN_MS = 60L
+
+        /** So long the address may take to answer for its login page, and so long the page waits for that. */
+        private const val LOGIN_ANSWER_MS = 4_000
+        private const val LOGIN_ASKED_MS = 1_000L
         private const val HELLO_MS = 2_300L
         private const val POP_MS = 420L
 

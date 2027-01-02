@@ -231,6 +231,7 @@ internal abstract class ShardExtensions(protected val runtime: Glassworks) : Pan
 
         override val screensaverShowing: Boolean get() = display?.showing == true
         override val coversScreen: Boolean get() = overlays.stageShowing || fullScreens.showing
+        override val urgentShowing: Boolean get() = overlays.urgentShowing()
         override fun takesTapOverIdle(x: Float, y: Float) = idleView?.takesTap(x, y) == true
 
         override fun bindIdle(prefs: KioskPrefs) {

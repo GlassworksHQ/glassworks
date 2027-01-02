@@ -34,7 +34,6 @@ import dev.glassworks.engine.TrustedPages
 import dev.glassworks.engine.hideBars
 import dev.glassworks.pane.applyFrom
 import dev.glassworks.pane.intentExtras
-import dev.glassworks.pane.permissionsToAsk
 import dev.glassworks.pane.runningRelayPanes
 import dev.glassworks.page.PageAuth
 import dev.glassworks.page.PageMessages
@@ -82,6 +81,7 @@ import dev.glassworks.pocket.PocketMode
 import dev.glassworks.pocket.setup.PocketSetupActivity
 import dev.glassworks.setup.PaneStepFacts
 import dev.glassworks.setup.ApprovalStep
+import dev.glassworks.setup.DashboardNotes
 import dev.glassworks.setup.SetupChannelServer
 import dev.glassworks.setup.SetupFlow
 import dev.glassworks.setup.SetupInputs
@@ -90,8 +90,8 @@ import dev.glassworks.setup.SetupOverlay
 import dev.glassworks.setup.SetupPrefs
 import dev.glassworks.setup.SetupSignals
 import dev.glassworks.setup.SetupState
-import dev.glassworks.setup.ShardsNote
 import dev.glassworks.setup.ShardsStep
+import dev.glassworks.setup.StartupPermissions
 import dev.glassworks.setup.WifiStep
 import dev.glassworks.welcome.WelcomeGlass
 import dev.glassworks.welcome.WelcomeLevel
@@ -394,6 +394,7 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
             pageAuth.redirectGuard.reset()
             usePanelLogin = false
             signedOutHere = false
+            SetupPrefs(this).run { if (!signedInOnce) signedInOnce = true }
             if (setupPreview) closeSetupPreview()
             if (!testing) {
                 page?.onSignInChanged()
@@ -590,6 +591,8 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
         glassworks.paneDefinitions(this) // first: a step's one-time check runs before discovery can save an HA URL
         HaAuth.init(this)
         welcomeDue = WelcomeSeen.due(this) { HaAuth.signedIn || setUpBefore() }
+        if (welcomeDue) permissions.explain()
+        permissions.watch()
         startLanguage()
         intent?.let { screenExtras(it, runtime.app::trustsExtras) }
         applyIntent(intent, fromNewIntent = false)
@@ -1049,6 +1052,8 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
             onChoosingNetwork = { if (glassworks.setupHotspot?.view is SetupHotspot.View.Off) glassworks.setupHotspot?.cancel() }
             onTurnOnWifi = { if (wifiSetupLocked()) showSettings() else if (!dev.glassworks.platform.WifiRadio.ensureOn(this@MainActivity)) openWifiSettings() }
             onSkipHa = ::onSkipHaSetup
+            mayUseAsApp = { FirstRun.mayStartOver(this@MainActivity) }
+            onUseAsApp = ::startOverAsPocket
             onClosePreview = ::closeSetupPreview
             onClose = { closeWifiSetup() }
             onImprovAction = ::onImprovAction
@@ -1307,7 +1312,7 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
             wifiSetupUnlocked = false
             val shards = glassworks.setupShards(this)
             // One restart for all of it: a shard that still downloads doesn't hold the dashboard up, nor is it worth a
-            // restart of its own to come. The dashboard tells what became of it ([syncShardsNote]).
+            // restart of its own to come. The dashboard tells what became of it ([DashboardNotes]).
             val restart = glassworks.restartAfterSetup || (shards?.needsRestart == true && !shards.busy)
             setup().finish(restart = if (restart) ::restartIntoDashboard else null) { if (!restart) loadDashboardIfNeeded() }
         }
@@ -2030,7 +2035,7 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
             if (PocketMode.choose(this, runtime, pocket = mode == "pocket")) {
                 // Posted: only an activity in front may start the app again, and a cold start isn't there yet. No
                 // permission dialog on the way: it would take the front.
-                askingPermissions = true
+                permissions.hold()
                 handler.post(::restartProcess)
                 return
             }
@@ -2426,12 +2431,14 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
         val alone = CornerHint.waits(setupOverlay?.goneAt?.let { SystemClock.uptimeMillis() - it })
         handler.removeCallbacks(dashboardSeen)
         if (alone > 0L && !setupShowing) handler.postDelayed(dashboardSeen, alone)
-        syncShardsNote(alone > 0L)
+        val taken = alone > 0L || setupShowing || loadingOverlay.isShowing || settingsShowing ||
+            threadJoinOverlay.isShowing || offlineRelays.showing || glassworks.screen.testDashboard != null || screenTaken() != null
+        // The notes also wait for what has only a part of the screen and can't wait: a small call, a notification's card.
+        if (touchScreen) notes.sync(covered = taken || setupCarried || extensionLayer?.urgentShowing == true ||
+            overlays.any { (it.view as? IdleInterruption)?.interruptsIdle == true }, drawn = pageShown && !(usePanelLogin && !HaAuth.signedIn) && !FrontendUrls.isAuthorizePage(currentUrl, prefs.haBase))
         val armed = touchScreen && prefs.cornerHintArmed
         if (!armed && !cornerHintAdded) return
-        val covered = alone > 0L || setupShowing || loadingOverlay.isShowing || settingsShowing ||
-            threadJoinOverlay.isShowing || offlineRelays.showing || glassworks.screen.testDashboard != null || shardsNoteUp || screenTaken() != null
-        val due = CornerHint.due(touch = touchScreen, armed = armed, covered = covered)
+        val due = CornerHint.due(touch = touchScreen, armed = armed, covered = taken || notes.up) // the notes have the same place
         if (due && !cornerHintAdded) { root.addView(cornerHint, android.widget.FrameLayout.LayoutParams(-1, -1)); cornerHintAdded = true }
         if (due != cornerHint.isShowing) Log.i(TAG, "Corner hint: ${if (due) "shown" else "hidden"}")
         cornerHint.light = setupOverlay?.leftIn ?: SetupLight.BRAND
@@ -2442,27 +2449,8 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
 
     private var cornerHintAdded = false
 
-    private val shardsNote by lazy {
-        ShardsNote(this).apply {
-            onTold = { says -> glassworks.setupShards(this@MainActivity)?.told(says.those); syncCornerHint() }
-            onRestart = { says -> glassworks.setupShards(this@MainActivity)?.told(says.those); restartProcess() }
-            root.addView(this, android.widget.FrameLayout.LayoutParams(-1, -1))
-        }
-    }
-
-    /** The note is on the dashboard: the corner hint, which has the same place, waits. */
-    private var shardsNoteUp = false
-
-    /** What became of a shard picked in setup, on the dashboard once nothing covers it. Every setup tick, as the hint. */
-    private fun syncShardsNote(alone: Boolean) {
-        val says = if (touchScreen) glassworks.setupShards(this)?.let(ShardsNote::of) else null
-        if (says == null && !shardsNoteUp) return
-        val covered = alone || setupShowing || loadingOverlay.isShowing || settingsShowing ||
-            threadJoinOverlay.isShowing || offlineRelays.showing || glassworks.screen.testDashboard != null || screenTaken() != null
-        val now = says?.takeIf { !covered }
-        if ((now != null) != shardsNoteUp) Log.i(TAG, "Shards note: ${if (now != null) "shown" else "hidden"}")
-        shardsNoteUp = now != null
-        shardsNote.show(now)
+    private val notes by lazy {
+        DashboardNotes(this, { root }, permissions, { glassworks.setupShards(this) }, glassworks.frame.wakeNeedsNotifications, ::restartProcess, ::syncCornerHint)
     }
 
     /**
@@ -2566,7 +2554,25 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
     private fun useAsPocket(done: (String?) -> Unit) {
         if (!PocketMode.fromPanel(this, runtime)) return done(pocketText("pocket.notDone"))
         done(null)
-        askingPermissions = true // no permission dialog on the way: only an activity in front may start the app again
+        permissions.hold() // only an activity in front may start the app again
+        handler.post(::restartProcess)
+    }
+
+    /** "Use as an app instead" was tapped in setup: the next start is Pocket's setup ([killAndRestart]). */
+    private var startingOver = false
+
+    /** What the app starts with next. Starting over comes here, last of all: nothing is found or stored after it. */
+    private fun nextStart(): Class<out Activity> {
+        if (startingOver && FirstRun.mayStartOver(this)) PocketMode.startOver(this, runtime)
+        return PocketMode.next(this, runtime)
+    }
+
+    /** Nothing is set up yet, so nobody has to confirm it. Asked again: a phone may have set the panel up meanwhile. */
+    private fun startOverAsPocket() {
+        if (setupPreview || permissions.asking) return
+        if (!FirstRun.mayStartOver(this)) return refreshSetup()
+        startingOver = true
+        permissions.hold()
         handler.post(::restartProcess)
     }
 
@@ -2626,7 +2632,7 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
         VitroSentinel.restarting() // the app's own restart isn't a failed start: a start that stayed up clears its strikes
         // the setup screen comes back first in the new process, so the dashboard never shows in between
         prefs.markSetupUpAtRestart(setupShowing && !setupPreview && setupOverlay?.model?.step != SetupFlow.DONE)
-        val main = PocketMode.next(this, runtime)
+        val main = nextStart()
         // Android pauses the activity in front before it hands it an intent, and resumes it after (#4995). Any other pause
         // stays with the alarm: something covers this one, and Android may refuse a start from there without a word.
         val inFront = resumed || (takingIntent && !stopped)
@@ -2729,9 +2735,6 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
 
     // ---- Android runtime permissions (mic/camera) for Gecko
 
-    @Suppress("DEPRECATION") // getPackageInfo(String, PackageInfoFlags) is API 33; this one runs everywhere
-    private val declaredPermissions by lazy { packageManager.getPackageInfo(packageName, PackageManager.GET_PERMISSIONS).requestedPermissions.orEmpty().toSet() }
-
     /**
      * What this activity's screen takes, read once as it's made: the setup screen may be built much later, and a keyboard
      * or a touchscreen plugged in meanwhile mustn't have it and the decisions about it disagree.
@@ -2744,31 +2747,15 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
     /** In front of the person: only then may Android's dialog show. */
     private var resumed = false
 
-    /** Answered in this activity's life: a refusal isn't asked again until the next start. Android kills the app on a revoke. */
-    private val answeredPermissions = HashSet<String>()
-    private val grantedPermissions = HashSet<String>()
+    /** What the panes and the app itself need of Android, and when it's asked for. */
+    private val permissions by lazy {
+        StartupPermissions(this, REQ_STARTUP, { touchScreen }, { glassworks.paneDefinitions(this) },
+            own = { listOfNotNull(Platform.notificationPermission) + runtime.extensions?.permissions().orEmpty() })
+    }
 
-    /** The startup request is open: no second one until Android answers it (an empty answer when it cancelled it). */
-    private var askingPermissions = false
-
-    private fun granted(permission: String): Boolean =
-        permission in grantedPermissions || (checkSelfPermission(permission) == PackageManager.PERMISSION_GRANTED).also { if (it) grantedPermissions += permission }
-
-    /**
-     * What the panes that are on need and the app declares (#461), at start and when a pane turns on later, each once,
-     * while the activity is in front, and notifications on Android 13+ (#1930): the service's notification needs them,
-     * and Samsung's One UI won't let an app whose notifications are off turn the screen on. Never on a screen without
-     * touch: nobody could answer there.
-     */
+    /** In front, and not over setup. */
     private fun requestRuntimePermissions() {
-        if (askingPermissions) return
-        val wanted = glassworks.paneDefinitions(this).permissionsToAsk(
-            touch = touchScreen, declared = declaredPermissions, granted = ::granted,
-            app = listOfNotNull(Platform.notificationPermission) + runtime.extensions?.permissions().orEmpty(),
-        ) - answeredPermissions
-        if (wanted.isEmpty()) return
-        askingPermissions = true
-        requestPermissions(wanted.toTypedArray(), REQ_STARTUP)
+        if (!setupShowing && !setupCarried && setupOverlay?.welcoming != true) permissions.askPlain()
     }
 
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
@@ -2779,10 +2766,7 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
             if (grantResults.isNotEmpty() && grantResults.all { it == PackageManager.PERMISSION_GRANTED } && !wifiSetupLocked()) glassworks.setupHotspot?.ask()
             refreshSetup()
         }
-        if (requestCode == REQ_STARTUP) {
-            askingPermissions = false
-            answeredPermissions += permissions.filterIndexed { i, _ -> i < grantResults.size }
-        }
+        if (requestCode == REQ_STARTUP) this.permissions.result(permissions, grantResults)
         if (requestCode == REQ_GECKO) {
             val cb = pendingAndroidPermission
             pendingAndroidPermission = null
@@ -3060,6 +3044,7 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
         HaAuth.removeDeniedListener(deniedListener)
         endAccountSwitch()
         unwatchDeniedNetwork()
+        permissions.unwatch()
         Language.removeListener(languageListener)
         extensionLayer?.detach()
         if (::root.isInitialized) offlineRelays.destroy()
