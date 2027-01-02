@@ -186,18 +186,15 @@ class HomeMovesTest {
         }
     }
 
-    @Test fun whatTheRadioLetsInAndTheNameInThatHomeGoToo() {
+    @Test fun theNameInThatHomeGoesToo() {
         added()
         val sp = app.getSharedPreferences("kiosk", Context.MODE_PRIVATE)
-        sp.edit().putString("radio_ha_ipv4", "192.0.2.10").putString("radio_allow", "198.51.100.23").commit()
         prefs.heardNameInHome("Hallway", HOME)
         prefs.armLanSetup()
         d.onService(home)
         d.onService(other)
         assertNull(run(row(CoreSettings.OTHER_HOME)!!))
         assertAfresh("chosen")
-        assertNull(sp.getString("radio_ha_ipv4", null))
-        assertEquals("a list somebody wrote is theirs", "198.51.100.23", sp.getString("radio_allow", null))
         assertNull(sp.getString(KioskPrefs.KEY_NAME_IN_HOME, null))
     }
 

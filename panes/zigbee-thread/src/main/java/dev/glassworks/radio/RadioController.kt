@@ -264,9 +264,6 @@ class RadioController(
         refresh()
     }
 
-    /** The stored addresses may have changed: the allow-list follows them. Any thread. */
-    fun allowAgain() = post { syncAllow(); refresh() }
-
     /** What the app hands the helper now ([RadioSetting.ALLOW]): "" = nobody yet, "any", or addresses. */
     fun wantedAllow(): String = RadioAllow.decide(allow.explicit, allow.haV4, allow.haV6)
 

@@ -166,9 +166,8 @@ class KioskPrefs(
      */
     fun endPlace(e: SharedPreferences.Editor, sameAddress: Boolean = leftHome?.here == true) {
         e.remove("api_key").putBoolean("api_encryption", false).putBoolean(KEY_PLACE_ENDED, true).putBoolean("place_ended_here", sameAddress).remove("place_followed")
-        // The radio's: where Home Assistant was last, which may reach it.
         if (leftHome == null) movedAt = SystemClock.elapsedRealtime()
-        for (k in listOf("dashboards", KEY_HA_SEEN, KEY_HA_REMOVED, KEY_HA_SKIPPED, KEY_NAME_IN_HOME, KEY_NAME_HOME, "lan_setup_until", "lan_setup_settings_until", "radio_ha_ipv4", "radio_ha_ipv6") + LEFT_HOME) e.remove(k)
+        for (k in listOf("dashboards", KEY_HA_SEEN, KEY_HA_REMOVED, KEY_HA_SKIPPED, KEY_NAME_IN_HOME, KEY_NAME_HOME, "lan_setup_until", "lan_setup_settings_until") + LEFT_HOME) e.remove(k)
     }
 
     /** What runs still has to let go of the Home Assistant whose place ended ([dev.glassworks.device.PanelDevice]). */

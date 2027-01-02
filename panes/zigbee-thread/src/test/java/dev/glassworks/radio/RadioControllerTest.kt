@@ -139,17 +139,6 @@ class RadioControllerTest {
     }
 
     @Test
-    fun aForgottenAddressIsNotLetInAnyMore() {
-        val init = FakeInit(helper = true, helperVersion = 3)
-        val c = controller(init, initial = "zigbee_tcp")
-        c.homeAssistantConnected(java.net.InetAddress.getByName("192.0.2.10"))
-        assertEquals("192.0.2.10", init.get(RadioHelper.PROP_ALLOW))
-        allow.haV4 = null
-        c.allowAgain()
-        assertEquals("", init.get(RadioHelper.PROP_ALLOW))
-    }
-
-    @Test
     fun explicitListWinsAndEmptyGoesBackToHomeAssistant() {
         val init = FakeInit(helper = true, helperVersion = 3)
         val c = controller(init, initial = "thread")
