@@ -2370,7 +2370,7 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
         if (handedOver) return super.dispatchKeyEvent(event)
         if (wifiSetupUnlocked) wifiSetupTouchedAt = SystemClock.elapsedRealtime()
         if (wakesByKey(event)) return true
-        if (topLayer.takesKey(event, menu = setupShowing || settingsShowing || threadJoinOverlay.isShowing)) return true
+        if (topLayer.takesKey(event)) return true
         return super.dispatchKeyEvent(event)
     }
 
@@ -2389,7 +2389,11 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
     private fun urgentShowing() = extensionLayer?.urgentShowing == true || overlays.any { (it.view as? IdleInterruption)?.interruptsIdle == true }
 
     /** What can be read, have the focus and hear a key while a layer has the screen to itself. */
-    private val topLayer by lazy { TopLayer(root, { overlays }, { extensionLayer }) }
+    private val topLayer by lazy { TopLayer(root, { overlays }, { extensionLayer }, ::openMenu) }
+
+    private fun openMenu(): View? = listOfNotNull(
+        setupOverlay?.takeIf { it.isShowing }, settingsOverlay?.takeIf { it.isShowing }, threadJoinOverlay.takeIf { it.isShowing },
+    ).maxByOrNull { it.z }
 
     private val secondTap by lazy { SecondTap(this, ::screenTaken) }
 

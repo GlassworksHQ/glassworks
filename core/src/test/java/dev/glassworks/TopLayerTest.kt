@@ -57,9 +57,12 @@ class TopLayerTest {
     private val call = FrameLayout(activity).apply { elevation = 8f; addView(answer, 10, 10) }
     private val notes = Cover(activity, 14f)
     private val assist = Cover(activity, 16f)
+    private val first = button()
+    private val settings = FrameLayout(activity).apply { elevation = 24f; visibility = View.GONE; addView(first, 10, 10) }
+    private val dot = View(activity).apply { elevation = 30f } // the camera's
     private val extensions = Extensions()
-    private val root = FrameLayout(activity).apply { for (v in listOf(page, call, notes, assist)) addView(v, FrameLayout.LayoutParams(-1, -1)) }
-    private val top = TopLayer(root, { listOf(notes.pane, assist.pane) }, { extensions })
+    private val root = FrameLayout(activity).apply { for (v in listOf(page, call, notes, assist, settings, dot)) addView(v, FrameLayout.LayoutParams(-1, -1)) }
+    private val top = TopLayer(root, { listOf(notes.pane, assist.pane) }, { extensions }, { settings.takeIf { it.visibility == View.VISIBLE } })
 
     init {
         activity.setContentView(root)
@@ -68,7 +71,7 @@ class TopLayerTest {
         page.requestFocus()
     }
 
-    private fun key(action: Int, code: Int = KEYCODE_ENTER, repeat: Int = 0, menu: Boolean = false) = top.takesKey(KeyEvent(0, 0, action, code, repeat), menu)
+    private fun key(action: Int, code: Int = KEYCODE_ENTER, repeat: Int = 0) = top.takesKey(KeyEvent(0, 0, action, code, repeat))
 
     @Test fun aLayerOnItsWayOutStillTakesTheKeysAndTheirReleases() {
         assertFalse("nothing over the page", key(ACTION_DOWN) || key(ACTION_UP))
@@ -98,8 +101,31 @@ class TopLayerTest {
         assist.hidesBehind = true
         key(ACTION_DOWN)
         assertEquals(0 to 1, notes.heard.size to assist.heard.size)
-        key(ACTION_DOWN, menu = true)
+        settings.visibility = View.VISIBLE
+        key(ACTION_DOWN)
         assertEquals(0 to 1, notes.heard.size to assist.heard.size)
+    }
+
+    /** What a menu lies over is covered by it: the focus goes to the menu, and nothing under it is read. */
+    @Test fun aMenuOverALayerIsWhatTheFocusGoesTo() {
+        for (under in listOf({ extensions.hidesBelow = call.z }, { notes.hidesBehind = true })) {
+            extensions.hidesBelow = null
+            under()
+            settings.visibility = View.GONE
+            assertEquals(settings in arrayListOf(settings as View, page).also(top::keepReachable), true)
+            settings.visibility = View.VISIBLE
+            for (from in listOf(page, answer)) {
+                from.requestFocus()
+                assertTrue(key(ACTION_DOWN) && key(ACTION_UP))
+                assertTrue("from $from to ${root.findFocus()}", first.isFocused)
+                assertFalse("now it's the button's", key(ACTION_DOWN) || key(ACTION_UP))
+            }
+            assertEquals(listOf(settings, dot), arrayListOf(page, call, notes, assist, settings, dot).also(top::keepReachable))
+        }
+        settings.visibility = View.GONE
+        notes.hidesBehind = false
+        answer.requestFocus()
+        assertFalse("closed: the call's own again", key(ACTION_DOWN) || key(ACTION_UP))
     }
 
     @Test fun underACallNothingIsReachedAndTheFirstKeyOnlyMovesTheFocusToIt() {

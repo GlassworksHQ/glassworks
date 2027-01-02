@@ -312,7 +312,7 @@ object HaAuth {
     private fun afterAuthChange(c: AuthChange, notify: Boolean = true) {
         if (!c.changed) return
         DashboardCompatibility.clear()
-        if (c.deliberate && home() == null) { personCheck = null; prefs.signedInPerson = ""; personLeft() }
+        if (c.deliberate && home() == null) { endCheck(); prefs.signedInPerson = ""; personLeft() }
         if (c.forgetWarm) {
             app?.cacheDir?.let(HaPageData::forgetWarmStart)
         } else if (!(c.beforeToken == null && home() != null)) {
@@ -385,13 +385,22 @@ object HaAuth {
     }
     @Volatile private var personCheck: PersonCheck? = null
 
+    /** [personCheck], also one from before the app restarted ([KioskPrefs.personBefore]): its time counts from here. */
+    private fun check(): PersonCheck? = personCheck ?: if (prefs.personBefore == null) null else synchronized(homeLock) {
+        personCheck ?: prefs.personBefore?.let { PersonCheck(it, clock()) }?.also { personCheck = it } // settled meanwhile, perhaps
+    }
+
+    private fun endCheck() { personCheck = null; prefs.personBefore = null }
+
     /** Somebody signed in; in the same step as the sign-in is stored, so no token comes in between. Who, Home Assistant says with the first token the page gets ([askPerson]): this asks for none of its own. */
     private fun signedInAnew() {
         if (home() != null) return
         signIns++
         synchronized(homeLock) {
             if (stored == null) return
-            personCheck = PersonCheck(personCheck.let { if (it != null) it.before else prefs.signedInPerson }, clock())
+            val before = check().let { if (it != null) it.before else prefs.signedInPerson }
+            personCheck = PersonCheck(before, clock())
+            prefs.personBefore = before
             prefs.signedInPerson = ""
         }
     }
@@ -401,7 +410,7 @@ object HaAuth {
         if (!prefs.signedInPerson.isNullOrEmpty()) return
         Thread({
             val who = if (stillFor(ok, from.haBase, null)) runCatching { (personClient ?: gateway(ok)::whoIs)(from.haBase, ok.accessToken) }.getOrNull() else null
-            if (who == dev.glassworks.manage.WhoIs.Refused) synchronized(homeLock) { if (stored == from) personCheck?.refused = true }
+            if (who == dev.glassworks.manage.WhoIs.Refused) synchronized(homeLock) { if (stored == from) check()?.refused = true }
             personIs(from, (who as? dev.glassworks.manage.WhoIs.Known)?.user?.id)
         }, "ha-person").apply { isDaemon = true }.start()
     }
@@ -413,10 +422,10 @@ object HaAuth {
     private fun personIs(from: StoredAuth?, person: String?) {
         val another = synchronized(homeLock) {
             if (from == null || stored != from) return // the sign-in that came in between is asked about itself
-            val check = personCheck
+            val check = check()
             // No answer isn't an answer: asked again until the time is up ([personTick]).
             if (person == null && check != null && !overdue(check)) return
-            personCheck = null
+            endCheck()
             if (person != null || check != null) prefs.signedInPerson = person.orEmpty()
             check?.before != null && (person == null || person != check.before)
         }
@@ -430,7 +439,8 @@ object HaAuth {
      * After [PERSON_WAIT_MS] it counts as another person.
      */
     fun personTick() {
-        val check = personCheck ?: return
+        if (!::prefs.isInitialized || home() != null) return
+        val check = check() ?: return
         if (overdue(check)) return personIs(stored, null)
         if (check.refused) return
         val (from, token) = synchronized(homeLock) { stored to cache.get()?.let { Access.Ok(it, cache.secondsLeft(), cache.generation(), stored?.haBase.orEmpty()) } }
@@ -733,6 +743,19 @@ object HaAuth {
     }
 
     /**
+     * The sign-in of the Home Assistant whose place on the panel ended goes with it ([KioskPrefs.signInEnded]): its tokens, and
+     * the page that has one. The home in Pocket it came from goes first. Only here: no address hears of it.
+     */
+    fun endWithPlace() {
+        if (!::prefs.isInitialized) return
+        if (prefs.lentEnded) HomesMove.endLent(prefs)
+        if (!prefs.signInEnded) return
+        val change = synchronized(homeLock) { if (prefs.homes == null && prefs.signInEnded) changeAuthLocked(next = null, deliberate = true) else return }
+        afterAuthChange(change)
+        if (change.changed) AuthLog.i("The sign-in ended with the place of its Home Assistant")
+    }
+
+    /**
      * A sign-in went into the stored settings by another way than the QR code's: an installer carried it over a
      * reinstall (SecretHandover, #584). Forgets any cached token and tells the screens. [how] starts the log line.
      */
@@ -750,6 +773,9 @@ object HaAuth {
         ensureDashboards()
         ensureHomeName()
     }
+
+    /** The list was cleared and the sign-in stays: asks for it again. */
+    fun dashboardsAgain() { dashboardsFetchedFor.set(null); ensureDashboards() }
 
     /**
      * Best-effort background fetch of Lovelace dashboards when the panel is signed in and no list has been
@@ -1389,10 +1415,10 @@ object HaAuth {
 
     /**
      * Check the destination just before sending. Even a panel can change addresses while a request waits.
-     * In Pocket the network must still allow that address too.
+     * In Pocket the network must still allow that address too. On a panel the sign-in must still be the one it's for.
      */
     internal fun stillFor(a: Access.Ok, base: String?, home: String? = home()): Boolean =
-        FrontendUrls.sameOrigin(a.base, base) && (home == null || prefs.homes?.get(home)?.let { mayCarry(it, a.base) } == true)
+        FrontendUrls.sameOrigin(a.base, base) && (if (home == null) a.signIn == cache.generation() && !prefs.signInEnded else prefs.homes?.get(home)?.let { mayCarry(it, a.base) } == true)
 
     private fun mayCarry(home: Home, url: String) = prefs.homes?.let { homes ->
         app?.let { HomeReach.allowed(it, homes, home, url) }
@@ -1621,7 +1647,7 @@ object HaAuth {
                     var wasDenied = false
                     val kept = synchronized(homeLock) {
                         here = stillHome(home)
-                        val ok = here && cache.putIf(epoch, r.accessToken, r.expiresIn)
+                        val ok = here && (home != null || !prefs.signInEnded) && cache.putIf(epoch, r.accessToken, r.expiresIn)
                         if (ok) {
                             clearBackoffLocked()
                             wasDenied = clearDeniedLocked()

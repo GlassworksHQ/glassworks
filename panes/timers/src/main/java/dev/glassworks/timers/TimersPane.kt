@@ -38,7 +38,7 @@ import java.util.concurrent.Future
  *
  * A finished timer makes room for a call ([PanelEvent.CallShowing]): its chimes stop, what finishes meanwhile makes no sound,
  * and both are written down again as not yet rung, so not even a restart loses them. When the call is over, everything still
- * on the board rings from the start. Under a notification's view only the screen makes room, and the chimes are heard as usual.
+ * on the board rings from the start. One whose chimes were over before the call has rung, and stays on screen in silence. Under a notification's view only the screen makes room, and the chimes are heard as usual.
  *
  * [ui] runs a block on the main thread. [wakeScreen], [screenChanged] and [screenUsed] (somebody used the panel, as a
  * touch says) run there. [screenOn] is asked on any thread.
@@ -61,6 +61,14 @@ class TimersPane(
 
     /** The chimes stopped for a call, and ring again after it. Under [ringing]. */
     private var held = false
+
+    /** What the last chimes were for, and whether they could be heard. Under [ringing]. */
+    private var last: Ring? = null
+
+    private class Ring(val timers: List<TimerBoard.Done>) { @Volatile var heard = false }
+
+    /** Those whose chimes were over as the last call came: it cut nothing off, so they don't ring after it. Under [ringing]. */
+    private var rung: List<TimerBoard.Done> = emptyList()
     @Volatile private var session: TimerSession? = null
 
     private val actions = listOf(
@@ -127,10 +135,12 @@ class TimersPane(
         // The sound starts asynchronously. Its callback cannot vouch for a timer that finished later.
         val sounding = TimerBoard.done.filterNot { it.silenced }
         val owner = session
+        val ring = Ring(sounding).also { last = it }
         chimes.ring(once) {
             if (TimerBoard.call) return@ring // cut off by a call: it rings again
+            ring.heard = true
             val done = TimerBoard.done
-            val heard = sounding.filter { timer -> done.any { it === timer } }
+            val heard = sounding.filter { timer -> done.any(timer::isSame) }
             val ids = heard.map { it.id }.filter { it.isNotEmpty() }
             for (timer in heard) if (timer.once) TimerBoard.silence(timer.id)
             owner?.delivered(ids)
@@ -172,23 +182,25 @@ class TimersPane(
 
     /** As the call is by now: one that came and went at once leaves the chimes ringing on. */
     private fun followCall() {
-        synchronized(ringing) {
+        val waiting = synchronized(ringing) {
             if (TimerBoard.call) {
-                held = true
-                chimes.stop()
+                last?.let { rung = if (it.heard && !chimes.ringing) it.timers else emptyList() }
+                last = null
+                chimes.stop() // the last one may still sound
+                TimerBoard.done.filter { timer -> !timer.silenced && rung.none(timer::isSame) }.also { if (it.isNotEmpty()) held = true }
             } else {
                 if (!held) return
                 held = false
                 val sounding = TimerBoard.done.filterNot { it.silenced }
-                if (sounding.isNotEmpty()) ring(once = sounding.all { it.once })
+                if (sounding.any { rung.none(it::isSame) }) ring(once = sounding.all { it.once })
                 return
             }
         }
         // Outside the lock, as Assist calls in here with its own.
-        val waiting = TimerBoard.done.filter { !it.silenced && it.id.isNotEmpty() }
-        session?.unheard(waiting.map { PanelTimer(it.id, it.name, it.totalSeconds, 0, true) })
+        val named = waiting.filter { it.id.isNotEmpty() }
+        session?.unheard(named.map { PanelTimer(it.id, it.name, it.totalSeconds, 0, true) })
         // One that somebody ended in the meantime must not be written down for good.
-        session?.delivered(waiting.map { it.id }.filter { id -> TimerBoard.done.none { it.id == id } })
+        session?.delivered(named.map { it.id }.filter { id -> TimerBoard.done.none { it.id == id } })
     }
 
     private fun tell(event: String, ids: List<String>) {
