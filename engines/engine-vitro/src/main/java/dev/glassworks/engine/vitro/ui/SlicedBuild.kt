@@ -5,6 +5,7 @@
 package dev.glassworks.engine.vitro.ui
 
 import android.view.View
+import dev.glassworks.engine.vitro.cards.CardSpecs
 import dev.glassworks.engine.vitro.cards.HaMotion
 import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.model.ViewConfig
@@ -191,8 +192,10 @@ internal class OffscreenFramePace(private val scheduler: BuildScheduler) {
     }
 }
 
-/** Runs [task] once a frame has been drawn: the first callback comes before the next one is, the second after it. */
-internal fun afterAFrame(task: () -> Unit) {
-    val frames = android.view.Choreographer.getInstance()
-    frames.postFrameCallback { frames.postFrameCallback { task() } }
-}
+/**
+ * A card that takes long to make, so a chunk starts with it ([BuildScheduler.runSlice]): a graph, a map, a logbook, a calendar
+ * or a forecast, an entities card of many rows (a 20-row one took 54-91 ms on the S1), or a stack or grid
+ * holding one: each type's spec says which (CardSpec.heavy). It reads nothing of the view.
+ */
+internal fun CardConfig.isHeavy(twoThirdsSpent: Boolean = false): Boolean =
+    CardSpecs[type]?.heavy?.invoke(this, twoThirdsSpent) ?: childCards.any { it.isHeavy(twoThirdsSpent) }

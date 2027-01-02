@@ -9,7 +9,6 @@ import android.util.Log
 import android.view.View
 import android.view.View.VISIBLE
 import android.widget.FrameLayout
-import dev.glassworks.engine.vitro.cards.CardSpecs
 import dev.glassworks.engine.vitro.cards.HaMotion
 import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.model.CardRouter
@@ -789,12 +788,13 @@ internal class BuildScheduler(private val view: VitroView) {
         /** Usual floor for [SlicedBuild.restBudget]. Consecutive overruns raise it to [SLICE_BUDGET_MS] (16 ms). */
         const val MIN_REST_SLICE_MS = 8L
 
-        /**
-         * A card that takes long to make, so a chunk starts with it ([runSlice]): a graph, a map, a logbook, a calendar
-         * or a forecast, an entities card of many rows (a 20-row one took 54-91 ms on the S1), or a stack or grid
-         * holding one: each type's spec says which (CardSpec.heavy). It reads nothing of the view.
-         */
-        fun isHeavyCard(card: CardConfig, twoThirdsSpent: Boolean = false): Boolean =
-            CardSpecs[card.type]?.heavy?.invoke(card, twoThirdsSpent) ?: card.childCards.any { isHeavyCard(it, twoThirdsSpent) }
+        /** Whether a chunk starts with [card] ([isHeavy]). */
+        fun isHeavyCard(card: CardConfig, twoThirdsSpent: Boolean = false): Boolean = card.isHeavy(twoThirdsSpent)
     }
+}
+
+/** Runs [task] once a frame has been drawn: the first callback comes before the next one is, the second after it. */
+internal fun afterAFrame(task: () -> Unit) {
+    val frames = android.view.Choreographer.getInstance()
+    frames.postFrameCallback { frames.postFrameCallback { task() } }
 }

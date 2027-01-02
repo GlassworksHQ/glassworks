@@ -7,7 +7,6 @@ package dev.glassworks.engine.vitro.ui
 import android.graphics.Rect
 import android.os.Handler
 import android.os.SystemClock
-import android.view.Choreographer
 import android.view.View
 import android.view.ViewTreeObserver
 import kotlin.math.max
@@ -76,11 +75,6 @@ internal class GraphTurns(private val main: Handler) {
     /** The graphs still to be drawn for the first time while the page moves. */
     private val firsts = LinkedHashMap<View, () -> Unit>()
     private var looking = false
-    private val look = Choreographer.FrameCallback {
-        looking = false
-        drawAFirst()
-        lookAgain()
-    }
     private val pageMoves: Boolean get() = moving || frames?.hand?.moving == true
 
     /**
@@ -96,7 +90,11 @@ internal class GraphTurns(private val main: Handler) {
     private fun lookAgain() {
         if (looking || firsts.isEmpty()) return
         looking = true
-        Choreographer.getInstance().postFrameCallback(look)
+        afterAFrame {
+            looking = false
+            drawAFirst()
+            lookAgain()
+        }
     }
 
     private fun drawAFirst() {
