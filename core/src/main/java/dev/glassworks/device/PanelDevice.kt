@@ -913,7 +913,7 @@ class PanelDevice(
         ButtonEntity(
             "lan_setup", "Allow setup over the network", "mdi:lan-connect", EntityCategory.CONFIG,
             press = { prefs.armLanSetup(); EspHomeLog.i("Pairing over the network re-armed from Home Assistant") },
-        ),
+        ).apply { authOnly = true },
         SwitchEntity(
             "hide_ha_header", "Hide HA header", "mdi:page-layout-header", EntityCategory.CONFIG,
             disabledByDefault = true, get = { prefs.hideHeader },
@@ -953,10 +953,11 @@ class PanelDevice(
         UpdateEntity(
             "app_update", "App update", "mdi:cellphone-arrow-down",
             get = { updates.model.view() }, onCommand = updates::onCommand,
-        ),
+        ).apply { authOnly = true },
         // The frame's own parts (#139): only on a frame with releases of its own, the S1 and the Mirror.
         *listOfNotNull(updates.frame?.let { f ->
             UpdateEntity("frame_update", "Frame update", "mdi:package-up", get = f::entityState, onCommand = updates::onFrameCommand)
+                .apply { authOnly = true }
         }).toTypedArray(),
         TextSensorEntity(
             "update_status", "Update status", "mdi:update", EntityCategory.DIAGNOSTIC,

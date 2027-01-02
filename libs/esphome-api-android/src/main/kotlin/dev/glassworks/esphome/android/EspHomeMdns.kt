@@ -90,14 +90,18 @@ public class EspHomeMdns(context: Context, private val board: String? = null) {
     }
 
     /** Advertises [server], which must be started, with its port and current encryption state. */
-    public fun start(identity: DeviceIdentity, server: ApiServer): Unit =
-        start(identity, server.localPort, encrypted = server.encrypted, provisionable = server.provisionable)
+    public fun start(identity: DeviceIdentity, server: ApiServer) {
+        val (encrypted, provisionable) = serverAdvertisement(server)
+        start(identity, server.localPort, encrypted = encrypted, provisionable = provisionable)
+    }
 
     /** Stops advertising. Does nothing when not advertising. */
     public fun stop() {
         controller.stop()
     }
 }
+
+internal fun serverAdvertisement(server: ApiServer): Pair<Boolean, Boolean> = server.keyed to server.provisionable
 
 /**
  * Coordinates one mDNS registration with backoff retries on failure (no polling once registered).

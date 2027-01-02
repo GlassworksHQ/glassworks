@@ -211,7 +211,7 @@ class AssistPane(
             disabledByDefault = true, maxLength = 255,
             get = { customWords.requestedUrl.takeIf { it.length <= 255 } },
             set = { addCustomWord(it) },
-        ),
+        ).apply { authOnly = true },
         SwitchEntity(
             "timer_sound", name = "Timer sound", "mdi:timer-alert-outline", EntityCategory.CONFIG,
             disabledByDefault = true, get = { prefs.timerSound }, set = { prefs.timerSound = it },
@@ -226,7 +226,7 @@ class AssistPane(
             set = {
                 if (!playRepliesOn(it)) EspHomeLog.w("Play replies on: Home Assistant's value isn't a media player's entity ID, like media_player.kitchen. Nothing changed")
             },
-        ),
+        ).apply { authOnly = true },
         // Only for a speaker nobody has tested. For any other, setting them changes nothing.
         SelectEntity(
             "reply_after_question", name = "After a question", icon = "mdi:comment-question-outline", category = EntityCategory.CONFIG,
@@ -273,7 +273,7 @@ class AssistPane(
         disabledByDefault = true, maxLength = 255,
         get = { sound.keptUrl.takeIf { it.length <= 255 } },
         set = { sound.set(it) },
-    )
+    ).apply { authOnly = true }
 
     /** The person's own sound for the wake word (#3590), or none. */
     val wakeSound: CustomSound by lazy { customSound(prefs::wakeSoundUrl, "wake.wav") }

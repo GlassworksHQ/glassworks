@@ -81,4 +81,17 @@ class TxtRecordsTest {
         scheduled.removeAt(0).second()
         assertEquals("stopped retry does not register", 4, attempts)
     }
+
+    @Test fun serverAdvertisementFollowsKeyedState() {
+        val lockedStore = object : dev.glassworks.esphome.ReadableNoiseKeyStore {
+            override fun load(): ByteArray? = null
+            override fun save(key: ByteArray?): Boolean = false
+            override fun read() = dev.glassworks.esphome.StoredKey.Unreadable
+        }
+        val locked = ApiServer(0, { identity }, emptyList(), dev.glassworks.esphome.NoiseKeys(lockedStore))
+        assertEquals(true to false, serverAdvertisement(locked))
+
+        val plain = ApiServer(0, { identity }, emptyList(), psk = null)
+        assertEquals(false to false, serverAdvertisement(plain))
+    }
 }
