@@ -37,6 +37,7 @@ import java.net.InetAddress
 import java.net.InetSocketAddress
 import java.net.Socket
 import java.util.Base64
+import javax.net.SocketFactory
 
 /**
  * The guards in [PanelDevice.startInternal], `startServer()`, `readvertise()` and `stop()` against a
@@ -254,7 +255,7 @@ class PanelDeviceRacesTest {
     @Test fun aConnectionWithoutAKeyEndsWithThePlace() {
         startup()
         val port = mdns.starts.single().port
-        Socket().use { s ->
+        SocketFactory.getDefault().createSocket().use { s ->
             s.connect(InetSocketAddress(InetAddress.getLoopbackAddress(), port), 2_000)
             s.soTimeout = 500
             val name = "Home Assistant 2026.12.1".toByteArray()
