@@ -694,7 +694,7 @@ class VitroEngine(
 
         fun islandAuthSession(): Triple<String?, String?, Long?> {
             val origin = proxyOrigin
-            val s = cachedSession?.takeIf { VitroCardContext.sameOrigin(it.first, origin) }
+            val s = cachedSession?.takeIf { VitroCardContext.sameOrigin(it.first, origin) && isCurrent(it.third) }
             return Triple(origin, s?.second, s?.third ?: signInNumber?.invoke())
         }
 
@@ -705,7 +705,10 @@ class VitroEngine(
 
         @JvmOverloads
         fun tokenFor(origin: String?, signIn: Long? = null): String? =
-            cachedSession?.takeIf { VitroCardContext.sameOrigin(it.first, origin) && (signIn == null || it.third == signIn) }?.second
+            cachedSession?.takeIf { VitroCardContext.sameOrigin(it.first, origin) && (signIn == null || it.third == signIn) && isCurrent(it.third) }?.second
+
+        /** A token counts while its sign-in is the panel's. */
+        private fun isCurrent(signIn: Long) = signInNumber == null || signInNumber.invoke() == signIn
 
         /**
          * The page's [VitroSession] for the Home Assistant at [haBase] and [sessionSignIn]: every call resolves its

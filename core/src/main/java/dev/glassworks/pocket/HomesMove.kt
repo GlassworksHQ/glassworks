@@ -38,7 +38,7 @@ internal object HomesMove {
                 // Cut off before, the home has it. Anything else is a sign-in nobody knows here: a home of its own.
                 if (auth != null && homes.withSignIn(auth.refreshToken) == null && homes.add(auth.haBase, "", signIn = auth) == null) return@synchronized homes
             }
-            if (token is SecretPrefs.Secret.Value) forgetSignIn(prefs)
+            if (token is SecretPrefs.Secret.Value || prefs.signInEnded) forgetSignIn(prefs)
             homes
         }
     }

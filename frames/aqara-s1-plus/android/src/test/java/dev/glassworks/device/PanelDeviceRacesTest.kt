@@ -188,6 +188,32 @@ class PanelDeviceRacesTest {
         assertTrue("no pairing of the earlier one is left", store().records().isEmpty())
     }
 
+    /** The panel's own sign-in goes with the place, and with it the page that has a token of it. */
+    @Test fun theSignInEndsWithThePlace() {
+        val prefs = KioskPrefs(app)
+        val field = HaAuth::class.java.getDeclaredField("prefs").apply { isAccessible = true }
+        HaAuth.init(app)
+        val before = field.get(HaAuth)
+        field.set(HaAuth, prefs)
+        try {
+            prefs.setUrlSetting("http://192.0.2.10:8123") {}
+            prefs.auth = dev.glassworks.auth.StoredAuth("http://192.0.2.10:8123", "http://192.0.2.41:8099/", "made-up-token")
+            startup()
+            changeTheKey()
+            assertTrue(HaAuth.signedIn)
+            val number = HaAuth.signInGeneration
+            prefs.setUrlSetting("http://192.0.2.10:8123") { prefs.endPlace(it, sameAddress = true) }
+            ShadowLooper.idleMainLooper()
+            exec.runDue()
+            assertFalse(HaAuth.signedIn)
+            assertTrue("whoever has a token of it hears", HaAuth.signInGeneration > number)
+            assertFalse("nothing is left of it", app.getSharedPreferences("auth", Context.MODE_PRIVATE).contains("refresh_token"))
+        } finally {
+            runCatching { prefs.auth = null }
+            field.set(HaAuth, before)
+        }
+    }
+
     /** Manage doesn't come up, so what's left for it waits. The panel's own part is done once, and not again at each start. */
     @Test fun whatThePanelHasDoneIsNotDoneAgainAtTheNextStart() {
         fun store() = dev.glassworks.speaker.PrefsSsStore(app)

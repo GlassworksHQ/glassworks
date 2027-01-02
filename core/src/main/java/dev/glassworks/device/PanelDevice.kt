@@ -688,6 +688,7 @@ class PanelDevice(
      * browsers, apps and idle set-up pages let in for it go too, and what's on the panel from it. Manage's once it is up.
      */
     private fun followPlace() {
+        HaAuth.endWithPlace() // each time, for one that couldn't be removed
         if (!prefs.placeEnded) return
         if (!prefs.placeFollowed) {
             onApiKeyPrefChanged()
@@ -695,6 +696,7 @@ class PanelDevice(
             SetupSignals.placeEnded()
             Dashboards.clear()
             appliedDashboards = emptyList() // the select has the earlier one's names until then
+            HaAuth.dashboardsAgain() // somebody may have signed in to the next one already
             // The phone that set the new address goes on with it.
             runtime.lanSetup?.closeUnused(SystemClock.elapsedRealtime() - KioskPrefs.movedAt)
             emit(PanelEvent.PersonLeft)

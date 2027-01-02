@@ -57,6 +57,7 @@ kiosk|left_home|String|null
 kiosk|left_home_here|Boolean|false
 kiosk|left_home_id|String|null
 kiosk|left_home_name|String|null
+kiosk|left_home_new_sign_in|Boolean|false
 kiosk|left_home_waits|Boolean|false
 kiosk|manage_pin|-|-
 kiosk|manual_brightness|Float|-1.0
@@ -122,6 +123,7 @@ kiosk|setup_radio_done|Boolean|false
 kiosk|setup_radio_migrated|Boolean|false
 kiosk|setup_silent_updates_answered|Boolean|false
 kiosk|setup_up_at_restart|Boolean|false
+kiosk|sign_in_ended|String|null
 kiosk|signed_in_person|String|null
 kiosk|speaker_muted|Boolean|false
 kiosk|speaker_volume|-|-

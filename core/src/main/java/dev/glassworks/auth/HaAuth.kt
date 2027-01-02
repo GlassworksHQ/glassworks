@@ -721,6 +721,17 @@ object HaAuth {
     }
 
     /**
+     * The sign-in of the Home Assistant whose place on the panel ended goes with it ([KioskPrefs.signInEnded]): its tokens, and
+     * the page that has one. Only here: no address hears of it.
+     */
+    fun endWithPlace() {
+        if (!::prefs.isInitialized || !prefs.signInEnded) return
+        val change = synchronized(homeLock) { if (prefs.homes == null && prefs.signInEnded) changeAuthLocked(next = null, deliberate = true) else return }
+        afterAuthChange(change)
+        if (change.changed) AuthLog.i("The sign-in ended with the place of its Home Assistant")
+    }
+
+    /**
      * A sign-in went into the stored settings by another way than the QR code's: an installer carried it over a
      * reinstall (SecretHandover, #584). Forgets any cached token and tells the screens. [how] starts the log line.
      */
@@ -738,6 +749,9 @@ object HaAuth {
         ensureDashboards()
         ensureHomeName()
     }
+
+    /** The list was cleared and the sign-in stays: asks for it again. */
+    fun dashboardsAgain() { dashboardsFetchedFor.set(null); ensureDashboards() }
 
     /**
      * Best-effort background fetch of Lovelace dashboards when the panel is signed in and no list has been
@@ -1377,10 +1391,10 @@ object HaAuth {
 
     /**
      * Check the destination just before sending. Even a panel can change addresses while a request waits.
-     * In Pocket the network must still allow that address too.
+     * In Pocket the network must still allow that address too. On a panel the sign-in must still be the one it's for.
      */
     internal fun stillFor(a: Access.Ok, base: String?, home: String? = home()): Boolean =
-        FrontendUrls.sameOrigin(a.base, base) && (home == null || prefs.homes?.get(home)?.let { mayCarry(it, a.base) } == true)
+        FrontendUrls.sameOrigin(a.base, base) && (if (home == null) a.signIn == cache.generation() && !prefs.signInEnded else prefs.homes?.get(home)?.let { mayCarry(it, a.base) } == true)
 
     private fun mayCarry(home: Home, url: String) = prefs.homes?.let { homes ->
         app?.let { HomeReach.allowed(it, homes, home, url) }
@@ -1609,7 +1623,7 @@ object HaAuth {
                     var wasDenied = false
                     val kept = synchronized(homeLock) {
                         here = stillHome(home)
-                        val ok = here && cache.putIf(epoch, r.accessToken, r.expiresIn)
+                        val ok = here && (home != null || !prefs.signInEnded) && cache.putIf(epoch, r.accessToken, r.expiresIn)
                         if (ok) {
                             clearBackoffLocked()
                             wasDenied = clearDeniedLocked()
