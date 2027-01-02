@@ -214,6 +214,8 @@ public class VoiceAssistantController(
     private var conversationId = ""
     private var conversationAt = Long.MIN_VALUE / 2
     private var continueConversation = false
+    /** The run there is now belongs to the conversation [newConversation] ended: nothing is kept of it. */
+    private var conversationOver = false
     /** The wake word that began this conversation, or null: a tap or an announcement did. */
     private var conversationWord: String? = null
     /** The wake word being checked. It becomes [conversationWord] once Home Assistant accepts it. */
@@ -445,6 +447,7 @@ public class VoiceAssistantController(
         runStartUrl = null
         streamingTts = false
         continueConversation = false
+        conversationOver = false
         discardRun = false
         byItself = null
         spokeAtOnce = false
@@ -714,6 +717,23 @@ public class VoiceAssistantController(
         return cancel() // waits for a playback start in progress, as every cancel does
     }
 
+    /**
+     * Somebody else has the device now: the next run is the first of a new conversation, and a question that waits for its
+     * answer is over. What plays or listens goes on to its end, without a follow-up.
+     */
+    public fun newConversation() {
+        locked {
+            conversationId = ""
+            conversationAt = Long.MIN_VALUE / 2
+            conversationWord = null
+            continueConversation = false
+            conversationOver = true
+            if (questionSince == null) return@locked
+            questionSince = null
+            add { emit(VoiceEvent.Idle) }
+        }
+    }
+
     /** Call about once a second: the watchdogs end a run that stalls, and timers count down. */
     public fun tick() {
         locked {
@@ -920,6 +940,7 @@ public class VoiceAssistantController(
                     }
                 }
                 VoiceEventType.INTENT_END -> {
+                    if (conversationOver) return@locked
                     data["conversation_id"]?.let { conversationId = it; conversationAt = clock() }
                     continueConversation = data["continue_conversation"] == "1"
                 }

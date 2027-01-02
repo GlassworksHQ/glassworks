@@ -543,6 +543,7 @@ class AssistPane(
     override fun onEvent(event: PanelEvent) {
         if (event is PanelEvent.TimersChanged) timers = event.timers
         if (event is PanelEvent.HomeLeft) countdowns.clear()
+        if (event is PanelEvent.PersonLeft || event is PanelEvent.HomeLeft) controller?.newConversation()
         if (event is PanelEvent.TimerFinished && !event.silent) replies.timerRang()
         if (event is TimerBatch && event.finishes.any { !it.silent }) replies.timerRang()
         if (event !is PanelEvent.SettingChanged) return
