@@ -22,6 +22,7 @@ import dev.glassworks.engine.vitro.ui.PanelLayers
 import dev.glassworks.engine.vitro.ui.PanelScrollView
 import dev.glassworks.engine.vitro.ui.TitledColumn
 import dev.glassworks.engine.vitro.ui.VitroView
+import dev.glassworks.engine.vitro.ui.cacheCardAsLayer
 import dev.glassworks.engine.vitro.ui.renderView
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
@@ -103,6 +104,31 @@ class PanelLayersTest {
                 assertEquals(LAYER_TYPE_HARDWARE, only(view).layerType)
             }
         }
+    }
+
+    /** A chart goes first among the big cards ([PanelLayers.rank]). One too short to be big takes only what those leave, as any small card. */
+    @Test fun aShortChartTakesNoBigCardsLayer() = panel(stack(text(10), text(14))) { view ->
+        val pool = view.layerPool
+        val chart = LovelaceParser.parseCard(JSONObject("""{"type": "custom:mini-graph-card", "entities": ["sensor.a"]}"""))
+        fun fill(budget: LayerPool.CardLayerBudget) = generateSequence { View(view.context).takeIf { budget.claim(it, 512, 512, rank = 1) }?.apply { setLayerType(LAYER_TYPE_HARDWARE, null) } }.toList()
+        val page = pool.createBudget()
+        val short = View(view.context)
+        view.cacheCardAsLayer(short, chart, testContext(view.context, view.store), checkNotNull(PanelLayers.rank(chart)), layers = page)
+        short.layout(0, 0, 1440, 40)
+        assertEquals("with room it has one", LAYER_TYPE_HARDWARE, short.layerType)
+        val big = fill(page)
+        assertEquals("the big cards take it", LAYER_TYPE_NONE, short.layerType)
+        pool.again(short)
+        assertEquals("and keep it", big.size, big.count { it.layerType == LAYER_TYPE_HARDWARE })
+        assertEquals(LAYER_TYPE_NONE, short.layerType)
+        big.forEach(page::release)
+        val other = pool.createBudget(allowSmall = false, kept = true)
+        fill(other)
+        pool.again(short)
+        assertEquals("another kept page's count too", LAYER_TYPE_NONE, short.layerType)
+        pool.dropBudget(other)
+        pool.again(short)
+        assertEquals("until that page is gone", LAYER_TYPE_HARDWARE, short.layerType)
     }
 
     @Test fun aStackThatFitsOnTheScreenHasNoneUntilItScrolls() = panel(stack(text(6), text(6))) { view ->

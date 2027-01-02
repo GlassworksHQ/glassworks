@@ -3,6 +3,7 @@
 // app's key socket is the frame's fake, holding a made-up key (never a real one). Two states that wait on the device are
 // set directly.
 import { AdbAuthTimeout, type PanelShell } from '@glassworks/adb';
+import type { HandOver } from './DevicePage';
 import type { DeviceEntry } from '@glassworks/kiln-core';
 import type { AppSession } from './appSession';
 import type { ImageSession } from './imageSession';
@@ -21,7 +22,7 @@ export const DEMO_KEY = btoa(String.fromCharCode(...Array.from({ length: 32 }, (
 const OTHER_KEY = btoa(String.fromCharCode(...Array.from({ length: 32 }, (_, i) => 64 + i)));
 
 /** `handOver`: the page's (imageDemo); flash-done-… end on the standard flow's Done, with the key's outcome under it. */
-export async function keepDemo(d: Pick<DeviceEntry, 'frame' | 'sim'>, name: KeepDemo, fast = false, handOver?: (p: PanelShell) => StandardSession | undefined): Promise<{ image: ImageSession; app: AppSession }> {
+export async function keepDemo(d: Pick<DeviceEntry, 'frame' | 'sim'>, name: KeepDemo, fast = false, handOver?: HandOver): Promise<{ image: ImageSession; app: AppSession }> {
   const { frame, sim } = d;
   /** the running device before the flash: Glassworks with the key socket (or without it, an app from before issue 574) */
   const running = (): PanelShell => sim.running({ socket: name !== 'flash-keep-old', key: name === 'flash-keep-none' ? undefined : DEMO_KEY });

@@ -45,6 +45,9 @@ internal class LayerPool(context: Context) {
     /** Only panel views need enumeration ([follow]). Never hold a check here: its budget reaches the whole tree. */
     private val panelCards = java.util.Collections.newSetFromMap(java.util.WeakHashMap<View, Boolean>())
 
+    /** All active view budgets owned by this pool so [CardLayers.BIG] small layers respect one shared cross-page cap. */
+    private val budgets = java.util.Collections.newSetFromMap(java.util.WeakHashMap<CardLayerBudget, Boolean>())
+
     /** Watched ancestors whose covering hardware layer was lifted while a descendant moved. */
     private val liftedAncestors = java.util.Collections.newSetFromMap(java.util.WeakHashMap<View, Boolean>())
 
@@ -54,9 +57,55 @@ internal class LayerPool(context: Context) {
     private class LayerCheck(val pool: LayerPool, val budget: CardLayerBudget, val want: (View, Int, Int) -> Int)
 
     /** Keep the rule with the card so a spill or animation can find it directly. */
-    fun watch(card: View, budget: CardLayerBudget, want: (View, Int, Int) -> Int) {
+    fun watch(card: View, budget: CardLayerBudget, place: Int? = null, want: (View, Int, Int) -> Int) {
         card.setTag(R.id.vitro_layer_check, LayerCheck(this, budget, want))
+        budget.watch(card, place)
         if (budget.parks) panelCards.add(card)
+    }
+
+    /** Creates a view's layer budget tracked by this pool ([allowSmall] and [kept] start false for unopened prepared pages). */
+    fun createBudget(allowSmall: Boolean = true, kept: Boolean = allowSmall): CardLayerBudget =
+        CardLayerBudget(budgetBytes(), this, allowSmall, kept).also {
+            if (allowSmall && cardLayers == CardLayers.BIG) releaseSmallElsewhere(it)
+            budgets.add(it)
+        }
+
+    /** Marks [active]'s view as opened ([CardLayerBudget.kept]) and the only page allowed to hold [CardLayers.BIG] small-card layers. */
+    fun showBudget(active: CardLayerBudget?) {
+        active?.kept = true
+        if (cardLayers != CardLayers.BIG) return
+        for (b in budgets) if (b !== active && b.allowSmall) b.setSmallAllowed(false)
+        if (active != null && !active.allowSmall) {
+            active.setSmallAllowed(true)
+            active.offerSmall(this)
+        }
+    }
+
+    /** Stops counting a dropped view's budget toward the pool's shared cross-page cap. */
+    fun dropBudget(budget: CardLayerBudget) {
+        budgets.remove(budget)
+    }
+
+    internal fun otherUsedBytes(except: CardLayerBudget): Long {
+        var sum = 0L
+        for (b in budgets) if (b !== except && b.kept) sum += b.used
+        return sum
+    }
+
+    private fun releaseSmallElsewhere(except: CardLayerBudget) {
+        for (b in budgets) if (b !== except && b.allowSmall) b.setSmallAllowed(false)
+    }
+
+    internal fun trimSmall(limit: Long) {
+        if (cardLayers != CardLayers.BIG) return
+        var excess = budgets.filter { it.kept }.sumOf { it.used } - limit
+        if (excess <= 0L) return
+        for (b in budgets) if (b.kept && !b.allowSmall && excess > 0L) excess -= b.trimSmall(excess)
+        for (b in budgets) if (b.kept && b.allowSmall && excess > 0L) excess -= b.trimSmall(excess)
+    }
+
+    internal fun onEvicted(card: View) {
+        restoreChildCardLayers(card)
     }
 
     private fun checkFor(card: View) = (card.getTag(R.id.vitro_layer_check) as? LayerCheck)?.takeIf { it.pool === this }
@@ -110,7 +159,9 @@ internal class LayerPool(context: Context) {
         return true
     }
 
+    /** The still cards beside [card] take their own layers meanwhile: each frame would draw them anew else. */
     private fun releaseLayersCovering(card: View) {
+        val lifted = ArrayList<View>(1)
         var v: View? = card.parent as? View
         while (v != null && v !is VitroView) {
             if (v.layerType == View.LAYER_TYPE_HARDWARE) {
@@ -119,10 +170,12 @@ internal class LayerPool(context: Context) {
                     check.budget.release(v)
                     liftedAncestors.add(v)
                     restorableOnShow.remove(v)
+                    lifted += v
                 }
             }
             v = v.parent as? View
         }
+        lifted.forEach(::restoreChildCardLayers)
     }
 
     internal fun hasActiveMover(v: View): Boolean {
@@ -166,7 +219,7 @@ internal class LayerPool(context: Context) {
                 View.LAYER_TYPE_NONE
             } else {
                 liftChildCardLayers(v, budget)
-                if (budget.claim(v, w, h)) {
+                if (budget.claim(v, w, h, rank = cardLayerRank(cardLayers, 0, big = true, preferLayer = true))) {
                     View.LAYER_TYPE_HARDWARE
                 } else {
                     budget.release(v)
@@ -176,7 +229,7 @@ internal class LayerPool(context: Context) {
                 }
             }
         }
-        watch(container, budget, want)
+        watch(container, budget, want = want)
         container.addOnLayoutChangeListener { v, l, t, r, b, ol, ot, or, ob ->
             // A deferred card can replace a placeholder without changing the section's size.
             if (r - l != or - ol || b - t != ob - ot ||
@@ -241,6 +294,14 @@ internal class LayerPool(context: Context) {
         if (budget != null) {
             if (hidden) budget.park() else (budget.unpark() + cards.map { it.first }).distinct().forEach(::again)
         }
+        val viewBudget = budgets.firstOrNull { root in it.roots }
+        if (viewBudget != null && cardLayers == CardLayers.BIG) {
+            if (hidden && root.visibility != View.VISIBLE) {
+                viewBudget.setSmallAllowed(false)
+            } else if (!hidden && root.visibility == View.VISIBLE) {
+                showBudget(viewBudget)
+            }
+        }
         if (!hidden && restorableOnShow.isNotEmpty()) {
             val toRestore = ArrayList<View>()
             val it = restorableOnShow.iterator()
@@ -278,7 +339,7 @@ internal class LayerPool(context: Context) {
         /** Every card (that casts no shadow): devices with RAM to spare, 2 GiB and up. */
         ALL,
 
-        /** Only big cards: 2 GB and less, such as the S1 and the Mirror. */
+        /** Big cards, and with what those leave the small ones of the page that's shown: 2 GB and less, such as the S1 and the Mirror. */
         BIG;
 
         companion object {
@@ -311,7 +372,12 @@ internal class LayerPool(context: Context) {
      * takes that of the cards after it in the config, in a sections view that of the cards further down the page, so the layers don't depend on which cards were built first: a page
      * prepared in advance builds its simple cards long before the others ([PreparedMasonry]). Main thread.
      */
-    class CardLayerBudget(val limit: Long) {
+    class CardLayerBudget(
+        val limit: Long,
+        private val pool: LayerPool? = null,
+        allowSmall: Boolean = true,
+        internal var kept: Boolean = allowSmall,
+    ) {
         /** [place]: the card's place in its view's config; null where the first one laid out goes first. */
         private class Share(val bytes: Long, val rank: Int, val place: Int?) {
             fun before(other: Share) = rank > other.rank || rank == other.rank && place != null && other.place != null && place < other.place
@@ -321,8 +387,81 @@ internal class LayerPool(context: Context) {
 
         /** Cards with a place that wanted a layer when none was left: a claim that frees more than it takes leaves them the rest. */
         private val waiting = LinkedHashMap<View, Share>()
+
+        /** Watched cards of this view with their config [place], for offering leftover budget when the page becomes visible. */
+        private val watched = java.util.WeakHashMap<View, Int>()
+        /** Updated config places after an in-place sections reflow changes column count. */
+        private val placeOverrides = java.util.WeakHashMap<View, Int>()
         private var usedBytes = 0L
         private var pruneAt = MIN_PRUNE_SIZE
+        private var offering = false
+
+        /** Whether small cards in [CardLayers.BIG] may claim leftover headroom on this view (false while unopened/hidden). */
+        var allowSmall: Boolean = allowSmall
+            private set
+
+        internal fun watch(card: View, place: Int?) {
+            watched[card] = place ?: Int.MAX_VALUE
+        }
+
+        internal fun setSmallAllowed(allowed: Boolean) {
+            allowSmall = allowed
+            if (!allowed) releaseSmall()
+        }
+
+        private fun releaseSmall() {
+            if (pool?.cardLayers != CardLayers.BIG) return
+            val it = held.entries.iterator()
+            while (it.hasNext()) {
+                val (card, share) = it.next()
+                if (share.rank != 0) continue
+                usedBytes -= share.bytes
+                it.remove()
+                waiting.remove(card)
+                card.setLayerType(View.LAYER_TYPE_NONE, null)
+            }
+            waiting.entries.removeAll { it.value.rank == 0 }
+        }
+
+        internal fun trimSmall(excess: Long): Long {
+            if (pool?.cardLayers != CardLayers.BIG || excess <= 0L) return 0L
+            prune()
+            var freed = 0L
+            val candidates = held.entries.filter { it.value.rank == 0 }.sortedByDescending { it.value.place ?: Int.MAX_VALUE }
+            for ((card, share) in candidates) {
+                if (freed >= excess) break
+                remove(card)
+                if (share.place != null) waiting[card] = share
+                card.setLayerType(View.LAYER_TYPE_NONE, null)
+                freed += share.bytes
+            }
+            return freed
+        }
+
+        internal fun offerSmall(owner: LayerPool) {
+            // With no room left there's nothing to ask a page of a hundred cards, each time it's opened.
+            if (!allowSmall || parked != null || used >= limit - owner.otherUsedBytes(this)) return
+            val ordered = watched.entries.sortedBy { it.value }.map { it.key }
+            for (card in ordered) {
+                if (card.layerType == View.LAYER_TYPE_NONE && card.width > 0 && card.height > 0 && !held.containsKey(card)) {
+                    owner.again(card)
+                }
+            }
+        }
+
+        /** Updates card places after an in-place sections reflow so layer priority matches a fresh build at the new column count. */
+        internal fun updatePlaces(places: Map<View, Int>, owner: LayerPool) {
+            for ((card, place) in places) {
+                placeOverrides[card] = place
+                watched[card] = place
+                held[card]?.let { held[card] = Share(it.bytes, it.rank, place) }
+                waiting[card]?.let { waiting[card] = Share(it.bytes, it.rank, place) }
+            }
+            if (pool?.cardLayers == CardLayers.BIG && allowSmall) {
+                releaseSmall()
+                offerSmall(owner)
+            }
+        }
 
         /** The view's tree and its pinned cards' frame, once built: a card under neither has left the view. */
         val roots = ArrayList<View>(2)
@@ -361,12 +500,21 @@ internal class LayerPool(context: Context) {
         fun claim(card: View, w: Int, h: Int, rank: Int = 0, place: Int? = null): Boolean {
             VitroThreads.assertMain("CardLayerBudget.claim")
             if (parked != null) return false
+            val small = pool?.cardLayers == CardLayers.BIG && rank == 0
+            if (small && !allowSmall) {
+                remove(card)
+                return false
+            }
+            val prevBytes = held[card]?.bytes ?: 0L
             remove(card)
-            val share = Share(layerBytes(w, h), rank, place)
-            if (held.size >= pruneAt || share.bytes > limit - usedBytes) prune()
-            val gone = if (share.bytes > limit - usedBytes) roomFor(share) else emptyList()
+            val effectivePlace = placeOverrides[card] ?: place
+            val share = Share(layerBytes(w, h), rank, effectivePlace)
+            val cap = if (small && pool != null) (limit - pool.otherUsedBytes(this)).coerceAtLeast(0L) else limit
+            if (held.size >= pruneAt || share.bytes > cap - usedBytes) prune()
+            val gone = if (share.bytes > cap - usedBytes) roomFor(share, cap) else emptyList()
             if (gone == null) {
-                if (place != null) waiting[card] = share
+                if (effectivePlace != null) waiting[card] = share
+                if (prevBytes > 0L) offerRest()
                 return false
             }
             for (other in gone) {
@@ -377,18 +525,21 @@ internal class LayerPool(context: Context) {
             }
             held[card] = share
             usedBytes += share.bytes
-            if (gone.isNotEmpty()) {
-                // On its layer first: the claims that follow may look for cards that lost theirs ([prune]).
+            val needTrim = !small && kept && pool != null
+            if (needTrim || gone.isNotEmpty() || prevBytes > share.bytes) {
+                // On its layer first: the claims or trims that follow may look for cards that lost theirs ([prune]).
                 card.setLayerType(View.LAYER_TYPE_HARDWARE, null)
-                offerRest()
+                if (needTrim) pool.trimSmall(limit)
+                if (gone.isNotEmpty()) for (other in gone) (pool ?: (other.getTag(R.id.vitro_layer_check) as? LayerCheck)?.pool)?.onEvicted(other)
+                if (gone.isNotEmpty() || prevBytes > share.bytes) offerRest()
             }
             return true
         }
 
         /** The cards to leave for [share], none if even all of those after it wouldn't suffice: null then. */
-        private fun roomFor(share: Share): List<View>? {
-            if (share.bytes > limit) return null
-            var room = limit - usedBytes
+        private fun roomFor(share: Share, cap: Long): List<View>? {
+            if (share.bytes > cap) return null
+            var room = cap - usedBytes
             val gone = ArrayList<View>()
             val after = held.entries.filter { share.before(it.value) }.reversed()
             for ((other, theirs) in after.sortedWith(compareBy({ it.value.rank }, { -(it.value.place ?: 0) }))) {
@@ -399,10 +550,17 @@ internal class LayerPool(context: Context) {
             return gone.takeIf { room >= share.bytes }
         }
 
-        /** What a claim freed and didn't take goes to the first cards it fits, each by its own rule ([LayerPool.again]). */
+        /** What a claim freed and didn't take goes to the highest-ranked, earliest cards it fits, each by its own rule ([LayerPool.again]). */
         private fun offerRest() {
-            for ((card, share) in waiting.entries.sortedBy { it.value.place }.map { it.toPair() }) {
-                if (share.bytes <= limit - usedBytes) (card.getTag(R.id.vitro_layer_check) as? LayerCheck)?.pool?.again(card)
+            if (offering || waiting.isEmpty()) return
+            offering = true
+            try {
+                for ((card, share) in waiting.entries.sortedWith(compareBy({ -it.value.rank }, { it.value.place ?: Int.MAX_VALUE })).map { it.toPair() }) {
+                    val cap = if (pool?.cardLayers == CardLayers.BIG && share.rank == 0) (limit - pool.otherUsedBytes(this)).coerceAtLeast(0L) else limit
+                    if (share.bytes <= cap - usedBytes) (card.getTag(R.id.vitro_layer_check) as? LayerCheck)?.pool?.again(card)
+                }
+            } finally {
+                offering = false
             }
         }
 
@@ -431,6 +589,19 @@ internal class LayerPool(context: Context) {
         fun release(card: View) {
             VitroThreads.assertMain("CardLayerBudget.release")
             remove(card)
+        }
+
+        /**
+         * [shell], a pop-up that slides in or out, wants a layer for as long as that takes. The small cards behind it make
+         * room, and have theirs again once it gives it back ([slid]).
+         */
+        fun claimSlide(shell: View, w: Int, h: Int): Boolean =
+            claim(shell, w, h, rank = pool?.let { cardLayerRank(it.cardLayers, 0, big = true, preferLayer = false) } ?: 0)
+
+        /** [shell] is where it goes ([claimSlide]). */
+        fun slid(shell: View) {
+            release(shell)
+            offerRest()
         }
 
         /** Whether [card] holds a share now. */
@@ -525,6 +696,14 @@ internal class LayerPool(context: Context) {
 
         fun isBigCard(w: Int, h: Int, rootW: Int, rootH: Int): Boolean =
             rootW > 0 && rootH > 0 && w.toLong() * h >= BIG_CARD_SHARE * rootW.toLong() * rootH
+
+        /**
+         * Budget priority for a card layer: in [CardLayers.BIG], big cards and [preferLayer] cards sit above every small
+         * one, which is 0 whatever its [baseRank] (a short chart in a panel view too: [PanelLayers.rank]), so leftover [BIG_LAYER_BUDGET_BYTES] caches visible tiles/sensors
+         * without evicting big cards when the budget fills.
+         */
+        fun cardLayerRank(mode: CardLayers, baseRank: Int, big: Boolean, preferLayer: Boolean): Int =
+            if (mode != CardLayers.BIG) baseRank else if (big || preferLayer) baseRank * 2 + 1 else 0
 
         /**
          * A card layer's GPU memory: RGBA 8888 at the size Skia allocates it, each side rounded up as its approximate fit

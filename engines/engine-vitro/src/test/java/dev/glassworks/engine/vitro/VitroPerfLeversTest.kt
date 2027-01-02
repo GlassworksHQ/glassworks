@@ -350,8 +350,8 @@ class VitroPerfLeversTest {
             val (camera, stacked) = all(vv).filterIsInstance<PictureCardView>().partition { inColumn(it) === it }
             assertEquals(1, camera.size)
             assertEquals(1, stacked.size)
-            assertEquals("$type: a small card has no layer", View.LAYER_TYPE_NONE, inColumn(tile).layerType)
             assertFalse("$type: the tile is small", LayerPool.isBigCard(tile.width, tile.height, 1280, 800))
+            assertEquals("$type: a small card uses leftover BIG budget", View.LAYER_TYPE_HARDWARE, inColumn(tile).layerType)
             assertEquals("$type: a big card has its layer", View.LAYER_TYPE_HARDWARE, inColumn(markdown).layerType)
             assertTrue("$type: the camera is big", LayerPool.isBigCard(camera[0].width, camera[0].height, 1280, 800))
             assertEquals("$type: a live camera has none", View.LAYER_TYPE_NONE, camera[0].layerType)
@@ -1322,5 +1322,235 @@ class VitroPerfLeversTest {
         } finally {
             dev.glassworks.engine.vitro.cards.AnimatorScale.reader = prevScale
         }
+    }
+
+    // Beside an animated card a still column is one layer. A finger on a slider in it takes that off, and the big cards beside
+    // the slider's go on their own: without, each frame of the drag drew them all anew.
+    @Test
+    @Config(qualifiers = "w1280dp-h800dp-mdpi")
+    fun aDragInAStillColumnRedrawsOnlyItsOwnBigCard() {
+        val prevScale = dev.glassworks.engine.vitro.cards.AnimatorScale.reader
+        dev.glassworks.engine.vitro.cards.AnimatorScale.reader = { 1f }
+        try {
+            val store = EntityStore()
+            put(store, "weather.home", "rainy", "temperature" to 14.0, "temperature_unit" to "°C", "supported_features" to 3)
+            put(store, "light.kitchen", "on", "brightness" to 128, "supported_color_modes" to listOf("brightness"), "color_mode" to "brightness")
+            for (i in 1..8) put(store, "sensor.s$i", "$i")
+            val rows = (1..8).joinToString(",") { "\"sensor.s$it\"" }
+            val vv = vitroView(store, """{"views": []}""")
+            vv.layerPool.cardLayers = LayerPool.CardLayers.BIG
+            activity.setContentView(vv)
+            idle()
+            vv.setDashboard(LovelaceParser.parseDashboard(JSONObject("""{"views": [{"title": "Home", "type": "sections", "sections": [
+                {"type": "grid", "cards": [{"type": "custom:clock-weather-card", "entity": "weather.home"}]},
+                {"type": "grid", "cards": [{"type": "tile", "entity": "light.kitchen", "features": [{"type": "light-brightness"}]},
+                    {"type": "entities", "entities": [$rows]}, {"type": "entities", "entities": [$rows]}]}]}]}""")), null)
+            vv.measure(View.MeasureSpec.makeMeasureSpec(1280, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(800, View.MeasureSpec.EXACTLY))
+            vv.layout(0, 0, 1280, 800)
+            val slider = all(vv).filterIsInstance<dev.glassworks.engine.vitro.cards.HaHorizontalSliderView>().single()
+            val lists = all(vv).filterIsInstance<EntitiesCardView>()
+            val column = generateSequence(slider as View) { it.parent as? View }.first { it.layerType == View.LAYER_TYPE_HARDWARE }
+            fun layersOf(v: View) = generateSequence(v) { it.parent as? View }.takeWhile { it !== vv }.count { it.layerType == View.LAYER_TYPE_HARDWARE }
+            fun finger(action: Int, at: Float) = android.view.MotionEvent.obtain(0, 16, action, slider.width * at, slider.height / 2f, 0).let { slider.dispatchTouchEvent(it); it.recycle() }
+            assertEquals("at rest each is in the column's layer only", listOf(1, 1), lists.map(::layersOf))
+            finger(android.view.MotionEvent.ACTION_DOWN, 0.2f)
+            finger(android.view.MotionEvent.ACTION_MOVE, 0.6f)
+            assertEquals("the column moves", View.LAYER_TYPE_NONE, column.layerType)
+            assertEquals("the slider's card is drawn straight to the screen", 0, layersOf(slider))
+            assertEquals("the still cards drawn anew in each frame", 0, lists.count { layersOf(it) == 0 })
+            finger(android.view.MotionEvent.ACTION_UP, 0.6f)
+            assertEquals("the column again", View.LAYER_TYPE_HARDWARE, column.layerType)
+            assertEquals("and no layer in a layer", listOf(1, 1), lists.map(::layersOf))
+        } finally {
+            dev.glassworks.engine.vitro.cards.AnimatorScale.reader = prevScale
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w1280dp-h800dp-mdpi")
+    fun bigCardsOutrankAndEvictSmallCardLayersWhenBigBudgetFills() {
+        assertEquals(1, LayerPool.cardLayerRank(LayerPool.CardLayers.BIG, baseRank = 0, big = true, preferLayer = false))
+        assertEquals(0, LayerPool.cardLayerRank(LayerPool.CardLayers.BIG, baseRank = 0, big = false, preferLayer = false))
+        assertEquals(1, LayerPool.cardLayerRank(LayerPool.CardLayers.BIG, baseRank = 0, big = false, preferLayer = true))
+        assertEquals(3, LayerPool.cardLayerRank(LayerPool.CardLayers.BIG, baseRank = 1, big = true, preferLayer = false))
+        assertEquals(0, LayerPool.cardLayerRank(LayerPool.CardLayers.ALL, baseRank = 0, big = true, preferLayer = false))
+
+        val store = EntityStore()
+        val vv = vitroView(store, """{"views": []}""")
+        vv.layerPool.cardLayers = LayerPool.CardLayers.BIG
+        vv.layout(0, 0, 1280, 800)
+        // Budget fits one big card (350x350 -> 512x512 = 1 MB) and nothing else once the big card arrives.
+        val budget = LayerPool.CardLayerBudget(LayerPool.layerBytes(350, 350))
+        val small = View(activity)
+        val big = View(activity)
+        val tileCfg = LovelaceParser.parseCard(JSONObject("""{"type": "tile", "entity": "light.kitchen"}"""))
+        val mdCfg = LovelaceParser.parseCard(JSONObject("""{"type": "markdown", "content": "Big"}"""))
+        vv.cacheCardAsLayer(small, tileCfg, ctx(store), place = 0, layers = budget)
+        vv.cacheCardAsLayer(big, mdCfg, ctx(store), place = 1, layers = budget)
+
+        // Small card lays out first and claims spare budget.
+        small.layout(0, 0, 200, 60)
+        assertFalse(LayerPool.isBigCard(small.width, small.height, 1280, 800))
+        assertEquals("small card uses spare budget", View.LAYER_TYPE_HARDWARE, small.layerType)
+
+        // Big card lays out second (even with a later place) and evicts the lower-ranked small card.
+        big.layout(0, 0, 350, 350)
+        assertTrue(LayerPool.isBigCard(big.width, big.height, 1280, 800))
+        assertEquals("big card claims its layer", View.LAYER_TYPE_HARDWARE, big.layerType)
+        assertEquals("small card is evicted for the big card", View.LAYER_TYPE_NONE, small.layerType)
+    }
+
+    @Test
+    @Config(qualifiers = "w1440dp-h720dp-mdpi")
+    fun s1FiveTilePagesShareOne16MbBudgetAndUnopenedPreparedPagesHoldNoSmallLayers() {
+        val store = EntityStore()
+        for (i in 1..50) put(store, "light.t$i", "on")
+        val tiles = (1..50).joinToString(",") { """{"type": "tile", "entity": "light.t$it"}""" }
+        val views = (0 until 7).joinToString(",") { i -> """{"title": "P$i", "path": "p$i", "cards": [$tiles]}""" }
+        val vv = vitroView(store, """{"views": []}""")
+        vv.layerPool.cardLayers = LayerPool.CardLayers.BIG
+        vv.resourcesList = emptyList()
+        vv.idlePreparer.runWarmup = { it() }
+        vv.idlePreparer.memoryInfo = {
+            dev.glassworks.engine.vitro.ui.IdleViewPreparer.MemorySnapshot(384L shl 20, 128L shl 20, 2_048L shl 20, false)
+        }
+        activity.setContentView(vv, FrameLayout.LayoutParams(1440, 720))
+        vv.setDashboard(LovelaceParser.parseDashboard(JSONObject("""{"views": [$views]}""")), "p0")
+        fun lay() {
+            vv.measure(View.MeasureSpec.makeMeasureSpec(1440, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(720, View.MeasureSpec.EXACTLY))
+            vv.layout(0, 0, 1440, 720)
+            idle()
+        }
+        fun totalLayerBytes(): Long = vv.viewCache.values.sumOf { root ->
+            all(root).filter { it.layerType == View.LAYER_TYPE_HARDWARE && it.width > 0 && it.height > 0 }
+                .sumOf { LayerPool.layerBytes(it.width, it.height) }
+        }
+        lay()
+        // Open five tile pages one after another; three stay kept, yet only the active page holds small layers.
+        for (path in listOf("p1", "p2", "p3", "p4", "p2")) {
+            assertTrue(vv.navigateToView(path))
+            lay()
+            val total = totalLayerBytes()
+            val activeIdx = vv.currentViewIndex
+            val activeUsed = vv.viewCache.layerBudgets[activeIdx]?.used ?: 0L
+            assertTrue("$path: active view uses spare budget ($activeUsed)", activeUsed > 0L)
+            assertTrue("$path: total across all kept views ($total) stays within 16 MB", total <= LayerPool.BIG_LAYER_BUDGET_BYTES)
+            for ((idx, budget) in vv.viewCache.layerBudgets) {
+                if (idx != activeIdx) assertEquals("$path: hidden page $idx holds no small layers", 0L, budget.used)
+            }
+        }
+        // Unopened prepared pages hold no small layers, leaving room to prepare the remaining pages ahead.
+        vv.setDashboard(LovelaceParser.parseDashboard(JSONObject("""{"views": [$views]}""")), "p0")
+        lay()
+        repeat(24) {
+            vv.idlePreparer.onUserActivity()
+            ShadowLooper.idleMainLooper(5_000, TimeUnit.MILLISECONDS)
+            lay()
+        }
+        assertEquals("all 6 unopened pages fit without small layers", setOf(1, 2, 3, 4, 5, 6), vv.viewCache.preparedViews.toSet())
+        for (idx in vv.viewCache.preparedViews) {
+            assertEquals("unopened prepared page $idx holds no small layers", 0L, vv.viewCache.layerBudgets[idx]?.used ?: 0L)
+        }
+        assertTrue("total across active + prepared stays within 16 MB", totalLayerBytes() <= LayerPool.BIG_LAYER_BUDGET_BYTES)
+    }
+
+    @Test
+    @Config(qualifiers = "w1280dp-h800dp-mdpi")
+    fun smallLayersRespectSharedCapBesideKeptBigLayersAndTrimWhenBigClaims() {
+        val store = EntityStore()
+        for (i in 1..40) put(store, "light.t$i", "on")
+        val bigCard = """{"type": "markdown", "content": "# Big\n\nA\n\nB\n\nC\n\nD\n\nE\n\nF\n\nG\n\nH\n\nI"}"""
+        val bigPage = List(10) { bigCard }.joinToString(",")
+        val smallPage = (1..40).joinToString(",") { """{"type": "tile", "entity": "light.t$it"}""" }
+        val vv = vitroView(store, """{"views": []}""")
+        vv.layerPool.cardLayers = LayerPool.CardLayers.BIG
+        activity.setContentView(vv, FrameLayout.LayoutParams(1280, 800))
+        vv.setDashboard(LovelaceParser.parseDashboard(JSONObject("""{"views": [
+            {"title": "Big", "path": "big", "cards": [$bigPage]},
+            {"title": "Tiles", "path": "tiles", "cards": [$smallPage]}]}""")), "big")
+        fun lay() {
+            vv.measure(View.MeasureSpec.makeMeasureSpec(1280, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(800, View.MeasureSpec.EXACTLY))
+            vv.layout(0, 0, 1280, 800)
+            idle()
+        }
+        lay()
+        val bigUsed = vv.viewCache.layerBudgets.getValue(0).used
+        assertTrue("big page uses big layers ($bigUsed)", bigUsed in (4L shl 20)..(14L shl 20))
+
+        assertTrue(vv.navigateToView("tiles"))
+        lay()
+        val tilesUsed = vv.viewCache.layerBudgets.getValue(1).used
+        assertTrue("tiles use leftover headroom ($tilesUsed)", tilesUsed > 0L)
+        assertTrue(
+            "kept big ($bigUsed) + active small ($tilesUsed) stays within 16 MB",
+            bigUsed + tilesUsed <= LayerPool.BIG_LAYER_BUDGET_BYTES,
+        )
+
+        // A big layer claiming on another kept budget trims active small layers so the combined total stays within 16 MB.
+        val extra = View(activity)
+        val extraBudget = vv.layerPool.createBudget(allowSmall = false, kept = true)
+        assertTrue(extraBudget.claim(extra, 1024, 1024, rank = 1, place = 0))
+        extra.setLayerType(View.LAYER_TYPE_HARDWARE, null)
+        val combined = vv.viewCache.layerBudgets.getValue(0).used + vv.viewCache.layerBudgets.getValue(1).used + extraBudget.used
+        assertTrue("combined layers ($combined) trimmed back within 16 MB", combined <= LayerPool.BIG_LAYER_BUDGET_BYTES)
+        vv.layerPool.dropBudget(extraBudget)
+    }
+
+    @Test
+    @Config(qualifiers = "w1280dp-h800dp-mdpi")
+    fun bigCardsDoNotEvictStaticColumnAndHigherRankEvictionRestoresChildLayers() {
+        val store = EntityStore()
+        val vv = vitroView(store, """{"views": []}""")
+        vv.layerPool.cardLayers = LayerPool.CardLayers.BIG
+        vv.layout(0, 0, 1280, 800)
+        // Budget fits the static column (300x500 -> 512x512 = 1 MB) plus a 256x256 child (256 KB), or a 1 MB big card.
+        val colBytes = LayerPool.layerBytes(300, 500)
+        val childBytes = LayerPool.layerBytes(200, 200)
+        val budget = LayerPool.CardLayerBudget(colBytes + childBytes)
+        val column = FrameLayout(activity)
+        val child = View(activity)
+        column.addView(child, FrameLayout.LayoutParams(200, 200))
+        val bigCard = View(activity)
+        val mdCfg = LovelaceParser.parseCard(JSONObject("""{"type": "markdown", "content": "Big"}"""))
+        vv.layerPool.buildingLayers = budget
+        vv.layerPool.cacheStaticColumn(vv, column)
+        vv.cacheCardAsLayer(child, mdCfg, ctx(store), place = 0, preferLayer = true, layers = budget)
+        vv.cacheCardAsLayer(bigCard, mdCfg, ctx(store), place = 1, layers = budget)
+        vv.layerPool.buildingLayers = null
+
+        column.measure(View.MeasureSpec.makeMeasureSpec(300, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(500, View.MeasureSpec.EXACTLY))
+        column.layout(0, 0, 300, 500)
+        assertEquals("static column holds its layer", View.LAYER_TYPE_HARDWARE, column.layerType)
+        assertEquals("no nested child layer inside static column", View.LAYER_TYPE_NONE, child.layerType)
+
+        // A regular big card (rank 1) arriving when the budget is full must NOT evict the still column (rank 1).
+        bigCard.layout(0, 0, 350, 350)
+        assertEquals("still column keeps its layer against a big card", View.LAYER_TYPE_HARDWARE, column.layerType)
+        assertEquals("big card does not evict the still column", View.LAYER_TYPE_NONE, bigCard.layerType)
+
+        // A higher-ranked card (e.g. panel chart, rank 3) evicting the column must restore the child card's layer.
+        val panelChart = View(activity)
+        assertTrue(budget.claim(panelChart, 350, 350, rank = 3, place = 0))
+        assertEquals("panel chart takes its layer", View.LAYER_TYPE_HARDWARE, panelChart.layerType)
+        assertEquals("static column was evicted", View.LAYER_TYPE_NONE, column.layerType)
+        assertEquals("evicted column's child restores its own layer in remaining headroom", View.LAYER_TYPE_HARDWARE, child.layerType)
+    }
+
+    @Test
+    fun inFlightHaMotionSnapsWhenShellLayersOnModalOpen() {
+        val store = EntityStore()
+        put(store, "light.lounge", "on")
+        val vv = vitroView(store, """{"views": [{"title": "Home", "cards": [{"type": "tile", "entity": "light.lounge"}]}]}""")
+        activity.setContentView(vv)
+        vv.measure(View.MeasureSpec.makeMeasureSpec(1280, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(800, View.MeasureSpec.EXACTLY))
+        vv.layout(0, 0, 1280, 800)
+        val tile = all(vv).filterIsInstance<TileCardView>().single()
+        var lastT = 0f
+        val anim = checkNotNull(dev.glassworks.engine.vitro.cards.HaMotion.run(tile, 180L) { lastT = it })
+        assertTrue(anim.isStarted)
+        vv.shell.setLayerType(View.LAYER_TYPE_HARDWARE, null)
+        dev.glassworks.engine.vitro.cards.HaMotion.settleUnder(vv.shell)
+        assertEquals("in-flight transition snaps to end value", 1f, lastT, 0.001f)
+        assertFalse("animator cancelled on settle", anim.isRunning)
     }
 }

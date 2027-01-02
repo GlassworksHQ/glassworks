@@ -283,19 +283,25 @@ export function escapeMarkdown(text: string): string {
 const NONE = '_No response_';
 const val = (s: string) => (s ? escapeMarkdown(s) : NONE);
 
+/** What the issue form calls each field Kiln fills in, by the field's id there. */
+export const FORM_LABELS = {
+  model: 'Device model', android: 'Android version', os_kind: 'Stock or custom Android?', custom_os: 'Which custom OS?', abi: 'ABI',
+  flow: 'How did you install it?', worked: 'What worked', didnt: 'What didn\'t work', clarity: 'Clarity grade', app_version: 'Glassworks version',
+} as const;
+
 /** The issue a report opens: its title and body, from the cleaned fields only, in the issue form's layout. */
 export function issueOf(f: ReportFields): { title: string; body: string } {
   const sections: [string, string][] = [
-    ['Device model', val(f.model)],
-    ['Android version', val(f.android)],
-    ['Stock or custom Android?', f.osKind ? OS_KINDS[f.osKind] : NONE],
-    ['Which custom OS?', val(f.customOs)],
-    ['ABI', val(f.abi)],
-    ['How did you install it?', f.flow ? FLOWS[f.flow] : NONE],
-    ['What worked', val(f.worked)],
-    ['What didn\'t work', val(f.didnt)],
-    ['Clarity grade', val(f.clarity)],
-    ['Glassworks version', val(f.appVersion)],
+    [FORM_LABELS.model, val(f.model)],
+    [FORM_LABELS.android, val(f.android)],
+    [FORM_LABELS.os_kind, f.osKind ? OS_KINDS[f.osKind] : NONE],
+    [FORM_LABELS.custom_os, val(f.customOs)],
+    [FORM_LABELS.abi, val(f.abi)],
+    [FORM_LABELS.flow, f.flow ? FLOWS[f.flow] : NONE],
+    [FORM_LABELS.worked, val(f.worked)],
+    [FORM_LABELS.didnt, val(f.didnt)],
+    [FORM_LABELS.clarity, val(f.clarity)],
+    [FORM_LABELS.app_version, val(f.appVersion)],
   ];
   const from = `Sent from Kiln, without a GitHub account${f.step ? `. Kiln had reached: ${STEPS[f.step]}` : ''}.`;
   const body = `${sections.map(([h, v]) => `### ${h}\n\n${v}`).join('\n\n')}\n\n---\n\n_${from}_\n${contactBlock(f.contact)}`;
@@ -324,7 +330,7 @@ export function fit(k: string, v: string, budget: number): string {
  * template has no field for it. What worked and what didn't are cut, as encoded, to keep the whole address under
  * FORM_URL_MAX; `cut` says whether either lost anything, and the sheet then says so.
  */
-export function githubForm(raw: ReportFields): { url: string; cut: boolean } {
+export function githubForm(raw: ReportFields, max = FORM_URL_MAX): { url: string; cut: boolean } {
   const f = clean(raw);
   const q = new URLSearchParams({ template: TEMPLATE, title: issueOf(f).title });
   const put = (k: string, v: string) => { if (v) q.set(k, v); };
@@ -338,7 +344,7 @@ export function githubForm(raw: ReportFields): { url: string; cut: boolean } {
   put('app_version', f.appVersion);
   const base = `https://github.com/${REPO}/issues/new?${q.toString()}`;
   // what's left for the two answers (each with its & before it), shared: one that needs less leaves the rest to the other
-  const left = FORM_URL_MAX - base.length;
+  const left = max - base.length;
   const need = (k: string, v: string) => (v ? encoded(k, v) + 1 : 0);
   const wBudget = Math.max(Math.floor(left / 2), left - need('didnt', f.didnt));
   const worked = f.worked ? fit('worked', f.worked, wBudget - 1) : '';

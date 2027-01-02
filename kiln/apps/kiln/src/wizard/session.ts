@@ -5,7 +5,7 @@
 import type { AdbKey, PanelShell } from '@glassworks/adb';
 import {
   APP_STORAGE, STORAGE_COPY, StorageNotErased,
-  BackupIntegrityError, BackupRefused, BootMismatchError, BootUnreadableError, INTERRUPTED_BLOCK_BYTES, InstallFlow, LauncherError, LoaderNotStarted, StaleInterruptedRecordError, WipeFailed, WipeRefused, backupContentKey, backupFile, backupZip, blockHashes, checkRestorable,
+  BackupIntegrityError, BackupRefused, BootMismatchError, BootUnreadableError, INTERRUPTED_BLOCK_BYTES, InstallFlow, LauncherError, LoaderNotStarted, SerialStopped, stopWhy, StaleInterruptedRecordError, WipeFailed, WipeRefused, backupContentKey, backupFile, backupZip, blockHashes, checkRestorable,
   backupId, compareBackupsNewestFirst, isBackupIdTaken, isInterruptedRestore, namedBackupZip, Refused, readAllFirmwareVersions, readBackupZip, readFirmwareVersion, readKernelLine, restoreFromBackup, sameKernelLine,
   type BackupFile, type BackupMeta, type BackupStore, type BootOverride, type Devices, type InstallerLink, type InstallStop, type InterruptedRestoreRecord, type KernelLine, type LoaderDevice, type Recipe,
 } from '@glassworks/kiln-core';
@@ -21,7 +21,7 @@ import { OtherFrame, PICK_AUTH_MS, StandardSession, usbSerial } from '../standar
 import { evidence, originalRef, type BootEvidence } from '../report/bootEvidence';
 import { nothingPicked as notPicked } from '../device/adbAsk';
 import { FinishLater } from './flowUi';
-import { appFailure, connectStep, failureFacts, InstallMeasurement, type WizardBootStage } from '../report/installs';
+import { appFailure, classifyError, connectStep, failureFacts, InstallMeasurement, type WizardBootStage } from '../report/installs';
 import { tieStop } from '../report/tries';
 import { backupError, backupReason } from './backupReason';
 import type { FailureStop } from './explain';
@@ -94,6 +94,9 @@ function parseInterruptedRecord(raw: string | null): InterruptedRestoreRecord | 
   };
 }
 
+/** How long Kiln listens at a serial console before giving up counts as a stop. */
+const LISTENED_MS = 45_000;
+
 /** Lets go of a device. One that is gone already can't be closed, which is fine. */
 const letGo = (p?: PanelShell) => Promise.resolve(p?.close?.()).catch(() => {});
 
@@ -137,6 +140,10 @@ export class Session extends StandardSession {
   private browserGroups: { primary: BackupMeta; members: BackupMeta[] }[] = [];
   private readingBackup = false;
   private waitingPick?: () => void;
+  /** While the device has to be switched on: set once Kiln has listened for LISTENED_MS. */
+  private listening?: { timer: ReturnType<typeof setTimeout>; long?: true };
+  /** The loader whose wait the person ended (stopWaiting). */
+  private leftLoader?: LoaderDevice;
 
   constructor(private readonly d: SessionDeps, state: WizardState = initial()) {
     super({ standard: standardOf(d.frame), devices: d.devices, loadKey: d.loadKey, sleep: d.sleep, openTab: d.openTab, simulated: d.simulated }, state);
@@ -146,6 +153,7 @@ export class Session extends StandardSession {
       const entering = screen !== previous;
       previous = screen;
       if (this.closed) return;
+      this.listen();
       if (flow === 'undo') {
         this.observeUndo(entering);
         return;
@@ -372,6 +380,42 @@ export class Session extends StandardSession {
     return this.closingLink ?? Promise.resolve();
   }
 
+  /** Giving up after a long wait counts as what stood in its way (measurement.stuck); sooner, the person only changed their mind. */
+  private listen() {
+    const { heard, flow } = this.s;
+    if (heard === undefined) {
+      if (!this.listening) return;
+      clearTimeout(this.listening.timer);
+      this.listening = undefined;
+      this.measurement.stuck();
+      this.undoStats.stuck();
+      return;
+    }
+    this.listening ??= { timer: setTimeout(() => { if (this.listening) { this.listening.long = true; this.listen(); } }, LISTENED_MS) };
+    if (!this.listening.long) return;
+    const why = new SerialStopped(stopWhy(heard));
+    if (flow === 'undo') this.undoStats.stuck(why);
+    else this.measurement.stuck(classifyError(why), why);
+  }
+
+  /** The person ends the wait for the device to be switched on. Nothing was read or written: back to the steps, and the port is let go of. */
+  stopWaiting(): void {
+    const { loader } = this;
+    const { heard, flow } = this.s;
+    if (!loader || heard === undefined) return;
+    const long = this.listening?.long;
+    this.leftLoader = loader;
+    this.loader = undefined;
+    const prev = this.closingLink;
+    const closing = Promise.all([prev, loader.close?.().catch(() => {})]).then(() => { if (this.closingLink === closing) this.closingLink = undefined; });
+    this.closingLink = closing;
+    this.measurement.abandonCurrent('leftFlow');
+    this.dispatch({ type: 'busy', busy: undefined });
+    this.dispatch({ type: 'go', screen: 'connect' });
+    // an Undo isn't over with that: leaving it there still counts as what stood in its way, until the next Connect
+    if (long && flow === 'undo') this.undoStats.stuck(new SerialStopped(stopWhy(heard)));
+  }
+
   /**
    * Optional pre-Connect helper (`RecoveryMethod.action === 'adb-loader'`): opens the browser's USB picker
    * synchronously inside the click, connects over WebUSB ADB, and sends `reboot:loader` (`Panel.rebootToLoader()`)
@@ -421,6 +465,8 @@ export class Session extends StandardSession {
   override close(): void {
     this.measurement.abandonCurrent('leftFlow');
     this.undoStats.leave();
+    clearTimeout(this.listening?.timer);
+    this.listening = undefined;
     super.close();
     ++this.choice;
     this.waitingPick?.();
@@ -457,7 +503,10 @@ export class Session extends StandardSession {
       return;
     }
     this.loader = fel;
-    if (flowKind === 'undo') this.undoConnection = fel;
+    if (flowKind === 'undo') {
+      this.undoConnection = fel;
+      this.undoStats.stuck();
+    }
     this.began = true;
     if (flowKind === 'install') {
       this.confirmedUndo = undefined;
@@ -514,6 +563,7 @@ export class Session extends StandardSession {
       void this.waitForPanel(flow);
     } catch (e) {
       this.bootOverride = undefined;
+      if (this.leftLoader === fel) { this.leftLoader = undefined; return; }
       if (this.loader === fel) this.loader = undefined;
       await fb?.close?.().catch(() => {});
       await fel.close?.().catch(() => {});

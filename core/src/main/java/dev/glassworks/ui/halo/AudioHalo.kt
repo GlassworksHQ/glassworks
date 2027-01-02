@@ -522,22 +522,22 @@ class AudioHalo(context: Context, private val owner: String) : FrameLayout(conte
     private fun nodeParts(): List<Part> = if (exiting) emptyList() else NODE_ORDER.filter { it in parts }
 
     private fun label(p: Part, c: Content): String = when (p) {
-        Part.OPEN -> T("ui.halo.tab", "title" to c.title)
-        Part.GRAB -> T("ui.halo.close_controls")
+        Part.OPEN -> PlayerWords.openControls(c.title)
+        Part.GRAB -> PlayerWords.closeControls
         Part.CLOSE -> T("ui.halo.close")
         Part.PLAY -> when {
             c.error -> T("ui.halo.try_again")
-            c.playing || c.loading -> T("ui.halo.pause")
-            else -> T("ui.halo.play")
+            c.playing || c.loading -> PlayerWords.pause
+            else -> PlayerWords.play
         }
-        Part.BACK -> T("ui.halo.back", "seconds" to SKIP_MS / 1000)
-        Part.FORWARD -> T("ui.halo.forward", "seconds" to SKIP_MS / 1000)
+        Part.BACK -> PlayerWords.back(SKIP_MS)
+        Part.FORWARD -> PlayerWords.forward(SKIP_MS)
         Part.PREVIOUS -> T("ui.halo.previous")
         Part.NEXT -> T("ui.halo.next")
-        Part.RAIL -> controls?.positionMs()?.takeIf { it >= 0 }?.let { T("ui.halo.position.at", "at" to time(it), "length" to time(c.durationMs)) }
+        Part.RAIL -> controls?.positionMs()?.takeIf { it >= 0 }?.let { PlayerWords.position(it, c.durationMs) }
             ?: T("ui.halo.position")
-        Part.MUTE -> if (volume?.muted == true) T("ui.halo.unmute") else T("ui.halo.mute")
-        Part.VOLUME -> T("ui.halo.volume")
+        Part.MUTE -> if (volume?.muted == true) PlayerWords.unmute else PlayerWords.mute
+        Part.VOLUME -> PlayerWords.volume
         Part.SHEET -> ""
     }
 

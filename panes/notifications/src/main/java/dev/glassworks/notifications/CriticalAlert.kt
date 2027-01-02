@@ -177,7 +177,7 @@ internal class CriticalAlert(private val owner: NotificationOverlay, private val
                 gravity = Gravity.CENTER
                 importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
                 val size = owner.px(5.5f)
-                addView(dot, LinearLayout.LayoutParams(size, size).apply { marginEnd = owner.px(7f) })
+                addView(dot, before(size, size, 0f, owner.px(7f)))
                 addView(g.label(label).apply { setTextColor(look.ink); gravity = Gravity.CENTER })
             }, LinearLayout.LayoutParams(-2, -2))
             addView(heading)

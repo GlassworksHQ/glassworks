@@ -677,7 +677,7 @@ To turn it on, from `gather/worker`:
 6. `npm run preflight` says whether all the settings are there.
 7. Try it: send a private report with an address of your own, reply to it in Gather, and answer the email. The answer is in the
    report within a minute. If it isn't, look at the event's answer under Webhooks. 200 without an answer in the report means
-   that Gather dropped it. 503 means that Gather couldn't read it, for example because of the key.
+   that Gather dropped it, and the inbox may say why above the list. 503 means that Gather couldn't read it, for example because of the key.
 
 **If answers stop coming in**, look at the inbox. When Resend refuses the key (401 or 403, because it was deleted or is wrong), it
 says so above the list. Each answer then gets a 503, so that Resend sends it again, for one day. If there is a new key by then,
@@ -690,14 +690,7 @@ To turn it off, `npx wrangler secret delete MAIL_REPLY_DOMAIN` first. New mails 
 to older ones are dropped without a word. Then delete `RESEND_READ_KEY` there, and the key itself at Resend. Last, take
 `email.received` out of the webhook.
 
-Only who can prove an answer is asked for one. Before a mail goes out, Gather looks for a DMARC record of the address's domain, and
-if there is none, of the organization's domain above it. It asks Cloudflare's DNS only for the domain, and keeps and logs nothing of
-it. Without exactly one good record, or when the lookup fails, the mail has no `Reply-To` and says that nobody reads replies.
-Gather has no Public Suffix List, so the domain above is simply the last two labels: `example.com` for `mail.example.com`. It
-isn't tried below a country such as `.uk`, or when its name has three letters or fewer (`uk.com`), because many share such endings and
-some have a record of their own. So a few people aren't invited who could be. The other way around, a domain below an ending like
-`example.org` that many share and that has a record could still be invited. And a domain that passes DMARC through SPF alone is
-invited, but its answers are dropped.
+While answers are on, every mail about a report says that it can be replied to, whatever the domain of its address.
 
 Each mail has a `Reply-To` of its own, `reply+<random>@…`. Only its hash is stored, except while a mail waits to be tried
 again: then the whole mail is, with that address in it. It works as long as the report is there
@@ -706,18 +699,22 @@ dropped would never know. Everything below is dropped without a word to the send
 
 - a mail to any other address. The webhook hears about all mail of the account, also of its other domains. Such an event ends
   before anything is asked for, and nothing of it is counted or logged;
-- a sender other than the address our mail went to, or one Resend can't vouch for. DMARC and DKIM both have to pass in what
-  Resend's own server found out (`authentication`). DKIM only passes there for a signature of the domain in `From`. SPF alone
-  never counts, and nothing a mail says about itself does. So nobody can answer from a domain without DMARC, and nobody there is invited to:
-  Resend's word for that, `gray`, can also mean that a mail has no single sender, and its answer doesn't say which. A check
-  that didn't work (`processing_failed`) is no proof either. Resend makes it once, when the mail arrives, so asking again
-  wouldn't help;
+- a sender other than the address our mail went to;
+- a mail that doesn't pass the sender checks. They go by what Resend's own server found out
+  ([`authentication`](https://resend.com/docs/api-reference/emails/retrieve-received-email)), never by what a mail says about
+  itself. DKIM or SPF has to be `pass`, and DMARC must not have failed: `pass` is fine, and so is `gray`, which a domain without
+  DMARC gets. Any other word is no pass, also for a check that didn't work (`processing_failed`). Resend makes them once, when the
+  mail arrives, so asking again wouldn't help;
 - a mail with more than one address in `From`;
 - automatic answers, mailing lists, bounces and our own mails;
 - an empty mail, or one with more than 8 MB without its files;
 - a mail to more than five addresses that look like ours, if the right one isn't among the first five. The first that leads to a
   report gets the answer, also when there is another;
 - one that was taken before, and more than 20 for a report.
+
+When a mail to an address that still leads to a report is dropped because of its sender, the sender checks or as an automatic one,
+Gather counts it: one number for each reason and UTC day, for 30 days, and nothing else about it. The inbox says above the list how
+many there were and why.
 
 [`mail-answer.mjs`](worker/src/mail-answer.mjs) decides and knows no mail service.
 [`mail-in.mjs`](worker/src/mail-in.mjs) reads the mail from Resend: its text, or its HTML when it has no text. It never loads

@@ -80,7 +80,7 @@ class HaToast(
  * The host is a full-window layer that takes no touches but its toasts'. Main thread only.
  */
 class HaToastHost(context: Context, private val theme: () -> ResolvedTheme) : FrameLayout(context) {
-    private val dp = resources.displayMetrics.density
+    private val dp get() = resources.displayMetrics.density
 
     /** Its own width in the measure pass its toasts are measured in: [getWidth] is still the last layout's then. */
     private var hostPx = 0

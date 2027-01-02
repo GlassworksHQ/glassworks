@@ -45,6 +45,7 @@ import dev.glassworks.engine.vitro.ui.MdiIcons
 import dev.glassworks.engine.vitro.ui.PausableTimer
 import dev.glassworks.engine.vitro.ui.VitroAccess
 import dev.glassworks.engine.vitro.ui.VitroCardContext
+import dev.glassworks.engine.vitro.ui.clickLeavesField
 import dev.glassworks.engine.vitro.ui.VitroFonts
 import dev.glassworks.engine.vitro.ui.bindHoldGesture
 import dev.glassworks.engine.vitro.ui.buildAgainAround
@@ -767,7 +768,7 @@ class CustomButtonCardView(private val ctx: VitroCardContext, private val config
         // too. The hold and the double tap are timed by the action handler every native card shares (HA's timing: a
         // 500 ms hold that runs on release, a 250 ms double tap).
         surface.isClickable = true
-        surface.setOnClickListener { surface.guardedCallback("click") {
+        surface.setOnClickListener { surface.clickLeavesField(); surface.guardedCallback("click") {
             // The lock covers the card for touches; an accessibility click honors it too (guarded, as a click's are).
             if (lockOverlay?.isLocked == true) return@guardedCallback
             actions.tap?.let(::run)

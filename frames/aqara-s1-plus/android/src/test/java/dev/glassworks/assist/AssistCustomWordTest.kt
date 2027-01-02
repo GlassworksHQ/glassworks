@@ -155,6 +155,14 @@ class AssistCustomWordTest {
         assertSame(pane.customWords, created!!.customWords)
     }
 
+    /** An example address in the row would look like one somebody set. */
+    @Test fun anAddressNobodySetSaysNotSet() {
+        fun all(items: List<SettingsItem>): List<SettingsItem> = items.flatMap { if (it is SettingsItem.Group) all(it.items) else listOf(it) }
+        val addresses = all(section().items).filterIsInstance<SettingsItem.Text>().filter { it.kind == SettingsItem.TextKind.ADDRESS }
+        assertTrue("the word's and the sounds'", addresses.size >= 2)
+        for (row in addresses) assertEquals(row.title, "Not set", row.shown(row.value()))
+    }
+
     @Test fun nothingAddedTheManagePageSaysHowAndDoesNotReload() {
         val page = manage().get("/assist").text()
         assertTrue(page, page.contains("Custom wake word"))

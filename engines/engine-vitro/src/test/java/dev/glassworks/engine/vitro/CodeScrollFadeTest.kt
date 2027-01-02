@@ -12,6 +12,7 @@ import android.graphics.Color
 import android.view.View.MeasureSpec
 import android.widget.ScrollView
 import dev.glassworks.engine.vitro.cards.EnterCodeView
+import dev.glassworks.engine.vitro.cards.KeypadFit
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -26,13 +27,13 @@ import org.robolectric.annotation.GraphicsMode
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class CodeScrollFadeTest {
     @Test fun compactKeypadMatchesTheGeckoFadeInBothThemes() {
-        // HA 20261125.1, x=55, y=704..719 on the 1440 × 720 compact capture.
+        // HA 20261125.1, x=55, y=704..719 on the 1440 × 720 compact capture: the last 16 rows of the sheet.
         fun check(dark: Boolean, expected: List<Int>) {
             val sheet = prompt(dark)
             val pixels = column(sheet, 55)
-            assertEquals(720, sheet.panel.bottom)
+            assertEquals(LOW, sheet.panel.bottom)
             expected.zip(pixels.takeLast(expected.size)).forEachIndexed { i, (want, got) ->
-                assertEquals("dark=$dark row ${704 + i}", want.toDouble(), got.toDouble(), 1.0)
+                assertEquals("dark=$dark row ${LOW - 16 + i}", want.toDouble(), got.toDouble(), 1.0)
             }
         }
         check(false, listOf(255, 255, 255, 255, 255, 252, 251, 249, 248, 246, 244, 242, 241, 239, 238, 236))
@@ -71,7 +72,7 @@ class CodeScrollFadeTest {
         return EnterCodeView(
             testContext(activity, theme = testTheme(dark)), numeric = true,
             title = "Unlock", submitText = "Unlock", onSubmit = {}, onCancel = {},
-        ).also { size(it, 720) }
+        ).also { size(it, LOW) }
     }
 
     private fun size(sheet: EnterCodeView, height: Int) {
@@ -88,5 +89,10 @@ class CodeScrollFadeTest {
         canvas.translate(-x.toFloat(), -body.top.toFloat())
         sheet.panel.draw(canvas)
         return List(bitmap.height) { Color.red(bitmap.getPixel(0, it)) }.also { bitmap.recycle() }
+    }
+
+    private companion object {
+        /** A window so low (330 CSS px, three columns) that the keypad scrolls at its smallest ([KeypadFit]). */
+        const val LOW = 495
     }
 }

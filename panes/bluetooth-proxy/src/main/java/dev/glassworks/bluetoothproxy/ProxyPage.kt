@@ -49,7 +49,7 @@ object ProxyPage {
             proxyText("bluetooth-proxy.locationDetail"),
             proxyText("bluetooth-proxy.turnOnLocation"),
         )
-        NO_PERMISSION -> Card(proxyText("bluetooth-proxy.cantScan"), proxyText("bluetooth-proxy.cantScanDetail"), null)
+        NO_PERMISSION -> Card(proxyText("bluetooth-proxy.cantScan"), proxyText("bluetooth-proxy.cantScanDetail"), proxyText("bluetooth-proxy.openSettings"))
         else -> null
     }
 
@@ -138,7 +138,8 @@ object ProxyPage {
         val items = ArrayList<SettingsItem>()
         line(phase, s).takeIf { it.isNotEmpty() }?.let { items += SettingsItem.Status({ line(model.phase(), model.status()) }, { false }, { model.phase() == RETRYING }) }
         card(phase)?.let { c ->
-            items += if (c.action == null) SettingsItem.Info({ c.title }, { c.text })
+            // A permission is the person's to give, at the panel.
+            items += if (c.action == null || phase == NO_PERMISSION) SettingsItem.Info({ c.title }, { c.text })
             else SettingsItem.Action(c.title, { c.text }, c.action) { done ->
                 val ok = if (phase == BLUETOOTH_OFF) model.turnBluetoothOn() else model.turnLocationOn()
                 done(if (ok) null else REFUSED)
@@ -171,6 +172,9 @@ object ProxyPage {
     val NEEDS_KEY_LINE: String get() = proxyText("bluetooth-proxy.keyDetail")
     val OFF_NOTE: String get() = proxyText("bluetooth-proxy.offNote")
     val NO_BLE_NOTE: String get() = proxyText("bluetooth-proxy.noBleNote")
+    /** What to do where the button did nothing. */
+    fun refused(phase: ProxyPhase): String = if (phase == NO_PERMISSION) proxyText("bluetooth-proxy.cantScanKiln") else REFUSED
+
     val REFUSED: String get() = proxyText("bluetooth-proxy.refused")
     val FOOTNOTE: String get() = proxyText("bluetooth-proxy.footnote")
 }

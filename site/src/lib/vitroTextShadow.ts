@@ -1,6 +1,6 @@
 /**
  * Whether Vitro draws a `text-shadow`: the engine's CssTextShadow, held to it by `text-shadow-cases.json` with the audit
- * script. One shadow of two or three lengths side by side, with its own color before or after them.
+ * script. Up to eight between commas, each of two or three lengths side by side, with its own color before or after them.
  */
 import { cssPaint } from "./vitroCssPaint";
 import manifest from "../../public/vitro-compat.json";
@@ -11,6 +11,7 @@ const LENGTH = /^([+-]?(?:\d+(?:\.\d+)?|\.\d+))(px|em|rem)?$/;
 /** The card's own text, CSS px: what an `em` is of. */
 const EM = 14;
 const MOST = 100;
+const MOST_SHADOWS = 8;
 
 function length(word: string): number | null {
   const m = LENGTH.exec(word);
@@ -23,7 +24,11 @@ function length(word: string): number | null {
 export function drawsTextShadow(raw: string): boolean {
   const value = raw.toLowerCase().replace(/[ \t\r\n\f]+/g, " ").replace(/^ | $/g, "");
   if (value === "none" || value === "initial") return true;
-  if (splitTopLevel(value, ",").length > 1) return false;
+  const list = splitTopLevel(value, ",");
+  return list.length <= MOST_SHADOWS && list.every(drawsOne);
+}
+
+function drawsOne(value: string): boolean {
   const words = splitTopLevel(value, " ").filter((word) => word !== "");
   const lengths = words.map(length);
   const sizes = lengths.filter((l) => l !== null);

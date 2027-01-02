@@ -1,5 +1,5 @@
 {
-  "name": "Notifications",
+  "name": "Meldingen",
   "does": "Toont meldingen van Home Assistant over het dashboard heen, met een afbeelding, knoppen en geluid.",
   "blueprints": [
     {

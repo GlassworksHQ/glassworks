@@ -93,6 +93,10 @@ class ChoiceTile(context: Context, icon: LineIcon, private val wide: Boolean, pr
         return p.measureText(line.text.toString()) <= width - paddingLeft - paddingRight - g.px(ICON + if (wide) 14f else 12f)
     }
 
+    /** Whether no word of its name is longer than a tile [width] pixels wide has room for: Android would break it anywhere. */
+    fun wordsFit(width: Int): Boolean =
+        name.text.split(' ').maxOf { name.paint.measureText(it) } <= width - paddingLeft - paddingRight - g.px(ICON + if (wide) 14f else 12f)
+
     fun lineSize(sp: Float) { if (line.textSize != sp * resources.displayMetrics.scaledDensity) line.textSize = sp }
 
     private var quietBadge = false

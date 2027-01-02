@@ -54,8 +54,12 @@ object WifiSettings {
     fun items(change: WifiChange?, connected: () -> Boolean): List<SettingsItem> = items(change, connected, setup = null)
 
     /** The Network page: [item], [setupRow] while offline on the panel, and the other saved networks under it when there are any. */
-    fun items(change: WifiChange?, connected: () -> Boolean, setup: (() -> Unit)?): List<SettingsItem> =
-        listOfNotNull(item(change, connected, hideOfflineAction = setup != null), setupRow(connected, setup), change?.let(::saved))
+    fun items(change: WifiChange?, connected: () -> Boolean, setup: (() -> Unit)?): List<SettingsItem> {
+        val way = setupRow(connected, setup)
+        // Beside the way to a network, a line that says the app can't change it would say the opposite.
+        val wifi = item(change, connected, hideOfflineAction = setup != null).takeUnless { way != null && it is SettingsItem.Info }
+        return listOfNotNull(wifi, way, change?.let(::saved))
+    }
 
     /** The page's [rows] with the signal over its lamp ([NetworkLamp]), read again while the page is open. Without rows there's no page. */
     fun withSignal(rows: List<SettingsItem>, connected: () -> Boolean, wired: () -> Boolean, link: () -> WifiLink?): List<SettingsItem> =

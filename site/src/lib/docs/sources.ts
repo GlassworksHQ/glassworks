@@ -1,5 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
+import shardCatalog from "../../../../shards/catalog.json" with { type: "json" };
 
 /*
  * Which Markdown files in the repo the site publishes, at which URL, under which audience track.
@@ -102,8 +103,9 @@ function load(): Source[] {
     add({ file: `docs/${slug}.md`, url: `/docs/${slug}`, section: "user", label });
   }
 
+  const officialShards = new Set(shardCatalog.shards.map((s) => s.id));
   for (const id of dirs("shards")) {
-    add({ file: `shards/${id}/README.md`, url: `/docs/shards/${id}`, section: "user" });
+    if (officialShards.has(id)) add({ file: `shards/${id}/README.md`, url: `/docs/shards/${id}`, section: "user" });
   }
 
   /* 2. Developers & Hardware Makers: Principles, Frames, Panes, Libraries, Kiln, Security, Ops */
@@ -127,6 +129,9 @@ function load(): Source[] {
   add({ file: "skills/glassworks-shard/references/sdk.md", url: "/docs/shards/sdk", section: "developers", label: "Shard SDK reference" });
   add({ file: "docs/shards/checks.md", url: "/docs/shards/checks", section: "developers", label: "Shard checks" });
   add({ file: "docs/shards/marketplace.md", url: "/docs/shards/marketplace", section: "developers", label: "Publishing a shard" });
+  for (const id of dirs("shards")) {
+    if (!officialShards.has(id)) add({ file: `shards/${id}/README.md`, url: `/docs/shards/${id}`, section: "developers" });
+  }
   for (const [dir, list] of [["libs", dirs("libs")], ["kiln/packages", dirs("kiln/packages")], ["packages", dirs("packages")]] as const) {
     for (const name of list) add({ file: `${dir}/${name}/README.md`, url: `/docs/libraries/${name}`, section: "developers" });
   }

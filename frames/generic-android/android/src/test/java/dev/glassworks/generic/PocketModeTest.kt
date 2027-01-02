@@ -1248,7 +1248,7 @@ class PocketModeTest {
         assertEquals("TalkBack says what's in it, and what it's for", field(a).id, title.labelFor)
         assertNull(field(a).contentDescription)
         type(a, "not an address")
-        assertTrue(texts(a).toString(), "That isn't an address." in texts(a))
+        assertTrue(texts(a).toString(), "That doesn't look like an address. Try something like homeassistant.local:8123." in texts(a))
         ha.there = ha.words.replace("Harbour House", "Cabin")
         type(a, "http://127.0.0.1:8123")
         awaitText(a, "That's a different Home Assistant")
@@ -3677,6 +3677,222 @@ class PocketModeTest {
         assertTrue("Switch" in texts(a)) // tapping it ends the process
     }
 
+    @Test fun aWallPanelSetUpAwayFromHomeIsToldWhereToDoIt() {
+        val a = atHome(sure = true)
+        drawn()
+        on("cafe")
+        leaveAndComeBack {}
+        drawn()
+        settings("$remote/lovelace/0")
+        tap(a, "Use as a wall panel")
+        tap(a, "Switch")
+        assertTrue("still Pocket", KioskPrefs(app).pocket)
+        assertEquals("Connect to your home network, then try again. Your sign-in can only move to the wall panel from there.", toast())
+    }
+
+    private fun toast() = org.robolectric.shadows.ShadowToast.getTextOfLatestToast()
+
+    // ---- what the page starts that isn't Home Assistant's
+
+    private val elsewhere = "https://missing.example.com/help"
+    private fun starts(url: String) = session.progressDelegate!!.onPageStart(session, url)
+    private fun fails() = session.progressDelegate!!.onPageStop(session, false)
+
+    @Test fun aLinkThatLeadsNowhereGoesBackToItsPageAndSaysNothingOfTheHome() = withBothAddresses { ha ->
+        val a = atHome()
+        drawn()
+        session.navigationDelegate!!.onLocationChange(session, "$local/lovelace/kitchen", mutableListOf(), true)
+        val before = loads().size
+        val page = session
+        starts(elsewhere)
+        fails()
+        pass(1_000)
+        assertEquals("Check the link or your connection, then try again. That page didn't open.", toast())
+        // Gecko may have left an empty page there (PageAsksTest).
+        assertEquals("the same page, at the same address", listOf("$local/lovelace/kitchen?external_auth=1"), loads().drop(before))
+        assertTrue(page === session)
+        assertFalse("nothing is wrong with the home", anywhere(a).any { it.startsWith("Can't reach") || it.startsWith("Trying again") })
+        drawn()
+        pass(12_000)
+        assertEquals("and that's all", before + 1, loads().size)
+        assertFalse(covered(a))
+        // The home itself is another matter, as ever.
+        starts("$local/lovelace/1")
+        fails()
+        idle()
+        assertTrue("its other address is tried: ${loads()}", loads().last().startsWith(remote))
+    }
+
+    @Test fun aHomeThatIsGoneAfterAFailedLinkIsFoundOutAsEver() {
+        val a = pocket()
+        drawn()
+        starts(elsewhere)
+        fails()
+        pass(1_000)
+        starts(loads().last())
+        fails()
+        pass(3_000)
+        assertTrue(texts(a).toString(), "Can't reach 192.0.2.10" in texts(a))
+    }
+
+    @Test fun aLinkThatFailsWhileNobodyLooksOpensNothingUntilSomeoneDoes() {
+        val a = pocket()
+        drawn()
+        session.navigationDelegate!!.onLocationChange(session, "$base/lovelace/kitchen", mutableListOf(), true)
+        org.robolectric.shadows.ShadowToast.reset()
+        val before = loads().size
+        starts(elsewhere)
+        opened!!.pause().stop()
+        fails()
+        pass(1_000)
+        assertEquals("nothing loads behind another app", before, loads().size)
+        assertNull("nor is anything said over it", toast())
+        opened!!.restart().resume()
+        idle()
+        assertEquals(listOf("$base/lovelace/kitchen?external_auth=1"), loads().drop(before))
+        drawn()
+        assertFalse(covered(a))
+    }
+
+    /** The page's sign-in is for the address it's at: another address gets a page of its own, as everywhere. */
+    @Test fun aLinkThatFailsAsTheHomeMovesOpensAPageAtItsNewAddress() = withBothAddresses {
+        atHome()
+        drawn()
+        session.navigationDelegate!!.onLocationChange(session, "$local/lovelace/kitchen", mutableListOf(), true)
+        val page = session
+        starts(elsewhere)
+        on(null)
+        fails()
+        pass(1_000)
+        assertEquals("$remote/lovelace/kitchen?external_auth=1", loads().last())
+        assertTrue("a page of its own", page !== session)
+    }
+
+    @Test fun thePageAfterAFailedLinkTakesItsPlace() {
+        val a = pocket()
+        drawn()
+        val field = PocketActivity::class.java.getDeclaredField("page").apply { isAccessible = true }
+        val real = field.get(a) as dev.glassworks.engine.Page
+        val asked = mutableListOf<String>()
+        field.set(a, object : dev.glassworks.engine.Page by real {
+            override fun load(url: String) { asked += "load"; real.load(url) }
+            override fun loadInstead(url: String) { asked += "instead"; real.loadInstead(url) }
+        })
+        starts(elsewhere)
+        fails()
+        pass(1_000)
+        assertEquals(listOf("instead"), asked)
+        starts(loads().last())
+        fails()
+        pass(12_000)
+        assertEquals("only once", listOf("instead", "load"), asked.take(2))
+    }
+
+    @Test fun aSecondTapOnALinkIsNoFailure() {
+        val a = pocket()
+        drawn()
+        org.robolectric.shadows.ShadowToast.reset()
+        val before = loads().size
+        starts(elsewhere)
+        fails()
+        starts(elsewhere)
+        session.progressDelegate!!.onPageStop(session, true)
+        pass(1_000)
+        assertNull(toast())
+        assertEquals(before, loads().size)
+        assertFalse(covered(a))
+    }
+
+    /** Before a page is there, whatever fails is the home's way in: a proxy in front of it may send it elsewhere first. */
+    @Test fun aWayInThatFailsElsewhereIsStillTriedAgain() {
+        val a = pocket()
+        starts(elsewhere)
+        fails()
+        pass(3_000) // its words come once the picture stands
+        assertTrue(covered(a))
+        assertTrue(texts(a).toString(), texts(a).any { it.startsWith("Can't reach") })
+    }
+
+    @Test fun aFileToSaveOrPickIsSentToABrowser() {
+        val a = pocket()
+        drawn()
+        val prompt = GeckoShadows.allocate(GeckoSession.PromptDelegate.FilePrompt::class.java)
+        assertNull("canceled, as without an answer", session.promptDelegate!!.onFilePrompt(session, prompt))
+        assertEquals("Open Home Assistant in a regular browser to choose a file. This app can't do that.", toast())
+
+        // What Gecko says of a download (PageAsksTest): a load that went well, with no page of its own.
+        for (url in listOf("$base/api/backup/download/made-up", elsewhere)) {
+            org.robolectric.shadows.ShadowToast.reset()
+            starts(url)
+            session.contentDelegate!!.onExternalResponse(session, org.mozilla.geckoview.WebResponse.Builder(url).build())
+            session.progressDelegate!!.onPageStop(session, true)
+            pass(12_000)
+            assertEquals("Open Home Assistant in a regular browser to download that file. This app can't save files.", toast())
+            assertEquals("once", 1, org.robolectric.shadows.ShadowToast.shownToastCount())
+            assertFalse("the dashboard stays", covered(a))
+        }
+        starts("$base/lovelace/1")
+        fails()
+        idle()
+        assertTrue("the home's own failure still counts", covered(a))
+    }
+
+    /** A panel's pages have the delegate they had: none. */
+    @Test fun aHostThatHearsOfNoFilesLeavesGeckosPromptsAlone() {
+        val a = pocket()
+        val page = app.glassworks.engine.open(a, object : PageHost {
+            override fun onPageStart(url: String) = Unit
+            override fun onPageStop(success: Boolean) = Unit
+            override fun onFirstPaint() = Unit
+            override fun onLocationChange(url: String?) = Unit
+            override fun redirect(url: String): String? = null
+            override fun onContentGone(killed: Boolean) = Unit
+            override fun trusts(url: String) = false
+            override fun onAndroidPermissions(permissions: List<String>, answer: (Boolean) -> Unit) = answer(false)
+            override fun onConnect(port: PagePort) = Unit
+            override fun onPortMessage(port: PagePort, message: JSONObject) = Unit
+        }, 0)
+        assertNull(session.promptDelegate)
+        session.contentDelegate!!.onFullScreen(session, true)
+        session.contentDelegate!!.onExternalResponse(session, org.mozilla.geckoview.WebResponse.Builder("$base/file").build())
+        page.close()
+    }
+
+    private fun leftFullScreen() = GeckoShadows.events.count { it.endsWith(".exitFullScreen") }
+
+    @Test fun backLeavesAFullScreenCameraBeforeAnythingElse() {
+        val a = pocket()
+        drawn()
+        session.navigationDelegate!!.onCanGoBack(session, true)
+        session.contentDelegate!!.onFullScreen(session, true)
+        back(a)
+        assertEquals(1, leftFullScreen())
+        assertFalse("not a page back", GeckoShadows.events.any { it.endsWith("goBack") })
+        session.contentDelegate!!.onFullScreen(session, false)
+        back(a)
+        assertEquals("only once", 1, leftFullScreen())
+        assertTrue(GeckoShadows.events.any { it.endsWith("goBack") })
+
+        session.navigationDelegate!!.onCanGoBack(session, false)
+        session.contentDelegate!!.onFullScreen(session, true)
+        back(a)
+        assertFalse("still in the app", shadowOf(a).isTaskMovedToBack)
+        back(a)
+        assertTrue("a page that doesn't answer keeps nobody in", shadowOf(a).isTaskMovedToBack)
+    }
+
+    @Test fun aCameraThatWentWithItsPageDoesntTakeBack() {
+        val a = pocket()
+        drawn()
+        val first = session
+        first.contentDelegate!!.onFullScreen(first, true)
+        signOut() // a session of its own
+        assertTrue(first !== session)
+        session.contentDelegate!!.onFullScreen(first, true) // what the old one still says
+        back(a)
+        assertEquals(0, leftFullScreen())
+    }
+
     @Test fun whatCouldntBeDoneIsSaid() {
         dev.glassworks.testing.FakeAndroidKeyStore.install()
         try {
@@ -3804,7 +4020,7 @@ class PocketModeTest {
             assertEquals("User is not active", HaAuth.accessDenied)
             val shown = texts(a)
             assertTrue("Not allowed visible: $shown", "Not allowed" in shown)
-            assertTrue("reason visible: $shown", "Home Assistant isn't allowing this account: User is not active" in shown)
+            assertTrue("reason visible: $shown", "This account is turned off in Home Assistant." in shown)
             assertTrue("Try again visible: $shown", "Try again" in shown)
             assertTrue("Use another account visible: $shown", "Use another account" in shown)
             assertTrue("showWayOut visible: $shown", "Open another home" in shown)

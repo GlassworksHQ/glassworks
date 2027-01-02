@@ -15,9 +15,10 @@ import dev.glassworks.engine.vitro.R
 import kotlin.math.abs
 
 /*
- * The display's size, for what isn't laid out in the dashboard's page (#4159): dialogs, which are windows of their own over
- * the whole screen, how far a sheet slides in, and what pictures and card layers may hold in memory. A card, a view or a
- * condition asks the page for its size instead.
+ * The display's size, for what isn't laid out in the dashboard's page (#4159): how wide a dialog may get, how far a sheet
+ * slides in, and what pictures and card layers may hold in memory. A card, a view or a condition asks the page for its size
+ * instead ([HostViewport]), and so does a dialog for its shape: Android's height leaves out its own bars, hidden ones too,
+ * and a 480 px panel is no 396 px high one.
  */
 
 /**

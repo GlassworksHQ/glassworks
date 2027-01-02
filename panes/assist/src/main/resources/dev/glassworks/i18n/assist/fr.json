@@ -94,6 +94,7 @@
   "assist.none": "Aucun",
   "assist.notAllowed": "Microphone non autorisé",
   "assist.notSaved": "Modèle non enregistré",
+  "assist.notSet": "Non défini",
   "assist.off": "Le volet Voix est désactivé. Le microphone est coupé et les entités du volet restent indisponibles dans Home Assistant jusqu’à ce que tu le réactives.",
   "assist.offline": "Le modèle du mot d’activation n’a pas pu être téléchargé : le panneau n’a pas pu accéder à GitHub. Vérifie qu’il peut accéder à internet.",
   "assist.overlay": "Affichage en surimpression",

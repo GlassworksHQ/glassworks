@@ -15,6 +15,7 @@ import android.text.TextUtils
 import android.util.TypedValue
 import android.view.Choreographer
 import android.view.Gravity
+import android.view.MotionEvent
 import android.view.View
 import android.view.animation.PathInterpolator
 import android.widget.FrameLayout
@@ -50,7 +51,8 @@ import kotlin.math.sin
  * bitmaps are released when hidden so idle memory is zero. Its views are made when it first shows ([build]).
  * Main thread only.
  */
-class VoiceOverlay(context: Context) : FrameLayout(context) {
+class VoiceOverlay(context: Context) : FrameLayout(context), CoversScreen {
+    override val coversScreen: Boolean get() = active
 
     /** Stops the current run (streaming and playback); also enables "Tap anywhere to cancel". */
     var onCancel: (() -> Unit)? = null
@@ -188,6 +190,8 @@ class VoiceOverlay(context: Context) : FrameLayout(context) {
     private var looping = false
     private var lastW = 0
     private var lastH = 0
+    /** The room under the words for the lamp, on a screen tall enough for it ([fitHeight]). */
+    private var lampRoom = 0
     private var currentMainText = ""
     private var fadingText = false
     private var textFadeStart = 0L
@@ -264,8 +268,8 @@ class VoiceOverlay(context: Context) : FrameLayout(context) {
             lastW = w
             lastH = h
             layoutMetrics(w, h)
-            if (active) fitMainText(currentMainText)
         }
+        if (built && w > 0 && h > 0) fitHeight(h)
         super.onMeasure(widthMeasureSpec, heightMeasureSpec)
     }
 
@@ -309,6 +313,8 @@ class VoiceOverlay(context: Context) : FrameLayout(context) {
         Choreographer.getInstance().removeFrameCallback(frame)
         looping = false
         removeCallbacks(holdEnd)
+        // No more frames: a fade ends here, or this would keep every touch and Back if it came into a window again.
+        if (!active && visibility == View.VISIBLE) { vis.snap(0f); finishHide() }
         if (built) stage.releaseLamp()
         super.onDetachedFromWindow()
     }
@@ -486,6 +492,17 @@ class VoiceOverlay(context: Context) : FrameLayout(context) {
             onAnswer?.invoke()
             return
         }
+        close()
+    }
+
+    /** Back closes it, a question that waits for an answer too. It's used up while this is still on its way out. */
+    fun back(): Boolean {
+        if (visibility != View.VISIBLE) return false
+        if (active) close()
+        return true
+    }
+
+    private fun close() {
         if (phase != Phase.DONE && phase != Phase.ERROR) {
             cancelledRun = true
             cancelledRunEnded = false
@@ -493,6 +510,10 @@ class VoiceOverlay(context: Context) : FrameLayout(context) {
         }
         hide()
     }
+
+    /** On its way out it can still be seen: every touch stays here until it's gone, and none does anything. */
+    override fun dispatchTouchEvent(ev: MotionEvent): Boolean =
+        if (active || !isTouch() || ev.actionMasked == MotionEvent.ACTION_CANCEL) super.dispatchTouchEvent(ev) else true
 
     private fun isTouch(): Boolean = runCatching { touch() }.getOrDefault(true)
     private fun animates(): Boolean = Motion.animatorsOn(context)
@@ -509,12 +530,12 @@ class VoiceOverlay(context: Context) : FrameLayout(context) {
         val upright = isUpright(w, h)
         val sidePad = px(if (compact) 24f else if (upright) 36f else 48f)
         val topPad = px(if (compact) 20f else 28f)
-        val bottomPad = when {
+        lampRoom = when {
             compact -> px(if (isLongReply) 108f else 128f)
             upright -> (h * if (isLongReply) 0.27f else 0.30f).roundToInt().coerceIn(px(160f), px(340f))
             else -> px(if (isLongReply) 128f else if (phase == Phase.ERROR) 142f else 150f)
         }
-        column.setPadding(sidePad, topPad, sidePad, bottomPad)
+        column.setPadding(sidePad, topPad, sidePad, column.paddingBottom)
 
         val gap = px(if (compact) 8f else 11f)
         (echo.layoutParams as LinearLayout.LayoutParams).topMargin = 0
@@ -656,12 +677,37 @@ class VoiceOverlay(context: Context) : FrameLayout(context) {
     /** A screen reader says answers and errors; listening, the words heard so far and thinking stay quiet. */
     private fun saysMainText() = phase == Phase.SPEAKING || phase == Phase.QUESTION || phase == Phase.DONE || phase == Phase.ERROR
 
-    private fun fitMainText(text: String) {
+    /**
+     * The question, the hint and the answer all stay on the screen. On one too short for that, the room for the lamp
+     * goes first, then the answer gets smaller, and then it ends in "…" on its last whole line.
+     */
+    private fun fitHeight(h: Int) {
+        val width = MeasureSpec.makeMeasureSpec(columnW(), MeasureSpec.EXACTLY)
+        val anyHeight = MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED)
+        var others = (mainRow.layoutParams as LinearLayout.LayoutParams).topMargin
+        for (v in listOf(eyebrow, echo, errorSub, hint)) {
+            if (v.visibility == View.GONE) continue
+            v.measure(width, anyHeight)
+            others += v.measuredHeight + (v.layoutParams as LinearLayout.LayoutParams).topMargin
+        }
+        val room = h - column.paddingTop - others
+        val least = minOf(px(MIN_EDGE_DP), lampRoom)
+        val bottom = (room - fitMainText(currentMainText, room - least)).coerceIn(least, lampRoom)
+        if (bottom != column.paddingBottom) column.setPadding(column.paddingLeft, column.paddingTop, column.paddingRight, bottom)
+    }
+
+    /** How wide the words may be. */
+    private fun columnW(): Int {
         val compact = isCompact()
         val sidePad = px(if (compact) 24f else if (isUpright()) 36f else 48f)
+        return min(if (lastW > 0) lastW else px(960f), px(if (compact) 432f else 720f) + 2 * sidePad) - 2 * sidePad
+    }
+
+    /** Sizes the main words for [text], in [room] px of height if they can be, and returns their height. */
+    private fun fitMainText(text: String, room: Int = Int.MAX_VALUE): Int {
+        val compact = isCompact()
         val dotReserve = if (phase == Phase.ERROR) px(17f) else 0
-        val maxColW = px(if (compact) 432f else 720f)
-        val availW = (min(if (lastW > 0) lastW else px(960f), maxColW + 2 * sidePad) - 2 * sidePad - dotReserve).coerceAtLeast(1)
+        val availW = (columnW() - dotReserve).coerceAtLeast(1)
 
         val steps = if (compact) {
             if (isLongReply) listOf(20f to 5, 18f to 6, 16.5f to 6) else listOf(26f to 2, 22f to 3, 19f to 4)
@@ -671,33 +717,47 @@ class VoiceOverlay(context: Context) : FrameLayout(context) {
 
         val paint = TextPaint(main.paint)
         fun sizePx(sp: Float) = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, sp, resources.displayMetrics)
+        fun spacing(sp: Float) = if (sp >= 28f) -0.024f else -0.018f
         fun extra(p: TextPaint, mult: Float) = p.fontMetricsInt.let { mult * p.textSize - (it.descent - it.ascent) }
 
         val lineMult = if (isLongReply) 1.26f else 1.18f
         var chosenSp = steps.last().first
         var chosenLines = steps.last().second
+        var height = 0
+        // Android centers a cut line as if the letters behind the "…" were still there, closer together by this spacing,
+        // so the "…" ran out of the view: words that are cut have none.
+        var letters = 0f
         for ((sp, maxLines) in steps) {
             paint.textSize = sizePx(sp)
             paint.typeface = Inter.typeface(context, Inter.MEDIUM, sp)
-            val lines = if (text.isEmpty()) 1 else StaticLayout.Builder.obtain(text, 0, text.length, paint, availW)
+            paint.letterSpacing = spacing(sp) // as it will be drawn, or measuring twice could give two answers
+            val lines = StaticLayout.Builder.obtain(text, 0, text.length, paint, availW)
                 .setAlignment(Layout.Alignment.ALIGN_CENTER)
                 .setIncludePad(false)
                 .setLineSpacing(extra(paint, lineMult), 1f)
                 .setBreakStrategy(main.breakStrategy)
                 .setHyphenationFrequency(Layout.HYPHENATION_FREQUENCY_NONE)
-                .build().lineCount
-            if (lines <= maxLines) {
+                .build()
+            height = lines.getLineTop(min(lines.lineCount, maxLines))
+            if (height > room) {
+                if (sp == steps.last().first) {
+                    chosenLines = (1 until min(lines.lineCount, maxLines)).lastOrNull { lines.getLineTop(it) <= room } ?: 1
+                    height = lines.getLineTop(chosenLines)
+                }
+            } else if (lines.lineCount <= maxLines) {
                 chosenSp = sp
                 chosenLines = maxLines
+                letters = spacing(sp)
                 break
             }
         }
         main.typeface = Inter.typeface(context, Inter.MEDIUM, chosenSp)
         main.setTextSize(TypedValue.COMPLEX_UNIT_SP, chosenSp)
-        main.letterSpacing = if (chosenSp >= 28f) -0.024f else -0.018f
+        main.letterSpacing = letters
         main.setLineSpacing(extra(main.paint, lineMult), 1f)
-        main.maxLines = chosenLines
+        if (main.maxLines != chosenLines) main.maxLines = chosenLines // setting it always asks for a layout
         main.ellipsize = TextUtils.TruncateAt.END
+        return height
     }
 
     // ---------------------------------------------------------------- frame loop
@@ -845,6 +905,8 @@ class VoiceOverlay(context: Context) : FrameLayout(context) {
     companion object {
         const val DONE_HOLD_MS = 1_000L
         const val ERROR_HOLD_MS = 2_800L
+        /** The least room under the words, on a screen with none to spare. */
+        private const val MIN_EDGE_DP = 20f
         internal const val PHASE_EASE_MS = 500f
         internal const val TEXT_FADE_MS = 200f
 

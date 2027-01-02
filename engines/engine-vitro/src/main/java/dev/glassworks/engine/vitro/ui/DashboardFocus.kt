@@ -95,6 +95,7 @@ internal fun VitroView.updateCamerasCovered() {
     viewCache.values.forEach { apply(it, dashboard) }
     viewCache.overlayFrames.values.forEach { apply(it, dashboard) }
     (popUps.sheet ?: popUps.content)?.let { apply(it, overlay) }
+    cover.dialogs(overlay || popUps.sheet != null || sidebar.open || header.menu.open)
 }
 
 /** Ends the ripple of the tap that opened what covers the page: each of its frames would draw the page's whole layer again. */
@@ -131,8 +132,18 @@ internal fun VitroView.blockDashboardFocus(block: Boolean) {
     idlePreparer.onScreenStateChanged()
     updateCamerasCovered()
     updateShellLayer()
+    session?.stateDraws?.let { draws ->
+        draws.hold = { moreInfo?.isEntering == true }
+        moreInfo?.onEnterEnd = {
+            if (isAttachedToWindow) draws.releaseHoldBehind { postOnAnimation(it) } else draws.releaseHold()
+        }
+        if (!block) draws.releaseHold()
+    }
     // Off its layer, the page is drawn again in each frame anyway: there a ripple runs out, as in Home Assistant.
-    if (shell.layerType == View.LAYER_TYPE_HARDWARE) settleRipples(shell)
+    if (shell.layerType == View.LAYER_TYPE_HARDWARE) {
+        settleRipples(shell)
+        dev.glassworks.engine.vitro.cards.HaMotion.settleUnder(shell)
+    }
 }
 
 private const val MAX_SHELL_LAYER_PIXELS = 2_073_600L

@@ -27,7 +27,7 @@ import x from '../wizard/screens.module.css';
 import { detectInstallSupport, frameNeedsSerial, type InstallSupport } from './browserSupport';
 import { copy } from './copy';
 import { BuiltOn, Credit, stepCredits } from './Credit';
-import { DriverNote, Instructions, Note } from './Kit';
+import { DriverNote, Instructions, Note, noteLook } from './Kit';
 import { QrCode } from './QrCode';
 import g from './ReadingGuide.module.css';
 import { Shell } from './Shell';
@@ -468,7 +468,7 @@ export function WizardReadingGuide({
     : frame.recipe.fel.writes
       ? t('connect.install.loader')
       : !proveOrig
-        ? t('connect.install.neutral')
+        ? t('connect.install.neutral', { the: frame.the ?? `the ${frame.short}` })
         : t('connect.install');
 
   const firingLede = frame.recipe.fel.checkpoint
@@ -570,7 +570,7 @@ export function WizardReadingGuide({
     return (
       <>
         {includeNote && recoveryNote && (
-          <Note tone="info" title={forReader(recoveryNote.title, info.handheld)}>
+          <Note {...noteLook(recoveryNote)} title={forReader(recoveryNote.title, info.handheld)}>
             {forReader(recoveryNote.body, info.handheld)}
             {recoveryNote.link && <>{' '}<a className="link" href={recoveryNote.link.href} target="_blank" rel="noopener">{recoveryNote.link.text}</a></>}
           </Note>
@@ -813,7 +813,7 @@ export function WizardReadingGuide({
                   <p>{forReader(frame.undo.giveBack.lede, info.handheld)}</p>
                 </div>
                 {noteForStep2 && frame.recoveryNote && (
-                  <Note tone="info" title={forReader(frame.recoveryNote.title, info.handheld)}>
+                  <Note {...noteLook(frame.recoveryNote)} title={forReader(frame.recoveryNote.title, info.handheld)}>
                     {forReader(frame.recoveryNote.body, info.handheld)}
                     {frame.recoveryNote.link && <>{' '}<a className="link" href={frame.recoveryNote.link.href} target="_blank" rel="noopener">{frame.recoveryNote.link.text}</a></>}
                   </Note>
@@ -918,7 +918,7 @@ export function WizardReadingGuide({
               </ul>
             </section>
 
-            {renderRecoverySection('guide-connect', t('connect.title'))}
+            {renderRecoverySection('guide-connect', t('connect.title', { the: frame.the ?? `the ${frame.short}` }))}
 
             <section id="guide-install" className={g.section} aria-labelledby="guide-install-h">
               <div className={g.sectionHead}>

@@ -616,7 +616,7 @@ export async function planFireTablet(shell: PanelShell, apk: Uint8Array): Promis
   const plan = await planInstall(shell, apk);
   if (plan.device.manufacturer.trim().toLowerCase() !== 'amazon') {
     const label = [plan.device.manufacturer.trim(), plan.device.model.trim()].filter(Boolean).join(' ') || 'this device';
-    throw new Refused(`This looks like ${label}, not an Amazon Fire tablet. Use Generic Android (/android) instead.`);
+    throw new Refused(`This looks like ${label}, not an Amazon Fire tablet. Use Generic Android (/android) instead.`, { code: 'otherPage', args: { name: 'Amazon Fire Tablet', page: 'Android' } });
   }
   return { ...plan, identified: identifyFireTablet({ model: plan.device.model }) };
 }

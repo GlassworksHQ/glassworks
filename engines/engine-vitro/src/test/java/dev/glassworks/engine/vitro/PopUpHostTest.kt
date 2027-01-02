@@ -931,6 +931,38 @@ class PopUpHostTest {
         assertFalse(budget.holds(shell))
     }
 
+    /** On a 2 GB panel small cards take what the big ones leave ([LayerPool.CardLayers.BIG]), which a pop-up slides in with. */
+    @Test fun smallCardsMakeRoomForTheSlideAndHaveTheirLayersBackAfter() {
+        show(dashboard(new(tile("Inside"))))
+        vv.layerPool.cardLayers = LayerPool.CardLayers.BIG
+        val budget = vv.viewCache.layerBudgets.getValue(0)
+        val small = ArrayList<View>()
+        while (budget.limit - budget.used >= LayerPool.layerBytes(256, 256)) {
+            val card = View(activity)
+            val place = 1_000 + small.size
+            budget.roots += card
+            vv.layerPool.watch(card, budget, place) { v, w, h ->
+                if (budget.claim(v, w, h, 0, place)) View.LAYER_TYPE_HARDWARE else View.LAYER_TYPE_NONE
+            }
+            card.layout(0, 0, 256, 256)
+            vv.layerPool.again(card)
+            assertEquals(View.LAYER_TYPE_HARDWARE, card.layerType)
+            small += card
+        }
+        val full = budget.used
+        url = url.substringBefore('#') + "#kitchen"
+        vv.popUps.follow(vv.dashboard!!.views[vv.currentViewIndex], url)
+        vv.measure(MeasureSpec.makeMeasureSpec(960, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(600, MeasureSpec.EXACTLY))
+        vv.layout(0, 0, 960, 600)
+        assertEquals("the pop-up slides on a layer", View.LAYER_TYPE_HARDWARE, sheet().shell.layerType)
+        assertTrue("within the budget", budget.used <= budget.limit)
+        assertTrue("some made room, not all", small.count { it.layerType == View.LAYER_TYPE_HARDWARE } in 1 until small.size)
+        settle()
+        assertEquals("it's open", View.LAYER_TYPE_NONE, sheet().shell.layerType)
+        assertEquals("they all have theirs back", small.size, small.count { it.layerType == View.LAYER_TYPE_HARDWARE })
+        assertEquals(full, budget.used)
+    }
+
     @Test fun slideLayerCountsAgainstViewBudgetAndSkipsCameraOrWebPopUps() {
         // 1. Plain pop-up claims its slide layer in the active view's budget and releases it once open.
         show(dashboard(new(tile("Inside"))))
@@ -948,7 +980,7 @@ class PopUpHostTest {
         assertEquals("shell drops hardware layer once open", View.LAYER_TYPE_NONE, plainSheet.shell.layerType)
         assertEquals("budget bytes returned after slide finishes", beforeUsed, budget.used)
 
-        // 2. When the remaining budget cannot fit the shell, skip the slide layer rather than exceeding the limit.
+        // 2. When big cards leave no room for the shell, skip the slide layer rather than exceeding the limit.
         val blockers = ArrayList<View>()
         for (side in listOf(1024, 512, 256, 128, 64)) {
             val stepBytes = LayerPool.layerBytes(side, side)
@@ -958,7 +990,7 @@ class PopUpHostTest {
                     layout(0, 0, side, side)
                 }
                 budget.roots += b
-                assertTrue(budget.claim(b, side, side))
+                assertTrue(budget.claim(b, side, side, rank = 1))
                 blockers += b
             }
         }

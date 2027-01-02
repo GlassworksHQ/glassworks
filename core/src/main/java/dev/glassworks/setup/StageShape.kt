@@ -126,9 +126,10 @@ class StageShape private constructor(private val on: Laid, val width: Float, val
         fun of(width: Float, height: Float, letters: Float = 1f): StageShape {
             val large = letters >= LARGE_LETTERS
             val on = when {
-                width >= height * 1.2f -> if (height >= 640f) { if (large) WIDE_XL else WIDE } else if (large) WALL_XL else WALL
+                width >= height * 1.2f -> if (height >= 640f) { if (large) WIDE_XL else WIDE } else if (large || (height < 400f && letters >= 1.2f)) WALL_XL else WALL
                 width > height * 0.8f -> if (large) SQUARE_XL else SQUARE
-                else -> column(width, large)
+                // The smallest phones need the words' room from somewhat smaller letters on, as on their side.
+                else -> column(width, large || (width < 600f && letters > 1f && letters * 760f / height >= 1.5f))
             }
             return StageShape(on, width.coerceAtLeast(1f), height.coerceAtLeast(1f))
         }

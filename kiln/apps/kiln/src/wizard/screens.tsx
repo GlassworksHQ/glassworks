@@ -12,7 +12,7 @@ import { BuiltOn, stepCredits } from '../components/Credit';
 import { StarOnGitHub } from '../components/StarOnGitHub';
 import { LastRun } from '../components/LastRun';
 import { useEffect, useMemo, useReducer, useRef, useState, type CSSProperties, type ReactNode } from 'react';
-import type { AppPhase, AskCopy, AskKind, BackupMeta, KilnFrame, UndoDepth } from '@glassworks/kiln-core';
+import type { AppPhase, AskCopy, AskKind, BackupMeta, Heard, KilnFrame, UndoDepth } from '@glassworks/kiln-core';
 import type { StandardFrame } from '../standard/frame';
 import { withBase } from '../basePath';
 import { registry } from './registry';
@@ -26,7 +26,7 @@ import x from './screens.module.css';
 import { reportAvailability, ReportStop, StoppedAgain, useStop } from '../report/CheckDetails';
 import type { StartupScreen } from './diagnosis';
 import { BackButton, Foot, TroubleReport } from '../components/Nav';
-import { BrowserAsk, DriverNote, Hands, Instructions, Note, Progress, Usually, Wait, clock, type ProgressRow } from '../components/Kit';
+import { BrowserAsk, DriverNote, Hands, Instructions, Note, Progress, Usually, Wait, clock, noteLook, type ProgressRow } from '../components/Kit';
 import { WindowsUsb } from '../components/WindowsUsb';
 import { rich as frameRich } from '../device/rich';
 import { useLanguage, useText } from '../i18n/I18n';
@@ -34,7 +34,7 @@ import { useKilnT } from '../i18n/kiln';
 import { useSetupT } from '../i18n/setup';
 import { rich } from '../i18n/rich';
 import { upperFirst } from '../i18n/made';
-import { Installed } from './Installed';
+import { Installed, type HomeActions } from './Installed';
 import { PanelsToCompare } from '../components/WrongPanel';
 import { pickerHref } from './wrongChip';
 import {
@@ -76,6 +76,7 @@ export function isFoundState(s: WizardState, writesLoader: boolean): boolean {
   return (
     s.screen === 'firing' &&
     s.flow === 'install' &&
+    s.heard === undefined &&
     !s.ask &&
     !s.changed &&
     !s.wrote &&
@@ -188,7 +189,7 @@ export function Connect({ s, session, frame, base, onShowRecovery }: P & { base?
         </p>
         {!undo && s.releaseBeta && <p className="small">{t('release.beta')}</p>}
         {!hideManualInWaiting && note && (
-          <Note tone="info" title={note.title}>
+          <Note {...noteLook(note)} title={note.title}>
             {note.body}
             {note.link && <>{' '}<a className="link" href={note.link.href} target="_blank" rel="noopener">{note.link.text}</a></>}
           </Note>
@@ -246,7 +247,7 @@ export function Connect({ s, session, frame, base, onShowRecovery }: P & { base?
         </RadioGroup.Root>
       )}
       {note && (
-        <Note tone="info" title={note.title}>
+        <Note {...noteLook(note)} title={note.title}>
           {note.body}
           {note.link && <>{' '}<a className="link" href={note.link.href} target="_blank" rel="noopener">{note.link.text}</a></>}
         </Note>
@@ -278,12 +279,12 @@ export function Connect({ s, session, frame, base, onShowRecovery }: P & { base?
 
   return (
     <section className="card" aria-labelledby="h">
-      <h1 id="h">{t('connect.title')}</h1>
+      <h1 id="h">{t('connect.title', { the })}</h1>
       <p className="lede">{undo
         ? (wipes ? t('connect.undo.wipes') : t('connect.undo.keep'))
         : frame.recipe.fel.checkpoint ? t('connect.install.checkpoint')
         : frame.recipe.fel.writes ? t('connect.install.loader')
-        : !canProveOriginal(frame) ? t('connect.install.neutral')
+        : !canProveOriginal(frame) ? t('connect.install.neutral', { the })
         : t('connect.install')}</p>
       {!undo && s.releaseBeta && <p className="small">{t('release.beta')}</p>}
       {undo && s.undo.appsBack && (s.undo.removal
@@ -652,6 +653,78 @@ function TechLog({ s, lines = false }: { s: WizardState; lines?: boolean }) {
   );
 }
 
+/** What the page says for what Kiln hears: the one thing to do now, in big words, and what of the device has arrived. */
+export function switchOnWords(t: T, heard: Heard, frame: Pick<KilnFrame, 'the' | 'short' | 'recovery'>) {
+  const the = frame.the ?? `the ${frame.short}`;
+  const label = frame.recovery.uart?.label ?? 'UART';
+  switch (heard) {
+    case 'nothing': return { title: t('connect.checking.uartTitle', { the }), todo: t('serial.nothing.do'), hears: t('serial.nothing.hears', { the }) };
+    case 'unreadable': return { title: t('serial.unreadable.title', { the }), todo: t('serial.unreadable.do', { voltage: frame.recovery.uart?.voltage ?? 0 }), hears: t('serial.unreadable.hears') };
+    case 'talking': return { title: t('serial.hears', { the }), todo: t('serial.talking.do'), hears: t('serial.hears', { the }) };
+    case 'started': return { title: t('serial.again.title', { the }), todo: t('serial.started.do'), hears: t('serial.hears', { the }) };
+    case 'passed': return { title: t('serial.passed.title'), todo: t('serial.passed.do', { label }), hears: t('serial.passed.hears', { the }) };
+  }
+}
+
+/** How long nothing may come before the page says what to look at: enough to get to the switch, and for a start to be heard. */
+const SILENT_S = 30;
+
+/**
+ * Kiln waits at the serial console for the person to switch the device on (kiln-core serial.ts): what to do now, and live
+ * what it hears, for as long and as many starts as it takes.
+ */
+function SwitchOn({ s, heard, session, frame }: P & { heard: Heard }) {
+  const t = useKilnT();
+  const [now, setNow] = useState(Date.now);
+  useEffect(() => {
+    const tick = setInterval(() => { setNow(Date.now()); }, 1000);
+    return () => { clearInterval(tick); };
+  }, []);
+  const sec = (now - s.progress.started) / 1000;
+  const { title, todo, hears } = switchOnWords(t, heard, frame);
+  const { uart } = frame.recovery;
+  const note = frame.recoveryNote;
+  const label = uart?.label ?? 'UART';
+  const checks = heard === 'nothing' && sec >= SILENT_S ? [
+    t('serial.check.wires', { label }),
+    ...(uart?.adjacent ? [t('serial.check.header', { label, other: uart.adjacent.label })] : []),
+    t('serial.check.port'),
+  ] : [];
+  return (
+    <section className="card" aria-labelledby="h">
+      <p className={x.eyebrow}>
+        <i className={`${x.dot} ${heard === 'talking' ? '' : x.dotWarn} ${x.dotPulse}`} aria-hidden="true" />
+        {heard === 'talking' ? t('connect.found.eyebrow') : t('wizard.yourTurn')}
+      </p>
+      <h1 id="h">{title}</h1>
+      <p className={`lede ${x.switchOnDo}`}>{todo}</p>
+      <div className={`${x.foundRow} ${x.hears}`}>
+        <i className={x.foundSpin} aria-hidden="true" />
+        <div className={x.foundCopy}>
+          {hears !== title && <b>{hears}</b>}
+          <small className={x.foundStepSub}>{t('serial.keeps')}</small>
+        </div>
+      </div>
+      {checks.length > 0 && (
+        <div role="group" aria-labelledby="check-h">
+          <p id="check-h" className={x.checkTitle}>{t('serial.check.title')}</p>
+          <ol className={x.stepList}>
+            {checks.map((c, i) => <li key={c}><span className={x.stepNum} aria-hidden="true">{i + 1}</span><span>{c}</span></li>)}
+          </ol>
+        </div>
+      )}
+      {note && <Note {...noteLook(note)} title={note.title}>{note.body}</Note>}
+      <div className={x.connectActs}>
+        <button type="button" className="btn ghost" onClick={() => { session.stopWaiting(); }}>{t('connect.backToSteps')}</button>
+      </div>
+      <div className={x.foundFoot}>
+        <span>{s.flow === 'install' && !s.changed ? t('connect.waiting.nothingWritten') : ''}</span>
+        <TechLog s={s} />
+      </div>
+    </section>
+  );
+}
+
 /** 4 · Install: the firing (plus the transient Checking / Found handoff right after Connect). */
 export function Firing({ s, session, frame }: P) {
   const t = useKilnT();
@@ -665,8 +738,8 @@ export function Firing({ s, session, frame }: P) {
   const writesLoader = !!frame.recipe.fel.writes;
   const identifying = isIdentifying(s);
   const the = frame.the ?? `the ${frame.short}`;
-  const uartPowerStep = frame.recovery.uart && frame.recovery.power ? frame.recoverySteps?.at(-1) : undefined;
 
+  if (s.heard !== undefined) return <SwitchOn s={s} heard={s.heard} session={session} frame={frame} />;
   if (isFoundState(s, writesLoader)) {
     const chipConfirmed = !identifying;
     const uniqueChip = hasUniqueLoaderPick(frame.felPick);
@@ -697,11 +770,6 @@ export function Firing({ s, session, frame }: P) {
             {stepSub && <small className={x.foundStepSub}>{stepSub}</small>}
           </div>
         </div>
-        {uartPowerStep && identifying && (
-          <Note tone="info" title={t('connect.checking.uartTitle', { the })}>
-            {frameRich(uartPowerStep)}
-          </Note>
-        )}
         <p className="small">{t('connect.found.keepPlugged')}</p>
         <div className={x.foundFoot}>
           <span>{hasNextPrompt ? t('connect.found.nextPrompt') : t('connect.found.auto')}</span>
@@ -730,7 +798,6 @@ export function Firing({ s, session, frame }: P) {
   const safety = firingSafetyNote(s, frame, t);
   const remainingText = s.ask ? '' : remainingTimeText(t, s, now);
   const showUndoChecking = safety.truth.undoVerifying;
-  const waitingForUartPower = Boolean(uartPowerStep && identifying);
   const undoHeading = end
     ? (proveOrig ? t('undo.restoring.done') : t('undo.restoring.done.neutral'))
     : (proveOrig ? t('undo.restoring.title') : t('undo.restoring.title.neutral'));
@@ -741,16 +808,8 @@ export function Firing({ s, session, frame }: P) {
       <p className="lede">
         {end
           ? (undo ? t('undo.restoring.restarting') : t('ask.unfinished.body', { app: frame.app }))
-          : waitingForUartPower
-            ? t('connect.checking.uartLede', { the })
-            : (undo ? t('undo.restoring.lede') : t('firing.lede'))}
+          : undo ? t('undo.restoring.lede') : t('firing.lede')}
       </p>
-
-      {waitingForUartPower && uartPowerStep && (
-        <Note tone="info" title={t('connect.checking.uartTitle', { the })}>
-          {frameRich(uartPowerStep)}
-        </Note>
-      )}
 
       <div className={x.nums}>
         <div className={x.bigPct} aria-hidden="true"><span>{pct}</span><i>%</i></div>
@@ -1091,7 +1150,8 @@ export function StorageCopy({ session, ahead = false }: { session: Session; ahea
  * 7 · Done: calm Uplight completion with cool sky-to-violet light on the panel stage. After an install it is the list of
  * what is left (Installed.tsx); after Undo, what is back.
  */
-export function Done({ s, session, frame, children, proveOriginal = true, radioSkipped }: SP & {
+export function Done({ s, session, frame, children, home, proveOriginal = true, radioSkipped }: SP & {
+  home?: HomeActions;
   children?: ReactNode;
   proveOriginal?: boolean;
   radioSkipped?: KilnFrame['undo']['controllerSkipped'];
@@ -1099,7 +1159,7 @@ export function Done({ s, session, frame, children, proveOriginal = true, radioS
   const t = useKilnT();
   const tx = useText();
   const d = s.done!;
-  if (s.flow === 'install') return <Installed s={s} session={session} frame={frame} proveOriginal={proveOriginal}>{children}</Installed>;
+  if (s.flow === 'install') return <Installed s={s} session={session} frame={frame} home={home} proveOriginal={proveOriginal}>{children}</Installed>;
   return (
     <section className="card" aria-labelledby="h">
       <p className={x.eyebrow}>
@@ -1666,9 +1726,10 @@ export function Failure({ s, session, help, frame, base }: { s: WizardState; ses
   useStop(stop, !!f.pendingReset);
   const recoveryHelp = f.connectHelp || f.startOver === 'android' ? frame?.recoveryHelp : undefined;
   // a weak cable or port stops a panel's Loader, and its first start too: the screen takes the most power
+  const adapterNote = f.serial && f.serial !== 'held' && f.serial !== 'gone' && frame?.recoveryNote?.scope === 'power' ? frame.recoveryNote : undefined;
   const cableNote = (f.startOver || (startup && (answer === 'logo' || answer === 'blank'))) && frame?.recoveryNote?.scope === 'cable'
     ? frame.recoveryNote : undefined;
-  const helpNote = startup && cableNote ? powerAdvice(frame) ?? cableNote : cableNote;
+  const helpNote = startup && cableNote ? powerAdvice(frame) ?? cableNote : cableNote ?? adapterNote;
   const retry = () => {
     if (s.flow === 'install' && f.at >= 3) void session.click('resume', () => session.route('resume'));
     else session.retryConnection();
@@ -1760,7 +1821,7 @@ export function Failure({ s, session, help, frame, base }: { s: WizardState; ses
             </ol>
           )}
           {advice.wrongPanel && <PanelsToCompare ids={advice.wrongPanel.compare} />}
-          {helpNote && <Note tone="info" title={helpNote.title}>{helpNote.body}</Note>}
+          {helpNote && <Note {...noteLook(helpNote === adapterNote ? adapterNote : {})} title={helpNote.title}>{helpNote.body}</Note>}
         </>
       ) : (
         <p className="lede">{tx(f.body)}</p>
@@ -1849,7 +1910,8 @@ export function Failure({ s, session, help, frame, base }: { s: WizardState; ses
       )}
       {f.backup?.diagnostic && saved}
       <div className={`${x.footRow} ${x.failureFootRow}`}>
-        {!f.wrote && !f.loaderKept && !f.recoveryOpen && !f.bootCheckStop?.loaderKept && <BackButton go={{ href: '/' }} label={t('wrongFrame.chooseAnother')} />}
+        {/* not beside a main button that goes to the same page */}
+        {advice.primaryAction !== 'choose-panel' && !f.wrote && !f.loaderKept && !f.recoveryOpen && !f.bootCheckStop?.loaderKept && <BackButton go={{ href: '/' }} label={t('wrongFrame.chooseAnother')} />}
         {(advice.primaryAction !== 'review' || !f.diagnosis) && <TroubleReport />}
       </div>
     </section>

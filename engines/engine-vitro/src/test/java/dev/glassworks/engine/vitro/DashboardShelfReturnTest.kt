@@ -216,18 +216,33 @@ class DashboardShelfReturnTest {
         go("dash-a/main")
         val tree = vv.viewCache[0]
         go("light")
-        assertTrue("made again while it shows", floorsReadAfterAChange())
+        val shown = changeFloors()
+        awaitCondition("it's made again while it shows", timeoutMs = 30_000, tick = { idle(200) }) { floorReads() > shown }
         go("dash-a/main")
         assertSame("from the shelf", tree, vv.viewCache[0])
-        assertFalse("the light panel reads nothing any more", floorsReadAfterAChange())
+        val shelved = changeFloors()
+        untilNoFloorsAreRead()
+        assertEquals("the light panel reads nothing any more", shelved, floorReads())
     }
 
-    private fun floorsReadAfterAChange(): Boolean {
-        repeat(10) { idle(200); Thread.sleep(10) }
-        val reads = server.commands("config/floor_registry/list").size
+    private fun floorReads() = server.commands("config/floor_registry/list").size
+
+    /** Tells of a change once earlier reads are over. How many there were. */
+    private fun changeFloors(): Int {
+        untilNoFloorsAreRead()
+        val reads = floorReads()
         server.pushEvent(server.eventSubscriptionId("floor_registry_updated")!!, JSONObject().put("event_type", "floor_registry_updated"))
-        repeat(50) { idle(200); Thread.sleep(10) }
-        return server.commands("config/floor_registry/list").size > reads
+        return reads
+    }
+
+    /** A change is read after [HaDashboardClient.REGISTRY_DEBOUNCE_MS] of real time: none came for three times that. */
+    private fun untilNoFloorsAreRead() {
+        var reads = floorReads()
+        var since = System.nanoTime()
+        awaitCondition("the floors aren't read any more", timeoutMs = 30_000, tick = { idle(200) }) {
+            if (floorReads() != reads) { reads = floorReads(); since = System.nanoTime() }
+            System.nanoTime() - since > 3 * HaDashboardClient.REGISTRY_DEBOUNCE_MS * 1_000_000
+        }
     }
 
     @Test fun aWebCardBothDashboardsHaveKeepsItsPage() {

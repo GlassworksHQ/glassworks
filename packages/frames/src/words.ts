@@ -73,7 +73,8 @@ function applyWords<T>(english: T, patch: unknown, titlesOnly: boolean, sentence
     const out: Record<string, unknown> = { ...english };
     for (const k of Object.keys(patch)) {
       if (!Object.hasOwn(english, k) || (data.has(k) && !(k === 'line' && sentence))) continue;
-      const titles = titlesOnly || k === 'flows' || k === 'onDevice';
+      // what the on-device page says it needs is text too (check.py's frame_words_problems)
+      const titles = (titlesOnly || k === 'flows' || k === 'onDevice') && k !== 'needs';
       if (typeof english[k] === 'string' && ((titles && k !== 'title') || /^\S*[:/_.#@=]\S*$/.test(english[k]))) continue;
       out[k] = applyWords(english[k], patch[k], titles, sentence || k === 'silent' || k === 'screenLock');
     }

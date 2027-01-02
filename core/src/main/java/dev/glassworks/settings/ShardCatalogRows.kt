@@ -11,9 +11,12 @@ import java.io.InputStream
 internal class ShardCatalogRows(
     val intro: SettingsItem.Note,
     val cards: List<Card>,
-    val remaining: List<SettingsItem>,
+    remaining: List<SettingsItem>,
 ) : AbstractList<SettingsItem>() {
-    private val items = listOf(intro) + cards.map { it.group } + remaining
+    /** What went wrong, if anything did: over the cards, where it's seen. */
+    val urgent: SettingsItem.Status? = remaining.firstNotNullOfOrNull { (it as? SettingsItem.Status)?.takeIf { s -> s.problem() } }
+    val remaining = remaining.filter { it !== urgent }
+    private val items = listOfNotNull(urgent, intro) + cards.map { it.group } + this.remaining
     override val size get() = items.size
     override fun get(index: Int) = items[index]
 

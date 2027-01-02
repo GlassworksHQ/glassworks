@@ -436,6 +436,7 @@ Home Assistant's frontend ships with core, so a panel on an older Home Assistant
 | `MEDIA_PAGE_ROWS` | 2026.12 | The media page's list rows are 48 px high, or 64 with pictures, and start 16 px in; before, 48 or 72 and 20 | `panels/MediaList.kt`, `panels/MediaPlayerBar.kt` |
 | `CALENDAR_MONTH_ORDER` | 2026.11 | A narrow Calendar panel puts bars before dots in its month grid | `cards/CalendarCard.kt` |
 | `CALENDAR_HEADER_DATES` | 2026.11 | A calendar's day and week headers read "Thursday 12" and "Thu 12". Before, "Thursday" and "Thu 11/12" | `cards/CalendarDates.kt` |
+| `ADD_DEVICE_OR_INTEGRATION` | 2026.12 | The header's + menu offers "Add device or integration" instead of "Add device" | `ui/HeaderActions.kt` |
 | `CALENDAR_LIST_OPTIONS` | 2026.12 | The wide Calendar panel puts checkboxes at the end and uses a filled create button | `panels/CalendarPanelView.kt` |
 | `TODO_LIST_ROWS` | 2026.12 | The to-do list's rows are taller (12 px above and below, a 1.6 line height) and the list loses its 8 px padding | `cards/TodoListCard.kt` |
 | `FAN_SPEED_FIT` | 2026.12 | A fan's speed buttons give way to the slider when they don't fit at 24 px each | `cards/TileCardFeatures.kt` |

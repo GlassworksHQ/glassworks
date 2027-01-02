@@ -264,7 +264,7 @@ class ScreenByFrameTest {
     @Test fun eachSleepModeSetsTheScreenModeHomeAssistantHas() {
         prefs.screenMode = "always"; prefs.idleOffSec = 0; prefs.wakeOnApproach = false
         fun sleep() = screen(AqaraS1Plus()).first.sleep()
-        assertEquals(listOf("Off", "Dim", "None"), sleep().options().map { it.second })
+        assertEquals(listOf("Screen off", "Dim", "Stay on"), sleep().options().map { it.second })
         sleep().save("dim") {}
         assertEquals("dim", prefs.screenMode)
         assertEquals("it had none: the panel's own", 120, prefs.idleOffSec)
@@ -374,6 +374,23 @@ class ScreenByFrameTest {
         notifications(false)
         assertFalse(CoreSettings.WAKE_BLOCKED_TITLE in screen(generic()).first.titles())
         assertFalse(CoreSettings.WAKE_BLOCKED_TITLE in screen(AqaraS1Plus()).first.titles())
+    }
+
+    /** ...but for where to allow it: whoever said no to Android's question after setup finds the way back here. */
+    @Test fun anotherMakersDeviceSaysWhereToAllowThem() {
+        ShadowBuild.setManufacturer("Google")
+        notifications(false)
+        val note = screen(generic()).first.filterIsInstance<SettingsItem.Info>().single { it.title() == "Notifications are off" }
+        assertTrue(note.detail(), "Apps → ${AppBuild.PRODUCT} → Notifications" in note.detail())
+        assertFalse("nothing is broken", note.fixable())
+        notifications(true)
+        assertFalse("Notifications are off" in screen(generic()).first.titles())
+    }
+
+    @Test @Config(sdk = [32]) fun beforeAndroid13NobodyWasAsked() {
+        ShadowBuild.setManufacturer("Google")
+        notifications(false)
+        assertFalse("Notifications are off" in screen(generic()).first.titles())
     }
 
     private companion object {

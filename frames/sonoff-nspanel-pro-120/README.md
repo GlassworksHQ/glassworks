@@ -93,7 +93,7 @@ Device Manager.
 | Symptom | What to try |
 |---|---|
 | **The screen shows the SONOFF logo or an Android robot ("No command") instead of staying dark** | The panel either missed the `UBOOT`–`GND` bridge at power-on or did not detect a USB **data** connection from your computer (a charge-only micro-USB cable or charging-only port). With the rear power box detached, unplug USB, switch to a micro-USB **data** cable plugged directly into your computer, bridge `UBOOT` and `GND` (leaving `RST` untouched) before plugging in, and remove the bridge after 3–5 seconds. While Android or "No command" is showing, Kiln and Zadig will not list `2207:330d`. |
-| **Kiln connects but stops reading while the screen stays black** | Unplug USB and leave the rear power box detached. Remove the bridge. Connect a different micro-USB data cable directly to the computer. Bridge only `UBOOT` and `GND` as you plug the cable into the board, leave `RST` clear, and remove the bridge after 3–5 seconds. A black screen and `2207:330d` can also mean MaskROM, where Kiln can’t read this panel. If it stops again, pause and use **See the report** in Kiln to ask for help. Don’t try other pads. |
+| **Kiln connects but stops reading while the screen stays black** | Unplug USB and leave the rear power box detached. Remove the bridge. Connect a different micro-USB data cable directly to the computer. Bridge only `UBOOT` and `GND` as you plug the cable into the board, leave `RST` clear, and remove the bridge after 3–5 seconds. A black screen and `2207:330d` can also mean MaskROM, where Kiln can’t read this panel. If it stops again, pause and use **Report a problem** in Kiln to ask for help. Don’t try other pads. |
 | **`Rockchip Loader (2207:330d)` does not appear in Chrome/Edge, or won't open** | Confirm the panel's screen stayed dark. On Windows, complete all six [Zadig WinUSB steps](#windows-winusb-driver-with-zadig) for USB ID `2207` `330D` (including re-entering Loader in step 6). On Linux, add the [udev rules](#one-time-setup-for-your-computer) and re-enter Loader with the `UBOOT`–`GND` bridge (rear power box disconnected). Close any other Kiln tab or `adb` (`adb kill-server`). |
 
 ## Hardware
@@ -129,8 +129,8 @@ Run `npm run dev -w @glassworks/kiln-app` and use a desktop Chromium browser.
 
 | Route | What to expect |
 |---|---|
-| [Simulate the install](http://localhost:5174/sonoff-nspanel-pro-120?demo=run) | A simulated panel in the shared wizard: the RockUSB Loader, the temporary loader, the backup and the boot patch. No physical USB. |
-| [Simulate Undo](http://localhost:5174/sonoff-nspanel-pro-120?demo=undo-done) | The result after restoring the stock boot and U-Boot. |
+| `/sonoff-nspanel-pro-120?demo=run` | Simulate the install: a simulated panel in the shared wizard (RockUSB Loader, temporary loader, backup, and boot patch). No physical USB. |
+| `/sonoff-nspanel-pro-120?demo=undo-done` | Simulate Undo: the result after restoring the stock boot and U-Boot. |
 
 Kiln's staged first-boot script matches the one covered by the frame's safety tests. USB reconnection (including the
 temporary loader's return to Loader after a reset), first boot and a full Undo are verified on a real panel.

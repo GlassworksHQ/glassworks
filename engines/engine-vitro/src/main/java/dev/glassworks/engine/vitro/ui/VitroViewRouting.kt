@@ -232,7 +232,7 @@ internal fun VitroView.buildView(
     viewCache.viewGates[index] = viewGate
     if (nativeOnly && !foreground) viewCache.preparedNative[index] = PreparedViewInputs(isAdminForBuild(), cardCtx.scope.build, web)
     scheduler.buildingIndex = index
-    val layers = CardLayerBudget(layerPool.budgetBytes())
+    val layers = layerPool.createBudget(allowSmall = foreground)
     layerPool.buildingLayers = layers
     if (foreground) clarity?.buildStarted(index)
     val split = if (foreground) buildSplit else null
@@ -337,6 +337,7 @@ internal fun VitroView.showView(
         val child = contentHost.getChildAt(i)
         child.visibility = if (child === viewRoot) VISIBLE else GONE
     }
+    layerPool.showBudget(viewCache.layerBudgets[index])
     // A scrolling panel background follows the card only if it fills the scroller and has no background of its own.
     val waitForPanel = scrollBg && wasPrepared && viewCfg.type == "panel" && viewCache.unfinished[index]?.steps?.isNotEmpty() == true
     if (scrollBg && !waitForPanel) applyBackdrop(theme, viewRoot)
@@ -488,7 +489,7 @@ internal fun VitroView.renderView(index: Int, forceRebuild: Boolean, pushHistory
     }
     // Nothing to build: no island a rebuild gave up waits for it.
     val cfg = dashboard ?: return closePooledIslands()
-    val viewCfg = cfg.views.getOrNull(index) ?: return closePooledIslands()
+    val viewCfg = cfg.views.getOrNull(index) ?: return showWithoutViews()
     idlePreparer.onNavigate(index, inPlace)
     // A view still adding its cards stops unless it's the one shown again as it is: no card is added to a view
     // that's left. An off-screen build pauses (keeping its unfinished progress) unless this view is being force-rebuilt;

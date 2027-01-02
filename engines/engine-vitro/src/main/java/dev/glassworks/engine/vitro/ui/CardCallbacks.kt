@@ -40,8 +40,12 @@ internal fun View.guardedRunnable(where: String, block: () -> Unit): Runnable = 
 /**
  * [View.setOnClickListener] for a listener that runs card code (a step's math, a service call, a menu): Android calls a
  * click from the main looper outside every card guard, so a throw there would end the app. Through [runGuarded], the
- * card at or above this view shows HA's error card instead, and once it has failed its clicks do nothing.
+ * card at or above this view shows HA's error card instead, and once it has failed its clicks do nothing. A field somebody
+ * types in is left first ([clickLeavesField]).
  */
 internal fun View.setGuardedClickListener(where: String = "click", onClick: (View) -> Unit) {
-    setOnClickListener { v -> v.runGuarded(where) { onClick(v) } }
+    setOnClickListener { v ->
+        v.clickLeavesField()
+        v.runGuarded(where) { onClick(v) }
+    }
 }

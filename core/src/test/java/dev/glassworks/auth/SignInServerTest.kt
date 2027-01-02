@@ -699,6 +699,20 @@ class SignInServerTest {
         assertNull(signedIn)
     }
 
+    /** "Home Assistant answered: access_denied": whoever taps Cancel knows that they did. */
+    @Test
+    fun whoeverCanceledIsOnlyToldHowToStartAgain() {
+        for ((then, again) in listOf("" to "Scan the code to try again.", "?then=kiln" to "Close this window and sign in again from Kiln.")) {
+            val (_, state) = start(server, null, then = then)
+            val r = text(call(server, "/callback?error=access_denied&state=${OAuth.enc(state)}"))
+            assertTrue(r, "Sign-in canceled" in r && again in r)
+            assertTrue(r, "access_denied" !in r && "Home Assistant answered" !in r)
+        }
+        val (_, state) = start(server, null, then = "")
+        val r = text(call(server, "/callback?error=server_error&state=${OAuth.enc(state)}"))
+        assertTrue("anything else still says what: $r", "Home Assistant answered: server_error. Scan the code to try again." in r)
+    }
+
     @Test
     fun setupPageSignInExpiresAfterTenMinutesWithAWayBack() {
         var now = 0L

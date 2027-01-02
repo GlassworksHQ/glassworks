@@ -121,6 +121,7 @@ object S1Settings {
             product = runtime.build.product,
             screenLock = { dev.glassworks.platform.ScreenLock.secure(context) },
             wakeBlocked = { frame.wakeNeedsNotifications && !dev.glassworks.platform.Platform.notificationsAllowed(context) },
+            notificationsOff = { frame.input == dev.glassworks.frame.Input.TOUCH && dev.glassworks.platform.Platform.notificationPermission != null && !dev.glassworks.platform.Platform.notificationsAllowed(context) },
             panelIp = { dev.glassworks.platform.PanelAddress.now(context) },
             volume = runtime.volume(context),
             dashboards = { Dashboards.latest ?: DashboardOptions.parse(prefs.dashboardsJson).orEmpty() },
@@ -132,6 +133,7 @@ object S1Settings {
                 // While it follows the room, what the room made it: a level saved by hand stays saved, but isn't the screen's.
                 runtime.screen.brightness.takeIf { prefs.autoBrightness && it >= 0f } ?: runtime.screen.currentBrightness(prefs.manualBrightness)
             },
+            setByRoom = { runtime.screen.brightness >= 0f },
             wifi = { dev.glassworks.platform.NetworkUp.now(context) }.let { connected ->
                 WifiSettings.withSignal(WifiSettings.items(runtime.wifiChange, connected, openWifiSetup), connected,
                     wired = { NetworkLamp.wired(context) }, link = { runCatching { dev.glassworks.platform.WifiLink.of(context) }.getOrNull() })
@@ -148,7 +150,7 @@ object S1Settings {
         // Include running shards before settingsOrder prunes links to missing sections.
         val shardSections = runtime.extensions?.let { SaverRow.with(it.settings(), it.screensavers(), prefs.screensaver) }.orEmpty()
         val ordered = settingsOrder(core.sections() + listOfNotNull(shards?.let { SettingsPlace.SHARDS to it }), sections + shardSections)
-        val ha = withHaLink(ordered) { HaLink.of(connected = runtime.homeAssistantConnected(), added = prefs.haSeen) }
+        val ha = withHaLink(ordered) { HaLink.of(connected = runtime.homeAssistantConnected(), added = prefs.haHasIt) }
         return KioskSettingsOverlay.Model(ha, version, sections.map { it.id }.toSet(), frameName(runtime), mapOf(CoreSettings.SCREEN to core.apiRows()))
     }
 

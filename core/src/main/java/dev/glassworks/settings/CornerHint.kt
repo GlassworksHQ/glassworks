@@ -31,7 +31,7 @@ import dev.glassworks.ui.SetupLight
 /**
  * Teaches the settings gesture once. After setup finishes on a screen that takes a tap, a ring pulses over the
  * top-left corner ([SettingsMenu.CORNER_DP]) and a card beside it says that tapping there five times opens settings.
- * It can be tried right there: a dot fills for each tap ([tapped]). It stays until Got it, or until the gesture opens the
+ * It can be tried right there: a dot fills for each tap ([tapped]). It steps aside while a dialog is open. It stays until Got it, or until the gesture opens the
  * menu, and then never comes back ([due]).
  *
  * A frame without touch (the Mirror) never shows it, since nobody can tap there. Only Got it takes a touch: the rest
@@ -66,6 +66,11 @@ class CornerHint(context: Context) : FrameLayout(context) {
     private val heading = g.text(17f, TX, Inter.MEDIUM)
     private val detail = g.text(14.5f, MU).apply { setLineSpacing(0f, 1.2f) }
     private val dots = Dots(context)
+    private val foot = LinearLayout(context).apply {
+        orientation = LinearLayout.VERTICAL
+        addView(dots, LinearLayout.LayoutParams(-2, -2).apply { topMargin = px(13f) })
+        addView(gotIt, LinearLayout.LayoutParams(-2, -2).apply { topMargin = px(9f) })
+    }
     private val card = LinearLayout(context).apply {
         orientation = LinearLayout.VERTICAL
         // Opaque night glass, as the notifications' cards: it reads the same on a light dashboard and a dark one.
@@ -78,8 +83,23 @@ class CornerHint(context: Context) : FrameLayout(context) {
         setPadding(px(20f), px(18f), px(20f), px(13f))
         addView(heading)
         addView(detail, LinearLayout.LayoutParams(-2, -2).apply { topMargin = px(6f) })
-        addView(dots, LinearLayout.LayoutParams(-2, -2).apply { topMargin = px(13f) })
-        addView(gotIt, LinearLayout.LayoutParams(-2, -2).apply { topMargin = px(9f) })
+        addView(foot, LinearLayout.LayoutParams(-1, -2))
+    }
+
+    /** On a small panel the card takes less of the dashboard: smaller words, and the dots beside Got it. Null until it's measured. */
+    private var small: Boolean? = null
+
+    private fun fit(small: Boolean) {
+        if (this.small == small) return
+        this.small = small
+        heading.textSize = if (small) 15f else 17f
+        detail.textSize = if (small) 13f else 14.5f
+        card.setPadding(px(if (small) 16f else 20f), px(if (small) 12f else 18f), px(if (small) 10f else 20f), px(if (small) 3f else 13f))
+        (detail.layoutParams as LinearLayout.LayoutParams).topMargin = px(if (small) 3f else 6f)
+        foot.orientation = if (small) LinearLayout.HORIZONTAL else LinearLayout.VERTICAL
+        foot.gravity = if (small) Gravity.CENTER_VERTICAL else Gravity.NO_GRAVITY
+        dots.layoutParams = (if (small) LinearLayout.LayoutParams(0, -2, 1f) else LinearLayout.LayoutParams(-2, -2)).apply { if (!small) topMargin = px(13f) }
+        gotIt.layoutParams = LinearLayout.LayoutParams(-2, -2).apply { if (!small) topMargin = px(9f) }
     }
 
     init {
@@ -131,9 +151,12 @@ class CornerHint(context: Context) : FrameLayout(context) {
     }
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        val width = MeasureSpec.getSize(widthMeasureSpec)
+        val small = width < px(SMALL_DP)
+        fit(small)
         // A long line wraps at a comfortable width on a wide screen, and within the screen on a phone.
-        (card.layoutParams as LayoutParams).width =
-            if (MeasureSpec.getSize(widthMeasureSpec) - px(SettingsMenu.CORNER_DP) - px(20f) > px(CARD_MAX_DP)) px(CARD_MAX_DP) else -1
+        val most = px(if (small) CARD_SMALL_DP else CARD_MAX_DP)
+        (card.layoutParams as LayoutParams).width = if (width - px(SettingsMenu.CORNER_DP) - px(20f) > most) most else -1
         super.onMeasure(widthMeasureSpec, heightMeasureSpec)
     }
 
@@ -203,7 +226,9 @@ class CornerHint(context: Context) : FrameLayout(context) {
 
         init { importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO }
 
-        override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) = setMeasuredDimension(((SIZE + (SettingsMenu.CORNER_TAPS - 1) * STEP) * dp).toInt(), (SIZE * dp).toInt())
+        /** As wide as its dots, or as it's told: on a small panel it takes the row's rest, and Got it stands at its end. */
+        override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) =
+            setMeasuredDimension(resolveSize(((SIZE + (SettingsMenu.CORNER_TAPS - 1) * STEP) * dp).toInt(), widthMeasureSpec), (SIZE * dp).toInt())
 
         override fun onDraw(canvas: Canvas) {
             for (i in 0 until SettingsMenu.CORNER_TAPS) {
@@ -297,6 +322,10 @@ class CornerHint(context: Context) : FrameLayout(context) {
         val TITLE: String get() = settingsText("settings.hint.title")
         val DETAIL: String get() = settingsText("settings.hint.detail")
         private const val CARD_MAX_DP = 320f
+
+        /** A screen narrower than this is a small panel's or a phone's. */
+        private const val SMALL_DP = 600f
+        private const val CARD_SMALL_DP = 264f
         private const val RING_DP = 22f
         private const val GLOW_DP = 9f
         private const val PULSES = 4

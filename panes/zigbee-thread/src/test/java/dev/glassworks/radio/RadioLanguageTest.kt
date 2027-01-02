@@ -35,9 +35,9 @@ class RadioLanguageTest {
             RadioMode.THREAD_ROUTER, "ok Thread router (repeater): ${thread.describe()}",
             HelperFacts(true, 3), ZigbeeStack.AQARA, true, thread, null, null,
         )
-        assertEquals("Thread router (repeater) · joined “Home” as a router", RadioFollowUp.paneLine(facts))
+        assertEquals("Thread repeater · joined “Home” as a router", RadioFollowUp.paneLine(facts))
         Language.setProfile("de")
-        assertEquals("Thread-Router (Repeater) · als Router mit dem Netzwerk “Home” verbunden", RadioFollowUp.paneLine(facts))
+        assertEquals("Thread-Repeater · als Router mit dem Netzwerk “Home” verbunden", RadioFollowUp.paneLine(facts))
         assertEquals("joined “Home” as a router", thread.describe())
         val zigbee = facts.copy(
             mode = RadioMode.ZIGBEE_ROUTER, status = "ok Zigbee router (repeater): in a network on channel 15", thread = null,
@@ -45,7 +45,7 @@ class RadioLanguageTest {
         )
         assertEquals(RadioFollowUp.Health.JOINED, RadioFollowUp.health(zigbee))
         assertEquals("mit einem Netzwerk auf Kanal 15 verbunden", RadioFollowUp.statusDetail(zigbee))
-        assertEquals("Zigbee-Router (Repeater) · mit einem Netzwerk auf Kanal 15 verbunden", RadioFollowUp.paneLine(zigbee))
+        assertEquals("Zigbee-Repeater · mit einem Netzwerk auf Kanal 15 verbunden", RadioFollowUp.paneLine(zigbee))
     }
 
     @Test fun copyFromEnglishToGerman() {

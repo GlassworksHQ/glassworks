@@ -5,6 +5,7 @@
 package dev.glassworks.engine.vitro.cards
 
 import dev.glassworks.engine.vitro.theme.CssTextShadow
+import dev.glassworks.engine.vitro.ui.clickLeavesField
 import dev.glassworks.engine.vitro.ui.TextCast
 import dev.glassworks.engine.vitro.ui.primaryMetrics
 import android.content.Context
@@ -158,7 +159,7 @@ class MdIconSpan(
     }
 
     override fun draw(canvas: Canvas, text: CharSequence?, start: Int, end: Int, x: Float, top: Int, y: Int, bottom: Int, paint: Paint) {
-        if (TextCast.sharpPass) return
+        if (TextCast.casting) return
         canvas.save()
         canvas.translate(x, y - xHeightPx / 2f - sizePx / 2f + shiftPx)
         drawable.draw(canvas)
@@ -1556,7 +1557,10 @@ internal object MdTreeCompare {
  * underline of Android's own). Taps elsewhere in the text are left to the card ([Touch] only takes those on a link).
  */
 internal class MdLinkSpan(val href: String, private val navigate: (String) -> Unit) : android.text.style.ClickableSpan() {
-    override fun onClick(widget: View) = navigate(href)
+    override fun onClick(widget: View) {
+        widget.clickLeavesField()
+        navigate(href)
+    }
 
     override fun updateDrawState(ds: android.text.TextPaint) {}
 

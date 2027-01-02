@@ -25,6 +25,7 @@ internal class FakeEngine : VideoEngine {
     override fun play() { calls += "play" }
     override fun pause() { calls += "pause" }
     override fun seekTo(ms: Long) { calls += "seek $ms"; position = ms }
+    override fun toLive() { calls += "live" }
     override fun setSpeed(speed: Float) { calls += "speed $speed" }
     override fun setMasterGain(gain: Float) { master = gain; calls += "master $gain" }
     override fun setStreamGain(gain: Float) { stream = gain; calls += "stream $gain" }

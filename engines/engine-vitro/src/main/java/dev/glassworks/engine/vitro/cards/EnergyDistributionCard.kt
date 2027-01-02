@@ -22,6 +22,7 @@ import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.model.truthyText
 import dev.glassworks.engine.vitro.ui.ExactHeight
 import dev.glassworks.engine.vitro.ui.GeckoWrapText
+import dev.glassworks.engine.vitro.ui.setGuardedClickListener
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.VitroFonts
 import dev.glassworks.engine.vitro.ui.cssTypeface
@@ -134,7 +135,7 @@ class EnergyDistributionCardView(ctx: VitroCardContext, private val config: Card
         val button = HaButton(ctx, accent = false, small = true, wraps = true).apply {
             // An `<a>`: its words start at the start on two lines in a narrow card, where a `<button>`'s are centered.
             setFooterLabel(HaText.ui("ui.panel.lovelace.cards.energy.energy_distribution.go_to_energy_dashboard"))
-            setOnClickListener {
+            setGuardedClickListener {
                 val from = ctx.session.pageUrl()?.let { runCatching { java.net.URI(it).rawPath }.getOrNull() }?.takeIf { it.isNotEmpty() }
                 ctx.navigate("/energy?historyBack=1" + if (from == null) "" else "&backPath=" + java.net.URLEncoder.encode(from, "UTF-8"))
             }

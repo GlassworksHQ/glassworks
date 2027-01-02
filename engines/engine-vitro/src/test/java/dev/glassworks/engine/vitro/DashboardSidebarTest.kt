@@ -14,11 +14,13 @@ import android.view.MotionEvent
 import android.view.View
 import android.view.View.MeasureSpec
 import android.view.ViewGroup
+import android.view.accessibility.AccessibilityNodeInfo
 import android.widget.ScrollView
 import android.widget.TextView
 import dev.glassworks.engine.PagePort
 import dev.glassworks.engine.SidebarPlace
 import dev.glassworks.engine.SidebarRow
+import dev.glassworks.engine.TypingField
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.data.HaPanels
 import dev.glassworks.engine.vitro.data.SidebarPanel
@@ -69,6 +71,18 @@ class DashboardSidebarTest {
 
     // Seek the actual Android clock to sample the same frame regardless of the looper's frame interval.
     private fun animation(sidebar: DashboardSidebar) = requireNotNull(sidebar.motion.animator)
+
+    /** TalkBack's click opens the page without a touch: what somebody types is left, and sent, before that. */
+    @Test fun aRowLeavesTheFieldSomebodyTypesInBeforeItOpens() = withSidebar(960) { owner, layout ->
+        val field = TypingField(owner.context)
+        owner.addView(field, 100, 40)
+        layout()
+        assertTrue(field.requestFocus())
+        var typing: Boolean? = null
+        owner.useTestSession(navigate = { typing = field.isFocused })
+        all(owner.sidebar).first { it.isClickable && it.contentDescription?.toString() == "Energy" }.performAccessibilityAction(AccessibilityNodeInfo.ACTION_CLICK, null)
+        assertEquals("left by the time the page opens", false, typing)
+    }
 
     @Test fun dockMovesThePageOnceAndFadesLabelsWithThePinnedDelay() = withSidebar(960) { owner, layout ->
         val dock = owner.sidebar

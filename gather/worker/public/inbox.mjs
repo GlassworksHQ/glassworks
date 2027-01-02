@@ -105,9 +105,17 @@ function block(title) {
   return box;
 }
 
-/** While Gather can't read answers by email: since when, and how many were given up. */
+/** Why an answer by email was dropped (`dropped` in the Worker's inbox.mjs), after its number. */
+const reasons = {
+  sender: 'from an address other than the one we wrote to',
+  from: 'without one clear sender',
+  checks: 'didn’t pass the sender checks',
+  automatic: 'sent automatically',
+  own: 'from our own domain',
+};
+/** While Gather can't read answers by email: since when, and how many were given up. And how many it dropped. */
 let unread = null;
-function unreadNotice({ since, lost, last, above, aboveLast }) {
+function unreadNotice({ since, lost, last, above, aboveLast, dropped }) {
   const now = since ? `Gather can’t read answers by email since ${date(since)}: Resend refuses its key. Set a new RESEND_READ_KEY.` : '';
   const many = lost === 1 ? '1 answer by email wasn’t read' : `${lost} answers by email weren’t read`;
   const before = lost ? `${many}, the last one on ${date(last)}. Resend keeps them for 30 days: replay their events there, under Webhooks.` : '';
@@ -115,7 +123,11 @@ function unreadNotice({ since, lost, last, above, aboveLast }) {
   const full = above
     ? `${some} when Resend’s quota was used up, the last one on ${date(aboveLast)}, and Resend doesn’t let us read ${above === 1 ? 'it' : 'them'}. That may take a bigger plan. Then replay the events there, under Webhooks, within 30 days.`
     : '';
-  return part('p', [now, before, full].filter(Boolean).join(' '), 'unread');
+  const counts = Object.entries(dropped ?? {});
+  const total = counts.reduce((sum, [, n]) => sum + n, 0);
+  const why = counts.map(([name, n]) => `${n} ${reasons[name] ?? 'for another reason'}`).join(', ');
+  const gone = total ? `${total === 1 ? '1 answer by email was' : `${total} answers by email were`} dropped in the last 30 days: ${why}.` : '';
+  return part('p', [now, before, full, gone].filter(Boolean).join(' '), 'unread');
 }
 async function api(path, action, binary = false) {
   if (path !== '' && !/^\/[0-9a-f]{32}(?:\/boot)?$/.test(path)) throw Error('Invalid receipt reference');
