@@ -1992,7 +1992,7 @@ class ManageServer(
     private fun notice(done: String?, why: String? = null): ManagePages.Notice? = when (done) {
         // The page doesn't notice when it's back, and says this again when it's loaded anew: the link is the way to the page without it.
         "reboot" -> ManagePages.Notice(manageText("manage.change.reboot"), ManagePages.Notice.Tone.WORKING, again = true)
-        OverviewAction.RESTART.key -> ManagePages.Notice(OverviewAction.RESTART.started, ManagePages.Notice.Tone.WORKING, again = true)
+        OverviewAction.RESTART.key -> ManagePages.Notice(OverviewAction.RESTART.started(host.actions), ManagePages.Notice.Tone.WORKING, again = true)
         OverviewAction.UPDATE.key -> ManagePages.Notice(OverviewAction.UPDATE.started, ManagePages.Notice.Tone.WORKING, reloads = true)
         "signedout" -> ManagePages.Notice(manageText("manage.change.logout"))
         "clientapproved" -> ManagePages.Notice(manageText("manage.security.clientApproved"))

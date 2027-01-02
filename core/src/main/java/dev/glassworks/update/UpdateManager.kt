@@ -103,6 +103,7 @@ class UpdateManager(
     private var netCallback: ConnectivityManager.NetworkCallback? = null
     @Volatile private var stopped = false
     @Volatile private var activeSessionId = -1
+    private val askedSession = AskedSession(File(ctx.noBackupFilesDir, "update-session"))
 
     private val http = UpdateHttp.of(runtime.releases, runtime.build.versionName)
     private val downloads = ApkDownload(ctx, http, File(ctx.filesDir, UpdateHelper.PENDING_DIR))
@@ -110,6 +111,7 @@ class UpdateManager(
     fun start() {
         runtime.updates = this
         exec.execute {
+            keepAskedSession()
             cleanup()
             frameInstaller?.let { runCatching(it::atStart).onFailure { e -> Log.w(TAG, "frame update: cannot read the bundle state", e) } }
             root?.lastFailure()?.let { model.onInfo("Last update failed: $it") }
@@ -208,6 +210,14 @@ class UpdateManager(
 
     /** The app or the frame updates now, or is about to. Any thread. */
     fun busy(): Boolean = appBusy() || frameBusy()
+
+    /**
+     * Whether a restart of the app now would cut an update off. [soon]: only what's being written right now counts, not a
+     * download. A question that waits for a tap never does: Android keeps it, and it can wait for hours. Any thread.
+     */
+    fun holdsRestart(soon: Boolean): Boolean =
+        if (soon) model.writing || frame?.writing == true || frameInstaller?.loaderHolds() == true
+        else appQueued.get() || model.working || frameBusy()
 
     private fun refused(begin: FrameUpdateModel.Begin, done: (String?) -> Unit) {
         onChange()
@@ -333,7 +343,7 @@ class UpdateManager(
             val now = SystemClock.elapsedRealtime()
             model.expire(now)?.let { why ->
                 Log.w(TAG, "install $why")
-                activeSessionId = -1
+                sessionOver()
                 cleanup()
                 onChange()
             }
@@ -458,6 +468,8 @@ class UpdateManager(
             Log.i(TAG, "install ignored: ${model.statusText()}")
             return
         }
+        // One that still waited for its tap from before the app restarted: this one takes its place.
+        if (activeSessionId != -1) { sessionOver(); cleanup() }
         Log.i(TAG, "installing ${a.offer.version} (${a.offer.apk?.size} bytes)")
         onChange()
         try {
@@ -465,7 +477,7 @@ class UpdateManager(
         } catch (e: Exception) {
             fail(a, "${e.javaClass.simpleName}: ${e.message?.take(120)}")
         } finally {
-            if (!model.isActive(a)) cleanup()
+            if (!model.isActive(a)) { sessionOver(); cleanup() }
         }
     }
 
@@ -528,6 +540,7 @@ class UpdateManager(
         }
         ApkDownload.commit(ctx, apk) { id ->
             activeSessionId = id
+            askedSession.keep(id, SystemClock.elapsedRealtime())
             val flags = PendingIntent.FLAG_UPDATE_CURRENT or Platform.mutablePendingIntentFlag
             val pending = PendingIntent.getBroadcast(ctx, id, Intent(ctx, runtime.components.updateReceiver), flags)
             model.onInstalling(a, SystemClock.elapsedRealtime(), when {
@@ -549,14 +562,27 @@ class UpdateManager(
         }
     }
 
-    /** From [UpdateInstallReceiver]: the session failed or was declined. */
-    internal fun onSessionFailed(message: String) = exec.execute {
+    /** From [UpdateInstallReceiver]: [session] failed or was declined. Not this install's when another one took its place. */
+    internal fun onSessionFailed(message: String, session: Int = -1) = exec.execute {
+        if (session != -1 && session != activeSessionId) return@execute
+        sessionOver()
         if (model.failActive("package installer: $message")) {
             Log.w(TAG, "package installer: $message")
-            activeSessionId = -1
             cleanup()
             onChange()
         }
+    }
+
+    private fun sessionOver() {
+        activeSessionId = -1
+        askedSession.forget()
+    }
+
+    /** The app restarted while Android's question waited for a tap: the question stays good for the rest of its time, then it's cleaned up. */
+    private fun keepAskedSession() {
+        val (id, leftMs) = askedSession.kept(SystemClock.elapsedRealtime()) ?: return
+        activeSessionId = id
+        exec.schedule({ if (activeSessionId == id) { sessionOver(); cleanup() } }, leftMs, TimeUnit.MILLISECONDS)
     }
 
     /** The frame update's downloads ([FrameInstaller.Net]), through the same HTTPS-only fetches as the app's. */
@@ -594,6 +620,27 @@ class UpdateManager(
         }
     }
 
+    /**
+     * The install session handed to Android last, and when, for a start of the app while its question still waits
+     * ([UpdateModel.INSTALL_TIMEOUT_MS]). On the clock that runs since the panel started: a wrong date doesn't matter to it, and
+     * after the panel itself restarted there's no question left.
+     */
+    internal class AskedSession(private val file: File) {
+        fun keep(id: Int, now: Long) { dev.glassworks.manage.writeSynced(file, "$id $now".toByteArray()) }
+        fun forget() { file.delete() }
+
+        /** The session and how long it's still good for, or null. */
+        fun kept(now: Long): Pair<Int, Long>? {
+            if (!file.isFile) return null
+            val saved = runCatching { file.readText().split(' ') }.getOrDefault(emptyList())
+            val id = saved.getOrNull(0)?.toIntOrNull()
+            val age = saved.getOrNull(1)?.toLongOrNull()?.let { now - it }
+            if (id != null && age != null && age in 0 until UpdateModel.INSTALL_TIMEOUT_MS) return id to UpdateModel.INSTALL_TIMEOUT_MS - age
+            forget()
+            return null
+        }
+    }
+
     // ------------------------------------------------------------------ helpers
 
     /**
@@ -623,12 +670,14 @@ class UpdateManager(
     companion object {
         const val TAG = "Glassworks.Update"
 
-        /** Abandons stale PackageInstaller sessions owned by this app, skipping [keepSessionId] while active or progressing. */
+        /**
+         * Abandons the PackageInstaller sessions this app left behind, all but [keepSessionId]. That one may look idle: Android
+         * counts a session that waits for a tap as neither active nor begun.
+         */
         internal fun abandonStaleSessions(context: Context, keepSessionId: Int = -1) {
             val installer = runCatching { context.packageManager.packageInstaller }.getOrNull() ?: return
             for (s in runCatching { installer.mySessions }.getOrDefault(emptyList())) {
-                val busy = s.isActive || s.progress > 0f
-                if (s.sessionId == keepSessionId && busy) continue
+                if (s.sessionId == keepSessionId) continue
                 if (s.appPackageName != null && s.appPackageName != context.packageName) continue
                 runCatching { installer.abandonSession(s.sessionId) }
             }

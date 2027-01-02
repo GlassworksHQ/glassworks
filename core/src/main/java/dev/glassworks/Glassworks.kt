@@ -170,6 +170,9 @@ interface Glassworks {
     /** Main thread, after a HOME start. The panel takes these as launch extras in onCreate. */
     fun queuePanelCommand(command: Intent)
 
+    /** The app restarts, as soon as nothing holds that back and an activity is there to do it ([PendingRestart]). Main thread. */
+    fun askRestart(soon: Boolean)
+
     /** The running update manager, for UpdateInstallReceiver. */
     var updates: UpdateManager?
 

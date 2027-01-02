@@ -182,6 +182,19 @@ class RestartFromIntentTest {
         }
     }
 
+    /** A new language or another display size makes the activity again meanwhile: the new one restarts the app, once. */
+    @Test fun aRestartHeldBackOutlivesItsActivity() = harness().use { h ->
+        settleUntil.setLong(ImprovController, Long.MAX_VALUE)
+        h.restart()
+        h.advance(1_000)
+        h.controller.recreate()
+        h.advance(1_000)
+        assertEquals("Wi-Fi setup still runs", 0, exits)
+        settleUntil.setLong(ImprovController, 0)
+        h.advance(30_000)
+        assertEquals(1, exits)
+    }
+
     /**
      * The one at the end of setup waits until Android has covered it. The video goes meanwhile, under the last setup
      * screen, so both fit in the 3 s RestartActivity gives them.

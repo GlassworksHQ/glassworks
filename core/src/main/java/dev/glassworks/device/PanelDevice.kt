@@ -849,7 +849,7 @@ class PanelDevice(
             disabledByDefault = true, press = { toActivity { putExtra("open_settings", true) } }).apply { authOnly = true },
         ButtonEntity(
             "restart_app", "Restart app", "mdi:restart", EntityCategory.CONFIG, deviceClass = "restart",
-            press = { toActivity { putExtra("restart", true) } },
+            press = { ui { runCatching { PanelLaunch.restart(ctx, runtime, soon = true) }.onFailure { EspHomeLog.w("Cannot restart the app", it) } } },
         ),
         ButtonEntity(
             "improv_ble", "Start Wi-Fi setup (Bluetooth)", "mdi:bluetooth-settings", EntityCategory.CONFIG,

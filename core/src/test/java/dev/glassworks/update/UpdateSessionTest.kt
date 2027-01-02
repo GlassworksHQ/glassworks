@@ -77,7 +77,7 @@ class UpdateSessionTest {
     }
 
     @Test
-    fun `cleanup abandons only our own stale sessions and keeps an active committed one or another package`() {
+    fun `cleanup abandons only our own stale sessions and keeps the one Android was given and another package's`() {
         val app = RuntimeEnvironment.getApplication()
         val installer = app.packageManager.packageInstaller
         fun active(session: Int, on: Boolean) = PackageInstaller.SessionInfo::class.java.getField("active").setBoolean(installer.getSessionInfo(session), on)
@@ -92,9 +92,30 @@ class UpdateSessionTest {
         UpdateManager.abandonStaleSessions(app, keepSessionId = committed)
         assertEquals("only our stale session goes", setOf(committed, foreign), installer.mySessions.map { it.sessionId }.toSet())
 
+        // As Android has it while its question waits for a tap.
         active(committed, false)
         UpdateManager.abandonStaleSessions(app, keepSessionId = committed)
-        assertEquals("idle committed session goes too; foreign stays", setOf(foreign), installer.mySessions.map { it.sessionId }.toSet())
+        assertEquals("the question stays good", setOf(committed, foreign), installer.mySessions.map { it.sessionId }.toSet())
+
+        UpdateManager.abandonStaleSessions(app)
+        assertEquals("once it's over it goes; foreign stays", setOf(foreign), installer.mySessions.map { it.sessionId }.toSet())
+    }
+
+    @Test
+    fun `the session asked about is known after a restart of the app, for the rest of its time`() {
+        val app = RuntimeEnvironment.getApplication()
+        fun saved() = UpdateManager.AskedSession(java.io.File(app.noBackupFilesDir, "update-session"))
+        val limit = UpdateModel.INSTALL_TIMEOUT_MS
+        assertEquals(null, saved().kept(5_000))
+        saved().keep(17, now = 1_000_000)
+        assertEquals(17 to limit - 60_000, saved().kept(1_060_000))
+        assertEquals("its time is up", null, saved().kept(1_000_000 + limit))
+        assertEquals("and it's forgotten", null, saved().kept(1_060_000))
+        saved().keep(18, now = 1_000_000)
+        assertEquals("the panel restarted since: no question is left", null, saved().kept(40_000))
+        saved().keep(19, now = 1_000_000)
+        saved().forget()
+        assertEquals(null, saved().kept(1_000_001))
     }
 
     @Test

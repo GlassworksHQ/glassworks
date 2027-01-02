@@ -164,19 +164,18 @@ object S1Settings {
             // Shards too, with their files and settings (#940): a reset panel runs only what it shipped with.
             clearSettings = { clearSettings(prefs, app) && runtime.extensions?.clear(app) != false },
             signOutBrowsers = { HaAuth.manage?.signOutAll() },
-            restart = { restartLater(runtime, app) },
+            restart = { restartLater(runtime, app, soon = true) },
             onMain = { main.post(it) },
             log = { Log.i(TAG, it) },
             inBackground = { Thread(it, "factory-reset").start() },
         )
     }
 
-    /** As the Overview's Restart app: the app restarts after the answer has gone out (AppManage.ACTION_DELAY_MS). */
-    internal fun restartLater(runtime: Glassworks, context: Context) {
+    /** The app restarts after the answer has gone out (AppManage.ACTION_DELAY_MS). [soon]: not after a download ([dev.glassworks.PendingRestart.ask]). */
+    internal fun restartLater(runtime: Glassworks, context: Context, soon: Boolean = false) {
         val app = context.applicationContext
-        val i = Intent().putExtra("restart", true)
         Handler(Looper.getMainLooper()).postDelayed({
-            runCatching { PanelLaunch.send(app, runtime, i) }.onFailure { Log.w(TAG, "can't restart the app", it) }
+            runCatching { PanelLaunch.restart(app, runtime, soon) }.onFailure { Log.w(TAG, "can't restart the app", it) }
         }, AppManage.ACTION_DELAY_MS)
     }
 

@@ -30,11 +30,12 @@ open class UpdateInstallReceiver : BroadcastReceiver() {
         val status = intent.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE)
         val message = intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE).orEmpty()
         if (intent.getBooleanExtra(FOR_POCKET, false)) return forPocket(intent, status, message)
+        val session = intent.getIntExtra(PackageInstaller.EXTRA_SESSION_ID, -1)
         when (status) {
             PackageInstaller.STATUS_PENDING_USER_ACTION -> {
                 val confirm = Platform.intentExtra(intent, Intent.EXTRA_INTENT)
                 if (confirm == null) {
-                    context.glassworks.updates?.onSessionFailed("no confirmation screen")
+                    context.glassworks.updates?.onSessionFailed("no confirmation screen", session)
                     return
                 }
                 Log.i(UpdateManager.TAG, "package installer asks for confirmation on the panel")
@@ -43,11 +44,11 @@ open class UpdateInstallReceiver : BroadcastReceiver() {
                 try {
                     context.startActivity(confirm.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), Platform.backgroundStartOptions())
                 } catch (e: Exception) {
-                    context.glassworks.updates?.onSessionFailed("cannot show the confirmation (${e.javaClass.simpleName})")
+                    context.glassworks.updates?.onSessionFailed("cannot show the confirmation (${e.javaClass.simpleName})", session)
                 }
             }
             PackageInstaller.STATUS_SUCCESS -> Log.i(UpdateManager.TAG, "package installer: success")
-            else -> context.glassworks.updates?.onSessionFailed(describe(status, message))
+            else -> context.glassworks.updates?.onSessionFailed(describe(status, message), session)
                 ?: Log.w(UpdateManager.TAG, "package installer: ${describe(status, message)}")
         }
     }

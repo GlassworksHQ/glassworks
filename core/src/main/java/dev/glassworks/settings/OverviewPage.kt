@@ -185,7 +185,7 @@ class OverviewPage(context: Context, lights: UplightStore? = null) : FrameLayout
         val a = actions ?: return
         if (act == OverviewAction.UPDATE) return look(a)
         val why = runCatching { act.run(a) }.getOrElse { it.message ?: settingsText("settings.overview.failed") }
-        say(why ?: act.started)
+        say(why ?: act.started(a))
     }
 
     /** Looks for updates and says what came of it in the same line. Not over another action's words, nor in a menu opened since. */

@@ -505,11 +505,9 @@ open class AppManage(
         private val main = Handler(Looper.getMainLooper())
         private val dpm get() = app.getSystemService(DevicePolicyManager::class.java)
 
-        private fun toActivity(extra: String, delayMs: Long = 0): String? {
+        private fun toActivity(extra: String): String? {
             val i = Intent().putExtra(extra, true)
-            main.postDelayed({
-                runCatching { PanelLaunch.send(app, runtime, i) }.onFailure { Log.w(TAG, "can't start the activity", it) }
-            }, delayMs)
+            main.post { runCatching { PanelLaunch.send(app, runtime, i) }.onFailure { Log.w(TAG, "can't start the activity", it) } }
             return null
         }
 
@@ -517,7 +515,12 @@ open class AppManage(
         override fun reloadDashboard() = if (HaAuth.reloadDeniedPanel()) null else toActivity("reload")
 
         // After the page's answer has gone out: the restart ends this process, and the HTTP worker with it.
-        override fun restartApp() = toActivity("restart", ACTION_DELAY_MS)
+        override fun restartApp(): String? {
+            S1Settings.restartLater(runtime, app, soon = true)
+            return null
+        }
+
+        override val restartWaits: Boolean get() = runtime.restarts.waits(soon = true)
 
         /** A privileged system app holds REBOOT (the Mirror's, flashed into /system/priv-app, #198). */
         private val holdsReboot get() = app.checkSelfPermission(android.Manifest.permission.REBOOT) == android.content.pm.PackageManager.PERMISSION_GRANTED

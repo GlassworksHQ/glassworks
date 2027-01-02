@@ -148,7 +148,8 @@ class ExtrasGuardTest {
         assertEquals(null, runtime.commandSink)
     }
 
-    @Test fun aManageRestartStartsThePanelWithoutRestartingItAgain() {
+    /** The panel's activity is gone and its process isn't: the restart brings the panel up and restarts it, once. */
+    @Test fun aManageRestartStartsThePanelAndRestartsItOnce() {
         val tokens = HaTokenClient(object : HttpPoster {
             override fun postForm(url: String, body: String) = 0 to ""
             override fun get(url: String, maxBytes: Int) = 0 to ""
@@ -163,9 +164,11 @@ class ExtrasGuardTest {
             assertEquals(null, shadowOf(app).nextStartedActivity)
             GeckoPinHarness(home, prefs = { it.urlSetting = before }).use { h ->
                 assertTrue(h.events.any { ".load $before" in it })
+                fun restarts() = h.logs("Glassworks").count { it.startsWith("restart deferred") } // the harness holds it back
+                assertEquals(1, restarts())
                 h.controller.recreate()
                 h.idle()
-                assertFalse(h.logs("Glassworks").any { it.startsWith("restart deferred") })
+                assertEquals(1, restarts())
             }
         } finally {
             manage.stop()
