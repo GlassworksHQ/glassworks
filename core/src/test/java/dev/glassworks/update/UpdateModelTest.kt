@@ -154,8 +154,13 @@ class UpdateModelTest {
         assertFalse("still verifying", m.onWaitingForTap())
         assertEquals("Verifying 1.3.0", m.statusText())
 
+        assertTrue("a restart would cut it off", m.working)
+        assertFalse("but nothing is written yet", m.writing)
+
         m.onInstalling(a, 2_000, "Installing 1.3.0")
+        assertTrue(m.working && m.writing)
         assertTrue(m.onWaitingForTap())
+        assertFalse("the question can wait for hours, so nothing waits for it", m.working || m.writing)
         assertEquals("Installing 1.3.0: waiting for a tap on the screen", m.statusText())
         assertFalse("same text again: nothing to publish", m.onWaitingForTap())
         assertEquals("Installing 1.3.0: waiting for a tap on the screen", m.statusText())

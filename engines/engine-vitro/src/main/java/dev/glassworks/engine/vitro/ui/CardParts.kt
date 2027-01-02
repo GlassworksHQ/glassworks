@@ -124,6 +124,13 @@ internal fun CardStep.finishCard(): View {
     return work.root
 }
 
+/** An empty view in place of a card that's still to come: not there for a finger, the focus or a screen reader. */
+internal fun View.holdingAPlace(): View = apply {
+    isClickable = false
+    isFocusable = false
+    importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+}
+
 /** Resume a promoted card after attachment, when its timers can see the window. */
 internal fun CardStep.placeCard(view: View, hidden: Boolean) {
     place(view)
@@ -184,6 +191,42 @@ private fun VitroView.prepareCard(build: SlicedBuild, step: CardStep, from: Long
             return work.root
         } else if (work.checkMemory()) idlePreparer.checkCardMemory(build.index)
         return null
+    } finally {
+        tag.parts = null
+        work.building = false
+        if (scheduler.building !== build && step.parts === work) {
+            step.parts = null
+            work.drop()
+        }
+    }
+}
+
+/**
+ * [step]'s card for the page in front while somebody moves it ([HandPace]): a stack or a list in parts of [budgetMs], over as many
+ * frames as it takes. Null while there's more to do. Whoever needs it whole meanwhile finishes it ([finishCard]).
+ */
+internal fun VitroView.prepareInHand(build: SlicedBuild, step: CardStep, from: Long, budgetMs: Long): View? {
+    val tag = build.unfinished.tag
+    if (tag == null || step.parts == null && !step.card.needsParts()) return step.finishCard()
+    // Home Assistant's names or icons changed since it was begun: begun again.
+    if (step.parts?.let { it.displayGeneration != store.displayGeneration } == true) {
+        step.parts?.drop()
+        step.parts = null
+    }
+    val begun = step.parts
+    val work = begun ?: CardParts(store.displayGeneration)
+    step.parts = work
+    work.building = true
+    tag.parts = work
+    try {
+        if (begun == null) {
+            work.root = step.make()
+            // It waits like a page that isn't shown, and goes on once it's in its place ([placeCard]).
+            setWaiting(work.root, true)
+        }
+        var done = begun == null
+        val whole = work.advance { scheduler.building !== build || (done && scheduler.sliceClock() - from >= budgetMs).also { done = true } }
+        return work.root.takeIf { whole && scheduler.building === build }
     } finally {
         tag.parts = null
         work.building = false

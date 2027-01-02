@@ -116,6 +116,19 @@ class ShardUpdatesTest {
         assertEquals(null to null, asked.last())
     }
 
+    @Test fun `a clock behind the last check time still runs an update check`() {
+        store.install(store.stage(gwp("1.0.0").inputStream()), link = "https://example.com/hello.gwp")
+        answer = { ShardLinks.Fetched(gwp("1.1.0").inputStream(), null, null) }
+        updates.check(); runQueued()
+        assertEquals(1, asked.size)
+        // Panel rebooted without RTC: wall clock starts years earlier than the saved check timestamp.
+        now = 100_000L
+        updates.check()
+        assertEquals("must not stall when clock is behind last check", 1, queued.size)
+        runQueued()
+        assertEquals(2, asked.size)
+    }
+
     private companion object {
         val KEY: ShardSigningKey by lazy { ShardSigningKey.generate() }
         val OTHER: ShardSigningKey by lazy { ShardSigningKey.generate() }

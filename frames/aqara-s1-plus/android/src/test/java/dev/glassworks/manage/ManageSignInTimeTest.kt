@@ -270,12 +270,12 @@ class ManageSignInTimeTest {
         assertFalse("sealed" in file.readText())
     }
 
-    @Test fun oneThatRanOutWhileThePanelWasOffIsGoneAtTheStart() {
+    @Test fun oneThatRanOutWhileThePanelWasOffIsGoneWithTheFirstSweep() {
         val away = remembered()
         beta2(away)
         ManageFixture(dir = f.dir) // not run out yet: it stays
         assertTrue("sealed" in file.readText())
-        SessionStore(file, clock = { f.now + 31 * 24 * hour })
+        SessionStore(file, clock = { f.now + 31 * 24 * hour }).dropExpired()
         assertFalse("sealed" in file.readText())
     }
 

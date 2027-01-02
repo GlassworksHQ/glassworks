@@ -109,6 +109,8 @@ class ClientStore(
     private val clock: () -> Long = System::currentTimeMillis,
     private val random: SecureRandom = SecureRandom(),
     private val maxClients: Int = MAX_CLIENTS,
+    /** The clock that no date change moves, for the short waits inside this process ([REUSE_MS]). */
+    private val mono: () -> Long = clock,
 ) {
     sealed class Lookup {
         class Ok(val client: ManageClient) : Lookup()
@@ -138,8 +140,10 @@ class ClientStore(
     private val recentlyRevoked = LinkedHashSet<String>()
     private val recentlyExpired = LinkedHashSet<String>()
     private val recentlyAddressChanged = LinkedHashSet<String>()
-    /** Each client's newest refresh token and until when a replaced one still gets it ([refresh]), by [ManageClient.key]. In RAM only. */
+    /** Each client's newest refresh token and until when a replaced one still gets it ([refresh], on [mono]), by [ManageClient.key]. In RAM only. */
     private val newest = HashMap<String, Pair<String, Long>>()
+    /** Until when each refresh token replaced in this process is still good, on [mono], by its hash. */
+    private val replaced = HashMap<String, Long>()
     private var lastObservedHa: String? = null
     private var hasObservedHa = false
 
@@ -231,29 +235,31 @@ class ClientStore(
         syncHaBase(normalizeHa(haBase))
         val hash = SessionStore.hash(refresh)
         val now = clock()
+        val monoNow = mono()
+        fun good(t: OAuthGrant.Token) = replaced[t.hash]?.let { monoNow < it } ?: (now < t.untilMs)
         val family = refresh.removePrefix(REFRESH_PREFIX).take(FAMILY_CHARS)
         val c = SessionStore.hash(family).let { f -> clients.values.firstOrNull { it.oauth?.family == f } } ?: return Refreshed.Refused
         val grant = c.oauth!!
         if (grant.app != app || now >= c.expiresMs) return Refreshed.Refused
-        if (grant.refresh.none { it.hash == hash && now < it.untilMs }) {
+        if (grant.refresh.none { it.hash == hash && good(it) }) {
             revoke(c.id)
             return Refreshed.Replayed
         }
         val access = TOKEN_PREFIX + randomToken(32)
-        newest.values.removeAll { now >= it.second }
+        newest.values.removeAll { monoNow >= it.second }
         // Null for the newest itself, and for a replaced one when the app restarted since: that makes a new one too, and
         // the one it takes the place of has [REUSE_MS] left like any other.
         val same = newest[c.key]?.first?.takeIf { hash != grant.refresh.last().hash }
         val next = same ?: REFRESH_PREFIX + family + randomToken(32)
-        val good = grant.refresh.filter { now < it.untilMs }
+        val stillGood = grant.refresh.filter(::good)
         val live = grant.access.filter { now < it.untilMs } + OAuthGrant.Token(SessionStore.hash(access), now + ACCESS_TTL_MS)
         val renewed = c.copy(
             lastUsedMs = now, expiresMs = now + MAX_TTL_MS,
             oauth = grant.copy(
                 access = live.takeLast(MAX_LIVE_TOKENS),
                 // Past the limit the oldest goes, and counts as used too late.
-                refresh = if (same != null) good else
-                    (good.map { it.copy(untilMs = minOf(it.untilMs, now + REUSE_MS)) } + OAuthGrant.Token(SessionStore.hash(next), Long.MAX_VALUE)).takeLast(MAX_LIVE_TOKENS),
+                refresh = if (same != null) stillGood else
+                    (stillGood.map { it.copy(untilMs = minOf(it.untilMs, now + REUSE_MS)) } + OAuthGrant.Token(SessionStore.hash(next), Long.MAX_VALUE)).takeLast(MAX_LIVE_TOKENS),
             ),
         )
         clients[c.key] = renewed
@@ -261,7 +267,12 @@ class ClientStore(
             clients[c.key] = c
             return Refreshed.NotSaved
         }
-        if (same == null) newest[c.key] = next to now + REUSE_MS
+        if (same == null) {
+            val until = monoNow + REUSE_MS
+            newest[c.key] = next to until
+            for (t in stillGood) replaced[t.hash] = minOf(replaced[t.hash] ?: until, until)
+        }
+        for (t in grant.refresh) if (renewed.oauth!!.refresh.none { it.hash == t.hash }) replaced.remove(t.hash)
         for (t in live.dropLast(MAX_LIVE_TOKENS)) remember(recentlyExpired, t.hash)
         return Refreshed.Ok(OAuthTokens(access, next, renewed))
     }
@@ -269,7 +280,9 @@ class ClientStore(
     /** Every token hash of [c] goes to [set], so a retry still hears why. */
     private fun forgetTokens(c: ManageClient, set: LinkedHashSet<String>) {
         newest.remove(c.key)
-        if (c.oauth == null) remember(set, c.key) else for (t in c.oauth.access) remember(set, t.hash)
+        if (c.oauth == null) return remember(set, c.key)
+        for (t in c.oauth.access) remember(set, t.hash)
+        for (t in c.oauth.refresh) replaced.remove(t.hash)
     }
 
     /** Enrolls a new client for [haBase] (throws if persistence fails; API callers use [createOrNull]). */
@@ -447,14 +460,7 @@ class ClientStore(
                     .also { o -> c.oauth?.let { g -> o.put("oauth", JSONObject().put("app", g.app).put("family", g.family).put("access", json(g.access)).put("refresh", json(g.refresh))) } },
             )
         }
-        return try {
-            f.parentFile?.mkdirs()
-            val tmp = File(f.parentFile, f.name + ".tmp")
-            tmp.writeText(arr.toString())
-            tmp.renameTo(f) || (f.delete() && tmp.renameTo(f))
-        } catch (_: Exception) {
-            false
-        }
+        return writeSynced(f, arr.toString().toByteArray())
     }
 
     private fun randomToken(bytes: Int): String {

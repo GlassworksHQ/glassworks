@@ -158,8 +158,10 @@ object HaAuth {
     private fun stillHome(asked: String?) = asked == null || asked == home()
 
     private fun onAuthThread(block: () -> Unit) = synchronized(homeLock) { exec.execute(block) }
+    /** Read timeout on `/auth/token`: past a 10 s mobile-data blackout so a valid answer arriving right after isn't dropped. */
+    internal const val TOKEN_READ_TIMEOUT_MS = 16_000
     /** What the token requests go through; replaceable in tests. */
-    @Volatile internal var http: HttpPoster = UrlConnectionPoster()
+    @Volatile internal var http: HttpPoster = UrlConnectionPoster(timeoutMs = 10_000, readTimeoutMs = TOKEN_READ_TIMEOUT_MS)
     private val tokens = HaTokenClient(object : HttpPoster {
         override fun postForm(url: String, body: String) = http.postForm(url, body)
         override fun get(url: String, maxBytes: Int) = http.get(url, maxBytes)
@@ -574,10 +576,13 @@ object HaAuth {
      * in, often while a sign-in is open at Home Assistant (Kiln's Home Assistant step), and it must still be known when
      * Home Assistant sends the person back to the new process.
      */
-    internal fun signInStates(prefs: KioskPrefs) = StateStore(saved = object : SavedSignIns {
-        override fun read() = prefs.pendingSignIns
-        override fun write(text: String?) { prefs.pendingSignIns = text }
-    })
+    internal fun signInStates(prefs: KioskPrefs) = StateStore(
+        saved = object : SavedSignIns {
+            override fun read() = prefs.pendingSignIns
+            override fun write(text: String?) { prefs.pendingSignIns = text }
+        },
+        mono = android.os.SystemClock::elapsedRealtime,
+    )
 
     /**
      * Forgets every sign-in in progress (a factory reset): the running server's first, so none finishes before the app
@@ -1176,6 +1181,11 @@ object HaAuth {
     private var manualRetryEnded: Long? = null
     /** The request that's under way. One that an earlier home left behind isn't this any more, and ends nothing here. */
     private var refreshing: Any? = null
+    /** Coalesces concurrent callers for the same home, sign-in epoch, address and network onto one live `/auth/token` POST. */
+    private class PendingRefresh(
+        val home: String?, val epoch: Long, val auth: StoredAuth, val net: HomeNetwork?, val waiters: MutableList<(Access) -> Unit>,
+    )
+    private var inFlight: PendingRefresh? = null
 
     /** One continuous denial. A successful refresh ends it even if the same sign-in is denied again. */
     private class PanelDenial(val epoch: Long, val base: String) {
@@ -1351,6 +1361,7 @@ object HaAuth {
         dashboardsRetryAfter = 0L
         Dashboards.clear()
         // The last home may be out of reach, and its request then has the thread until it times out: this one doesn't wait.
+        inFlight = null
         exec.shutdown()
         exec = authThread()
         return HomeChange(wasRefused, wasDenied)
@@ -1480,34 +1491,75 @@ object HaAuth {
      * A fallback can delay retries but cannot sign the home out or put the dashboard into [homeRefused].
      * If another home opens while the refresh runs, it never gets this home's token.
      */
-    fun accessToken(force: Boolean, done: (Access) -> Unit) = accessToken(force, home(), done)
+    fun accessToken(force: Boolean, done: (Access) -> Unit) = accessToken(force, home(), null, false, preconnect = false, done)
 
-    /** The use of a token has its own network decision, also when the token came from the cache. */
-    private fun forUse(token: String, expiresIn: Long, epoch: Long, base: String, owner: String?, net: HomeNetwork?): Access {
-        if (owner == null) return Access.Ok(token, expiresIn, epoch, base)
-        val context = app ?: return ANOTHER_HOME
-        val on = net ?: return ANOTHER_HOME
-        val connection = HomeConnection(context, base, on) {
+    /** [accessToken] for the dashboard WebSocket: may pre-open TCP/TLS in parallel with a cold `/auth/token` refresh. */
+    fun accessToken(force: Boolean, preconnect: Boolean, done: (Access) -> Unit) =
+        accessToken(force, home(), null, false, preconnect = preconnect, done)
+
+    /** Builds the approved [HomeConnection] for [base] on [net] (null on wall panels without Pocket homes). */
+    private fun homeConnection(base: String, epoch: Long, owner: String?, net: HomeNetwork?): HomeConnection? {
+        if (owner == null) return null
+        val context = app ?: return null
+        val on = net ?: return null
+        return HomeConnection(context, base, on) {
             val homes = prefs.homes
             val h = homes?.get(owner)
             h != null && stillHome(owner) && cache.generation() == epoch && HomeReach.isIts(homes, h, base) &&
                 HomeReach.mayCarry(h, base, HomeReach.seen(h, on), homes.reach(h))
         }
+    }
+
+    /** The use of a token has its own network decision, also when the token came from the cache. */
+    private fun forUse(
+        token: String,
+        expiresIn: Long,
+        epoch: Long,
+        base: String,
+        owner: String?,
+        net: HomeNetwork?,
+        preconnected: HomeConnection? = null,
+    ): Access {
+        if (owner == null) return Access.Ok(token, expiresIn, epoch, base)
+        val connection = preconnected ?: homeConnection(base, epoch, owner, net) ?: return ANOTHER_HOME
         return Access.Ok(token, expiresIn, epoch, base, connection)
     }
 
     /** [accessToken] for the page of [home] ([KioskPrefs.homeId] as it opened): never another home's token. */
     internal fun accessToken(force: Boolean, asked: String?, done: (Access) -> Unit) =
-        accessToken(force, asked, null, false, done)
+        accessToken(force, asked, null, false, preconnect = false, done)
 
-    private fun accessToken(force: Boolean, asked: String?, denial: PanelDenial?, fromManifest: Boolean, done: (Access) -> Unit) {
+    private fun accessToken(
+        force: Boolean,
+        asked: String?,
+        denial: PanelDenial?,
+        fromManifest: Boolean,
+        preconnect: Boolean = false,
+        done: (Access) -> Unit,
+    ) {
         val requested = signInGeneration
+        val joined = synchronized(homeLock) {
+            val active = inFlight
+            val target = asked ?: home()
+            if (denial == null && active != null && stillHome(asked) && active.home == target &&
+                active.epoch == cache.generation() && (asked != null || active.epoch == requested) &&
+                // The panel has another address since, or the phone is on another network: that answer isn't for them.
+                active.auth.isFor(prefs.haBase) && stillOn(active.net) &&
+                // Who has a token that still works needs none of this, and keeps it should the request fail.
+                (force || cache.get() == null)
+            ) {
+                active.waiters += done
+                true
+            } else false
+        }
+        if (joined) return
         onAuthThread {
             var epoch = 0L
             var auth: StoredAuth? = null
             var owner: String? = null
             var net: HomeNetwork? = null
             var automatic = false
+            var flight: PendingRefresh? = null
             var manual = false
             val mine = Any()
             // Nothing goes out for it after all, so a tap on "Try again" is answered, and the next one counts. Not one in another home.
@@ -1555,6 +1607,7 @@ object HaAuth {
                         else {
                             automatic = trigger
                             refreshing = mine
+                            flight = PendingRefresh(owner, epoch, a, net, mutableListOf(done)).also { inFlight = it }
                             null
                         }
                     }
@@ -1562,9 +1615,16 @@ object HaAuth {
             }
             val signIn = auth
             val home = owner
-            if (at != null || signIn == null) { done(at ?: ANOTHER_HOME); return@onAuthThread }
+            val activeFlight = flight
+            if (at != null || signIn == null || activeFlight == null) { done(at ?: ANOTHER_HOME); return@onAuthThread }
             dev.glassworks.OpeningTime.mark("refresh")
-            val refresh = try {
+            // Open the dashboard WebSocket's TCP/TLS connection in parallel with the cold `/auth/token` POST on Pocket
+            // (real HTTP only, sending zero application bytes until auth succeeds and checkSocket passes).
+            val preConnection = if (preconnect && home != null && http is UrlConnectionPoster) {
+                homeConnection(signIn.haBase, epoch, home, net)?.also { it.startPreconnect() }
+            } else null
+            var preHandedOff = false
+            val tried = runCatching {
                 if (home == null) HomeTokens.Refresh(signIn, tokens.refresh(signIn)) else {
                     val homes = prefs.homes
                     val h = homes?.get(home)
@@ -1574,14 +1634,27 @@ object HaAuth {
                         homes.get(home)?.takeIf { stillHome(home) && cache.generation() == epoch }
                     }.refresh(signIn)
                 }
-            } finally {
-                synchronized(homeLock) {
-                    if (refreshing === mine) {
-                        refreshing = null
-                        if (manual) manualRetryEnded = clock()
-                    }
-                }
             }
+            val waiters = synchronized(homeLock) {
+                if (refreshing === mine) {
+                    refreshing = null
+                    if (manual) manualRetryEnded = clock()
+                }
+                if (inFlight === activeFlight) inFlight = null
+                ArrayList(activeFlight.waiters)
+            }
+            fun replyAll(answer: Access) {
+                if (!preHandedOff) preConnection?.closePreconnected()
+                // Each of them gets its answer, also when another one's code fails. That failure comes up after the last.
+                val failures = waiters.mapNotNull { runCatching { it(answer) }.exceptionOrNull() }
+                failures.firstOrNull()?.let { first -> failures.filter { it !== first }.forEach(first::addSuppressed); throw first }
+            }
+            // The request itself failed in a way nobody expects. That comes up, but not before everyone who waits has heard.
+            tried.exceptionOrNull()?.let { e ->
+                runCatching { replyAll(Access.Failed("network_error", signedOut = false, signIn = epoch)) }.exceptionOrNull()?.takeIf { it !== e }?.let(e::addSuppressed)
+                throw e
+            }
+            val refresh = tried.getOrNull()
             dev.glassworks.OpeningTime.mark("refreshed")
             if (refresh == null) {
                 val failure = synchronized(homeLock) {
@@ -1591,7 +1664,7 @@ object HaAuth {
                         else -> Access.Failed("not_at_home", signedOut = false, signIn = epoch)
                     }
                 }
-                done(failure)
+                replyAll(failure)
                 return@onAuthThread
             }
             val issuer = refresh.at
@@ -1619,19 +1692,22 @@ object HaAuth {
                         if (atDashboard) learnt(home, issuer.haBase, net)
                     }
                     if (kept && home == null) askPerson(signIn, Access.Ok(r.accessToken, r.expiresIn, epoch, signIn.haBase))
-                    done(when {
+                    replyAll(when {
                         !here -> ANOTHER_HOME
                         !kept -> Access.Failed("sign_in_changed", signedOut = false, signIn = epoch)
                         // The phone went somewhere else while Home Assistant answered.
                         home != null && (!stillOn(net) || prefs.homes?.get(home)?.let { mayCarry(it, signIn.haBase) } != true) -> Access.Failed("not_at_home", signedOut = false, signIn = epoch)
-                        else -> forUse(r.accessToken, r.expiresIn, epoch, signIn.haBase, home, net)
+                        else -> {
+                            preHandedOff = preConnection != null
+                            forUse(r.accessToken, r.expiresIn, epoch, signIn.haBase, home, net, preConnection)
+                        }
                     })
                 }
                 is TokenResult.Error -> {
                     AuthLog.w("token refresh failed: ${r.code} (${r.httpStatus})")
                     val (here, sameEpoch) = synchronized(homeLock) { stillHome(home) to (cache.generation() == epoch) }
                     if (here && !sameEpoch) {
-                        done(Access.Failed("sign_in_changed", signedOut = false, signIn = epoch))
+                        replyAll(Access.Failed("sign_in_changed", signedOut = false, signIn = epoch))
                         return@onAuthThread
                     }
                     // HA Core TokenView._async_handle_refresh_token (2026.10.4, 2026.11.3, 2026.12.2):
@@ -1646,27 +1722,27 @@ object HaAuth {
                         // Pocket switched to another home while this home's refresh was in flight: if its own HTTPS
                         // server revoked it (400 invalid_grant), clear only that background home's sign-in and never report signedOut for the open one.
                         if (revoked) clearHomeRefused(home, issuer, epoch, r.code, backgroundOnly = true)
-                        done(ANOTHER_HOME)
+                        replyAll(ANOTHER_HOME)
                     } else if (authError && home != null &&
                         (takenOut(home, issuer.haBase) || atDashboard && notThere(home, issuer, r.code))
                     ) {
-                        done(Access.Failed(r.code, signedOut = false, signIn = epoch))
+                        replyAll(Access.Failed(r.code, signedOut = false, signIn = epoch))
                     } else if (revoked && home != null && !proves(home, issuer.haBase)) {
                         // Over http nothing proves who answered: a phone is also in other houses, where another Home
                         // Assistant has this address and never knew this sign-in. It stays for its own, and whoever is
                         // there says where they are ([homeRefused]).
                         refusedNow(home, true, epoch, issuer.haBase)
-                        done(Access.Failed(r.code, signedOut = false, signIn = epoch))
+                        replyAll(Access.Failed(r.code, signedOut = false, signIn = epoch))
                     } else if (revoked) {
                         // 400 invalid_grant: decided atomically with the generation under homeLock so a late
                         // refusal never deletes a newer sign-in or stamps signedOut onto it.
                         if (home == null) {
                             val change = synchronized(homeLock) { changeAuthLocked(next = null, expectedEpoch = epoch) }
                             afterAuthChange(change)
-                            if (!change.changed) done(Access.Failed("sign_in_changed", signedOut = false, signIn = epoch))
-                            else done(Access.Failed(r.code, signedOut = true, signIn = change.epoch))
+                            if (!change.changed) replyAll(Access.Failed("sign_in_changed", signedOut = false, signIn = epoch))
+                            else replyAll(Access.Failed(r.code, signedOut = true, signIn = change.epoch))
                         } else {
-                            done(clearHomeRefused(home, issuer, epoch, r.code, backgroundOnly = false))
+                            replyAll(clearHomeRefused(home, issuer, epoch, r.code, backgroundOnly = false))
                         }
                     } else if (authError) {
                         var deniedChanged = false
@@ -1687,7 +1763,7 @@ object HaAuth {
                             }
                         }
                         if (deniedChanged) sayDenied()
-                        done(Access.Failed(r.code, signedOut = false, signIn = epoch, deniedReason = deniedDesc))
+                        replyAll(Access.Failed(r.code, signedOut = false, signIn = epoch, deniedReason = deniedDesc))
                     } else if (r.httpStatus > 0) {
                         // 5xx, proxy 4xx (404, 408, 421, 429), or unexpected 200 while HA restarts: short backoff
                         // capped at 30 s (429 waits 30 s at once).
@@ -1696,11 +1772,11 @@ object HaAuth {
                                 recordServerBackoffLocked(r.code, immediateCap = r.httpStatus == 429)
                             }
                         }
-                        done(Access.Failed(r.code, signedOut = false, signIn = epoch))
+                        replyAll(Access.Failed(r.code, signedOut = false, signIn = epoch))
                     } else {
                         // No answer at all (network_error): no wait of ours, so the panel reconnects at the
                         // transport's own pace after a power cut.
-                        done(Access.Failed(r.code, signedOut = false, signIn = epoch))
+                        replyAll(Access.Failed(r.code, signedOut = false, signIn = epoch))
                     }
                 }
             }

@@ -1,4 +1,5 @@
 {
+  "wifi.show": "Afficher le Wi-Fi invité",
   "wifi.title": "Wi-Fi invité",
   "wifi.scan": "Scanne le code avec ton téléphone pour te connecter",
   "wifi.none": "Indique d’abord le nom du réseau dans les paramètres du shard.",

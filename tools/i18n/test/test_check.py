@@ -65,6 +65,21 @@ class Subset(unittest.TestCase):
 
 
 class Catalogs(unittest.TestCase):
+    def test_each_shard_translation_has_all_its_english_keys_and_arguments(self):
+        r = Repo({'demo.title': 'Timers'})
+        self.addCleanup(r.close)
+        folder = 'shards/demo/src/main/shard/words'
+        write(r.root, f'{folder}/en.json', {'sound.rain': 'Rain', 'playing': 'Playing: {sound}'})
+        write(r.root, f'{folder}/fr.json', {'playing': 'Lecture : {name}', 'extra': 'Autre'})
+        code, problems = r.problems()
+        self.assertEqual(1, code)
+        self.assertIn(f'{folder}/fr.json: sound.rain is missing', problems)
+        self.assertIn(f'{folder}/fr.json: extra is not in en.json', problems)
+        self.assertIn(f"{folder}/fr.json: playing uses ['name'], English ['sound']", problems)
+
+        write(r.root, f'{folder}/fr.json', {'sound.rain': 'Pluie', 'playing': 'Lecture : {sound}'})
+        self.assertEqual((0, []), r.problems())
+
     def run_repo(self, *args, **kw):
         r = Repo(*args, **kw)
         self.addCleanup(r.close)

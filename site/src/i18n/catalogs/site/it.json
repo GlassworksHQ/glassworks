@@ -207,7 +207,7 @@
   "gallery.detail.manual.step2": "Metti {theme} nella tua cartella {themesDir}. Se {config} non contiene {include} sotto {frontend}, aggiungilo e riavvia Home Assistant una volta. Altrimenti esegui {reload}.",
   "gallery.detail.manual.enableTime": "Attiva {time} nell’integrazione Time & Date.",
   "gallery.detail.manual.reload": "Ricarica i temi",
-  "gallery.detail.manual.time": "Time",
+  "gallery.detail.manual.time": "Ora",
   "gallery.detail.manual.step3Loft": "Segui la {helpers} per associare le entità. Controlla le azioni delle quattro scene e l’interruttore del caricatore prima di usarli.",
   "gallery.detail.manual.loftHelpers": "guida alla configurazione di Loft",
   "gallery.detail.manual.step3Dollhouse": "Usa i {helpers} per configurare {dateLine} e {weatherLine}. Scegli nomi brevi per le stanze.",

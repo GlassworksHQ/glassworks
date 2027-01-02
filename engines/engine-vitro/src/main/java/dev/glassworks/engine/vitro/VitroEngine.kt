@@ -84,6 +84,7 @@ import dev.glassworks.engine.vitro.ui.matchedNeedFrontend
 import dev.glassworks.engine.vitro.ui.retryIslandGiveUps
 import dev.glassworks.engine.vitro.ui.svgNeedsFrontend
 import dev.glassworks.engine.vitro.ui.onSubview
+import dev.glassworks.engine.vitro.ui.onceStill
 import dev.glassworks.engine.vitro.ui.subviewBack
 import dev.glassworks.engine.vitro.ui.touchScreen
 import dev.glassworks.i18n.Catalog
@@ -361,7 +362,7 @@ class VitroEngine(
                 if (!success) trip.failed()
                 if (fallbackInFront()) host.onPageStop(success)
             }
-            override fun onFirstPaint() { trip.firstPaint(); if (fallbackInFront()) host.onFirstPaint() }
+            override fun onFirstPaint() { trip.firstPaint(); client?.onFirstPaint(); if (fallbackInFront()) host.onFirstPaint() }
             override fun onLocationChange(url: String?) {
                 if (!fallbackInFront() || handBack.turnsBack(url)) return
                 if (handBack.location(url)) currentUrl = url?.takeIf { OAuth.origin(it) == currentOrigin && !FallbackReturn.inFrontendWorkflow(it) }
@@ -652,7 +653,7 @@ class VitroEngine(
             handBack.clear(); linkState.clear(); root.forget()
             recorder.close()
             assist.close()
-            readyOnBuild = null
+            firstReady.clear()
             clarity.stop()
             // The islands' pages and the fallback's go with the activity: nothing of this page keeps running.
             // closeIslands() cancels the pending builds too; closeMoreInfo() dismisses the sheet and makes a script-fields
@@ -798,7 +799,10 @@ class VitroEngine(
             cameraTalk.setActive(active)
             assist.setActive(active)
         }
-        override fun setCovered(covered: Boolean) = vitroView.cover.set(covered)
+        override fun setCovered(covered: Boolean) {
+            vitroView.cover.set(covered)
+            if (!covered) firstReady.onUncovered()
+        }
         override fun setDark(dark: Boolean) = vitroView.cover.setDark(dark)
         override fun setBottomCover(area: android.graphics.Rect?) = vitroView.bottomCover.set(area)
         override fun openBlock(block: ViewBlock, done: (View?, ViewProblem?) -> Unit) =
@@ -822,20 +826,17 @@ class VitroEngine(
                 lastMetrics = m
                 labs.built(m)
                 entities.onViewBuilt(m.viewIndex)
-                // The view waited for its states: it's on screen now. Only while the native dashboard still owns the
-                // page: leaving it for the fallback or disposing drops the pending readiness.
-                readyOnBuild?.let { why ->
-                    readyOnBuild = null
-                    if (nativeActive && !disposed) signalReady(why)
-                }
+                firstReady.onViewBuilt(m.viewIndex)
             }
-            // A long view's first screen is drawn well before its last cards are added: that's the page's first paint,
-            // which the app's start-up work waits for (AfterFirstFrame). Only for the build the page's readiness waits on.
+            // A long view's first screen is drawn well before its last cards are added: that's the page's first paint, which
+            // the app's start-up work waits for (AfterFirstFrame), and its limit on the loading cover counts from. Only for the
+            // build the page's readiness waits on.
             vitroView.onFirstScreenDrawn = { index ->
-                if (readyOnBuild != null && nativeActive && !disposed && !firstPaintReported && index == vitroView.currentViewIndex) {
+                if (firstReady.pending && nativeActive && !disposed && !firstPaintReported && index == vitroView.currentViewIndex) {
                     firstPaintReported = true
                     host.onFirstPaint()
                 }
+                firstReady.onFirstScreenDrawn(index)
             }
             // A view's first build waits (up to a second) for its states, as HA's frontend does: no wrong layout first,
             // and no second build once they land.
@@ -949,7 +950,7 @@ class VitroEngine(
             // Another Home Assistant, or another sign-in on this one, is no step within it: nothing is sent to either.
             vitroView.popUps.leave(url, (displayedDashboard ?: rereading)?.second,
                 runs = client != null && OAuth.origin(url) == currentOrigin && sameSignIn(vitroView.session?.signIn))
-            val prevUrl = linkState.urlForHistory(currentUrl?.let(vitroView.popUps::plain), fallbackInFront(), handBack.active, history.lastOrNull(), ::sameDisplayedView); readyOnBuild = null
+            val prevUrl = linkState.urlForHistory(currentUrl?.let(vitroView.popUps::plain), fallbackInFront(), handBack.active, history.lastOrNull(), ::sameDisplayedView); firstReady.clear()
             handBack.clear()
             recorder.cancelMount()
             vitroView.sidebar.close()
@@ -1036,8 +1037,9 @@ class VitroEngine(
             firstPaintReported = false
             reportedConnection = null
             vitroView.showStatus(T("vitro.connecting"))
-            entities.reset()
+            entities.reset(keptStates = store.all().isNotEmpty())
             client?.close()
+            store.resetSnapshot() // what the last client was told is no answer to this one
             val generation = retireClient()
             pageSignIn = nextSignIn
             // Said once per client: the client asks for its token again every 30 s.
@@ -1078,6 +1080,7 @@ class VitroEngine(
                 keepAliveMs = keepAliveMs,
                 configRetryMs = configRetryMs,
                 signIn = nextSignIn,
+                deferUntilFirstPaint = true,
             )
             listener.ownClient = wsClient
             wsClient.onEntitySnapshotsSettled = {
@@ -1317,7 +1320,7 @@ class VitroEngine(
             pageSignIn = null
             handBack.clear(); linkState.clear(); history.clear(); toolbarVisit = null; lastNativeUrl = null; currentUrl = null
             NativePanels.forgetBrowsedIfGone(vitroView, null, emptyList())
-            assist.close(); readyOnBuild = null; clarity.stop(); curtain.finish(runSettle = false)
+            assist.close(); firstReady.clear(); clarity.stop(); curtain.finish(runSettle = false)
             fallbackPage?.let { fp -> LoadWhenSized.cancel(fp.view); fp.close(); container.removeView(fp.view) }
             fallbackPage = null; fallbackFront = false; fallbackLocation = null; fallbackFresh = true
             vitroView.visibility = View.VISIBLE; vitroView.dashboardShown = false
@@ -1354,7 +1357,7 @@ class VitroEngine(
             clarity.stop()
             entities.onLeaveDashboard(releaseRest)
             nativeActive = false
-            readyOnBuild = null
+            firstReady.clear()
             currentDashboardPath = NO_DASHBOARD
             client?.releaseDashboard()
         }
@@ -1453,21 +1456,14 @@ class VitroEngine(
             frontendDashboards.why(OAuth.origin(url) to LovelaceParser.parseRoute(url).first) != VitroDrawing.ADMIN_ONLY &&
             vitroView.drawsWith(url, config, currentUserId())
 
-        /** Why the page signals ready once the current view is built (it waits for its first states), or null. */
-        private var readyOnBuild: String? = null
+        private val firstReady = FirstScreenReady(
+            view = vitroView, post = { main.post(it) },
+            later = { ms, run -> Runnable(run).let { r -> main.postDelayed(r, ms); { main.removeCallbacks(r) } } },
+            active = { nativeActive && !disposed }, hasClient = { client != null }, onReady = ::signalReady,
+        )
 
-        /** Ready now if the view on screen is built, else when it is ([VitroView.holdFirstBuildForStatesMs]). */
-        private fun readyWhenBuilt(why: String) {
-            // A dashboard with no views has nothing to build: it's ready as it is, its "Connecting…" gone.
-            val empty = vitroView.dashboard?.views?.isEmpty() == true
-            if (empty) vitroView.hideStatus()
-            if (vitroView.currentViewBuilt || empty) {
-                readyOnBuild = null
-                signalReady(why)
-            } else {
-                readyOnBuild = why
-            }
-        }
+        /** Says why the page is ready: now if the view on screen is, else once it is ([FirstScreenReady]). */
+        private fun readyWhenBuilt(why: String) = firstReady.whenReady(why)
 
         private fun openNativePanel(url: String): Boolean = NativePanels.open(vitroView, url, container.width / vitroView.dp,
             origin = currentOrigin.takeIf { client != null }, storage = recorder, allowed = ::panelListed,
@@ -1491,6 +1487,7 @@ class VitroEngine(
                 firstPaintReported = true
                 host.onFirstPaint()
             }
+            client?.onFirstPaint()
             host.onPageStop(true)
             host.onPortMessage(port, JSONObject().put("type", "ready").put("why", why))
             if (nativeActive && !disposed) linkState.deliver(
@@ -1606,6 +1603,7 @@ class VitroEngine(
                     vitroView.clearHomeViews()
                     displayedDashboard = null
                     if (test) return@post
+                    entities.onDisconnected(drawn = firstPaintReported) // the view stays, with states nobody updates
                     host.onLocationChange("$base/auth/authorize")
                     if (panelHome.tokenAllowed(base)) signIn.afterHandoff(tokenProvider) {
                         if (!disposed && nativeActive && client == null && currentOrigin == base) currentUrl?.let { signInRetry = true; try { loadPage(it, PageVisit.LOAD, keepPending = true) } finally { signInRetry = false } }
@@ -1660,7 +1658,7 @@ class VitroEngine(
             }
 
             override fun onLocaleChanged() {
-                post { vitroView.setLocale(HaLocale.current, HaLocale.timeZone().id, HaText.version) }
+                post { vitroView.onceStill { if (!disposed) vitroView.setLocale(HaLocale.current, HaLocale.timeZone().id, HaText.wording) } }
             }
 
             override fun onDashboardConfig(urlPath: String?, config: DashboardConfig) {
@@ -1752,6 +1750,7 @@ class VitroEngine(
                 }
                 if (!anotherDashboard) vitroView.keptViews.rememberAll()
                 vitroView.setDashboard(config, pendingViewPath)
+                vitroView.dashboard?.views?.getOrNull(vitroView.currentViewIndex)?.let { client?.noteVisibleView(it) }
                 labs.publish()
                 // A kept config isn't HA's answer (a refetch skipped meanwhile is still owed), but it's delivered as one for
                 // HA's panel changes to check again (panels_updated before HA's answer): its fetch stays on its way.

@@ -170,7 +170,7 @@
   "wifi.connect": "Połącz",
   "ha.signedIn.title": "Zalogowano do Home Assistant",
   "ha.title": "Zaloguj się do Home Assistant",
-  "ha.found": "Znaleźliśmy Twoje Home Assistant pod adresem {host}.",
+  "ha.found": "Znaleźliśmy Twój Home Assistant pod adresem {host}.",
   "ha.notFound": "Nie udało się samodzielnie znaleźć Home Assistant. Wpisz jego adres poniżej, a połączymy się.",
   "ha.address": "Adres",
   "ha.signedIn.lede": "Twój panel używa adresu {host}. Zmień go tylko wtedy, gdy adres Home Assistant jest już inny.",

@@ -41,7 +41,9 @@ class ShardUpdates(
      */
     @Suppress("TooGenericExceptionCaught") // only to clear the running flag when the executor refuses the work; rethrown
     fun check() {
-        val due = store.ids().filter { id -> store.link(id) != null && now() - prefs.getLong("$id.$CHECKED", 0L) >= INTERVAL_MS }
+        val due = store.ids().filter { id ->
+            store.link(id) != null && (now() - prefs.getLong("$id.$CHECKED", 0L)).let { it < 0L || it >= INTERVAL_MS }
+        }
         if (due.isEmpty() || !running.compareAndSet(false, true)) return
         try {
             background {

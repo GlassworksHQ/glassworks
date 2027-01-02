@@ -1,6 +1,7 @@
 {
   "assist.muted": "Mikrofon stummgeschaltet",
   "panel.close": "Schließen",
+  "panel.restart.updateFirst": "Gerade läuft ein Update. Danach startet Glassworks von selbst neu.",
   "panel.relays.one": "Relais",
   "panel.relays.title": "Relais",
   "panel.relays.relay": "Relais {n}",

@@ -592,6 +592,9 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
         movedAt = recreated?.getLong(STATE_MOVED_AT) ?: 0L
         glassworks.paneDefinitions(this) // first: a step's one-time check runs before discovery can save an HA URL
         HaAuth.init(this)
+        // One asked of the activity before this one. Only an activity in front may start the app again: no permission dialog on the way.
+        if (runtime.restarts.carriedOutBy(carryOutRestart)) permissions.hold()
+        runtime.restarts.onUpdateFirst = ::sayUpdateFirst
         welcomeDue = WelcomeSeen.due(this) { HaAuth.signedIn || setUpBefore() }
         if (welcomeDue) permissions.explain()
         permissions.watch()
@@ -1362,7 +1365,7 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
         // A download it cuts off is taken up again by the next start ([ShardsInSetup.start]).
         SetupPrefs(this).markOpening(SetupLight.now, glassworks.setupShards(this)?.added ?: 0, setupOverlay?.opens)
         restartingFromPlate = true
-        restartProcess()
+        runtime.restarts.ask(soon = true)
     }
 
     /** How the dashboard under the setup screen is doing, for the plate that unfolds into it. */
@@ -1967,7 +1970,7 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
         engine.readdress(this) { taken ->
             addressing = false
             when {
-                isFinishing || isDestroyed -> if (!taken) glassworks.commandSink?.invoke(Intent().putExtra("restart", true)) // the one that took this one's place
+                isFinishing || isDestroyed -> if (!taken) runtime.restarts.ask() // by the one that took this one's place, or the next
                 taken -> { leaveOldAddress(); loadDashboard() }
                 else -> restartAfterWelcome()
             }
@@ -2055,8 +2058,6 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
         }
     }
 
-    private var restartScheduled = false
-
     /** [queued]: a command of the app's own that waited for this activity. The one it was started with restarts nothing: it starts right now. */
     private fun applyIntent(intent: Intent?, fromNewIntent: Boolean, queued: Boolean = false) {
         intent ?: return
@@ -2072,7 +2073,7 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
                 // Posted: only an activity in front may start the app again, and a cold start isn't there yet. No
                 // permission dialog on the way: it would take the front.
                 permissions.hold()
-                handler.post(::restartProcess)
+                runtime.restarts.ask(soon = true, next = true)
                 return
             }
         }
@@ -2158,6 +2159,7 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
             intent.removeExtra("remove_admin") // not again when the activity is recreated: the admin may be back by then
             glassworks.screen.removeAdmin(this)
         }
+        if (fromNewIntent && intent.getBooleanExtra(PanelLaunch.RESTART_SOON, false)) return runtime.restarts.ask(soon = true)
         // The kiosk settings menu: the notification, or `--ez kiosk_settings true` (also from a cold start).
         if (SettingsMenu.requested { k -> if (intent.hasExtra(k)) intent.getBooleanExtra(k, false) else null }) {
             intent.removeExtra(SettingsMenu.EXTRA)
@@ -2167,10 +2169,10 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
         if (engineChoiceChanged || (fromNewIntent || queued) && (needsRestart || intent.getBooleanExtra("restart", false))) {
             if (!queued) {
                 restartProcess()
-            } else if (!restartScheduled) {
-                restartScheduled = true
+            } else {
+                // Only an activity in front may start the app again: after this one is, with no permission dialog on the way.
                 permissions.hold()
-                handler.post(::restartProcess)
+                runtime.restarts.ask(next = true)
             }
             return
         }
@@ -2618,15 +2620,12 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
         if (!PocketMode.fromPanel(this, runtime)) return done(pocketText("pocket.notDone"))
         done(null)
         permissions.hold() // only an activity in front may start the app again
-        handler.post(::restartProcess)
+        runtime.restarts.ask(soon = true, next = true)
     }
-
-    /** "Use as an app instead" was tapped in setup: the next start is Pocket's setup ([killAndRestart]). */
-    private var startingOver = false
 
     /** What the app starts with next. Starting over comes here, last of all: nothing is found or stored after it. */
     private fun nextStart(): Class<out Activity> {
-        if (startingOver && FirstRun.mayStartOver(this)) PocketMode.startOver(this, runtime)
+        if (runtime.restarts.startsOver && FirstRun.mayStartOver(this)) PocketMode.startOver(this, runtime)
         return PocketMode.next(this, runtime)
     }
 
@@ -2634,9 +2633,8 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
     private fun startOverAsPocket() {
         if (setupPreview || permissions.asking) return
         if (!FirstRun.mayStartOver(this)) return refreshSetup()
-        startingOver = true
         permissions.hold()
-        handler.post(::restartProcess)
+        runtime.restarts.ask(soon = true, startsOver = true, next = true)
     }
 
     // The settings tick rebuilds the model. Read the asset once, on first opening.
@@ -2661,27 +2659,19 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
         else page?.load(pageAuth.externalize(url))
     }
 
-    private var restartWaitingSince = 0L
+    /** Gecko prefs are read once per process, so restart the process to apply them, once nothing holds that back ([PendingRestart]). */
+    private fun restartProcess() = runtime.restarts.ask()
 
-    /**
-     * Gecko prefs are read once per process, so restart the process to apply them. Not while a Wi-Fi
-     * join is in flight (installer or Bluetooth): joining is when HA gets discovered, and restarting
-     * then would cut the Improv connection before its result arrives. Waits up to a minute for that.
-     */
-    private fun restartProcess() {
-        val now = SystemClock.elapsedRealtime()
-        if (ImprovController.busy && (restartWaitingSince == 0L || now - restartWaitingSince < 60_000)) {
-            if (restartWaitingSince == 0L) {
-                restartWaitingSince = now
-                Log.i(TAG, "restart deferred: Wi-Fi setup in progress")
-            }
-            window.decorView.postDelayed({ restartProcess() }, 1000)
-            return
-        }
-        restartWaitingSince = 0L
+    /** [PendingRestart]'s time has come, and this activity is the one that's there. */
+    private val carryOutRestart: () -> Unit = {
         // The process dies without the engine shutting down: let it finish saving first (GeckoView's add-ons, #1890).
         // So does what the Manage page keeps in Home Assistant: nothing could end it once this process is gone.
         runtime.engine.beforeRestart { HaAuth.beforeRestart(::killAndRestart) }
+    }
+
+    /** A restart somebody may be waiting for stays away for minutes: they hear why, if this is what they look at. */
+    private fun sayUpdateFirst() {
+        if (resumed) android.widget.Toast.makeText(this, T("panel.restart.updateFirst"), android.widget.Toast.LENGTH_LONG).show()
     }
 
     /**
@@ -2736,7 +2726,7 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
             this, 0, start.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
             PendingIntent.FLAG_CANCEL_CURRENT or PendingIntent.FLAG_IMMUTABLE,
             Platform.backgroundStartOptions(),
-        ).also { alarms.set(AlarmManager.RTC, System.currentTimeMillis() + inMs, it) }
+        ).also { alarms.setAndAllowWhileIdle(AlarmManager.ELAPSED_REALTIME_WAKEUP, SystemClock.elapsedRealtime() + inMs, it) }
         val standby = setFor(5_000, RestartActivity.intent(this, activity, android.os.Process.myPid(), requestedOrientation))
         return {
             alarms.cancel(standby)
@@ -3141,6 +3131,7 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
         glassworks.screen.stayOn(ScreenReason.SETUP_HOTSPOT, false)
         // Only this activity's own: a recreated one may have given its already.
         if (glassworks.commandSink === commandSink) glassworks.commandSink = null
+        runtime.restarts.leave(carryOutRestart)
         if (glassworks.screen.onDarkPage === showDarkPage) glassworks.screen.onDarkPage = null
         if (runtime.panelScreen.picture == pictureOfThis) runtime.panelScreen.picture = null
         if (runtime.panelScreen.hands === remoteHands) runtime.panelScreen.hands = null

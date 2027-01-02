@@ -77,7 +77,7 @@
       },
       "missing": {
         "word": "Un appui par mise à jour",
-        "line": "Chaque mise à jour demandera une touche sur ton panneau. Relance Kiln quand tu veux pour activer les mises à jour automatiques."
+        "line": "Pour chaque mise à jour, il faudra appuyer sur l’écran du panneau. Relance Kiln quand tu veux pour activer les mises à jour automatiques."
       },
       "unknown": {
         "word": "Non confirmées",
@@ -89,8 +89,8 @@
       "a": "au panneau"
     },
     "recoveryNote": {
-      "title": "Kiln peut ne pas fonctionner avec le lot 2023-W16",
-      "body": "Deux panneaux S1 Plus chinois (JYMKP01LM) marqués 1623 sur la carte ne sont pas apparus en USB. Tous les autres lots testés jusqu’ici ont fonctionné.",
+      "title": "Kiln peut ne pas fonctionner avec certains panneaux S1 Plus chinois",
+      "body": "Certains panneaux S1 Plus chinois (JYMKP01LM) n’apparaissent pas en USB en mode de récupération ; Kiln ne peut donc pas y faire l’installation. Jusqu’ici, cela a été signalé avec 1223, 1623 et 2523. Regarde les quatre chiffres à côté de NPD0222WSK01 sur la carte. Rien n’est modifié sur un panneau qui n’apparaît pas.",
       "link": {
         "text": "Suivre le ticket #971"
       }

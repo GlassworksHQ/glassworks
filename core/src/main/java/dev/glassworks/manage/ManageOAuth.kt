@@ -371,15 +371,7 @@ class OAuthKey(private val file: File?, private val random: SecureRandom = Secur
         val f = file
         runCatching { f?.readBytes() }.getOrNull()?.takeIf { it.size == KEY_BYTES }?.let { key = it; return it }
         val made = ByteArray(KEY_BYTES).also(random::nextBytes)
-        if (f != null) {
-            val saved = runCatching {
-                f.parentFile?.mkdirs()
-                val tmp = File(f.parentFile, f.name + ".tmp")
-                tmp.writeBytes(made)
-                tmp.renameTo(f) || (f.delete() && tmp.renameTo(f))
-            }.getOrDefault(false)
-            if (!saved) return null
-        }
+        if (f != null && !writeSynced(f, made)) return null
         key = made
         return made
     }

@@ -12,7 +12,7 @@ import java.util.concurrent.atomic.AtomicReference
  * The UI can replace the owner without waiting for the socket reader to apply a large snapshot.
  */
 internal class EntityAnswers {
-    private data class Scope(val owner: Any?, val answered: Set<String>? = null, val failed: Set<String>? = null)
+    private data class Scope(val owner: Any?, val answered: Set<String>? = null, val failed: Set<String>? = null, val live: Boolean = true)
 
     private val current = AtomicReference(Scope(null))
     val anyAnswered get() = current.get().answered != null
@@ -23,6 +23,13 @@ internal class EntityAnswers {
     private fun Set<String>?.covers(id: String) = this != null && (isEmpty() || id in this)
     fun answered(id: String) = current.get().answered.covers(id)
     fun failed(id: String) = current.get().run { failed.covers(id) && !answered.covers(id) }
+
+    /** Said by a subscription that still runs: [answered] or [failed], on the connection there is ([ended]). */
+    fun current(id: String) = current.get().run { live && (answered.covers(id) || failed.covers(id)) }
+    val currentAll get() = current.get().live && settledAll
+
+    /** The connection is gone. What it answered stays known, but nobody keeps it up to date until the next subscription ([reset]). */
+    fun ended() = update { it.copy(live = false) }
 
     fun reset(owner: Any?) = current.set(Scope(owner))
     fun clear() = update { Scope(it.owner) }

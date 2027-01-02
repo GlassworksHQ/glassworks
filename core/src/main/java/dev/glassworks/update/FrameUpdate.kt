@@ -162,6 +162,9 @@ class FrameUpdateModel(
     /** An install is running: the app update waits for it, and it for the app update. */
     val busy: Boolean get() = currentPhase != Phase.IDLE
 
+    /** The bundle is being written to the device, or the restart that loads it is on its way. */
+    val writing: Boolean get() = currentPhase.let { it == Phase.STAGING || it == Phase.RESTARTING }
+
     val updateAvailable: Boolean get() = newer() != null
 
     /** The last offer when it is newer than [installed], read once so a check landing meanwhile can't mix two offers. */

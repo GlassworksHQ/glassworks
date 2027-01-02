@@ -20,6 +20,7 @@ import org.json.JSONObject
  */
 internal class DefaultPanel(
     private val transport: HaWsTransport,
+    private val shared: SharedSubscriptions,
     private val listener: HaDashboardClient.Listener,
     private val haConfig: () -> JSONObject,
     /** This connection's panels, once it said who the user is and which panels they have. Null inside: it refused. */
@@ -52,9 +53,9 @@ internal class DefaultPanel(
                 choice.known = true
                 check()
             }
-            transport.subscribeWithId(
-                JSONObject().put("type", choice.feed).put("key", "core"), onError = { set(null) }, expectedGen = gen,
-            ) { _, event -> set(event.optJSONObject("value")?.opt("default_panel") as? String) }
+            shared.subscribeOnConnection(
+                gen, JSONObject().put("type", choice.feed).put("key", "core"), onError = { set(null) },
+            ) { event -> set(event.optJSONObject("value")?.opt("default_panel") as? String) }
         }
     }
 
