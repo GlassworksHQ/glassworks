@@ -201,6 +201,7 @@ class FcastSource(
 
     private fun register(r: Run, port: Int): NsdManager.RegistrationListener? {
         val manager = nsd() ?: run {
+            Log.w(TAG, "FCast: this device has no mDNS, so it is only reached by address")
             update(r) { it.copy(announced = false) }
             return null
         }

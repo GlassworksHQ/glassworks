@@ -83,7 +83,7 @@ public class WifiProvisioner(
     private var job: Attempt? = null
 
     /** True when Android provides a [WifiManager] (false on Ethernet-only devices without Wi-Fi). */
-    public val hasWifi: Boolean get() = wm != null
+    internal val hasWifi: Boolean get() = wm != null
 
     /** Progress text for the overlay (e.g. "approve the notification"). */
     public var onProgress: ((String) -> Unit)? = null

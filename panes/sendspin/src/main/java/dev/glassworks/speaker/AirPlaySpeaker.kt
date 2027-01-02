@@ -295,6 +295,7 @@ class AirPlaySpeaker(
 
     private fun register(r: Run, receiver: RaopReceiver, port: Int): NsdManager.RegistrationListener? {
         val manager = nsd() ?: run {
+            Log.w(TAG, "AirPlay: this device has no mDNS, so it is only reached by address")
             update(r) { it.copy(announced = false) }
             return null
         }
