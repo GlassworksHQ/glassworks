@@ -558,7 +558,8 @@ public class VoiceEngine internal constructor(
         receivedAudio = false
         wakeAudio.wipe() // the sound after a gap doesn't belong to the sound before it
         if (++micReadFailures < MIC_READ_FAILURES) { VoiceLog.w("Microphone read error $code"); return }
-        if (micProblem == VoiceReadiness.MicrophoneUnavailable) return
+        val ended = controller?.onMicrophoneLost() == true
+        if (micProblem == VoiceReadiness.MicrophoneUnavailable && !ended) return
         micProblem = VoiceReadiness.MicrophoneUnavailable
         error("The microphone opens but its reads fail (error $code, $micReadFailures in a row)")
         publish()
@@ -567,12 +568,13 @@ public class VoiceEngine internal constructor(
     private fun micAllowed(): Boolean =
         appContext.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
 
-    /** Mic thread, every 5 s while no source opens, or it may not open one. Logged once per reason, not on every try. */
+    /** Mic thread, every 5 s while no source opens, or it may not open one. Logged once per reason and run, not on every try. */
     internal fun micOpenFailed() {
         receivedAudio = false
         val allowed = micAllowed()
         val now = if (allowed) VoiceReadiness.MicrophoneUnavailable else VoiceReadiness.MicrophoneNotAllowed
-        if (now == micProblem) return
+        val ended = controller?.onMicrophoneLost() == true
+        if (now == micProblem && !ended) return
         micProblem = now
         error(if (allowed) "Cannot open the microphone (none, or another app holds it)" else "Cannot open the microphone: RECORD_AUDIO isn't granted")
         publish()

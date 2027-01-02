@@ -48,7 +48,6 @@ import dev.glassworks.setup.SetupState
 import dev.glassworks.timers.TimersPane
 import dev.glassworks.assist.AssistDefinition
 import dev.glassworks.assist.AssistPane
-import dev.glassworks.assist.SpeakerMedia
 import dev.glassworks.voice.VoiceEngine
 import dev.glassworks.voice.VoiceEvent
 import dev.glassworks.assist.VoiceLevels
@@ -291,12 +290,6 @@ class S1Panes : AppParts {
         val assistPane = AssistPane(
             paneContext,
             player = host.voicePlayer,
-            speaker = object : SpeakerMedia {
-                override val playing get() = host.mediaPlayer.isPlaying
-                override val announcing get() = host.announcing
-                override fun pause() = host.mediaPlayer.pause()
-                override fun resume() = host.mediaPlayer.resume()
-            },
             resolveUrl = host::resolveUrl,
             wakeChime = { sound -> chimes.wake.wakeChime(sound) },
             onVoiceEvent = { e -> main.post { onVoiceEvent(runtime, e) } },

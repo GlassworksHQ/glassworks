@@ -24,8 +24,8 @@ import java.net.Socket
 /**
  * What a plaintext ESPHome client may do (#847). A panel with no key yet talks plaintext to anyone on the LAN,
  * so the controls that change what the page is, who it's signed in as, or what's on screen are Home Assistant's
- * only once it holds the key (`authOnly`). The everyday ones (the speaker, reload, restart, network setup, which
- * still needs the code on the screen) keep working for a Home Assistant too old to send a key.
+ * only once it holds the key (`authOnly`). The everyday ones (the speaker, reload, restart) keep working for a Home
+ * Assistant too old to send a key.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = Application::class)
@@ -50,15 +50,19 @@ class PlaintextControlsTest {
 
     @Test fun theControlsOnlyHomeAssistantWithTheKeyMayUse() = withEntities { entities ->
         val byId = entities.associateBy { it.objectId }
+        val keyed = listOf(
+            "dashboard_url", "sign_out", "improv_ble", "open_settings",
+            "custom_wake_word_url", "wake_sound_url", "timer_sound_url", "reply_speaker",
+        )
         assertEquals(
             "need the key",
-            listOf(true, true, true, true),
-            listOf("dashboard_url", "sign_out", "improv_ble", "open_settings").map { byId.getValue(it).authOnly },
+            List(keyed.size) { true },
+            keyed.map { byId.getValue(it).authOnly },
         )
         assertEquals(
             "work without encryption",
-            listOf(false, false, false, false),
-            listOf("speaker", "reload_dashboard", "restart_app", "lan_setup").map { byId.getValue(it).authOnly },
+            List(6) { false },
+            listOf("speaker", "reload_dashboard", "restart_app", "lan_setup", "app_update", "frame_update").map { byId.getValue(it).authOnly },
         )
     }
 

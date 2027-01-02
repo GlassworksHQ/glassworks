@@ -10,7 +10,10 @@ import android.bluetooth.BluetoothGattDescriptor
 import android.bluetooth.BluetoothGattService
 import android.bluetooth.BluetoothManager
 import android.bluetooth.BluetoothProfile
+import android.content.BroadcastReceiver
 import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
 import android.content.pm.PackageManager
 import dev.glassworks.esphome.EspHomeLog
 import dev.glassworks.esphome.GattCharacteristic
@@ -68,6 +71,23 @@ class AndroidGattRadio(context: Context, private val recent: RecentDevices) : Ga
         } ?: return null
         link.gatt = gatt
         return link
+    }
+
+    override fun watchAdapterOff(onOff: () -> Unit): AutoCloseable {
+        val receiver = object : BroadcastReceiver() {
+            override fun onReceive(context: Context, intent: Intent) {
+                when (intent.getIntExtra(BluetoothAdapter.EXTRA_STATE, BluetoothAdapter.ERROR)) {
+                    BluetoothAdapter.STATE_TURNING_OFF, BluetoothAdapter.STATE_OFF -> {
+                        EspHomeLog.i("Bluetooth proxy: Bluetooth turned off; closing active GATT links")
+                        onOff()
+                    }
+                }
+            }
+        }
+        app.registerReceiver(receiver, IntentFilter(BluetoothAdapter.ACTION_STATE_CHANGED))
+        return AutoCloseable {
+            try { app.unregisterReceiver(receiver) } catch (_: IllegalArgumentException) {}
+        }
     }
 }
 

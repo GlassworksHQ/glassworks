@@ -136,6 +136,7 @@ class ReplyElsewhereTest {
         done!!(ReplyEnd.UNSURE)
         assertTrue(controller.onWakeWord("Okay Nabu"))
         controller.cancel()
+        controller.onEvent(VoiceEventType.RUN_END, emptyMap())
         assertFalse(controller.answerQuestion())
 
         reply()

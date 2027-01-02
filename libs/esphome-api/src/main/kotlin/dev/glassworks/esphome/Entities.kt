@@ -599,7 +599,9 @@ public class BrightnessLightEntity(
             .uint32(11, COLOR_MODE_BRIGHTNESS)
     }
     override fun command(msg: ProtoMessage) {
-        set(if (msg.bool(2)) msg.bool(3) else null, if (msg.bool(4)) msg.float(5).coerceIn(0f, 1f) else null)
+        val state = if (msg.bool(2)) msg.bool(3) else null
+        val brightness = if (msg.bool(4)) msg.float(5).takeIf { it.isFinite() }?.coerceIn(0f, 1f) else null
+        if (state != null || brightness != null) set(state, brightness)
     }
 
     private companion object { const val COLOR_MODE_BRIGHTNESS = 3 }
@@ -699,14 +701,15 @@ public class MediaPlayerEntity(
         return ProtoWriter().fixed32(1, key, true).uint32(2, s.state)
             .float(3, Math.round(s.volume * 100) / 100f).bool(4, s.muted)
     }
-    override fun command(msg: ProtoMessage): Unit = handle(
-        MediaPlayerCommandData(
-            command = if (msg.bool(2)) msg.uint32(3) else null,
-            volume = if (msg.bool(4)) msg.float(5) else null,
-            mediaUrl = if (msg.bool(6)) msg.string(7) else null,
-            announcement = msg.bool(8) && msg.bool(9),
-        )
-    )
+    override fun command(msg: ProtoMessage) {
+        val command = if (msg.bool(2)) msg.uint32(3) else null
+        val volume = if (msg.bool(4)) msg.float(5).takeIf { it.isFinite() }?.coerceIn(0f, 1f) else null
+        val mediaUrl = if (msg.bool(6)) msg.string(7) else null
+        val announcement = msg.bool(8) && msg.bool(9)
+        if (command != null || volume != null || mediaUrl != null) {
+            handle(MediaPlayerCommandData(command, volume, mediaUrl, announcement))
+        }
+    }
 
     /** `MediaPlayerEntityFeature` flags (aioesphomeapi model.py), for `featureFlags`. */
     public companion object {

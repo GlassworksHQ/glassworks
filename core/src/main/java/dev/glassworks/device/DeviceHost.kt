@@ -33,9 +33,6 @@ interface DeviceHost {
     /** What the panes read from Home Assistant and ask it to do, over ESPHome. One link, with one listener: the assistant's. */
     val homeAssistant: HomeAssistantLink
 
-    /** An announcement plays on [voicePlayer] now. */
-    val announcing: Boolean
-
     /** The chime player, made on first use (from the ESPHome, voice or main thread). */
     fun chimes(): AudioOutput
 

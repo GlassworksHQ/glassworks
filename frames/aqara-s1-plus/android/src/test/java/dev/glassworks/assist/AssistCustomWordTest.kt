@@ -100,12 +100,6 @@ class AssistCustomWordTest {
             override fun play(urls: List<String>, onDone: (Boolean) -> Unit) {}
             override fun stop() {}
         },
-        speaker = object : SpeakerMedia {
-            override val playing = false
-            override val announcing = false
-            override fun pause() {}
-            override fun resume() {}
-        },
         resolveUrl = { it }, wakeChime = {}, onVoiceEvent = {},
         createInput = { cfg, _, _ -> created = cfg; input },
         maxWakeWords = maxWakeWords,

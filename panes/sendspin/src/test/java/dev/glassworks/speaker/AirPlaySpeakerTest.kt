@@ -138,8 +138,16 @@ class AirPlaySpeakerTest {
             pane.setAirplay(true)
             waitFor { pane.airplay.started }
             assertTrue(pane.view.airplayOn)
-            pane.onEvent(PanelEvent.SpeakerClaimed(true)) // reaches AirPlay without a sender playing
-            pane.onEvent(PanelEvent.SpeakerClaimed(false))
+            // What's heard of AirPlay: quiet until the last one lets go of the speaker.
+            fun quiet(pane: SendspinPane) = AirPlaySpeaker::class.java.getDeclaredField("ducked").apply { isAccessible = true }.getBoolean(pane.airplay)
+            fun claim(owner: String, on: Boolean) = pane.onEvent(PanelEvent.SpeakerClaimed(on, owner))
+            assertFalse(quiet(pane))
+            claim("assist", true)
+            claim("notifications", true)
+            claim("notifications", false)
+            assertTrue("a notification's end leaves the assistant's claim", quiet(pane))
+            claim("assist", false)
+            assertFalse(quiet(pane))
             pane.setAirplay(false)
             waitFor { !pane.airplay.started }
             pane.setAirplay(true)
