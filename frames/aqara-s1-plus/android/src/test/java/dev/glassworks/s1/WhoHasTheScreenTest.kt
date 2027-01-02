@@ -14,11 +14,13 @@ import android.view.ViewGroup
 import android.widget.FrameLayout
 import android.widget.TextView
 import dev.glassworks.GlassworksRuntime
+import dev.glassworks.MainActivity
 import dev.glassworks.PanelExtensions
 import dev.glassworks.TimerBoard
 import dev.glassworks.TimerOverlay
 import dev.glassworks.VoiceOverlay
 import dev.glassworks.assist.VoiceUi
+import dev.glassworks.auth.HaAuth
 import dev.glassworks.engine.gecko.GeckoPinHarness
 import dev.glassworks.engine.gecko.GeckoShadows
 import dev.glassworks.glassworks
@@ -29,6 +31,7 @@ import dev.glassworks.notifications.NotificationOverlay
 import dev.glassworks.notifications.NotificationStore
 import dev.glassworks.notifications.Sound
 import dev.glassworks.pane.PanelEvent
+import dev.glassworks.setup.LoadingOverlay
 import dev.glassworks.setup.ShardsInSetup
 import dev.glassworks.setup.ShardsNote
 import dev.glassworks.shard.Claim
@@ -764,5 +767,72 @@ class WhoHasTheScreenTest {
         assertEquals(emptyList<Int>(), heard)
         key(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_ENTER)
         assertEquals(listOf(KeyEvent.KEYCODE_ENTER), heard)
+    }
+
+    /** Home Assistant refuses the account now: its screen is up, and [tried] counts "Try again". */
+    private fun GeckoPinHarness.refuse(tried: () -> Unit): TextView {
+        HaAuth::class.java.getDeclaredField("accessDenied").apply { isAccessible = true }.set(HaAuth, "User is not active")
+        (MainActivity::class.java.getDeclaredField("deniedListener").apply { isAccessible = true }.get(activity) as (String?) -> Unit)("User is not active")
+        pass(1_500)
+        layout()
+        pass(100)
+        val loading = layer<LoadingOverlay>()
+        loading.onRefusedRetry = tried
+        fun views(v: View): List<View> = listOf(v) + if (v is ViewGroup) (0 until v.childCount).flatMap { views(v.getChildAt(it)) } else emptyList()
+        return views(loading).filterIsInstance<TextView>().single { it.isShown && it.text.toString() == HaAuth.deniedRetry() }
+    }
+
+    /** What lies over "Not allowed" has the keys: Enter is for that, and not for "Try again" under it, which has the focus again after. */
+    @Test fun whatLiesOverARefusedAccountHasTheKeysAndGivesThemBack() = run { h, _ ->
+        var tries = 0
+        try {
+            val retry = h.refuse { tries++ }
+            fun enter() {
+                for (action in listOf(KeyEvent.ACTION_DOWN, KeyEvent.ACTION_UP)) SystemClock.uptimeMillis().let { h.activity.dispatchKeyEvent(KeyEvent(it, it, action, KeyEvent.KEYCODE_ENTER, 0)) }
+                h.pass(50)
+            }
+            fun isBack(after: String) {
+                h.pass(1_000)
+                h.layout()
+                h.pass(50)
+                assertTrue("after $after the focus is on ${h.activity.currentFocus}", retry.isFocused)
+                val before = tries
+                enter()
+                assertEquals("after $after Enter is its again", before + 1, tries)
+            }
+            isBack("the refusal")
+
+            val voice = h.listen()
+            assertFalse("only Assist is read", h.layer<LoadingOverlay>() in h.read())
+            enter()
+            assertFalse("Enter cancelled Assist", voice.coversScreen)
+            assertEquals(1, tries)
+            isBack("Assist")
+
+            val call = Call(h)
+            h.layout()
+            assertFalse("only the call is read", h.layer<LoadingOverlay>() in h.read())
+            repeat(2) { enter() } // the first one moves the focus there
+            assertEquals(1, call.answered)
+            assertEquals(2, tries)
+            call.end()
+            isBack("a call")
+
+            h.notifications { center ->
+                val notes = h.layer<NotificationOverlay>()
+                notes.dispatchWindowVisibilityChanged(View.VISIBLE)
+                center.handle("Water in the cellar", "Alarm", """{"priority":"critical"}""")
+                h.pass(500)
+                h.layout()
+                assertTrue("the alert has the screen", notes.hidesBehind)
+                repeat(2) { enter() }
+                h.pass(500)
+                assertFalse("Enter dismissed it", notes.hidesBehind)
+                assertEquals(3, tries)
+                isBack("an alert")
+            }
+        } finally {
+            HaAuth::class.java.getDeclaredField("accessDenied").apply { isAccessible = true }.set(HaAuth, null)
+        }
     }
 }
