@@ -39,6 +39,7 @@ import dev.glassworks.page.PageAuth
 import dev.glassworks.page.PageMessages
 import dev.glassworks.platform.BuildCommit
 import dev.glassworks.platform.NetworkUp
+import dev.glassworks.platform.PermissionAnswer
 import dev.glassworks.platform.Platform
 import dev.glassworks.platform.HotspotAddress
 import dev.glassworks.platform.HotspotFailure
@@ -93,6 +94,7 @@ import dev.glassworks.setup.SetupPrefs
 import dev.glassworks.setup.SetupSignals
 import dev.glassworks.setup.SetupState
 import dev.glassworks.setup.ShardsStep
+import dev.glassworks.setup.PermissionTap
 import dev.glassworks.setup.StartupPermissions
 import dev.glassworks.setup.WifiStep
 import dev.glassworks.welcome.WelcomeGlass
@@ -100,6 +102,7 @@ import dev.glassworks.welcome.WelcomeLevel
 import dev.glassworks.welcome.WelcomeSeen
 import dev.glassworks.welcome.WelcomeShow
 import dev.glassworks.ui.SetupLight
+import dev.glassworks.improv.improvBluetoothPermissions
 import dev.glassworks.provisioning.ImprovController
 import dev.glassworks.provisioning.ImprovWifiStatus
 import dev.glassworks.web.LocalRoute
@@ -108,7 +111,7 @@ import org.json.JSONObject
 
 private val T = Catalog("panel")
 
-open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
+open class MainActivity : Activity(), dev.glassworks.engine.DialogInput, dev.glassworks.pane.AsksAndroid {
 
     /** The app's runtime, for its parts: the panes' layers over the dashboard ([AppParts.overlays]). */
     private val runtime get() = glassworksRuntime
@@ -1779,7 +1782,7 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
     private var lastWifiRead: String? = null
 
     private fun isDeviceOwner(): Boolean = runCatching {
-        getSystemService(android.app.admin.DevicePolicyManager::class.java).isDeviceOwnerApp(packageName)
+        getSystemService(android.app.admin.DevicePolicyManager::class.java)?.isDeviceOwnerApp(packageName) == true
     }.getOrDefault(false)
 
     private fun openWifiSettings() {
@@ -1814,10 +1817,24 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
             WifiStep.Action.ALLOW -> ImprovController.authorize("button on the setup screen", byUser = true)
             WifiStep.Action.NOT_NOW -> ImprovController.refuse("dismissed on panel")
             WifiStep.Action.STOP -> ImprovController.refuse("stopped on panel")
-            WifiStep.Action.START, WifiStep.Action.RETRY -> ImprovController.startFromSetup()
+            WifiStep.Action.START, WifiStep.Action.RETRY -> startImprovFromSetup()
         }
         refreshSetup()
     }
+
+    /** Starts BLE Wi-Fi setup from a tap: asks Android 12+ for Nearby Devices first when missing. */
+    private fun startImprovFromSetup() {
+        val missing = improvBluetoothPermissions.filter { checkSelfPermission(it) != PackageManager.PERMISSION_GRANTED }
+        if (missing.isEmpty() || !touchScreen) return ImprovController.startFromSetup()
+        askAndroid(missing) { why ->
+            // Where there's no such page, it starts all the same, and the screen says that Bluetooth didn't.
+            if (!wifiSetupLocked() && (why == null || why == PermissionAnswer.NOT_SHOWN && !PermissionTap.openAppSettings(this))) ImprovController.startFromSetup()
+            refreshSetup()
+        }
+    }
+
+    private val taps by lazy { PermissionTap(this, REQ_TAP) }
+    override fun askAndroid(permissions: List<String>, done: (PermissionAnswer?) -> Unit) = taps.ask(permissions, done)
 
     private fun onSkipHaSetup() {
         if (setupPreview) { closeSetupPreview(); return }
@@ -2808,6 +2825,10 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
             if (grantResults.isNotEmpty() && grantResults.all { it == PackageManager.PERMISSION_GRANTED } && !wifiSetupLocked()) glassworks.setupHotspot?.ask()
             refreshSetup()
         }
+        if (requestCode == REQ_TAP) {
+            taps.result(permissions, grantResults)
+            refreshSetup() // also an answer to the activity before this one
+        }
         if (requestCode == REQ_STARTUP) this.permissions.result(permissions, grantResults)
         if (requestCode == REQ_GECKO) {
             val cb = pendingAndroidPermission
@@ -3204,6 +3225,7 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
         private const val REQ_STARTUP = 1
         private const val REQ_GECKO = 2
         private const val REQ_HOTSPOT = 3
+        private const val REQ_TAP = 4
         private const val RETRY_MS = 10_000L
         /** The most a page may ask for between its "ready" and its frame on the glass (content.js asks 150 ms). */
         private const val SETTLE_MAX_MS = 1_000L

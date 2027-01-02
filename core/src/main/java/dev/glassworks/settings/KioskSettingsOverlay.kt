@@ -320,8 +320,8 @@ class KioskSettingsOverlay(context: Context) : FrameLayout(context) {
     private var narrow: Boolean? = null
     /** On a narrow screen, the list is up rather than a page. */
     private var listUp = true
-    /** The sidebar's width and the page's padding were last set for this screen width, in dp. */
-    private var laidOutFor = -1
+    /** The sidebar's width and the page's padding were last set for this screen size (w x h dp). */
+    private var laidOutFor = -1 to -1
 
     /** Native items' views ([SettingsItem.Native], e.g. the radio's): made once, kept across show()s. */
     private val natives = LinkedHashMap<String, SettingsItem.NativeView>()
@@ -598,7 +598,7 @@ class KioskSettingsOverlay(context: Context) : FrameLayout(context) {
     }
 
     override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean =
-        (pad.isOpen && pad.key(keyCode)) || super.onKeyDown(keyCode, event)
+        (pad.isOpen && pad.key(keyCode, held = event.repeatCount > 0)) || super.onKeyDown(keyCode, event)
 
     /** The shape the open page was drawn from ([shape]). */
     private var builtShape: List<Any?> = emptyList()
@@ -718,8 +718,9 @@ class KioskSettingsOverlay(context: Context) : FrameLayout(context) {
         } else if (forcePlace) {
             place(bindRail)
         }
-        if (c.screenWidthDp != laidOutFor) {
-            laidOutFor = c.screenWidthDp
+        val size = c.screenWidthDp to c.screenHeightDp
+        if (size != laidOutFor) {
+            laidOutFor = size
             banner.stackButton(c.screenWidthDp < 420)
             // Wide screens get a wider sidebar: about a fifth of the width.
             val side = (c.screenWidthDp * 0.22f).coerceIn(200f, 300f)
@@ -750,7 +751,7 @@ class KioskSettingsOverlay(context: Context) : FrameLayout(context) {
         vis(divider, !n)
         vis(pageSide, !n || !listUp)
         vis(pageBar, n)
-        if (!n && changed) laidOutFor = -1
+        if (!n && changed) laidOutFor = -1 to -1
         // The one that isn't shown keeps no names.
         if (n) sidebar.clear() else if (changed) listPage.clear()
         if (bind) bindRail()

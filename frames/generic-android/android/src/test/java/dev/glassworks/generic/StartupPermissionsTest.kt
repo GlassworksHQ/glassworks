@@ -333,5 +333,39 @@ class StartupPermissionsTest {
         assertNull(asked())
     }
 
+    /** Setup's Bluetooth asks Android on a tap, every time, and remembers nothing that the proxy's question would trip over. */
+    @Test fun setupsBluetoothAsksOnEveryTapAndOpensSettingsOnlyWhereAndroidShowsNothing() {
+        val adv = Manifest.permission.BLUETOOTH_ADVERTISE
+        val conn = Manifest.permission.BLUETOOTH_CONNECT
+        shadowOf(app).grantPermissions(Manifest.permission.RECORD_AUDIO)
+        shadowOf(app).denyPermissions(adv, conn)
+        panel().use { h ->
+            assertNull("not asked at startup", h.request())
+            val action = dev.glassworks.MainActivity::class.java.getDeclaredMethod("onImprovAction", dev.glassworks.setup.WifiStep.Action::class.java).apply { isAccessible = true }
+            fun tap() { h.permissionDialogAnswered(); action.invoke(h.activity, dev.glassworks.setup.WifiStep.Action.START) }
+            /** Android's question has the focus until after its answer. */
+            fun denied(shown: Boolean) {
+                h.advance(3_000)
+                h.controller.windowFocusChanged(!shown)
+                h.activity.onRequestPermissionsResult(4, arrayOf(adv, conn), intArrayOf(PackageManager.PERMISSION_DENIED, PackageManager.PERMISSION_DENIED))
+                h.controller.windowFocusChanged(true)
+            }
+            fun settings() = shadowOf(h.activity).nextStartedActivity?.takeIf { it.action == android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS }
+            tap()
+            assertEquals(listOf(adv, conn), h.request())
+            val first = shadowOf(h.activity).lastRequestedPermission
+            denied(shown = true) // Back
+            assertNull(settings())
+            tap()
+            assertNotSame("asked again", first, shadowOf(h.activity).lastRequestedPermission)
+            denied(shown = true)
+            assertNull("nor after a second Back", settings())
+            SetupPrefs(app).run { assertEquals("the proxy's question hasn't been closed once", emptySet<String>(), closedPermissions + refusedPermissions) }
+            tap()
+            denied(shown = false)
+            assertEquals("package:${app.packageName}", settings()?.dataString)
+        }
+    }
+
     private companion object { const val HA = "http://192.0.2.10:8123" }
 }

@@ -515,7 +515,9 @@ public class SendspinPlayer internal constructor(
                 if (r.scheduler.isActive) {
                     val frames = d.decodedFrames - prevD.decodedFrames
                     SsLog.i(
-                        "decode: %s %.0f kbit/s on the wire | FLAC frames %d, decoder latency avg %.0f µs max %.1f ms, errors %d, dropped %d".format(
+                        String.format(
+                            java.util.Locale.ROOT,
+                            "decode: %s %.0f kbit/s on the wire | FLAC frames %d, decoder latency avg %.0f µs max %.1f ms, errors %d, dropped %d",
                             s.status().codec ?: "-", (d.wireBytes - prevD.wireBytes) * 8 / 10_000.0,
                             frames, if (frames > 0) (d.decodeNs - prevD.decodeNs) / 1000.0 / frames else 0.0,
                             d.maxDecodeNs / 1e6, d.decodeErrors - prevD.decodeErrors, d.droppedFrames - prevD.droppedFrames,
@@ -523,7 +525,9 @@ public class SendspinPlayer internal constructor(
                     )
                     val f = s.timeFilter.snapshot
                     SsLog.i(
-                        "sync: offset %.3f ms ±%.0f µs drift %.2f ppm%s | err %.0f µs (smoothed %.0f) buffer %.0f ms | per 10 s: +%d/-%d frames, snaps %d/%d, underrun blocks %d, late chunks %d, chunks %d".format(
+                        String.format(
+                            java.util.Locale.ROOT,
+                            "sync: offset %.3f ms ±%.0f µs drift %.2f ppm%s | err %.0f µs (smoothed %.0f) buffer %.0f ms | per 10 s: +%d/-%d frames, snaps %d/%d, underrun blocks %d, late chunks %d, chunks %d",
                             f.offset / 1000, f.offsetStdDevUs, f.drift * 1e6, if (f.useDrift) "" else " (unused)",
                             st.lastErrUs, st.smoothErrUs, st.bufferedMs,
                             st.duplicated - prev.duplicated, st.dropped - prev.dropped,

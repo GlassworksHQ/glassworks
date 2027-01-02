@@ -226,7 +226,7 @@ class ZigbeeRouterHost(
 
     private fun setConfig(ezsp: EzspClient, id: Int, value: Int) {
         val st = ezsp.command(Ezsp.SET_CONFIGURATION_VALUE, Ezsp.Writer().u8(id).u16(value).build())[0].toInt() and 0xFF
-        if (st != 0) log("router: setConfigurationValue 0x%02X=%d -> 0x%02X (kept zigbeed's value)".format(id, value, st))
+        if (st != 0) log(String.format(java.util.Locale.ROOT, "router: setConfigurationValue 0x%02X=%d -> 0x%02X (kept zigbeed's value)", id, value, st))
     }
 
     /** Endpoint 1, HA profile, range extender, Basic server: so ZHA's interview finds a name. */

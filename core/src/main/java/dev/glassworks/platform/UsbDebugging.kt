@@ -115,8 +115,8 @@ object UsbDebugging {
     internal fun timeOf(line: String, now: Long): Long? {
         val m = TIME.find(line) ?: return null
         val (mo, d, h, mi, s, ms) = m.destructured
-        val cal = java.util.Calendar.getInstance().apply { timeInMillis = now }
-        fun at(year: Int) = java.util.Calendar.getInstance().apply {
+        val cal = java.util.GregorianCalendar().apply { timeInMillis = now }
+        fun at(year: Int) = java.util.GregorianCalendar().apply {
             clear()
             set(year, mo.toInt() - 1, d.toInt(), h.toInt(), mi.toInt(), s.toInt())
             set(java.util.Calendar.MILLISECOND, ms.toInt())

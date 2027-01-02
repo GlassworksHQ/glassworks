@@ -37,7 +37,12 @@ class BluetoothProxyPermissionsTest {
         override fun turnBluetoothOn() = false
         override fun turnLocationOn() = false
     }
-    private val android12 = setOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.BLUETOOTH_SCAN, Manifest.permission.BLUETOOTH_CONNECT)
+    private val android12 = setOf(
+        Manifest.permission.ACCESS_FINE_LOCATION,
+        Manifest.permission.ACCESS_COARSE_LOCATION,
+        Manifest.permission.BLUETOOTH_SCAN,
+        Manifest.permission.BLUETOOTH_CONNECT,
+    )
 
     private fun definition(on: Boolean): BluetoothProxyDefinition {
         file.edit().putBoolean(BluetoothProxyPrefs.KEY_ENABLED, on).commit()

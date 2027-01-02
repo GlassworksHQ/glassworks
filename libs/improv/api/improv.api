@@ -5,6 +5,10 @@ public final class dev/glassworks/improv/AdbSocketServer {
 	public final fun stop ()V
 }
 
+public final class dev/glassworks/improv/CompatKt {
+	public static final fun getImprovBluetoothPermissions ()Ljava/util/List;
+}
+
 public final class dev/glassworks/improv/Improv {
 	public static final field CAPABILITIES_UUID Ljava/lang/String;
 	public static final field CAP_DEVICE_INFO I

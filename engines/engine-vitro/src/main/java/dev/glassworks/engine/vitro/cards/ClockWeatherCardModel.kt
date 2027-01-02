@@ -205,7 +205,7 @@ internal class ClockWeatherCardModel(raw: JSONObject, locale: FrontendLocale, ha
 
     data class Row(val forecast: ForecastDay, val ms: Long, val isCurrent: Boolean, val label: String, val isNight: Boolean)
 
-    private fun dayKey(ms: Long): Int = Calendar.getInstance(timeZone).run { timeInMillis = ms; get(Calendar.YEAR) * 1000 + get(Calendar.DAY_OF_YEAR) }
+    private fun dayKey(ms: Long): Int = java.util.GregorianCalendar(timeZone).run { timeInMillis = ms; get(Calendar.YEAR) * 1000 + get(Calendar.DAY_OF_YEAR) }
 
     /** `visibleRows`: hourly from the entry at or before now ("Now"), daily from today ("Today"). */
     fun visibleRows(forecasts: List<ForecastDay>, hourly: Boolean, count: Int, now: Long, sun: EntityState?, source: String?): List<Row> {
