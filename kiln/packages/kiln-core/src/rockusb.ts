@@ -17,6 +17,7 @@ import {
 } from '@glassworks/rockusb';
 import { openingUsb, rememberUsb } from '../../usbContext';
 import type { FrameUsb } from './frame';
+import { openPanelReader, type PanelReader } from './reader';
 import type { InstallerLink, LoaderDevice } from './recipe';
 
 /** What a frame says about its device over RockUSB. */
@@ -100,6 +101,15 @@ function labeled(all: readonly GptPartition[], own: readonly string[]) {
   return all.slice(0, 40).map(({ name, startLba, sectors }) => ({ name: USUAL_NAMES.has(name) || own.includes(name) ? name : `other${++others}`, startLba, sectors }));
 }
 
+/** `4000 uboot+2000 trust+2000`: a start only where a partition doesn't follow the one before, so a whole table fits in an error's detail. */
+export function partitionLine(partitions: readonly GptPartition[], own: readonly string[]): string {
+  const all = labeled(partitions, own);
+  return all.map((p, i) => {
+    const before = i > 0 ? all[i - 1] : undefined;
+    return `${before && before.startLba + before.sectors === p.startLba ? '' : `${p.startLba.toString(16)} `}${p.name}+${p.sectors.toString(16)}`;
+  }).join(' ');
+}
+
 /**
  * The panel has another partition table than the frame's: nothing is read from its partitions or written. It may be another
  * version of the panel, or another panel with the same chip, so the message names the chip and the whole table: partition
@@ -112,12 +122,7 @@ export class LayoutMismatch extends Error {
   /** `own`: the partition names the frame knows. */
   constructor(why: string, chip: string, partitions: readonly GptPartition[], own: readonly string[] = []) {
     const all = labeled(partitions, own);
-    // a start only where a partition doesn't follow the one before, so the whole table fits in an error's detail
-    const short = all.map((p, i) => {
-      const before = i > 0 ? all[i - 1] : undefined;
-      return `${before && before.startLba + before.sectors === p.startLba ? '' : `${p.startLba.toString(16)} `}${p.name}+${p.sectors.toString(16)}`;
-    }).join(' ');
-    super(`${why}; nothing was changed. Chip ${chip || 'unknown'}, partitions in hex sectors: ${short}`);
+    super(`${why}; nothing was changed. Chip ${chip || 'unknown'}, partitions in hex sectors: ${partitionLine(partitions, own)}`);
     this.table = [`Chip ${chip || 'unknown'}. Partitions (name, start, sectors, size):`,
       ...all.map((p) => `${p.name} 0x${p.startLba.toString(16)} ${p.sectors} (${Math.round(p.sectors / 204.8) / 10} MiB)`)].join('\n');
   }
@@ -686,9 +691,14 @@ interface Attempt {
 export function webRockUsbMaskrom(l: RockUsbDirectLayout): FrameUsb {
   const begin = (picked?: USBDevice): Attempt => ({ picked, beside: 'unknown', turn: Promise.resolve(), over: false });
   let now = begin();
+  /**
+   * Until the last reader has closed its connection. Whatever opens the panel waits for it: both would be the same connection,
+   * which the reader's end would close.
+   */
+  let reading: Promise<void> = Promise.resolve();
   const installer = (mine: Attempt, d: USBDevice) => {
     const wanted = () => { if (mine.over) throw new LoaderStopped('notPicked', 'this try had ended already'); };
-    const run = mine.turn.then(() => openingUsb(d, async () => {
+    const run = mine.turn.then(() => reading).then(() => openingUsb(d, async () => {
       wanted();
       const t = await openWebUsbRockUsb(d);
       try {
@@ -707,6 +717,7 @@ export function webRockUsbMaskrom(l: RockUsbDirectLayout): FrameUsb {
       const d = await pickLoader();
       await beforeOpen?.();
       const mine = now = begin(d);
+      await reading;
       return openingUsb(d, async () => new RockUsbMaskromLoader(await openWebUsbRockUsb(d), undefined, {
         request: async (wanted) => {
           const late = () => new LoaderStopped('notPicked', 'the panel was picked after this try had ended');
@@ -729,6 +740,24 @@ export function webRockUsbMaskrom(l: RockUsbDirectLayout): FrameUsb {
       // after the restart it is a new device: the only one there, and none that waited beside it
       const [d, ...more] = here;
       return d && !more.length && mine.beside !== 'unknown' && !mine.beside.includes(d) ? installer(mine, d) : undefined;
+    },
+    async requestReader(looks, signal) {
+      const d = await pickLoader();
+      const before = reading;
+      let over = () => {};
+      reading = new Promise<void>((done) => { over = done; });
+      await before;
+      try {
+        signal?.throwIfAborted();
+        return await openingUsb(d, async () => {
+          const t = await openWebUsbRockUsb(d);
+          try {
+            const reader = await openPanelReader(t, l, looks, signal);
+            // at the reader's own end: the transport is also closed and opened again on the way (drain)
+            return Object.create(reader, { close: { value: () => reader.close().finally(over) } }) as PanelReader;
+          } catch (e) { await t.close().catch(() => {}); throw e; }
+        });
+      } catch (e) { over(); throw e; }
     },
     async requestInstaller() {
       const mine = now;

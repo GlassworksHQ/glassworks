@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 import { describe, expect, it } from 'vitest';
 import { inspectUbootFit, parseFdt, patchUbootReadLimit } from '../src/index.ts';
-import { buildUbootFit } from './fakes.ts';
+import { buildFdt, buildUbootFit } from './fakes.ts';
 
 const B_LS_40 = 0x54000149;
 const B_40 = 0x1400000a;
@@ -9,6 +9,18 @@ const NOP = 0xd503201f;
 const word = (b: Uint8Array, off: number) => new DataView(b.buffer, b.byteOffset, b.byteLength).getUint32(off, true);
 
 describe('parseFdt', () => {
+  it('stops at a tree that is far larger, deeper or wordier than any device has', () => {
+    const node = (name: string, children: object[] = [], props: { name: string; data: number[] }[] = []) => ({ name, props, children });
+    const deep = (n: number, name: string): object => { let at = node(name); for (let i = 0; i < n; i++) at = node(name, [at]); return node('', [at]); };
+    const made = (root: object) => buildFdt(root as Parameters<typeof buildFdt>[0]).buf;
+    expect(() => parseFdt(made(deep(100, 'a')))).toThrow(/too deep/);
+    expect(() => parseFdt(made(deep(20, 'a'.repeat(200))))).toThrow(/too deep/);
+    expect(() => parseFdt(made(node('', [node('n'.repeat(300))])))).toThrow(/unterminated/);
+    expect(() => parseFdt(made(node('', [], Array.from({ length: 70_000 }, () => ({ name: 'p', data: [] })))))).toThrow(/too many/);
+    const large = new Uint8Array(20 << 20); large.set(made(node(''))); new DataView(large.buffer).setUint32(4, large.length, false);
+    expect(() => parseFdt(large)).toThrow(/too large/);
+    expect(parseFdt(made(deep(20, 'node'))).props).toEqual([]);
+  });
   it('rejects names outside the strings block or missing their terminator', async () => {
     const { fit } = await buildUbootFit();
     const v = new DataView(fit.buffer, fit.byteOffset, fit.byteLength);

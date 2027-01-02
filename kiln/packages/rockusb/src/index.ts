@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 Glassworks contributors
 export { CommandRefused, ControlStalled, RockUsbError, UnexpectedAnswer, UsbTimeoutError } from './errors.ts';
+export { NotARead, READ_COMMANDS, ReadOnlyRockUsb } from './readonly.ts';
 export {
   ROCKCHIP_VID,
   ROCKUSB_PIDS,

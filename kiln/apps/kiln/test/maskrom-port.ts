@@ -1,6 +1,6 @@
 // A Rockchip panel on a simulated USB port that leaves it like a real one: each stage (boot ROM, usbplug in RAM, the
 // panel's own Loader) is a new USBDevice, and the one before it only says that it was disconnected.
-import { MASKROM_REQ_DDR, MASKROM_REQ_USBPLUG, Opcode } from '@glassworks/rockusb';
+import { CBW_FLAG_IN, CBW_FLAG_OUT, CBW_LENGTH, CBW_SIGNATURE, MASKROM_REQ_DDR, MASKROM_REQ_USBPLUG, Opcode } from '@glassworks/rockusb';
 import type { FakeRockUsbDevice } from '@glassworks/rockusb/fakes';
 
 export type Stage = 'rom' | 'usbplug' | 'loader';
@@ -29,6 +29,11 @@ export class MaskromPort {
     };
   }
 
+  /** Where it was read: from which sector, and how many. */
+  readonly reads: [lba: number, sectors: number][] = [];
+  /** How often a connection to it ended. */
+  closed = 0;
+
   /** The cable is out: what was there answers no more, and the browser's list doesn't have it until it is back (`replug`). */
   away = false;
   unplug() { this.away = true; this.device = this.plug(this.stage); }
@@ -41,12 +46,15 @@ export class MaskromPort {
       endpoints: [{ type: 'bulk', direction: 'in', endpointNumber: 1 }, { type: 'bulk', direction: 'out', endpointNumber: 2 }],
     };
     const here = (call: string) => { if (this.device !== usb) throw gone(call); };
+    // one connection, whoever opened it: closing it ends it for all
+    let opened = false;
+    const open = (call: string) => { here(call); if (!opened) throw new DOMException(`Failed to execute '${call}' on 'USBDevice': The device must be opened first.`, 'InvalidStateError'); };
     const usb = {
-      vendorId: 0x2207, productId: 0x330d, usbVersionMajor: 2, usbVersionMinor: 0, usbVersionSubminor: stage === 'loader' ? 1 : 0, opened: false,
+      vendorId: 0x2207, productId: 0x330d, usbVersionMajor: 2, usbVersionMinor: 0, usbVersionSubminor: stage === 'loader' ? 1 : 0, get opened() { return opened; },
       configuration: { interfaces: [{ interfaceNumber: 0, claimed: false, alternate, alternates: [alternate] }] },
-      open: async () => { here('open'); }, close: async () => {}, claimInterface: async () => {}, releaseInterface: async () => {},
+      open: async () => { here('open'); opened = true; }, close: async () => { if (opened) this.closed++; opened = false; }, claimInterface: async () => {}, releaseInterface: async () => {},
       controlTransferOut: async ({ index }: USBControlTransferParameters, data: Uint8Array) => {
-        here('controlTransferOut');
+        open('controlTransferOut');
         this.seen.push(`${this.stage} 0x${index.toString(16)}`);
         if (this.stage !== 'rom') return { status: 'stall', bytesWritten: 0 };
         // a stage ends with a short piece; usbplug starts then
@@ -56,8 +64,13 @@ export class MaskromPort {
         return { status: 'ok', bytesWritten: data.length };
       },
       transferOut: async (_endpoint: number, data: Uint8Array) => {
-        here('transferOut');
-        const opcode = data[15]!;
+        open('transferOut');
+        // what the panel itself goes by: a wrapper's length, signature and direction. Anything else is the data of a write
+        const v = new DataView(data.buffer, data.byteOffset, data.byteLength), isCommand = data.length === CBW_LENGTH && v.getUint32(0, true) === CBW_SIGNATURE;
+        if (!isCommand) { this.seen.push(`${this.stage} WriteData`); await this.loader.bulkOut(data.slice()); return { status: 'ok', bytesWritten: data.length }; }
+        const opcode = data[15]!, reads = v.getUint32(8, true) > 0 && opcode !== Opcode.WriteLba;
+        if (opcode === Opcode.ReadLba) this.reads.push([v.getUint32(17), v.getUint16(22)]);
+        if (data[12] !== CBW_FLAG_IN && (data[12] !== CBW_FLAG_OUT || reads)) throw new Error(`command 0x${opcode.toString(16)} in the wrong direction`);
         this.seen.push(`${this.stage} ${Object.keys(Opcode).find((k) => Opcode[k as keyof typeof Opcode] === opcode)}`);
         await this.loader.bulkOut(data.slice());
         if (opcode === Opcode.ResetDevice && data[16] === 6) {
@@ -67,7 +80,7 @@ export class MaskromPort {
         return { status: 'ok', bytesWritten: data.length };
       },
       transferIn: async (_endpoint: number, length: number) => {
-        here('transferIn');
+        open('transferIn');
         return { status: 'ok', data: new DataView((await this.loader.bulkIn(length)).slice().buffer) };
       },
     } as unknown as USBDevice;

@@ -54,6 +54,30 @@ export function reportFieldProblems(note = '', contact = ''): { note?: boolean; 
   };
 }
 
+/** Between the person's words and what Kiln found. Always English, like everything in a report but their own words. */
+const between = `\n\n${en['report.found']}:\n`;
+/** Room that what Kiln found always leaves for the person's own words. */
+const leastRoom = 300;
+/** What Kiln found, as the report has it: without what looks private, and where it ends early it says so. */
+export function foundText(found = ''): string {
+  const text = redact(found.trim()), most = longestNote - between.length - leastRoom;
+  return text.length > most ? `${text.slice(0, most - 6)} (cut)` : text;
+}
+/** How many characters the person's own words can have next to what Kiln found, which is never cut for them. */
+export const roomFor = (found?: string) => longestNote - (found ? foundText(found).length + between.length : 0);
+/** How many of those are left. What the privacy pass puts into their words can be longer than what it took out. */
+export const roomLeft = (note: string, found?: string) => roomFor(found) - redact(note.trim()).length;
+/** Their words as the report has them. Where they end early a line says so, and nothing of the privacy pass is cut in two. */
+function ownText(note: string, found?: string): string {
+  const text = redact(note.trim()), room = roomFor(found);
+  if (text.length <= room) return text;
+  for (let most = room - '\n(cut)'.length; most > 0; most -= 16) {
+    const shorter = redact(text.slice(0, most).replace(/[\ud800-\udbff]$|\[[\w-]{0,20}$/, '').trimEnd());
+    if (shorter.length + '\n(cut)'.length <= room) return `${shorter}\n(cut)`;
+  }
+  return '(cut)';
+}
+
 type ShortText = keyof typeof shortTexts;
 /** A short text as a report can have it: on one line, and without what looks private or doesn't belong there. */
 export function shortText(name: ShortText, value = ''): string | undefined {
@@ -83,8 +107,8 @@ export function publicPreview(facts: ReportFacts, reference: string) {
 
 const isPlace = placesOf(en, FRAMES.map((f) => ({ name: f.name, short: (INSTALLERS[f.id]?.device ?? INSTALLERS[f.id]?.words)?.short })));
 
-/** What a report can say besides the failure. */
-export interface More { where?: string; browser?: string; summary?: ReportFacts['summary']; device?: DeviceFacts }
+/** What a report can say besides the failure. `found`: what Kiln found by itself, apart from the person's own words. */
+export interface More { found?: string; where?: string; browser?: string; summary?: ReportFacts['summary']; device?: DeviceFacts }
 
 export function previewFacts(
   frame: string,
@@ -118,8 +142,10 @@ export function previewFacts(
   if (browser) facts.browser = browser;
   if (more.summary) facts.summary = more.summary;
   if (device) facts.device = device;
-  if (note.trim()) {
-    const cleanNote = redact(note.trim()).slice(0, longestNote);
+  const found = foundText(more.found), own = ownText(note, more.found);
+  if (found || own) {
+    // one field of Gather's has both, theirs first
+    const cleanNote = [own, found].filter(Boolean).join(between);
     if (!cleanReportText(cleanNote, longestNote, true, redact)) return;
     facts.note = cleanNote;
   }
@@ -135,7 +161,7 @@ export function previewFacts(
   if (!validReport(facts, { ...(frame !== noFrame && { [frame]: assets }) }, tested)) return;
   const report = describeReport({ ...facts, copy: 'none' }, en, frameName(frame, device?.id));
   if (copy !== 'none') report.body += '\n' + t(`diagnosis.copy.${copy}`);
-  return { facts, ...report };
+  return { facts, found, own, ...report };
 }
 
 /** Gather takes the link in a mail for this long, also when the report stays for longer. */

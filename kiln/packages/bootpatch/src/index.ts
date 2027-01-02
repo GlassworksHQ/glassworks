@@ -29,6 +29,7 @@ export {
   replaceBootRsceEntries, replaceBootRsceLogos, replaceBootSecond, replaceRsceEntries, rsceHashMismatches,
 } from './rsce';
 export { loadCompressor } from './compress';
+export { RAMDISK_LIMITS, inspectBoot, kernelConfig, leftoverOf, readBootHeader, unpackRamdisk, type BootHeader, type BootLook, type Leftover, type UnpackLimits } from './inspect';
 export { bootKernelLine, compareBootImages, formatOsVersion, isWholeBootImage, type BootCompareResult, type BootDiff, type KernelLine } from './compare';
 export { zipEntries, type ZipEntry, type MagiskBinaries, type MagiskAbi } from './apk';
 export { FRAME_AGENT_OVERLAY, frameAgentOverlay, type FrameAgentOverlayInputs } from './frame-agent';

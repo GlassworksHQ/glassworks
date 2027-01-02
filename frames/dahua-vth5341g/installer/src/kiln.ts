@@ -6,6 +6,7 @@ import design from '../../design/frame.json';
 import installer from '../../design/installer.json';
 import recovery from '../../design/recovery.json';
 import { VTH_APP } from './app';
+import { versionCheck } from './check';
 import { credits } from './credits';
 import { VTH_LAYOUT } from './layout';
 import { unprovision } from './provision';
@@ -16,6 +17,7 @@ const UPDATE_STATES: Record<RootUpdates['state'], true> = { on: true, missing: t
 
 export const code = {
   recipe: dahuaVth5341g,
+  versionCheck,
   appId: VTH_APP,
   offersKeyboard: false,
   firmwareProps: ['ro.product.lamy.version', 'ro.build.version.incremental'] as const,

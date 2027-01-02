@@ -767,6 +767,9 @@
   color: var(--fg);
 }
 
+/* a step with something to press in it (VersionCheck.tsx) */
+.checkStep { display: grid; justify-items: start; gap: 12px; padding-bottom: 8px; }
+.checkStep p { margin: 0; }
 .stepNum {
   width: 24px;
   height: 24px;

@@ -42,6 +42,7 @@ function realSession(frame: KilnFrame): Session {
       await beforeOpen?.();
       return dev;
     },
+    ...(usb?.requestReader ? { requestReader: usb.requestReader.bind(usb) } : {}),
     asset: (n, p) => assets.asset(n, p),
     hasAsset: (n) => assets.hasAsset(n),
     fetchAhead: assets.fetchAhead,

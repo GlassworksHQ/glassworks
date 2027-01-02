@@ -369,6 +369,7 @@ export function demoSession(d: DemoFrame, which: Demo): Session {
       if (which === 'error-written') throw new DOMException('No device selected.', 'NotFoundError');
       return { log: () => {} } as unknown as FelDevice;
     },
+    ...(sim.versionCheck ? { requestReader: sim.versionCheck.requestReader, versionPatch: sim.versionCheck.patch } : {}),
     asset: async () => new Uint8Array(16),
     hasAsset: async () => false,
     backups: {

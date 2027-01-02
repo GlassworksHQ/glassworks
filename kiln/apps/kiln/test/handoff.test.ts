@@ -7,8 +7,12 @@ import {
   HandoffError,
   newTicket,
   previewFacts,
+  publicPreview,
   remember,
   reportFieldProblems,
+  foundText,
+  roomLeft,
+  roomFor,
   sendOriginal,
   submit,
   tickets,
@@ -169,6 +173,45 @@ describe('private transfer evidence', () => {
     expect(tickets()).toHaveLength(1);
     remember({ ...ticket, expires: 0 });
     expect(tickets()).toHaveLength(0);
+  });
+
+  it('what Kiln found is never cut for the person\'s own words, and says so when it is too long by itself', () => {
+    const make = (found: string, own = '') => previewFacts(frame.id, facts, undefined, source('temporary'), own, '', '', undefined, { found })!;
+    expect(make('Chip PX30.').facts.note).toBe('Chip PX30.');
+    expect(make('Chip PX30.', ' It was on the wall. ').facts.note).toBe('It was on the wall.\n\nWhat Kiln found:\nChip PX30.');
+    const found = `Chip PX30. ${'x '.repeat(1500)}end`;
+    const both = make(found, 'y'.repeat(4000));
+    expect(both.facts.note).toHaveLength(4000);
+    expect(both.facts.note!.endsWith(`\n${found}`)).toBe(true);
+    expect(both.own.length).toBe(roomFor(found));
+    expect(both.own).toMatch(/y\n\(cut\)$/);
+    expect(roomFor()).toBe(4000);
+    // a part that is longer than a report: cut where everybody can see it, with room left for the person
+    const long = make('x '.repeat(4000), 'z'.repeat(4000));
+    expect(long.found).toMatch(/ \(cut\)$/);
+    expect(long.own).toHaveLength(300);
+    expect(long.facts.note).toHaveLength(4000);
+    // what the privacy pass makes longer is cut where they see it too, and never in the middle of what it put there or of a character
+    for (const own of ['host 1.2.3.4 '.repeat(284), `${'y'.repeat(3690)} 1.2.3.4`, `${'y'.repeat(3640)}\nserialno=1${'\nserialno=2'.repeat(20)}`, '🙂'.repeat(1850)]) {
+      const made = make('Chip PX30.', own);
+      expect(made, own.slice(0, 20)).toBeDefined();
+      expect(made.facts.note!.length).toBeLessThanOrEqual(4000);
+      expect(made.facts.note!.endsWith('\nChip PX30.')).toBe(true);
+      if (made.own !== own.trim().replaceAll('1.2.3.4', '[address]')) expect(made.own).toMatch(/\n\(cut\)$/);
+    }
+    expect(roomLeft('host 1.2.3.4', 'Chip PX30.')).toBe(roomFor('Chip PX30.') - 'host [address]'.length);
+    // and the same privacy pass as everything else
+    expect(foundText('host 192.0.2.7')).toBe('host [address]');
+  });
+
+  it('neither the person\'s words nor what Kiln found gets into the public issue', () => {
+    for (const d of [{ check: 'layout' }, { check: 'bootTail', during: 'bootPrepare' }, { check: 'problem' }] as Diagnosis[]) {
+      const made = previewFacts(frame.id, d, undefined, undefined, 'The blue kettle', 'robin@example.com', '', { reason: 'layout', step: 'read' }, { found: 'Chip PX30. Partitions' })!;
+      expect(made.facts.note).toContain('Chip PX30. Partitions');
+      const open = publicPreview(made.facts, 'K-7F3R9Q');
+      expect(open, d.check).toBeDefined();
+      expect(JSON.stringify(open)).not.toMatch(/PX30|Partitions|kettle|What Kiln found|robin/);
+    }
   });
 
   it('agrees with Gather on ordinary writing characters and propagates refused field errors', async () => {

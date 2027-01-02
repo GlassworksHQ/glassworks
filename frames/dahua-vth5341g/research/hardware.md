@@ -59,7 +59,7 @@
      - `verified` by its owner: with the panel left on after Kiln's connection had failed, a new connection to `2207:330d` (still `bcdUSB = 0x0200`) answered `TestUnitReady` and `ReadChipInfo` (`PX30`), and `ResetDevice(6)` brought up the stock Loader (`0x0201`).
      - Assumed, without a USB trace: usbplug starts USB of its own, so the panel leaves the bus and comes back as a new device. That fits the error, `transferOut`: "The device was disconnected". When exactly it leaves isn't known.
      - Assumed: a RAM loader that already runs refuses `0x0471` with a stall. Kiln sends it nothing more then and asks for a start from power off, as DRAM must not be initialized twice (dead end 4).
-     - `untested` on a real panel: Kiln's way through it, where the person picks the panel again.
+     - `verified` by its owner (2020 firmware, Edge on macOS, [#5752](https://github.com/GlassworksHQ/glassworks/pull/5752)): Kiln's way through it. The person picks the panel twice. The list shows it first as `USB-MSC` (the RAM loader, back after about 0.8 s), then as `USB download gadget` (the stock Loader, after about 1.1 s).
 2. **Updates & Undo (software-only, zero tweezers):**
    - `svc power reboot loader` (via `syscon-reboot-mode` `mode-loader = 0x5242c301`) enters stock U-Boot RockUSB `Loader` cleanly.
 
@@ -90,7 +90,7 @@
 
 ### Second table: firmware `V4.400.0000000.6.R.20200616` (`read`, from its owner's GPT in [#5751](https://github.com/GlassworksHQ/glassworks/issues/5751))
 
-`uboot` to `security` are the same. From `cache` on the sizes differ: `cache` 786432 sectors, `system` `0x14c000` 3145728, `metadata` `0x44c000`, `vendor` `0x454000` 786432, `oem` `0x514000` 262144, `logo` `0x554000`, `dhstorage` `0x558000`, `frp` `0x55c000`, `userdata` `0x55c400` 9649119. Kiln refuses it (`untested`: nothing was ever installed on it). The owner read Dahua's 2026 update package: it writes `system`, `vendor`, `oem`, `boot` and `trust`, and holds no partition table.
+`uboot` to `security` are the same. From `cache` on the sizes differ: `cache` 786432 sectors, `system` `0x14c000` 3145728, `metadata` `0x44c000`, `vendor` `0x454000` 786432, `oem` `0x514000` 262144, `logo` `0x554000`, `dhstorage` `0x558000`, `frp` `0x55c000`, `userdata` `0x55c400` 9649119. Kiln refuses it. Its owner installed with a Kiln they changed themselves: the panel then restarted about every 30 s on the Glassworks logo and never showed up on USB, and the stock boot image brought it back. Their `boot` also had 1,024 bytes after its last block (`0x12db000`). The owner read Dahua's 2026 update package: it writes `system`, `vendor`, `oem`, `boot` and `trust`, and holds no partition table.
 
 **The table up to `vendor` is also the SONOFF NSPanel Pro 120's** (`frames/sonoff-nspanel-pro-120/installer/src/stock.ts`), which has the same USB ID and a chip id (`3326`) this frame accepts. Only `oem` and what follows it tell the two apart, so a check that merely allows a larger `cache` would take a SONOFF for a Dahua.
 

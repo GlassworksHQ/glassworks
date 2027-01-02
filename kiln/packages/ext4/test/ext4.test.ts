@@ -235,6 +235,40 @@ describe('ext4 without e2fsprogs', () => {
     expect((await fs.readFile('/u')).every((x) => x === 0)).toBe(true);
   });
 
+  describe('an extent tree that lies ends at once', () => {
+    /** A folder whose tree starts with one index entry, to a block made by `node`. */
+    async function damaged(node: (v: DataView, block: number) => void, depth = 1) {
+      const disk = new Disk(new MemoryStore(), 4096, 40000);
+      const fs = await mkfs(disk, { time: T, journalBlocks: 0 });
+      await fs.mkdirs('/d', DIR);
+      await fs.flush();
+      const block = 39_000, d = new Uint8Array(4096), n = await fs.inode(await fs.resolve('/d')), root = new DataView(n.iblock.buffer, n.iblock.byteOffset, 60);
+      n.iblock.fill(0);
+      root.setUint16(0, 0xf30a, true); root.setUint16(2, 1, true); root.setUint16(6, depth, true); root.setUint32(16, block, true);
+      node(new DataView(d.buffer), block);
+      await disk.write(block, d);
+      await fs.putInode(n);
+      return fs;
+    }
+    const head = (v: DataView, entries: number, depth: number) => { v.setUint16(0, 0xf30a, true); v.setUint16(2, entries, true); v.setUint16(6, depth, true); };
+    it.each<[string, (v: DataView, block: number) => void, number?]>([
+      ['a block that points to itself', (v, block) => { head(v, 2, 1); v.setUint32(16, block, true); v.setUint32(28, block, true); }],
+      ['the same one a level further up each time', (v, block) => { head(v, 1, 4); v.setUint32(16, block, true); }, 5],
+      ['deeper than any ext4', (v) => { head(v, 0, 8); }, 9],
+      ['more entries than its block has room for', (v) => { head(v, 2000, 0); }],
+      ['runs with more blocks than the filesystem', (v) => { head(v, 300, 0); for (let e = 0; e < 300; e++) { v.setUint32(12 + e * 12, e * 32768, true); v.setUint16(16 + e * 12, 32768, true); v.setUint32(20 + e * 12, 100, true); } }],
+    ])('%s', async (_what, node, depth) => {
+      const fs = await damaged(node, depth);
+      await expect(fs.readdir('/d')).rejects.toThrow(/broken extent tree/);
+    });
+    it('a folder larger than the caller wants to read, and only for that caller', async () => {
+      const fs = await damaged((v) => { head(v, 1, 0); v.setUint16(16, 3, true); v.setUint32(20, 39_100, true); });
+      await expect(fs.readdir('/d')).rejects.toThrow(/corrupt/);
+      await expect((await Ext4.open(fs.disk, { dirBlocks: 2 })).readdir('/d')).rejects.toThrow(/too large/);
+      await expect((await Ext4.open(fs.disk, { dirBlocks: 3 })).readdir('/d')).rejects.toThrow(/corrupt/);
+    });
+  });
+
   it('refuses a write that doesn\'t fit before allocating anything, and a replace keeps the old file then', async () => {
     const disk = new Disk(new MemoryStore(), 4096, 40000);
     const fs = await mkfs(disk, { time: T, journalBlocks: 0 });

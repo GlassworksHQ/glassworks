@@ -109,6 +109,7 @@ describe('the panel reconnects as the loader in its RAM starts', () => {
     b.show();
     const sheet = within(screen.getByRole('dialog'));
     expect(sheet.getByText('Your panel reconnected. Pick it again to go on.')).toBeTruthy();
+    expect(screen.getByRole('dialog').textContent).toContain('In the list it’s called USB-MSC or similar.');
     expect(screen.getByRole('dialog').textContent).not.toMatch(/stock|restarted/);
     expect(await b.goOn()).toEqual({ end: 'installing', asks: ['reconnect', 'fastboot'] });
     expect(b.port.seen.filter((s) => s.startsWith('usbplug'))).toEqual(['usbplug TestUnitReady', 'usbplug ResetDevice']);
@@ -338,11 +339,17 @@ describe('a panel with another partition table', () => {
     expect(card.getByRole('status').textContent).toMatch(/^Nothing was written to your panel\. To use it as before, unplug/);
     expect(card.queryByRole('button', { name: 'Try again' })).toBeNull();
     fireEvent.click(card.getAllByRole('button', { name: 'Report a problem' })[0]!);
-    const note = within(screen.getByRole('dialog')).getAllByRole<HTMLTextAreaElement>('textbox').find((x) => x.value.includes('Partitions'))!.value;
-    expect(note.split('\n')).toHaveLength(1 + KNOWN.length);
-    expect(note).toContain('Chip PX30.');
-    expect(note).toContain('cache 0x8c000 786432 (384 MiB)');
-    expect(reportFieldProblems(note)).toEqual({});
+    // in a part of its own that nobody can change, and the person's own field is empty
+    const sheet = within(screen.getByRole('dialog'));
+    const found = sheet.getByRole('region', { name: 'What Kiln found' }).textContent;
+    expect(found.split('\n')).toHaveLength(1 + KNOWN.length);
+    expect(found).toContain('Chip PX30.');
+    expect(found).toContain('cache 0x8c000 786432 (384 MiB)');
+    expect(reportFieldProblems(found)).toEqual({});
+    for (const field of sheet.getAllByRole<HTMLTextAreaElement>('textbox')) expect(field.value).toBe('');
+    // sent as it is, with nothing typed
+    fireEvent.click(sheet.getByRole('button', { name: 'Preview' }));
+    expect(document.querySelector('.report-parts')!.textContent).toContain(found);
   });
 });
 

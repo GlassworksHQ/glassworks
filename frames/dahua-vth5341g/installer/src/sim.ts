@@ -69,6 +69,13 @@ export const simRecipe: typeof real = {
 
 export const kilnSim: FrameSim = {
   recipe: simRecipe,
+  versionCheck: {
+    async requestReader(looks, signal) {
+      const { unknownPanel } = await import('../test/unknown-version');
+      return (await unknownPanel({ pace: 8 })).reader(looks, signal);
+    },
+    patch: async (backup, branding) => (await import('../test/unknown-version')).madeUpPatch(backup, branding),
+  },
   android: async () => demoAndroid,
   props: { [UPDATE_SERVICE_PROP]: '1' },
   installLog: [

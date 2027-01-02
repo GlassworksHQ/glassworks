@@ -93,10 +93,15 @@ function hasAppendedDtb(kernel: Uint8Array): boolean {
 
 const allZero = (d: Uint8Array) => d.every((x) => x === 0);
 
-function same(a: Uint8Array, b: Uint8Array): boolean {
+/** How many bytes may still be compared. Below 0 it gave up, and nothing is known. */
+export interface CompareBudget { bytes: number }
+function same(a: Uint8Array, b: Uint8Array, budget?: CompareBudget): boolean {
   if (a.length !== b.length) return false;
-  for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return false;
-  return true;
+  const most = Math.min(a.length, budget?.bytes ?? Infinity);
+  let i = 0;
+  while (i < most && a[i] === b[i]) i++;
+  if (budget) budget.bytes -= i < a.length ? i + 1 : i;
+  return i === a.length;
 }
 
 /**
@@ -105,16 +110,16 @@ function same(a: Uint8Array, b: Uint8Array): boolean {
  * update that writes a shorter boot image over a longer one leaves the longer one's last blocks behind: the end of
  * one block, whose start the shorter image overwrote, then whole copies, such as the DTB again past the last block
  * (bootpatch-spec.md, "Leftover block copies"). So the first data in the range may also be the last bytes of a block,
- * at least a page of them. `from` is page-aligned.
+ * at least a page of them. `from` is page-aligned. `budget`: for an image nobody knows, where nearly equal data could take hours.
  */
-export function onlyZerosOrBlockCopies(img: Uint8Array, from: number, to: number, blocks: Uint8Array[], page: number): boolean {
+export function onlyZerosOrBlockCopies(img: Uint8Array, from: number, to: number, blocks: Uint8Array[], page: number, budget?: CompareBudget): boolean {
   let at = from;
   let first = true;
   while (at < to) {
     const next = Math.min(at + page, to);
     if (allZero(img.subarray(at, next))) { at = next; continue; }
-    const copy = blocks.find((b) => b.length > 0 && at + b.length <= to && same(img.subarray(at, at + b.length), b));
-    const copyEnd = copy ? at + copy.length : first ? blockEndAt(img, at, to, blocks, page) : -1;
+    const copy = blocks.find((b) => b.length > 0 && at + b.length <= to && same(img.subarray(at, at + b.length), b, budget));
+    const copyEnd = copy ? at + copy.length : first ? blockEndAt(img, at, to, blocks, page, budget) : -1;
     if (copyEnd < 0) return false;
     const padEnd = Math.min(alignUp(copyEnd, page), to);
     if (!allZero(img.subarray(copyEnd, padEnd))) return false;
@@ -128,7 +133,7 @@ export function onlyZerosOrBlockCopies(img: Uint8Array, from: number, to: number
  * Where `img[at, …)` ends if it holds the last bytes of one of `blocks`, at least `page` of them and all before `to`;
  * -1 if it doesn't. The match is anchored on the first non-zero byte, so a page of zeros can't match every zero run.
  */
-function blockEndAt(img: Uint8Array, at: number, to: number, blocks: Uint8Array[], page: number): number {
+function blockEndAt(img: Uint8Array, at: number, to: number, blocks: Uint8Array[], page: number, budget?: CompareBudget): number {
   let lead = 0;
   while (img[at + lead] === 0) lead++;
   const anchor = img[at + lead];
@@ -138,7 +143,8 @@ function blockEndAt(img: Uint8Array, at: number, to: number, blocks: Uint8Array[
       const start = i - lead;
       const len = b.length - start;
       if (len < page || at + len > to) continue;
-      if (same(img.subarray(at, at + len), b.subarray(start))) return at + len;
+      if (same(img.subarray(at, at + len), b.subarray(start), budget)) return at + len;
+      if (budget && budget.bytes < 0) return -1;
     }
   }
   return -1;

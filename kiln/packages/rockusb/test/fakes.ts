@@ -305,13 +305,13 @@ const FDT_MAGIC = 0xd00dfeed;
 const FDT_BEGIN_NODE = 1, FDT_END_NODE = 2, FDT_PROP = 3, FDT_END = 9;
 
 interface BuildProp { name: string; data: Uint8Array; id?: string }
-interface BuildNode { name: string; props: BuildProp[]; children: BuildNode[] }
+export interface BuildNode { name: string; props: BuildProp[]; children: BuildNode[] }
 
 const str = (s: string): Uint8Array => new TextEncoder().encode(s + '\0');
 const be32 = (n: number): Uint8Array => { const b = new Uint8Array(4); new DataView(b.buffer).setUint32(0, n >>> 0, false); return b; };
 
 /** Serializes an FDT, returning the buffer and the absolute byte offset of each prop marked with an id. */
-function buildFdt(root: BuildNode): { buf: Uint8Array; offsets: Map<string, number> } {
+export function buildFdt(root: BuildNode): { buf: Uint8Array; offsets: Map<string, number> } {
   const strings: number[] = [];
   const stringOff = new Map<string, number>();
   const intern = (name: string): number => {
