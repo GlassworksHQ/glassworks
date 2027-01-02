@@ -21,7 +21,7 @@
   "wayBack": {
     "how": "restore-backup",
     "depths": ["keep", "factory"],
-    "wipe": { "part": "misc", "why": "factory: after the restore Kiln writes Android's bootloader message to misc (recovery --wipe_data), so the panel's own recovery erases it at its next start. Only over an empty message, read back (kiln-core wipe.ts). Keep comes first: getting the original software back is what most people undo for, and a reset stays one choice away" }
+    "wipe": { "part": "misc", "why": "factory: after the restore Kiln writes Android's bootloader message to misc (recovery --wipe_data), so the panel's own recovery erases it at its next start. Only where no command waits and nobody else's instruction is left, read back (kiln-core wipe.ts). Keep comes first: getting the original software back is what most people undo for, and a reset stays one choice away" }
   },
   "words": {
     "name": "Aqara S1 Plus",
