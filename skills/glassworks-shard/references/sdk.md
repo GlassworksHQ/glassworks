@@ -1091,7 +1091,7 @@ class HomeAssistantImage(val id: String, val title: String)
 ```
 
 - `id`: Opaque handle valid only for the current listing.
-- `title`: Display name supplied by Home Assistant or the image file name.
+- `title`: Display name supplied by Home Assistant or the image file name. Empty when neither is a plain name.
 
 ### MediaPlayers
 
