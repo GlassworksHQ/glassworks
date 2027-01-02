@@ -147,7 +147,7 @@
   "versionCheck.save": "**Bewaar de opstartsoftware van je paneel.** Die blijft op je computer en zit niet in het rapport. Gooi hem niet weg: je hebt hem nodig om alles terug te zetten.",
   "versionCheck.save.button": "Bewaren",
   "versionCheck.save.again": "Nog een keer bewaren",
-  "versionCheck.send": "**Stuur het rapport.** Je ziet eerst alles. Er staat geen serienummer en niets persoonlijks in. Wil je het antwoord per e-mail? Vul daar je adres in.",
+  "versionCheck.send": "**Stuur het rapport.** Je ziet eerst alles. Kiln laat serienummers en persoonlijke gegevens weg die het herkent, dus kijk het even na. Wil je het antwoord per e-mail? Vul daar je adres in.",
   "versionCheck.number": "Na het versturen krijgt het een nummer. Heb je een issue op GitHub, schrijf dat nummer daar dan in.",
   "versionCheck.see": "Rapport bekijken",
   "versionCheck.again": "Opnieuw controleren",

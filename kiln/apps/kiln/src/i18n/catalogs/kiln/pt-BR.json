@@ -147,7 +147,7 @@
   "versionCheck.save": "**Salve o software de inicialização do seu painel.** Ele fica no seu computador e não faz parte do relatório. Guarde-o: é o que permite desfazer tudo.",
   "versionCheck.save.button": "Salvar",
   "versionCheck.save.again": "Salvar de novo",
-  "versionCheck.send": "**Envie o relatório.** Você vê tudo antes. Ele não tem número de série nem nada pessoal. Quer a resposta por e-mail? Adicione seu endereço ali.",
+  "versionCheck.send": "**Envie o relatório.** Você vê tudo antes. O Kiln deixa de fora os números de série e os dados pessoais que reconhece, então dê uma olhada rápida. Quer a resposta por e-mail? Adicione seu endereço ali.",
   "versionCheck.number": "Depois de enviado, ele recebe um número. Se você tem uma issue no GitHub, basta escrever esse número lá.",
   "versionCheck.see": "Ver o relatório",
   "versionCheck.again": "Verificar de novo",

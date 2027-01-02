@@ -147,7 +147,7 @@
   "versionCheck.save": "**Guarda el software de arranque de tu panel.** Se queda en tu ordenador y no forma parte del informe. Consérvalo: hace falta para deshacer los cambios.",
   "versionCheck.save.button": "Guardar",
   "versionCheck.save.again": "Guardar otra vez",
-  "versionCheck.send": "**Envía el informe.** Primero lo ves entero. No contiene número de serie ni nada personal. ¿Quieres la respuesta por correo? Añade ahí tu dirección.",
+  "versionCheck.send": "**Envía el informe.** Primero lo ves entero. Kiln omite los números de serie y los datos personales que reconoce, así que échale un vistazo. ¿Quieres la respuesta por correo? Añade ahí tu dirección.",
   "versionCheck.number": "Al enviarlo recibe un número. Si tienes una incidencia en GitHub, escribe allí ese número.",
   "versionCheck.see": "Ver el informe",
   "versionCheck.again": "Comprobar otra vez",

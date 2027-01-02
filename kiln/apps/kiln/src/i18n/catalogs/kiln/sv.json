@@ -147,7 +147,7 @@
   "versionCheck.save": "**Spara panelens startprogramvara.** Den stannar på din dator och ingår inte i rapporten. Behåll den: den behövs för att återställa panelen.",
   "versionCheck.save.button": "Spara",
   "versionCheck.save.again": "Spara igen",
-  "versionCheck.send": "**Skicka rapporten.** Du ser allt först. Den innehåller inget serienummer och inget personligt. Vill du ha svaret via e-post? Lägg till din adress där.",
+  "versionCheck.send": "**Skicka rapporten.** Du ser allt först. Kiln utelämnar serienummer och personliga uppgifter som det känner igen, så ta en snabb titt. Vill du ha svaret via e-post? Lägg till din adress där.",
   "versionCheck.number": "När den är skickad får den ett nummer. Har du ett ärende på GitHub skriver du bara numret där.",
   "versionCheck.see": "Visa rapporten",
   "versionCheck.again": "Kontrollera igen",

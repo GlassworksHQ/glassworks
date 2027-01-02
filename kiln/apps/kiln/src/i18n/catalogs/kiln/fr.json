@@ -147,7 +147,7 @@
   "versionCheck.save": "**Enregistre le logiciel de démarrage de ton panneau.** Il reste sur ton ordinateur et ne fait pas partie du rapport. Garde-le : il sert à revenir en arrière.",
   "versionCheck.save.button": "Enregistrer",
   "versionCheck.save.again": "Enregistrer à nouveau",
-  "versionCheck.send": "**Envoie le rapport.** Tu le vois d’abord en entier. Il ne contient ni numéro de série ni rien de personnel. Tu veux la réponse par e-mail ? Ajoutes-y ton adresse.",
+  "versionCheck.send": "**Envoie le rapport.** Tu le vois d’abord en entier. Kiln retire les numéros de série et les informations personnelles qu’il reconnaît, alors jettes-y un coup d’œil. Tu veux la réponse par e-mail ? Ajoutes-y ton adresse.",
   "versionCheck.number": "Une fois envoyé, il reçoit un numéro. Si tu as un ticket sur GitHub, écris-y simplement ce numéro.",
   "versionCheck.see": "Voir le rapport",
   "versionCheck.again": "Vérifier à nouveau",

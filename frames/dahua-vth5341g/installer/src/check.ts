@@ -120,14 +120,14 @@ const bmp = (d: Uint8Array) => {
 
 /** The stock ones have 9. */
 const MOST_FILES = 64;
-async function resources(second: Uint8Array): Promise<{ text: string; entries: RsceEntry[] }> {
-  if (!second.length) return { text: 'none', entries: [] };
-  if (!isRsce(second)) return { text: `${second.length} bytes, not a resource image (starts ${toHex(second.slice(0, 4).buffer)})`, entries: [] };
+async function resources(second: Uint8Array): Promise<{ text: string; entries: RsceEntry[]; looked: boolean }> {
+  if (!second.length) return { text: 'none', entries: [], looked: true };
+  if (!isRsce(second)) return { text: `${second.length} bytes, not a resource image (starts ${toHex(second.slice(0, 4).buffer)})`, entries: [], looked: true };
   const r = parseRsce(second);
-  if (r.entries.length > MOST_FILES) return { text: `${r.entries.length} files, too many to look into`, entries: [] };
+  if (r.entries.length > MOST_FILES) return { text: `${r.entries.length} files, too many to look into`, entries: [], looked: false };
   const wrong = await rsceHashMismatches(r);
   const others = r.entries.filter((e) => !isTree(e)).map((e) => `${name(e.path)} ${/\.bmp$/i.test(e.path) ? bmp(e.data) : e.size}`);
-  return { text: `${r.entries.length} files, checksums ${wrong.length ? `wrong for ${names(wrong)}` : 'ok'}; ${others.join(', ') || 'no logos'}`, entries: r.entries };
+  return { text: `${r.entries.length} files, checksums ${wrong.length ? `wrong for ${names(wrong)}` : 'ok'}; ${others.join(', ') || 'no logos'}`, entries: r.entries, looked: true };
 }
 
 const isTree = (e: RsceEntry) => /\.dtb$/i.test(e.path);
@@ -156,6 +156,8 @@ function trees(entries: readonly RsceEntry[]): string {
   return [...alike].map(([what, files]) => `${files.join(' ')}: ${what}`).join('; ') || 'none';
 }
 
+const isCc = (d: Uint8Array) => d.length > 0 && d.every((x) => x === 0xcc);
+const CC = 'every byte is cc: this Loader doesn\'t let it be read';
 const isText = (d: Uint8Array) => d.length < MiB && !d.includes(0);
 
 function fstab(texts: Texts): string {
@@ -246,6 +248,7 @@ function kindOf(d: Uint8Array): string {
   return 'other data';
 }
 
+const MOST_RC = 150;
 /** An ext4 on the panel, read in pieces that are kept, and only so much of it and for so long. */
 async function openFs(panel: PanelReader, part: string, onRead: () => void, PIECE = 32 * 1024): Promise<Ext4> {
   const MOST = 96 * MiB, UNTIL = Date.now() + 120_000;
@@ -294,13 +297,24 @@ const small = async (fs: Ext4, path: string, most = 8 * MiB) => {
   if (!isFile || size > most) throw new Error(`${path} is ${isFile ? `${size} bytes` : 'no file'}`);
   return fs.readFile(path);
 };
-const filesIn = async (fs: Ext4, path: string) => (await fs.readdir(path)).map((e) => e.name).filter((n) => n !== '.' && n !== '..').sort();
-async function rcFiles(fs: Ext4, dir: string, label: string, into: Texts) {
-  for (const folder of [dir, `${dir}/hw`]) {
-    for (const file of (await filesIn(fs, folder).catch(() => [])).filter((n) => n.endsWith('.rc')).slice(0, 150)) {
-      try { into.set(`${label}/${file}`, dec.decode(await small(fs, `${folder}/${file}`, 256 * 1024))); } catch { /* one that can't be read names no service */ }
+/** Throws when that can't be told: `exists` would say that it isn't there. */
+const isThere = (fs: Ext4, path: string) => fs.resolve(path).then(() => true, (e: unknown) => {
+  if (e instanceof Error && e.message === `${path} doesn't exist`) return false;
+  throw e;
+});
+/** Nothing when there is no such folder. Throws when it can't be read. */
+const filesIn = async (fs: Ext4, path: string) => (await isThere(fs, path) ? await fs.readdir(path) : []).map((e) => e.name).filter((n) => n !== '.' && n !== '..').sort();
+/** The init files of a partition, by partition and path. Returns how many files and folders couldn't be read. */
+async function rcFiles(fs: Ext4, dir: string, label: string, into: Texts): Promise<number> {
+  let unread = 0;
+  for (const folder of ['', 'hw/']) {
+    const found = (await filesIn(fs, `${dir}/${folder}`.replace(/\/$/, '')).catch(() => { unread++; return []; })).filter((n) => n.endsWith('.rc'));
+    unread += Math.max(0, found.length - MOST_RC);
+    for (const file of found.slice(0, MOST_RC)) {
+      try { into.set(`${label}/${folder}${file}`, dec.decode(await small(fs, `${dir}/${folder}${file}`, 256 * 1024))); } catch { unread++; }
     }
   }
+  return unread;
 }
 
 export const versionCheck: VersionCheck = {
@@ -319,31 +333,43 @@ export const versionCheck: VersionCheck = {
         throw e;
       }
     } } }) as PanelReader;
-    /** An answer out of files of the panel: whether all of them could be read. */
-    const all = (text: string) => { signal?.throwIfAborted(); return seen.lost ? `${text} (not all of it: the connection was lost)` : text; };
+    /** What couldn't be read of the files that several lines are made of. */
+    const unread = { init: 0, props: 0 };
+    const texts: Texts = new Map(), opened = new Map<string, Ext4>();
+    let files: Ramdisk | undefined;
+    /** An answer out of files of the panel. It says first when some of them are missing: what it doesn't name can be in those. */
+    const all = (text: string, from: readonly ('init' | 'props' | 'build')[] = []) => {
+      signal?.throwIfAborted();
+      const missing = seen.lost ? ['the connection was lost'] : !from.length ? [] : [
+        !files && from.some((x) => x !== 'build') && 'the ramdisk', ...['system', 'vendor'].map((part) => !opened.has(part) && part),
+        unread.init > 0 && from.includes('init') && `${unread.init} init file${unread.init > 1 ? 's or folders' : ' or folder'}`,
+        unread.props > 0 && from.some((x) => x !== 'init') && `${unread.props} file${unread.props > 1 ? 's' : ''} with properties`,
+      ].filter((x) => x !== false);
+      return missing.length ? `(not all read: ${missing.join(', ')}) ${text}` : text;
+    };
     /** Adds a line. Its place is where it is asked for, its answer what `read` gives or why there is none. */
-    const say = async (label: string, keep: number, read: () => Promise<string> | string, { rank = 1, usesPanel = false, usesFiles = usesPanel }: { rank?: Part['rank']; usesPanel?: boolean; usesFiles?: boolean } = {}) => {
+    const say = async (label: string, keep: number, read: () => Promise<string> | string, { rank = 1, usesPanel = false, from }: { rank?: Part['rank']; usesPanel?: boolean; from?: Parameters<typeof all>[1] } = {}) => {
       const part: Part = { text: `${label}: not read, the connection was lost`, keep, rank };
       parts.push(part);
       if (seen.lost && usesPanel) return;
-      try { const text = await read(); part.text = `${label}: ${usesFiles ? all(text) : text}`; } catch (e) {
+      try { const text = await read(); part.text = `${label}: ${from ? all(text, from) : text}`; } catch (e) {
         signal?.throwIfAborted();
         part.text = `${label}: couldn't tell (${said(e)})`;
       }
     };
-    const PANEL = { usesPanel: true }, FILES = { usesFiles: true };
+    const PANEL = { usesPanel: true, from: [] };
     parts.push({ text: 'Read-only check of a version Kiln doesn\'t know. Nothing was written.', keep: 90, rank: 0 });
     parts.push({ text: `Chip ${name(panel.chip)}, flash ${panel.sectors || '?'} sectors.${connected ? ` Connected ${connected}.` : ''}`, keep: 130, rank: 0 });
     const model: Part = { text: 'Model: not read', keep: 150, rank: 0 }, changed: Part = { text: '', keep: 150, rank: 0 };
     parts.push(model, changed);
     parts.push({ text: `Partitions, hex sectors: ${panel.table.startsWith(TABLE_2021) ? `as 2021 up to security, then ${panel.table.slice(TABLE_2021.length)}` : panel.table}`, keep: 450, rank: 0 });
 
-    let look: BootLook | undefined, files: Ramdisk | undefined, by: string | undefined;
+    let look: BootLook | undefined, by: string | undefined;
     let newRamdisk: number | undefined;
     await say('Boot', 220, async () => {
       const size = panel.size('boot') ?? 0;
       const first = await panel.read('boot', 0, size, (n) => { onProgress('boot', n / size); });
-      if (first.every((x) => x === 0xcc)) return 'every byte is cc: this Loader doesn\'t let it be read';
+      if (isCc(first)) return CC;
       seen.boot = first;
       const sha = `sha256:${toHex(await crypto.subtle.digest('SHA-256', first as Uint8Array<ArrayBuffer>))}`;
       let again: Uint8Array;
@@ -353,7 +379,7 @@ export const versionCheck: VersionCheck = {
       }
       seen.equal = same(first, again);
       return seen.equal ? `2 reads equal, ${sha}` : `2 reads differ from byte 0x${hex(differsAt(first, again))}, first ${sha}`;
-    }, { rank: 0, usesPanel: true, usesFiles: false });
+    }, { rank: 0, usesPanel: true });
     const image = seen.boot;
     const needBoot = <T>(f: (img: Uint8Array) => T) => () => { if (!image) throw new Error('no boot image'); return f(image); };
     const needLook = <T>(f: (b: BootLook) => T) => () => { if (!look) throw new Error('the boot image couldn\'t be taken apart'); return f(look); };
@@ -370,16 +396,21 @@ export const versionCheck: VersionCheck = {
     if (leftover && image) {
       await say('Leftover', 190, async () => `${leftover.length} bytes at 0x${hex(leftover.from)} after the last block, ${leftover.kind}, sha256:${toHex(await crypto.subtle.digest('SHA-256', image.slice(leftover.from, leftover.from + leftover.length)))}`, { rank: 0 });
     }
-    const texts: Texts = new Map();
-    let packing = '', entries: RsceEntry[] = [];
+    let packing = '', entries: RsceEntry[] = [], noTrees = 'the boot image couldn\'t be taken apart', fstabs = true;
     /** Its startup software was looked into, and nobody had changed it. */
     let original = false;
     if (look && image) {
       const unpacked = await unpackRamdisk(look.ramdiskData).catch((e: unknown) => { packing = said(e); return undefined; });
       files = unpacked?.files;
       packing ||= unpacked?.compression ?? '';
-      for (const [name, e] of files ?? []) if (/\.(rc|sh|prop)$|^fstab\.|^prop\.default$/.test(name) && isText(e.data)) texts.set(name, dec.decode(e.data));
-      entries = await resources(look.secondData).then((r) => r.entries, () => []);
+      for (const [file, e] of files ?? []) {
+        if (!/\.(rc|sh|prop)$|^fstab\.|^prop\.default$/.test(file)) continue;
+        if (isText(e.data)) texts.set(file, dec.decode(e.data));
+        else if (file.endsWith('.rc')) unread.init++;
+        else if (file.startsWith('fstab.')) fstabs = false;
+        else if (!file.endsWith('.sh')) unread.props++;
+      }
+      noTrees = await resources(look.secondData).then((r) => { entries = r.entries; return r.looked ? 'no device tree' : 'the second stage has too many files'; }, () => 'the second stage couldn\'t be taken apart');
       // the patcher unpacks without a limit, and looks at what is after the last block: only what was unpacked with one goes to it
       by = files && changedBy(files);
       const magisk = !by && files ? await isMagiskPatched(upTo(image, look.end), 0).catch(() => undefined) : undefined;
@@ -390,9 +421,9 @@ export const versionCheck: VersionCheck = {
     else if (image && !original) changed.text = 'Whether its startup software was changed before isn\'t known.';
     else parts.splice(parts.indexOf(changed), 1);
     await say('Command line', 120, needLook((b) => startLine(b.cmdline)));
-    await say('Kernel', 90, needBoot((img) => {
-      const k = bootKernelLine(img);
-      return `${k ? kernel(k) : 'no version line'}, arm64 ${yes(look ? dec.decode(look.kernelData.subarray(0x38, 0x3c)) === 'ARM\x64' : false)}`;
+    await say('Kernel', 90, needLook((b) => {
+      const k = image && bootKernelLine(image);
+      return `${k ? kernel(k) : 'no version line found'}, arm64 ${yes(dec.decode(b.kernelData.subarray(0x38, 0x3c)) === 'ARM\x64')}`;
     }));
 
     // the boot change, in memory. First with everything, then without our splash, to tell the two apart
@@ -436,16 +467,16 @@ export const versionCheck: VersionCheck = {
 
     // these need system and vendor, and decide more than the rest: they get their place here, and their answer below
     const later = (label: string, keep: number, rank: Part['rank'] = 0) => { const part: Part = { text: `${label}: not read`, keep, rank }; parts.push(part); return part; };
-    const fill = async (part: Part, f: () => Promise<string> | string) => {
+    const fill = async (part: Part, f: () => Promise<string> | string, from?: Parameters<typeof all>[1]) => {
       const label = part.text.split(':')[0];
-      try { part.text = `${label}: ${all(await f())}`; } catch (e) { signal?.throwIfAborted(); part.text = `${label}: couldn't tell (${said(e)})`; }
+      try { part.text = `${label}: ${all(await f(), from)}`; } catch (e) { signal?.throwIfAborted(); part.text = `${label}: couldn't tell (${said(e)})`; }
     };
     const loads = later('Driver load', 150), driver = later('Driver', 250), dogs = later('Watchdog', 220);
     const config = later('Kernel config', 260);
     let tree: ReturnType<typeof treeFacts> | undefined;
     await say('Restart codes', 120, needLook(() => {
       const all = entries.filter(isTree), main = mainTree(entries);
-      if (!main) throw new Error('no device tree');
+      if (!main) throw new Error(noTrees);
       const facts = treeFacts(main.data), same = all.every((e) => JSON.stringify(treeFacts(e.data)) === JSON.stringify(facts));
       tree = facts;
       return `${facts.reboot} (${same ? `all ${all.length} device trees agree` : `of ${name(main.path.split('/').at(-1) ?? '')}, another one differs`})`;
@@ -456,8 +487,8 @@ export const versionCheck: VersionCheck = {
     const logs = later('Magisk logs', 480);
 
     await say('Second stage', 0, needLook(async (b) => (await resources(b.secondData)).text), { rank: 2 });
-    await say('Alarm pins', 100, () => { const main = mainTree(entries); if (!main) throw new Error('no device tree'); return alarmPins(main); });
-    await say('Device trees', 0, () => trees(entries), { rank: 2 });
+    await say('Alarm pins', 100, () => { const main = mainTree(entries); if (!main) throw new Error(noTrees); return alarmPins(main); });
+    await say('Device trees', 0, () => { if (!mainTree(entries)) throw new Error(noTrees); return trees(entries); }, { rank: 2 });
     await say('Ramdisk', 0, needLook(() => {
       if (!files) throw new Error(packing);
       const r = files, init = r.get('init')?.data;
@@ -465,64 +496,76 @@ export const versionCheck: VersionCheck = {
       const missing = USUAL_FILES.filter((n) => /^(init|sbin\/|fstab|sepolicy)/.test(n) && !r.has(n)), more = [...r.keys()].filter((n) => !USUAL_FILES.includes(n)).sort();
       return `${packing}, ${r.size} files, init ${init?.[18] === 0xb7 ? 'arm64' : init?.[18] === 0x28 ? 'arm32' : 'other'}, missing of the usual: ${names(missing)}, also: ${names(more)}`;
     }), { rank: 2 });
-    await say('fstab', 0, needFiles(() => fstab(texts)), { rank: 2 });
+    await say('fstab', 0, needFiles(() => `${fstabs ? '' : '(not all read) '}${fstab(texts)}`), { rank: 2 });
     const bootProps = later('Boot props', 60, 1);
 
     const from = panel.bytesRead;
     const progress = () => { onProgress('system', Math.min(0.95, (panel.bytesRead - from) / (40 * MiB))); };
     onProgress('system', 0);
+    /** The files with properties that could be read. */
     const builds: string[] = [];
-    const opened = new Map<string, Ext4>();
+    const readProps = async (fs: Ext4, paths: readonly string[]) => {
+      for (const path of paths) { try { if (await isThere(fs, path)) builds.push(dec.decode(await small(fs, path, MiB))); } catch { unread.props++; } }
+    };
+    let root = '';
     /** A file by the path init uses. */
     const open = async (path: string, most?: number) => {
       const [, top = '', rest = ''] = /^\/(system|vendor)(\/.*)$/.exec(path) ?? [];
       const fs = opened.get(top);
-      if (!fs) throw new Error(`${path} isn't in system or vendor`);
-      return small(fs, top === 'system' && await fs.exists('/system/bin') ? path : rest, most);
+      if (!fs) throw new Error(`${path} isn't in system or vendor, or that couldn't be opened`);
+      return small(fs, top === 'system' ? root + rest : rest, most);
     };
     await say('System', 190, async () => {
       const fs = await openFs(panel, 'system', progress);
+      // the root of the whole system, from Android 9 on
+      root = await isThere(fs, '/system/bin') ? '/system' : '';
       opened.set('system', fs);
-      const root = await fs.exists('/bin/adbd') ? '' : '/system';
-      for (const f of [`${root}/build.prop`, `${root}/etc/prop.default`]) builds.push(dec.decode(await small(fs, f, MiB).catch(() => new Uint8Array(0))));
-      await rcFiles(fs, `${root}/etc/init`, 'system', texts);
+      await readProps(fs, [`${root}/build.prop`, `${root}/etc/prop.default`]);
+      unread.init += await rcFiles(fs, `${root}/etc/init`, 'system', texts);
       const adbd = await small(fs, `${root}/bin/adbd`).then((d) => {
         const has = (s: string) => yes(findText(d, s) >= 0);
         return `adbd ${d.length} bytes, has ${ADB_SWITCH}: ${has(ADB_SWITCH)}, ro.adb.secure: ${has('ro.adb.secure')}`;
       }, (e: unknown) => `adbd couldn't be read (${said(e)})`);
-      const missing: string[] = [], more: string[] = [];
+      const missing: string[] = [], more: string[] = [], closed: string[] = [];
       for (const [dir, ours] of Object.entries(APP_FOLDERS) as [string, readonly string[]][]) {
-        const there = await filesIn(fs, `${root}/${dir}`);
+        const there = await filesIn(fs, `${root}/${dir}`).catch(() => undefined);
+        if (!there) { closed.push(dir); continue; }
         missing.push(...ours.filter((n) => !there.includes(n)));
         more.push(...there.filter((n) => !ours.includes(n) && !USUAL_APPS.has(n)));
       }
-      return `${adbd}.${await fs.exists(`${root}/media/bootanimation.zip`) ? '' : ' No boot animation.'} App folders we mask: ${missing.length ? `missing ${names(missing)}` : 'all 22 there'}; others: ${names(more)}`;
+      const animation = await isThere(fs, `${root}/media/bootanimation.zip`).then((x) => (x ? '' : ' No boot animation.'), () => ' Boot animation not known.');
+      const ours = closed.length === 2 ? '' : missing.length ? `missing ${names(missing)}` : closed.length ? 'all others there' : 'all 22 there';
+      return `${adbd}.${animation} App folders we mask: ${[closed.length ? `${closed.join(' and ')} couldn't be read` : '', ours].filter(Boolean).join(', ')}${closed.length === 2 ? '' : `; others: ${names(more)}`}`;
     }, { rank: 0, ...PANEL });
     await say('Vendor', 50, async () => {
       const fs = await openFs(panel, 'vendor', progress);
       opened.set('vendor', fs);
-      for (const f of ['/build.prop', '/default.prop']) builds.push(dec.decode(await small(fs, f, MiB).catch(() => new Uint8Array(0))));
-      await rcFiles(fs, '/etc/init', 'vendor', texts);
-      const modules = await filesIn(fs, '/lib/modules').catch((): string[] => []);
-      return `modules: ${names(modules)}, overlays: ${names(await filesIn(fs, '/overlay').catch(() => []))}`;
+      await readProps(fs, ['/build.prop', '/default.prop']);
+      unread.init += await rcFiles(fs, '/etc/init', 'vendor', texts);
+      const inside = (path: string) => filesIn(fs, path).then(names, () => 'couldn\'t be read');
+      return `modules: ${await inside('/lib/modules')}, overlays: ${await inside('/overlay')}`;
     }, PANEL);
-    await say('Version', 110, () => { if (!builds.some(Boolean)) throw new Error('no build.prop'); return props(builds, PROPS) || 'as 2021'; }, FILES);
-    await say('Init', 200, () => { if (!texts.size) throw new Error('no init files'); return initLines(texts); }, FILES);
-    model.text = `Model: ${all(modelOf([...builds, ...texts.values()], builds.some(Boolean), files?.get('init')?.data))}`;
-    bootProps.text = `Boot props: ${builds.length || files ? props([...texts.values(), ...builds], BOOT_PROPS) || 'none named' : 'couldn\'t tell (no file with them was read)'}`;
+    const NO_PROPS = 'no file with properties could be read';
+    await say('Version', 110, () => {
+      if (!builds.length) throw new Error(NO_PROPS);
+      return props(builds, PROPS) || (PROPS.some((n) => valueOf(builds, n)) ? 'as 2021' : 'none named');
+    }, { from: ['build'] });
+    await say('Init', 200, () => { if (!texts.size) throw new Error('no init files'); return initLines(texts); }, { from: ['init'] });
+    model.text = `Model: ${all(modelOf([...builds, ...texts.values()], builds.length > 0, files?.get('init')?.data), ['init', 'props'])}`;
+    await fill(bootProps, () => { if (!builds.length && !files) throw new Error(NO_PROPS); return props([...texts.values(), ...builds], BOOT_PROPS) || 'none named'; }, ['props']);
 
     // what the last starts can have died of (coordtmp BOOT-FAIL part 3; research/hardware.md has why)
     const rc = rcLines(texts);
     await fill(loads, async () => {
-      const loaders: string[] = [];
-      let unread = 0;
-      for (const path of scripts(rc).slice(0, 30)) {
+      const loaders: string[] = [], started = scripts(rc);
+      let closed = Math.max(0, started.length - 30);
+      for (const path of started.slice(0, 30)) {
         const text = texts.get(path.slice(1)) ?? await open(path, 256 * 1024).then((d) => dec.decode(d), () => undefined);
-        if (text === undefined) unread++; else if (/\b(insmod|modprobe)\b/.test(text)) loaders.push(path);
+        if (text === undefined) closed++; else if (/\b(insmod|modprobe)\b/.test(text)) loaders.push(path);
       }
-      return rc.length ? driverLoads(rc, loaders, unread) : 'no init files could be read';
-    });
-    await fill(config, needLook(async (b) => configLine(await kernelConfig(b.kernelData), rc)));
+      return rc.length ? driverLoads(rc, loaders, closed) : 'no init files could be read';
+    }, ['init']);
+    await fill(config, needLook(async (b) => configLine(await kernelConfig(b.kernelData), rc)), ['init']);
     const programs = new Map<string, string>();
     const dogIn = (d: Uint8Array) => (findText(d, WATCHDOG_DEV) >= 0 ? 'device' : findText(d, 'watchdog') >= 0 ? 'word' : 'no');
     await fill(driver, async () => {
@@ -536,14 +579,14 @@ export const versionCheck: VersionCheck = {
       // one without a service line is named under Init
       if (path) programs.set(service, await open(path, 24 * MiB).then(dogIn, () => 'unread'));
     }
-    await fill(dogs, () => watchdogLine(rc, tree?.watchdogs ?? 'not read', programs));
+    await fill(dogs, () => watchdogLine(rc, tree?.watchdogs ?? 'not read', programs), ['init']);
     let set = 'not known';
     await fill(usb, () => {
       const lines = usbLines(rc, tree?.usb ?? 'not read', USB_PROPS.flatMap((n) => { const all = [...new Set([...texts.values(), ...builds].flatMap((t) => valueOf([t], n) ?? []))].filter((x) => x !== ''); return all.length ? [`${n}=${all.map(list).join(', then ')}`] : []; }));
       set = lines.set;
       return lines.usb;
-    });
-    await fill(usbSet, () => set);
+    }, ['init', 'props']);
+    await fill(usbSet, () => set, ['init']);
     if (!seen.lost) {
       await fill(logs, async () => {
         // in its own small pieces, so nothing of a file beside them is read
@@ -556,6 +599,7 @@ export const versionCheck: VersionCheck = {
 
     await say('U-Boot', 50, async () => {
       const d = await panel.read('uboot', 0, panel.size('uboot') ?? 0);
+      if (isCc(d)) return CC;
       const copy = (n: number) => d.subarray(n * MiB, (n + 1) * MiB);
       const line = /U-Boot \d{4}\.\d\d(?:-\d{1,5}-g[\da-f]{7,12}|)(?:-dirty|)(?: \([A-Z][a-z]{2} \d\d 20\d\d - \d\d:\d\d:\d\d(?: [+-]\d{4}|)\)|)/.exec(dec.decode(d.subarray(0, MiB)).replace(/[^\x20-\x7e]/g, ' '))?.[0];
       const signTag = new DataView(d.buffer, d.byteOffset, d.byteLength).getUint32(1024, true), start = dec.decode(d.subarray(0, 6));
@@ -565,9 +609,10 @@ export const versionCheck: VersionCheck = {
       const kinds: string[] = [];
       for (const part of ['cache', 'metadata', 'oem', 'userdata']) kinds.push(`${part} ${panel.size(part) === undefined ? 'missing' : kindOf(await panel.read(part, 0, TYPE_BYTES))}`);
       const waiting: string[] = [];
-      for (const at of [0, BCB_LATE]) { const m = readBootMessage(await panel.read('misc', at, BCB_BYTES)); if (m) waiting.push(`${/^(boot|update)-/.test(m.command) ? name(m.command) : 'something unknown'} at 0x${hex(at)}`); }
-      const r = readBootHeader(await panel.read('recovery', 0, TYPE_BYTES));
-      return `${kinds.join(', ')}; misc asks for ${waiting.join(', ') || 'nothing at 0x0 and 0x4000'}; recovery ${r ? `v${r.version}, kernel ${r.kernel.size}` : 'no boot image'}`;
+      let closed = false;
+      for (const at of [0, BCB_LATE]) { const d = await panel.read('misc', at, BCB_BYTES); if (isCc(d)) { closed = true; continue; } const m = readBootMessage(d); if (m) waiting.push(`${/^(boot|update)-/.test(m.command) ? name(m.command) : 'something unknown'} at 0x${hex(at)}`); }
+      const first = await panel.read('recovery', 0, TYPE_BYTES), r = readBootHeader(first);
+      return `${kinds.join(', ')}; misc ${closed ? 'can\'t be read (all cc)' : `asks for ${waiting.join(', ') || 'nothing at 0x0 and 0x4000'}`}; recovery ${r ? `v${r.version}, kernel ${r.kernel.size}` : isCc(first) ? 'can\'t be read (all cc)' : 'no boot image'}`;
     }, PANEL);
     onProgress('system', 1);
     parts.push({ text: `Read ${Math.round(panel.bytesRead / MiB)} MiB in ${Math.round((Date.now() - began) / 1000)} s.`, keep: 40, rank: 0 });

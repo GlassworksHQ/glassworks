@@ -119,6 +119,8 @@ export interface Oddities {
   pins?: readonly number[];
   /** Its vendor has an init file that sets what a panic does, and starts a script that isn't there. */
   late?: boolean;
+  /** Files and folders whose blocks can't be found, as `vendor/overlay`. */
+  broken?: readonly string[];
   /** The USB setting of its vendor's build.prop, and its product's name. */
   usb?: string;
   product?: string;
@@ -180,10 +182,11 @@ export const MAGISK_LOGS = {
 `,
 };
 
-async function filesystem(blocks: number, fill: (fs: Ext4) => Promise<void>): Promise<Disk> {
+async function filesystem(blocks: number, fill: (fs: Ext4) => Promise<void>, broken: readonly string[] = []): Promise<Disk> {
   const disk = new Disk(new MemoryStore(), 4096, blocks, { zeroed: true });
   const fs = await mkfs(disk, { journalBlocks: 1024, time: 1_592_272_800, uuid: new Uint8Array(16).fill(0x5a) });
   await fill(fs);
+  for (const path of broken) { const n = await fs.inode(await fs.resolve(path)); n.iblock[0]! ^= 0xff; await fs.putInode(n); }
   await fs.flush();
   return disk;
 }
@@ -220,6 +223,7 @@ export async function unknownPanel(o: Oddities = {}): Promise<UnknownPanel> {
   // partitions no check may look into: a read of them would show up in `commands`, and this in a report
   for (const part of ['security', 'dhstorage', 'logo', 'frp', 'backup']) device.writeSectors(lbaOf(part), text('SECRET-UNIT-7F3K9'.padEnd(512, '.')));
 
+  const brokenIn = (part: string) => (o.broken ?? []).filter((p) => p.startsWith(`${part}/`)).map((p) => p.slice(part.length));
   const system = await filesystem(16_384, async (fs) => {
     for (const dir of ['/app', '/priv-app', '/bin', '/media', '/etc', '/etc/init']) await fs.mkdir(dir, DIR);
     for (const [dir, names] of Object.entries(APP_FOLDERS)) for (const name of names) await fs.mkdir(`/${dir}/${name}`, DIR);
@@ -233,14 +237,15 @@ export async function unknownPanel(o: Oddities = {}): Promise<UnknownPanel> {
       ...(o.personal ? [`ro.lamy.hwid=${serial}`, `ro.lamy.product.subtype=${mail}`, `ro.adb.secure=${serial}`] : []),
       ...(o.model ? [`ro.lamy.hwid=${o.model}`, `ro.lamy.product.subtype=${o.model}`] : []),
       'ro.serialno=SECRET-UNIT-7F3K9'].join('\n')), ATTRS);
-  });
+  }, brokenIn('system'));
   const vendor = await filesystem(8192, async (fs) => {
     for (const dir of ['/lib', '/lib/modules', '/overlay', '/etc', '/etc/init']) await fs.mkdir(dir, DIR);
     await fs.writeFile('/lib/modules/lamydriver.ko', o.real?.ko ?? fakeModule(['register_pm_notifier', 'misc_register', 'misc_deregister', 'mod_timer', 'printk'], ['init_module', 'cleanup_module', ...(o.personal ? [`watchdog_${hex}`] : [])], '', o.personal ? `vermagic=4.4.1-${mail} SMP ${serial} preempt\0depends=${hex},${mail}\0` : undefined), ATTRS);
     if (o.late) await fs.writeFile('/etc/init/late.rc', text('on init\n    write /proc/sys/kernel/panic 20\nservice load /vendor/bin/load.sh\n    class core\n'), ATTRS);
+    if (o.late) { await fs.mkdir('/etc/init/hw', DIR); await fs.writeFile('/etc/init/hw/late.rc', text('on boot\n    write /proc/sys/kernel/panic_on_oops 0\n'), ATTRS); }
     if (o.personal) for (const name of [`wifi-${hex}.ko`, mail]) { await fs.writeFile(`/lib/modules/${name}`, text('x'), ATTRS); await fs.mkdir(`/overlay/${name}`, DIR); }
     await fs.writeFile('/build.prop', text(o.real?.vendor ?? `persist.sys.usb.config=${o.personal ? serial : o.usb ?? 'mtp'}\nro.product.dahua.model=Snj\nro.lamy.version=V4.400.0000000.6.R\n`), ATTRS);
-  });
+  }, brokenIn('vendor'));
   const cache = await filesystem(8192, async (fs) => {
     await fs.mkdir('/recovery', DIR);
     await fs.writeFile('/recovery/last_log', text('SECRET-UNIT-7F3K9 recovery\n'.repeat(400)), ATTRS);

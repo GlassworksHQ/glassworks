@@ -99,6 +99,7 @@ describe('the check of a version Kiln doesn\'t know', () => {
     const steps = screen.getAllByRole('listitem').filter((li) => /\*?(Save your|Send the)/.test(li.textContent));
     expect(steps[0]!.textContent).toContain("Save your panel's startup software.");
     expect(steps[1]!.textContent).toMatch(/Send the report\..*it gets a number/);
+    expect(steps[1]!.textContent).toContain('serial numbers and personal details it recognizes, so have a quick look'); // no promise: a name nobody knows is quoted
     expect(button('Save it')!.className).toContain('ember');
     expect(button('See the report')!.className).not.toContain('ember');
     await press('Save it');

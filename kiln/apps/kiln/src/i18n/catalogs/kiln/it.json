@@ -147,7 +147,7 @@
   "versionCheck.save": "**Salva il software di avvio del tuo pannello.** Resta sul tuo computer e non fa parte del rapporto. Conservalo: serve per tornare indietro.",
   "versionCheck.save.button": "Salva",
   "versionCheck.save.again": "Salva di nuovo",
-  "versionCheck.send": "**Invia il rapporto.** Prima lo vedi tutto. Non contiene il numero di serie né nulla di personale. Vuoi la risposta via email? Aggiungi lì il tuo indirizzo.",
+  "versionCheck.send": "**Invia il rapporto.** Prima lo vedi tutto. Kiln toglie i numeri di serie e i dati personali che riconosce, quindi dagli un’occhiata. Vuoi la risposta via email? Aggiungi lì il tuo indirizzo.",
   "versionCheck.number": "Dopo l’invio riceve un numero. Se hai una segnalazione su GitHub, scrivi lì quel numero.",
   "versionCheck.see": "Vedi il rapporto",
   "versionCheck.again": "Controlla di nuovo",

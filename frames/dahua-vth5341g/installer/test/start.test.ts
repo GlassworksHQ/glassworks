@@ -108,7 +108,7 @@ describe('the init files', () => {
 });
 
 it('a kernel without its config, a ramdisk that is too large, and who changed one', () => {
-  expect(configLine(undefined, [])).toBe('no config in the kernel. init: no panic line');
+  expect(configLine(undefined, [])).toBe('no config found in the kernel. init: no panic line');
   const blocks = { kernel: { addr: 0x1000, size: 0x1000 }, ramdisk: { addr: 0x3000, size: 0x800 }, second: { addr: 0x4000, size: 0x100 } };
   expect(memoryLine(0x1800, blocks, 'initrd=0x62000001,0x1000')).toBe('new ramdisk 6144 bytes (was 2048), initrd= allows 4096, TOO LARGE, new overlaps: ramdisk and second');
   const has = (...names: string[]) => changedBy(new Map(names.map((n) => [n, { mode: 0, uid: 0, gid: 0, rdevMajor: 0, rdevMinor: 0, data: new Uint8Array(0) }])) as never);

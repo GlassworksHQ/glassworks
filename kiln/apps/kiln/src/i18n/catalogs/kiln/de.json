@@ -147,7 +147,7 @@
   "versionCheck.save": "**Speichere die Startsoftware deines Panels.** Sie bleibt auf deinem Computer und ist nicht Teil des Berichts. Heb sie auf: Ein Zurücksetzen braucht sie.",
   "versionCheck.save.button": "Speichern",
   "versionCheck.save.again": "Noch einmal speichern",
-  "versionCheck.send": "**Schick den Bericht ab.** Du siehst vorher alles. Er enthält keine Seriennummer und nichts Persönliches. Du möchtest die Antwort per E-Mail? Trag dort deine Adresse ein.",
+  "versionCheck.send": "**Schick den Bericht ab.** Du siehst vorher alles. Kiln lässt Seriennummern und persönliche Angaben weg, die es erkennt. Schau also kurz drüber. Du möchtest die Antwort per E-Mail? Trag dort deine Adresse ein.",
   "versionCheck.number": "Nach dem Absenden bekommt er eine Nummer. Wenn du ein Issue auf GitHub hast, schreib dort einfach diese Nummer hinein.",
   "versionCheck.see": "Bericht ansehen",
   "versionCheck.again": "Noch einmal prüfen",

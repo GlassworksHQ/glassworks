@@ -113,7 +113,7 @@ const CONFIG = ['PANIC_TIMEOUT', 'PANIC_ON_OOPS', 'WATCHDOG', 'DW_WATCHDOG', 'WA
 export function configLine(config: string | undefined, rc: readonly RcLine[]): string {
   const panic = unique(rc.filter((l) => /\/proc\/sys\/kernel\/panic/.test(l.line)).map(at));
   const tail = `init: ${panic.join('; ') || 'no panic line'}`;
-  if (config === undefined) return `no config in the kernel. ${tail}`;
+  if (config === undefined) return `no config found in the kernel. ${tail}`;
   const values = new Map<string, string>();
   for (const line of config.split('\n')) { const eq = line.indexOf('='); if (eq > 0 && !values.has(line.slice(0, eq))) values.set(line.slice(0, eq), line.slice(eq + 1)); }
   const set = CONFIG.map((k) => ({ k, value: values.get(`CONFIG_${k}`) }));

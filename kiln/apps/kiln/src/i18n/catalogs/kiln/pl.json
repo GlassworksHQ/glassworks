@@ -147,7 +147,7 @@
   "versionCheck.save": "**Zapisz oprogramowanie startowe panelu.** Zostaje na Twoim komputerze i nie jest częścią raportu. Zachowaj je: jest potrzebne do cofnięcia zmian.",
   "versionCheck.save.button": "Zapisz",
   "versionCheck.save.again": "Zapisz ponownie",
-  "versionCheck.send": "**Wyślij raport.** Najpierw zobaczysz go w całości. Nie ma w nim numeru seryjnego ani niczego osobistego. Chcesz odpowiedź e-mailem? Podaj tam swój adres.",
+  "versionCheck.send": "**Wyślij raport.** Najpierw zobaczysz go w całości. Kiln pomija numery seryjne i dane osobowe, które rozpozna, więc rzuć na niego okiem. Chcesz odpowiedź e-mailem? Podaj tam swój adres.",
   "versionCheck.number": "Po wysłaniu dostanie numer. Jeśli masz zgłoszenie na GitHubie, po prostu wpisz tam ten numer.",
   "versionCheck.see": "Zobacz raport",
   "versionCheck.again": "Sprawdź ponownie",

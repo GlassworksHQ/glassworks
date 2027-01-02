@@ -71,7 +71,7 @@ describe('the report on a 2020 panel', () => {
 
   it('counts in what the init files of system and vendor say, and a script it couldn\'t read', async () => {
     const { text } = await made({ late: true });
-    expect(line(text, 'Kernel config')).toMatch(/init: write \/proc\/sys\/kernel\/panic 20 @ on init \(late\.rc\)$/);
+    expect(line(text, 'Kernel config')).toMatch(/init: write \/proc\/sys\/kernel\/panic 20 @ on init \(late\.rc\); write \/proc\/sys\/kernel\/panic_on_oops 0 @ on boot \(late\.rc\)$/); // two files of one name
     expect(line(text, 'Driver load')).toMatch(/\(init\.lamy\.rc\); 1 script of init couldn't be read$/);
   });
 
@@ -193,6 +193,67 @@ describe('it only reads, and only where it may', () => {
     await expect((await p.reader(all)).read('boot', 32 * 1024 * 1024, 512)).rejects.toThrow("boot isn't read there");
     expect(Object.keys(panel).filter((k) => /write|flash|reset|reboot|erase/i.test(k))).toEqual([]);
     expect(NotARead).toBeDefined();
+  });
+});
+
+describe('what couldn\'t be read is never said to be missing, none or as it should be', () => {
+  it('folders of vendor and system, and the rest of their lines stays', async () => {
+    const { text } = await made({ broken: ['vendor/lib/modules', 'vendor/overlay', 'system/priv-app', 'system/media'] });
+    expect(line(text, 'Vendor')).toBe('Vendor: modules: couldn\'t be read, overlays: couldn\'t be read');
+    expect(line(text, 'System')).toMatch(/^System: adbd \d+ bytes, has .*\. Boot animation not known\. App folders we mask: priv-app couldn't be read, all others there; others: none$/);
+    expect(line(text, 'Driver')).toMatch(/^Driver: couldn't tell \(/);
+  });
+
+  it('init files: every line that is made of them says first that some are missing', async () => {
+    for (const broken of [['vendor/etc/init/late.rc'], ['vendor/etc/init/hw']]) {
+      const { text } = await made({ late: true, broken });
+      for (const label of ['Driver load', 'Watchdog', 'Kernel config', 'USB', 'USB set by init', 'Init']) expect(line(text, label), label).toContain(`${label}: (not all read: 1 init file or folder) `);
+      expect(line(text, 'Version')).not.toContain('not all read');
+    }
+  });
+
+  it('files with properties', async () => {
+    const one = (await made({ broken: ['system/build.prop'] })).text;
+    for (const label of ['Model', 'Version', 'Boot props', 'USB']) expect(line(one, label), label).toMatch(/^[\w -]+: \(not all read: 1 file with properties\) /);
+    expect(line(one, 'Version')).toContain('lamy.version=V4.400.0000000.6.R');
+    const p = await unknownPanel({ broken: ['system/build.prop', 'vendor/build.prop'] });
+    p.device.writeSectors(lbaOf('boot'), new Uint8Array(1 << 20).fill(7));
+    const none = (await run(p)).text;
+    expect(line(none, 'Boot props')).toBe('Boot props: couldn\'t tell (no file with properties could be read)');
+    expect(line(none, 'Version')).toBe('Version: couldn\'t tell (no file with properties could be read)');
+    expect(line(none, 'Kernel')).toBe('Kernel: couldn\'t tell (the boot image couldn\'t be taken apart)');
+    for (const label of ['Init', 'Kernel config', 'USB']) expect(line(none, label), label).toMatch(/not all read: the ramdisk|couldn't tell/);
+    expect(none).not.toContain('Device trees: none');
+  });
+
+  it('a whole partition', async () => {
+    const p = await unknownPanel();
+    p.device.writeSectors(lbaOf('vendor'), new Uint8Array(65536).fill(9));
+    const { text } = await run(p);
+    for (const label of ['Driver load', 'Kernel config', 'Init', 'Version', 'Model']) expect(line(text, label), label).toMatch(/^[\w ]+: \(not all read: vendor\) /);
+  });
+
+  it('the second stage', async () => {
+    const p = await unknownPanel(), b = await madeUpBoot(), v = new DataView(b.buffer), up = (n: number) => Math.ceil(n / 2048) * 2048;
+    b[2048 + up(v.getUint32(8, true)) + up(v.getUint32(16, true)) + 512]! ^= 0xff;
+    p.device.writeSectors(lbaOf('boot'), b);
+    const { text } = await run(p);
+    for (const label of ['Restart codes', 'Alarm pins']) expect(line(text, label)).toBe(`${label}: couldn't tell (the second stage couldn't be taken apart)`);
+    expect(text).not.toContain('Device trees: none');
+  });
+
+  it('a Loader that answers with cc for the other partitions', async () => {
+    const p = await unknownPanel();
+    for (const [part, n] of [['uboot', 4 << 20], ['misc', 0x5000], ['recovery', 4096]] as const) p.device.writeSectors(lbaOf(part), new Uint8Array(n).fill(0xcc));
+    const { text } = await run(p);
+    expect(line(text, 'U-Boot')).toBe('U-Boot: every byte is cc: this Loader doesn\'t let it be read');
+    expect(line(text, 'Others')).toMatch(/; misc can't be read \(all cc\); recovery can't be read \(all cc\)$/);
+  });
+
+  it('a property that no file has isn\'t as in 2021', async () => {
+    const real = { ko: new Uint8Array(0), adbd: new Uint8Array(4), prop: 'x=1', defaults: '', vendor: 'y=1' };
+    expect(line((await made({ real })).text, 'Version')).toBe('Version: none named');
+    expect(line((await made({ real: { ...real, prop: 'ro.product.model=px30_evb' } })).text, 'Version')).toBe('Version: as 2021');
   });
 });
 

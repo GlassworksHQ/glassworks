@@ -147,7 +147,7 @@
   "versionCheck.save": "**Save your panel's startup software.** It stays on your computer and isn't part of the report. Keep it: it's what an undo needs.",
   "versionCheck.save.button": "Save it",
   "versionCheck.save.again": "Save it again",
-  "versionCheck.send": "**Send the report.** You see all of it first. It has no serial number and nothing personal. Want the answer by email? Add your address there.",
+  "versionCheck.send": "**Send the report.** You see all of it first. Kiln leaves out serial numbers and personal details it recognizes, so have a quick look. Want the answer by email? Add your address there.",
   "versionCheck.number": "Once it's sent, it gets a number. If you have an issue on GitHub, just write that number there.",
   "versionCheck.see": "See the report",
   "versionCheck.again": "Check again",
