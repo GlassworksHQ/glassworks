@@ -13,19 +13,25 @@ const MILESTONES: readonly [string, string][] = [
 ];
 
 export function logLines(text: string): string {
-  const all = text.split('\n').map((l) => LINE.exec(l)).filter((m) => m !== null);
-  const [first] = all, last = all.at(-1);
+  const all = text.split('\n').flatMap((l) => {
+    const m = LINE.exec(l);
+    if (!m) return [];
+    const [, mo, d, h, min, sec, ms, says = ''] = m;
+    return [{ at: Date.UTC(2000, Number(mo) - 1, Number(d), Number(h), Number(min), Number(sec), Number(ms)), says }];
+  });
+  const first = all.at(0), last = all.at(-1);
   if (!first || !last) return 'no line of Magisk\'s';
-  const at = ([, mo, d, h, m, s, ms]: RegExpExecArray) => Date.UTC(2000, Number(mo) - 1, Number(d), Number(h), Number(m), Number(s), Number(ms));
-  const since = (m: RegExpExecArray) => { const t = (at(m) - at(first)) / 1000; return t < 0 || t > 3600 ? 'clock changed' : t.toFixed(1); };
-  const told = MILESTONES.flatMap(([says, name]) => { const m = all.find((l) => l[7]!.includes(says)); return m ? [`${name} ${since(m)}`] : []; });
+  const since = ({ at }: { at: number }) => { const t = (at - first.at) / 1000; return t < 0 || t > 3600 ? 'clock changed' : t.toFixed(1); };
+  const told = MILESTONES.flatMap(([says, name]) => { const m = all.find((l) => l.says.includes(says)); return m ? [`${name} ${since(m)}`] : []; });
   // any other line can name an app or a file of its owner's, so only its time is told
-  if (MILESTONES.some(([says]) => last[7]!.includes(says))) return `${told.join(', ')}, and nothing after it`;
+  if (MILESTONES.some(([says]) => last.says.includes(says))) return `${told.join(', ')}, and nothing after it`;
   return `${told.join(', ') || 'no milestone'}; last ${since(last)} another line`;
 }
 
+/** Whether it is in the partition's root. Throws when that can't be read: `exists` would say that it isn't there. */
+export const inRoot = async (fs: Ext4, name: string) => (await fs.readdir('/')).some((e) => e.name === name);
 export async function readLog(fs: Ext4, name: string): Promise<string> {
-  if (!await fs.exists(`/${name}`)) return 'missing';
+  if (!await inRoot(fs, name)) return 'missing';
   const inode = await fs.inode(await fs.resolve(`/${name}`));
   const { size, isFile } = await fs.stat(`/${name}`);
   const time = `${new Date(inode.dv.getUint32(16, true) * 1000).toISOString().slice(0, 16).replace('T', ' ')} UTC`;

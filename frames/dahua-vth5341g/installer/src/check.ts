@@ -10,8 +10,8 @@ import {
 import { Disk, Ext4 } from '@glassworks/ext4';
 import { BCB_BYTES, readBootMessage, toHex, type Looks, type PanelReader, type VersionCheck } from '@glassworks/kiln-core';
 import { parseFdt } from '@glassworks/rockusb';
-import { clean, kernel, model as modelName, name, names, version } from './clean';
-import { LOGS, readLog } from './magisk-log';
+import { clean, kernel, label, list, model as modelName, name, names, startLine, version } from './clean';
+import { LOGS, inRoot, readLog } from './magisk-log';
 import { moduleLine } from './module';
 import { WATCHDOG_DEV, changedBy, configLine, driverLoads, findText, initLine, memoryLine, rcLines, scripts, treeFacts, usbLines, watchdogLine, type Texts } from './start';
 
@@ -101,7 +101,7 @@ export function fit(parts: readonly Part[], max = TEXT_MAX): string {
     for (;;) {
       if (all().length <= max) return all();
       const spare = (p: Line) => p.text.length - floor(p);
-      const [longest] = out.filter((p) => lines(p) && (floor(p) === 0 || spare(p) >= 16)).sort((a, b) => spare(b) - spare(a));
+      const longest = out.filter((p) => lines(p) && (floor(p) === 0 || spare(p) >= 16)).sort((a, b) => spare(b) - spare(a)).at(0);
       if (!longest) break;
       cut.add(/^[^:]{1,20}(?=:)/.exec(longest.text)?.[0] ?? 'a line');
       const room = Math.max(floor(longest), longest.text.length - (all().length - max));
@@ -212,9 +212,9 @@ const props = (texts: Iterable<string>, wanted: readonly string[]) => {
   const all = [...texts], before = new Map<string, string>();
   // a value said already isn't said again, and every name without what all of them start with
   return wanted.flatMap((n) => {
-    const value = valueOf(all, n) ?? '', short = n.replace(/^ro\.(build\.(version\.)?)?/, ''), same = value.length > 8 ? before.get(value) : undefined;
+    const value = valueOf(all, n) ?? '', short = n.replace(/^ro\.(?:build\.version\.|build\.|)/, ''), same = value.length > 8 ? before.get(value) : undefined;
     before.set(value, short);
-    return !value || same || AS_2021[n] === value ? [] : [`${short}=${isVersion(n) ? version(value) : name(value)}`];
+    return !value || same || AS_2021[n] === value ? [] : [`${short}=${isVersion(n) ? version(value) : label(value)}`];
   }).join(', ');
 };
 /** The model its firmware names, and whether that is the one this frame is for. Never a guess. */
@@ -239,7 +239,8 @@ function upTo(img: Uint8Array, end: number): Uint8Array {
 function kindOf(d: Uint8Array): string {
   const v = new DataView(d.buffer, d.byteOffset, d.byteLength);
   if (d.every((x) => x === 0)) return 'zeros';
-  if (d.every((x) => x === d[0])) return `all ${hex(d[0] ?? 0)}`;
+  const first = d.at(0) ?? 0;
+  if (d.every((x) => x === first)) return `all ${hex(first)}`;
   if (v.getUint16(1024 + 56, true) === 0xef53) return 'ext4';
   if (v.getUint32(1024, true) === 0xf2f52010) return 'f2fs';
   return 'other data';
@@ -274,7 +275,8 @@ async function openFs(panel: PanelReader, part: string, onRead: () => void, PIEC
         at += d.length;
       }
       // The power went while it was in use, so its journal waits. Nothing here may write, so it's read as it is.
-      if (offset <= 1024 + 96 && offset + length > 1024 + 96) out[1024 + 96 - offset]! &= ~4;
+      const waits = 1024 + 96 - offset;
+      if (waits >= 0 && waits < length) out.set([(out.at(waits) ?? 0) & ~4], waits);
       return out;
     },
     write: () => Promise.reject(new Error('this only reads')),
@@ -285,7 +287,7 @@ async function openFs(panel: PanelReader, part: string, onRead: () => void, PIEC
   const shift = v.getUint32(24, true);
   if (shift > 6) throw new Error('a damaged ext4 superblock');
   const block = 1024 << shift;
-  return Ext4.open(new Disk(store, block, Math.floor(size / block)));
+  return Ext4.open(new Disk(store, block, Math.floor(size / block)), { dirBlocks: 1024 });
 }
 const small = async (fs: Ext4, path: string, most = 8 * MiB) => {
   const { size, isFile } = await fs.stat(path);
@@ -306,23 +308,24 @@ export const versionCheck: VersionCheck = {
   async run(whole, { patch, connected, onProgress = () => {}, signal }) {
     const began = Date.now();
     const parts: Part[] = [];
-    let lost = false;
+    /** What is known of the connection, and of the two reads of `boot`. */
+    const seen: { lost: boolean; equal: boolean; boot?: Uint8Array } = { lost: false, equal: false };
     // every read goes through here, so that no file that is passed over hides that the cable is out
     const panel: PanelReader = Object.create(whole, { read: { value: async (...where: Parameters<PanelReader['read']>) => {
-      if (lost) throw new Error('the connection was lost');
+      if (seen.lost) throw new Error('the connection was lost');
       try { return await whole.read(...where); } catch (e) {
         signal?.throwIfAborted();
-        lost ||= e instanceof DOMException || (e instanceof Error && /^USB |timed out|no progress/.test(e.message));
+        seen.lost ||= e instanceof DOMException || (e instanceof Error && /^USB |timed out|no progress/.test(e.message));
         throw e;
       }
     } } }) as PanelReader;
     /** An answer out of files of the panel: whether all of them could be read. */
-    const all = (text: string) => { signal?.throwIfAborted(); return lost ? `${text} (not all of it: the connection was lost)` : text; };
+    const all = (text: string) => { signal?.throwIfAborted(); return seen.lost ? `${text} (not all of it: the connection was lost)` : text; };
     /** Adds a line. Its place is where it is asked for, its answer what `read` gives or why there is none. */
     const say = async (label: string, keep: number, read: () => Promise<string> | string, { rank = 1, usesPanel = false, usesFiles = usesPanel }: { rank?: Part['rank']; usesPanel?: boolean; usesFiles?: boolean } = {}) => {
       const part: Part = { text: `${label}: not read, the connection was lost`, keep, rank };
       parts.push(part);
-      if (lost && usesPanel) return;
+      if (seen.lost && usesPanel) return;
       try { const text = await read(); part.text = `${label}: ${usesFiles ? all(text) : text}`; } catch (e) {
         signal?.throwIfAborted();
         part.text = `${label}: couldn't tell (${said(e)})`;
@@ -335,23 +338,23 @@ export const versionCheck: VersionCheck = {
     parts.push(model, changed);
     parts.push({ text: `Partitions, hex sectors: ${panel.table.startsWith(TABLE_2021) ? `as 2021 up to security, then ${panel.table.slice(TABLE_2021.length)}` : panel.table}`, keep: 450, rank: 0 });
 
-    let boot: Uint8Array | undefined, equal = false, look: BootLook | undefined, files: Ramdisk | undefined, by: string | undefined;
+    let look: BootLook | undefined, files: Ramdisk | undefined, by: string | undefined;
     let newRamdisk: number | undefined;
     await say('Boot', 220, async () => {
       const size = panel.size('boot') ?? 0;
       const first = await panel.read('boot', 0, size, (n) => { onProgress('boot', n / size); });
-      boot = first;
-      if (first.every((x) => x === 0xcc)) { boot = undefined; return 'every byte is cc: this Loader doesn\'t let it be read'; }
+      if (first.every((x) => x === 0xcc)) return 'every byte is cc: this Loader doesn\'t let it be read';
+      seen.boot = first;
       const sha = `sha256:${toHex(await crypto.subtle.digest('SHA-256', first as Uint8Array<ArrayBuffer>))}`;
       let again: Uint8Array;
       try { again = await panel.read('boot', 0, size, (n) => { onProgress('again', n / size); }); } catch (e) {
         signal?.throwIfAborted();
         return `read once only, ${sha} (${said(e)})`;
       }
-      equal = same(first, again);
-      return equal ? `2 reads equal, ${sha}` : `2 reads differ from byte 0x${hex(differsAt(first, again))}, first ${sha}`;
+      seen.equal = same(first, again);
+      return seen.equal ? `2 reads equal, ${sha}` : `2 reads differ from byte 0x${hex(differsAt(first, again))}, first ${sha}`;
     }, { rank: 0, usesPanel: true, usesFiles: false });
-    const image = boot as Uint8Array | undefined;
+    const image = seen.boot;
     const needBoot = <T>(f: (img: Uint8Array) => T) => () => { if (!image) throw new Error('no boot image'); return f(image); };
     const needLook = <T>(f: (b: BootLook) => T) => () => { if (!look) throw new Error('the boot image couldn\'t be taken apart'); return f(look); };
     const needFiles = <T>(f: (r: Ramdisk) => T) => () => { if (!files) throw new Error('the ramdisk couldn\'t be unpacked'); return f(files); };
@@ -369,18 +372,24 @@ export const versionCheck: VersionCheck = {
     }
     const texts: Texts = new Map();
     let packing = '', entries: RsceEntry[] = [];
+    /** Its startup software was looked into, and nobody had changed it. */
+    let original = false;
     if (look && image) {
       const unpacked = await unpackRamdisk(look.ramdiskData).catch((e: unknown) => { packing = said(e); return undefined; });
       files = unpacked?.files;
       packing ||= unpacked?.compression ?? '';
       for (const [name, e] of files ?? []) if (/\.(rc|sh|prop)$|^fstab\.|^prop\.default$/.test(name) && isText(e.data)) texts.set(name, dec.decode(e.data));
       entries = await resources(look.secondData).then((r) => r.entries, () => []);
-      // the patcher unpacks without a limit: only what was unpacked with one goes to it
-      by = files && (changedBy(files) ?? (await isMagiskPatched(leftover ? upTo(image, look.end) : image, 0).catch(() => false) ? 'Magisk' : undefined));
+      // the patcher unpacks without a limit, and looks at what is after the last block: only what was unpacked with one goes to it
+      by = files && changedBy(files);
+      const magisk = !by && files ? await isMagiskPatched(upTo(image, look.end), 0).catch(() => undefined) : undefined;
+      if (magisk) by = 'Magisk';
+      original = magisk === false;
     }
     if (by) changed.text = `ATTENTION: its startup software was already changed by ${by}. It isn't the version's own, and what follows about it is about the changed one.`;
+    else if (image && !original) changed.text = 'Whether its startup software was changed before isn\'t known.';
     else parts.splice(parts.indexOf(changed), 1);
-    await say('Command line', 120, needLook((b) => clean(b.cmdline, 400) || 'empty'));
+    await say('Command line', 120, needLook((b) => startLine(b.cmdline)));
     await say('Kernel', 90, needBoot((img) => {
       const k = bootKernelLine(img);
       return `${k ? kernel(k) : 'no version line'}, arm64 ${yes(look ? dec.decode(look.kernelData.subarray(0x38, 0x3c)) === 'ARM\x64' : false)}`;
@@ -388,16 +397,18 @@ export const versionCheck: VersionCheck = {
 
     // the boot change, in memory. First with everything, then without our splash, to tell the two apart
     await say('Dry run', 420, needBoot(async (img) => {
-      if (!equal) return 'not tried, as there is only one reliable read at best';
+      if (!seen.equal) return 'not tried, as there is only one reliable read at best';
       if (!look) return 'not tried, as the image couldn\'t be taken apart';
       if (!files) return `not tried, as its ramdisk wasn't unpacked (${packing})`;
+      if (look.after === 'unclear') return 'not tried, as it would take too long to tell what is after its last block';
+      const before = [...files];
       const odd = (now: BootLook, ours: boolean) => `${now.id === 'ok' ? '' : `, checksum ${now.id}`}${ours ? '' : ', NOT counted as patched'}`;
       const undo = async (x: Uint8Array) => { const cmp = await compareBootImages(x, img); return `Undo's comparison ${cmp.status}${cmp.status === 'mismatch' ? ` (${cmp.diffs.join(' ')})` : ''}`; };
       const tell = async (patched: Uint8Array) => {
         const now = await inspectBoot(patched), after = (await unpackRamdisk(now.ramdiskData)).files;
         newRamdisk ??= now.ramdisk.size;
-        const other = files && [...files].filter(([n, e]) => n !== 'init' && !(after.get(n) && same(after.get(n)!.data, e.data))).map(([n]) => n);
-        return `fits, ${kib(img.length - now.end)} free of ${kib(img.length)}${odd(now, await isMagiskPatched(patched, 0))}, ${other?.length === 0 ? 'nothing else in the ramdisk changed' : `also changed: ${other ? names(other) : '?'}`}, ${await undo(patched)}`;
+        const other = before.filter(([n, e]) => { const there = after.get(n); return n !== 'init' && !(there && same(there.data, e.data)); }).map(([n]) => n);
+        return `fits, ${kib(img.length - now.end)} free of ${kib(img.length)}${odd(now, await isMagiskPatched(patched, 0))}, ${other.length === 0 ? 'nothing else in the ramdisk changed' : `also changed: ${names(other)}`}, ${await undo(patched)}`;
       };
       const saved = new Map([['boot', img], ['gpt', panel.gpt]]);
       try { return await tell(await patch(saved, true)); } catch (e) {
@@ -405,16 +416,17 @@ export const versionCheck: VersionCheck = {
         if (leftover) {
           // an install stops here. What would become of it, with the extra bytes dropped, and moved along behind the new end
           const { end } = look;
-          let patched: Uint8Array | undefined;
-          const dropped = await patch(new Map([...saved, ['boot', upTo(img, end)]]), true).then((x) => { patched = x; return tell(x); }).catch((why: unknown) => `stops: ${said(why)}`);
-          const kept = patched && await (async (x) => {
+          const without = await patch(new Map([...saved, ['boot', upTo(img, end)]]), true).catch((why: unknown) => `stops: ${said(why)}`);
+          if (typeof without === 'string') return `an install stops at the leftover. Dropped: ${without}. Kept behind the new end: not tried`;
+          const dropped = await tell(without).catch((why: unknown) => `stops: ${said(why)}`);
+          const kept = await (async (x: Uint8Array) => {
             const at = (await inspectBoot(x)).end, tail = img.subarray(end, leftover.from + leftover.length);
             if (at + tail.length > x.length) return `no room, ${at + tail.length - x.length} bytes too many`;
             const both = x.slice();
             both.set(tail, at);
             return `fits, ${kib(x.length - at - tail.length)} free${odd(await inspectBoot(both), true)}, ${await undo(both)}`;
-          })(patched).catch((why: unknown) => `stops: ${said(why)}`);
-          return `an install stops at the leftover. Dropped: ${dropped}. Kept behind the new end: ${kept ?? 'not tried'}`;
+          })(without).catch((why: unknown) => `stops: ${said(why)}`);
+          return `an install stops at the leftover. Dropped: ${dropped}. Kept behind the new end: ${kept}`;
         }
         const without = await patch(saved, false).then(tell).catch((why: unknown) => (said(why) === said(e) ? 'the same' : `stops: ${said(why)}`));
         return `stops: ${said(e)}. Without our splash: ${without}`;
@@ -429,7 +441,7 @@ export const versionCheck: VersionCheck = {
       try { part.text = `${label}: ${all(await f())}`; } catch (e) { signal?.throwIfAborted(); part.text = `${label}: couldn't tell (${said(e)})`; }
     };
     const loads = later('Driver load', 150), driver = later('Driver', 250), dogs = later('Watchdog', 220);
-    await say('Kernel config', 260, needLook(async (b) => configLine(await kernelConfig(b.kernelData), rcLines(texts))), { rank: 0 });
+    const config = later('Kernel config', 260);
     let tree: ReturnType<typeof treeFacts> | undefined;
     await say('Restart codes', 120, needLook(() => {
       const all = entries.filter(isTree), main = mainTree(entries);
@@ -503,12 +515,14 @@ export const versionCheck: VersionCheck = {
     const rc = rcLines(texts);
     await fill(loads, async () => {
       const loaders: string[] = [];
+      let unread = 0;
       for (const path of scripts(rc).slice(0, 30)) {
-        const text = texts.get(path.slice(1)) ?? await open(path, 256 * 1024).then((d) => dec.decode(d), () => '');
-        if (/\b(insmod|modprobe)\b/.test(text)) loaders.push(path);
+        const text = texts.get(path.slice(1)) ?? await open(path, 256 * 1024).then((d) => dec.decode(d), () => undefined);
+        if (text === undefined) unread++; else if (/\b(insmod|modprobe)\b/.test(text)) loaders.push(path);
       }
-      return rc.length ? driverLoads(rc, loaders) : 'no init files could be read';
+      return rc.length ? driverLoads(rc, loaders, unread) : 'no init files could be read';
     });
+    await fill(config, needLook(async (b) => configLine(await kernelConfig(b.kernelData), rc)));
     const programs = new Map<string, string>();
     const dogIn = (d: Uint8Array) => (findText(d, WATCHDOG_DEV) >= 0 ? 'device' : findText(d, 'watchdog') >= 0 ? 'word' : 'no');
     await fill(driver, async () => {
@@ -525,25 +539,25 @@ export const versionCheck: VersionCheck = {
     await fill(dogs, () => watchdogLine(rc, tree?.watchdogs ?? 'not read', programs));
     let set = 'not known';
     await fill(usb, () => {
-      const lines = usbLines(rc, tree?.usb ?? 'not read', USB_PROPS.flatMap((n) => { const set = [...new Set([...texts.values(), ...builds].map((t) => valueOf([t], n)).filter(Boolean))]; return set.length ? [`${n}=${set.map((x) => name(x!)).join(', then ')}`] : []; }));
+      const lines = usbLines(rc, tree?.usb ?? 'not read', USB_PROPS.flatMap((n) => { const all = [...new Set([...texts.values(), ...builds].flatMap((t) => valueOf([t], n) ?? []))].filter((x) => x !== ''); return all.length ? [`${n}=${all.map(list).join(', then ')}`] : []; }));
       set = lines.set;
       return lines.usb;
     });
     await fill(usbSet, () => set);
-    if (!lost) {
+    if (!seen.lost) {
       await fill(logs, async () => {
         // in its own small pieces, so nothing of a file beside them is read
         const fs = await openFs(panel, 'cache', () => {}, TYPE_BYTES);
         const told: string[] = [];
         for (const log of LOGS) told.push(`${log} ${await readLog(fs, log).catch((e: unknown) => `couldn't be read (${said(e)})`)}`);
-        return `${told.join(' | ')} | folder /magisk ${yes(await fs.exists('/magisk'))}`;
+        return `${told.join(' | ')} | folder /magisk ${await inRoot(fs, 'magisk').then(yes, () => 'not known')}`;
       });
     }
 
     await say('U-Boot', 50, async () => {
       const d = await panel.read('uboot', 0, panel.size('uboot') ?? 0);
       const copy = (n: number) => d.subarray(n * MiB, (n + 1) * MiB);
-      const line = /U-Boot \d{4}\.\d\d(?:-\d{1,5}-g[\da-f]{7,12})?(?:-dirty)?(?: \([A-Z][a-z]{2} \d\d 20\d\d - \d\d:\d\d:\d\d(?: [+-]\d{4})?\))?/.exec(dec.decode(d.subarray(0, MiB)).replace(/[^\x20-\x7e]/g, ' '))?.[0];
+      const line = /U-Boot \d{4}\.\d\d(?:-\d{1,5}-g[\da-f]{7,12}|)(?:-dirty|)(?: \([A-Z][a-z]{2} \d\d 20\d\d - \d\d:\d\d:\d\d(?: [+-]\d{4}|)\)|)/.exec(dec.decode(d.subarray(0, MiB)).replace(/[^\x20-\x7e]/g, ' '))?.[0];
       const signTag = new DataView(d.buffer, d.byteOffset, d.byteLength).getUint32(1024, true), start = dec.decode(d.subarray(0, 6));
       return `${line ?? 'no version text'}, starts ${start === 'LOADER' ? '"LOADER"' : toHex(d.slice(0, 6).buffer)}, signed ${yes(signTag !== 0)}, its 4 copies ${[1, 2, 3].every((n) => same(copy(0), copy(n))) ? 'equal' : 'differ'}`;
     }, PANEL);
@@ -559,7 +573,7 @@ export const versionCheck: VersionCheck = {
     parts.push({ text: `Read ${Math.round(panel.bytesRead / MiB)} MiB in ${Math.round((Date.now() - began) / 1000)} s.`, keep: 40, rank: 0 });
     return {
       text: fit(parts),
-      ...(by ? { changed: true } : image && equal ? { backup: { boot: image, gpt: panel.gpt } } : {}),
+      ...(by ? { changed: true } : image && original && seen.equal ? { backup: { boot: image, gpt: panel.gpt } } : {}),
     };
   },
 };

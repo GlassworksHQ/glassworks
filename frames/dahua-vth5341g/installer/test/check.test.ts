@@ -69,6 +69,18 @@ describe('the report on a 2020 panel', () => {
     expect(line((await made({ pins: [17, 33, 99, 101, 103, 104, 105, 108, 110, 111] })).text, 'Alarm pins')).toBe('Alarm pins: missing 13, also 33');
   });
 
+  it('counts in what the init files of system and vendor say, and a script it couldn\'t read', async () => {
+    const { text } = await made({ late: true });
+    expect(line(text, 'Kernel config')).toMatch(/init: write \/proc\/sys\/kernel\/panic 20 @ on init \(late\.rc\)$/);
+    expect(line(text, 'Driver load')).toMatch(/\(init\.lamy\.rc\); 1 script of init couldn't be read$/);
+  });
+
+  it('says whether adb is on, and the product\'s name, as they are written', async () => {
+    const { text } = await made({ usb: 'mtp,adb', product: 'Rockchip PX30' });
+    expect(line(text, 'USB')).toContain('persist.sys.usb.config=none, then mtp,adb.');
+    expect(line(text, 'Version')).toContain('product.model=Rockchip PX30');
+  });
+
   it('says so when adbd has the one switch without which Kiln never gets in, as it does from 2021 on', async () => {
     expect(line((await made({ withSwitch: true })).text, 'System')).toContain(`has ${ADB_SWITCH}: yes`);
   });
@@ -118,7 +130,7 @@ describe('the report on a 2020 panel', () => {
   it('asks for what our boot files really use', () => {
     const read = (f: string) => readFileSync(new URL(`../../tools/root/${f}`, import.meta.url), 'utf8');
     const sh = read('glassworks_frame.sh'), rc = read('glassworks.rc');
-    const words = (name: string) => new RegExp(`^${name}="([^"]+)"`, 'm').exec(sh)![1]!.split(' ');
+    const words = (name: string) => sh.split('\n').find((l) => l.startsWith(`${name}="`))?.split('"').at(1)?.split(' ') ?? [];
     expect(words('DAHUA_APP_DIRS')).toEqual(APP_FOLDERS.app);
     expect(words('DAHUA_PRIV_APP_DIRS')).toEqual(APP_FOLDERS['priv-app']);
     expect([...words('DAHUA_OUTPUT_GPIOS'), ...words('DAHUA_INPUT_GPIOS')].map(Number)).toEqual(PINS);
@@ -130,9 +142,10 @@ describe('the report on a 2020 panel', () => {
 describe('nothing of a person or of one unit gets into the report', () => {
   it('whatever the panel\'s files, folders, versions and device trees are called', async () => {
     const { text } = await made({ personal: true });
-    for (const s of [...Object.values(PERSONAL), 'alice', 'hunter2', 'home.example', PERSONAL.key.slice(0, 12)]) expect(text.match(new RegExp(`.*${s}.*`, 'gi')), s).toBeNull();
+    for (const s of [...Object.values(PERSONAL), 'alice', 'hunter2', 'home.example', 'unit7x9', PERSONAL.key.slice(0, 12)]) expect(text.split('\n').filter((l) => l.toLowerCase().includes(s.toLowerCase())), s).toEqual([]);
     // and what is the version's own is still there
     expect(line(text, 'Kernel')).toBe('Kernel: 4.4.138 and a name #7 SMP PREEMPT Tue Jun 16 10:00:00 CST 2020, arm64 yes');
+    expect(line(text, 'Command line')).toBe('Command line: buildvariant=userdebug androidboot.hardware=[removed] other (3)');
     expect(line(text, 'Model')).toMatch(/ATTENTION: NOT the DHI-VTH5341G-W/);
     expect(line(text, 'System')).toMatch(/all 22 there; others: LamyElevator other \(4\)$/);
     expect(line(text, 'Vendor')).toBe('Vendor: modules: lamydriver.ko other (2), overlays: other (2)');
@@ -255,6 +268,9 @@ describe('whatever goes wrong, there is a report', () => {
     const r = await run(p, { patch });
     expect(patch).not.toHaveBeenCalled();
     expect(line(r.text, 'Dry run')).toBe('Dry run: not tried, as its ramdisk wasn\'t unpacked (it unpacks to more than 64 MiB)');
+    // so nobody knows whether it was changed before, and it isn't offered as the original
+    expect(r.text.split('\n')[3]).toBe('Whether its startup software was changed before isn\'t known.');
+    expect([r.backup, r.changed]).toEqual([undefined, undefined]);
   });
 
   it('a stop ends it in system too, where one file that can\'t be read is passed over', async () => {

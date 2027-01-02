@@ -261,9 +261,11 @@ describe('ext4 without e2fsprogs', () => {
       const fs = await damaged(node, depth);
       await expect(fs.readdir('/d')).rejects.toThrow(/broken extent tree/);
     });
-    it('a folder far larger than any real one', async () => {
-      const fs = await damaged((v) => { head(v, 1, 0); v.setUint16(16, 30_000, true); v.setUint32(20, 100, true); });
-      await expect(fs.readdir('/d')).rejects.toThrow(/too large/);
+    it('a folder larger than the caller wants to read, and only for that caller', async () => {
+      const fs = await damaged((v) => { head(v, 1, 0); v.setUint16(16, 3, true); v.setUint32(20, 39_100, true); });
+      await expect(fs.readdir('/d')).rejects.toThrow(/corrupt/);
+      await expect((await Ext4.open(fs.disk, { dirBlocks: 2 })).readdir('/d')).rejects.toThrow(/too large/);
+      await expect((await Ext4.open(fs.disk, { dirBlocks: 3 })).readdir('/d')).rejects.toThrow(/corrupt/);
     });
   });
 

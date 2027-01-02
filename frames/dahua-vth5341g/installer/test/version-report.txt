@@ -2,7 +2,7 @@ Read-only check of a version Kiln doesn't know. Nothing was written.
 Chip PX30, flash 15269888 sectors. Connected through the boot ROM, picked again.
 Model: can't be read here, no file names it. Its /init knows DHI-VTH5321G-W DHI-VTH5341G-W
 Partitions, hex sectors: as 2021 up to security, then cache+c0000 system+300000 metadata+8000 vendor+c0000 oem+40000 logo+4000 dhstorage+4000 frp+400 userdata+933bdf
-Boot: 2 reads equal, sha256:3c934cfee4e5455c874cce9dcf8221cbd1e326ab5847bd1d6de81c04a7204e25
+Boot: 2 reads equal, sha256:0eb5c5ef28430bd06e0a528fca2ed6b4727570947d9ac80f8ce93a93371bab6b
 Header: v0, page 2048, kernel 9000000@40008000, ramdisk 208894@41000000, second 1238016@40f00000, Android 5, checksum not ours, as in 2021, ends at 0x9f7800, after it empty, signed: no
 Command line: buildvariant=userdebug
 Kernel: 4.4.138 #7 SMP PREEMPT Tue Jun 16 10:00:00 CST 2020, arm64 yes
@@ -15,7 +15,7 @@ Restart codes: loader 5242c301, bootloader 5242c301, recovery 5242c303 (all 3 de
 USB: props: persist.sys.usb.config=none, then mtp. device tree: usb@ff300000 otg okay. adbd started on sys.usb.config=adb
 USB set by init: setprop sys.usb.configfs 1 @ on boot (init.rc)
 Init and Magisk: split policy yes, selinux_version no, two-stage no, recovery or Android 9+ folders: none
-Memory: new ramdisk 212426 bytes (was 208894), no initrd= limit, new overlaps: none
+Memory: new ramdisk 212425 bytes (was 208894), no initrd= limit, new overlaps: none
 Magisk logs: magisk.log missing | magisk.log.bak missing | folder /magisk no
 Second stage: 5 files, checksums ok; logo.bmp 1024x600x8, logo_kernel.bmp 1024x600x8
 Alarm pins: the same 10 as 2021

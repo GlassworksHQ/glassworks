@@ -27,7 +27,8 @@ const SHARE: Record<CheckStage, [from: number, size: number]> = { boot: [0, 0.34
 /** Before this much is through, or this soon, a time left would only be a guess. */
 const TELL_AFTER = 0.04, TELL_AFTER_MS = 2_500;
 
-type State = { at: 'running'; stage: CheckStage; done: number; began: number } | { at: 'done'; facts: VersionFacts; save?: 'busy' | 'saved' | 'failed' } | { at: 'stopped'; why: unknown };
+/** `again`: why a newer check didn't begin. The finished report stays. */
+type State = { at: 'running'; stage: CheckStage; done: number; began: number } | { at: 'done'; facts: VersionFacts; save?: 'busy' | 'saved' | 'failed'; again?: { why: unknown } } | { at: 'stopped'; why: unknown };
 
 export interface VersionCheckView {
   /** Starts it: call it straight from the click, which opens the browser's list. Undefined: this page offers none. */
@@ -63,7 +64,7 @@ export function useVersionCheck(session: StandardSession, s: Pick<WizardState, '
     frame: session.standard.id, about: failure.diagnosis, failure: state.facts, found: checkNote(state.facts), browser: browserLine(), stopped: stopFor(failure),
   }) : undefined;
   useStopHere(subject);
-  if (!offered || !wizard) return {};
+  if (!offered) return {};
 
   const start = () => {
     if (running.current) return; // one click, one check
@@ -71,15 +72,15 @@ export function useVersionCheck(session: StandardSession, s: Pick<WizardState, '
     running.current = mine;
     setBusy(true);
     let began: number | undefined;
-    const live = (next: State | undefined) => { if (running.current === mine) { setBusy(false); setState(next); } };
-    const end = (next: State | undefined) => { live(next); if (running.current === mine) running.current = undefined; };
+    const live = (next: State | undefined | ((s?: State) => State)) => { if (running.current === mine) { setBusy(false); setState(next); } };
+    const end = (next: Parameters<typeof live>[0]) => { live(next); if (running.current === mine) running.current = undefined; };
     wizard.checkVersion((stage, fraction) => {
       const [from, size] = SHARE[stage];
       began ??= Date.now();
       live({ at: 'running', stage, done: from + size * Math.min(1, Math.max(0, fraction)), began });
     }, mine.signal).then(
       (facts) => { end({ at: 'done', facts }); },
-      (why: unknown) => { end(mine.signal.aborted ? undefined : { at: 'stopped', why }); },
+      (why: unknown) => { end(mine.signal.aborted ? undefined : (s) => (s?.at === 'done' ? { ...s, again: { why } } : { at: 'stopped', why })); },
     );
   };
   const stop = () => { running.current?.abort(); running.current = undefined; setBusy(false); setState(undefined); };
@@ -106,8 +107,14 @@ export function useVersionCheck(session: StandardSession, s: Pick<WizardState, '
       </section>
     ) };
   }
+  const ended = (e: unknown) => {
+    const why = explain(e, 2, 'none'), unpicked = nothingPicked(e);
+    // only the connect step starts the Loader of a panel that waits in its boot ROM
+    const connect = e instanceof LoaderStopped && e.why === 'warm' && <button type="button" className="btn ghost" onClick={() => { session.retryConnection(); }}>{t('common.tryAgain')}</button>;
+    return <Note tone="info" role="alert" title={unpicked ? undefined : tx(why.title)} action={connect || undefined}>{unpicked ? t('ask.notPicked') : tx(why.fix ?? why.body)}</Note>;
+  };
   if (state?.at === 'done' && subject) {
-    const { facts, save } = state;
+    const { facts, save, again } = state;
     const first = facts.backup && save !== 'saved';
     const keep = () => {
       if (!facts.backup) return;
@@ -134,17 +141,11 @@ export function useVersionCheck(session: StandardSession, s: Pick<WizardState, '
             <ReportTrigger className={first ? 'btn ghost' : 'btn ember'} subject={subject}>{t('versionCheck.see')}</ReportTrigger>
           </>)}
         </ol>
-        {picking}
+        {picking || (again && ended(again.why))}
         <Foot back={null}><button type="button" className="link" disabled={busy} onClick={start}>{t('versionCheck.again')}</button></Foot>
       </section>
     ) };
   }
   if (busy || state?.at !== 'stopped') return { start, busy, stopped: picking };
-  const why = explain(state.why, 2, 'none');
-  const unpicked = nothingPicked(state.why);
-  // only the connect step starts the Loader of a panel that waits in its boot ROM
-  const connect = state.why instanceof LoaderStopped && state.why.why === 'warm' && <button type="button" className="btn ghost" onClick={() => { session.retryConnection(); }}>{t('common.tryAgain')}</button>;
-  return { start, stopped: (
-    <Note tone="info" role="alert" title={unpicked ? undefined : tx(why.title)} action={connect || undefined}>{unpicked ? t('ask.notPicked') : tx(why.fix ?? why.body)}</Note>
-  ) };
+  return { start, stopped: ended(state.why) };
 }

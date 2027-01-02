@@ -40,16 +40,22 @@ interface Exports {
 
 const WASM_URL = new URL('./wasm/bootpatch.wasm', import.meta.url);
 
-async function fetchWasm(url: URL): Promise<ArrayBuffer | Uint8Array> {
+/** It has 220 KB. Without an end, a download that stalls would hold up every later try too, as they share it. */
+const DOWNLOAD_MS = 60_000;
+
+/** @internal */
+export async function fetchWasm(url: URL): Promise<ArrayBuffer | Uint8Array> {
   if (url.protocol === 'file:') {
     // Node (vitest): fetch() has no file: support. Hidden from the bundler on purpose.
     const fs = 'node:fs/promises';
     const { readFile } = (await import(/* @vite-ignore */ fs)) as typeof import('node:fs/promises');
     return readFile(url);
   }
-  const res = await fetch(url);
-  if (!res.ok) throw new Error(`bootpatch.wasm: HTTP ${res.status}`);
-  return res.arrayBuffer();
+  try {
+    const res = await fetch(url, { signal: AbortSignal.timeout(DOWNLOAD_MS) });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    return await res.arrayBuffer();
+  } catch (e) { throw new Error(`could not download bootpatch.wasm: ${e instanceof Error ? e.message : String(e)}`, { cause: e }); }
 }
 
 function wrap(ex: Exports): Compressor {

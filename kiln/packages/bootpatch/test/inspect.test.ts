@@ -1,7 +1,8 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { gzipSync } from 'node:zlib';
 import { inspectBoot, patchBootImage, readBootHeader, unpackRamdisk } from '../src/index';
 import { bootId } from '../src/bootimage';
+import { fetchWasm } from '../src/compress';
 import { S_IFREG, bootImage, cpioNewc, elf, pattern } from './vectors/synth';
 
 const cpio = (extra = '') => cpioNewc([{ name: 'init', mode: S_IFREG | 0o750, data: elf(0xb7, pattern(500, 1)) }, { name: 'init.rc', mode: S_IFREG | 0o750, data: `on init\n${extra}` }]);
@@ -36,6 +37,15 @@ describe('a look into a boot image', () => {
     expect(odd).toEqual(before);
   });
 
+  it('gives up on leftovers that nearly match everywhere, and says that it can\'t tell', async () => {
+    const kernel = new Uint8Array(6 << 20).fill(0x41);
+    kernel[kernel.length - 1] = 0x42;
+    const img = image({ kernel, size: 14 << 20, tail: new Uint8Array(6 << 20).fill(0x41) });
+    const began = performance.now();
+    expect((await inspectBoot(img)).after).toBe('unclear');
+    expect(performance.now() - began).toBeLessThan(3000);
+  });
+
   it('takes a ramdisk whose size counts its padding, as the patcher does', async () => {
     const packed = gz(cpio());
     const padded = new Uint8Array(Math.ceil((packed.length + 1) / 4) * 4);
@@ -57,5 +67,18 @@ describe('a look into a boot image', () => {
   it.each<[string, Uint8Array]>([['nothing', new Uint8Array(0)], ['all cc', new Uint8Array(8192).fill(0xcc)], ['a header alone', image().slice(0, 2048)], ['noise', pattern(8192, 1)]])('%s is no image, or one that says why', async (_what, d) => {
     await expect(inspectBoot(d)).rejects.toThrow();
     expect(() => readBootHeader(d)).not.toThrow();
+  });
+});
+
+describe('the download of the compressors', () => {
+  afterEach(() => { vi.unstubAllGlobals(); vi.restoreAllMocks(); });
+  it('ends when nothing comes, in words the page knows, so that the next try starts a new one', async () => {
+    const late = new AbortController();
+    const timeout = vi.spyOn(AbortSignal, 'timeout').mockReturnValue(late.signal);
+    vi.stubGlobal('fetch', (_url: URL, { signal }: RequestInit) => Promise.resolve({ ok: true, arrayBuffer: () => new Promise((_, no) => { signal!.addEventListener('abort', () => { no(signal!.reason as Error); }); }) }));
+    const load = fetchWasm(new URL('https://kiln.example/bootpatch.wasm'));
+    setTimeout(() => { late.abort(new DOMException('The operation timed out.', 'TimeoutError')); }, 5);
+    await expect(load).rejects.toThrow('could not download bootpatch.wasm: The operation timed out.');
+    expect(timeout).toHaveBeenCalledWith(60_000);
   });
 });

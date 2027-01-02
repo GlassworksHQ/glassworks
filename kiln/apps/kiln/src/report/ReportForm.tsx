@@ -196,7 +196,7 @@ export function ReportSheet({ subject, start = 'form' }: { subject: Subject; sta
     return () => { live = false; };
   }, [wants, facts, ticket, earlier, next, subject]);
   const isPublic = wants && next ? publicPreview(facts, next.reference) : undefined;
-  const found = foundText(subject.found), room = roomFor(subject.found), left = Math.max(0, roomLeft(note, subject.found));
+  const found = foundText(subject.found), room = roomFor(subject.found), left = Math.max(0, Math.min(room - note.length, roomLeft(note, subject.found))); // what the field takes, and what the report has room for
   const github = githubFor(subject, { note, works, device });
 
   useEffect(() => {

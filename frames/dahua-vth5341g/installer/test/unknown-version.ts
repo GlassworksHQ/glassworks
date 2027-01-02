@@ -68,8 +68,8 @@ export async function rsce(files: [string, Uint8Array][]): Promise<Uint8Array> {
   for (const [i, [name, d]] of files.entries()) {
     const e = 512 * (1 + i);
     out.set(enc.encode('ENTR'), e); out.set(enc.encode(name), e + 4);
-    out.set(new Uint8Array(await crypto.subtle.digest('SHA-1', d as Uint8Array<ArrayBuffer>)), e + 224);
-    v.setUint32(e + 256, 20, true); v.setUint32(e + 260, at[i]!, true); v.setUint32(e + 264, d.length, true);
+    out.set(new Uint8Array(await crypto.subtle.digest('SHA-256', d as Uint8Array<ArrayBuffer>)), e + 224);
+    v.setUint32(e + 256, 32, true); v.setUint32(e + 260, at[i]!, true); v.setUint32(e + 264, d.length, true);
     out.set(d, at[i]! * 512);
   }
   return out;
@@ -117,6 +117,11 @@ export interface Oddities {
   pace?: number;
   /** Other alarm pins in the device tree the panel takes. */
   pins?: readonly number[];
+  /** Its vendor has an init file that sets what a panic does, and starts a script that isn't there. */
+  late?: boolean;
+  /** The USB setting of its vendor's build.prop, and its product's name. */
+  usb?: string;
+  product?: string;
   /** Somebody's own values in every place a report quotes from (PERSONAL). */
   personal?: boolean;
   /** More files and folders with long names than any real panel has. */
@@ -148,7 +153,7 @@ export async function madeUpBoot(o: Oddities = {}): Promise<Uint8Array> {
   const config = gzipStored(enc.encode('CONFIG_PANIC_TIMEOUT=5\nCONFIG_WATCHDOG=y\nCONFIG_DW_WATCHDOG=y\n# CONFIG_PANIC_ON_OOPS is not set\nCONFIG_MODULE_UNLOAD=y\nCONFIG_BLK_DEV_INITRD=y\nCONFIG_RD_GZIP=y\n'));
   kernel.set(enc.encode('IKCFG_ST'), 6_000_000); kernel.set(config, 6_000_008); kernel.set(enc.encode('IKCFG_ED'), 6_000_008 + config.length);
   const packed = gzipStored(ramdisk);
-  const img = bootImage({ version: 0, pageSize: 2048, kernel, ramdisk: packed, second, cmdline: `buildvariant=userdebug${o.personal ? ` androidboot.dsn=${serial} owner=${mail} wifi.pwd=hunter2` : ''}`, id: 'sha1', size: 65536 * 512, ...(o.tail ? { tail: pattern(1024, 3) } : {}) });
+  const img = bootImage({ version: 0, pageSize: 2048, kernel, ramdisk: packed, second, cmdline: `buildvariant=userdebug${o.personal ? ` androidboot.dsn=${serial} owner=Unit7x9 wifi.pwd=hunter2 androidboot.hardware=${serial}` : ''}`, id: 'sha1', size: 65536 * 512, ...(o.tail ? { tail: pattern(1024, 3) } : {}) });
   // the maker's own kind of checksum, which isn't the usual one
   img.set((await bootId('SHA-1', [kernel, packed, second])).map((x) => x ^ 0x5a), 576);
   return img;
@@ -224,7 +229,7 @@ export async function unknownPanel(o: Oddities = {}): Promise<UnknownPanel> {
     await fs.writeFile('/media/bootanimation.zip', pattern(5000, 4), ATTRS);
     if (o.real) await fs.writeFile('/etc/prop.default', text(o.real.defaults), ATTRS);
     await fs.writeFile('/build.prop', text(o.real?.prop ?? [`ro.build.display.id=px30_evb-userdebug 8.1.0 OPM8.190505.001 eng.${o.personal ? `alice.20200616 ${mail} ${serial}` : '20200616'} test-keys`, `ro.build.version.incremental=${o.personal ? `V4.400.${hex} ${key}` : 'V4.400.0000000.6.R.20200616'}`, 'ro.build.version.release=8.1.0',
-      'ro.build.version.security_patch=2019-05-05', 'ro.build.type=userdebug', 'ro.build.tags=test-keys', 'ro.product.model=px30_evb', 'ro.board.platform=rk3326',
+      'ro.build.version.security_patch=2019-05-05', 'ro.build.type=userdebug', 'ro.build.tags=test-keys', `ro.product.model=${o.product ?? 'px30_evb'}`, 'ro.board.platform=rk3326',
       ...(o.personal ? [`ro.lamy.hwid=${serial}`, `ro.lamy.product.subtype=${mail}`, `ro.adb.secure=${serial}`] : []),
       ...(o.model ? [`ro.lamy.hwid=${o.model}`, `ro.lamy.product.subtype=${o.model}`] : []),
       'ro.serialno=SECRET-UNIT-7F3K9'].join('\n')), ATTRS);
@@ -232,8 +237,9 @@ export async function unknownPanel(o: Oddities = {}): Promise<UnknownPanel> {
   const vendor = await filesystem(8192, async (fs) => {
     for (const dir of ['/lib', '/lib/modules', '/overlay', '/etc', '/etc/init']) await fs.mkdir(dir, DIR);
     await fs.writeFile('/lib/modules/lamydriver.ko', o.real?.ko ?? fakeModule(['register_pm_notifier', 'misc_register', 'misc_deregister', 'mod_timer', 'printk'], ['init_module', 'cleanup_module', ...(o.personal ? [`watchdog_${hex}`] : [])], '', o.personal ? `vermagic=4.4.1-${mail} SMP ${serial} preempt\0depends=${hex},${mail}\0` : undefined), ATTRS);
+    if (o.late) await fs.writeFile('/etc/init/late.rc', text('on init\n    write /proc/sys/kernel/panic 20\nservice load /vendor/bin/load.sh\n    class core\n'), ATTRS);
     if (o.personal) for (const name of [`wifi-${hex}.ko`, mail]) { await fs.writeFile(`/lib/modules/${name}`, text('x'), ATTRS); await fs.mkdir(`/overlay/${name}`, DIR); }
-    await fs.writeFile('/build.prop', text(o.real?.vendor ?? `persist.sys.usb.config=${o.personal ? serial : 'mtp'}\nro.product.dahua.model=Snj\nro.lamy.version=V4.400.0000000.6.R\n`), ATTRS);
+    await fs.writeFile('/build.prop', text(o.real?.vendor ?? `persist.sys.usb.config=${o.personal ? serial : o.usb ?? 'mtp'}\nro.product.dahua.model=Snj\nro.lamy.version=V4.400.0000000.6.R\n`), ATTRS);
   });
   const cache = await filesystem(8192, async (fs) => {
     await fs.mkdir('/recovery', DIR);

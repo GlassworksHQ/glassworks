@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 Glassworks contributors
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { CBW_FLAG_IN, CBW_FLAG_OUT, NotARead, Opcode, READ_COMMANDS, ReadOnlyRockUsb, RockUsbDevice, buildCbw, downloadMaskromBoot, type RockUsbTransport } from '../src/index.ts';
 import { FakeRockUsbDevice } from './fakes.ts';
 
@@ -36,6 +36,22 @@ describe('a connection that only reads', () => {
     damaged[0] = 0;
     for (const d of [new Uint8Array(0), new Uint8Array(31), new Uint8Array(512), new Uint8Array(65536), damaged, read.subarray(0, 30)]) await expect(t.bulkOut(d)).rejects.toThrow(NotARead);
     expect(sent).toEqual([]);
+  });
+
+  it('reads away what an earlier session left, which sends nothing', async () => {
+    const inner = new FakeRockUsbDevice(), { t, dev, sent } = wire(inner);
+    expect(t.drain).toBeUndefined(); // this one can't
+    const drain = vi.fn(async () => 525);
+    let stale = true;
+    const left = new ReadOnlyRockUsb({
+      bulkOut: async (d) => { sent.push(d.slice()); await inner.bulkOut(d); },
+      bulkIn: async (n) => { const d = await inner.bulkIn(n); return stale ? new Uint8Array(n) : d; },
+      drain: async () => { stale = false; return drain(); }, close: async () => {},
+    });
+    const first = new RockUsbDevice(left);
+    expect((await first.readChipInfoFirst()).chip).toBe((await dev.readChipInfo()).chip);
+    expect(drain).toHaveBeenCalledTimes(1);
+    expect(sent.every((d) => READ_COMMANDS.includes(d[15]!))).toBe(true);
   });
 
   it('reads as ever, and every changing call of the device class stops before anything is sent', async () => {

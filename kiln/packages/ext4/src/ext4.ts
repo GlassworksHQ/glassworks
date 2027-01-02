@@ -30,8 +30,6 @@ const enc = new TextEncoder();
 const dec = new TextDecoder();
 /** The kernel's own limit (EXT4_MAX_EXTENT_DEPTH). */
 const MAX_EXTENT_DEPTH = 5;
-/** 4 MiB in 4 KiB blocks, about 100,000 files: a folder that says it has more is damaged. */
-const MAX_DIR_BLOCKS = 1024;
 
 class Group {
   constructor(readonly raw: Uint8Array) {}
@@ -91,7 +89,7 @@ export class Ext4 {
   private readonly bitmaps = new Map<number, Uint8Array>();
   private readonly sbv: DataView;
 
-  private constructor(readonly disk: Disk, readonly sb: Uint8Array, gdt: Uint8Array) {
+  private constructor(readonly disk: Disk, readonly sb: Uint8Array, gdt: Uint8Array, private readonly dirBlocksMax: number) {
     this.sbv = new DataView(sb.buffer, sb.byteOffset, sb.byteLength);
     this.blockSize = 1024 << this.sbv.getUint32(24, true);
     this.blocksPerGroup = this.sbv.getUint32(32, true);
@@ -105,8 +103,11 @@ export class Ext4 {
   }
   private readonly gdt: Uint8Array;
 
-  /** Opens the ext4 on `disk`. Throws for a filesystem this package can't change safely. */
-  static async open(disk: Disk): Promise<Ext4> {
+  /**
+   * Opens the ext4 on `disk`. Throws for a filesystem this package can't change safely. `dirBlocks`: it throws for a folder with
+   * more blocks than that, for somebody who only looks into a filesystem that may be damaged.
+   */
+  static async open(disk: Disk, { dirBlocks = Infinity }: { dirBlocks?: number } = {}): Promise<Ext4> {
     const head = await disk.store.read(SB_OFFSET, 1024);
     const dv = new DataView(head.buffer);
     if (dv.getUint16(56, true) !== EXT4_MAGIC) throw new Error('no ext4 filesystem here (bad superblock magic)');
@@ -124,7 +125,7 @@ export class Ext4 {
     const groups = Math.ceil((blocks - first) / bpg);
     const descSize = incompat & Incompat.Bit64 ? dv.getUint16(254, true) : 32;
     const gdt = await disk.read(first + 1, Math.ceil((groups * descSize) / bs));
-    return new Ext4(disk, head, gdt);
+    return new Ext4(disk, head, gdt, dirBlocks);
   }
 
   get incompat() { return this.sbv.getUint32(96, true); }
@@ -441,7 +442,7 @@ export class Ext4 {
   private async dirBlocks(dir: Inode): Promise<{ block: number; data: Uint8Array }[]> {
     const out: { block: number; data: Uint8Array }[] = [];
     const { runs } = await this.extents(dir);
-    if (runs.reduce((all, r) => all + r.count, 0) > MAX_DIR_BLOCKS) throw new Error(`inode ${dir.ino} is too large for a folder`);
+    if (runs.reduce((all, r) => all + r.count, 0) > this.dirBlocksMax) throw new Error(`inode ${dir.ino} is too large for a folder`);
     for (const r of runs) {
       for (let i = 0; i < r.count; i++) out.push({ block: r.start + i, data: await this.disk.read(r.start + i) });
     }

@@ -30,7 +30,7 @@ const PIECE = 128;
 export async function openPanelReader(transport: RockUsbTransport, l: Pick<RockUsbDirectLayout, 'chips' | 'gptSectors' | 'names' | 'parts'>, looks: Looks, signal?: AbortSignal): Promise<PanelReader> {
   if (transport.isMaskrom) throw new LoaderStopped('warm', 'this panel waits in its boot ROM, not in its Loader: nothing was sent to it');
   const dev = new RockUsbDevice(new ReadOnlyRockUsb(transport));
-  const { chip } = await dev.readChipInfo();
+  const { chip } = await dev.readChipInfoFirst(); // a try that stopped before may have left its answers in the Loader
   if (!l.chips.includes(chip)) throw new Error(`the chip says ${chip || 'nothing'}, not ${l.chips.join(' or ')}`);
   const sectors = await dev.readFlashInfo().then((f) => f.totalSectors, () => 0);
   const gpt = await dev.readLba(0, l.gptSectors);

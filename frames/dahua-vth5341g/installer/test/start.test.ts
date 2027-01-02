@@ -1,8 +1,8 @@
 // The parts of the version check that read one thing each (#5751): Magisk's log, a kernel module, the init files, and what may
 // be quoted from any of them.
 import { describe, expect, it } from 'vitest';
-import { clean, kernel, model, name, names, node, version } from '../src/clean';
-import { logLines } from '../src/magisk-log';
+import { clean, kernel, label, list, model, name, names, node, version } from '../src/clean';
+import { logLines, readLog } from '../src/magisk-log';
 import { lookAtModule, moduleLine } from '../src/module';
 import { changedBy, configLine, driverLoads, memoryLine, rcLines, scripts, watchdogLine } from '../src/start';
 import { APP_FOLDERS, SERVICES } from '../src/check';
@@ -12,6 +12,11 @@ describe('Magisk\'s log', () => {
   it('tells its milestones with their seconds, and never quotes a line', () => {
     expect(logLines(MAGISK_LOGS['magisk.log'])).toBe('started 0.0, post-fs-data 0.4, environment 0.4, post-fs-data.d 1.1, our module 1.2; last 1.4 another line');
     expect(logLines(MAGISK_LOGS['magisk.log.bak'])).toBe('started 0.0, post-fs-data 0.4, post-fs-data.d 1.0, late_start 6.8, boot-complete 24.9, and nothing after it');
+  });
+  it('a folder that can\'t be read isn\'t a missing log', async () => {
+    const fs = (readdir: () => Promise<{ name: string }[]>) => ({ readdir, exists: async () => false }) as never;
+    expect(await readLog(fs(async () => [{ name: 'recovery' }]), 'magisk.log')).toBe('missing');
+    await expect(readLog(fs(async () => { throw new Error('stopped after 120 s'); }), 'magisk.log')).rejects.toThrow('stopped after 120 s');
   });
   it('safe mode, an app\'s line, a clock that was set, and noise', () => {
     const line = (time: string, said: string) => `${time}   200   203 I : ${said}\n`;
@@ -41,6 +46,11 @@ it('a name is quoted when it can\'t be a unit\'s or a person\'s, and counted oth
   for (const known of [...SERVICES, ...APP_FOLDERS.app, ...APP_FOLDERS['priv-app'], 'framework-res__auto_generated_rro.apk', 'init.rk30board.bootmode.unknown.rc', 'dhcpcd_bt-pan', 'rk30xxnand_ko.ko.3.0.36+', 'res/images/charger/battery_scale.png']) expect(name(known)).toBe(known);
   expect(names(['LamyElevator', PERSONAL.mail, `a-${PERSONAL.number}`, PERSONAL.hex, 'two words', 'x'.repeat(80)])).toBe('LamyElevator other (5)');
   expect(names([])).toBe('none');
+  // a value with several: one that can't be quoted doesn't hide the rest
+  expect([list('mtp,adb'), list('adb'), list(`mtp,${PERSONAL.serial},adb`), list(PERSONAL.mail)]).toEqual(['mtp,adb', 'adb', 'mtp,another name,adb', 'another name']);
+  // a product can have words, one space between them, and no longer than any other name
+  expect([label('Rockchip PX30'), label('px30_evb')]).toEqual(['Rockchip PX30', 'px30_evb']);
+  for (const no of [`Rockchip ${PERSONAL.serial}`, `Panel of ${PERSONAL.mail}`, 'token abc', 'two  spaces', 'word '.repeat(14).trim(), '']) expect(label(no), no).toBe('another name');
   expect([node('watchdog@ff1e0000'), node(PERSONAL.mail), node(`usb@${PERSONAL.hex}`)]).toEqual(['watchdog@ff1e0000', 'another name', 'another name']);
 });
 
@@ -89,6 +99,7 @@ describe('the init files', () => {
     expect(driverLoads(rc, [])).toBe('1 lines for other modules');
     expect(driverLoads(rc, ['/vendor/bin/load.sh'])).toBe('by script: service load /vendor/bin/load.sh @ service load (init.rc); 1 lines for other modules');
     expect(driverLoads([], [])).toBe('no line and no script of init loads a module');
+    expect(driverLoads([], [], 2)).toBe('no line of init loads a module; 2 scripts of init couldn\'t be read');
   });
   it('who feeds a watchdog', () => {
     expect(watchdogLine(rc, 'none', new Map([['a', 'device'], ['b', 'no'], ['c', 'unread']])))

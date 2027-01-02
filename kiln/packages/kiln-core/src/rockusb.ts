@@ -17,7 +17,7 @@ import {
 } from '@glassworks/rockusb';
 import { openingUsb, rememberUsb } from '../../usbContext';
 import type { FrameUsb } from './frame';
-import { openPanelReader } from './reader';
+import { openPanelReader, type PanelReader } from './reader';
 import type { InstallerLink, LoaderDevice } from './recipe';
 
 /** What a frame says about its device over RockUSB. */
@@ -691,11 +691,14 @@ interface Attempt {
 export function webRockUsbMaskrom(l: RockUsbDirectLayout): FrameUsb {
   const begin = (picked?: USBDevice): Attempt => ({ picked, beside: 'unknown', turn: Promise.resolve(), over: false });
   let now = begin();
-  /** Until the last reader has closed its connection. */
+  /**
+   * Until the last reader has closed its connection. Whatever opens the panel waits for it: both would be the same connection,
+   * which the reader's end would close.
+   */
   let reading: Promise<void> = Promise.resolve();
   const installer = (mine: Attempt, d: USBDevice) => {
     const wanted = () => { if (mine.over) throw new LoaderStopped('notPicked', 'this try had ended already'); };
-    const run = mine.turn.then(() => openingUsb(d, async () => {
+    const run = mine.turn.then(() => reading).then(() => openingUsb(d, async () => {
       wanted();
       const t = await openWebUsbRockUsb(d);
       try {
@@ -714,6 +717,7 @@ export function webRockUsbMaskrom(l: RockUsbDirectLayout): FrameUsb {
       const d = await pickLoader();
       await beforeOpen?.();
       const mine = now = begin(d);
+      await reading;
       return openingUsb(d, async () => new RockUsbMaskromLoader(await openWebUsbRockUsb(d), undefined, {
         request: async (wanted) => {
           const late = () => new LoaderStopped('notPicked', 'the panel was picked after this try had ended');
@@ -739,7 +743,6 @@ export function webRockUsbMaskrom(l: RockUsbDirectLayout): FrameUsb {
     },
     async requestReader(looks, signal) {
       const d = await pickLoader();
-      // both would be the same connection, which the end of the one before would close: that one lets go of the panel first
       const before = reading;
       let over = () => {};
       reading = new Promise<void>((done) => { over = done; });
@@ -747,9 +750,12 @@ export function webRockUsbMaskrom(l: RockUsbDirectLayout): FrameUsb {
       try {
         signal?.throwIfAborted();
         return await openingUsb(d, async () => {
-          const t = await openWebUsbRockUsb(d), close = t.close.bind(t);
-          t.close = () => close().finally(over);
-          try { return await openPanelReader(t, l, looks, signal); } catch (e) { await t.close().catch(() => {}); throw e; }
+          const t = await openWebUsbRockUsb(d);
+          try {
+            const reader = await openPanelReader(t, l, looks, signal);
+            // at the reader's own end: the transport is also closed and opened again on the way (drain)
+            return Object.create(reader, { close: { value: () => reader.close().finally(over) } }) as PanelReader;
+          } catch (e) { await t.close().catch(() => {}); throw e; }
         });
       } catch (e) { over(); throw e; }
     },

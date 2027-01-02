@@ -36,16 +36,17 @@ const at = ({ file, on, line }: RcLine) => `${clean(line)} @ ${clean(on, 60)} ($
 
 /** The scripts init starts, by the path it names. */
 export const scripts = (rc: readonly RcLine[]) => unique(rc.flatMap(({ line }) => (/^(service|exec|exec_background|exec_start)\b/.test(line) ? line.match(/\/[\w./-]+\.sh\b/g) ?? [] : [])));
-/** `loaders`: the scripts that load a module themselves. */
-export function driverLoads(rc: readonly RcLine[], loaders: readonly string[]): string {
+/** `loaders`: the scripts that load a module themselves. `unread`: how many nobody could look into. */
+export function driverLoads(rc: readonly RcLine[], loaders: readonly string[], unread = 0): string {
   const all = rc.filter((l) => /\b(insmod|rmmod|modprobe)\b/.test(l.line)), ours = all.filter((l) => l.line.includes('lamydriver'));
   const byScript = rc.filter((l) => loaders.some((s) => l.line.includes(s))).map(at);
-  return [...unique(ours.map(at)), ...unique(byScript).map((s) => `by script: ${s}`), ...(all.length > ours.length ? [`${all.length - ours.length} lines for other modules`] : [])].join('; ') || 'no line and no script of init loads a module';
+  const found = [...unique(ours.map(at)), ...unique(byScript).map((s) => `by script: ${s}`), ...(all.length > ours.length ? [`${all.length - ours.length} lines for other modules`] : [])].join('; ') || `no line${unread ? '' : ' and no script'} of init loads a module`;
+  return unread ? `${found}; ${unread} script${unread > 1 ? 's' : ''} of init couldn't be read` : found;
 }
 
 const enc = new TextEncoder(), dec = new TextDecoder();
 export function findText(d: Uint8Array, s: string): number {
-  const want = enc.encode(s), first = want[0] ?? 0;
+  const want = enc.encode(s), first = want.at(0) ?? 0;
   for (let i = d.indexOf(first); i >= 0; i = d.indexOf(first, i + 1)) if (want.every((x, n) => d[i + n] === x)) return i;
   return -1;
 }
@@ -113,9 +114,12 @@ export function configLine(config: string | undefined, rc: readonly RcLine[]): s
   const panic = unique(rc.filter((l) => /\/proc\/sys\/kernel\/panic/.test(l.line)).map(at));
   const tail = `init: ${panic.join('; ') || 'no panic line'}`;
   if (config === undefined) return `no config in the kernel. ${tail}`;
-  const value = (k: string) => new RegExp(`^CONFIG_${k}=(.*)$`, 'm').exec(config)?.[1];
-  const on = CONFIG.filter((k) => value(k) === 'y'), off = CONFIG.filter((k) => value(k) === undefined), other = CONFIG.filter((k) => ![undefined, 'y'].includes(value(k)));
-  return `${[...other.map((k) => `${k}=${clean(value(k)!, 20)}`), `on: ${on.map((k) => k.replace(/^PSTORE_/, '..')).join(' ') || 'none'}`, `off: ${off.map((k) => k.replace(/^PSTORE_/, '..')).join(' ') || 'none'}`].join(', ')}. ${tail}`;
+  const values = new Map<string, string>();
+  for (const line of config.split('\n')) { const eq = line.indexOf('='); if (eq > 0 && !values.has(line.slice(0, eq))) values.set(line.slice(0, eq), line.slice(eq + 1)); }
+  const set = CONFIG.map((k) => ({ k, value: values.get(`CONFIG_${k}`) }));
+  const on = set.filter((x) => x.value === 'y').map((x) => x.k), off = set.filter((x) => x.value === undefined).map((x) => x.k);
+  const other = set.flatMap(({ k, value }) => (value === undefined || value === 'y' ? [] : [`${k}=${clean(value, 20)}`]));
+  return `${[...other, `on: ${on.map((k) => k.replace(/^PSTORE_/, '..')).join(' ') || 'none'}`, `off: ${off.map((k) => k.replace(/^PSTORE_/, '..')).join(' ') || 'none'}`].join(', ')}. ${tail}`;
 }
 
 interface Block { addr: number; size: number }

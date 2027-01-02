@@ -148,6 +148,9 @@ describe('the check of a version Kiln doesn\'t know', () => {
     expect(field.maxLength).toBeGreaterThanOrEqual(300);
     fireEvent.change(field, { target: { value: 'y'.repeat(field.maxLength) } });
     expect(sheet.getByText('0 characters left', { selector: '[role="status"]' })).toBeTruthy();
+    // what the field takes counts too, also when the privacy pass makes it shorter
+    fireEvent.change(field, { target: { value: '2001:db8:1111:2222:3333:4444:5555:6666 '.repeat(20).slice(0, field.maxLength - 1).padEnd(field.maxLength, 'y') } });
+    expect(sheet.getByText('0 characters left', { selector: '[role="status"]' })).toBeTruthy();
     // the exact number for the eye, and only now and then a word for the ear
     fireEvent.change(field, { target: { value: 'y'.repeat(field.maxLength - 37) } });
     expect(sheet.getByText('37 characters left').getAttribute('role')).toBeNull();
@@ -208,6 +211,40 @@ describe('the check of a version Kiln doesn\'t know', () => {
     expect(b.port.closed).toBe(closed + 2);
   }, 60_000);
 
+  it('so does the connect step', async () => {
+    const b = await refused();
+    const read = b.port.device.transferIn.bind(b.port.device), usb = b.port.device as { transferIn: unknown };
+    let slow: (() => void) | undefined;
+    await press('Check this version');
+    await until(() => screen.queryByRole('progressbar'));
+    usb.transferIn = async (e: number, n: number) => { const d = await read(e, n); await new Promise<void>((r) => { slow = r; }); return d; };
+    await until(() => slow);
+    await press('Stop');
+    usb.transferIn = read;
+    const before = b.port.seen.length;
+    await act(async () => { b.session.store.dispatch({ type: 'go', screen: 'connect', flow: 'install' }); void b.session.connectFel(); await Promise.resolve(); });
+    await wait(50);
+    expect(b.port.seen).toHaveLength(before);
+    slow!();
+    await until(() => b.session.store.state.screen === 'error');
+    expect(b.session.store.state.failure?.partitions).toBeTruthy(); // it read the panel, and nobody closed it meanwhile
+  }, 30_000);
+
+  it('a stop while the panel is being opened closes it, and nothing is downloaded', async () => {
+    const asked: string[] = [], close = vi.fn(async () => {});
+    let opened: (p: object) => void = () => {};
+    const b = await refused({ versionPatch: undefined, requestReader: () => new Promise((r) => { opened = r; }), asset: async (n: string) => { asked.push(n); return new Uint8Array(4); } });
+    asked.length = 0;
+    const stop = new AbortController(), progress = vi.fn();
+    const run = b.session.checkVersion(progress, stop.signal);
+    stop.abort();
+    opened({ close });
+    await expect(run).rejects.toThrow();
+    expect(close).toHaveBeenCalledTimes(1);
+    expect(asked).toEqual([]);
+    expect(progress).not.toHaveBeenCalled();
+  }, 30_000);
+
   it('a panel in its boot ROM is sent nothing, and the page says what to do', async () => {
     const b = await refused();
     b.port.replug('rom');
@@ -249,6 +286,27 @@ describe('the check of a version Kiln doesn\'t know', () => {
     expect(button('Save it')).toBeTruthy(); // this one isn't saved yet
   }, 60_000);
 
+  it('a new check that doesn\'t begin leaves the finished report where it is', async () => {
+    const b = await refused();
+    await press('Check this version');
+    await until(() => screen.queryByText('The report is ready'));
+    await press('Save it');
+    await until(() => button('Save it again'));
+    b.pick(async () => { throw new DOMException('No device selected.', 'NotFoundError'); });
+    await press('Check again');
+    await until(() => screen.queryByText('Nothing was picked. Click the button again to open the list.'));
+    expect(screen.getByText('The report is ready')).toBeTruthy();
+    expect(button('Save it again')).toBeTruthy();
+    expect(stopHere()!.found).toContain('Dry run: fits');
+    await press('See the report');
+    expect(screen.getByRole('region', { name: 'What Kiln found' }).textContent).toContain('Dry run: fits');
+    fireEvent.click(screen.getByRole('button', { name: 'Not now' }));
+    b.pick(async () => b.port.device);
+    await press('Check again');
+    expect(screen.queryByText(/^Nothing was picked/)).toBeNull();
+    await until(() => screen.queryByRole('progressbar'));
+  }, 60_000);
+
   it('a closed list starts nothing and says so; the next click asks again', async () => {
     const b = await refused();
     const before = b.port.seen.length;
@@ -265,11 +323,13 @@ describe('the check of a version Kiln doesn\'t know', () => {
     const asked: string[] = [];
     const b = await refused({ versionPatch: undefined, asset: async (n: string) => { asked.push(n); if (n === 'update-sh') throw new AssetError('could not download update-sh: HTTP 503', 'assetDownload', n, 503); return new Uint8Array(4); } });
     asked.length = 0;
-    const before = b.port.seen.length;
+    const before = b.port.reads.length;
     await press('Check this version');
     await until(() => screen.queryByText('Kiln couldn\'t download a file'));
     expect(asked).toContain('magisk');
-    expect(b.port.seen.slice(before).every((s) => !s.includes('ReadLba') || b.port.seen.length - before < 6)).toBe(true); // its table alone
+    const reads = b.port.reads.slice(before);
+    expect(reads.length).toBeGreaterThan(0);
+    expect(reads.filter(([lba, sectors]) => lba + sectors > 64)).toEqual([]); // its table alone
     expect(button('Check this version')).toBeTruthy();
   }, 30_000);
 

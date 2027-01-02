@@ -29,6 +29,12 @@ export class ReadOnlyRockUsb implements RockUsbTransport {
 
   bulkIn(length: number, timeoutMs?: number): Promise<Uint8Array> { return this.inner.bulkIn(length, timeoutMs); }
 
+  /** Reads away what is left of an earlier session. It sends nothing (RockUsbTransport.drain). */
+  get drain(): RockUsbTransport['drain'] {
+    const { inner } = this;
+    return inner.drain ? (quietMs, wholeMs) => inner.drain?.(quietMs, wholeMs) ?? Promise.resolve(0) : undefined;
+  }
+
   /** Control transfers start code in the boot ROM. There is none that only reads. */
   controlOut(): Promise<void> { return Promise.reject(new NotARead('this connection only reads; no control transfer sent')); }
 

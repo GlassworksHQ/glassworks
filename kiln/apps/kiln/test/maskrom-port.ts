@@ -29,6 +29,8 @@ export class MaskromPort {
     };
   }
 
+  /** Where it was read: from which sector, and how many. */
+  readonly reads: [lba: number, sectors: number][] = [];
   /** How often a connection to it ended. */
   closed = 0;
 
@@ -67,6 +69,7 @@ export class MaskromPort {
         const v = new DataView(data.buffer, data.byteOffset, data.byteLength), isCommand = data.length === CBW_LENGTH && v.getUint32(0, true) === CBW_SIGNATURE;
         if (!isCommand) { this.seen.push(`${this.stage} WriteData`); await this.loader.bulkOut(data.slice()); return { status: 'ok', bytesWritten: data.length }; }
         const opcode = data[15]!, reads = v.getUint32(8, true) > 0 && opcode !== Opcode.WriteLba;
+        if (opcode === Opcode.ReadLba) this.reads.push([v.getUint32(17), v.getUint16(22)]);
         if (data[12] !== CBW_FLAG_IN && (data[12] !== CBW_FLAG_OUT || reads)) throw new Error(`command 0x${opcode.toString(16)} in the wrong direction`);
         this.seen.push(`${this.stage} ${Object.keys(Opcode).find((k) => Opcode[k as keyof typeof Opcode] === opcode)}`);
         await this.loader.bulkOut(data.slice());

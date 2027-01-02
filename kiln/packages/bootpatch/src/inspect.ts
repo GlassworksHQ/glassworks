@@ -48,12 +48,14 @@ export interface BootLook extends BootHeader {
   end: number;
   /** The header's own checksum fits its blocks. `none`: the header has none. */
   id: 'ok' | 'wrong' | 'none';
-  /** What is after the last block. `copies`: pieces of the image itself, as an older, longer one leaves them. */
-  after: 'empty' | 'copies' | 'data';
+  /** What is after the last block. `copies`: pieces of the image itself, as an older, longer one leaves them. `unclear`: too much alike to tell in reasonable time. */
+  after: 'empty' | 'copies' | 'data' | 'unclear';
   /** Kinds of signature found. Empty: unsigned. */
   signed: string[];
 }
 
+/** A real image needs a few million: a quarter of a second at most. */
+const COMPARES = 256 * 1024 * 1024;
 /** Throws when a header v0 image can't be taken apart at all. Any other oddity is a field. */
 export async function inspectBoot(img: Uint8Array): Promise<BootLook> {
   const h = readBootHeader(img);
@@ -77,7 +79,9 @@ export async function inspectBoot(img: Uint8Array): Promise<BootLook> {
     ...(img[end] === 0x30 && ((img[end + 1] ?? 0) & 0x80) !== 0 ? ['AVB1'] : []),
   ];
   const rest = img.subarray(end);
-  const after = rest.every((x) => x === 0) ? 'empty' : onlyZerosOrBlockCopies(img, end, img.length, blocks, h.pageSize) ? 'copies' : 'data';
+  const budget = { bytes: COMPARES };
+  const copies = rest.every((x) => x === 0) || onlyZerosOrBlockCopies(img, end, img.length, blocks, h.pageSize, budget);
+  const after = budget.bytes < 0 ? 'unclear' : !copies ? 'data' : budget.bytes === COMPARES ? 'empty' : 'copies';
   return { ...h, kernelData, ramdiskData, secondData, end, id: !want ? 'none' : want.every((x, i) => x === stored[i]) ? 'ok' : 'wrong', after, signed };
 }
 
@@ -100,7 +104,7 @@ export function leftoverOf(img: Uint8Array, end: number): Leftover | undefined {
   while (img[to - 1] === 0) to--;
   const d = img.subarray(from, to);
   const values = new Set(d).size, text = d.every((x) => x === 0 || x === 9 || x === 10 || x === 13 || (x >= 32 && x < 127));
-  const kind = KINDS.find(([, magic]) => magic.every((x, i) => d[i] === x))?.[0] ?? (values === 1 ? `all ${(d[0] ?? 0).toString(16)}` : text ? 'text' : `unknown, ${values} different byte values`);
+  const kind = KINDS.find(([, magic]) => magic.every((x, i) => d[i] === x))?.[0] ?? (values === 1 ? `all ${(d.at(0) ?? 0).toString(16)}` : text ? 'text' : `unknown, ${values} different byte values`);
   return { from, length: d.length, kind };
 }
 

@@ -1304,6 +1304,7 @@ export class Session extends StandardSession {
     stopped.catch(() => {});
     const got = async <T>(download: Promise<T>) => { const x = await Promise.race([download, stopped]); signal.throwIfAborted(); return x; };
     try {
+      signal.throwIfAborted(); // while it was being opened
       onProgress('boot', 0);
       // everything of ours that the dry run takes, before anything is read: a download that fails must not end up as its result
       if (!versionPatch) {
