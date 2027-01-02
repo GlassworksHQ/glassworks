@@ -9,7 +9,6 @@ import android.content.Context
 import android.os.SystemClock
 import android.view.MotionEvent
 import android.view.View
-import dev.glassworks.engine.vitro.cards.HaMotion
 import dev.glassworks.engine.vitro.compat.CompatWarmup
 import dev.glassworks.engine.vitro.compat.IslandScripts
 import dev.glassworks.engine.vitro.icons.IconSets
@@ -426,7 +425,7 @@ internal class IdleViewPreparer(private val owner: VitroView) {
     private fun blockedFor(): Long? = when {
         owner.header.menu.open || OpenDialogs.any(owner) || OpenWindows.holdsCards(owner) -> BLOCKED_CHECK_MS
         owner.scheduler.graphWaiting || owner.typedWithin(IDLE_DELAY_MS) -> IDLE_DELAY_MS
-        HaMotion.hasActive -> ANIMATION_WAIT_MS
+        owner.scheduler.offscreenPace.waitsForMotion(owner, clock()) -> ANIMATION_WAIT_MS
         else -> null
     }
 

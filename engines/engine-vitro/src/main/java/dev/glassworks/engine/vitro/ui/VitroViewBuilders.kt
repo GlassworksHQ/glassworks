@@ -621,6 +621,9 @@ internal fun VitroView.buildMasonryLayout(cards: List<CardConfig>, ctx: VitroCar
         }
     }
 
+    // Before the count below is first asked for: a pinned card takes no column, and a count that changed here would build the
+    // page again at every layout. A page prepared in steps has none ([canPrepare]).
+    if (prep == null) ensurePlaced()
     // hui-masonry-view._updateColumns counts viewport media queries, then
     // subtracts one column for an open dock. A cached view checks on return.
     rebuildWhenOther(row, viewIndex) {
@@ -701,7 +704,6 @@ internal fun VitroView.buildMasonryLayout(cards: List<CardConfig>, ctx: VitroCar
             start = to
         }
     } else {
-        ensurePlaced()
         addRange(0, placed!!.size, deferred)
     }
     return row

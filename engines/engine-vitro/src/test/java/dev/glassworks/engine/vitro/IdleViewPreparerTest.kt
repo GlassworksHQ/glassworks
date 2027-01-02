@@ -2351,11 +2351,63 @@ class IdleViewPreparerTest {
             masonryView("rooms", "Rooms", listOf(markdownCard("Kitchen"))),
         )), null)
         val anim = checkNotNull(dev.glassworks.engine.vitro.cards.HaMotion.run(vv, 180L) {})
-        assertTrue(dev.glassworks.engine.vitro.cards.HaMotion.hasActive)
+        assertTrue(dev.glassworks.engine.vitro.cards.HaMotion.movesOn(vv))
         assertFalse("off-screen prep pauses while a foreground transition runs", vv.idlePreparer.mayContinueOffscreen())
         anim.cancel()
-        assertFalse(dev.glassworks.engine.vitro.cards.HaMotion.hasActive)
+        assertFalse(dev.glassworks.engine.vitro.cards.HaMotion.movesOn(vv))
         assertTrue(vv.idlePreparer.mayContinueOffscreen())
+    }
+
+    /** A gauge sweeps for a second per value: on a live power meter it never rests. */
+    @Test fun aGaugeThatNeverRestsHoldsPreparationBackOnlyForAWhile() {
+        val store = EntityStore()
+        fun watts(n: Int) = store.putLocal(EntityState("sensor.power", "$n", mapOf("unit_of_measurement" to "W")))
+        watts(0)
+        val vv = makeVitro(store)
+        vv.setDashboard(dashboard(listOf(
+            masonryView("home", "Home", listOf(navButton("Rooms", "/lovelace/rooms"), JSONObject().put("type", "gauge").put("entity", "sensor.power").put("max", 1000))),
+            masonryView("rooms", "Rooms", List(12) { markdownCard("Kitchen $it") }),
+        )), null)
+        var waited = 0
+        while (waited < 60_000 && (1 !in vv.viewCache || 1 in vv.viewCache.unfinished)) {
+            watts(100 + waited / 900 % 2 * 500)
+            idleMs(900)
+            waited += 900
+        }
+        assertTrue("the other page is ready after $waited ms", waited <= 15_000)
+    }
+
+    /** Another window's, or one on a page that isn't shown: nobody's frame here waits for it. */
+    @Test fun whatMovesElsewhereDoesntHoldPreparationBack() {
+        val other = Robolectric.buildActivity(Activity::class.java).setup().get()
+        val away = View(other).also(other::setContentView)
+        checkNotNull(dev.glassworks.engine.vitro.cards.HaMotion.run(away, 600_000L) {})
+        val vv = makeVitro(EntityStore())
+        vv.setDashboard(dashboard(listOf(
+            masonryView("home", "Home", listOf(navButton("Rooms", "/lovelace/rooms"))),
+            masonryView("rooms", "Rooms", listOf(markdownCard("Kitchen"))),
+        )), null)
+        idleMs(IdleViewPreparer.IDLE_DELAY_MS + 500)
+        assertTrue("prepared as if nothing moved", 1 in vv.viewCache.preparedViews && 1 !in vv.viewCache.unfinished)
+    }
+
+    /** A card pinned with `position: fixed` takes no column: with fewer cards than columns, the page isn't built again for that. */
+    @Test fun aPinnedCardDoesntBuildThePageAgainAtEveryLayout() {
+        val vv = makeVitro(EntityStore())
+        // A page that builds itself again forever would never come back from here.
+        var renders = 0
+        vv.onThemeResolved = { check(++renders < 10) { "the page is built again and again" } }
+        val pinned = markdownCard("Pinned").put("card_mod", JSONObject().put("style", "ha-card { position: fixed; bottom: 0; }"))
+        vv.setDashboard(dashboard(listOf(masonryView("home", "Home", listOf(markdownCard("Kitchen"), pinned)))), null)
+        val page = checkNotNull(vv.viewCache[0])
+        assertTrue("it's pinned", vv.viewCache.overlayFrames.containsKey(0))
+        repeat(5) {
+            vv.requestLayout()
+            vv.measure(View.MeasureSpec.makeMeasureSpec(1024, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(600, View.MeasureSpec.EXACTLY))
+            vv.layout(0, 0, 1024, 600)
+            idleMs(20)
+            assertTrue("the same page after layout ${it + 1}", page === vv.viewCache[0])
+        }
     }
 
     @Test fun offscreenFramePaceYieldsBusyFramesWithForwardProgressCap() {

@@ -5,6 +5,7 @@
 package dev.glassworks.engine.vitro.ui
 
 import android.view.View
+import dev.glassworks.engine.vitro.cards.HaMotion
 import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.model.ViewConfig
 import dev.glassworks.engine.vitro.ui.BuildScheduler.Companion.FRAME_TARGET_MS
@@ -166,8 +167,24 @@ internal class OffscreenFramePace(private val scheduler: BuildScheduler) {
     fun budgetFor(frameSpent: Long): Long =
         (BuildScheduler.OFFSCREEN_SLICE_BUDGET_MS - frameSpent).coerceAtLeast(1L)
 
+    /** When cards began to move with no [MOTION_CALM_MS] of rest since, and when one was last seen moving. */
+    private var movingSince = 0L
+    private var movedAt = Long.MIN_VALUE / 2
+
+    /** A card on [page] moves, which preparation waits for, but not forever: a gauge on a live meter sweeps all day. */
+    fun waitsForMotion(page: VitroView, now: Long): Boolean {
+        if (!HaMotion.movesOn(page)) return false
+        if (now - movedAt > MOTION_CALM_MS) movingSince = now
+        movedAt = now
+        return now - movingSince < MOTION_WAIT_MAX_MS
+    }
+
     companion object {
         const val FRAME_YIELD_MS = 3L
         const val MAX_YIELDS = 3
+
+        /** The longest that cards which keep moving hold preparation back, and the rest after which that counts anew. */
+        const val MOTION_WAIT_MAX_MS = 3_000L
+        const val MOTION_CALM_MS = 2_000L
     }
 }
