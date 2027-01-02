@@ -361,16 +361,35 @@ class KioskPrefs(
 
     /**
      * One start with Vitro on, as [VitroSentinel] marks it before Vitro draws: start [n] of this setting, on boot [boot]
-     * (null where Android can't tell one boot from the next), in process [pid], at [atMs] on the elapsed clock and
-     * [atWallMs] on the wall clock. [drawn] once the first page was drawn.
+     * (null where Android can't tell one boot from the next), in process [pid], at [atMs] on the elapsed clock,
+     * [atWallMs] on the wall clock, and the package's own [updatedAt] (null in markers written before it was kept).
+     * [drawn] once the first page was drawn.
      */
-    class VitroStart(val n: Int, val boot: String?, val pid: Int, val atMs: Long, val atWallMs: Long, val drawn: Boolean = false) {
-        internal fun encode(): String = listOf("1", n, if (drawn) 1 else 0, pid, atMs, atWallMs, boot.orEmpty()).joinToString("|")
+    class VitroStart(
+        val n: Int,
+        val boot: String?,
+        val pid: Int,
+        val atMs: Long,
+        val atWallMs: Long,
+        val drawn: Boolean = false,
+        val updatedAt: Long? = null,
+    ) {
+        internal fun encode(): String = listOf("2", n, if (drawn) 1 else 0, pid, atMs, atWallMs, updatedAt ?: 0L, boot.orEmpty()).joinToString("|")
 
         internal companion object {
             fun decode(s: String?): VitroStart? = runCatching {
-                val f = s?.split('|', limit = 7)?.takeIf { it.size == 7 && it[0] == "1" } ?: return@runCatching null
-                VitroStart(f[1].toInt(), f[6].ifEmpty { null }, f[3].toInt(), f[4].toLong(), f[5].toLong(), f[2] == "1")
+                when {
+                    s == null -> null
+                    s.startsWith("2|") -> {
+                        val f = s.split('|', limit = 8).takeIf { it.size == 8 } ?: return@runCatching null
+                        VitroStart(f[1].toInt(), f[7].ifEmpty { null }, f[3].toInt(), f[4].toLong(), f[5].toLong(), f[2] == "1", f[6].toLong())
+                    }
+                    s.startsWith("1|") -> {
+                        val f = s.split('|', limit = 7).takeIf { it.size == 7 } ?: return@runCatching null
+                        VitroStart(f[1].toInt(), f[6].ifEmpty { null }, f[3].toInt(), f[4].toLong(), f[5].toLong(), f[2] == "1", null)
+                    }
+                    else -> null
+                }
             }.getOrNull()
         }
     }
@@ -391,7 +410,7 @@ class KioskPrefs(
     fun markVitroStartDrawn(): Boolean {
         val s = vitroStart ?: return false
         if (s.drawn) return true
-        return sp.edit().putString(KEY_VITRO_START, VitroStart(s.n, s.boot, s.pid, s.atMs, s.atWallMs, drawn = true).encode()).commit()
+        return sp.edit().putString(KEY_VITRO_START, VitroStart(s.n, s.boot, s.pid, s.atMs, s.atWallMs, drawn = true, updatedAt = s.updatedAt).encode()).commit()
     }
 
     /** The open start is accounted for (it stayed up, the app restarted itself, its end was counted): no marker left. */

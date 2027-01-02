@@ -300,6 +300,85 @@ class ShardSentinelTest {
         assertEquals(listOf("a"), turnedOff)
     }
 
+    @Test fun clockJumpForwardInsideWindowStillCountsAndOutsideWindowClearsStrikes() {
+        // 1) NTP jump forward inside the 60 s window must not mark a crashing start as stable.
+        wall = 100_000L
+        updated = 1_780_000_000_000L
+        repeat(2) {
+            launch()
+            wall += 1_780_000_000_000L
+            nextProcess(ApplicationExitInfo.REASON_CRASH_NATIVE)
+        }
+        assertEquals(emptySet<String>(), sentinel().start(setOf("a")))
+        assertEquals(ShardSentinel.PAUSE_NATIVE, sentinel().paused)
+
+        // 2) Healthy start past the window across an NTP jump clears strikes.
+        prefs.edit().clear().commit()
+        wall = 100_000L
+        launch()
+        nextProcess(ApplicationExitInfo.REASON_CRASH_NATIVE)
+        launch()
+        wall += 1_780_000_000_000L
+        exits[pid] = PlatformApi.ProcessExit(ApplicationExitInfo.REASON_CRASH_NATIVE, null, wall + VitroSentinel.WINDOW_MS + 5_000L)
+        now += VitroSentinel.WINDOW_MS + 10_000L
+        wall += VitroSentinel.WINDOW_MS + 10_000L
+        nextProcess()
+        assertEquals(setOf("a"), sentinel().start(setOf("a")))
+        assertEquals(0, prefs.getInt("strikes", 0))
+    }
+
+    @Test fun clockJumpBackwardStillMatchesLowMemoryAndShardTombstone() {
+        // LOW_MEMORY across a backward clock jump is recognized and not counted.
+        launch()
+        wall -= 3_600_000L
+        nextProcess(ApplicationExitInfo.REASON_LOW_MEMORY)
+        assertEquals(setOf("a"), sentinel().start(setOf("a")))
+        assertEquals(0, prefs.getInt("strikes", 0))
+
+        // Native crash across a backward clock jump still matches the exit and attributes the shard.
+        launch(setOf("a", "b"))
+        wall -= 3_600_000L
+        tombstones[pid] = tombstone(1, mapOf(1 to listOf(shardLib("a"))))
+        nextProcess(ApplicationExitInfo.REASON_CRASH_NATIVE)
+        assertEquals(setOf("b"), sentinel().start(setOf("a", "b")))
+        assertEquals(listOf("a"), turnedOff)
+    }
+
+    @Test fun aShardJavaCrashDoesNotChargeVitroSentinel() {
+        val app = RuntimeEnvironment.getApplication()
+        app.getSharedPreferences("kiosk", Context.MODE_PRIVATE).edit().clear().commit()
+        val kiosk = dev.glassworks.KioskPrefs(app).apply { vitroEnabled = true }
+        val main = Handler(Looper.getMainLooper())
+        try {
+            repeat(2) {
+                Thread.setDefaultUncaughtExceptionHandler { _, _ -> }
+                val vitro = VitroSentinel(kiosk, clock = { now }, wallClock = { wall }, boot = { boot }, pid = { pid }, exitOf = { exits[it] }, updatedAt = { updated })
+                assertTrue(vitro.start())
+                vitro.install(main, watchFreezes = false)
+                VitroSentinel.watchForTest(vitro)
+
+                val s = sentinel()
+                s.trackPackage("com.example.b.", "b")
+                s.start(setOf("a", "b"))
+                s.install(main)
+
+                val shardError = RuntimeException("boom").apply {
+                    stackTrace = arrayOf(StackTraceElement("com.example.b.Doorbell", "ring", "D.kt", 1))
+                }
+                Thread.getDefaultUncaughtExceptionHandler()!!.uncaughtException(Thread.currentThread(), shardError)
+                nextProcess(ApplicationExitInfo.REASON_CRASH)
+                assertEquals("shard b blamed", setOf("a"), sentinel().start(setOf("a", "b")))
+                nextProcess()
+            }
+            val after = VitroSentinel(kiosk, clock = { now }, wallClock = { wall }, boot = { boot }, pid = { pid }, exitOf = { exits[it] }, updatedAt = { updated })
+            assertTrue("Vitro stays enabled after shard crashes", after.start())
+            assertTrue("Vitro stays enabled after shard crashes", kiosk.vitroEnabled)
+            assertEquals("no Vitro strikes from shard crashes", 0, kiosk.vitroCrashStrikes)
+        } finally {
+            VitroSentinel.watchForTest(null)
+        }
+    }
+
     @Test fun aKnownLateExitBreaksAStreakEvenIfTheStabilityCallbackWasDelayed() {
         repeat(2) {
             launch()
