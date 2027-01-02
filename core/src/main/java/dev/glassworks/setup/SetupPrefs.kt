@@ -22,6 +22,11 @@ class SetupPrefs(context: Context) {
         get() = sp.getBoolean("this_device_migrated", false)
         set(v) = sp.edit().putBoolean("this_device_migrated", v).apply()
 
+    /** Set-up asked for the panel to be added in Home Assistant, and it hasn't been: a restart goes on with that at once. */
+    var addingBegan: Boolean
+        get() = sp.getBoolean("adding_began", false)
+        set(v) { sp.edit().putBoolean("adding_began", v).commit() }
+
     var dashboardAnswered: Boolean
         get() = sp.getBoolean("dashboard_answered", false)
         set(v) { sp.edit().putBoolean("dashboard_answered", v).commit() }

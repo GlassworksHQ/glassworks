@@ -1078,6 +1078,7 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
             apiKeySet = prefs.apiEncryption,
             haSkipped = prefs.haSetupSkipped,
             leftHome = asksAboutLeftHome(),
+            addingBegan = setupAnswers.addingBegan,
             haHelloThisProcess = SetupSignals.haHello,
             uptimeMs = now - maxOf(Platform.processStartElapsedMs() ?: createdAt, movedAt),
             signedIn = signedInNow,
@@ -1105,6 +1106,8 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
             wifiSetupRequested = wifiSetupUnlocked && !w.online,
         )
     }
+
+    private val setupAnswers by lazy { SetupPrefs(this) }
 
     /** Set-up asks it where somebody can tap an answer, and not in front of a settings PIN: there the settings ask. */
     private fun asksAboutLeftHome() = input == Input.TOUCH && prefs.leftHome != null && !glassworks.pinLock(this).isSet
@@ -1252,6 +1255,8 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
         openingAfterRestart = null
         // Up again (the screen's own latch takes over) or nothing left: the login page's pause is over.
         if (d.show || d.step == SetupFlow.DONE) setupHidForLogin = false
+        val adding = !d.haDone && (setupAnswers.addingBegan || d.show && d.step == SetupFlow.HA)
+        if (setupAnswers.addingBegan != adding) setupAnswers.addingBegan = adding
         if (d.show) {
             VitroSentinel.setupShown() // no dashboard on this start: its end isn't a Vitro failure
             runtime.dashboardLoading = false
