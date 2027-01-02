@@ -2022,6 +2022,8 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
         }
     }
 
+    private var restartScheduled = false
+
     private fun applyIntent(intent: Intent?, fromNewIntent: Boolean) {
         intent ?: return
         var needsRestart = false
@@ -2041,7 +2043,10 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
             }
         }
         if (fromNewIntent && intent.getStringExtra("ha_discovered") != null) onHaFound()
-        if (intent.getBooleanExtra("open_settings", false)) glassworks.frame.openSystemSettings(this)
+        if (intent.getBooleanExtra("open_settings", false)) {
+            intent.removeExtra("open_settings")
+            glassworks.frame.openSystemSettings(this)
+        }
         // From the web installer: the panel's language (it recreates this activity if it changes).
         intent.getStringExtra("set_locale")?.let { tag ->
             intent.removeExtra("set_locale")
@@ -2123,8 +2128,16 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
             intent.removeExtra(SettingsMenu.LEGACY_EXTRA) // not again when the activity is recreated
             handler.post { if (!isFinishing && !isDestroyed && ::root.isInitialized) showSettings() }
         }
-        if (engineChoiceChanged || (fromNewIntent && (needsRestart || intent.getBooleanExtra("restart", false)))) {
-            restartProcess()
+        val restart = intent.getBooleanExtra("restart", false)
+        if (restart) intent.removeExtra("restart")
+        if (engineChoiceChanged || (fromNewIntent && needsRestart) || restart) {
+            if (fromNewIntent || engineChoiceChanged) {
+                restartProcess()
+            } else if (!restartScheduled) {
+                restartScheduled = true
+                permissions.hold()
+                handler.post(::restartProcess)
+            }
             return
         }
         if (newUrl) {

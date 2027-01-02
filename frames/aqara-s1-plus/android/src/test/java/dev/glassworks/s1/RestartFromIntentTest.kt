@@ -215,4 +215,27 @@ class RestartFromIntentTest {
         h.advance(10_000)
         assertEquals("once", 1, exits)
     }
+
+    @Test fun aQueuedRestartCommandRestartsOnceAndCannotLoop() {
+        settleUntil.setLong(ImprovController, 0)
+        val app = org.robolectric.RuntimeEnvironment.getApplication() as KioskApp
+        val runtime = app.glassworks
+        runtime.queuePanelCommand(Intent().putExtra("restart", true))
+        GeckoPinHarness(prefs = { it.urlSetting = "http://192.0.2.10:8123/lovelace/0"; it.haSeen = true }).use { h ->
+            h.advance(60_000)
+            assertEquals("queued restart ran once", listOf("RestartActivity"), h.reopenedBy())
+            // Queue is drained so a recreated activity cannot loop.
+            val take = dev.glassworks.GlassworksRuntime::class.java.declaredMethods.single { it.name.startsWith("takePanelCommands") }
+                .apply { isAccessible = true }
+            val leftover = ArrayList<Intent>()
+            take.invoke(runtime, { i: Intent -> leftover += i })
+            assertTrue("nothing left in queue", leftover.isEmpty())
+        }
+    }
+
+    @Test fun openSettingsExtraIsConsumedSoRecreationDoesNotReopenIt() = harness().use { h ->
+        val i = Intent().putExtra("open_settings", true)
+        h.deliver(i)
+        assertEquals("open_settings extra was removed", false, i.hasExtra("open_settings"))
+    }
 }

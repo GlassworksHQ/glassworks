@@ -168,6 +168,60 @@ class PanelDeviceRacesTest {
         assertEquals(listOf("start", "stop", "start"), mdns.calls)
     }
 
+    @Test fun networkUpAndAddressChangeReadvertiseMdnsWithPauseAndNoPolling() {
+        var ip: String? = null
+        device = newDevice(app)
+        PanelDevice::class.java.getDeclaredField("readIp").apply { isAccessible = true }.set(device, { ip })
+        val onNetworkChanged = PanelDevice::class.java.declaredMethods.single { it.name.startsWith("onNetworkChanged") }.apply { isAccessible = true }
+        startup()
+        assertEquals("initial start before Wi-Fi is up", 1, mdns.starts.size)
+        assertEquals("no polling timer added for mDNS", 3, exec.periodic)
+
+        // Wi-Fi comes up with an address: stops old registration and schedules re-register after 1.5 s.
+        ip = "192.0.2.10"
+        onNetworkChanged.invoke(device)
+        assertFalse(mdns.registered)
+        assertTrue(1500L in exec.pendingDelays())
+        exec.advance(1500)
+        assertTrue(mdns.registered)
+        assertEquals(2, mdns.starts.size)
+
+        // Unchanged address does not re-advertise.
+        onNetworkChanged.invoke(device)
+        assertTrue(mdns.registered)
+        assertEquals(2, mdns.starts.size)
+
+        // New DHCP address re-advertises after the pause.
+        ip = "192.0.2.20"
+        onNetworkChanged.invoke(device)
+        assertFalse(mdns.registered)
+        exec.advance(1500)
+        assertTrue(mdns.registered)
+        assertEquals(3, mdns.starts.size)
+    }
+
+    @Test fun callbacksAfterStopDoNotThrowRejectedExecution() {
+        startup()
+        val mediaPlayer = PanelDevice::class.java.getDeclaredField("mediaPlayer").apply { isAccessible = true }.get(device) as dev.glassworks.assist.ExoAudioPlayer
+        val voicePlayer = PanelDevice::class.java.getDeclaredField("voicePlayer").apply { isAccessible = true }.get(device) as dev.glassworks.assist.ExoAudioPlayer
+        @Suppress("UNCHECKED_CAST")
+        val screenListener = PanelDevice::class.java.getDeclaredField("screenListener").apply { isAccessible = true }.get(device) as () -> Unit
+        @Suppress("UNCHECKED_CAST")
+        val authListener = PanelDevice::class.java.getDeclaredField("authListener").apply { isAccessible = true }.get(device) as (Boolean) -> Unit
+        @Suppress("UNCHECKED_CAST")
+        val dashboardsListener = PanelDevice::class.java.getDeclaredField("dashboardsListener").apply { isAccessible = true }.get(device) as (List<dev.glassworks.dashboard.Dashboard>) -> Unit
+
+        device.stop()
+
+        // None of these may throw RejectedExecutionException once exec is shut down.
+        device.cancelVoice()
+        mediaPlayer.onStateChanged?.invoke()
+        voicePlayer.onStateChanged?.invoke()
+        screenListener()
+        authListener(false)
+        dashboardsListener(emptyList())
+    }
+
     /** The delayed task due before stop() is the normal case: it registers, once. */
     @Test fun theDelayedReadvertiseBeforeStopRegistersMdns() {
         startup()

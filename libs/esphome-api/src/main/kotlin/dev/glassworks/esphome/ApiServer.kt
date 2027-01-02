@@ -424,8 +424,8 @@ public class ApiServer(
     /** [KEEPALIVE_MS] / [UNRESPONSIVE_MS]; shorter in tests. Set before [start]. */
     @Volatile internal var keepaliveMs = KEEPALIVE_MS
     @Volatile internal var unresponsiveMs = UNRESPONSIVE_MS
-    /** The keepalive's time source, in ms; tests drive it by hand. */
-    @Volatile internal var clock: () -> Long = System::currentTimeMillis
+    /** The keepalive's monotonic time source, in ms; tests drive it by hand. */
+    @Volatile internal var clock: () -> Long = { System.nanoTime() / 1_000_000L }
     /** Makes the listening socket; a test passes one whose sockets it can hold mid-write. Set before [start]. */
     @Volatile internal var newServerSocket: () -> ServerSocket = { ServerSocket() }
     /** Called on the sending thread for each frame a send has queued, before it returns; a test holds a caller there. */
@@ -663,7 +663,7 @@ public class ApiServer(
 
     /** Sessions opened before a key change must not survive it (esphome `flags_.next_close`). */
     /** When a locked key ([NoiseKeys.locked]) was last tried; the keepalive tries again every [UNLOCK_RETRY_MS]. */
-    @Volatile private var unlockTriedAt = 0L
+    @Volatile private var unlockTriedAt: Long? = null
 
     /** Tries to read a locked key; when it ends the lock, the device advertises its new state. */
     private fun tryUnlock() {
@@ -683,7 +683,8 @@ public class ApiServer(
     /** Pings quiet clients and drops the ones that stay silent (see [KEEPALIVE_MS]). Tests call it too. */
     internal fun keepaliveTick() {
         val now = clock()
-        if (keys?.locked == true && now - unlockTriedAt >= UNLOCK_RETRY_MS) tryUnlock()
+        val tried = unlockTriedAt
+        if (keys?.locked == true && (tried == null || now - tried >= UNLOCK_RETRY_MS)) tryUnlock()
         for (c in connections) {
             try {
                 if (!c.ready || !c.isOpen) continue

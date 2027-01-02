@@ -25,4 +25,60 @@ class TxtRecordsTest {
         assertEquals(base, records("acme.wall_tablet", ""))
         assertEquals(base, records("acme", "1.4.0"))
     }
+
+    @Test fun registrationFailureRetriesWithBackoffAndStopsOnSuccessOrStop() {
+        val scheduled = ArrayList<Pair<Long, () -> Unit>>()
+        var cancelled = 0
+        var attempts = 0
+        var unregisters = 0
+        lateinit var lastOnRegistered: () -> Unit
+        lateinit var lastOnFailed: (Int) -> Unit
+
+        val controller = MdnsRegistrationController(
+            register = { _, _, _, _, onRegistered, onFailed ->
+                attempts++
+                lastOnRegistered = onRegistered
+                lastOnFailed = onFailed
+                { unregisters++ }
+            },
+            schedule = { delayMs, action ->
+                scheduled += delayMs to action
+                { cancelled++ }
+            },
+        )
+
+        controller.start(identity, 6053, encrypted = false, provisionable = true)
+        assertEquals(1, attempts)
+        assertEquals(0, scheduled.size)
+
+        // First failure schedules retry after 5 s.
+        lastOnFailed(3)
+        assertEquals(listOf(5_000L), scheduled.map { it.first })
+        scheduled.removeAt(0).second()
+        assertEquals(2, attempts)
+
+        // Second failure backs off to 10 s.
+        lastOnFailed(3)
+        assertEquals(listOf(10_000L), scheduled.map { it.first })
+        scheduled.removeAt(0).second()
+        assertEquals(3, attempts)
+
+        // Once registered, no further retries are scheduled (no polling).
+        lastOnRegistered()
+        assertEquals(0, scheduled.size)
+
+        // Stopping unregisters the active registration.
+        controller.stop()
+        assertEquals(1, unregisters)
+
+        // Stopping while a retry is pending cancels the retry without registering again.
+        controller.start(identity, 6053, encrypted = false, provisionable = true)
+        assertEquals(4, attempts)
+        lastOnFailed(3)
+        assertEquals(listOf(5_000L), scheduled.map { it.first })
+        controller.stop()
+        assertEquals(1, cancelled)
+        scheduled.removeAt(0).second()
+        assertEquals("stopped retry does not register", 4, attempts)
+    }
 }
