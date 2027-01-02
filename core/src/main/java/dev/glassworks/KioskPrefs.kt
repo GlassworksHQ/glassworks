@@ -42,6 +42,8 @@ class KioskPrefs(
     context: Context,
     private val secrets: SecretStore = SecretStore.keystore(),
     private val platform: PlatformApi = Platform,
+    /** Reads the wall panel's own settings in Pocket too ([asPanel]). */
+    private val panelOnly: Boolean = false,
 ) : ScreenSettings {
     private val appContext = context.applicationContext ?: context
     private val sp = SecretFiles.open(context, "kiosk", secrets)
@@ -64,7 +66,10 @@ class KioskPrefs(
      * address, dashboard, sign-in, renderer and colors) is the open home's ([Homes.current]), and no other setting is.
      * Also null in Pocket while the key store is out and the homes were never made: these settings still have it all then.
      */
-    val homes: Homes? get() = if (pocket) HomesMove.ready(this) else null
+    val homes: Homes? get() = if (pocket && !panelOnly) HomesMove.ready(this) else null
+
+    /** What the app is set to as a wall panel, also while it's Pocket: whoever has the panel, has it all that time. */
+    @JvmSynthetic internal fun asPanel() = KioskPrefs(appContext, secrets, platform, panelOnly = true)
 
     /** The open home's id: what a page, a token and an answer belong to in Pocket. Null on a wall panel, and with no home. */
     val homeId: String? get() = homes?.current?.id
@@ -217,7 +222,7 @@ class KioskPrefs(
     /** The one whose place is in question, or null. Gone by itself once the panel is back at its address. */
     val leftHome: LeftHome?
         get() {
-            val url = sp.getString(KEY_LEFT_HOME, null) ?: return null
+            val url = sp.getString(KEY_LEFT_HOME, null)?.takeIf { !pocket || panelOnly } ?: return null // Pocket goes to homes, and leaves none
             val here = sp.getBoolean("left_home_here", false)
             val id = sp.getString("left_home_id", null)
             val same = haBase?.let { dev.glassworks.auth.FrontendUrls.sameOrigin(it, url) } == true
@@ -233,6 +238,18 @@ class KioskPrefs(
     var signedInPerson: String?
         get() = sp.getString("signed_in_person", null)
         set(v) = sp.edit().putString("signed_in_person", v).apply()
+
+    /** With a new sign-in, until it's known whose it is: who had the panel before it, as [signedInPerson] had them. Null once that's settled. */
+    var personBefore: String?
+        get() = sp.getString("person_before", null)
+        set(v) = sp.edit().run { if (v == null) remove("person_before") else putString("person_before", v) }.apply()
+
+    /** For a save that gives the panel a sign-in from elsewhere: it's the next one's ([endPlace]), and perhaps another person's. */
+    @JvmSynthetic internal fun otherSignIn(e: SharedPreferences.Editor) {
+        e.putBoolean(NEW_SIGN_IN, true)
+        val had = signedInPerson.takeIf { personBefore == null } ?: return
+        e.putString("person_before", had).putString("signed_in_person", "")
+    }
 
     /** Somebody said what [leftHome] is: [another] Home Assistant, or the same one. False when it couldn't be saved. */
     fun answerLeftHome(another: Boolean): Boolean = sp.edit().also { if (another) endPlace(it, keepsNewer = true) else settle(it) }.commit().also { if (it && another) dev.glassworks.auth.HaAuth.endWithPlace() }
@@ -254,7 +271,7 @@ class KioskPrefs(
     /** What [haBase] would be with [setting] as the address, as things are now. */
     fun baseOf(setting: String): String? = baseOf(setting, haUrl)
 
-    private fun baseOf(setting: String, found: String): String? =
+    @JvmSynthetic internal fun baseOf(setting: String, found: String): String? =
         (if (setting.equals(AUTO, ignoreCase = true)) null else OAuth.origin(LocalName.route(setting, found, platform.resolvesLocalNames).url)) ?: found.takeIf { it.isNotEmpty() }
 
     /**
@@ -1174,7 +1191,7 @@ class KioskPrefs(
      * and the panes', except what [keptByReset] keeps. A secret that can't be opened now goes too. False when the file
      * couldn't be written, and then nothing changed. The homes Pocket knew go first, when there are any.
      */
-    fun resetSettings(): Boolean = resetSettings(leftHome ?: haBase?.let { LeftHome(it, dev.glassworks.discovery.HomeHost.of(it), haUrlId.takeIf { _ -> dev.glassworks.auth.FrontendUrls.sameOrigin(haUrl, it) }) })
+    fun resetSettings(): Boolean = resetSettings(asPanel().run { leftHome ?: haBase?.let { LeftHome(it, dev.glassworks.discovery.HomeHost.of(it), haUrlId.takeIf { _ -> dev.glassworks.auth.FrontendUrls.sameOrigin(haUrl, it) }) } })
 
     /** As above, with who has the panel as discovery knows it ([dev.glassworks.discovery.HomeMoves.holder]). */
     fun resetSettings(holder: LeftHome?): Boolean {
@@ -1287,7 +1304,7 @@ class KioskPrefs(
         @Volatile var movedAt = 0L
             private set
         const val PROOF_MS = 10 * 60_000L
-        private const val KEY_HA_REMOVED = "ha_removed"
+        internal const val KEY_HA_REMOVED = "ha_removed"
         private const val KEY_HA_SKIPPED = "setup_ha_skipped"
         const val KEY_WIFI_SEEN = "wifi_seen"
         const val KEY_CLOCK_SEEN_AT = "clock_seen_at"

@@ -389,6 +389,8 @@ Assistant, and clears the timers it started. Setup offers **Add it in Home Assis
 and stay.
 - The same Home Assistant (the same `uuid`) at a new address keeps the panel, and so does every update and restart. Manage's
   browsers and API tokens belong to an address, so those sign in again, and so does the dashboard.
+- A panel that was Glassworks Pocket in between and comes back with another home asks too (`pocket/HomesMove.kt`). With the same
+  home nothing changes, also at a new address.
 - **Reset the panel** keeps the key, and remembers who has it. Set up with another Home Assistant afterwards, the panel asks.
 - Two installations may give the same address (`homeassistant.local`). Where both are heard, the address says nothing about
   which one is there. Where another one announces itself at the panel's own address, only the settings have the two rows, also after a reset.

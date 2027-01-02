@@ -102,6 +102,20 @@ class PersonAtThePanelTest {
         assertEquals(false, someoneLeft(700))
     }
 
+    /** The app restarted before Home Assistant said who signed in. */
+    @Test fun anotherPersonIsNoticedAfterARestartToo() {
+        for (next in listOf("id-sam", "id-alex")) {
+            prefs.personBefore = "id-alex"
+            prefs.signedInPerson = ""
+            prefs.auth = StoredAuth(HOME, "http://192.0.2.41:8099/", "made-up-$next")
+            person = next
+            HaAuth.accessToken(force = true) { }
+            assertNotNull(asked.poll(10, TimeUnit.SECONDS))
+            assertEquals(next != "id-alex", someoneLeft(700))
+            assertEquals(next to null, prefs.signedInPerson to prefs.personBefore)
+        }
+    }
+
     @Test fun anotherPersonsSignInIs() {
         settled()
         signIn("id-sam", "made-up-2")

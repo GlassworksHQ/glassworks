@@ -4,9 +4,12 @@
 
 package dev.glassworks.pocket
 
+import android.content.SharedPreferences
 import dev.glassworks.KioskPrefs
+import dev.glassworks.auth.FrontendUrls
 import dev.glassworks.auth.OAuth
 import dev.glassworks.auth.StoredAuth
+import dev.glassworks.discovery.HomeMoves
 import dev.glassworks.secrets.SecretPrefs
 import java.util.UUID
 
@@ -53,6 +56,7 @@ internal object HomesMove {
             if (homes.started) return false
         } else {
             val (home, auth) = panels(prefs)
+            prefs.settingsFile.edit().putString(PANELS_SIGN_IN, auth?.let { KioskPrefs.markOf(it.refreshToken) }.orEmpty()).commit()
             if (!(if (homes.started) takeBack(homes, home, auth) else homes.start(home, auth))) return false
         }
         prefs.pocket = true
@@ -68,8 +72,10 @@ internal object HomesMove {
             if (!homes.signInsReadable) return false
             val home = homes.current
             val auth = home?.let { homes.signInAt(it, homes.reach(it)) } // a panel has the one address
+            val before = homes.lent
             if (!homes.lend(home?.id)) return false
             val e = prefs.settingsFile.edit()
+            whose(prefs, before, home, auth, e)
             fun put(key: String, value: String?) { if (value.isNullOrEmpty()) e.remove(key) else e.putString(key, value) }
             put(KioskPrefs.KEY_URL, home?.dashboard)
             put(HA_URL, home?.address?.url)
@@ -89,6 +95,26 @@ internal object HomesMove {
         }
         prefs.pocket = false
         !prefs.pocket
+    }
+
+    /**
+     * What it means for the panel's place that it comes back with [home], and not with what it was set to, which the settings
+     * still have: the same as any other change of its address ([HomeMoves]), saved in [e] with that. [before] is the home it
+     * became Pocket with. Its own sign-in goes along only with the same Home Assistant: then it has only moved.
+     */
+    private fun whose(prefs: KioskPrefs, before: Home?, home: Home?, auth: StoredAuth?, e: SharedPreferences.Editor) {
+        val panel = prefs.asPanel()
+        val mark = prefs.settingsFile.getString(PANELS_SIGN_IN, null)
+        val own = if (mark == null) home?.id == before?.id else auth != null && mark == KioskPrefs.markOf(auth.refreshToken)
+        val moves = HomeMoves(panel)
+        val to = home?.let { panel.baseOf(it.dashboard, it.address?.url.orEmpty()) }
+        val id = home?.address?.id ?: home?.haId
+        when {
+            to != null && FrontendUrls.sameOrigin(panel.haBase, to) -> moves.sameAddress(id, others = before != null && before.id != home.id)(e)
+            own && mark != null -> Unit
+            else -> moves.changed(to, id)(e)
+        }
+        if (auth != null && !own) panel.otherSignIn(e)
     }
 
     /** The panel's Home Assistant, [now] with [auth], back among [homes]: usually the one the panel was given ([toPanel]). */
@@ -160,4 +186,7 @@ internal object HomesMove {
     private const val REFRESH_TOKEN = "refresh_token"
     private const val HA_BASE = "ha_base"
     private const val CLIENT_ID = "client_id"
+
+    /** Which sign-in the panel had as it became Pocket ([KioskPrefs.markOf]), "" for none. */
+    private const val PANELS_SIGN_IN = "pocket_panels_sign_in"
 }

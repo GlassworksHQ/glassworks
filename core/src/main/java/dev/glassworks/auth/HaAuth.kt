@@ -312,7 +312,7 @@ object HaAuth {
     private fun afterAuthChange(c: AuthChange, notify: Boolean = true) {
         if (!c.changed) return
         DashboardCompatibility.clear()
-        if (c.deliberate && home() == null) { personCheck = null; prefs.signedInPerson = ""; personLeft() }
+        if (c.deliberate && home() == null) { endCheck(); prefs.signedInPerson = ""; personLeft() }
         if (c.forgetWarm) {
             app?.cacheDir?.let(HaPageData::forgetWarmStart)
         } else if (!(c.beforeToken == null && home() != null)) {
@@ -374,12 +374,19 @@ object HaAuth {
     }
     @Volatile private var personCheck: PersonCheck? = null
 
+    /** [personCheck], also one from before the app restarted ([KioskPrefs.personBefore]): its time counts from here. */
+    private fun check(): PersonCheck? = personCheck ?: prefs.personBefore?.let { b -> synchronized(homeLock) { personCheck ?: PersonCheck(b, clock()).also { personCheck = it } } }
+
+    private fun endCheck() { personCheck = null; prefs.personBefore = null }
+
     /** Somebody signed in; in the same step as the sign-in is stored, so no token comes in between. Who, Home Assistant says with the first token the page gets ([askPerson]): this asks for none of its own. */
     private fun signedInAnew() {
         if (home() != null) return
         synchronized(homeLock) {
             if (stored == null) return
-            personCheck = PersonCheck(personCheck.let { if (it != null) it.before else prefs.signedInPerson }, clock())
+            val before = check().let { if (it != null) it.before else prefs.signedInPerson }
+            personCheck = PersonCheck(before, clock())
+            prefs.personBefore = before
             prefs.signedInPerson = ""
         }
     }
@@ -389,7 +396,7 @@ object HaAuth {
         if (!prefs.signedInPerson.isNullOrEmpty()) return
         Thread({
             val who = if (stillFor(ok, from.haBase, null)) runCatching { (personClient ?: gateway(ok)::whoIs)(from.haBase, ok.accessToken) }.getOrNull() else null
-            if (who == dev.glassworks.manage.WhoIs.Refused) synchronized(homeLock) { if (stored == from) personCheck?.refused = true }
+            if (who == dev.glassworks.manage.WhoIs.Refused) synchronized(homeLock) { if (stored == from) check()?.refused = true }
             personIs(from, (who as? dev.glassworks.manage.WhoIs.Known)?.user?.id)
         }, "ha-person").apply { isDaemon = true }.start()
     }
@@ -401,10 +408,10 @@ object HaAuth {
     private fun personIs(from: StoredAuth?, person: String?) {
         val another = synchronized(homeLock) {
             if (from == null || stored != from) return // the sign-in that came in between is asked about itself
-            val check = personCheck
+            val check = check()
             // No answer isn't an answer: asked again until the time is up ([personTick]).
             if (person == null && check != null && !overdue(check)) return
-            personCheck = null
+            endCheck()
             if (person != null || check != null) prefs.signedInPerson = person.orEmpty()
             check?.before != null && (person == null || person != check.before)
         }
@@ -418,7 +425,8 @@ object HaAuth {
      * After [PERSON_WAIT_MS] it counts as another person.
      */
     fun personTick() {
-        val check = personCheck ?: return
+        if (!::prefs.isInitialized || home() != null) return
+        val check = check() ?: return
         if (overdue(check)) return personIs(stored, null)
         if (check.refused) return
         val (from, token) = synchronized(homeLock) { stored to cache.get()?.let { Access.Ok(it, cache.secondsLeft(), cache.generation(), stored?.haBase.orEmpty()) } }
