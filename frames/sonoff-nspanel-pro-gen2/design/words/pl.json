@@ -71,7 +71,7 @@
         "line": "Aktualizacje z Home Assistant instalują się automatycznie w tle."
       },
       "missing": {
-        "word": "Stuknięcie za każdym razem",
+        "word": "Stuknij przy każdej",
         "line": "Każda aktualizacja poprosi o stuknięcie na panelu. Uruchom Kiln ponownie w dowolnej chwili, żeby włączyć automatyczne aktualizacje."
       },
       "unknown": {

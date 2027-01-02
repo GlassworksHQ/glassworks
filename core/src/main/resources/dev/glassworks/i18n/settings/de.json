@@ -385,7 +385,7 @@
   "settings.wifi.forgetDetail": "Das Panel bleibt mit {current} verbunden. Um das andere Netzwerk wieder zu nutzen, brauchst du sein Passwort.",
   "settings.wifi.forgetLast": "Das Panel bleibt mit {current} verbunden. Du entfernst das einzige weitere gespeicherte Netzwerk. Fällt {current} aus, hat das Panel dann kein Ersatznetzwerk mehr. Um das entfernte Netzwerk wieder zu nutzen, brauchst du sein Passwort.",
   "settings.wifi.forgetCode": "Gespeichertes WLAN entfernen",
-  "settings.wifi.forgetting": "Gespeichertes Netzwerk wird entfernt",
+  "settings.wifi.forgetting": "Gespeichertes WLAN entfernen",
   "settings.wifi.forgetRefused": "Nur die App, die das Netzwerk gespeichert hat, darf es unter Android entfernen. Dieses Netzwerk wurde außerhalb von Glassworks gespeichert, etwa bei der Ersteinrichtung des Panels.",
   "settings.wifi.forgetInUse": "Das Panel ist gerade mit diesem Netzwerk verbunden. Wechsle zuerst zu einem anderen.",
   "settings.wifi.forgetUntilRestart": "Netzwerk entfernt. Android konnte die Änderung aber nicht speichern. Nach einem Neustart des Panels ist das Netzwerk vielleicht wieder da.",

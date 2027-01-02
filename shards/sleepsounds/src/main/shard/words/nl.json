@@ -1,4 +1,9 @@
 {
+  "sleep.sound.white": "Witte ruis",
+  "sleep.sound.pink": "Roze ruis",
+  "sleep.sound.brown": "Bruine ruis",
+  "sleep.sound.rain": "Regen",
+  "sleep.sound.waves": "Golven",
   "sleep.status.playing": "Speelt af: {sound}",
   "sleep.status.waiting": "Wacht op de luidspreker",
   "sleep.status.failed": "Het paneel kon het geluid niet afspelen"

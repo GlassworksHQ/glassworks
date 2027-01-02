@@ -1,4 +1,7 @@
 {
+  "scanner.scan": "Skanna en kod",
+  "scanner.code": "Senaste kod",
+  "scanner.scanned": "Kod skannad",
   "scanner.opening": "Öppnar kameran…",
   "scanner.hold": "Håll en streckkod eller QR-kod framför panelen",
   "scanner.nocamera": "Kameran är inte tillgänglig. Är integritetsbrytaren på?",

@@ -41,7 +41,7 @@
   "panel.http.error": "Er ging iets mis op het paneel.",
   "panel.http.too_many": "Te veel open verbindingen. Probeer het zo opnieuw.",
   "panel.http.busy": "Het paneel is bezig. Probeer het zo opnieuw.",
-  "panel.screensaver.name": "Screensaver",
+  "panel.screensaver.name": "Schermbeveiliging",
   "panel.screensaver.close": "sluiten",
   "panel.find.not_saved": "Het paneel kon dat niet opslaan. Probeer het opnieuw.",
   "panel.find.not_one": "Dat lijkt geen adres te zijn. Probeer bijvoorbeeld 192.168.1.20.",

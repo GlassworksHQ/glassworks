@@ -161,7 +161,7 @@
   "settings.pin.moved": "Home Assistant har en annan adress än när PIN-koden ställdes in. Därför kan administratörerna inte logga in på hanteringssidan. Om den nya adressen stämmer ska du ställa in PIN-koden på nytt.",
   "settings.pin.noWayBack": "Anslut panelen till Home Assistant i ditt nätverk så att du kan få åtkomst om du glömmer PIN-koden.",
   "settings.pin.notSaved": "Panelen kunde inte spara ändringen. Försök igen.",
-  "settings.pin.off": "Ta bort",
+  "settings.pin.off": "Stäng av",
   "settings.pin.title": "PIN för inställningar",
   "settings.pin.typed": "{count, plural, one {# siffra angiven} other {# siffror angivna}}",
   "settings.pin.wait": "För många felaktiga försök. Försök igen om {time}.",

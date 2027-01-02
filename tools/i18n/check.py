@@ -8,7 +8,8 @@ formatter reads (pane-api's Message, kiln/packages/i18n's message.ts), English (
 - every language is one of languages.json's, and has only keys English has;
 - a translation uses the same arguments as English, and its plurals give each form its language needs, and no form
   it doesn't have (CLDR, languages.json);
-- every key the code asks for is in `en.json`, and every key in `en.json` is asked for;
+- for Kotlin and web lookups, every key the code asks for is in `en.json`, and every key in `en.json` is asked for;
+- for shards, each language the shard supplies has every English key, including keys built at run time;
 - on the web, a translation may name a form of an argument English names (`{the.dat}` for `{the}`), one of its
   language's `forms` (languages.json), for a Noun the code passes (kiln/packages/i18n, translator.ts).
 
@@ -25,6 +26,7 @@ Where they are:
   file that binds the name asks its own catalog, so two files of a module can each call theirs T.
 - Web: each `--web CATALOGS=SOURCES` pair (default: Kiln's and the site's, where they exist), a folder of `<namespace>/<lang>.json`
   asked for as `t('key')` or `t("key", {...})` anywhere under SOURCES.
+- Shards: each `shards/<id>/src/main/shard/words/`, read through the shard's Words API.
 
 A key is asked for by its literal, the call's first argument: a key built at run time can't be checked, so the code
 doesn't build them.
@@ -341,7 +343,8 @@ def read_catalog(path: Path, problems: list, root: Path):
     return out
 
 
-def check_catalogs(catalogs: list[Catalog], languages: dict, root: Path, shared_keys: bool = False) -> list[str]:
+def check_catalogs(catalogs: list[Catalog], languages: dict, root: Path, shared_keys: bool = False,
+                   shard_words: bool = False) -> list[str]:
     problems = []
     english_all = {}
     for c in catalogs:
@@ -369,9 +372,12 @@ def check_catalogs(catalogs: list[Catalog], languages: dict, root: Path, shared_
                 problems.append(f'{where}: {lang} is not a language in languages.json')
                 continue
             texts = read_catalog(f, problems, root) or {}
+            if shard_words:
+                for k in sorted(en.keys() - texts.keys()):
+                    problems.append(f'{where}: {k} is missing')
             for k, v in texts.items():
                 problems += translation_problems(where, k, v, en, parsed_en, lang, languages, shared_keys)
-        if not shared_keys:
+        if not shared_keys and not shard_words:
             problems += usage_problems(c, set(en), root)
     if shared_keys and catalogs:
         # Web namespaces: the code's keys against every namespace's English together.
@@ -940,6 +946,9 @@ def main(argv=None) -> int:
     if not a.no_web and a.web is None and (root / WEB_DEFAULT[0]).is_dir() and not problems:
         problems += check_loaders(root, languages, a.update_loaders)
     problems += check_pane_words(root, languages)
+    shards = [Catalog(rel(folder, root), folder, set(), {})
+              for folder in sorted(root.glob('shards/*/src/main/shard/words')) if folder.is_dir()]
+    problems += check_catalogs(shards, languages, root, shard_words=True)
 
     if not a.no_ratchet:
         counts = {**ratchet_counts(root), **web_ratchet_count(root)}

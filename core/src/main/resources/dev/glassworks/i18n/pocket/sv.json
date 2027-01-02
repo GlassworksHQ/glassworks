@@ -168,7 +168,7 @@
   "pocket.setup.hello.connected": "Ansluten till {home}",
   "pocket.setup.noAnswer": "Home Assistant svarade inte",
   "pocket.setup.noAnswer.sub": "Du är inloggad, men {host} sa inte vilka kontrollpaneler du har.",
-  "pocket.setup.noAnswer.open": "Öppna min standardpanel",
+  "pocket.setup.noAnswer.open": "Öppna standardkontrollpanelen",
   "pocket.setup.pick": "Vilken öppnas först?",
   "pocket.setup.pick.sub": "Det här är dina. Svep för att se alla.",
   "pocket.setup.pick.card": "{name}, {n} av {count}",
