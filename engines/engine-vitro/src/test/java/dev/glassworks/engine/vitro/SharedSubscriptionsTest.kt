@@ -317,7 +317,8 @@ class SharedSubscriptionsTest {
         val heard = CopyOnWriteArrayList<String>()
         val errors = CopyOnWriteArrayList<String?>()
         fun join(name: String) = c.subscribeWsFresh({ JSONObject().put("type", feed) }, { _, _ -> heard += name }, { errors += it?.optString("code") })
-        fun settled() = repeat(2) {
+        // Three: the second one's answer can arrive before a question asked after the first one's has left.
+        fun settled() = repeat(3) {
             val answered = java.util.concurrent.CountDownLatch(1)
             c.callWs(JSONObject().put("type", "get_config")) { _, _, _ -> answered.countDown() }
             assertTrue(answered.await(10, TimeUnit.SECONDS))

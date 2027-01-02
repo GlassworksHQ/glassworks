@@ -100,6 +100,7 @@ class Device:
         # the variables WSLENV names to Windows programs), and would take whichever device it finds.
         # ADB is one executable, never split: its path may have spaces (/mnt/c/Program Files/...).
         self.adb = [adb] + (["-s", serial] if serial else [])
+        self.wifi_was_on = False
 
     def run(self, *args, check=True, timeout=60, binary=False):
         # No stdin: adb (adb.exe from WSL above all) reads it, and would eat a calling script's input.
@@ -147,6 +148,7 @@ class Device:
             log("not an emulator: its Wi-Fi is left alone, and a change of network during the test would look like a leak")
             return False
         was = self.shell("settings get global wifi_on", check=False).strip() not in ("", "0", "null")
+        self.wifi_was_on = was
         self.wifi(False)
         end = time.monotonic() + timeout
         while self.wifi_connected():
@@ -154,6 +156,11 @@ class Device:
                 raise RuntimeError(f"Wi-Fi is still connected {timeout} s after it was turned off")
             time.sleep(0.5)
         return was
+
+    def wifi_back(self):
+        """Turns Wi-Fi on again if [steady_network] found it on, however far that got."""
+        if self.wifi_was_on:
+            self.wifi(True)
 
     def threads(self):
         """The app's thread names. Fails rather than return none: an empty list would pass every leak check."""
@@ -674,16 +681,17 @@ def main():
     api = dev.api()
     log(f"device API {api}; fake {a.fake}; transports {a.transports}")
     results, failed = [], False
-    wifi = dev.steady_network()
     try:
+        dev.steady_network()
         for name in [t.strip() for t in a.transports.split(",") if t.strip()]:
             failed |= not run_one(dev, fake, probe, name, a, api, results)
     finally:
-        dev.shell(f"am force-stop {PKG}", check=False)
-        if wifi:
-            dev.wifi(True)
         with open(os.path.join(a.out, f"results-api{api}.json"), "w") as f:
             json.dump(results, f, indent=1)
+        try:
+            dev.shell(f"am force-stop {PKG}", check=False)
+        finally:
+            dev.wifi_back()
     print(json.dumps([{k: r.get(k) for k in ("transport", "api", "ok", "first_frame_ms", "first_frame_since_open_ms", "first_motion_ms",
                                               "resume_first_frame_ms", "resume_first_motion_ms", "error", "seam")}
                       for r in results], indent=1))

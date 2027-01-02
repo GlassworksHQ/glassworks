@@ -8,6 +8,7 @@ import http.client
 import json
 import os
 import socket
+import subprocess
 import sys
 import tempfile
 import threading
@@ -454,9 +455,31 @@ class SteadyNetwork(unittest.TestCase):
         self.assertEqual(len([c for c in asked if c.startswith("ip ")]), 3)
 
     def test_wifi_that_stays_fails(self):
-        dev, _ = self.device("1", ["21: wlan0    inet 192.0.2.7/24"] * 2)
+        dev, asked = self.device("1", ["21: wlan0    inet 192.0.2.7/24"] * 2)
         with self.assertRaisesRegex(RuntimeError, "still connected"):
             dev.steady_network(timeout=-1)
+        dev.wifi_back()
+        self.assertEqual(asked[-1], "svc wifi enable")
+
+    def test_wifi_comes_back_when_adb_fails(self):
+        """Once while it waits for Wi-Fi to go, once while it stops the app."""
+        for broken in ("ip ", "am force-stop"):
+            dev, asked = self.device("1", [])
+            plain = dev.shell
+
+            def shell(cmd, plain=plain, broken=broken, **kw):
+                if cmd.startswith(broken):
+                    raise subprocess.TimeoutExpired(cmd, 60)
+                return plain(cmd, **kw)
+
+            dev.shell, dev.api = shell, lambda: 29
+            with tempfile.TemporaryDirectory() as out, mock.patch.object(e2e, "Device", return_value=dev), \
+                    mock.patch.object(e2e, "run_one", return_value=True), \
+                    mock.patch.object(sys, "argv", ["e2e.py", "--transports", "hls", "--out", out]):
+                with self.assertRaises(subprocess.TimeoutExpired):
+                    e2e.main()
+                self.assertEqual(os.listdir(out), ["results-api29.json"])
+            self.assertEqual(asked[-1], "svc wifi enable")
 
     def test_the_default_network(self):
         dev = e2e.Device("adb")
