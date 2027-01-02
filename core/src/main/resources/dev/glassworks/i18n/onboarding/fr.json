@@ -278,7 +278,7 @@
   "onboarding.ha.step.devices": "Appareils et services",
   "onboarding.ha.step.add": "Ajouter, à côté de {name}",
   "onboarding.ha.left.title": "Est-ce un autre Home Assistant ?",
-  "onboarding.ha.left.body": "{home} avait déjà ajouté ce panneau. S’il est maintenant avec un autre, {home} ne pourra plus l’utiliser.",
+  "onboarding.ha.left.body": "{home} a ajouté ce panneau. Il utilise maintenant {now}. Si c’est un autre Home Assistant, {name} ne pourra plus utiliser ce panneau.",
   "onboarding.ha.left.another": "C’est un autre",
   "onboarding.ha.left.same": "C’est le même",
   "onboarding.ha.more.title": "Si tu ne le vois pas",

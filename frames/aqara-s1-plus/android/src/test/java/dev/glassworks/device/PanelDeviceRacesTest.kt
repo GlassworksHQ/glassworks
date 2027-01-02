@@ -168,7 +168,52 @@ class PanelDeviceRacesTest {
         assertEquals(listOf("start", "stop", "start"), mdns.calls)
     }
 
-    /** The delayed task due before stop() is the normal case: it registers, once. */
+    /** Music Assistant was paired with a token the earlier Home Assistant handed it: that goes with the place. */
+    @Test fun theMusicAssistantPairedThroughTheEarlierOneGoesToo() {
+        fun store() = dev.glassworks.speaker.PrefsSsStore(app)
+        store().putRecord(dev.glassworks.sendspin.SsPairingRecord("made-up-server", ByteArray(32) { 7 }, 1L), emptySet())
+        assertEquals("paired", 1, store().records().size)
+        startup()
+        changeTheKey()
+        exec.advance(1500)
+        KioskPrefs(app).run { haSeen = true; setUrlSetting("http://192.0.2.66:8123", ::endPlace) }
+        ShadowLooper.idleMainLooper()
+        exec.runDue()
+        exec.advance(1500)
+        assertFalse("the place ended", KioskPrefs(app).hasPlace)
+        assertTrue("no pairing of the earlier one is left", store().records().isEmpty())
+    }
+
+    /** Added without a key, as before Home Assistant gave panels one: its connection ends with its place too. */
+    @Test fun aConnectionWithoutAKeyEndsWithThePlace() {
+        startup()
+        val port = mdns.starts.single().port
+        Socket().use { s ->
+            s.connect(InetSocketAddress(InetAddress.getLoopbackAddress(), port), 2_000)
+            s.soTimeout = 500
+            val name = "Home Assistant 2026.12.1".toByteArray()
+            val hello = byteArrayOf(10, name.size.toByte()) + name
+            s.getOutputStream().run {
+                write(byteArrayOf(0, hello.size.toByte(), 1) + hello)
+                write(byteArrayOf(0, 0, 20))
+                flush()
+            }
+            var end = System.nanoTime() + 5_000_000_000
+            while (!KioskPrefs(app).haSeen && System.nanoTime() < end) Thread.sleep(10)
+            assertTrue("added", KioskPrefs(app).haSeen)
+            KioskPrefs(app).run { setUrlSetting("http://192.0.2.66:8123", ::endPlace) }
+            ShadowLooper.idleMainLooper()
+            exec.runDue()
+            end = System.nanoTime() + 4_000_000_000
+            var closed = false
+            val buffer = ByteArray(8192)
+            while (!closed && System.nanoTime() < end) {
+                closed = try { s.getInputStream().read(buffer) < 0 } catch (_: java.net.SocketTimeoutException) { false } catch (_: java.io.IOException) { true }
+            }
+            assertTrue("its connection is closed", closed)
+        }
+    }
+
     /** Another Home Assistant was chosen: it finds a panel that waits to be added, as a new one does. */
     @Test fun startingAfreshAnnouncesAPanelToAdd() {
         startup()
@@ -183,6 +228,7 @@ class PanelDeviceRacesTest {
         assertFalse("nobody has added it", KioskPrefs(app).haSeen || dev.glassworks.setup.SetupSignals.haSubscribed)
     }
 
+    /** The delayed task due before stop() is the normal case: it registers, once. */
     @Test fun theDelayedReadvertiseBeforeStopRegistersMdns() {
         startup()
         changeTheKey()

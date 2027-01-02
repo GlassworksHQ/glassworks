@@ -424,7 +424,7 @@ class ManageServer(
         oauth.clear()
         if (gone.isNotEmpty()) background {
             for ((id, k) in gone) try {
-                if (k.haBase == old && runCatching { signIn.end(k) }.getOrDefault(false)) event("The Home Assistant this panel had before ended a Manage sign-in") else leftAtOldAddress()
+                if (k.haBase == old && runCatching { signIn.end(k) }.getOrDefault(false)) said(k, Ended.DONE) else leftAtOldAddress()
             } finally { ending.remove(id) }
         }
     }

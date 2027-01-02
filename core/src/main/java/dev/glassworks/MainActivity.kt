@@ -1054,7 +1054,7 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
             onChoosingNetwork = { if (glassworks.setupHotspot?.view is SetupHotspot.View.Off) glassworks.setupHotspot?.cancel() }
             onTurnOnWifi = { if (wifiSetupLocked()) showSettings() else if (!dev.glassworks.platform.WifiRadio.ensureOn(this@MainActivity)) openWifiSettings() }
             onSkipHa = ::onSkipHaSetup
-            onLeftHome = { another -> prefs.answerLeftHome(another); refreshSetup() }
+            onLeftHome = { another -> if (!prefs.answerLeftHome(another)) Log.w(TAG, "Setup: whose the panel is couldn't be saved"); refreshSetup() }
             mayUseAsApp = { FirstRun.mayStartOver(this@MainActivity) }
             onUseAsApp = ::startOverAsPocket
             onClosePreview = ::closeSetupPreview
@@ -1149,7 +1149,7 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
     private val setupAnswers by lazy { SetupPrefs(this) }
 
     /** Set-up asks it where somebody can tap an answer, and not in front of a settings PIN: there the settings ask. */
-    private fun asksAboutLeftHome() = input == Input.TOUCH && prefs.leftHomeToAsk() != null && !glassworks.pinLock(this).isSet
+    private fun asksAboutLeftHome() = input == Input.TOUCH && prefs.leftHomeToAsk()?.here == false && !glassworks.pinLock(this).isSet
 
     /**
      * This start is a setup's first: "Welcome to Glassworks" comes before its first step, unless this install has shown it,
@@ -1409,7 +1409,7 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
             signinCode = if (preview) "" else SetupSignals.code,
             adding = !preview && SetupSignals.invitation?.notice is dev.glassworks.auth.PanelApproval.Notice.Working,
             differentEntry = if (preview) null else SetupSignals.differentEntry(setupWindow),
-            leftHome = if (!preview && asksAboutLeftHome()) prefs.leftHome?.name else null,
+            leftHome = if (!preview && asksAboutLeftHome()) prefs.leftHome else null,
             helped = SetupChannelServer.inUse,
             closable = !preview && step == SetupFlow.WIFI && !wifiJoinInFlight() && canLeaveWifiSetup(),
         )

@@ -166,7 +166,8 @@ class KioskPrefs(
     fun endPlace(e: SharedPreferences.Editor) {
         e.remove("api_key").putBoolean("api_encryption", false).putBoolean(KEY_PLACE_ENDED, true)
         // The radio's: where Home Assistant was last, which may reach it.
-        for (k in listOf(KEY_HA_SEEN, KEY_HA_REMOVED, KEY_HA_SKIPPED, KEY_NAME_IN_HOME, KEY_NAME_HOME, "lan_setup_until", "lan_setup_settings_until", "radio_ha_ipv4", "radio_ha_ipv6") + LEFT_HOME) e.remove(k)
+        if (leftHome == null) movedAt = SystemClock.elapsedRealtime()
+        for (k in listOf("dashboards", KEY_HA_SEEN, KEY_HA_REMOVED, KEY_HA_SKIPPED, KEY_NAME_IN_HOME, KEY_NAME_HOME, "lan_setup_until", "lan_setup_settings_until", "radio_ha_ipv4", "radio_ha_ipv6") + LEFT_HOME) e.remove(k)
     }
 
     /** What runs still has to let go of the Home Assistant whose place ended ([dev.glassworks.device.PanelDevice]). */
@@ -177,7 +178,8 @@ class KioskPrefs(
     /** The panel goes to another address, and nobody has said whether that's another Home Assistant than [left]: [leftHome] asks. */
     fun leave(left: LeftHome, e: SharedPreferences.Editor, waits: Boolean = false) {
         if (waits) leftSince = SystemClock.elapsedRealtime()
-        e.putString(KEY_LEFT_HOME, left.url).putString("left_home_name", left.name).putString("left_home_id", left.id).putBoolean("left_home_waits", waits)
+        if (leftHome == null) movedAt = SystemClock.elapsedRealtime()
+        e.putString(KEY_LEFT_HOME, left.url).putString("left_home_name", left.name).putString("left_home_id", left.id).putBoolean("left_home_waits", waits).putBoolean("left_home_here", left.here)
     }
 
     /**
@@ -186,7 +188,7 @@ class KioskPrefs(
      * a minute or so. Counted from the app's start at the earliest, and not by the clock, which is wrong after a power cut.
      */
     fun leftHomeToAsk(now: Long = SystemClock.elapsedRealtime()): LeftHome? =
-        leftHome?.takeIf { !sp.getBoolean("left_home_waits", false) || now - maxOf(leftSince, Platform.processStartElapsedMs() ?: 0) >= PROOF_MS }
+        leftHome?.takeIf { haBase != null && (!sp.getBoolean("left_home_waits", false) || now - maxOf(leftSince, Platform.processStartElapsedMs() ?: 0) >= PROOF_MS) }
 
     /** Nothing is in question: the panel stays with, or is back at, the one that has it. */
     fun settle(e: SharedPreferences.Editor) = LEFT_HOME.forEach { e.remove(it) }
@@ -195,8 +197,10 @@ class KioskPrefs(
     val leftHome: LeftHome?
         get() {
             val url = sp.getString(KEY_LEFT_HOME, null) ?: return null
-            if (!hasPlace || haBase?.let { dev.glassworks.auth.FrontendUrls.sameOrigin(it, url) } == true) return null
-            return LeftHome(url, sp.getString("left_home_name", null).orEmpty(), sp.getString("left_home_id", null))
+            val here = sp.getBoolean("left_home_here", false)
+            val id = sp.getString("left_home_id", null)
+            val back = haBase?.let { dev.glassworks.auth.FrontendUrls.sameOrigin(it, url) } == true && (!here || id == haUrlId)
+            return if (!hasPlace || back) null else LeftHome(url, sp.getString("left_home_name", null).orEmpty(), id, here)
         }
 
     /**
@@ -1120,11 +1124,14 @@ class KioskPrefs(
      * and the panes', except what [keptByReset] keeps. A secret that can't be opened now goes too. False when the file
      * couldn't be written, and then nothing changed. The homes Pocket knew go first, when there are any.
      */
-    fun resetSettings(): Boolean {
+    fun resetSettings(holder: LeftHome? = leftHome ?: haBase?.let { LeftHome(it, dev.glassworks.discovery.HomeHost.of(it), haUrlId.takeIf { _ -> dev.glassworks.auth.FrontendUrls.sameOrigin(haUrl, it) }) }): Boolean {
         if (homesFile.started && !homesFile.clear()) return false
         val keys = sp.all.keys + SecretFiles.SECRETS.getValue("kiosk")
         val e = sp.edit()
+        // The key stays, so whoever has it is remembered with it: the next Home Assistant may be another one.
+        val keeps = holder?.takeIf { apiEncryption }
         for (k in keys) if (!keptByReset(k)) e.remove(k)
+        keeps?.let { leave(it.copy(here = false), e) }
         return e.commit().also { ok ->
             if (ok) dev.glassworks.screen.ScreenRotation.writeForBoot(appContext, dev.glassworks.screen.ScreenRotation.DEFAULT)
         }
@@ -1158,7 +1165,7 @@ class KioskPrefs(
         /** The settings the overlays' theme reads ([overlayPick]): a change to one of them, and they take the theme again. */
         val THEME_KEYS = setOf("overlay_theme", "overlay_custom", KEY_FOLLOW_HA_DARK, KEY_HA_DARK, KEY_HA_COLORS, KEY_HA_ACCENT_CHOSEN)
 
-        val RESET_KEEPS = setOf("api_key", "api_encryption", "device_mac", "setup_device_steps_migrated", MANUAL_BRIGHTNESS_MIGRATED)
+        val RESET_KEEPS = setOf("api_key", "api_encryption", "device_mac", "place_ended", "setup_device_steps_migrated", MANUAL_BRIGHTNESS_MIGRATED)
         private val RESET_KEEPS_PREFIXES = listOf("radio_", "setup_radio_")
 
         /** Whether a factory reset keeps the `kiosk.xml` setting [key] ([RESET_KEEPS]). */
@@ -1199,9 +1206,12 @@ class KioskPrefs(
         const val KEY_LEFT_HOME = "left_home"
         private const val KEY_PICKED = "dashboard_picked"
         const val KEY_PLACE_ENDED = "place_ended"
-        private val LEFT_HOME = listOf(KEY_LEFT_HOME, "left_home_name", "left_home_id", "left_home_waits")
+        private val LEFT_HOME = listOf(KEY_LEFT_HOME, "left_home_name", "left_home_id", "left_home_waits", "left_home_here")
         /** When an address was last followed without knowing whose it is, in this process. */
         @Volatile private var leftSince = 0L
+        /** When the panel's address last left the Home Assistant that had it, in this process; 0 before. On the clock since the device started. */
+        @Volatile var movedAt = 0L
+            private set
         const val PROOF_MS = 10 * 60_000L
         private const val KEY_HA_REMOVED = "ha_removed"
         private const val KEY_HA_SKIPPED = "setup_ha_skipped"

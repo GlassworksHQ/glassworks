@@ -20,6 +20,7 @@ import dev.glassworks.dashboard.Dashboard
 import dev.glassworks.dashboard.DashboardOptions
 import dev.glassworks.discovery.HaDiscovery
 import dev.glassworks.discovery.HaUrls
+import dev.glassworks.discovery.HomeHost
 import dev.glassworks.discovery.HomeMoves
 import dev.glassworks.discovery.LeftHome
 import java.util.Locale
@@ -569,15 +570,14 @@ class CoreSettings(
      */
     private fun pinned(setting: String, done: (String?) -> Unit) {
         if (pin?.isSet != true) {
-            prefs.setUrlSetting(setting, moves().chosen(prefs.baseOf(setting)))
-            return done(null)
+            return done(saved(prefs.setUrlSetting(setting, moves().chosen(prefs.baseOf(setting)))))
         }
         Thread({
             val base = prefs.baseOf(setting)
-            val problem = homeProblem(base)
+            var problem = homeProblem(base)
             if (problem == null) {
                 val leaves = moves().chosen(base)
-                prefs.setUrlSetting(setting) { leaves(it); if (base != null) pin.homeEntry(base)(it) else pin.trustHome(null) }
+                problem = saved(prefs.setUrlSetting(setting) { leaves(it); if (base != null) pin.homeEntry(base)(it) else pin.trustHome(null) })
             }
             done(problem)
         }, "gw-pin-home").start()
@@ -586,6 +586,9 @@ class CoreSettings(
     /** What's typed for Home Assistant's address as the setting for it, or null when it isn't one. */
     private fun addressSetting(raw: String): String? =
         raw.trim().let { if (it.isEmpty() || it.equals(KioskPrefs.AUTO, ignoreCase = true)) KioskPrefs.AUTO else HaUrls.normalizeDashboardUrl(it) }
+
+    /** Null, or that it couldn't be saved. */
+    private fun saved(ok: Boolean): String? = if (ok) null else settingsText("settings.pin.notSaved")
 
     private fun moves() = discovery()?.moves ?: HomeMoves(prefs)
 
@@ -598,11 +601,11 @@ class CoreSettings(
     /** The panel has another address than the Home Assistant that added it, and only a person knows whether that's another one. */
     private fun leftHome(): SettingsItem? = prefs.leftHomeToAsk()?.let { left ->
         SettingsItem.Action(
-            title = settingsText("settings.dashboard.left"),
-            detail = { settingsText("settings.dashboard.leftHint", "home" to left.name) },
+            title = settingsText("settings.dashboard.left", "home" to left.label(prefs.haBase)),
+            detail = { settingsText("settings.dashboard.leftHint") },
             label = settingsText("settings.dashboard.leftEnd"),
             confirm = SettingsItem.Confirm(settingsText("settings.dashboard.leftAsk", "home" to left.name), settingsText("settings.dashboard.leftDetail", "home" to left.name), settingsText("settings.dashboard.leftEnd")),
-        ) { done -> prefs.answerLeftHome(another = true); done(null) }.keyed(LEFT_HOME)
+        ) { done -> done(saved(prefs.answerLeftHome(another = true))) }.keyed(LEFT_HOME)
     }
 
     /** The other answer to [leftHome]. */
@@ -611,7 +614,7 @@ class CoreSettings(
             title = settingsText("settings.dashboard.leftSame"),
             detail = { settingsText("settings.dashboard.leftSameHint") },
             label = settingsText("settings.dashboard.leftKeep"),
-        ) { done -> prefs.answerLeftHome(another = false); done(null) }.keyed(SAME_HOME)
+        ) { done -> done(saved(prefs.answerLeftHome(another = false))) }.keyed(SAME_HOME)
     }
 
     /**
@@ -627,25 +630,15 @@ class CoreSettings(
             detail = { if (o.name.isEmpty()) host else "${o.name} · $host" },
             label = settingsText("settings.dashboard.otherUse"),
             confirm = SettingsItem.Confirm(settingsText("settings.dashboard.otherAsk", "host" to host),
-                otherDetail(o.url, moves().asks(o.url)), settingsText("settings.dashboard.otherSwitch")),
+                otherDetail(o.url, moves().asks(o.url, o.service.id)), settingsText("settings.dashboard.otherSwitch")),
         ) { done ->
             // With a PIN, as [pinned]: only one its administrators can sign in through, which it then counts for.
             d.useOther(o, allowed = { url -> if (pin?.isSet == true) homeProblem(url) else null }, also = { url -> pin?.homeEntry(url) ?: {} },
-                gone = { settingsText("settings.dashboard.otherGone") }, done = done)
+                gone = { settingsText("settings.dashboard.otherGone") }, notSaved = { saved(false).orEmpty() }, done = done)
         }.keyed(OTHER_HOME)
     }
 
-    /** [url]'s host, with its port when that isn't Home Assistant's usual one, or when it is what tells it from [beside]. */
-    private fun hostOf(url: String, beside: String? = null): String {
-        fun split(u: String): Pair<String, String> {
-            val a = u.substringAfter("://").substringBefore('/')
-            val host = if (a.startsWith("[")) a.substringBefore(']') + "]" else a.substringBefore(':')
-            return host to a.removePrefix(host).removePrefix(":").ifEmpty { if (u.startsWith("https:")) "443" else "80" }
-        }
-        val (host, port) = split(url)
-        val written = url.substringAfter("://").removePrefix(host).startsWith(":")
-        return if (written && port != "${HaUrls.DEFAULT_PORT}" || beside != null && split(beside).first == host) "$host:$port" else host
-    }
+    private fun hostOf(url: String, beside: String? = null): String = HomeHost.of(url, beside)
 
     /**
      * "Allow setup over the network" (#34): pairing for the setup page at `/setup` is open until Home Assistant

@@ -278,7 +278,7 @@
   "onboarding.ha.step.devices": "Apparaten en diensten",
   "onboarding.ha.step.add": "Toevoegen, naast {name}",
   "onboarding.ha.left.title": "Is dit een andere Home Assistant?",
-  "onboarding.ha.left.body": "{home} heeft dit paneel al eens toegevoegd. Hoort het nu bij een andere, dan kan {home} het niet meer gebruiken.",
+  "onboarding.ha.left.body": "{home} heeft dit paneel toegevoegd. Nu gebruikt het {now}. Is dat een andere Home Assistant, dan kan {name} dit paneel niet meer gebruiken.",
   "onboarding.ha.left.another": "Een andere",
   "onboarding.ha.left.same": "Dezelfde",
   "onboarding.ha.more.title": "Als je het niet ziet",

@@ -154,7 +154,7 @@ class HomeMovesTest {
         d.onService(home)
         d.onService(other)
         val a = row(CoreSettings.OTHER_HOME)!!
-        assertTrue(a.confirm!!.detail, a.confirm!!.detail.endsWith("Brightside can't use this panel anymore."))
+        assertTrue(a.confirm!!.detail, a.confirm!!.detail.endsWith("Brightside won't be able to use this panel anymore."))
         assertNull(run(a))
         assertEquals(OTHER, prefs.haUrl)
         assertAfresh("chosen")
@@ -179,7 +179,7 @@ class HomeMovesTest {
             d.onService(other)
             val q = question("$OTHER/wall/0")
             assertEquals("Switch to 192.0.2.66?", q?.title)
-            assertTrue(q!!.detail, q.detail.endsWith("Brightside can't use this panel anymore."))
+            assertTrue(q!!.detail, q.detail.endsWith("Brightside won't be able to use this panel anymore."))
             assertNull(save("$OTHER/wall/0"))
             assertEquals(OTHER, prefs.haBase)
             assertAfresh("typed $typed")
@@ -210,7 +210,8 @@ class HomeMovesTest {
         assertNull(save("$OTHER/wall/0"))
         assertKept("not known")
         assertEquals("192.0.2.10", prefs.leftHome?.name)
-        assertTrue(row(CoreSettings.LEFT_HOME)!!.detail().startsWith("192.0.2.10 can still use this panel. "))
+        assertEquals("192.0.2.10 can still use this panel", row(CoreSettings.LEFT_HOME)!!.title)
+        assertTrue(row(CoreSettings.LEFT_HOME)!!.detail().startsWith("If the panel is with another"))
         assertNull(run(row(CoreSettings.SAME_HOME)!!))
         assertKept("the same one")
         assertNull(prefs.leftHome)
@@ -221,7 +222,7 @@ class HomeMovesTest {
         added(typed = true)
         save("$OTHER/wall/0")
         val a = row(CoreSettings.LEFT_HOME)!!
-        assertEquals("192.0.2.10 can't use this panel anymore. You can then add it in the Home Assistant it uses now.", a.confirm!!.detail)
+        assertEquals("192.0.2.10 won't be able to use this panel anymore. You can then add it in the Home Assistant it uses now.", a.confirm!!.detail)
         assertNull(run(a))
         assertAfresh("answered")
         assertNull(row(CoreSettings.LEFT_HOME))
@@ -260,7 +261,7 @@ class HomeMovesTest {
         d.onService(HaService("id-third", "Hillside", listOf(MOVED)))
         prefs.setUrlSetting(OTHER, d.moves.changed(OTHER))
         val q = question(MOVED)!!
-        assertTrue(q.detail, q.detail.endsWith("Brightside can't use this panel anymore."))
+        assertTrue(q.detail, q.detail.endsWith("Brightside won't be able to use this panel anymore."))
         assertNull(save(MOVED))
         assertAfresh("chosen")
     }

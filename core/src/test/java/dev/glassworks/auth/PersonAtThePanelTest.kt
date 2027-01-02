@@ -109,8 +109,13 @@ class PersonAtThePanelTest {
 
     @Test fun oneNobodyCanNameCountsAsAnother() {
         settled()
-        signIn(null, "made-up-2")
-        assertTrue(someoneLeft())
+        later {
+            signIn(null, "made-up-2")
+            assertEquals("not at once", false, someoneLeft(300))
+            it(30_000)
+            HaAuth.personTick()
+            assertTrue(someoneLeft())
+        }
         assertEquals("", prefs.signedInPerson)
         signIn("id-sam", "made-up-3")
         assertTrue("and whoever comes after them", someoneLeft())
@@ -149,14 +154,34 @@ class PersonAtThePanelTest {
                 override fun get(url: String, maxBytes: Int) = -1 to ""
             })
             HaAuth.storeSignIn(StoredAuth(HOME, "http://192.0.2.41:8099/", "made-up-2"), "test")
-            HaAuth.personOverdue()
+            HaAuth.personTick()
             assertEquals(false, someoneLeft(300))
             now += 30_000
-            HaAuth.personOverdue()
+            HaAuth.personTick()
             assertTrue(someoneLeft())
-            HaAuth.personOverdue()
+            HaAuth.personTick()
             assertEquals("once", false, someoneLeft(300))
         } finally { HaAuth.clock = clock }
+    }
+
+    /** Home Assistant doesn't answer the first time it's asked, and does the second time. */
+    @Test fun oneMissedAnswerDoesntMakeTheSamePersonAnother() {
+        settled()
+        prefs.auth = null // ran out: nobody signed out
+        signIn(null, "made-up-2")
+        person = "id-alex"
+        HaAuth.personTick()
+        assertNotNull("asked again, with the token the page has", asked.poll(10, TimeUnit.SECONDS))
+        assertEquals(false, someoneLeft(700))
+        assertEquals("id-alex", prefs.signedInPerson)
+    }
+
+    /** Runs [work] on a clock it moves itself. */
+    private fun later(work: ((Long) -> Unit) -> Unit) {
+        val clock = HaAuth.clock
+        var now = clock()
+        HaAuth.clock = { now }
+        try { work { now += it } } finally { HaAuth.clock = clock }
     }
 
     private companion object { const val HOME = "http://192.0.2.10:8123" }

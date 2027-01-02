@@ -278,7 +278,7 @@
   "onboarding.ha.step.devices": "Enheter och tjänster",
   "onboarding.ha.step.add": "Lägg till, bredvid {name}",
   "onboarding.ha.left.title": "Är det här en annan Home Assistant?",
-  "onboarding.ha.left.body": "{home} har redan lagt till den här panelen. Om den nu hör till en annan kan {home} inte använda den längre.",
+  "onboarding.ha.left.body": "{home} lade till den här panelen. Nu använder den {now}. Om det är en annan Home Assistant kommer {name} inte längre att kunna använda panelen.",
   "onboarding.ha.left.another": "En annan",
   "onboarding.ha.left.same": "Samma",
   "onboarding.ha.more.title": "Om du inte ser den",

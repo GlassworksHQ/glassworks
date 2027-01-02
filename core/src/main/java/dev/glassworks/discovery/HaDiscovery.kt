@@ -106,6 +106,8 @@ class HaDiscovery(
 
     private val storing = Any()
     private var storesNothing = false
+    /** The last [store] reached the disk. */
+    @Volatile private var saved = true
 
     /** [stop], and nothing is stored from here on, whatever it was asking just now: what was found is about to be forgotten. */
     fun stopForGood() {
@@ -138,7 +140,7 @@ class HaDiscovery(
             val known = prefs.haUrl
             if (known.isNotEmpty() && known != url && prefs.signedInAt != null && (!prefs.apiEncryption || answers(known))) return@execute
             // With a key, only the Home Assistant that has it gets this far: it's the same one, wherever it is.
-            val also: (SharedPreferences.Editor) -> Unit = if (prefs.apiEncryption) prefs::settle else moves.followed(url)
+            val also: (SharedPreferences.Editor) -> Unit = if (!prefs.apiEncryption) moves.followed(url) else if (prefs.wouldUse(url)) prefs::settle else { _ -> }
             if (ask(url, SOURCE_ESPHOME) == null) found(url, SOURCE_ESPHOME, prefs.haUrlId.takeIf { known == url }, also = also)
         }
     }
@@ -208,16 +210,18 @@ class HaDiscovery(
     }
 
     /** False when nothing changed but, at most, the id. */
-    private fun store(url: String, source: String, id: String? = null, chosen: Boolean = false, also: (SharedPreferences.Editor) -> Unit = moves.followed(url)): Boolean = synchronized(storing) {
+    private fun store(url: String, source: String, id: String? = null, chosen: Boolean = false, also: (SharedPreferences.Editor) -> Unit = moves.followed(url, id)): Boolean = synchronized(storing) {
         if (storesNothing) return false
         val changed = prefs.haUrl != url || prefs.haUrlSource != source
-        if (changed || prefs.haUrlId != id) prefs.setHaUrl(url, source, id, chosen || url == prefs.haUrl && prefs.haUrlChosen, also)
+        // Two that give this address: whoever spoke last isn't known to be the one that's there.
+        val who = if (prefs.haUrl == url && moves.contested(url)) prefs.leftHome?.takeIf { it.here }?.id ?: prefs.haUrlId else id
+        if (changed || prefs.haUrlId != who) saved = prefs.setHaUrl(url, source, who, chosen || url == prefs.haUrl && prefs.haUrlChosen, if (prefs.haUrl == url) moves.sameAddress(who) else also)
         if (other?.service?.id == id || other?.url == url) other = null
         if (changed) Log.i(TAG, "Home Assistant found via $source")
         return changed
     }
 
-    private fun found(url: String, source: String, id: String? = null, chosen: Boolean = false, also: (SharedPreferences.Editor) -> Unit = moves.followed(url)) {
+    private fun found(url: String, source: String, id: String? = null, chosen: Boolean = false, also: (SharedPreferences.Editor) -> Unit = moves.followed(url, id)) {
         if (store(url, source, id, chosen, also)) onChanged(url, source)
     }
 
@@ -273,7 +277,7 @@ class HaDiscovery(
      * in words; [also] is saved in the same step as the address. [done] gets null once it is saved, else why not. Both on this class's thread; the dashboard follows a
      * moment later.
      */
-    fun useOther(chosen: Other, allowed: (url: String) -> String?, also: (url: String) -> (SharedPreferences.Editor) -> Unit, gone: () -> String, done: (String?) -> Unit) {
+    fun useOther(chosen: Other, allowed: (url: String) -> String?, also: (url: String) -> (SharedPreferences.Editor) -> Unit, gone: () -> String, notSaved: () -> String = gone, done: (String?) -> Unit) {
         val ran = runCatching {
             exec.execute {
                 val url = if (other === chosen && prefs.haUrlSource != SOURCE_MANUAL) (listOf(chosen.url) + chosen.service.urls).distinct().firstOrNull { prefs.mayOffer(it) && probe(it) } else null
@@ -282,10 +286,10 @@ class HaDiscovery(
                     return@execute done(gone())
                 }
                 allowed(url)?.let { return@execute done(it) }
-                val leaves = moves.chosen(url)
+                val leaves = moves.chosen(url, chosen.service.id)
                 val unpick = prefs.withoutPicked()
                 val changed = store(url, SOURCE_MDNS, chosen.service.id, chosen = true) { also(url)(it); leaves(it); unpick(it) }
-                done(null)
+                done(if (saved) null else notSaved())
                 if (changed) exec.schedule({ onChanged(url, SOURCE_MDNS) }, ANSWER_MS, TimeUnit.MILLISECONDS)
             }
         }

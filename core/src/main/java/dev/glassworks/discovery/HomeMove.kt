@@ -44,9 +44,29 @@ enum class HomeMove {
 
 /**
  * A Home Assistant the panel's address led to before, which still has its place here until somebody says whether the one now is
- * another. [name]: what it calls itself, else its host.
+ * another. [name]: what it calls itself, else its host. [here]: it was at the very address the panel has, where another
+ * installation announces itself now; the settings have that, and nobody is asked.
  */
-data class LeftHome(val url: String, val name: String, val id: String? = null)
+data class LeftHome(val url: String, val name: String, val id: String? = null, val here: Boolean = false) {
+    /** Its name and where it is, for where another one may have the same name. */
+    fun label(beside: String? = null): String = HomeHost.of(url, beside).let { if (name.isEmpty() || name == it || name == HomeHost.of(url)) it else "$name ($it)" }
+}
+
+/** How an address is shown. */
+object HomeHost {
+    /** [url]'s host, with its port when that isn't Home Assistant's usual one, or when it is what tells it from [beside]. */
+    fun of(url: String, beside: String? = null): String {
+        val (host, port) = split(url)
+        val written = url.substringAfter("://").removePrefix(host).startsWith(":")
+        return if (written && port != "${HaUrls.DEFAULT_PORT}" || beside != null && split(beside).first == host) "$host:$port" else host
+    }
+
+    private fun split(u: String): Pair<String, String> {
+        val a = u.substringAfter("://").substringBefore('/')
+        val host = if (a.startsWith("[")) a.substringBefore(']') + "]" else a.substringBefore(':')
+        return host to a.removePrefix(host).removePrefix(":").ifEmpty { if (u.startsWith("https:")) "443" else "80" }
+    }
+}
 
 /**
  * What changing the panel's address does to the Home Assistant that has it. Every change a person makes asks here, for what goes
@@ -67,7 +87,13 @@ class HomeMoves(private val prefs: KioskPrefs) {
         if (prefs.haBase?.let(::idAt) == left) prefs.answerLeftHome(another = false)
     }
 
-    private fun at(url: String): HaService? = heard.values.filter { it.isAt(url) }.let { l -> l.firstOrNull { it.id != null } ?: l.firstOrNull() }
+    /** Who is at [url]. Nobody when two different ones give it, as two new installations both do with `homeassistant.local`. */
+    private fun at(url: String): HaService? = heard.values.filter { it.isAt(url) }.let { l -> if (ids(l) > 1) null else l.firstOrNull { it.id != null } ?: l.firstOrNull() }
+
+    private fun ids(l: List<HaService>) = l.mapNotNullTo(HashSet()) { it.id }.size
+
+    /** Two different ones give [url]: what either says about it says nothing of who is there. */
+    fun contested(url: String): Boolean = ids(heard.values.filter { it.isAt(url) }) > 1
 
     /** The id of the Home Assistant at [url], null while the panel hasn't heard it. */
     private fun idAt(url: String): String? = prefs.haUrlId?.takeIf { sameOrigin(prefs.haUrl, url) } ?: at(url)?.id
@@ -76,13 +102,22 @@ class HomeMoves(private val prefs: KioskPrefs) {
     fun since(from: String): HomeMove = HomeMove.of(from, prefs.haBase, ::idAt)
 
     /** The one that has the panel now: a place still in question is the earlier one's. */
-    fun holder(): LeftHome? = prefs.leftHome ?: prefs.haBase?.let { LeftHome(it, at(it)?.name.orEmpty().ifEmpty { hostOf(it) }, idAt(it)) }
+    fun holder(): LeftHome? = prefs.leftHome ?: prefs.haBase?.let { url -> idAt(url).let { id -> LeftHome(url, (heard[id.orEmpty()] ?: at(url))?.name.orEmpty().ifEmpty { HomeHost.of(url) }, id) } }
 
-    /** From [holder] to the Home Assistant at [to], null while that isn't known. Back to it is no move, wherever the panel is meanwhile. */
-    fun to(to: String?): HomeMove = holder().let { h -> HomeMove.of(h?.url, to) { url -> if (h != null && sameOrigin(h.url, url)) h.id ?: idAt(url) else idAt(url) } }
+    /** From [holder] to the Home Assistant at [to], null while that isn't known; [id] is its, where it said so itself. Back to it is no move, wherever the panel is meanwhile. */
+    fun to(to: String?, id: String? = null): HomeMove {
+        val h = holder() ?: return HomeMove.STAYS
+        if (to != null && !h.here && sameOrigin(h.url, to)) return HomeMove.STAYS
+        val old = h.id ?: idAt(h.url).takeIf { !h.here } ?: return HomeMove.UNKNOWN
+        val new = id ?: to?.let(::idAt) ?: return HomeMove.UNKNOWN
+        return if (old == new) HomeMove.SAME else HomeMove.ANOTHER
+    }
 
-    /** Who can't use the panel any more once it goes to [to], for the question before that; null when nobody is known to. */
-    fun asks(to: String?): LeftHome? = holder()?.takeIf { prefs.hasPlace && to(to) == HomeMove.ANOTHER }?.also { told += it.url to OAuth.origin(to.orEmpty()) }
+    /** Who can't use the panel any more once it goes to [to], where [id] is, for the question before that; null when nobody is known to. */
+    fun asks(to: String?, id: String? = null): LeftHome? = holder()?.takeIf { prefs.hasPlace && to(to, id) == HomeMove.ANOTHER }?.also { h ->
+        told += h.url to OAuth.origin(to.orEmpty())
+        (id ?: to?.let(::idAt))?.let { told += h.url to it }
+    }
 
     /** Where the Home Assistant whose place ended still is, if the panel has heard that very one there since the app started. */
     @Volatile private var endedAt: String? = null
@@ -91,23 +126,44 @@ class HomeMoves(private val prefs: KioskPrefs) {
     fun takeEndedAt(): String? = endedAt.also { endedAt = null }
 
     private fun ends(): (SharedPreferences.Editor) -> Unit {
-        val there = holder()?.takeIf { h -> h.id != null && heard[h.id]?.isAt(h.url) == true }?.url
+        val there = holder()?.takeIf { h -> h.id != null && at(h.url)?.id == h.id }?.url
         return { e -> endedAt = there; prefs.endPlace(e) }
     }
 
-    /** A person chose [to], past the question that named who loses the panel ([asks]), if one does. */
-    fun chosen(to: String?): (SharedPreferences.Editor) -> Unit =
-        if (to != null && prefs.hasPlace && to(to) == HomeMove.ANOTHER && holder()?.url to OAuth.origin(to) in told) ends() else changed(to)
+    /**
+     * A person chose [to], past the question that named who loses the panel ([asks]), if one does. The question was about a
+     * Home Assistant, [id], and not about one of its addresses: another of those may be the one that answers.
+     */
+    fun chosen(to: String?, id: String? = null): (SharedPreferences.Editor) -> Unit {
+        val h = holder()
+        val target = id ?: to?.let(::idAt)
+        val asked = h != null && (to != null && h.url to OAuth.origin(to) in told || target != null && h.url to target in told)
+        return if (asked && prefs.hasPlace && to(to, id) == HomeMove.ANOTHER) ends() else changed(to, id)
+    }
 
     /** The address becomes [to] with nobody told what that means: unless it's the same Home Assistant, [KioskPrefs.leftHome] asks. */
-    fun changed(to: String?, waits: Boolean = false): (SharedPreferences.Editor) -> Unit {
+    fun changed(to: String?, id: String? = null, waits: Boolean = false): (SharedPreferences.Editor) -> Unit {
+        val how = to(to, id)
         // Removed there already: nobody loses the panel, and another one can add it.
-        if (prefs.haRemoved && !prefs.hasPlace && to(to) == HomeMove.ANOTHER) return ends()
-        val left = holder()?.takeIf { prefs.hasPlace } ?: return {}
-        return when (to(to)) {
+        if (prefs.haRemoved && !prefs.hasPlace && how == HomeMove.ANOTHER) return ends()
+        val left = holder()?.takeIf { prefs.hasPlace }?.let { h -> h.copy(here = to != null && sameOrigin(h.url, to)) } ?: return {}
+        return when (how) {
             HomeMove.STAYS, HomeMove.SAME -> prefs::settle
             HomeMove.ANOTHER -> { e -> prefs.leave(left, e) }
             HomeMove.UNKNOWN -> { e -> if (!waits || prefs.leftHome == null && prefs.apiEncryption) prefs.leave(left, e, waits) }
+        }
+    }
+
+    /**
+     * At the address the panel has, one with the id [id] announces itself now: another installation than the one it knows there,
+     * or the one before again. The settings have a way to say it; nobody is asked.
+     */
+    fun sameAddress(id: String?): (SharedPreferences.Editor) -> Unit {
+        val left = prefs.leftHome
+        return when {
+            id == null || prefs.haUrlId == null || id == prefs.haUrlId || !prefs.hasPlace -> { _ -> }
+            left != null -> if (left.id == id) prefs::settle else { _ -> }
+            else -> holder()?.copy(here = true)?.let { h -> { e: SharedPreferences.Editor -> prefs.leave(h, e) } } ?: { _ -> }
         }
     }
 
@@ -119,7 +175,7 @@ class HomeMoves(private val prefs: KioskPrefs) {
      * same one, as on a panel that hasn't learned its id yet, the one with the key gets a while to show it ([heldBy])
      * before anybody is asked. Without a key there's nothing to end, so nothing is asked.
      */
-    fun followed(url: String): (SharedPreferences.Editor) -> Unit = if (prefs.wouldUse(url)) changed(url, waits = true) else { _ -> }
+    fun followed(url: String, id: String? = null): (SharedPreferences.Editor) -> Unit = if (prefs.wouldUse(url)) changed(url, id, waits = true) else { _ -> }
 
     /** A Home Assistant with the panel's key connected from [from]: if that's where the panel's address leads, it's the one that has it. Looks a name up: not on the main thread. */
     fun heldBy(from: InetAddress?) {
@@ -127,6 +183,4 @@ class HomeMoves(private val prefs: KioskPrefs) {
         val host = prefs.haBase?.let { runCatching { URI(it).host }.getOrNull() }?.removeSurrounding("[", "]") ?: return
         if (runCatching { InetAddress.getAllByName(host).any { it == from } }.getOrDefault(false)) prefs.answerLeftHome(another = false)
     }
-
-    private fun hostOf(url: String) = url.substringAfter("://").substringBefore('/').let { if (it.startsWith("[")) it.substringBefore(']') + "]" else it.substringBefore(':') }
 }

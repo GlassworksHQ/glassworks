@@ -369,7 +369,7 @@ object HaAuth {
     private class PersonCheck(val before: String?, val since: Long)
     @Volatile private var personCheck: PersonCheck? = null
 
-    /** Somebody signed in. Who, Home Assistant says with the first token the page gets ([askPerson]): this asks for none of its own. */
+    /** Somebody signed in; in the same step as the sign-in is stored, so no token comes in between. Who, Home Assistant says with the first token the page gets ([askPerson]): this asks for none of its own. */
     private fun signedInAnew() {
         if (home() != null) return
         synchronized(homeLock) {
@@ -396,6 +396,8 @@ object HaAuth {
         val another = synchronized(homeLock) {
             if (from == null || stored != from) return // the sign-in that came in between is asked about itself
             val check = personCheck
+            // No answer isn't an answer: asked again until the time is up ([personTick]).
+            if (person == null && check != null && !overdue(check)) return
             personCheck = null
             if (person != null || check != null) prefs.signedInPerson = person.orEmpty()
             check?.before != null && (person == null || person != check.before)
@@ -403,9 +405,17 @@ object HaAuth {
         if (another) personLeft()
     }
 
-    /** Nobody has said for a while who signed in: then it counts as another person. Called every few seconds. */
-    fun personOverdue() {
-        if (personCheck?.let { clock() - it.since >= PERSON_WAIT_MS } == true) personIs(stored, null)
+    private fun overdue(c: PersonCheck) = clock() - c.since >= PERSON_WAIT_MS
+
+    /**
+     * Every few seconds while nobody has said who signed in: asks again, with the token the page has and never for a new one.
+     * After [PERSON_WAIT_MS] it counts as another person.
+     */
+    fun personTick() {
+        val check = personCheck ?: return
+        if (overdue(check)) return personIs(stored, null)
+        val (from, token) = synchronized(homeLock) { stored to cache.get()?.let { Access.Ok(it, cache.secondsLeft(), cache.generation(), stored?.haBase.orEmpty()) } }
+        if (from != null && token != null) askPerson(from, token)
     }
 
     /**
@@ -630,10 +640,9 @@ object HaAuth {
     )
 
     private fun onSignedIn(auth: StoredAuth, first: TokenResult.Ok) {
-        val change = synchronized(homeLock) { changeAuthLocked(auth, first = first) }
+        val change = synchronized(homeLock) { changeAuthLocked(auth, first = first).also { signedInAnew() } }
         dashboardsFetchedFor.set(auth)
         // Announce teardown immediately after credentials change, before waiting on B's dashboard list (#4789).
-        signedInAnew() // before the page hears of it and gets a token
         afterAuthChange(change)
         AuthLog.i("Refresh token stored")
         dev.glassworks.setup.SetupSignals.onPhone(null)
@@ -676,12 +685,11 @@ object HaAuth {
                 homes.keepSignIn(home, auth, retire = old != null && old.refreshToken != auth.refreshToken)
                 homes.change(home) { it.copy(dashboards = "") }
                 null
-            } else changeAuthLocked(auth, target = target)
+            } else changeAuthLocked(auth, target = target).also { signedInAnew() }
         }
         if (home != null) signedInAt(home, auth.haBase, on)
         replaced?.let { (old, net, h) -> revokeApart(old, net, h, "sign-in-replaced") }
         if (change == null) return
-        signedInAnew() // before the page hears of it and gets a token
         afterAuthChange(change, notify = notify)
         AuthLog.i("$how${signedInBase?.takeIf { !inPocket }?.let { " for $it" } ?: ""}")
         if (target.homes == null) revokeReplaced(change.old, auth, target.haBase)
@@ -707,12 +715,11 @@ object HaAuth {
         val change = synchronized(homeLock) {
             when (val read = runCatching { prefs.authState() }.getOrElse { AuthRead.Unavailable }) {
                 AuthRead.Unavailable -> return
-                is AuthRead.Present -> changeAuthLocked(read.auth, restored = restored, write = false)
+                is AuthRead.Present -> changeAuthLocked(read.auth, restored = restored, write = false).also { if (it.changed) signedInAnew() }
                 AuthRead.Absent -> changeAuthLocked(null, restored = restored, write = false)
             }
         }
         if (!change.changed) return
-        signedInAnew() // before the page hears of it and gets a token
         afterAuthChange(change)
         AuthLog.i("$how${signedInBase?.takeIf { !inPocket }?.let { " for $it" } ?: ""}")
         ensureDashboards()

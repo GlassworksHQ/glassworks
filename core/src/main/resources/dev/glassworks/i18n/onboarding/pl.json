@@ -278,7 +278,7 @@
   "onboarding.ha.step.devices": "Urządzenia oraz usługi",
   "onboarding.ha.step.add": "Utwórz, obok {name}",
   "onboarding.ha.left.title": "Czy to inny Home Assistant?",
-  "onboarding.ha.left.body": "{home} ma już dodany ten panel. Jeśli panel jest teraz w innym, {home} nie będzie już mieć do niego dostępu.",
+  "onboarding.ha.left.body": "{home} ma dodany ten panel. Teraz panel używa {now}. Jeśli to inny Home Assistant, {name} nie będzie już mieć dostępu do tego panelu.",
   "onboarding.ha.left.another": "To inny",
   "onboarding.ha.left.same": "To ten sam",
   "onboarding.ha.more.title": "Jeśli go nie widzisz",

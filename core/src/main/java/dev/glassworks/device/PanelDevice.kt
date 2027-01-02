@@ -397,7 +397,7 @@ class PanelDevice(
             HaAuth.addPersonListener(personListener)
             Dashboards.addListener(dashboardsListener)
             exec.scheduleWithFixedDelay({ checkDashboards() }, 2, 2, TimeUnit.SECONDS)
-            exec.scheduleWithFixedDelay({ runCatching { followPlace(); HaAuth.personOverdue() }; server?.publishStates() }, 5, 5, TimeUnit.SECONDS)
+            exec.scheduleWithFixedDelay({ runCatching { followPlace(); HaAuth.personTick() }; server?.publishStates() }, 5, 5, TimeUnit.SECONDS)
             exec.schedule({ voicePlayer.warmUp(); mediaPlayer.warmUp() }, 2, TimeUnit.SECONDS)
             dockWatcher?.let { w -> ui { if (unlessStopped {}) w.start() } }
         }
@@ -630,16 +630,20 @@ class PanelDevice(
 
     /**
      * The panel starts afresh for another Home Assistant ([KioskPrefs.endPlace]): its connections closed with the key; the
-     * browsers, apps and set-up pages let in for it go too, and what's on the panel from it. Manage's once it is up.
+     * browsers, apps and idle set-up pages let in for it go too, and what's on the panel from it. Manage's once it is up.
      */
     private fun followPlace() {
         if (!prefs.placeEnded) { placeFollowed = false; return }
         if (!placeFollowed) {
             placeFollowed = true
             onApiKeyPrefChanged()
+            server?.closeConnections() // one without a key too, which no change of key ends
             SetupSignals.placeEnded()
-            runtime.lanSetup?.close()
+            Dashboards.clear()
+            // The phone that set the new address goes on with it.
+            runtime.lanSetup?.closeUnused(SystemClock.elapsedRealtime() - KioskPrefs.movedAt)
             emit(PanelEvent.PersonLeft)
+            emit(PanelEvent.HomeLeft)
         }
         val manage = HaAuth.manage ?: return
         manage.homeChanged(runtime.discovery?.moves?.takeEndedAt())

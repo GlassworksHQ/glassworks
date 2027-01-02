@@ -75,11 +75,11 @@ class SetupSignalsTest {
         screen.onLeftHome = { answers += it }
         val m = SetupOverlay.Model(SetupFlow.HA, setOf(SetupFlow.WIFI, SetupFlow.SIGNIN),
             WifiSetupStatus.Snapshot(WifiSetupStatus.State.CONNECTED, "Harbour"),
-            "http://192.0.2.66:8123", "mdns", "192.0.2.41", true, homeChosen = true, leftHome = "Brightside")
+            "http://192.0.2.66:8123", "mdns", "192.0.2.41", true, homeChosen = true, leftHome = dev.glassworks.discovery.LeftHome("http://192.0.2.10:8123", "Brightside"))
         fun shown(text: String) = arrayListOf<View>().apply { screen.findViewsWithText(this, text, View.FIND_VIEWS_WITH_TEXT) }.filter { it.isShown }
         try {
             screen.render(m)
-            assertTrue(shown("Brightside can't use it anymore").isNotEmpty())
+            assertTrue("both addresses", shown("Brightside (192.0.2.10) added this panel. Now it uses 192.0.2.66. If that's another Home Assistant, Brightside won't be able to use this panel anymore.").isNotEmpty())
             assertTrue(shown("Settings").isEmpty())
             assertTrue("the big button ends nothing", shown("It's the same one").single() is SetupGo)
             assertFalse(shown("It's another one").single() is SetupGo)

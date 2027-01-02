@@ -90,7 +90,7 @@ class OtherHomeMockups {
         val setup = SetupOverlay(Mockup.activity(), TestFrames.s1())
         Mockup.show(setup)
         setup.render(SetupOverlay.Model(SetupFlow.HA, setOf(SetupFlow.WIFI, SetupFlow.SIGNIN), HaOrderCases.online, "http://192.0.2.99:8123", "", "192.0.2.41",
-            signedIn = true, homeChosen = true, leftHome = "Brightside"))
+            signedIn = true, homeChosen = true, leftHome = dev.glassworks.discovery.LeftHome("http://192.0.2.10:8123", "Brightside")))
         Mockup.idle()
         Mockup.layout(setup)
         Mockup.save("other-04-setup-asks", setup)
