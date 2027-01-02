@@ -1552,4 +1552,66 @@ class EnergyChartsTest {
             HaLocale.set(previousLocale, notify = false)
         }
     }
+
+    /**
+     * HA 2026.11 lacks `energy_devices_detail_graph.other_devices` and `energy_usage_graph.total_cost`.
+     * Without 2026.12 classpath English, both fall back to HA's own localized keys that 2026.11 ships.
+     */
+    @Test
+    fun energyChartsOn2026_11KeepLocalizedOtherDevicesAndTotalCost() {
+        val absent = setOf(
+            "ui.panel.lovelace.cards.energy.energy_devices_detail_graph.other_devices",
+            "ui.panel.lovelace.cards.energy.energy_usage_graph.total_cost",
+        )
+        val previousLocale = HaLocale.current
+        try {
+            version = "2026.11.3"
+            for ((lang, otherWant, costPrefix) in listOf(
+                Triple("en", "Other devices (3)", "Total costs"),
+                Triple("de", "Andere Geräte (3)", "Gesamtkosten"),
+            )) {
+                val raw = JSONObject(javaClass.getResource("locale/strings-$lang.json")!!.readText())
+                val map = HashMap<String, String>()
+                for (k in raw.keys()) if (k !in absent) map[k] = raw.getString(k)
+                HaLocale.set(FrontendLocale(language = lang), notify = false)
+                HaText.useClasspathEnglish = false
+                HaText.install(lang, map)
+
+                // 13 devices -> top 10 listed + 3 grouped under the fallback "Other devices (3)".
+                sources = JSONArray().put(JSONObject().put("type", "grid").put("stat_energy_from", "sensor.in").put("stat_cost", "sensor.cost"))
+                val many = JSONArray()
+                val readings = LinkedHashMap<String, List<Double>>().apply {
+                    put("sensor.in", listOf(20.0, 10.0))
+                    put("sensor.cost", listOf(0.5, 0.31))
+                }
+                for (i in 1..13) {
+                    val id = "sensor.dev_$i"
+                    many.put(JSONObject().put("stat_consumption", id))
+                    readings[id] = listOf(1.4 - i * 0.05)
+                }
+                devices = many
+                growth = readings
+                ctx.session.energyCollection("energy_lovelace").refresh()
+                idle()
+
+                val detail = show(card("energy-devices-detail-graph"))
+                val hour = if (lang == "de") "06:00 –" else "6:00 AM –"
+                val w = chart(detail).width / ctx.dp
+                val tooltip = generateSequence(0f) { it + 4f }.takeWhile { it < w }
+                    .firstNotNullOfOrNull { x -> tap(detail, x, 60f); tip()?.takeIf { hour in it.lineSequence().first() } }
+                    .orEmpty()
+                assertTrue("$lang tooltip: $tooltip", otherWant in tooltip)
+                EnergyTip.closeFrom(detail)
+
+                val usage = show(card("energy-usage-graph", ",title:'Usage'"))
+                val costChip = all(usage).filterIsInstance<TextView>().single { it.isShown && it.tag != null && "0" in it.text && "81" in it.text }
+                val said = costChip.contentDescription?.toString().orEmpty()
+                assertTrue("$lang cost chip: '$said'", said.startsWith("$costPrefix ") && "81" in said)
+            }
+        } finally {
+            HaText.useClasspathEnglish = true
+            HaText.reset()
+            HaLocale.set(previousLocale, notify = false)
+        }
+    }
 }
