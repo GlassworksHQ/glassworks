@@ -195,6 +195,190 @@ class TextShadowTest {
         }
     }
 
+    /** A comma list: the first lies on top, each is whole and in its own place with its own softness, and the letters are as without any. */
+    @Test
+    fun aListIsDrawnInCsssOrderAtEveryDensity() {
+        for (dpi in listOf(160, 213, 240, 320, 420)) {
+            RuntimeEnvironment.setQualifiers("w600dp-h600dp-${dpi}dpi")
+            val screen = Robolectric.buildActivity(Activity::class.java).setup()
+            val dp = screen.get().resources.displayMetrics.density
+            fun draw(css: String, content: String = "HHHH"): Pair<Bitmap, Int> {
+                val c = config(JSONObject().put("type", "markdown").put("text_only", true).put("content", content), "ha-card { color: #00f; text-shadow: $css; }")
+                val card = MarkdownCardView(testContext(screen.get(), store), c).apply { applyCardMod(c) }
+                screen.get().setContentView(card, ViewGroup.LayoutParams((200 * dp).toInt(), ViewGroup.LayoutParams.WRAP_CONTENT))
+                ShadowLooper.idleMainLooper()
+                return drawn(card, (220 * dp).toInt()) to card.height
+            }
+            val (plain, height) = draw("none")
+            /** The middle and the variance of the ink in [rows], of the left or the right half: no shadow's reaches another's. */
+            fun Bitmap.spread(rows: IntRange, right: Boolean = false): Pair<Double, Double> {
+                val columns = (78 * dp).toInt().let { if (right) it until width else 0 until it }
+                val sums = rows.map { y -> y to columns.sumOf { Color.alpha(getPixel(it, y)) }.toDouble() }
+                val all = sums.sumOf { it.second }
+                val mean = sums.sumOf { (y, a) -> y * a } / all
+                return mean to sums.sumOf { (y, a) -> (y - mean) * (y - mean) * a } / all
+            }
+            val (middle, own) = plain.spread(0 until height)
+            // A blurred one first and last: Android draws the first with the text, the last is drawn by itself.
+            for (css in listOf("0 50px 4px #f00, 0 100px #f00, 90px 75px 8px #f00", "0 50px 4px #f00, 0 100px 0 #f00, 90px 75px 8px #f00, 0 0 9px transparent")) {
+                val (list, _) = draw(css)
+                for ((at, blur, right) in listOf(Triple(50, 4f, false), Triple(100, 0f, false), Triple(75, 8f, true))) {
+                    val around = (middle + at * dp).toInt().let { it - (24 * dp).toInt()..it + (24 * dp).toInt() }
+                    val (mean, variance) = list.spread(around, right)
+                    assertEquals("$dpi dpi, $css: place of $at", at * dp.toDouble(), mean - middle, 1.0)
+                    val sigma = Math.sqrt((variance - own).coerceAtLeast(0.0))
+                    assertEquals("$dpi dpi, $css: softness of $at", blur * dp / 2.0, sigma, if (blur == 0f) 0.5 else 0.1 * blur * dp / 2 + 0.2)
+                }
+                for (y in 0 until height) for (x in 0 until plain.width) assertEquals("$dpi dpi: the letters, $x $y", plain.getPixel(x, y), list.getPixel(x, y))
+            }
+            for ((css, top) in listOf("0 70px #f00, 0 70px #0f0" to Color.RED, "0 70px #0f0, 0 70px #f00" to Color.GREEN, "0 70px #f00, 0 70px 1px #0f0" to Color.RED)) {
+                // The stems of a heading, in the color on top. Only their edges let some of the other through.
+                val inked = draw(css, "# HHHH").first.let { it.solid((70 * dp).toInt() until it.height, 250) }
+                assertTrue("$dpi dpi, $css: ${inked.size}", inked.size > 20 && inked.count { it == top } > 0.6 * inked.size)
+                assertEquals("$dpi dpi, $css: none in the other", 0, inked.count { it == if (top == Color.RED) Color.GREEN else Color.RED })
+            }
+            screen.pause().stop().destroy()
+        }
+    }
+
+    /** Four sharp black shadows are the outline people made of four black copies of the card (#5427). */
+    @Test
+    fun anOutlineIsWhatFourBlackCopiesWere() {
+        fun card(color: String, shadow: String = "none"): View {
+            val c = config(JSONObject().put("type", "markdown").put("text_only", true).put("content", "# 21:47\n\nDinner **at** eight"), "ha-card { color: $color; --primary-text-color: $color; text-shadow: $shadow; }")
+            return show(MarkdownCardView(testContext(activity, store), c), c)
+        }
+        val px = activity.resources.displayMetrics.density
+        fun on(bright: View, paint: (Canvas) -> Unit) = Bitmap.createBitmap(bright.width, bright.height, Bitmap.Config.ARGB_8888).also { paint(Canvas(it).apply { drawColor(Color.rgb(216, 228, 234)) }) }
+        val black = card("#000")
+        val copies = on(black) { c ->
+            for ((x, y) in listOf(0f to -px, 0f to px, -px to 0f, px to 0f)) { c.save(); c.translate(x, y); black.draw(c); c.restore() }
+            card("#fff").draw(c)
+        }
+        val outlined = card("#fff", "1px 0 #000, -1px 0 #000, 0 1px #000, 0 -1px #000")
+        val ours = on(outlined) { outlined.draw(it) }
+        var off = 0L
+        var dark = 0
+        for (y in 0 until ours.height) for (x in 0 until ours.width) {
+            off += abs(Color.red(ours.getPixel(x, y)) - Color.red(copies.getPixel(x, y)))
+            if (Color.red(copies.getPixel(x, y)) < 60) dark++
+        }
+        assertTrue("$dark dark", dark > 300)
+        assertTrue("$off off over $dark dark pixels", off < 4L * dark)
+    }
+
+    /** With a list, a box behind the text is drawn once, under all of them, and a link's line has each of them. */
+    @Test
+    fun aListLeavesBoxesAndLinesAsTheyAre() {
+        fun box(shadow: String) = config(
+            JSONObject().put("type", "markdown").put("text_only", true).put("content", "`HHHH`"),
+            "ha-card { color: transparent; $shadow }", "ha-markdown-element code { background: rgba(0, 0, 255, 0.6); }",
+        ).let { drawn(show(MarkdownCardView(testContext(activity, store), it), it), 0) }
+        fun Bitmap.blue() = (0 until height).flatMap { y -> (0 until width).map { getPixel(it, y) } }.filter { Color.blue(it) > 200 && Color.red(it) < 20 }
+        fun List<Int>.shade() = groupingBy { Color.alpha(it) }.eachCount().maxBy { it.value }.key
+        val plain = box("").blue()
+        for (css in listOf("80px 20px #ffc107, 100px 0 #ffc107", "80px 0 2px #ffc107, 100px 0 2px #ffc107", "80px 0 #ffc107, 100px 0 2px #ffc107", "80px 0 2px #ffc107, 100px 20px #ffc107")) {
+            val under = box("text-shadow: $css;").blue()
+            assertEquals("$css: once", plain.shade(), under.shade())
+            // The letters over a blurred shadow drawn by itself are one part in 255.
+            fun List<Int>.even() = count { abs(Color.alpha(it) - plain.shade()) <= 2 }
+            assertEquals("$css: all of it", plain.even(), under.even())
+        }
+        val c = config(JSONObject().put("type", "markdown").put("text_only", true).put("content", "[nnnn](/lovelace/0)"), "ha-card { --primary-color: #00f; text-shadow: 0 50px #f00, 0 100px 2px #f00; }")
+        val card = show(MarkdownCardView(testContext(activity, store), c), c)
+        val link = drawn(card, 250)
+        val dp = activity.resources.displayMetrics.density
+        fun lowest(rows: IntRange, strength: Int) = rows.last { y -> (0 until link.width).count { Color.alpha(link.getPixel(it, y)) > strength } > 12 * dp }
+        val line = lowest(0 until card.height, 200)
+        assertEquals("the sharp one's", line + 50 * dp, lowest((50 * dp).toInt() until (50 * dp).toInt() + card.height, 200).toFloat(), 1f)
+        assertEquals("the blurred one's", line + 100 * dp, lowest((100 * dp).toInt() until (100 * dp).toInt() + card.height, 60).toFloat(), 2.5f)
+    }
+
+    /** Drawn again, and after a list gave way to one shadow or none, nothing of the others is left. */
+    @Test
+    fun aListLeavesNothingBehind() {
+        fun styled(css: String) = config(JSONObject().put("type", "markdown").put("text_only", true).put("content", "HH **HH** [HH](/lovelace/0)\n\n- HH"), "ha-card { color: #fff; text-shadow: $css; }")
+        for (after in listOf("0 0 4px #000", "1px 1px #000", "none")) {
+            val fresh = styled(after).let { drawn(show(MarkdownCardView(testContext(activity, store), it), it)) }
+            val list = styled("0 0 4px #000, 2px 2px #f00, 0 0 8px #0f0")
+            val card = show(MarkdownCardView(testContext(activity, store), list), list)
+            assertTrue("drawn twice", drawn(card).sameAs(drawn(card)))
+            card.applyCardMod(styled(after))
+            ShadowLooper.idleMainLooper()
+            assertTrue("then $after", fresh.sameAs(drawn(card)))
+        }
+    }
+
+    /** A sharp shadow with an alpha has it under a link's line and a list's bullet too, alone and in a list. */
+    @Test
+    fun aSeeThroughShadowIsAsSeeThroughUnderLinesAndBullets() {
+        for (css in listOf("0 60px rgba(255, 0, 0, 0.25)", "0 60px rgba(255, 0, 0, 0.25), 90px 0 2px #0f0", "90px 0 2px #0f0, 0 60px rgba(255, 0, 0, 0.25)")) {
+            for (content in listOf("[nnnn](/lovelace/0)", "- &nbsp;")) {
+                val c = config(JSONObject().put("type", "markdown").put("text_only", true).put("content", content), "ha-card { color: #00f; --primary-color: #00f; text-shadow: $css; }")
+                val card = show(MarkdownCardView(testContext(activity, store), c), c)
+                val red = drawn(card, 200).let { it.solid(card.height until it.height, 0) }.filter { Color.red(it) > 200 && Color.green(it) < 40 }.map(Color::alpha)
+                assertTrue("$css, $content: ${red.size}", red.size > 10)
+                assertEquals("$css, $content", 64f, red.max().toFloat(), 3f)
+            }
+        }
+    }
+
+    /** A text that fails while a shadow is drawn leaves its paint and the canvas as they were. */
+    @Test
+    fun aFailedPassLeavesNothingBehind() {
+        var failAt = -1
+        var draws = 0
+        val view = object : CastingText(activity) {
+            override fun onDraw(canvas: Canvas) { if (draws++ == failAt) error("drawn badly") else super.onDraw(canvas) }
+        }
+        view.apply { text = "HHHH"; alpha = 0.5f }
+        activity.setContentView(FrameLayout(activity).apply { addView(view) })
+        ShadowLooper.idleMainLooper()
+        TextCast.set(view, CssTextShadow.read("0 0 4px #000, 1px 1px #f00, 0 0 8px #0f0", 14f), 1f)
+        fun paint() = view.paint.run { listOf(shadowLayerRadius, shadowLayerDx, shadowLayerColor, colorFilter) }
+        val before = paint()
+        // Each of the two drawn by themselves, then the text with the top one.
+        for (at in 0..2) {
+            failAt = at
+            draws = 0
+            val canvas = Canvas(Bitmap.createBitmap(200, 100, Bitmap.Config.ARGB_8888))
+            val saves = canvas.saveCount
+            assertEquals("$at", "drawn badly", runCatching { view.draw(canvas) }.exceptionOrNull()?.message)
+            assertEquals("$at: the canvas", saves, canvas.saveCount)
+            assertEquals("$at: the paint", before, paint())
+            assertEquals("$at: no pass", false, TextCast.casting)
+        }
+    }
+
+    /** `overflow: hidden` with no padding, as the weather card's strip has it: the box cuts each shadow, the top blurred one too. */
+    @Test
+    fun aBoxThatCutsItsTextCutsEveryShadowAlike() {
+        for (css in listOf("0 0 12px #f00", "0 0 12px #f00, 0 0 12px #f00", "9px 9px #f00, 0 0 12px #f00", "0 0 12px #f00, -9px -9px #f00")) {
+            val view = GeckoCutText(activity).apply { text = "60%"; setTextColor(Color.BLUE); maxLines = 1 }
+            val wrap = ViewGroup.LayoutParams.WRAP_CONTENT
+            activity.setContentView(FrameLayout(activity).apply { clipChildren = false; addView(view, FrameLayout.LayoutParams(wrap, wrap)) })
+            ShadowLooper.idleMainLooper()
+            TextCast.set(view, CssTextShadow.read(css, 14f), 1f)
+            val bitmap = Bitmap.createBitmap(view.width + 80, view.height + 80, Bitmap.Config.ARGB_8888)
+            view.draw(Canvas(bitmap).apply { translate(40f, 40f) })
+            val box = android.graphics.Rect(40, 40, 40 + view.width, 40 + view.height)
+            val inked = (0 until bitmap.height).flatMap { y -> (0 until bitmap.width).filter { x -> Color.alpha(bitmap.getPixel(x, y)) > 0 }.map { x -> x to y } }
+            val (inside, past) = inked.partition { (x, y) -> box.contains(x, y) }
+            assertTrue("$css: ${inside.size}", inside.size > 50)
+            assertEquals("$css: past the box", 0, past.size)
+        }
+    }
+
+    /** What the checkers take is drawn in every text size: an `em` too far in a larger one stops at the most, and takes no other with it. */
+    @Test
+    fun aLargerTextKeepsTheWholeList() {
+        val css = "7em 0 2em #f00, 1px 1px #000"
+        val under = CssTextShadow(1f, 1f, 0f, Color.BLACK)
+        assertEquals(CssTextShadow(98f, 0f, 28f, Color.RED, under), CssTextShadow.read(css, 14f))
+        assertEquals(CssTextShadow(100f, 0f, 56f, Color.RED, under), CssTextShadow.read(css, 28f))
+        assertNull("the checkers' answer, whatever the size", CssTextShadow.read("8em 0 #f00, 1px 1px #000", 10f))
+    }
+
     private fun mod(css: String) = ThemeResolver.cardStyleForLayout(JSONObject().put("card_mod", JSONObject().put("style", "ha-card { $css }")), emptyMap())
 
     /** The hourly strip scrolls, so it still cuts at its edges; a see-through row fades each text with its shadow as one. All of it goes with the shadow. */

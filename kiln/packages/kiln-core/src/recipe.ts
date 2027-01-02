@@ -5,6 +5,7 @@ import type { PanelShell } from '@glassworks/adb';
 import type { Fastboot } from '@glassworks/fastboot';
 import type { FelDevice } from '@glassworks/fel';
 import type { BackupMeta, KernelLine } from './backup';
+import type { Heard } from './serial';
 
 /**
  * The device the connect step opens: FEL by default, or the frame's own (`FrameCode.usb.requestLoader`, e.g. a RockUSB
@@ -12,6 +13,11 @@ import type { BackupMeta, KernelLine } from './backup';
  */
 export interface LoaderDevice {
   log: (line: string) => void;
+  /**
+   * Told what the loader hears while it waits for the person to switch the device on, each time that changes, and
+   * `undefined` once the wait is over. Only a loader on a serial console waits like that (serial.ts).
+   */
+  heard?: (h: Heard | undefined) => void;
   close?(): Promise<void>;
   /** True when the panel already held Kiln's temporary loader on arrival (an earlier run stopped before restoring stock). */
   readonly hadTemporaryLoader?: boolean;

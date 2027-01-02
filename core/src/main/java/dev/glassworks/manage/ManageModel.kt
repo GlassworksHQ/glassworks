@@ -93,6 +93,9 @@ interface PanelActions {
     fun reboot(): String?
     fun checkForUpdates(): String?
 
+    /** [checkForUpdates], and [done] gets what it found, in words, on any thread: for the panel, which stays on the page. */
+    fun checkForUpdates(done: (String) -> Unit): String? = checkForUpdates()
+
     /** An update is there and this panel can install it itself: [installUpdate] does, as Home Assistant's update card. */
     val canInstallUpdate: Boolean get() = false
     fun installUpdate(): String? = null

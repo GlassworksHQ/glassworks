@@ -109,7 +109,7 @@ internal class SettingsListPage(context: Context, lights: UplightStore? = null) 
             if (frame.isNotEmpty()) addView(LinearLayout(context).apply {
                 orientation = HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
-                if (health.fine) addView(g.dot(Glass.GREEN), LayoutParams(g.px(8f), g.px(8f)).apply { marginEnd = g.px(9f) })
+                if (health.allFine) addView(g.dot(Glass.GREEN), LayoutParams(g.px(8f), g.px(8f)).apply { marginEnd = g.px(9f) })
                 addView(g.text(15f, Glass.MU).apply { text = frame }, LayoutParams(0, -2, 1f))
             }, LayoutParams(-1, -2).apply { topMargin = g.px(7f) })
             addView(Wrap(context, g.px(8f), g.px(8f)).apply {

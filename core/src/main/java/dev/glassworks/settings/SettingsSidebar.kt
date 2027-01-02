@@ -69,7 +69,9 @@ class SettingsSidebar(context: Context) : LinearLayout(context) {
 
     /** Draws [nav] with [selected] picked. [overview]: the menu has an Overview. [frame]: the frame's name, under "Settings". */
     fun bind(nav: SettingsNav, selected: String?, overview: Boolean, frame: String) {
-        val offOpen = nav.off.isNotEmpty() && nav.off.any { it.id == selected }
+        // Open for the page that's in it, unless the person has just opened or closed it.
+        if (selected != shown) byHand = null
+        val offOpen = nav.off.isNotEmpty() && byHand ?: nav.off.any { it.id == selected }
         val struct = listOf(nav, overview, frame, settingsText.language(), offOpen)
         // Fast path: only the selected tab changed (no fold/nav/language change) — restyle the 2 affected rows in place.
         if (struct == drawnStruct) {
@@ -92,7 +94,7 @@ class SettingsSidebar(context: Context) : LinearLayout(context) {
         if (overview) add(row(SettingsNav.OVERVIEW, settingsText("settings.nav.overview"), selected))
         group(settingsText("settings.nav.panel"), nav.panel.map { row(it.id, it.title, selected) })
         val off = if (nav.off.isEmpty()) emptyList() else {
-            listOf(fold(nav.off.size, offOpen) { onTap?.invoke(nav.off.first().id) }) + if (offOpen) nav.off.map { row(it.id, it.title, selected, it.state) } else emptyList()
+            listOf(fold(nav.off.size, offOpen) { byHand = !offOpen; bind(nav, shown, overview, frame) }) + if (offOpen) nav.off.map { row(it.id, it.title, selected, it.state) } else emptyList()
         }
         group(settingsText("settings.nav.panes"), nav.panes.map { row(it.id, it.title, selected, it.state) } + off)
         group(SettingsNav.shardsTitle, nav.shards.map { row(it.id, it.title, selected) })
@@ -111,10 +113,14 @@ class SettingsSidebar(context: Context) : LinearLayout(context) {
     /** Lets go of the list: a narrow screen has [SettingsListPage]. */
     fun clear() {
         drawnStruct = null
+        byHand = null
         shown = null
         rowHolders.clear()
         list.removeAllViews()
     }
+
+    /** What a tap on "Off" made of its list, until another page is picked. */
+    private var byHand: Boolean? = null
 
     /** The page the list was last drawn for. */
     private var shown: String? = null

@@ -19,6 +19,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
+import dev.glassworks.esphome.EspHomeLog
 import dev.glassworks.esphome.ApiEntity
 import dev.glassworks.esphome.DeviceIdentity
 import dev.glassworks.esphome.EntityCategory
@@ -75,6 +76,18 @@ class DiagnosticsPaneTest {
         assertTrue(entities.all { it.category == EntityCategory.DIAGNOSTIC })
         assertEquals(setOf("cpu_usage", "cpu_temperature", "wifi_signal", "uptime"), entities.filterNot { it.disabledByDefault }.map { it.objectId }.toSet())
         assertEquals(12, entities.size)
+    }
+
+    /** What sampling costs is for a developer's logcat: an info line would show on the Log page, as Home Assistant's. */
+    @Test fun whatSamplingCostsStaysOffTheLogPage() {
+        val before = EspHomeLog.sink
+        val lines = ArrayList<Pair<EspHomeLog.Level, String>>()
+        EspHomeLog.sink = EspHomeLog.Sink { level, _, msg, _ -> lines += level to msg }
+        try {
+            samples += sample(0, CpuTimes(1000, 800), ticks = 100)
+            pane().tick()
+        } finally { EspHomeLog.sink = before }
+        assertEquals(listOf(EspHomeLog.Level.DEBUG), lines.filter { "diagnostics: sample" in it.second }.map { it.first })
     }
 
     @Test fun itKeepsTheLastHourForTheSettingsPage() {

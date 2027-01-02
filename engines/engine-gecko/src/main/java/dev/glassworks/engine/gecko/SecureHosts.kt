@@ -17,7 +17,7 @@ internal interface SecureHosts {
     companion object {
         const val PREF = "dom.securecontext.allowlist"
 
-        /** The one place that writes the list: for the prefs file Gecko starts with, and for [allow]. */
-        fun listOf(s: EngineSettings): String = s.secureHosts.joinToString(",")
+        /** The one place that writes the list: for the prefs file Gecko starts with, and for [allow]. Gecko's host of an IPv6 address has no brackets. */
+        fun listOf(s: EngineSettings): String = s.secureHosts.joinToString(",") { it.removeSurrounding("[", "]") }
     }
 }

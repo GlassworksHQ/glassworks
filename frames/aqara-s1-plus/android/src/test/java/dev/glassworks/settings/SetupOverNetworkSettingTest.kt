@@ -24,19 +24,23 @@ class SetupOverNetworkSettingTest {
     private val prefs = KioskPrefs(RuntimeEnvironment.getApplication())
     private var ip: String? = "192.0.2.10"
 
-    private fun item(): SettingsItem.Action {
+    private fun item() = rows().filterIsInstance<SettingsItem.Action>().single { it.title == CoreSettings.SETUP_OVER_NETWORK }
+
+    /** While setup is open by itself there is nothing to allow: the row only says where. */
+    private fun info() = rows().filterIsInstance<SettingsItem.Info>().single { it.title() == CoreSettings.SETUP_OVER_NETWORK }
+
+    private fun rows(): List<SettingsItem> {
         val core = CoreSettings(
             prefs, "1.0.0", status = { "" }, deviceSettings = null,
             licences = SettingsItem.Link(CoreSettings.LICENCES_TITLE, "") {},
             panelIp = { ip }, hardware = MenuFixture.S1_HARDWARE,
         )
-        return core.sections().getValue(SettingsPlace.SECURITY).items.filterIsInstance<SettingsItem.Action>()
-            .single { it.title == CoreSettings.SETUP_OVER_NETWORK }
+        return core.sections().getValue(SettingsPlace.SECURITY).items
     }
 
     @Test fun beforeHomeAssistantHasThePanelItSaysWhereToOpenThePage() {
         prefs.haSeen = false
-        val d = item().detail()
+        val d = info().detail()
         assertTrue(d, d.contains("http://192.0.2.10:8099/setup"))
         assertTrue(d, d.contains("until Home Assistant adds the panel"))
     }
@@ -59,7 +63,7 @@ class SetupOverNetworkSettingTest {
     @Test fun withoutWifiItLeavesTheAddressOut() {
         prefs.haSeen = false
         ip = null
-        val d = item().detail()
+        val d = info().detail()
         assertFalse(d, d.contains("http://"))
         assertTrue(d, d.contains("the panel's setup page"))
     }

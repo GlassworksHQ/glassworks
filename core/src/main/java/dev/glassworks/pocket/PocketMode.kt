@@ -12,7 +12,6 @@ import android.content.pm.PackageManager
 import android.util.Log
 import dev.glassworks.GlassworksRuntime
 import dev.glassworks.KioskPrefs
-import dev.glassworks.auth.AuthRead
 import dev.glassworks.frame.GenericAndroid
 import dev.glassworks.platform.Platform
 import dev.glassworks.pocket.setup.PocketSetupActivity
@@ -62,7 +61,7 @@ object PocketMode {
         val moved = if (pocket) HomesMove.toPocket(prefs) else synchronized(Homes.lock) {
             // Keep the selected home and its addresses unchanged between the check and the copy.
             val homes = prefs.homes ?: return false
-            mayUsePanelAddress(context, homes) && HomesMove.toPanel(prefs)
+            PanelAddress.mayUse(context, homes) && HomesMove.toPanel(prefs)
         }
         if (!moved) return false.also { Log.w(TAG, "The mode stays: Home Assistant's address and sign-in couldn't be saved for the other one") }
         FirstRun.done(context)
@@ -99,17 +98,6 @@ object PocketMode {
     /** Only once it's up: one still on its way ends itself (KioskService.onCreate). */
     private fun stopService(context: Context, runtime: GlassworksRuntime) {
         if (runtime.device != null) context.stopService(Intent(context, runtime.components.service))
-    }
-
-    /** A panel uses the original address even while Pocket is using a verified alternative. */
-    private fun mayUsePanelAddress(context: Context, homes: Homes): Boolean {
-        val home = homes.current ?: return true
-        val base = homes.reach(home)
-        if (base?.startsWith("https://") == true || homes.signInState(home, base) == AuthRead.Absent) return true
-        val net = HomeNetwork.now(context)
-        // As in HomeTokens, a signed link alone can't authorize an HTTP refresh.
-        return base != null && !(home.byLink && home.sure == net.which) &&
-            HomeReach.mayCarry(home, base, HomeReach.seen(home, net), base)
     }
 
     /** The activity that shows the dashboard in the app's mode. */

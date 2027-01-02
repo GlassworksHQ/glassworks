@@ -306,6 +306,7 @@ class PocketActivity : Activity() {
     private fun newPage() {
         notDrawnAfterAll()
         closePage()
+        deadLink = false
         loaded = false
         auth.pageOpened()
         page = runtime.engine.open(this, PageOfItsHome(pageHost).also { thisPage = it }, BACKGROUND).also { root.addView(it.view, 0, FrameLayout.LayoutParams(-1, -1)) }
@@ -316,6 +317,7 @@ class PocketActivity : Activity() {
         disconnectedAt = null
         checkAfter = RECHECK_MS
         menu.finish() // it's over the old page's sidebar
+        outings.over()
         pageGone = false
         page?.let { root.removeView(it.view); it.close() }
         page = null
@@ -523,7 +525,8 @@ class PocketActivity : Activity() {
             return
         }
         auth.redirectGuard.onDashboardLoad()
-        p.load(auth.externalize(url))
+        if (deadLink) p.loadInstead(auth.externalize(url)) else p.load(auth.externalize(url))
+        deadLink = false
     }
 
     // ---- at which of its addresses the home is reached ([HomeReach])
@@ -1109,6 +1112,7 @@ class PocketActivity : Activity() {
             return
         }
         if (HaAuth.signedIn && auth.loginBase != prefs.haBase) return changeHome {} // nobody signed in there: back to the home as it is
+        if (!loading.isShowing && outings.back()) return
         val p = page
         if (HaAuth.signedIn && p?.canGoBack == true) p.goBack() else moveTaskToBack(true)
     }
@@ -1154,8 +1158,11 @@ class PocketActivity : Activity() {
             anotherOpens = prefs.homes?.run { current?.let { signedInBeside(it.id) } } != null,
             updates = updates,
         )
-        menu.open(PocketSettings(this, now, OverlayLook(prefs.haColors?.let { Themes.haPalette(it, prefs.haAccentChosen) } ?: NIGHT), settingsActions), from)
+        menu.open(PocketSettings(this, now, settingsLook(), settingsActions), from)
     }
+
+    /** The dashboard's own colors, as the settings have them and what opens from them. */
+    private fun settingsLook() = OverlayLook(prefs.haColors?.let { Themes.haPalette(it, prefs.haAccentChosen) } ?: NIGHT)
 
     private val settingsActions = object : PocketSettings.Actions {
         override fun back() { menu.back() }
@@ -1176,11 +1183,14 @@ class PocketActivity : Activity() {
         }
 
         override fun openHomeAssistantApp() = this@PocketActivity.openHomeAssistantApp()
-        override fun useAsWallPanel() { if (PocketMode.choose(this@PocketActivity, runtime, pocket = false)) restart() else toast(T("pocket.notDone")) }
+        override fun useAsWallPanel() {
+            if (PocketMode.choose(this@PocketActivity, runtime, pocket = false)) return restart()
+            toast(if (PanelAddress.needsHome(this@PocketActivity)) T("pocket.wall.notHome") else T("pocket.notDone"))
+        }
         override fun signOut() = HaAuth.signOut("pocket-settings")
         override fun openHome(id: String) = changeHome { choose(id) }
         override fun addHome() = this@PocketActivity.addHome()
-        override fun addresses() = showAddresses()
+        override fun addresses() = showAddresses(settingsLook())
         override fun removeHome() = changeHome { if (prefs.homeId?.let(HaAuth::removeHome) == false) toast(T("pocket.homes.notRemoved")) }
     }
 
@@ -1223,7 +1233,8 @@ class PocketActivity : Activity() {
 
     /** [view] over everything ([finderFrame]), until [closeFinder]. */
     private fun showOver(view: View, look: OverlayLook) {
-        val frame = InsetFrame(this).apply { setBackgroundColor(look.colors.bg); addView(view, FrameLayout.LayoutParams(-1, -1)) }
+        // Android's bars lie over the frame from Android 15, and their signs are light here: under them it stays dark.
+        val frame = InsetFrame(this).apply { setBackgroundColor(if (look.light) BACKGROUND else look.colors.bg); addView(view, FrameLayout.LayoutParams(-1, -1)) }
         finderFrame = frame
         addContentView(frame, FrameLayout.LayoutParams(-1, -1))
         frame.requestApplyInsets()
@@ -1262,14 +1273,13 @@ class PocketActivity : Activity() {
         page?.load(login)
     }
 
-    private fun showAddresses() {
+    private fun showAddresses(look: OverlayLook = OverlayLook(NIGHT)) {
         val id = prefs.homeId ?: return
         if (pageShown) stopChecks() // the order and eligible addresses can change while this is open
         swipe.stop()
         closeFinder()
         menu.finish()
         HaAuth.askAgain(id) // someone may have just set one there
-        val look = OverlayLook(NIGHT)
         val view = HomeAddresses(this, look, { prefs.homes?.get(id) }, object : HomeAddresses.Actions {
             override fun check(where: Where, urls: List<String>, done: (HaAuth.Checked) -> Unit) = HaAuth.checkAddress(id, where, urls, done)
             override fun signInThere(previous: HomeRoute?, route: HomeRoute) = this@PocketActivity.signInThere(previous, route)
@@ -1655,11 +1665,32 @@ class PocketActivity : Activity() {
         override fun onLocationChange(url: String?) { if (!closed) host.onLocationChange(url) }
         override fun onContentGone(killed: Boolean) { if (!closed) host.onContentGone(killed) }
         override fun onBlocked(reason: String) { if (!closed) host.onBlocked(reason) }
+        override val onUnavailable get() = host.onUnavailable?.let { tell -> { what: PageHost.Unavailable -> if (!closed) tell(what) } }
+        override fun onFullScreen(leave: (() -> Unit)?) { if (!closed) host.onFullScreen(leave) }
         override fun onConnect(port: PagePort) { if (!closed) host.onConnect(port) }
         override fun onPortMessage(port: PagePort, message: JSONObject) { if (!closed) host.onPortMessage(port, message) }
     }
 
     private var thisPage: PageOfItsHome? = null
+    private val outings = PageOutings({ if (visible) toast(it) }, ::reopenPage)
+
+    /** What was asked for last is a link that failed: what opens next takes its place ([Page.loadInstead]). */
+    private var deadLink = false
+
+    /** The page a failed link was on, again: at the address it has, unless the home is reached at another one by now. */
+    private fun reopenPage() {
+        if (HaAuth.homeRefused) return // someone is asked where this is
+        deadLink = true
+        if (withHome { homes, home -> HomeReach.stale(this, homes, home) } == true && visible) return openThere()
+        left = shownPage() ?: left
+        stopChecks()
+        showConnecting(prefs.url)
+        if (visible) openSelected() else failed = true // nobody is looking: as it comes back ([onStart])
+    }
+
+    /** [url] is no address of the open home's, and no part of a sign-in: a link someone followed. */
+    private fun leadsOut(url: String) = url.startsWith("http") && HaAuth.signedIn && !signsInElsewhere && !auth.switchingAccount &&
+        !HaAuth.homeRefused && HaAuth.accessDenied == null && !FrontendUrls.sameOrigin(url, openedAt) && withHome { homes, home -> !homes.owns(home, url) } == true
 
     private fun canOpenDirections(): Boolean {
         if (!resumed || handedOver || isFinishing) return false
@@ -1705,6 +1736,7 @@ class PocketActivity : Activity() {
             handler.removeCallbacks(showAnyway)
             failed = false
             frontendLoading = false
+            outings.started(over = pageShown && !loading.isShowing, out = leadsOut(url))
             if (!url.startsWith("http")) return
             if (held != null && (!FrontendUrls.sameOrigin(url, openedAt) || FrontendUrls.isAuthorizePage(url, openedAt))) dropHold()
             if (auth.redirectGuard.loopBroken && FrontendUrls.isAuthorizePage(url, auth.loginBase)) return
@@ -1732,9 +1764,11 @@ class PocketActivity : Activity() {
 
         override fun onPageStop(success: Boolean) {
             if (deniedShown) return
+            val failedLink = outings.stopped(success)
             if (success) return waitForPage()
             notDrawnAfterAll()
             handler.removeCallbacks(showAnyway)
+            if (failedLink) return hideBar()
             if (loading.isStuck) return // it's been said, and someone is asked
             if (!signsInElsewhere && !auth.switchingAccount && !HaAuth.homeRefused && HaAuth.accessDenied == null &&
                 withHome { homes, home -> HomeReach.silent(this@PocketActivity, homes, home) } == true
@@ -1761,8 +1795,12 @@ class PocketActivity : Activity() {
             if (visible) handler.postDelayed(retry, RETRY_MS) // else as it comes back ([onStart])
         }
 
+        override val onUnavailable = outings::unavailable
+        override fun onFullScreen(leave: (() -> Unit)?) = outings.fullScreen(leave)
+
         override fun onContentGone(killed: Boolean) {
             notDrawnAfterAll()
+            outings.over()
             Log.w(TAG, "Pocket: the page's process ${if (killed) "was ended" else "crashed"}; starting it over")
             handler.post {
                 pageGone = true
