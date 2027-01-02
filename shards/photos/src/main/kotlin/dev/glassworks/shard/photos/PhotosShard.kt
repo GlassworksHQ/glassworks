@@ -42,8 +42,8 @@ class PhotosShard internal constructor(
     private var connection: ExecutorService? = null
     /** What the last connection said; null while one runs. */
     @Volatile private var status: ImmichSource.Status? = null
-    /** Counts connections, so an answer for an address or key changed since is dropped. Main thread only. */
-    private var attempt = 0
+    /** Counts connections, so one for an address or key changed since isn't made, and its answer is dropped. Written on the main thread. */
+    @Volatile private var attempt = 0
     /** The wait before trying a failed connection again: doubles from [RETRY_FIRST_MS] up to [ImmichSource.LIST_EVERY_MS]. */
     private var retryMs = RETRY_FIRST_MS
 
@@ -96,6 +96,17 @@ class PhotosShard internal constructor(
     )
 
     override fun onEvent(event: ShardEvent) {
+        if (event is ShardEvent.ButtonPressed && event.key == PhotoKeys.REFRESH) {
+            main.post {
+                // While it connects it's doing just that: more taps would only queue more of the twelve calls a minute.
+                if (stopped || source() != PhotoKeys.IMMICH || status == null) return@post
+                immich.listAgain()
+                retryMs = RETRY_FIRST_MS
+                connect()
+                showing?.refresh()
+            }
+            return
+        }
         if (event !is ShardEvent.LanguageChanged && event !is ShardEvent.SettingChanged) return
         main.post {
             if (stopped) return@post
@@ -103,7 +114,7 @@ class PhotosShard internal constructor(
             if (key == PhotoKeys.SOURCE || key == PhotoKeys.IMMICH_URL || key == PhotoKeys.IMMICH_KEY) {
                 retryMs = RETRY_FIRST_MS
                 if (source() == PhotoKeys.IMMICH) connect() else { attempt++; main.removeCallbacks(refresh); settings() }
-            } else if (event is ShardEvent.LanguageChanged) {
+            } else if (event is ShardEvent.LanguageChanged || key == PhotoKeys.IMMICH_ALBUM) {
                 settings()
             }
             if (key == PhotoKeys.NIGHT || key == PhotoKeys.NIGHT_AUTO) {
@@ -125,6 +136,7 @@ class PhotosShard internal constructor(
         val mine = ++attempt
         val worker = connection ?: newWorker().also { connection = it }
         worker.execute {
+            if (stopped || mine != attempt) return@execute
             val said = runCatching { immich.connect(url, key) }
                 .getOrElse { ImmichSource.Status.Failed(ImmichException.Reason.UNREACHABLE, null) }
             main.post {
@@ -152,7 +164,7 @@ class PhotosShard internal constructor(
         // On already: it stays on the page when the panel hasn't listed its sensors yet, so it can be turned off.
         lightSensor = room.available || shard.prefs.getBoolean(PhotoKeys.NIGHT_AUTO, false)
         shard.settings.show(photoSettings(shard.words, source(), status, lightSensor))
-        val (line, state) = photoStatus(shard.words, source(), status)
+        val (line, state) = photoStatus(shard.words, source(), status, album = !shard.prefs.getString(PhotoKeys.IMMICH_ALBUM, "").isNullOrBlank())
         shard.status.show(line, state)
     }
 

@@ -137,7 +137,7 @@
   "settings.overview.newest": "Tienes la versión más reciente.",
   "settings.overview.found": "Ya está disponible la versión {version}. Puedes instalarla en la página «Gestionar».",
   "settings.overview.foundPlay": "Ya está disponible la versión {version}. Puedes descargarla en Google Play.",
-  "settings.overview.foundFrame": "Ya está disponible una actualización del frame. Puedes instalarla aquí, en la página {device}.",
+  "settings.overview.foundFrame": "Ya está disponible una actualización del marco. Puedes instalarla aquí, en la página {device}.",
   "settings.overview.checkFailed": "Comprueba la conexión a Internet del panel e inténtalo de nuevo en un minuto.",
   "settings.overview.running": "En marcha",
   "settings.overview.uptime": "Glassworks {version} · en marcha desde hace {duration}",

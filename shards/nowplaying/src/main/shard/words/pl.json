@@ -1,15 +1,17 @@
 {
   "nowplaying.players": "Odtwarzacze multimedialne",
-  "nowplaying.playersHint": "Pokazuje ten, który gra",
+  "nowplaying.playersHint": "Pokazuje ten, który gra. Wybierz maksymalnie {max}.",
+  "nowplaying.tooMany": "Tylko pierwszych {max} może otworzyć ten ekran. Usuń ten, którego nie potrzebujesz.",
   "nowplaying.auto": "Otwieraj, gdy zacznie grać muzyka",
   "nowplaying.wake": "Nie wygaszaj ekranu, gdy gra muzyka",
   "nowplaying.lyrics": "Pokazuj tekst utworu",
   "nowplaying.lyricsHint": "Szuka każdego utworu w lrclib.net, przesyłając tytuł, wykonawcę, album i długość",
-  "nowplaying.controlsHint": "Aby używać przycisków odtwarzania, otwórz ten panel w ESPHome w Home Assistant, wybierz Konfiguruj i zezwól urządzeniu na wykonywanie akcji Home Assistant.",
+  "nowplaying.controlsHint": "Aby używać przycisków odtwarzania, otwórz w Home Assistant Ustawienia → Urządzenia oraz usługi → ESPHome, wybierz opcje tego panelu i włącz „Allow the device to perform Home Assistant actions”.",
   "nowplaying.show": "Pokaż Now Playing",
   "nowplaying.chooseFirst": "Wybierz odtwarzacz multimedialny",
   "nowplaying.waiting": "Oczekiwanie na Home Assistant",
   "nowplaying.ready": "Otwiera się, gdy zacznie grać muzyka",
+  "nowplaying.readyAsk": "Otwiera się na żądanie",
   "nowplaying.showing": "Pokazuje: {player}",
   "nowplaying.play": "Odtwórz",
   "nowplaying.pause": "Wstrzymaj",
@@ -17,6 +19,6 @@
   "nowplaying.next": "Następny",
   "nowplaying.close": "Zamknij",
   "nowplaying.position": "Pozycja",
-  "nowplaying.notAllowed": "Home Assistant nie odpowiedział. W opcjach ESPHome tego panelu zezwól urządzeniu na wykonywanie akcji Home Assistant.",
+  "nowplaying.notAllowed": "Najpierw pozwól temu panelowi sterować muzyką: w Home Assistant otwórz Ustawienia → Urządzenia oraz usługi → ESPHome, wybierz opcje tego panelu i włącz „Allow the device to perform Home Assistant actions”.",
   "nowplaying.failed": "Nie udało się. Spróbuj ponownie."
 }

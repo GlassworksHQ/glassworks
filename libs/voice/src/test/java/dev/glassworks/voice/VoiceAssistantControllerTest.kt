@@ -195,6 +195,7 @@ class VoiceAssistantControllerTest {
         controller.wakeWordTaken = { throw AssertionError("asked") }
         assertTrue(controller.startListening())
         controller.cancel()
+        controller.onEvent(VoiceEventType.RUN_END, emptyMap())
         controller.onAnnounce("http://ha/a.mp3", "Close the garage?", "", startConversation = true)
         pendingDone!!(true)
         assertEquals("start_conversation listens", State.STARTING, controller.currentState)
@@ -550,5 +551,131 @@ class VoiceAssistantControllerTest {
         assertFalse(late.isAlive)
         assertTrue("the next client's check still waits for its own answer", controller.checking)
         assertEquals(emptyList<VoiceEvent>(), events)
+    }
+
+    @Test
+    fun cancelThenImmediateNewRunSurvivesOldRunEnd() {
+        startRun()
+        assertTrue(controller.cancel())
+        val reqsBeforeNew = requests().size
+        assertTrue(controller.onWakeWord("Hey Jarvis"))
+        assertEquals(State.STARTING, controller.currentState)
+        assertEquals("new request waits for old RUN_END", reqsBeforeNew, requests().size)
+        // Late RUN_END of the cancelled run releases the queued run rather than killing it.
+        controller.onEvent(VoiceEventType.RUN_END, emptyMap())
+        assertEquals("new request sent after old RUN_END", reqsBeforeNew + 1, requests().size)
+        assertTrue(requests().last().bool(1))
+        controller.onStartResponse(0, false)
+        assertEquals(State.STREAMING, controller.currentState)
+    }
+
+    @Test
+    fun pipelineErrorThenImmediateNewRunSurvivesOldRunEnd() {
+        startRun()
+        controller.onEvent(VoiceEventType.ERROR, mapOf("code" to "stt-no-text-recognized", "message" to "No text"))
+        assertEquals(State.IDLE, controller.currentState)
+        val reqsBeforeNew = requests().size
+        assertTrue(controller.onWakeWord("Hey Jarvis"))
+        assertEquals(State.STARTING, controller.currentState)
+        assertEquals("new request waits for old RUN_END", reqsBeforeNew, requests().size)
+        controller.onEvent(VoiceEventType.RUN_END, emptyMap())
+        assertEquals(reqsBeforeNew + 1, requests().size)
+        assertTrue(requests().last().bool(1))
+        controller.onStartResponse(0, false)
+        assertEquals(State.STREAMING, controller.currentState)
+    }
+
+    @Test
+    fun announcementWhileAwaitingIgnoresInFlightReplyAndKeepsStartConversation() {
+        startRun()
+        controller.onEvent(VoiceEventType.STT_VAD_END, emptyMap())
+        assertEquals(State.AWAITING, controller.currentState)
+        events.clear()
+
+        controller.onAnnounce("http://ha/ann.mp3", "Front door", "", startConversation = true)
+        assertEquals(State.ANNOUNCING, controller.currentState)
+        val annDone = pendingDone!!
+
+        // In-flight pipeline finishes after the announcement started: must not overwrite or replace it.
+        controller.onEvent(VoiceEventType.TTS_START, mapOf("text" to "Stale reply"))
+        controller.onEvent(VoiceEventType.TTS_END, mapOf("url" to "http://ha/stale.mp3"))
+        controller.onEvent(VoiceEventType.RUN_END, emptyMap())
+
+        assertEquals(State.ANNOUNCING, controller.currentState)
+        assertEquals(listOf(listOf("http://ha/ann.mp3")), played)
+        assertFalse(events.any { it is VoiceEvent.Reply && it.text == "Stale reply" })
+
+        annDone(true)
+        val finished = sent.filter { it.first == Msg.VOICE_ASSISTANT_ANNOUNCE_FINISHED }.map { it.second.bool(1) }
+        assertEquals(listOf(true), finished)
+        assertEquals("start_conversation still runs", State.STARTING, controller.currentState)
+    }
+
+    /** Home Assistant takes the next answer for the announcement it just sent, whatever was cut off for it: there's one, at the end. */
+    @Test
+    fun whatAnAnnouncementCutsOffSendsNoAnswerOfItsOwn() {
+        fun answers() = sent.filter { it.first == Msg.VOICE_ASSISTANT_ANNOUNCE_FINISHED }.map { it.second.bool(1) }
+        controller.onSubscribe(true)
+        controller.onAnnounce("http://ha/a1.mp3", "First", "", startConversation = false)
+        val firstDone = pendingDone!!
+        controller.onAnnounce("http://ha/a2.mp3", "Second", "", startConversation = false)
+        val secondDone = pendingDone!!
+        firstDone(false) // the player says so late
+        assertEquals("the second still plays", emptyList<Boolean>(), answers())
+        secondDone(true)
+        assertEquals(listOf(true), answers())
+    }
+
+    /** A streamed reply plays while its run still goes on. */
+    @Test
+    fun aStreamedReplyCancelledBeforeItsRunEndsLeavesTheNextRunAlone() {
+        for (announced in listOf(false, true)) {
+            startRun()
+            controller.onEvent(VoiceEventType.TTS_END, mapOf("url" to "http://ha/reply.mp3")) // its RUN_END is still to come
+            if (announced) controller.onAnnounce("http://ha/door.mp3", "Door", "", startConversation = false)
+            controller.cancel()
+            assertTrue(controller.onWakeWord("Hey Jarvis"))
+            controller.onEvent(VoiceEventType.RUN_END, emptyMap())
+            assertEquals(State.STARTING, controller.currentState)
+            controller.onStartResponse(0, false)
+            assertEquals(State.STREAMING, controller.currentState)
+            controller.cancel()
+            controller.onEvent(VoiceEventType.RUN_END, emptyMap())
+        }
+    }
+
+    /** The microphone fails: a run that listens ends without an event of its own, and what Home Assistant works on or the panel says goes on. */
+    @Test
+    fun aLostMicrophoneEndsOnlyARunThatListens() {
+        startRun()
+        events.clear()
+        val stops = requests().count { !it.bool(1) }
+        assertTrue(controller.onMicrophoneLost())
+        assertEquals(State.IDLE, controller.currentState)
+        assertEquals("Home Assistant hears of it", stops + 1, requests().count { !it.bool(1) })
+        assertEquals("what's wrong comes from the engine", emptyList<VoiceEvent>(), events)
+        controller.onEvent(VoiceEventType.RUN_END, emptyMap())
+
+        startRun()
+        controller.onEvent(VoiceEventType.STT_VAD_END, emptyMap())
+        assertFalse(controller.onMicrophoneLost())
+        assertEquals(State.AWAITING, controller.currentState)
+        controller.onEvent(VoiceEventType.TTS_END, mapOf("url" to "http://ha/reply.mp3"))
+        assertFalse(controller.onMicrophoneLost())
+        assertEquals(State.RESPONDING, controller.currentState)
+    }
+
+    /** aioesphomeapi resolves the awaited announce with the first FINISHED that comes after its request. */
+    @Test
+    fun anAnnouncementOverAReplyIsNotReportedFinishedBeforeItPlayed() {
+        startRun()
+        controller.onEvent(VoiceEventType.TTS_END, mapOf("url" to "http://ha/reply.mp3"))
+        assertEquals(State.RESPONDING, controller.currentState)
+        sent.clear()
+        controller.onAnnounce("http://ha/doorbell.mp3", "Doorbell", "", startConversation = false)
+        val done = pendingDone!!
+        assertEquals("answers while the announcement plays", 0, sent.count { it.first == Msg.VOICE_ASSISTANT_ANNOUNCE_FINISHED })
+        done(true)
+        assertEquals(listOf(true), sent.filter { it.first == Msg.VOICE_ASSISTANT_ANNOUNCE_FINISHED }.map { it.second.bool(1) })
     }
 }

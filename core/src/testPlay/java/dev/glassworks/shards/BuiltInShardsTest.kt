@@ -189,20 +189,30 @@ class BuiltInShardsTest {
             { 0L }, { 0L }, { null }, { 1 }, { null }, { null }, { 0L })
         fun section() = BuiltInShardsPage(state, { sentinel }) { restarts++ }.section()
         val groups = section().items.filterIsInstance<SettingsItem.Group>()
-        assertEquals(listOf("Photos 1.2.0", "Intercom 1.2.0", "Gestures 1.0.0", "Now Playing 1.0.0", "MCP Server 1.1.0"), groups.map { it.title })
+        assertEquals(listOf("Photos 1.2.1", "Intercom 1.2.0", "Gestures 1.0.1", "Now Playing 1.0.1", "MCP Server 1.1.1"), groups.map { it.title })
         for (g in groups) assertTrue("${g.title} says what it does", g.items.filterIsInstance<SettingsItem.Note>().first().text().isNotBlank())
         val photos = groups.first()
         assertEquals("From Glassworks · built into this app",
             photos.items.filterIsInstance<SettingsItem.Info>().first().detail())
         val on = photos.items.filterIsInstance<SettingsItem.Switch>().single()
+        assertTrue(on.restartsApp)
         assertFalse(on.value())
         assertEquals("Turn on Photos?", on.confirm(true)!!.title)
+        var restoreAnswer: String? = "not answered"
+        dev.glassworks.manage.ManageBackup.whileRestoring { SettingsChange.change(on, "on") { restoreAnswer = it } }
+        assertNull(restoreAnswer)
+        assertEquals("no immediate restart while restoring a backup", 0, restarts)
+        assertTrue(state.on("photos"))
         var answer: String? = "not answered"
+        SettingsChange.change(on, "off") { answer = it }
+        assertNull(answer)
+        assertFalse(state.on("photos"))
+        assertEquals(1, restarts)
         SettingsChange.change(on, "on") { answer = it }
         assertNull(answer)
         assertTrue(state.on("photos"))
         assertFalse(state.on("intercom"))
-        assertEquals(1, restarts)
+        assertEquals(2, restarts)
         assertTrue(section().items.filterIsInstance<SettingsItem.Group>().first().items.filterIsInstance<SettingsItem.Switch>().single().value())
     }
 

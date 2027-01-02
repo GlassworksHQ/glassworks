@@ -90,7 +90,8 @@ Panels find each other two ways, on their own:
 If neither works (Home Assistant isn't reachable, or the panels are on networks that can't see each other's
 announcements), **add a panel by hand**: type the other panel's address, from the first line of its Intercom settings,
 under **Add a panel** (`192.0.2.20`, or `192.0.2.20:5060`). Both panels show the same six-digit code; check that they
-match, then tap **Confirm** on the other panel. A paired panel stays in the list, with **Remove**, and keeps working when
+match, then tap **Confirm** on the other panel. If nothing answers within ten seconds, the settings say so, and **Cancel**
+stops it sooner. A paired panel stays in the list, with **Remove** (which asks first), and keeps working when
 its address changes as long as either way above can see it.
 
 There are two ways to call another panel: its **Call** button in **Settings › Intercom**, or Home Assistant's
@@ -243,6 +244,15 @@ Android's Do not disturb, silent mode and vibrate mode still silence the ring, a
 - Calls through a SIP server are unencrypted SIP and RTP for now; keep them on your own network.
 - One call at a time: a second caller while you're on a call gets a busy signal.
 - It runs on Android 8 and later, on armeabi-v7a and arm64-v8a panels.
+
+## Changes
+
+- **1.2.0:** Choose the ringtone, a sound of your own included, and how loud it rings. **Hang up**, **Open door**, **Answer**
+  and **Decline** stay on the screen with any text size. When a call ends, the panel says why, in its own language. **Add a
+  panel** says what went wrong right under the address, has **Cancel**, and gives up after seconds when nobody answers.
+  **Remove** asks first. Only a person ends or declines a call: when the panel needs its screen for something else, or can't
+  show the card yet, the call keeps ringing and its card comes back.
+- **1.1.0:** Video both ways, and a Home Assistant button on door calls.
 
 ## Building it
 

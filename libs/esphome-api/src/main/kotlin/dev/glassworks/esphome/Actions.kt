@@ -172,11 +172,13 @@ public class ApiAction(
         private fun decodeArg(type: ActionArgType, m: ProtoMessage): Any = when (type) {
             ActionArgType.BOOL -> m.bool(1)
             ActionArgType.INT -> if (m.has(5)) ProtoMessage.zigzag(m.long(5)) else m.long(2).toInt()
-            ActionArgType.FLOAT -> m.float(3)
+            ActionArgType.FLOAT -> m.float(3).also { require(it.isFinite()) { "non-finite float" } }
             ActionArgType.STRING -> m.string(4)
             ActionArgType.BOOL_ARRAY -> m.longs(6).map { it != 0L }
             ActionArgType.INT_ARRAY -> m.longs(7).map(ProtoMessage::zigzag)
-            ActionArgType.FLOAT_ARRAY -> m.fixed32s(8).map { Float.fromBits(it) }
+            ActionArgType.FLOAT_ARRAY -> m.fixed32s(8).map {
+                Float.fromBits(it).also { v -> require(v.isFinite()) { "non-finite float" } }
+            }
             ActionArgType.STRING_ARRAY -> m.strings(9)
         }
     }

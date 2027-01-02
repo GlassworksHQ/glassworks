@@ -1,15 +1,17 @@
 {
   "nowplaying.players": "Reprodutores de mídia",
-  "nowplaying.playersHint": "Mostra o que está tocando",
+  "nowplaying.playersHint": "Mostra o que está tocando. Escolha até {max}.",
+  "nowplaying.tooMany": "Só os primeiros {max} podem abrir esta tela. Remova um de que você não precisa.",
   "nowplaying.auto": "Abrir quando a música começar",
   "nowplaying.wake": "Manter a tela ligada enquanto toca música",
   "nowplaying.lyrics": "Mostrar a letra",
   "nowplaying.lyricsHint": "Busca cada música no lrclib.net, que recebe o título, o artista, o álbum e a duração",
-  "nowplaying.controlsHint": "Para usar os botões de reprodução, abra este painel em ESPHome no Home Assistant, escolha Configurar e permita que o dispositivo execute ações do Home Assistant.",
+  "nowplaying.controlsHint": "Para usar os botões de reprodução, abra Configurações → Dispositivos e serviços → ESPHome no Home Assistant, escolha as opções deste painel e ative “Permitir que o dispositivo execute ações do Home Assistant”.",
   "nowplaying.show": "Mostrar o Now Playing",
   "nowplaying.chooseFirst": "Escolha um reprodutor de mídia",
   "nowplaying.waiting": "Aguardando o Home Assistant",
   "nowplaying.ready": "Abre quando a música começa",
+  "nowplaying.readyAsk": "Abre quando você pede",
   "nowplaying.showing": "Mostrando {player}",
   "nowplaying.play": "Reproduzir",
   "nowplaying.pause": "Pausar",
@@ -17,6 +19,6 @@
   "nowplaying.next": "Próxima",
   "nowplaying.close": "Fechar",
   "nowplaying.position": "Posição",
-  "nowplaying.notAllowed": "O Home Assistant não respondeu. Nas opções do ESPHome deste painel, permita que o dispositivo execute ações do Home Assistant.",
+  "nowplaying.notAllowed": "Primeiro, deixe este painel controlar sua música: no Home Assistant, abra Configurações → Dispositivos e serviços → ESPHome, escolha as opções deste painel e ative “Permitir que o dispositivo execute ações do Home Assistant”.",
   "nowplaying.failed": "Não funcionou. Tente de novo."
 }

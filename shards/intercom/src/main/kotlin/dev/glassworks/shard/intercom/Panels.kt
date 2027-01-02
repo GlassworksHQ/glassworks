@@ -21,7 +21,8 @@ class Panels(
     private val sip: () -> Sip?,
     /** Seconds since the epoch: what proofs are dated with. */
     private val nowS: () -> Long,
-    private val nowMs: () -> Long,
+    /** What pairing is timed with: never the wall clock, which the network sets. */
+    private val elapsedMs: () -> Long,
     private val ui: Pairing.Ui,
     private val log: (String) -> Unit = {},
 ) : PanelGate {
@@ -30,8 +31,8 @@ class Panels(
     @Volatile private var addresses: List<String> = emptyList()
 
     val pairing = Pairing(
-        identity, myName, PORT, nowMs,
-        send = { address, port, body -> sip()?.message(uri(address, port), body) },
+        identity, myName, PORT, elapsedMs,
+        send = { address, port, body -> sip()?.message(uri(address, port), body) ?: NOT_RUNNING },
         ui = ui,
         isLocal = { directory.local(it) },
         pin = { p ->
@@ -126,28 +127,55 @@ class Panels(
             why == CallSignature.Verdict.CLOCKS_DISAGREE || r.contains("clocks") -> w("intercom.panel.clocks", "name" to name)
             why != null -> w("intercom.panel.unverified", "name" to name)
             r.contains("403") || r.contains("forbidden") -> w("intercom.panel.refused", "name" to name)
+            // There's no server between two panels: a 408 is this panel's own, and the other never heard it.
+            r.contains("408") -> w("intercom.panel.unreachable", "name" to name)
             // Declined on the other panel, or it's on a call already: baresip says 486 Busy Here (603 from others).
-            r.contains("486") || r.contains("603") || r.contains("busy") || r.contains("decline") -> w("intercom.panel.declined", "name" to name)
-            r.contains("timeout") || r.contains("timed") || r.contains("408") || r.contains("unreachable") ->
-                w("intercom.panel.unreachable", "name" to name, "port" to PORT)
-            else -> w("intercom.panel.failed", "name" to name, "why" to reason.take(60))
+            else -> when (val end = CallEnd.ofCall(reason)) {
+                CallEnd.UNREACHABLE -> w("intercom.panel.unreachable", "name" to name)
+                CallEnd.DECLINED, CallEnd.NO_ANSWER -> w(end.key, "name" to name)
+                else -> w("intercom.panel.failed", "name" to name)
+            }
         }
     }
 
     // Settings
 
     /**
-     * The Panels rows: this panel, every other with Call, Remove for the paired ones, and Add a panel. [pairing] is
-     * where a pairing stands, said under Add a panel, with Confirm and Decline when [askingHere]: a card can't show
-     * above the settings, so the person who added a panel from them still sees how it went.
+     * Where a pairing stands, said under Add a panel: a card can't show above the settings, so the person who added a
+     * panel from them still sees how it went. [waits]: what it waits for. [ok] is the key of the row that puts it away once
+     * it's over, which stands where the question did, and [below] says something in the place of the question's second row.
      */
-    fun rows(pairing: String? = null, askingHere: Boolean = false): List<Setting> {
+    class Line(val text: String, val waits: Waits = Waits.NOTHING, val ok: String? = null, val below: String? = null)
+
+    enum class Waits {
+        NOTHING,
+        /** The other panel. The person here can cancel. */
+        THERE,
+        /** This panel's person, for Confirm or Decline. */
+        HERE,
+    }
+
+    /** What's asked or said about removing the paired panel [id]: whether to, and then that it's done. */
+    class Removal(val id: String, val name: String, val done: Boolean = false)
+
+    /**
+     * The Panels rows: this panel, every other with Call, Remove for the paired ones, and Add a panel with its [line].
+     *
+     * No row goes away or changes what it does by itself while another that does something could come up into its place: a
+     * tap meant for it would do that instead. A question waits until it's answered, and what's over stays as an OK. In
+     * [removal]'s question, Keep stands where Remove was, so a second tap in the same place removes nothing.
+     */
+    fun rows(line: Line? = null, removal: Removal? = null): List<Setting> {
         val w = words()
         val here = PeerRecord.publishable(addresses).firstOrNull()?.let { "$it:$PORT" } ?: w("intercom.panels.no_address")
         val items = ArrayList<Setting>()
         items += Setting.Note(w("intercom.panels.this", "name" to myName(), "address" to here))
         val entries = directory.entries()
         if (entries.isEmpty()) items += Setting.Note(w("intercom.panels.none"))
+        // Removed, it may be gone from the list: what says so stays on top of the others until it's read.
+        if (removal?.done == true) {
+            items += Setting.Button(REMOVE_NOW + key(removal.id), removal.name, w("intercom.panels.removed"), w("intercom.ok"))
+        }
         for (e in entries) {
             val via = when {
                 PanelDirectory.Via.PAIRED in e.via -> w("intercom.panels.via_paired")
@@ -155,27 +183,31 @@ class Panels(
                 else -> w("intercom.panels.via_network")
             }
             items += Setting.Button(CALL + key(e.id), e.name, via, w("intercom.panels.call"))
-            if (PanelDirectory.Via.PAIRED in e.via) {
+            if (PanelDirectory.Via.PAIRED in e.via && removal?.done == false && e.id == removal.id) {
+                items += Setting.Button(REMOVE + key(e.id), w("intercom.panels.remove_ask", "name" to e.name),
+                    w("intercom.panels.remove_detail"), w("intercom.panels.keep"))
+                items += Setting.Button(REMOVE_NOW + key(e.id), w("intercom.panels.remove_title", "name" to e.name), "", w("intercom.panels.remove"))
+            } else if (PanelDirectory.Via.PAIRED in e.via) {
                 items += Setting.Button(REMOVE + key(e.id), w("intercom.panels.remove_title", "name" to e.name),
                     w("intercom.panels.remove_detail"), w("intercom.panels.remove"))
             }
         }
         items += Setting.Text(ADD, w("intercom.panels.add_title"), w("intercom.panels.add_detail"), "", dev.glassworks.shard.SettingEntity.NONE)
-        if (pairing != null) items += Setting.Note(pairing)
-        if (pairing != null && askingHere) {
+        if (line == null) return items
+        items += Setting.Note(line.text)
+        if (line.waits == Waits.HERE) {
             items += Setting.Button(PAIR_YES, w("intercom.pair.confirm"), "", w("intercom.pair.confirm"))
             items += Setting.Button(PAIR_NO, w("intercom.pair.decline"), "", w("intercom.pair.decline"))
         }
+        if (line.ok != null) items += Setting.Button(line.ok, w("intercom.pair.title"), "", w("intercom.ok"))
+        if (line.below != null) items += Setting.Note(line.below)
+        if (line.waits == Waits.THERE) items += Setting.Button(PAIR_CANCEL, w("intercom.pair.cancel_title"), "", w("intercom.pair.cancel"))
         return items
     }
 
-    /** Which panel a row's button is for: [CALL] or [REMOVE] and the panel, or null for another key. */
+    /** Which panel a row's button is for: [CALL], [REMOVE] or [REMOVE_NOW] and the panel, or null for another key. */
     fun button(key: String): Pair<String, PanelDirectory.Entry?>? {
-        val kind = when {
-            key.startsWith(CALL) -> CALL
-            key.startsWith(REMOVE) -> REMOVE
-            else -> return null
-        }
+        val kind = listOf(CALL, REMOVE, REMOVE_NOW).firstOrNull { key.startsWith(it) } ?: return null
         val short = key.removePrefix(kind)
         val entry = directory.entries().firstOrNull { key(it.id) == short }
             ?: loadPaired().firstOrNull { key(it.id) == short }?.let { PanelDirectory.Entry(it.id, it.name, it.addresses, it.port, it.fp, setOf(PanelDirectory.Via.PAIRED)) }
@@ -234,10 +266,14 @@ class Panels(
     companion object {
         const val PORT = SipConfig.SIP_PORT
         const val CALL = "call_"
+        /** Asks, and while it asks it's Keep. */
         const val REMOVE = "remove_"
+        const val REMOVE_NOW = "forget_"
         const val ADD = "add_panel"
         const val PAIR_YES = "pair_confirm"
         const val PAIR_NO = "pair_decline"
+        const val PAIR_CANCEL = "pair_cancel"
+        private const val NOT_RUNNING = 2 // ENOENT, as the bridge says it
         private const val PAIRED = "paired_panels"
         private const val REVOKED = "removed_panels"
 

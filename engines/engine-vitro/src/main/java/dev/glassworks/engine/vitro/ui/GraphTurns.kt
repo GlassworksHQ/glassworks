@@ -72,9 +72,44 @@ internal class GraphTurns(private val main: Handler) {
         plan()
     }
 
+    /** The graphs still to be drawn for the first time while the page moves. */
+    private val firsts = LinkedHashMap<View, () -> Unit>()
+    private var looking = false
+    private val pageMoves: Boolean get() = moving || frames?.hand?.moving == true
+
+    /**
+     * [graph] has its first data. Its first drawing takes a slow panel most of a frame, and so does a card that's just being made: while
+     * the page moves, one that's in sight gets a frame without a step of the build ([HandPace]), the others wait until it rests.
+     */
+    fun askFirst(graph: View, draw: () -> Unit) {
+        if (firsts.isEmpty() && !pageMoves) return draw()
+        firsts[graph] = draw
+        lookAgain()
+    }
+
+    private fun lookAgain() {
+        if (looking || firsts.isEmpty()) return
+        looking = true
+        afterAFrame {
+            looking = false
+            drawAFirst()
+            lookAgain()
+        }
+    }
+
+    private fun drawAFirst() {
+        val still = !pageMoves
+        val graph = firsts.keys.firstOrNull { it.getGlobalVisibleRect(Rect()) } ?: firsts.keys.firstOrNull()?.takeIf { still } ?: return
+        val hand = frames?.hand?.takeIf { frames?.buildInProgress == true && !still }
+        if (hand == null || hand.graphHasFrame) {
+            hand?.graphHasFrame = false
+            firsts.remove(graph)?.invoke()
+        } else hand.graphAsks = true
+    }
+
     /** [graph] has nothing to draw any more, or has just drawn. True when it was waiting. */
     fun drop(graph: View): Boolean {
-        val waited = waiting.remove(graph) != null
+        val waited = (firsts.remove(graph) != null) or (waiting.remove(graph) != null)
         if (waiting.isEmpty()) stop()
         return waited
     }

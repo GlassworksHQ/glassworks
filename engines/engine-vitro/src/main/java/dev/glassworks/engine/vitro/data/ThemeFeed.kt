@@ -11,6 +11,7 @@ import org.json.JSONObject
 /** Home Assistant's themes and the user's choice among them, on each connection and as they change. The socket's thread. */
 internal class ThemeFeed(
     private val transport: HaWsTransport,
+    private val shared: SharedSubscriptions,
     private val listener: HaDashboardClient.Listener,
     /** The connected release, which the themes carry. */
     private val haVersion: () -> String,
@@ -39,7 +40,7 @@ internal class ThemeFeed(
                 res.optJSONObject("result")?.optJSONObject("value")?.let { listener.onUserTheme(ProfileTheme.parse(it)) }
             }
         }
-        transport.subscribe(JSONObject().put("type", "frontend/subscribe_user_data").put("key", "theme")) { ev ->
+        shared.subscribeOnConnection(transport.generation, JSONObject().put("type", "frontend/subscribe_user_data").put("key", "theme")) { ev ->
             // Even a null event supersedes the initial read, while preserving the local choice.
             liveTheme = true
             ev.optJSONObject("value")?.let { listener.onUserTheme(ProfileTheme.parse(it)) }

@@ -112,7 +112,7 @@
   "onboarding.panes.no_answer": "{pane} ist nicht gestartet. Alles andere läuft. Versuche es noch mal oder mach ohne weiter.",
   "onboarding.panes.couldnt_start": "konnte nicht starten ({error})",
   "onboarding.panes.busy": "Einen Moment, das Panel ist noch mit deiner letzten Auswahl beschäftigt.",
-  "onboarding.computer.no_wifi.title": "Los geht's mit dem WLAN",
+  "onboarding.computer.no_wifi.title": "Verbindung einrichten",
   "onboarding.computer.no_wifi.body": "Schließe das Panel an einen Computer an und öffne Kiln. Sobald es online ist, geht es hier weiter.",
   "onboarding.computer.title": "Wähle den Rest am Handy",
   "onboarding.computer.body": "Lege fest, was das Panel tun und welches Dashboard es öffnen soll. Scanne dazu den Code oder öffne {url}",

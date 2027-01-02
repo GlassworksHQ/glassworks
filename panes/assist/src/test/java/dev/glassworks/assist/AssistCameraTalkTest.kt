@@ -44,12 +44,6 @@ class AssistCameraTalkTest {
             override fun play(urls: List<String>, onDone: (Boolean) -> Unit) {}
             override fun stop() {}
         },
-        speaker = object : SpeakerMedia {
-            override val playing = false
-            override val announcing = false
-            override fun pause() {}
-            override fun resume() {}
-        },
         resolveUrl = { it }, wakeChime = { chime() }, onVoiceEvent = {},
         createInput = { _, _, _ ->
             object : VoiceInput.Releasable {
@@ -103,7 +97,7 @@ class AssistCameraTalkTest {
             val answers = mutableListOf<Boolean>()
             val release = pane.acquireCameraMicrophone { answers += it }
             wake.get(5, TimeUnit.SECONDS)
-            assertEquals(listOf(PanelEvent.SpeakerClaimed(true)), claims)
+            assertEquals(listOf(PanelEvent.SpeakerClaimed(true, AssistPane.OWNER)), claims)
             assertEquals(listOf(true), changes)
             org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
             assertEquals(listOf(true), answers)

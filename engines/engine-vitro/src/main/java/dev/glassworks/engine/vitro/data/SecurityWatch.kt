@@ -11,8 +11,8 @@ import org.json.JSONObject
  * connection starts the page again ([GeneratedDashboards.start]), and this with it. HA's own page reads them once, when it opens. A wall panel can stay on this page for
  * weeks, so an alert somebody adds on their phone has to reach it.
  */
-internal class SecurityWatch(private val transport: HaWsTransport) {
-    private class Sub(val connection: Int) { var id = -1 }
+internal class SecurityWatch(private val transport: HaWsTransport, private val shared: SharedSubscriptions) {
+    private class Sub(val connection: Int) { var stop: (() -> Unit)? = null }
 
     private var sub: Sub? = null
 
@@ -23,23 +23,19 @@ internal class SecurityWatch(private val transport: HaWsTransport) {
             Sub(transport.generation).also { sub = it }
         }
         val message = JSONObject().put("type", "frontend/subscribe_system_data").put("key", "security")
-        val id = transport.subscribe(message, mine.connection) { ev -> if (live()) changed(ev.opt("value")) }
+        val stop = shared.subscribeOnConnection(mine.connection, message) { ev -> if (live()) changed(ev.opt("value")) }
         val keep = live()
         val late = synchronized(this) {
-            mine.id = id
-            if (sub === mine && (id < 0 || !keep)) sub = null
+            mine.stop = stop
+            if (sub === mine && (stop == null || !keep)) sub = null
             sub !== mine
         }
-        if (late) end(mine)
+        if (late) stop?.invoke()
     }
 
+    /** A subscription of an earlier connection went with it ([SharedSubscriptions.connectionEnded]). */
     fun stop() {
-        synchronized(this) { sub.also { sub = null } }?.let(::end)
-    }
-
-    /** A subscription of an earlier connection went with it. */
-    private fun end(old: Sub) {
-        if (old.id >= 0 && old.connection == transport.generation) transport.unsubscribe(old.id)
+        synchronized(this) { sub.also { sub = null } }?.stop?.invoke()
     }
 }
 

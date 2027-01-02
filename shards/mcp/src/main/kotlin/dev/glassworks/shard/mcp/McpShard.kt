@@ -2,6 +2,11 @@
 
 package dev.glassworks.shard.mcp
 
+import android.content.Context
+import android.net.ConnectivityManager
+import android.net.LinkAddress
+import android.net.LinkProperties
+import android.net.Network
 import dev.glassworks.shard.Setting
 import dev.glassworks.shard.SettingEntity
 import dev.glassworks.shard.Shard
@@ -25,6 +30,9 @@ class McpShard internal constructor(
     private val bindAddress: InetAddress?,
     private val managePort: Int,
     private val bridgeFactory: (Int) -> ManageBridge,
+    /** Calls back, on any thread, when the panel's network addresses may have changed, until what it returns is run. */
+    private val watchAddresses: (Context, () -> Unit) -> () -> Unit = ::watchNetwork,
+    private val lanAddress: () -> String? = ::lanIpv4,
 ) : Shard {
 
     /** No-argument constructor invoked by the Glassworks shard loader. */
@@ -37,6 +45,12 @@ class McpShard internal constructor(
     private lateinit var shard: ShardContext
     private val lifecycleLock = Any()
     private val lock = Any()
+    /**
+     * What the owner reads is put together and shown by one thread at a time: sessions change on the server's own. Taken
+     * after [lifecycleLock], never before it, so a stop that waits for the server can't wait for this too.
+     */
+    private val uiLock = Any()
+    private var unwatch: () -> Unit = {}
     @Volatile private var stopped = false
     private var server: McpHttpServer? = null
     private var protocol: McpProtocol? = null
@@ -56,14 +70,23 @@ class McpShard internal constructor(
         cachedHostsAtMs = System.nanoTime() / 1_000_000L
         startListener()
         updateUi()
+        unwatch = watchAddresses(context.appContext) {
+            // The new address is one to answer at from now on, not only once the old list has aged.
+            cachedHosts = emptySet()
+            updateUi()
+        }
     }
 
     override fun stop() = synchronized(lifecycleLock) {
         stopped = true
+        unwatch()
+        unwatch = {}
         stopListener()
-        if (::shard.isInitialized) {
-            shard.status.clear()
-            shard.diagnostics.clear()
+        synchronized(uiLock) {
+            if (::shard.isInitialized) {
+                shard.status.clear()
+                shard.diagnostics.clear()
+            }
         }
     }
 
@@ -78,10 +101,8 @@ class McpShard internal constructor(
             }
             is ShardEvent.ButtonPressed -> {
                 if (event.key == KEY_DISCONNECT) {
-                    val proto = synchronized(lock) { protocol }
-                    proto?.clearSessions()
-                    shard.settings.finished(KEY_DISCONNECT, shard.words("mcp.disconnect.done"), ok = true)
-                    updateUi()
+                    // The line over the button says that nobody is connected, and the button goes: updateUi, by way of the protocol.
+                    synchronized(lock) { protocol }?.clearSessions()
                 }
             }
             is ShardEvent.LanguageChanged -> updateUi()
@@ -147,7 +168,7 @@ class McpShard internal constructor(
         oldServer?.stop()
     }
 
-    private fun updateUi() {
+    private fun updateUi() = synchronized(uiLock) {
         if (stopped || !::shard.isInitialized) return
         val words = shard.words
         val port = configuredPort()
@@ -173,12 +194,14 @@ class McpShard internal constructor(
         if (activePort > 0) {
             items += Setting.Note(words("mcp.endpoint", "url" to endpointUrl(activePort)))
             items += Setting.Note(words("mcp.sessions", "count" to sessionCount))
-            items += Setting.Button(
-                key = KEY_DISCONNECT,
-                title = words("mcp.disconnect.title"),
-                detail = words("mcp.disconnect.detail"),
-                label = words("mcp.disconnect.label"),
-            )
+            if (sessionCount > 0) {
+                items += Setting.Button(
+                    key = KEY_DISCONNECT,
+                    title = words("mcp.disconnect.title"),
+                    detail = words("mcp.disconnect.detail"),
+                    label = words("mcp.disconnect.label"),
+                )
+            }
         } else if (errorCode == "port_reserved") {
             items += Setting.Note(words("mcp.status.portReserved"))
         } else {
@@ -233,21 +256,9 @@ class McpShard internal constructor(
     }
 
     private fun endpointUrl(port: Int): String {
-        val host = lanIpv4() ?: (shard.device.name + ".local")
+        val host = lanAddress() ?: (shard.device.name + ".local")
         return "http://" + host + ":" + port + McpProtocol.MCP_PATH
     }
-
-    private fun lanIpv4(): String? = runCatching {
-        for (iface in NetworkInterface.getNetworkInterfaces()?.toList().orEmpty()) {
-            if (!iface.isUp || iface.isLoopback) continue
-            for (addr in iface.inetAddresses.toList()) {
-                if (addr is Inet4Address && !addr.isLoopbackAddress && !addr.isLinkLocalAddress) {
-                    return@runCatching addr.hostAddress
-                }
-            }
-        }
-        null
-    }.getOrNull()
 
     internal fun ownHosts(): Set<String> {
         val nowMs = System.nanoTime() / 1_000_000L
@@ -269,6 +280,7 @@ class McpShard internal constructor(
             out += node
             out += node + ".local"
         }
+        lanAddress()?.let { out += it }
         runCatching {
             for (iface in NetworkInterface.getNetworkInterfaces()?.toList().orEmpty()) {
                 for (addr in iface.inetAddresses.toList()) {
@@ -286,5 +298,39 @@ class McpShard internal constructor(
         const val MIN_PORT = 1024
         const val MAX_PORT = 65535
         private const val OWN_HOSTS_TTL_MS = 5_000L
+
+        private fun lanIpv4(): String? = runCatching {
+            for (iface in NetworkInterface.getNetworkInterfaces()?.toList().orEmpty()) {
+                if (!iface.isUp || iface.isLoopback) continue
+                for (addr in iface.inetAddresses.toList()) {
+                    if (addr is Inet4Address && !addr.isLoopbackAddress && !addr.isLinkLocalAddress) {
+                        return@runCatching addr.hostAddress
+                    }
+                }
+            }
+            null
+        }.getOrNull()
+
+        /** [changed] runs when the default network gets or loses an address, so the one shown is the one that works. */
+        private fun watchNetwork(context: Context, changed: () -> Unit): () -> Unit {
+            val manager = context.getSystemService(ConnectivityManager::class.java) ?: return {}
+            val callback = object : ConnectivityManager.NetworkCallback() {
+                private var last: List<LinkAddress>? = null
+                override fun onLinkPropertiesChanged(network: Network, properties: LinkProperties) = now(properties.linkAddresses)
+                override fun onLost(network: Network) = now(emptyList())
+                private fun now(addresses: List<LinkAddress>) {
+                    if (addresses == last) return
+                    last = addresses
+                    changed()
+                }
+            }
+            return try {
+                manager.registerDefaultNetworkCallback(callback)
+                ({ runCatching { manager.unregisterNetworkCallback(callback) } })
+            } catch (_: RuntimeException) {
+                // Too many callbacks in the app, or a vendor's own idea of a permission: the address is as it was at the start.
+                ({})
+            }
+        }
     }
 }

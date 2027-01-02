@@ -3,7 +3,7 @@
  *
  *   npm run brand
  *
- * Badges (30 px, for a row of shields): core, pane, kiln, vitro, library.
+ * Badges (30 px, for a row of shields): core, pane, kiln, vitro, library, native dashboard.
  * Banners (640 × 180, for the top of a README): glassworks (the whole stack,
  * for the org profile and the main README), principles (the page of rules every
  * part follows), core, pane, kiln, vitro, one per library in src/lib/libraries.json, and
@@ -30,7 +30,7 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { measure, text } from "./text.mjs";
-import { BH, BW, PART, VITRO_EDGE, cellGuides, markBody, markIcon, partBanner, partMark, vitroBody } from "./banner.mjs";
+import { BH, BW, PART, VITRO_EDGE, cellGuides, markBody, markIcon, partBanner, partMark, vitroBody, vitroIcon } from "./banner.mjs";
 import { frameBanner } from "./frame.mjs";
 import { genericShardBanner, shardBanner } from "./shard.mjs";
 import { statusMarker } from "./status.mjs";
@@ -96,6 +96,28 @@ function builtOnBadge(t) {
     text("Built on", { size: SZ, x: x0, y: 19.73, fill: t.mu }) +
     text("Glassworks", { font: "semibold", size: SZ, x: x0 + measure("Built on", { size: SZ }) + gap, y: 19.73, fill: t.fg });
   return svg(w, 30, "Built on Glassworks", body, t);
+}
+
+/** A dashboard author's native rendering badge. The light sits under Vitro's mark. */
+function nativeDashboardBadge(t) {
+  const label = "Renders natively with";
+  const x = 38;
+  const nameX = x + measure(label, { size: SZ }) + 3.8;
+  const w = Math.round(nameX + measure("Vitro", { font: "semibold", size: SZ }) + 13);
+  const pill = `x=".5" y=".5" width="${w - 1}" height="29" rx="14.5"`;
+  const glow = t.name === "dark" ? 0.14 : 0.09;
+  const body = `<defs>
+    <radialGradient id="pool" gradientUnits="userSpaceOnUse" cx="21" cy="31" r="34" gradientTransform="translate(0 9.3) scale(1 .69)">
+      <stop stop-color="#38bdf8" stop-opacity="${glow}"/><stop offset=".5" stop-color="#858cfb" stop-opacity="${glow * 0.4}"/><stop offset="1" stop-color="#a78bfa" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="rim" gradientUnits="userSpaceOnUse" x1="15" x2="51" y1="0" y2="0">
+      <stop stop-color="#38bdf8" stop-opacity="0"/><stop offset=".28" stop-color="#38bdf8"/><stop offset=".55" stop-color="#a78bfa"/><stop offset="1" stop-color="#a78bfa" stop-opacity="0"/>
+    </linearGradient>
+  </defs><rect ${pill} fill="${t.bg}"/><rect ${pill} fill="url(#pool)" stroke="${t.edge}"/><path d="M15 29.5H51" stroke="url(#rim)" stroke-opacity=".64"/>` +
+    vitroIcon(8, 3, 24) +
+    text(label, { x, y: 19.7, size: SZ, fill: t.mu }) +
+    text("Vitro", { x: nameX, y: 19.7, size: SZ, font: "semibold", fill: t.fg });
+  return svg(w, 30, `${label} Vitro`, body, t);
 }
 
 /*
@@ -590,6 +612,7 @@ const write = (file, body) => {
 for (const t of Object.values(THEMES)) {
   const on = `on-${t.name}`;
   write(`badge-${on}.svg`, builtOnBadge(t));
+  write(`badge-vitro-native-${on}.svg`, nativeDashboardBadge(t));
   for (const id of Object.keys(PART)) write(`badge-${id}-${on}.svg`, partBadge(t, id));
   for (const b of infoBadges) write(`badge-${b.id}-${on}.svg`, infoBadge(t, b));
   for (const id of Object.keys(ICON)) write(`icon-${id}-${on}.svg`, partIcon(t, id));

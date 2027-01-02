@@ -680,7 +680,7 @@ class VitroView(
     /** The theme or the language changed: a view in use beside this one is built again too ([IdleBlock]). */
     internal var onRestyled: (() -> Unit)? = null
 
-    /** The language, formats and time zone the built views were drawn with. */
+    /** The language, formats, time zone and words the built views were drawn with; [OTHER_WORDS] while [setLocale] is still to come for some. */
     private var drawnLocale: Triple<FrontendLocale, String, Long>? = null
 
     /** How many times [setLocale] built the dashboard again (tests: a reconnect with nothing changed builds nothing). */
@@ -690,8 +690,8 @@ class VitroView(
      * The user's language or formats changed ([HaLocale]): every text, number, date and time was written with the
      * old ones, so the view is built again, as a theme change does. Each island's page loads again too: its `hass.locale`
      * and `<html lang>` are written into the page when it loads, and its bridge carries no locale, so a kept page would
-     * stay in the old language. A language change is rare; a reconnect never gets here, as strings installed again
-     * unchanged keep [HaText.version] as it was ([HaFrontend]).
+     * stay in the old language. A language change is rare; a start or a reconnect never gets here unless a word that
+     * was drawn is another one now ([HaText.wording]).
      */
     fun setLocale(locale: FrontendLocale, timeZone: String, strings: Long) {
         val next = Triple(locale, timeZone, strings)
@@ -719,7 +719,8 @@ class VitroView(
     internal fun resetDashboardHeader(config: DashboardConfig) {
         moreInfoRequest++
         drawnConfig = session?.haConfig?.invoke()
-        drawnLocale = Triple(HaLocale.current, HaLocale.timeZone().id, HaText.version)
+        val now = Triple(HaLocale.current, HaLocale.timeZone().id, HaText.wording)
+        drawnLocale = if (drawnLocale == null || drawnLocale == now) now else now.copy(third = OTHER_WORDS)
         scheduler.forgetWaits()
         islands.forgetVerdicts()
         if (dashboard !== config) {
@@ -735,7 +736,6 @@ class VitroView(
 
     fun setDashboard(config: DashboardConfig, initialViewPath: String?) {
         resetDashboardHeader(config)
-        // An island whose card is in the new config the same as before keeps its page.
         rebuildDashboard(resolveViewIndex(config, initialViewPath))
     }
 
@@ -785,7 +785,7 @@ class VitroView(
     override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
         if (ev.actionMasked == MotionEvent.ACTION_DOWN) Attention.touched()
         session?.stateDraws?.touched(ev.actionMasked != MotionEvent.ACTION_UP && ev.actionMasked != MotionEvent.ACTION_CANCEL)
-        idlePreparer.onTouch(ev)
+        idlePreparer.onTouch(ev); scheduler.hand.onTouch(ev)
         popUps.onTouch(ev)
         dev.glassworks.engine.vitro.cards.MiniGraphTouch.onTouch(ev)
         return super.dispatchTouchEvent(ev).also { bottomCover.onTouch(ev, it); clarity?.touched(ev) }

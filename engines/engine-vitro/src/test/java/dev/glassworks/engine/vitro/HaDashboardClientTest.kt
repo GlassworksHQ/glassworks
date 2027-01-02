@@ -264,36 +264,37 @@ class HaDashboardClientTest {
     @Test
     fun startupSendsEachRequestInOrderWithIncreasingIds() {
         connected()
-        // The last startup request: the panels' answer may release the rest before it's written.
-        awaitCondition("panels_updated subscribed") { server.eventSubscriptionId("panels_updated") != null }
+        // Wait for user theme subscription after subscribe_entities.
+        awaitCondition("user theme subscribed") {
+            server.commands("frontend/subscribe_user_data").any { it.optString("key") == "theme" }
+        }
         val sent = server.received.toList().drop(1) // after `auth`
-        // First the user's language and formats (HA's translations-mixin subscribes on connect): the translations
-        // asked for later are in that language. Then the components HA loads from now on (#1809), before any request for
-        // every component's words can go.
+        // First language + components + config + themes, then auth/current_user + default panel + get_panels ahead of
+        // subscribe_entities so slow links never queue those tiny access replies behind the entity snapshot.
         assertEquals(
             listOf(
                 "frontend/subscribe_user_data", "subscribe_events", "subscribe_events", "get_config", "frontend/get_themes",
-                "subscribe_events", "lovelace/dashboards/list", "lovelace/resources", "lovelace/config", "subscribe_events",
-                "subscribe_entities",
+                "subscribe_events", "auth/current_user", "frontend/subscribe_user_data", "frontend/subscribe_system_data",
+                "get_panels", "subscribe_events", "lovelace/dashboards/list", "lovelace/resources", "lovelace/config",
+                "subscribe_events", "subscribe_entities",
             ),
-            sent.take(11).map { it.getString("type") },
+            sent.take(16).map { it.getString("type") },
         )
         assertEquals("language", sent[0].getString("key"))
         assertEquals("component_loaded", sent[1].getString("event_type"))
-        // HA's config, followed as home-assistant-js-websocket's subscribeConfig follows it, and its changes first: none is missed.
         assertEquals("core_config_updated", sent[2].getString("event_type"))
-        assertEquals((1..11).toList(), sent.take(11).map { it.getInt("id") })
-        // After the user's: the default dashboards, their panels (what HA's frontend opens for them), and HA's changes to them.
+        assertEquals(listOf("core", "core"), sent.drop(7).take(2).map { it.getString("key") })
+        assertEquals("panels_updated", sent[10].getString("event_type"))
+        assertEquals((1..16).toList(), sent.take(16).map { it.getInt("id") })
+        // After subscribe_entities: user theme read and subscription.
         assertEquals(
-            listOf("frontend/subscribe_user_data", "frontend/subscribe_system_data", "get_panels", "subscribe_events"),
-            sent.drop(14).take(4).map { it.getString("type") },
+            listOf("frontend/get_user_data", "frontend/subscribe_user_data"),
+            sent.drop(16).take(2).map { it.getString("type") },
         )
-        assertEquals(listOf("core", "core"), sent.drop(14).take(2).map { it.getString("key") })
-        assertEquals("panels_updated", sent[17].getString("event_type"))
         // Then the registries native cards draw with, followed on every connection.
         awaitCondition("registry events subscribed") { server.eventSubscriptionId("area_registry_updated") != null }
         assertEquals(
-            listOf("component_loaded", "core_config_updated", "themes_updated", "lovelace_updated", "panels_updated", "entity_registry_updated", "device_registry_updated", "area_registry_updated"),
+            listOf("component_loaded", "core_config_updated", "themes_updated", "panels_updated", "lovelace_updated", "entity_registry_updated", "device_registry_updated", "area_registry_updated"),
             server.commands("subscribe_events").map { it.getString("event_type") },
         )
     }
@@ -1433,9 +1434,12 @@ class HaDashboardClientTest {
         connected(connect = userDataConnect(JSONObject(), null))
         awaitCondition("user data asked") { server.commands("frontend/subscribe_user_data").any { it.optString("key") == "theme" } }
         val types = server.received.toList().drop(1).map { it.getString("type") }
+        val userIdx = types.indexOf("auth/current_user")
+        val subIdx = types.indexOf("subscribe_entities")
+        assertTrue("auth/current_user precedes subscribe_entities ($userIdx < $subIdx)", userIdx in 0 until subIdx)
         assertEquals(
-            listOf("auth/current_user", "frontend/get_user_data", "frontend/subscribe_user_data"),
-            types.drop(11).take(3),
+            listOf("frontend/get_user_data", "frontend/subscribe_user_data"),
+            types.drop(subIdx + 1).take(2),
         )
     }
 
@@ -6019,6 +6023,21 @@ class HaDashboardClientTest {
             server.sockets.last().received.any { it.optString("type") == "unsubscribe_events" && it.optInt("subscription") == todoId }
         }
         assertEquals(2, c.heldCount())
+    }
+
+    /** A history graph made during "Reconnecting…": its window starts when it's asked for, not when the card was made. */
+    @Test
+    fun aHistoryWindowAskedForWhileTheConnectionIsDownIsOfTheTimeItGoesOut() {
+        val c = connected()
+        server.refuseConnections = true
+        server.dropConnection()
+        awaitCondition("disconnected") { listener.disconnected.isNotEmpty() }
+        var clock = "08:00"
+        c.subscribeWsFresh({ JSONObject().put("type", "history/stream").put("start_time", clock) }, { _, _ -> }, {})
+        clock = "08:10"
+        server.refuseConnections = false
+        awaitCondition("asked for") { server.commands("history/stream").isNotEmpty() }
+        assertEquals("08:10", server.commands("history/stream").first().getString("start_time"))
     }
 
     @Test

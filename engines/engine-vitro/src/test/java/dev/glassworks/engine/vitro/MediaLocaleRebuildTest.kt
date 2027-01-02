@@ -117,12 +117,12 @@ class MediaLocaleRebuildTest {
         val beforePanel = vv.nativePanel
         val rebuildsBefore = vv.localeRebuilds
         HaLocale.set(FrontendLocale(language = lang, firstWeekday = "monday", timeFormat = "24"), notify = false)
-        vv.setLocale(HaLocale.current, HaLocale.timeZone().id, HaText.version)
+        vv.setLocale(HaLocale.current, HaLocale.timeZone().id, HaText.wording)
         if (beforePanel != null) {
             assertSame("MediaPanelView waits for new language words instead of rebuilding twice", beforePanel, vv.nativePanel)
         }
         HaText.install(lang, loadWords(lang))
-        vv.setLocale(HaLocale.current, HaLocale.timeZone().id, HaText.version)
+        vv.setLocale(HaLocale.current, HaLocale.timeZone().id, HaText.wording)
         if (beforePanel != null) {
             if (expectRebuild) {
                 assertNotSame("MediaPanelView rebuilt once new words arrived", beforePanel, vv.nativePanel)

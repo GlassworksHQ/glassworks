@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 // The gestures shard (#3919): touch gestures that tell Home Assistant, change the view or start Assist. `./gradlew
-// assemble` writes build/outputs/shard/gestures-1.0.0.gwp, signed with your key (docs/shards-authoring.md).
+// assemble` writes build/outputs/shard/gestures-1.0.1.gwp, signed with your key (docs/shards-authoring.md).
 plugins {
     // A shard is an Android library module. AGP 9 compiles its Kotlin itself.
     id("com.android.library") version "9.3.3"
@@ -24,7 +24,7 @@ shard {
     id = "gestures"
     name = "Gestures"
     uses = listOf()
-    version = "1.0.0"
+    version = "1.0.1"
     publisher = "Glassworks"
     main = "dev.glassworks.shard.gestures.GesturesShard"
     // The panel's gestures (PanelEventKind.GESTURES) came with this one.
@@ -48,8 +48,9 @@ dependencies {
 // The package test reads the .gwp, so the package comes first.
 tasks.withType<Test>().configureEach {
     systemProperty("robolectric.dependency.repo.url", "https://maven-central.storage-download.googleapis.com/maven2/")
+    testLogging.exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL
     dependsOn("packageShard")
-    val gwp = layout.buildDirectory.file("outputs/shard/gestures-1.0.0.gwp")
+    val gwp = layout.buildDirectory.file("outputs/shard/gestures-1.0.1.gwp")
     inputs.file(gwp).withPropertyName("shardPackage").withPathSensitivity(PathSensitivity.NONE)
     systemProperty("gestures.package", gwp.get().asFile.path)
 }

@@ -167,7 +167,7 @@ Here is where each feature stands today. ✅ means it works: anything that depen
 | Model | Support |
 |---|---|
 | **Aqara Panel Hub S1 Plus, MP-K03D** (wall-mounted; EU, UK, AU, and international regions) | ✅ Tested on firmware 4.5.80 |
-| **Aqara S1 Plus China edition, JYMKP01LM** (86-box) | ✅ Community-reported working with Kiln (two panels running v0.4.3). Not directly tested by maintainers; Kiln refuses incompatible partition layouts before writing. |
+| **Aqara S1 Plus China edition, JYMKP01LM** (86-box) | ⚠️ Community-reported working with Kiln on some panels, while others don't show up over USB in recovery mode (reported so far with `1223`, `1623`, and `2523` next to `NPD0222WSK01` on the board; see [issue #971](https://github.com/GlassworksHQ/glassworks/issues/971)). Not directly tested by maintainers; nothing is changed on a panel that doesn't show up, and Kiln refuses incompatible partition layouts before writing. |
 | **S1 Plus Desktop, MP-K05D** | ❓ Untested |
 | Other Aqara panels and hubs | ❌ Not supported |
 

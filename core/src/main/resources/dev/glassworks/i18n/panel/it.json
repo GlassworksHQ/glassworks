@@ -1,6 +1,7 @@
 {
   "assist.muted": "Microfono disattivato",
   "panel.close": "Chiudi",
+  "panel.restart.updateFirst": "È in corso un aggiornamento. Al termine Glassworks si riavvierà da solo.",
   "panel.relays.one": "Relè",
   "panel.relays.title": "Relè",
   "panel.relays.relay": "Relè {n}",

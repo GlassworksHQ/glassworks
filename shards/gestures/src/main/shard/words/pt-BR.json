@@ -36,9 +36,10 @@
   "gestures.name.bottom_right_triple_tap": "Tocar três vezes no canto inferior direito",
   "gestures.name.bottom_right_hold": "Segurar o canto inferior direito",
   "gestures.name.top_left_hold": "Segurar o canto superior esquerdo",
+  "gestures.topLeft": "No canto superior esquerdo não há toques para escolher: cinco ali abrem as configurações do painel.",
   "gestures.name.corner_sequence": "O que a sequência faz",
-  "gestures.noViews": "Primeiro, adicione as visualizações a percorrer.",
-  "gestures.noView": "Primeiro, escolha a visualização a mostrar.",
+  "gestures.noViews": "Primeiro, adicione as visualizações a percorrer nas configurações do Gestures deste painel.",
+  "gestures.noView": "Primeiro, escolha a visualização a mostrar nas configurações do Gestures deste painel.",
   "gestures.cantShow": "Não foi possível mostrar {path}. Confira o caminho.",
   "gestures.noAssist": "O Assist não iniciou. Confira se a voz está ativada e sem mudo.",
   "gestures.notAwake": "Não foi possível manter a tela ligada. Tente de novo."

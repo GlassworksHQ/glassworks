@@ -1,4 +1,7 @@
 {
+  "scanner.scan": "Zeskanuj kod",
+  "scanner.code": "Ostatni kod",
+  "scanner.scanned": "Zeskanowano kod",
   "scanner.opening": "Otwieranie aparatu…",
   "scanner.hold": "Przytrzymaj kod kreskowy lub QR przed panelem",
   "scanner.nocamera": "Aparat jest niedostępny. Czy przełącznik prywatności jest włączony?",

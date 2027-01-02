@@ -144,7 +144,7 @@ internal class TileTimeSet(
         val HOURS_12 = (listOf(12) + (1..11)).map { it.toString() to it.toString() }
 
         // The three time labels first shipped after the pinned 2026.12 test translations.
-        fun label(part: String, fallback: String) = HaText.installed()["ui.card.time.$part"] ?: fallback
+        fun label(part: String, fallback: String) = HaText.word("ui.card.time.$part") ?: fallback
 
         fun periods(language: String): List<Pair<String, String>> {
             val template = HaIntl.of(language).dateFormat("time.h12")

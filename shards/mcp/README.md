@@ -36,6 +36,11 @@ All authorization, permission scoping, validation, confirmation handling, and re
 
 See [`docs/mcp.md`](../../docs/mcp.md) for enrollment, tool reference, security boundaries, and recovery.
 
+## Changes
+
+- **1.1.1:** Plainer words in the settings. The address follows the panel's network, and **Disconnect all** is there only
+  while an app is connected.
+
 ## Building and testing
 
 From the repository root (after publishing the shard libraries to Maven local):

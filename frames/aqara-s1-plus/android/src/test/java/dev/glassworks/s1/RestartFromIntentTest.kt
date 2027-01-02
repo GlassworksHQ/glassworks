@@ -147,7 +147,7 @@ class RestartFromIntentTest {
             val alarms = h.app.getSystemService(AlarmManager::class.java)
             fun set() = shadowOf(alarms).scheduledAlarms.filter { it.operation != null && shadowOf(it.operation).isActivityIntent }
             set().forEach { alarms.cancel(it.operation!!) } // the last round's
-            val asked = System.currentTimeMillis()
+            val asked = android.os.SystemClock.elapsedRealtime()
             h.controller.newIntent(Intent().putExtra("restart", true).setClass(h.app, h.activity.javaClass))
 
             if (!broken) {
@@ -156,6 +156,7 @@ class RestartFromIntentTest {
                 assertEquals("dev.glassworks.RestartActivity", start.component?.className)
                 assertEquals("it ends this process, if that still runs", android.os.Process.myPid(), start.getIntExtra("dev.glassworks.restart.PID", 0))
                 assertEquals(h.activity.javaClass.name, start.getStringExtra("dev.glassworks.restart.ACTIVITY"))
+                assertEquals("wakes sleeping CPU and ignores wall clock", AlarmManager.ELAPSED_REALTIME_WAKEUP, standby.type)
                 assertTrue("well after the longest wait", standby.triggerAtMs >= asked + 5_000)
                 assertEquals(0, exits)
                 h.advance(OpenDecoders.LIMIT_MS)
@@ -163,7 +164,8 @@ class RestartFromIntentTest {
             assertEquals(1, exits)
             val last = set().single()
             assertEquals("the app itself, in place of the one that stood by", h.activity.javaClass.name, shadowOf(last.operation).savedIntent.component?.className)
-            assertTrue(last.triggerAtMs < System.currentTimeMillis() + 1_000)
+            assertEquals("wakes sleeping CPU and ignores wall clock", AlarmManager.ELAPSED_REALTIME_WAKEUP, last.type)
+            assertTrue(last.triggerAtMs < android.os.SystemClock.elapsedRealtime() + 1_000)
         }
     }
 
@@ -178,6 +180,19 @@ class RestartFromIntentTest {
             h.advance(2_000 + OpenDecoders.LIMIT_MS)
             assertEquals(listOf("RestartActivity"), h.reopenedBy())
         }
+    }
+
+    /** A new language or another display size makes the activity again meanwhile: the new one restarts the app, once. */
+    @Test fun aRestartHeldBackOutlivesItsActivity() = harness().use { h ->
+        settleUntil.setLong(ImprovController, Long.MAX_VALUE)
+        h.restart()
+        h.advance(1_000)
+        h.controller.recreate()
+        h.advance(1_000)
+        assertEquals("Wi-Fi setup still runs", 0, exits)
+        settleUntil.setLong(ImprovController, 0)
+        h.advance(30_000)
+        assertEquals(1, exits)
     }
 
     /**
@@ -223,5 +238,58 @@ class RestartFromIntentTest {
         assertEquals(listOf("RestartActivity"), h.reopenedBy())
         h.advance(10_000)
         assertEquals("once", 1, exits)
+    }
+
+    /** Starts the app's activity with [command] waiting for it, as Home Assistant's button leaves it, or with [started] as its own intent. */
+    private fun start(command: Intent? = null, started: Intent? = null, block: (GeckoPinHarness) -> Unit) {
+        val app = org.robolectric.RuntimeEnvironment.getApplication() as KioskApp
+        command?.let(app.glassworks::queuePanelCommand)
+        GeckoPinHarness(started, prefs = { it.urlSetting = "http://192.0.2.10:8123/lovelace/0"; it.haSeen = true }).use { h ->
+            settleUntil.setLong(ImprovController, 0) // the harness holds restarts back
+            h.advance(60_000)
+            block(h)
+        }
+    }
+
+    @Test fun aCommandThatWaitedForTheAppRestartsItOnce() {
+        for (command in listOf(Intent().putExtra("restart", true), Intent().putExtra("zoom", 1.25f))) {
+            exits = 0
+            start(command) { h ->
+                assertEquals("${command.extras}", listOf("RestartActivity"), h.reopenedBy())
+                h.controller.recreate()
+                h.advance(60_000)
+                assertEquals("and not again in a new activity", 1, exits)
+            }
+        }
+    }
+
+    /** The activity that took the command is made again before the restart may come: the next one does it. */
+    @Test fun aCommandsRestartOutlivesTheActivityThatTookIt() {
+        val app = org.robolectric.RuntimeEnvironment.getApplication() as KioskApp
+        app.glassworks.queuePanelCommand(Intent().putExtra("zoom", 1.25f))
+        harnessOf(app).use { h ->
+            h.controller.recreate()
+            h.advance(2_000)
+            assertEquals("held back", 0, exits)
+            settleUntil.setLong(ImprovController, 0)
+            h.advance(60_000)
+            assertEquals(1, exits)
+        }
+    }
+
+    private fun harnessOf(app: KioskApp) = GeckoPinHarness(prefs = { it.urlSetting = "http://192.0.2.10:8123/lovelace/0"; it.haSeen = true })
+        .also { assertEquals("the app the command waits in", app, it.app); settleUntil.setLong(ImprovController, Long.MAX_VALUE) }
+
+    /** A cold start is a fresh start already: tools/perf/run.sh sends this to an app that may be stopped. */
+    @Test fun theIntentTheAppStartsWithDoesntRestartIt() = start(started = Intent().putExtra("restart", true)) { h ->
+        h.controller.recreate()
+        h.advance(60_000)
+        assertEquals(0, exits)
+    }
+
+    @Test fun openSettingsExtraIsConsumedSoRecreationDoesNotReopenIt() = harness().use { h ->
+        val i = Intent().putExtra("open_settings", true)
+        h.deliver(i)
+        assertEquals("open_settings extra was removed", false, i.hasExtra("open_settings"))
     }
 }

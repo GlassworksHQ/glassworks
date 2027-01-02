@@ -2,6 +2,8 @@ package dev.glassworks.update
 
 import android.app.Application
 import android.content.ContextWrapper
+import android.content.Intent
+import android.content.pm.PackageInstaller
 import dev.glassworks.Glassworks
 import dev.glassworks.GlassworksApp
 import dev.glassworks.pane.SettingsItem
@@ -113,6 +115,61 @@ class UpdateRouteTest {
         )
         assertEquals("the service is never asked", emptyList<String>(), root.installed)
         assertEquals(1, sessions())
+    }
+
+    /** The update thread has done what it was given before this. */
+    private fun UpdateManager.settled() = CountDownLatch(1).let { done ->
+        (UpdateManager::class.java.getDeclaredField("exec").apply { isAccessible = true }.get(this) as java.util.concurrent.Executor).execute { done.countDown() }
+        assertTrue(done.await(5, TimeUnit.SECONDS))
+    }
+
+    /** Android's installer answers about [session], as the app's receiver hears it. */
+    private fun UpdateManager.answers(status: Int, session: Int) {
+        val runtime = UpdateManager::class.java.getDeclaredField("runtime").apply { isAccessible = true }.get(this) as Glassworks
+        val context = object : ContextWrapper(app), GlassworksApp {
+            override val glassworks = runtime
+            override fun getApplicationContext() = this
+            override fun startActivity(intent: Intent, options: android.os.Bundle?) = Unit // the question
+        }
+        runtime.screen.start(app) // Android's question wakes it
+        try { UpdateInstallReceiver().onReceive(context, Intent().putExtra(PackageInstaller.EXTRA_STATUS, status)
+            .putExtra(PackageInstaller.EXTRA_SESSION_ID, session).putExtra(Intent.EXTRA_INTENT, Intent("question"))) } finally { runtime.screen.stop() }
+        settled()
+    }
+
+    /** Somebody restarts the app while Android's question is on the screen, and answers it then. */
+    @Test fun theQuestionOnTheScreenOutlivesARestartOfTheAppAndHoldsNoneUp() {
+        shadowOf(app.packageManager).setCanRequestPackageInstalls(true)
+        val m = started(frame(null))
+        installVerified(m)
+        assertTrue("Android has the update and hasn't asked yet", m.holdsRestart(soon = true))
+        val asked = app.packageManager.packageInstaller.allSessions.single().sessionId
+        m.answers(PackageInstaller.STATUS_PENDING_USER_ACTION, asked)
+        assertEquals("nothing waits for a tap", listOf(false, false), listOf(m.holdsRestart(soon = true), m.holdsRestart(soon = false)))
+
+        val next = started(frame(null))
+        next.settled()
+        assertEquals("the question is still good", listOf(asked), app.packageManager.packageInstaller.allSessions.map { it.sessionId })
+        next.answers(PackageInstaller.STATUS_FAILURE_ABORTED, asked + 1)
+        assertEquals("another one's answer changes nothing", 1, sessions())
+        next.answers(PackageInstaller.STATUS_FAILURE_ABORTED, asked)
+        started(frame(null)).settled()
+        assertEquals("answered: what's left of it goes at a start", 0, sessions())
+    }
+
+    @Test fun aNewInstallTakesThePlaceOfOneStillAsked() {
+        shadowOf(app.packageManager).setCanRequestPackageInstalls(true)
+        installVerified(started(frame(null)))
+        val old = app.packageManager.packageInstaller.allSessions.single().sessionId
+        val next = started(frame(null))
+        next.settled()
+        // The new one's download ends at once: nothing answers at that address.
+        val asset = ReleaseAsset("s1-kiosk-1.2.3.apk", "https://192.0.2.10/a.apk", 4)
+        next.model.onChecked(UpdateOffer(AppVersion.parse("1.2.3")!!, "v1.2.3", "", "https://192.0.2.10/r", asset, asset))
+        shadowOf(app.packageManager).setCanRequestPackageInstalls(false)
+        next.onCommand(UpdateManager.CMD_INSTALL)
+        next.settled()
+        assertTrue("the old question is gone", app.packageManager.packageInstaller.allSessions.none { it.sessionId == old })
     }
 
     @Test fun anOlderBootImageWithoutInstallUnknownAppsFailsFast() {

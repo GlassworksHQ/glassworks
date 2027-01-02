@@ -79,7 +79,7 @@ describe('Uplight wizard Connect states', () => {
     // S1 Plus waiting keeps batch note and button guidance
     await show('connect-waiting');
     expect(screen.getByRole('heading', { name: 'Pick your panel in the browser list' })).toBeTruthy();
-    expect(document.body.textContent).toContain('Kiln may not work with batch 2023-W16');
+    expect(document.body.textContent).toContain('Kiln may not work with some Chinese S1 Plus panels');
     expect(document.querySelector('.ask-row')?.textContent).toContain('USB Device (1f3a:efe8)');
     expect((screen.getByRole('button', { name: 'Waiting for browser…' }) as HTMLButtonElement).disabled).toBe(true);
     expect(document.querySelectorAll('.btn.ember')).toHaveLength(0);
