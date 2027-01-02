@@ -56,7 +56,11 @@ import java.time.Duration
 class TapElsewhereTest {
     @get:Rule val frames = FreshFrames()
 
+    private lateinit var activity: Activity
+
     @Before fun controlFrames() {
+        // Robolectric needs the first traversal to attach the window before it can give it focus.
+        activity = Robolectric.buildActivity(Activity::class.java).setup().windowFocusChanged(true).get()
         ShadowChoreographer.setPaused(true)
         ShadowChoreographer.setFrameDelay(Duration.ofMillis(16))
     }
@@ -71,7 +75,6 @@ class TapElsewhereTest {
         }
     }
 
-    private val activity: Activity by lazy { Robolectric.buildActivity(Activity::class.java).setup().windowFocusChanged(true).get() }
     private val store = EntityStore()
     private val calls = ArrayList<String>()
     private lateinit var frame: TouchedFrame
