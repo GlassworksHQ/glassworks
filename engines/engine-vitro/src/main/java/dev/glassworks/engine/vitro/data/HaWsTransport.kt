@@ -656,17 +656,29 @@ internal class HaWsTransport(
 
         /** [HaDashboardClient.connectLongLived]. */
         fun connectLongLived(url: String, upgradeTimeoutMs: Int, connector: SocketConnector = HappyEyeballs()): HaSocket {
-            val pre = claimPreconnected(url, upgradeTimeoutMs, connector)
+            return inOneDeadline(upgradeTimeoutMs, { claimPreconnected(url, it, connector) }) { left, pre -> upgradeLongLived(url, left, connector, pre) }
+        }
+
+        /** Takes the early connection or makes one: [totalMs] for all of it, the wait for the early one and a second try included. */
+        internal fun <T> inOneDeadline(
+            totalMs: Int,
+            claim: (leftMs: Int) -> EarlySocket.Open?,
+            clockMs: () -> Long = { System.nanoTime() / 1_000_000 },
+            upgrade: (leftMs: Int, pre: EarlySocket.Open?) -> T,
+        ): T {
+            val end = clockMs() + totalMs
+            fun left(): Int = (end - clockMs()).toInt().also { if (it <= 0) throw java.net.SocketTimeoutException("upgrade took too long") }
+            val pre = claim(left())
             if (pre != null) {
                 try {
-                    return upgradeLongLived(url, upgradeTimeoutMs, connector, pre)
+                    return upgrade(left(), pre)
                 } catch (e: IOException) {
                     pre.close()
                     if (e is java.net.SocketTimeoutException) throw e
                     // Fall back once to a fresh TCP/TLS dial if the preconnected socket was closed idle by the peer.
                 }
             }
-            return upgradeLongLived(url, upgradeTimeoutMs, connector, pre = null)
+            return upgrade(left(), null)
         }
 
         private fun claimPreconnected(url: String, upgradeTimeoutMs: Int, connector: SocketConnector): EarlySocket.Open? {
