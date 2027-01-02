@@ -33,7 +33,7 @@
   "camera.setup.once": "Android te demande une fois si c'est OK.",
   "camera.setup.question": "Que peut faire la caméra ?",
   "camera.setup.reason": "aucun mode d’utilisation de la caméra n’a été choisi ou Android n’a pas autorisé l’accès à la caméra",
-  "camera.setup.refused": "La caméra reste éteinte. Android l'a bloquée pour Glassworks. Tu pourras l'autoriser plus tard dans les réglages d'Android, sous Applis.",
+  "camera.setup.refused": "La caméra reste éteinte. Android l’a bloquée pour Glassworks. Tu pourras l’autoriser plus tard dans les paramètres d’Android, sous Applis.",
   "camera.status.camera": "Détection de présence · images envoyées uniquement à la demande de Home Assistant",
   "camera.status.ports": "Le flux n’a pas pu ouvrir ses ports",
   "camera.status.presence": "Détection de présence · aucune image ne quitte le panneau",

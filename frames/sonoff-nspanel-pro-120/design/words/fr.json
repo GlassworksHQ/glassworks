@@ -85,7 +85,7 @@
       },
       "missing": {
         "word": "Un appui par mise à jour",
-        "line": "Chaque mise à jour demandera une touche sur ton panneau. Relance Kiln quand tu veux pour activer les mises à jour automatiques."
+        "line": "Pour chaque mise à jour, il faudra appuyer sur l’écran du panneau. Relance Kiln quand tu veux pour activer les mises à jour automatiques."
       },
       "unknown": {
         "word": "Non confirmées",
