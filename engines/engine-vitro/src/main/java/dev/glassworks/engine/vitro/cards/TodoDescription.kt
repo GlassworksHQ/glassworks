@@ -357,7 +357,7 @@ internal class MdCheckboxSpan(
         ((leftCss + SIZE + rightCss) * dp).roundToInt()
 
     override fun draw(canvas: Canvas, text: CharSequence?, start: Int, end: Int, x: Float, top: Int, y: Int, bottom: Int, paint: Paint) {
-        if (TextCast.sharpPass) return
+        if (TextCast.casting) return
         // Gecko snaps the control edges before centering the square inside them.
         val startX = (x + leftCss * dp).roundToInt()
         val endX = (x + (leftCss + SIZE) * dp).roundToInt()

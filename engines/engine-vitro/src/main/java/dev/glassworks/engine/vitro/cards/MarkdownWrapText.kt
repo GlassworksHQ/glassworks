@@ -62,7 +62,7 @@ internal class MdWrapText(context: Context) : GeckoUnderlineText(context) {
     }
 }
 
-/** A run's color, opaque while its sharp `text-shadow` is drawn ([TextCast.ink]). */
+/** A run's color, or what its `text-shadow` is drawn with ([TextCast.ink]). */
 internal class MdInkSpan(color: Int) : ForegroundColorSpan(color) {
     override fun updateDrawState(paint: TextPaint) {
         paint.color = TextCast.ink(foregroundColor)
