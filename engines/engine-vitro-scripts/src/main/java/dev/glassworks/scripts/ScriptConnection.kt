@@ -13,6 +13,7 @@ import android.content.ServiceConnection
 import android.os.Build
 import android.os.IBinder
 import android.os.Parcel
+import android.os.SystemClock
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
@@ -38,7 +39,9 @@ class ScriptConnection(context: Context, private val service: Class<out ScriptSe
 
     override fun open(): IBinder? {
         close()
-        user = shared.join()
+        val me = shared.join(SharedProcess.User(there = { synchronized(this) { held }?.binder?.pingBinder() }, letGo = { synchronized(this) { held }?.let(::release) }))
+        user = me
+        shared.letGoOfGone(me)
         val mine = Held()
         synchronized(this) { held = mine }
         // A name of its own each time: while another page keeps the service, Android gives the same intent its old binder again, whose engine is closed.
@@ -47,8 +50,12 @@ class ScriptConnection(context: Context, private val service: Class<out ScriptSe
         val bound = runCatching {
             if (Build.VERSION.SDK_INT >= 29) app.bindService(intent, FLAGS, { it.run() }, mine) else app.bindService(intent, mine, FLAGS)
         }.getOrDefault(false)
-        if (bound) mine.came.await(START_MS, TimeUnit.MILLISECONDS)
-        return mine.binder.also { if (it == null) close() }
+        val inTime = !bound || mine.came.await(START_MS, TimeUnit.MILLISECONDS)
+        mine.binder?.let { return it }
+        close()
+        if (!inTime) shared.nothingCame(me)
+        SystemClock.sleep(ANEW_MS) // for all who let go of it now, before anybody asks again
+        return null
     }
 
     override fun close() {
@@ -72,11 +79,13 @@ class ScriptConnection(context: Context, private val service: Class<out ScriptSe
     private fun release(mine: Held): Unit = synchronized(this) {
         if (held === mine) held = null
         if (mine.bound.compareAndSet(true, false)) runCatching { app.unbindService(mine) }
+        mine.came.countDown()
     }
 
     private companion object {
         /** Before Android 10 the main thread has to hear of it first, and may be busy with a page. */
         const val START_MS = 10_000L
+        const val ANEW_MS = 300L
 
         /** As important as the app that waits for it: on a busy device it starts in a third of the time, and scrolling is no worse for it. */
         const val FLAGS = BIND_AUTO_CREATE or BIND_IMPORTANT

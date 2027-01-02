@@ -77,6 +77,20 @@ class ScriptServiceTest {
         assertEquals("the main thread may be busy with the page", if (android.os.Build.VERSION.SDK_INT >= 29) 2 else 0, system.direct)
     }
 
+    @Test fun `when the process ends for one page, the other has let go of it before anybody asks for the next`() {
+        val system = System(RuntimeEnvironment.getApplication())
+        val (one, two) = List(2) { ScriptConnection(system) }
+        one.open(); two.open()
+        assertEquals(2, system.bound.size)
+        one.kill()
+        assertEquals(0, system.bound.size)
+        assertTrue(two.endedForAnother)
+        assertFalse(one.endedForAnother)
+        two.open()
+        assertFalse("and begins anew", two.endedForAnother)
+        two.close()
+    }
+
     /** Android 8 and 10 end a process that's just starting when the last one's connection is let go of after the next was asked for. */
     @Test fun `the next process is asked for once the last is let go of, whoever does that`() {
         val order = java.util.Collections.synchronizedList(ArrayList<String>())

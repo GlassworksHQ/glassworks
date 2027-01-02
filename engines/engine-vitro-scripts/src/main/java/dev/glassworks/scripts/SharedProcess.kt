@@ -10,10 +10,16 @@ import java.util.concurrent.locks.ReentrantReadWriteLock
 /**
  * All of the app's [ScriptConnection]s share one process, and what ends it for one ends it for all. This keeps them from taking the
  * blame for each other: who runs something alone is alone in the process, and when it ends then, the others know it wasn't them.
+ *
+ * It also keeps them from holding on to one that's gone while another asks for the next: Android 8 then starts none at all for as long as
+ * somebody holds the old one.
  */
 internal class SharedProcess {
-    /** One connection's time with the process, from its start to the next one. */
-    class User {
+    /**
+     * One connection's time with the process, from its start to the next one. [there]: whether the process it holds lives; null while it has
+     * none yet. [letGo]: of that, or of the wait for it. Any thread.
+     */
+    class User(internal val there: () -> Boolean? = { null }, internal val letGo: () -> Unit = {}) {
         /** The process was ended for somebody else, or stopped in a call of somebody else's while this one was in none. */
         @Volatile var endedForAnother = false
             internal set
@@ -25,11 +31,23 @@ internal class SharedProcess {
     private val users = CopyOnWriteArraySet<User>()
     private val turns = ReentrantReadWriteLock(true)
 
-    fun join() = User().also(users::add)
+    fun join(user: User = User()) = user.also(users::add)
     fun leave(user: User) { users -= user }
 
-    /** The process ends because of [by], or has. */
-    fun endsFor(by: User?) { for (user in users) if (user !== by) user.endedForAnother = true }
+    /** The process ends because of [by], or has. Nobody holds on to it, and who already has the next one or waits for it isn't meant. */
+    fun endsFor(by: User?) {
+        val same = by?.there?.invoke() == true
+        for (user in users) if (user !== by) {
+            user.endedForAnother = true
+            if (user.there()?.let { lives -> same || !lives } == true) user.letGo()
+        }
+    }
+
+    /** Before [by] asks for a process: nobody holds one that's gone. */
+    fun letGoOfGone(by: User) { for (user in users) if (user !== by && user.there() == false) user.letGo() }
+
+    /** [by] waited for a process in vain. Android may have lost it, and starts none while anybody else still waits for the same: all begin anew. */
+    fun nothingCame(by: User) { for (user in users) if (user !== by && user.there() == null) { user.endedForAnother = true; user.letGo() } }
 
     /** Makes [call], which says null when the process is gone. [alone]: while nobody else is in a call. */
     fun <T : Any> turn(by: User?, alone: Boolean, call: () -> T?): T? {
