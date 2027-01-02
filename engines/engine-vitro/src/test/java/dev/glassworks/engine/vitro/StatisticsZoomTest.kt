@@ -208,23 +208,12 @@ class StatisticsZoomTest {
 
     private fun all(v: View): List<View> = listOf(v) + ((v as? ViewGroup)?.let { g -> (0 until g.childCount).flatMap { all(g.getChildAt(it)) } } ?: emptyList())
     private fun host(card: View) = all(card).filterIsInstance<ZoomableChart>().single()
-    private fun settle(what: () -> Boolean) {
-        val until = System.nanoTime() + java.util.concurrent.TimeUnit.SECONDS.toNanos(10)
-        while (true) {
-            awaitGraphWork(graphWork.before)
-            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(20))
-            awaitGraphWork(graphWork.before)
-            if (what()) return
-            if (System.nanoTime() > until) error("never came")
-            Thread.sleep(5)
-        }
-    }
 
     /** A zoom or a legend change can leave the same height and labels. Wait for the replacement scene. */
     private fun redraw(card: View, change: () -> Unit) {
         val before = host(card).chart.builtScene
         change()
-        settle {
+        graphWork.awaitFrame {
             val scene = host(card).chart.builtScene
             scene !== before && scene?.plot != null && !card.isLayoutRequested
         }
@@ -235,7 +224,7 @@ class StatisticsZoomTest {
         answer = JSONObject().put("sensor.t", rows(48) { mapOf("mean" to 5.0 + it, "min" to it.toDouble(), "max" to 9.0 + it) })
         val card = StatisticsGraphCardView(ctx, LovelaceParser.parseCard(more.put("type", "statistics-graph").put("chart_type", type).put("days_to_show", 2).put("entities", JSONArray(listOf("sensor.t")))))
         activity.setContentView(FrameLayout(activity).also { it.addView(card, FrameLayout.LayoutParams(500, height)) })
-        settle { host(card).chart.builtScene?.plot != null }
+        graphWork.awaitFrame { host(card).chart.builtScene?.plot != null }
         return card
     }
 
@@ -246,9 +235,9 @@ class StatisticsZoomTest {
         val before = answers
         val previous = host(card).chart.builtScene
         card.visibility = View.VISIBLE
-        settle {
+        graphWork.awaitFrame {
             val chart = host(card).chart
-            if (answers == before) return@settle false
+            if (answers == before) return@awaitFrame false
             if (answer.length() == 0) !chart.isShown else chart.isShown && chart.builtScene !== previous && chart.builtScene?.plot != null
         }
     }
@@ -358,7 +347,7 @@ class StatisticsZoomTest {
             again(card)
             answer = JSONObject().put("sensor.t", rows(48) { mapOf("mean" to 5.0 + it) })
             again(card)
-            settle { host(card).chart.builtScene?.plot != null }
+            graphWork.awaitFrame { host(card).chart.builtScene?.plot != null }
             assertNotSame(type, chart, host(card))
             assertEquals("$type: nothing of it is left", ChartZoom.WHOLE, host(card).zoom)
             assertTrue(type, all(card).none { it is ChartZoomSlider })
@@ -434,7 +423,7 @@ class StatisticsZoomTest {
             assertTrue("$type: with new statistics too: ${labels()}", labels().max() <= 50)
             val s = host(card).chart
             s.performClick()
-            settle { ChartTips.showing != null }
+            graphWork.awaitFrame { ChartTips.showing != null }
             val said = ChartTips.showing!!.words
             assertTrue(said, StatisticsGraphCardView.typeName("min") in said && StatisticsGraphCardView.typeName("max") !in said)
             ChartTips.close()

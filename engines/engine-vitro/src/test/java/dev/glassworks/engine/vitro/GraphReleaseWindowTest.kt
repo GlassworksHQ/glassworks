@@ -6,7 +6,6 @@ package dev.glassworks.engine.vitro
 
 import android.app.Activity
 import android.app.Application
-import android.os.Looper
 import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
@@ -30,10 +29,8 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
-import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import java.net.URLDecoder
-import java.time.Duration
 import java.time.Instant
 import java.util.TimeZone
 
@@ -104,14 +101,7 @@ class GraphReleaseWindowTest {
 
     private fun show(card: View, until: () -> Boolean) {
         activity.setContentView(FrameLayout(activity).also { it.addView(card, FrameLayout.LayoutParams(500, ViewGroup.LayoutParams.WRAP_CONTENT)) })
-        val deadline = System.nanoTime() + java.util.concurrent.TimeUnit.SECONDS.toNanos(10)
-        while (true) {
-            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(20))
-            awaitGraphWork(graphWork.before)
-            if (until()) return
-            if (System.nanoTime() > deadline) error("never came")
-            Thread.sleep(5)
-        }
+        graphWork.awaitFrame(until)
     }
 
     @Test fun aHistoryGraphAsksAndLinksAsItsRelease() {

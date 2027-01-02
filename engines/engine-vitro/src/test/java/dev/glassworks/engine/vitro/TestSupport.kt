@@ -1218,6 +1218,20 @@ class GraphWorkDrainRule(private val failOnLeak: Boolean = false) : org.junit.ru
     var before: Int = 0
         private set
 
+    /** A graph result can request layout, and the next frame can start more graph work. */
+    fun awaitFrame(ready: () -> Boolean) {
+        val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10)
+        fun drain() = awaitGraphWork(before, TimeUnit.NANOSECONDS.toMillis(deadline - System.nanoTime()).coerceAtLeast(0))
+        do {
+            drain()
+            ShadowLooper.getShadowMainLooper().idleFor(java.time.Duration.ofMillis(20))
+            drain()
+            if (ready()) return
+            Thread.sleep(5)
+        } while (System.nanoTime() < deadline)
+        error("Graph did not reach the expected state within 10 seconds")
+    }
+
     override fun starting(description: org.junit.runner.Description) {
         before = graphWorkLeft()
     }
