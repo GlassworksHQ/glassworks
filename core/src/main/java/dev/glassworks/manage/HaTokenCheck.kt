@@ -93,6 +93,9 @@ class HaTokenCheck(
         return if (user.isAdmin) Result.Ok(user, base) else Result.NotAdmin(user.name)
     }
 
+    /** Another Home Assistant answers now: nothing the one before said counts. */
+    fun forget() = synchronized(known) { known.clear() }
+
     /** [isLocal] for [base], from the last [ttlMs]; else decided now under the [maxAsking] limit, or null when that's full. */
     private fun isLocalNow(base: String, now: Long): Boolean? {
         local?.takeIf { it.haBase == base && now - it.atMs < ttlMs }?.let { return it.local }

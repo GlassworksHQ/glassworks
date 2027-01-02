@@ -633,26 +633,24 @@ class PanelDevice(
      * browsers, apps and idle set-up pages let in for it go too, and what's on the panel from it. Manage's once it is up.
      */
     private fun followPlace() {
-        if (!prefs.placeEnded) { placeFollowed = false; return }
-        if (!placeFollowed) {
-            placeFollowed = true
+        if (!prefs.placeEnded) return
+        if (!prefs.placeFollowed) {
             onApiKeyPrefChanged()
             server?.closeConnections() // one without a key too, which no change of key ends
             SetupSignals.placeEnded()
             Dashboards.clear()
+            appliedDashboards = emptyList() // the select has the earlier one's names until then
             // The phone that set the new address goes on with it.
             runtime.lanSetup?.closeUnused(SystemClock.elapsedRealtime() - KioskPrefs.movedAt)
             emit(PanelEvent.PersonLeft)
             emit(PanelEvent.HomeLeft)
+            prefs.placeFollowed = true // Manage may not come up in this start, and this is for once
         }
         val manage = HaAuth.manage ?: return
-        manage.homeChanged(runtime.discovery?.moves?.takeEndedAt())
+        manage.homeChanged(runtime.discovery?.moves?.takeEndedAt(), prefs.placeEndedHere)
         prefs.placeEnded = false
         EspHomeLog.i("Another Home Assistant was chosen: the panel can be added there")
     }
-
-    /** [followPlace] has done its own part. On [exec]. */
-    private var placeFollowed = false
 
     private val personListener: () -> Unit = { runCatching { exec.execute { emit(PanelEvent.PersonLeft) } } }
 

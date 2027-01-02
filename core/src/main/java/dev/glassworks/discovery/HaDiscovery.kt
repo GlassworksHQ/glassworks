@@ -139,9 +139,11 @@ class HaDiscovery(
             // Signed in, the panel follows only the Home Assistant that has its key, and only once its own address is silent.
             val known = prefs.haUrl
             if (known.isNotEmpty() && known != url && prefs.signedInAt != null && (!prefs.apiEncryption || answers(known))) return@execute
-            // With a key, only the Home Assistant that has it gets this far: it's the same one, wherever it is.
+            if (ask(url, SOURCE_ESPHOME) != null) return@execute
+            // With a key, only the Home Assistant that has it gets this far: it's the same one, wherever it is. Decided after
+            // asking, which takes a moment: the key or the address may have changed meanwhile.
             val also: (SharedPreferences.Editor) -> Unit = if (!prefs.apiEncryption) moves.followed(url) else if (prefs.wouldUse(url)) prefs::settle else { _ -> }
-            if (ask(url, SOURCE_ESPHOME) == null) found(url, SOURCE_ESPHOME, prefs.haUrlId.takeIf { known == url }, also = also)
+            found(url, SOURCE_ESPHOME, prefs.haUrlId.takeIf { known == url }, also = also)
         }
     }
 

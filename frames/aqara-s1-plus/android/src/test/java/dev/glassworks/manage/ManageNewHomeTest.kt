@@ -87,4 +87,41 @@ class ManageNewHomeTest {
         assertFalse(next in f.revokedAt)
         assertEquals(200, here.reboots().status)
     }
+
+    /** The place ended, and the panel's address is the same: another Home Assistant is there now. */
+    @Test fun whatTheEarlierOneLetInGoesAtTheSameAddressToo() {
+        val b = signedIn()
+        f.server.homeChanged(endAt = null, sameAddress = true)
+        val n = f.ran.size
+        b.post("/action/reboot", mapOf("csrf" to "x"))
+        assertTrue("its browser is signed out", f.sessions.list(before).isEmpty())
+        assertEquals(n, f.ran.size)
+    }
+
+    /** Nobody knows who is there, so the earlier one's sign-in is dropped, now and later. */
+    @Test fun noTokenGoesToTheOneThatIsThereNow() {
+        val b = signedIn()
+        f.server.homeChanged(endAt = null, sameAddress = true)
+        runCatching { b.post("/manage/signout", mapOf("csrf" to b.csrf())) }
+        f.server.sweep()
+        assertTrue("went to " + f.revokedAt, f.revokedAt.isEmpty())
+    }
+
+    /** An app let in by the earlier one's administrator, and a token it said yes to a moment ago. */
+    @Test fun appsAndTokensGoAtTheSameAddressToo() {
+        val (raw, _) = f.clients.create("Made-up app", setOf(ManageScope.DIAGNOSTICS), "Alex", before)
+        f.server.homeChanged(endAt = null, sameAddress = true)
+        assertTrue(f.clients.list(before).isEmpty())
+        assertFalse(f.clients.lookup(raw, before) is ClientStore.Lookup.Ok)
+    }
+
+    /** After an app restart a remembered browser's sign-in is only on disk, where nobody but that browser opens it. */
+    @Test fun oneThatIsOnlyStoredIsInTheLogToo() {
+        signedIn()
+        val after = ManageFixture(haBase = next, dir = f.dir)
+        after.server.homeChanged(endAt = before)
+        assertTrue(after.sessions.list(next).isEmpty())
+        assertTrue(after.revoked.isEmpty())
+        assertEquals(1, after.events.count { "until removed there" in it })
+    }
 }

@@ -215,6 +215,69 @@ class WhoseThePanelIsTest {
         }
     }
 
+    /** Both homes are at homeassistant.local: the row names the one that can still use the panel, not the one there now. */
+    @Test fun theRowNamesTheEarlierOne() {
+        added(at = NAME)
+        d.onService(HaService("id-other", "Lakeview", listOf(NAME)))
+        assertEquals("id-home", prefs.leftHome?.id)
+        assertFalse("the new one's name: " + prefs.leftHome?.name, prefs.leftHome?.name == "Lakeview")
+    }
+
+    /** As above, and somebody only opens another page of the dashboard there. */
+    @Test fun anotherPageAtTheSameAddressAsksNothing() {
+        added(typed = true, at = NAME)
+        prefs.setHaUrl(NAME, HaDiscovery.SOURCE_MDNS, "id-home")
+        d.onService(HaService("id-other", "Lakeview", listOf(NAME)))
+        assertNotNull(prefs.leftHome)
+        assertNull(ManageApi.question(address(), "$NAME/kitchen/1")?.title)
+        assertNull(save("$NAME/kitchen/1"))
+        assertTrue("and ends nothing", prefs.hasPlace)
+        assertNotNull("the settings still have the two rows", row(CoreSettings.LEFT_HOME))
+    }
+
+    /** A typed address, signed out: what is at the address that was only found says nothing about the panel's own home. */
+    @Test fun aPanelAtATypedAddressIsNotAskedAboutAFoundOne() {
+        added(typed = true, id = null)
+        prefs.auth = null
+        prefs.setHaUrl(NAME, HaDiscovery.SOURCE_MDNS, "id-home")
+        d.onService(HaService("id-other", "Lakeview", listOf(NAME)))
+        assertEquals("still at its own", HOME, prefs.haBase)
+        assertNull("nothing is asked", prefs.leftHomeToAsk())
+    }
+
+    /** Two on one machine; the earlier one was known by a name that can't be looked up now. */
+    @Test fun aNameThatCantBeLookedUpProvesNothing() {
+        added(typed = true, at = "http://no-such-name.invalid:8123")
+        assertNull(save("http://192.0.2.10:8124"))
+        assertNotNull(prefs.leftHome)
+        d.moves.heldBy(InetAddress.getByName("192.0.2.10"))
+        assertNotNull("nobody answered", prefs.leftHome)
+    }
+
+    /** Both are known, and different: wherever the one with the key connects from, the panel is at the other. */
+    @Test fun whereBothAreKnownToDifferAConnectionSettlesNothing() {
+        added()
+        d.onService(home)
+        d.onService(other)
+        prefs.setUrlSetting(OTHER, d.moves.changed(OTHER))
+        d.moves.heldBy(InetAddress.getByName("192.0.2.66"))
+        assertNotNull(prefs.leftHome)
+    }
+
+    /** What's saved for what runs to follow: whether the next one is at the address the earlier one had. */
+    @Test fun whatEndsSaysWhetherTheAddressIsTheSame() {
+        added(at = NAME)
+        d.onService(HaService("id-other", "Lakeview", listOf(NAME)))
+        assertNull(run(row(CoreSettings.LEFT_HOME)!!))
+        assertTrue(prefs.placeEnded && prefs.placeEndedHere)
+        tearDown(); setUp()
+        added(typed = true)
+        assertNull(save("$OTHER/wall/0"))
+        assertNull(run(row(CoreSettings.LEFT_HOME)!!))
+        assertTrue(prefs.placeEnded)
+        assertFalse(prefs.placeEndedHere)
+    }
+
     private fun items() = CoreSettings(
         prefs, "0.4.3", status = { "" }, deviceSettings = null, licences = SettingsItem.Link(CoreSettings.LICENCES_TITLE, "") {},
         hardware = ScreenHardware(ScreenHardware.Presence.Sensor(ranged = true), light = true, touch = true), discovery = { d },

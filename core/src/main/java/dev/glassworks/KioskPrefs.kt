@@ -161,10 +161,11 @@ class KioskPrefs(
     /**
      * The panel's ESPHome key, that it has been added, and what hangs on those, as before the first Home Assistant: the panel
      * starts afresh for another one. Only with a person's choice of that ([dev.glassworks.discovery.HomeMoves]): an update, a
-     * start or an address that discovery follows never changes who has the panel.
+     * start or an address that discovery follows never changes who has the panel. [sameAddress]: the next one is at the very
+     * address it had.
      */
-    fun endPlace(e: SharedPreferences.Editor) {
-        e.remove("api_key").putBoolean("api_encryption", false).putBoolean(KEY_PLACE_ENDED, true)
+    fun endPlace(e: SharedPreferences.Editor, sameAddress: Boolean = leftHome?.here == true) {
+        e.remove("api_key").putBoolean("api_encryption", false).putBoolean(KEY_PLACE_ENDED, true).putBoolean("place_ended_here", sameAddress).remove("place_followed")
         // The radio's: where Home Assistant was last, which may reach it.
         if (leftHome == null) movedAt = SystemClock.elapsedRealtime()
         for (k in listOf("dashboards", KEY_HA_SEEN, KEY_HA_REMOVED, KEY_HA_SKIPPED, KEY_NAME_IN_HOME, KEY_NAME_HOME, "lan_setup_until", "lan_setup_settings_until", "radio_ha_ipv4", "radio_ha_ipv6") + LEFT_HOME) e.remove(k)
@@ -173,7 +174,15 @@ class KioskPrefs(
     /** What runs still has to let go of the Home Assistant whose place ended ([dev.glassworks.device.PanelDevice]). */
     var placeEnded: Boolean
         get() = sp.getBoolean(KEY_PLACE_ENDED, false)
-        set(v) { sp.edit().run { if (v) putBoolean(KEY_PLACE_ENDED, true) else remove(KEY_PLACE_ENDED) }.commit() }
+        set(v) { sp.edit().run { if (v) putBoolean(KEY_PLACE_ENDED, true) else remove(KEY_PLACE_ENDED).remove("place_ended_here").remove("place_followed") }.commit() }
+
+    /** With [placeEnded]: the next Home Assistant is at the same address, so an address tells nothing of whose something is. */
+    val placeEndedHere: Boolean get() = sp.getBoolean("place_ended_here", false)
+
+    /** With [placeEnded]: the panel's own part is done, and only Manage's is left. */
+    var placeFollowed: Boolean
+        get() = sp.getBoolean("place_followed", false)
+        set(v) { sp.edit().putBoolean("place_followed", v).commit() }
 
     /** The panel goes to another address, and nobody has said whether that's another Home Assistant than [left]: [leftHome] asks. */
     fun leave(left: LeftHome, e: SharedPreferences.Editor, waits: Boolean = false) {
@@ -1168,7 +1177,7 @@ class KioskPrefs(
         /** The settings the overlays' theme reads ([overlayPick]): a change to one of them, and they take the theme again. */
         val THEME_KEYS = setOf("overlay_theme", "overlay_custom", KEY_FOLLOW_HA_DARK, KEY_HA_DARK, KEY_HA_COLORS, KEY_HA_ACCENT_CHOSEN)
 
-        val RESET_KEEPS = setOf("api_key", "api_encryption", "device_mac", "place_ended", "setup_device_steps_migrated", MANUAL_BRIGHTNESS_MIGRATED)
+        val RESET_KEEPS = setOf("api_key", "api_encryption", "device_mac", "place_ended", "place_ended_here", "place_followed", "setup_device_steps_migrated", MANUAL_BRIGHTNESS_MIGRATED)
         private val RESET_KEEPS_PREFIXES = listOf("radio_", "setup_radio_")
 
         /** Whether a factory reset keeps the `kiosk.xml` setting [key] ([RESET_KEEPS]). */

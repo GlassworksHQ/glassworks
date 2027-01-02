@@ -345,7 +345,7 @@ class ManageServer(
      */
     private fun moved(k: HaSignIn.Kept) = k.haBase != haBase()?.trim()?.trimEnd('/')
 
-    private fun leftAtOldAddress() = event("Home Assistant's address changed, so a Manage sign-in wasn't revoked at the old one. It stays under that person's profile in Home Assistant (Security, Refresh tokens) until removed there.")
+    private fun leftAtOldAddress() = event("Home Assistant's address changed, or another one is there now, so a Manage sign-in wasn't revoked at the old one. It stays under that person's profile in Home Assistant (Security, Refresh tokens) until removed there.")
 
     private val sweeper = if (sweepMs > 0) java.util.concurrent.Executors.newSingleThreadScheduledExecutor { r -> Thread(r, "gw-manage-sweep").apply { isDaemon = true } }
         .also { it.scheduleWithFixedDelay({ runCatching { sweep() } }, sweepMs, sweepMs, java.util.concurrent.TimeUnit.MILLISECONDS) }
@@ -405,26 +405,30 @@ class ManageServer(
      * The panel has another Home Assistant, which somebody chose. What the one before let in goes at once: its browsers, with
      * the sign-ins kept for them and its last yes about their people, and its apps. The sign-ins are ended at [endAt], where
      * that very Home Assistant was heard; with null, or for one from elsewhere, the token goes nowhere, as in [moved].
+     * With [sameAddress], the address doesn't tell what's from which one: everything goes, and no token goes anywhere.
      */
-    fun homeChanged(endAt: String?) {
-        sessions.list(haBase()) // ends the others, on disk too, and their last yes with them
+    fun homeChanged(endAt: String?, sameAddress: Boolean = false) {
+        // On disk too, and with them their last yes. A remembered browser's sign-in may be there alone, since a restart.
+        val stored = sessions.endFor(haBase(), all = sameAddress)
         val live = sessions.liveIds()
         val old = endAt?.trim()?.trimEnd('/')
         val gone = ArrayList<Pair<String, HaSignIn.Kept>>()
         synchronized(grants) {
-            for (from in listOf(kept, unrevoked)) for ((id, k) in from.entries.map { it.key to it.value }) if (moved(k) && from.remove(id, k)) {
+            for (from in listOf(kept, unrevoked)) for ((id, k) in from.entries.map { it.key to it.value }) if ((sameAddress || moved(k)) && from.remove(id, k)) {
                 retryOrder.remove(id)
                 ending.add(id) // a restart asked for meanwhile waits for them
                 gone += id to k
             }
         }
         for (id in gone.map { it.first } + confirmed.keys.toCollection(ArrayList()) + asked.values.map { it.session } + leftFor) if (id !in live) endSession(id)
-        clients.syncHaBase(haBase())
+        if (sameAddress) { clients.revokeAll(); idempotency.clear() } else clients.syncHaBase(haBase())
+        tokens.forget()
         pendingEnrollments.clear()
         oauth.clear()
+        repeat((stored - gone.mapTo(HashSet()) { it.first }).size) { leftAtOldAddress() }
         if (gone.isNotEmpty()) background {
             for ((id, k) in gone) try {
-                if (k.haBase == old && runCatching { signIn.end(k) }.getOrDefault(false)) said(k, Ended.DONE) else leftAtOldAddress()
+                if (!sameAddress && k.haBase == old && runCatching { signIn.end(k) }.getOrDefault(false)) said(k, Ended.DONE) else leftAtOldAddress()
             } finally { ending.remove(id) }
         }
     }

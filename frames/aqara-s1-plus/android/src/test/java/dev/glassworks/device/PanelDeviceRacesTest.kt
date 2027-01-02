@@ -184,6 +184,28 @@ class PanelDeviceRacesTest {
         assertTrue("no pairing of the earlier one is left", store().records().isEmpty())
     }
 
+    /** Manage doesn't come up, so what's left for it waits. The panel's own part is done once, and not again at each start. */
+    @Test fun whatThePanelHasDoneIsNotDoneAgainAtTheNextStart() {
+        fun store() = dev.glassworks.speaker.PrefsSsStore(app)
+        startup()
+        changeTheKey()
+        KioskPrefs(app).run { setUrlSetting("http://192.0.2.66:8123", ::endPlace) }
+        ShadowLooper.idleMainLooper()
+        exec.runDue()
+        assertTrue("Manage's part waits", KioskPrefs(app).run { placeEnded && placeFollowed })
+        store().putRecord(dev.glassworks.sendspin.SsPairingRecord("made-up-new-server", ByteArray(32) { 8 }, 1L), emptySet())
+        // Heard again, as at a start: a value that stays the same tells nobody.
+        val raw = app.getSharedPreferences("kiosk", Context.MODE_PRIVATE)
+        raw.edit().remove(KioskPrefs.KEY_PLACE_ENDED).commit()
+        raw.edit().putBoolean(KioskPrefs.KEY_PLACE_ENDED, true).commit()
+        ShadowLooper.idleMainLooper()
+        exec.runDue()
+        exec.advance(1500)
+        assertEquals("the new home's pairing stays", 1, store().records().size)
+        KioskPrefs(app).run { setUrlSetting("http://192.0.2.10:8123", ::endPlace) }
+        assertFalse("and the next move is followed in full", KioskPrefs(app).placeFollowed)
+    }
+
     /** Added without a key, as before Home Assistant gave panels one: its connection ends with its place too. */
     @Test fun aConnectionWithoutAKeyEndsWithThePlace() {
         startup()
