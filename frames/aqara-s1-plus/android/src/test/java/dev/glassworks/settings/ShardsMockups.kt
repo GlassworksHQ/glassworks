@@ -38,6 +38,8 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.io.File
 import java.nio.file.Files
+import org.junit.Rule
+import dev.glassworks.ui.LightInPlace
 
 /**
  * The Shards page (#940): the panel's menu at the S1's 1440x720, and the Manage page's list and install screen as HTML
@@ -50,6 +52,7 @@ import java.nio.file.Files
 @Config(sdk = [34], application = Application::class, qualifiers = "w960dp-h480dp-land-hdpi")
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class ShardsMockups {
+    @get:Rule val light = LightInPlace()
     private val app = RuntimeEnvironment.getApplication()
     private val work = Files.createTempDirectory("shards-mockups").toFile()
     private val key = ShardSigningKey.generate()

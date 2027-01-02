@@ -45,10 +45,13 @@ import java.util.concurrent.CompletableFuture
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicLong
+import org.junit.Rule
+import dev.glassworks.ui.LightInPlace
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = Application::class)
 class AssistPaneTest {
+    @get:Rule val light = LightInPlace()
     private val app = RuntimeEnvironment.getApplication()
     private val prefs = PanePrefs(app).voice
     private val events = ArrayList<PanelEvent>()

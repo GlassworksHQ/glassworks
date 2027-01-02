@@ -25,6 +25,8 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import org.junit.Rule
+import dev.glassworks.ui.LightInPlace
 
 /**
  * The Radio page asks in two places: the page's switch in the settings' own sheet ("Turn the radio off?"), a role or a
@@ -34,6 +36,7 @@ import org.robolectric.annotation.GraphicsMode
 @Config(sdk = [34], application = Application::class, qualifiers = Mockup.LANDSCAPE)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class RadioDialogLookTest {
+    @get:Rule val light = LightInPlace()
 
     @Test fun theDialogLooksLikeTheSettingsSheet() = same(Mockup.W, Mockup.H)
 

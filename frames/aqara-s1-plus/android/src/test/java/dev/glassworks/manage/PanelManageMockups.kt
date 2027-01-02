@@ -17,6 +17,8 @@ import dev.glassworks.settings.MenuFixture
 import dev.glassworks.settings.PaneFixtures
 import dev.glassworks.ui.Mockup
 import java.io.File
+import org.junit.Rule
+import dev.glassworks.ui.LightInPlace
 
 /**
  * #242/#243: each settings page on the panel (PNG, 1440×720) and on the Manage page (HTML, to render at
@@ -28,6 +30,7 @@ import java.io.File
 @Config(sdk = [34], application = Application::class, qualifiers = "w960dp-h480dp-land-hdpi")
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class PanelManageMockups {
+    @get:Rule val light = LightInPlace()
     private val app = RuntimeEnvironment.getApplication()
     private val panes = PaneFixtures(app)
 

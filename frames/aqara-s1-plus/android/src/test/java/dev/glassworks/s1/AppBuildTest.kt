@@ -39,6 +39,8 @@ import java.net.InetAddress
 import dev.glassworks.GlassworksRuntime
 import dev.glassworks.KioskPrefs
 import dev.glassworks.glassworks
+import org.junit.Rule
+import dev.glassworks.ui.LightInPlace
 
 /**
  * The APK reads its BuildConfig once ([KioskApp.build]), and every part that reports or compares the
@@ -48,6 +50,7 @@ import dev.glassworks.glassworks
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = Application::class)
 class AppBuildTest {
+    @get:Rule val light = LightInPlace()
     private val app = RuntimeEnvironment.getApplication()
     private val build = AppBuild("9.8.7", 90807, debug = false, testBuild = "f00ba47")
     private val runtime = KioskApp.runtime(AqaraS1Plus(), build)

@@ -24,6 +24,8 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import org.junit.Rule
+import dev.glassworks.ui.LightInPlace
 
 /**
  * Screenshots of the real [MusicOverlay] over a dashboard stand-in at the S1's 1440x720 px: Music Assistant with its
@@ -35,6 +37,7 @@ import org.robolectric.annotation.GraphicsMode
 @Config(sdk = [34], application = Application::class, qualifiers = "w960dp-h480dp-land-hdpi")
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class MusicMockups {
+    @get:Rule val light = LightInPlace()
 
     @Before fun interFromSources() = Mockup.interFromSources()
     @Before fun stillFrames() = scale(0f)

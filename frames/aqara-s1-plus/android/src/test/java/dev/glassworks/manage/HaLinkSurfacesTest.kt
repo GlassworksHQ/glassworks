@@ -40,6 +40,8 @@ import dev.glassworks.theme.Themes
 import dev.glassworks.ui.Glass
 import dev.glassworks.ui.Mockup
 import dev.glassworks.s1.manage.S1Manage
+import org.junit.Rule
+import dev.glassworks.ui.LightInPlace
 
 /**
  * #261: a pane page's "In Home Assistant" list on a panel Home Assistant never added says so once, with no
@@ -50,6 +52,7 @@ import dev.glassworks.s1.manage.S1Manage
 @Config(sdk = [34], application = Application::class, qualifiers = "w960dp-h480dp-land-hdpi")
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class HaLinkSurfacesTest {
+    @get:Rule val light = LightInPlace()
     private val app = RuntimeEnvironment.getApplication()
     private var link = HaLink.CONNECTED
     private val page = SettingsSection("camera", "Camera", listOf(

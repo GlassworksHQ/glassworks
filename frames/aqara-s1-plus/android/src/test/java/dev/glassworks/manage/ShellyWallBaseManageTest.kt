@@ -28,12 +28,15 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import org.junit.Rule
+import dev.glassworks.ui.LightInPlace
 
 /** The Shelly X1i's and X2i's Relay page on the panel and in Manage: the same wall base on both, and nothing to change it with. Set -Ps1MockupDir to keep the pictures. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = Application::class, qualifiers = "w480dp-h480dp-hdpi")
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class ShellyWallBaseManageTest {
+    @get:Rule val light = LightInPlace()
     private val app = RuntimeEnvironment.getApplication()
     private val device = Executors.newSingleThreadScheduledExecutor()
 

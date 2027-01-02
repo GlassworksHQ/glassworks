@@ -37,6 +37,7 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.io.File
+import dev.glassworks.ui.LightInPlace
 
 /**
  * The Photos shard's settings (#940) as the panel and Manage draw them, for each source: Home Assistant, no photos, and Immich
@@ -49,6 +50,7 @@ import java.io.File
 @Config(sdk = [34], application = Application::class, qualifiers = "w960dp-h480dp-land-hdpi")
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class PhotosMockups {
+    @get:Rule val light = LightInPlace()
     private val app = RuntimeEnvironment.getApplication()
     @get:Rule val data = TemporaryFolder()
     private val suffix get() = Mockup.lang ?: "en"

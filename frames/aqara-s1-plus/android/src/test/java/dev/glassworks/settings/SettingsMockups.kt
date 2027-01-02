@@ -18,6 +18,8 @@ import dev.glassworks.radio.ZigbeeStack
 import dev.glassworks.radio.radioDefinition
 import dev.glassworks.radio.ui.RadioFollowUp
 import dev.glassworks.ui.Mockup
+import org.junit.Rule
+import dev.glassworks.ui.LightInPlace
 
 /**
  * Mock-ups of the settings menu, one per section (the Radio section's states are in RadioMockups),
@@ -28,6 +30,7 @@ import dev.glassworks.ui.Mockup
 @Config(sdk = [34], application = Application::class, qualifiers = "w960dp-h480dp-land-hdpi")
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class SettingsMockups {
+    @get:Rule val light = LightInPlace()
 
     @Before fun interFromSources() = Mockup.interFromSources()
 

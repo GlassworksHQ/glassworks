@@ -27,6 +27,8 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import org.junit.Rule
+import dev.glassworks.ui.LightInPlace
 
 /**
  * Setup's last radio page has an address to type into Home Assistant: the serial path or the border router's URL. It's
@@ -36,6 +38,7 @@ import org.robolectric.annotation.GraphicsMode
 @Config(sdk = [34], application = Application::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class RadioSetupFitTest {
+    @get:Rule val light = LightInPlace()
     private val ip = "198.51.100.123" // as long as an address in a home gets
 
     @Before fun font() = Mockup.interFromSources()

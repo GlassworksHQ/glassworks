@@ -19,6 +19,8 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import org.junit.Rule
+import dev.glassworks.ui.LightInPlace
 
 /**
  * The picture on setup's radio pages has the room over the words, or beside them. The devices around the stack and their
@@ -28,6 +30,7 @@ import org.robolectric.annotation.GraphicsMode
 @Config(sdk = [34], application = Application::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class SetupPictureClearTest {
+    @get:Rule val light = LightInPlace()
     @Before fun font() = Mockup.interFromSources()
     @After fun language() = Language.setProfile(null)
 

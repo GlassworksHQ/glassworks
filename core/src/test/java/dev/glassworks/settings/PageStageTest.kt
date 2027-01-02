@@ -26,11 +26,14 @@ import dev.glassworks.ui.Inter
 import dev.glassworks.ui.Glass
 import dev.glassworks.ui.GlassSlider
 import dev.glassworks.ui.PaneIcon
+import dev.glassworks.ui.Uplight
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotSame
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
+import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -43,6 +46,10 @@ import org.robolectric.annotation.GraphicsMode
 @Config(sdk = [34], qualifiers = "w960dp-h480dp-land-mdpi")
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class PageStageTest {
+    private val bakeOn = Uplight.bakeOn
+    @Before fun lightInPlace() { Uplight.bakeOn = { it.run() } }
+    @After fun lightAsItWas() { Uplight.bakeOn = bakeOn }
+
     private val context = RuntimeEnvironment.getApplication()
     private val g = Glass(context, SETTINGS_COLORS)
     private val title = g.heading(35f)

@@ -34,6 +34,8 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import org.robolectric.shadows.ShadowLog
+import org.junit.Rule
+import dev.glassworks.ui.LightInPlace
 
 /**
  * The PIN's row and keypad in the menu, and that the keypad fits each screen. With -Ps1MockupDir=<dir> the screens are
@@ -43,6 +45,7 @@ import org.robolectric.shadows.ShadowLog
 @Config(sdk = [34], application = Application::class, qualifiers = "w960dp-h480dp-land-hdpi")
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class PinPadTest {
+    @get:Rule val light = LightInPlace()
     @Before fun inter() = Mockup.interFromSources()
 
     private val app = RuntimeEnvironment.getApplication()

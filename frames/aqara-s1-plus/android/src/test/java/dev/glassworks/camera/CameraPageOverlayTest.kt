@@ -26,11 +26,14 @@ import dev.glassworks.settings.KioskSettingsOverlay
 import dev.glassworks.settings.MenuFixture
 import dev.glassworks.ui.Glass
 import dev.glassworks.ui.Mockup
+import org.junit.Rule
+import dev.glassworks.ui.LightInPlace
 
 /** The camera's page in the real settings menu (#117): the status dot's colour, and rows that follow a card tapped above them. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = Application::class, qualifiers = "w960dp-h480dp-land-hdpi")
 class CameraPageOverlayTest {
+    @get:Rule val light = LightInPlace()
     private val app get() = RuntimeEnvironment.getApplication()
     private val file get() = PanePrefs(app).paneFile("camera")
 

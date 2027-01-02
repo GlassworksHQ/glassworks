@@ -59,6 +59,7 @@ import org.robolectric.annotation.GraphicsMode
 import org.robolectric.shadows.ShadowChoreographer
 import java.io.File
 import java.time.Duration
+import dev.glassworks.ui.LightInPlace
 
 /**
  * The audio halo, rendered from the real views (the music and video panes' layers, [EdgeLights], [TimerOverlay]) over a
@@ -71,6 +72,7 @@ import java.time.Duration
 @Config(sdk = [34], application = Application::class, qualifiers = "w960dp-h480dp-land-hdpi")
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class HaloMockups {
+    @get:Rule val light = LightInPlace()
     @get:Rule val frames = FreshFrames()
 
     @Before fun setUp() {

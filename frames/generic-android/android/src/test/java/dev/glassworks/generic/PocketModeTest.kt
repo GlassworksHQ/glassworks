@@ -46,6 +46,7 @@ import dev.glassworks.pocket.setup.PocketSetupActivity
 import dev.glassworks.provisioning.ImprovActivity
 import dev.glassworks.testing.LoopbackNetwork
 import dev.glassworks.testing.RepoFiles
+import dev.glassworks.ui.Uplight
 import dev.glassworks.web.HaPageStorage
 import dev.glassworks.web.HttpResponse
 import dev.glassworks.web.HttpServer
@@ -101,8 +102,10 @@ class PocketModeTest {
 
     /** Vitro's crash guard installs itself as the default handler: the next test gets the old one back. */
     private val handler = Thread.getDefaultUncaughtExceptionHandler()
+    private val bakeOn = Uplight.bakeOn
 
     @Before fun setUp() {
+        Uplight.bakeOn = { it.run() }
         ShadowChoreographer.setPaused(true)
         ShadowChoreographer.setFrameDelay(Duration.ofMillis(16))
         GeckoShadows.reset()
@@ -168,6 +171,7 @@ class PocketModeTest {
         CameraStreamFactories.unregister(CameraStreamKind.WEB_RTC)
         dev.glassworks.testing.FakeAndroidKeyStore.uninstall() // only one test has it, and signs in with it
         for ((name, real) in realHaAuth) haAuth(name).set(null, real)
+        Uplight.bakeOn = bakeOn
     }
 
     /** Frame by frame: the loading screen draws for as long as a page takes, which Robolectric's own clock would never get past. */

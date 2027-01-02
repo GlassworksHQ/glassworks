@@ -11,6 +11,8 @@ import org.robolectric.annotation.Config
 import dev.glassworks.s1.frame.TestFrames
 import dev.glassworks.setup.SetupEyes.texts
 import dev.glassworks.ui.Mockup
+import org.junit.Rule
+import dev.glassworks.ui.LightInPlace
 
 /**
  * Sign in comes before Add it, in every state, on a touch frame and on one without, and the screen shows the step that is
@@ -19,6 +21,7 @@ import dev.glassworks.ui.Mockup
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = Application::class, qualifiers = "w960dp-h480dp-land-hdpi")
 class SetupHaOrderTest {
+    @get:Rule val light = LightInPlace()
 
     /** Per case: the current step and its heading. */
     private val s1 = mapOf(

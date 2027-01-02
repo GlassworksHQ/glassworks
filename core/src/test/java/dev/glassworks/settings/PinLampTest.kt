@@ -7,9 +7,12 @@ package dev.glassworks.settings
 import android.app.Application
 import android.view.KeyEvent
 import android.view.View
+import dev.glassworks.ui.Uplight
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -22,6 +25,10 @@ import java.util.concurrent.TimeUnit
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = Application::class, qualifiers = "w960dp-h480dp-land-mdpi")
 class PinLampTest {
+    private val bakeOn = Uplight.bakeOn
+    @Before fun lightInPlace() { Uplight.bakeOn = { it.run() } }
+    @After fun lightAsItWas() { Uplight.bakeOn = bakeOn }
+
     /** Each digit lifts it by the same, and the longest PIN leaves it well short of the top: no more than the dots say. */
     @Test fun theLampSaysNoMoreThanTheDots() {
         val steps = (0 until PinLock.LENGTH.last).map { pinLevel(it + 1) - pinLevel(it) }

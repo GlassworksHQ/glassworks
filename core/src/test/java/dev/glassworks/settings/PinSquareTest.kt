@@ -15,6 +15,7 @@ import dev.glassworks.i18n.Languages
 import dev.glassworks.pane.SettingsItem
 import dev.glassworks.testing.RepoFiles
 import dev.glassworks.ui.Inter
+import dev.glassworks.ui.Uplight
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -35,12 +36,15 @@ import java.util.concurrent.TimeUnit
 @Config(sdk = [34], application = Application::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class PinSquareTest {
+    private val bakeOn = Uplight.bakeOn
+
     @Before fun inter() {
+        Uplight.bakeOn = { it.run() }
         val font = RepoFiles.inModule("src/main/res/font/inter.ttf")
         Inter.load = { font.readBytes() }
     }
 
-    @After fun reset() = Language.reset()
+    @After fun reset() { Language.reset(); Uplight.bakeOn = bakeOn }
 
     private val app = RuntimeEnvironment.getApplication()
     private var uptime = 1_000_000L

@@ -27,11 +27,14 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.junit.Rule
+import dev.glassworks.ui.LightInPlace
 
 /** Setup binds the radio's follow-up card again every couple of seconds: with the same radio, nothing on it is drawn or laid out. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = Application::class, qualifiers = "w960dp-h480dp-land-hdpi")
 class RadioCardAtRestTest {
+    @get:Rule val light = LightInPlace()
     /** Counts what under it asks to be drawn or laid out. */
     private class Counter(context: Context) : FrameLayout(context) {
         var draws = 0

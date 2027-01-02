@@ -21,6 +21,8 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import org.junit.Rule
+import dev.glassworks.ui.LightInPlace
 
 /**
  * What the panel's menu shows from its Manage page: the log itself on the Log page, and what only a browser can do, grayed
@@ -30,6 +32,7 @@ import org.robolectric.annotation.GraphicsMode
 @Config(sdk = [34], application = Application::class, qualifiers = "w960dp-h480dp-land-hdpi")
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class ManageOnlyTest {
+    @get:Rule val light = LightInPlace()
     private val f = ManageFixture()
     private var address: String? = "192.0.2.10:8099"
 

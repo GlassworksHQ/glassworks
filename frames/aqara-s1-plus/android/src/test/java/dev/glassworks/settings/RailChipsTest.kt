@@ -16,6 +16,8 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import dev.glassworks.ui.Glass
 import dev.glassworks.ui.Mockup
+import org.junit.Rule
+import dev.glassworks.ui.LightInPlace
 
 /**
  * Panes' states at the panel's size: the sidebar's dots and the Overview's chips, with real text measuring (native graphics, Inter), so a
@@ -25,6 +27,7 @@ import dev.glassworks.ui.Mockup
 @Config(sdk = [34], application = Application::class, qualifiers = "w960dp-h480dp-land-hdpi")
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class RailChipsTest {
+    @get:Rule val light = LightInPlace()
     /** The settings' faint ink (SETTINGS_COLORS): 4.5 to 1 on night. */
     private val SETTINGS_FAINT = 0xff7a7a84.toInt()
 

@@ -22,6 +22,8 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
+import org.junit.Rule
+import dev.glassworks.ui.LightInPlace
 
 /**
  * #691: the Appearance page, the same settings on the panel and on the Manage page. There, one card per theme with a light and a
@@ -31,6 +33,7 @@ import org.robolectric.annotation.Config
 @Config(sdk = [34], application = Application::class)
 @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
 class AppearanceTest {
+    @get:Rule val lightInPlace = LightInPlace()
     private val app get() = RuntimeEnvironment.getApplication()
     private lateinit var prefs: KioskPrefs
     private var changed = 0

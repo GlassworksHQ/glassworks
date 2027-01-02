@@ -37,6 +37,8 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.io.File
 import java.nio.file.Files
+import org.junit.Rule
+import dev.glassworks.ui.LightInPlace
 
 /**
  * The richer shard settings (#2491) as the panel and Manage draw them: a made-up Night light shard with an entity
@@ -48,6 +50,7 @@ import java.nio.file.Files
 @Config(sdk = [34], application = Application::class, qualifiers = "w960dp-h480dp-land-hdpi")
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class ShardSettingsMockups {
+    @get:Rule val light = LightInPlace()
     private val app = RuntimeEnvironment.getApplication()
     private val suffix get() = Mockup.lang ?: "en"
 
