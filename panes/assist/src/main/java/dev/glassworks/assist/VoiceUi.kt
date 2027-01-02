@@ -105,6 +105,13 @@ object VoiceTexts {
             else -> assistText("assist.error")
         }
     }
+
+    /** What to do about [friendlyError]: the wake word is no help while nothing hears it, or nobody answers. */
+    fun errorHint(raw: String, local: Boolean): String = when {
+        local -> assistText("assist.errorHint.microphone")
+        friendlyError(raw, local) == assistText("assist.unreachable") -> assistText("assist.errorHint.unreachable")
+        else -> assistText("assist.errorHint")
+    }
 }
 
 /** Two-view text cross-fade (SPEC §4), with k the eased progress 0..1 as in the prototype. Pure. */

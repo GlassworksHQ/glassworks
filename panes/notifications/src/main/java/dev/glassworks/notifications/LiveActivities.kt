@@ -5,6 +5,7 @@
 package dev.glassworks.notifications
 
 import dev.glassworks.ui.dismissAction
+import dev.glassworks.ui.focusRing
 import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Color
@@ -350,6 +351,7 @@ internal class LiveActivities(private val o: NotificationOverlay) : FrameLayout(
             }
         }
         if (o.touch) {
+            focusRing(o.look.glassInk)
             setOnClickListener { if (expandedActivity == e.activity) collapse() else expand(e) }
             dismissAction { current(e)?.let { o.hub.dismiss(it.id) } }
             setOnLongClickListener {
@@ -372,6 +374,7 @@ internal class LiveActivities(private val o: NotificationOverlay) : FrameLayout(
         onPill(null)
         if (!o.touch) return@apply
         contentDescription = "+$n, " + notificationText("notifications.showAll").trim(' ', '·')
+        focusRing()
         setOnClickListener { o.openList() }
     }
 
@@ -412,7 +415,7 @@ internal class LiveActivities(private val o: NotificationOverlay) : FrameLayout(
         }
         l.progress?.let { p -> body.addView(Bar(context, o.look, p), below(-1, px(6f), 0f, px(12f))) }
         // Last, so the value and the bar are in view above it on a 480 dp tall screen.
-        if (n.image != null) body.addView(o.picture(e), below(-1, px(190f), 0f, px(14f)))
+        if (n.image != null) body.addView(o.picture(e), below(-1, if (o.pictureFailed(e)) -2 else px(190f), 0f, px(14f)))
         body.setOnClickListener { tapCard(e) }
         addView(ScrollView(context).apply {
             isVerticalScrollBarEnabled = false // it would draw over the text; the fading edge says there is more

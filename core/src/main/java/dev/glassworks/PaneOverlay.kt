@@ -5,6 +5,7 @@
 package dev.glassworks
 
 import android.app.Activity
+import android.view.KeyEvent
 import android.view.View
 import android.widget.FrameLayout
 
@@ -49,6 +50,12 @@ interface PaneOverlay {
 interface CoversScreen {
     /** It has the whole screen now. One that is only fading out has let go of it. Main thread. */
     val coversScreen: Boolean
+
+    /** It takes every touch now, on its way out too. Nothing under it can be read, focused or hear a key then ([TopLayer]). Main thread. */
+    val hidesBehind: Boolean get() = false
+
+    /** A key pressed while it's the topmost one, and its release: true if it's for this layer. Main thread. */
+    fun takesKey(event: KeyEvent): Boolean = false
 }
 
 /** What the activity gives the overlays the app builds for it. */

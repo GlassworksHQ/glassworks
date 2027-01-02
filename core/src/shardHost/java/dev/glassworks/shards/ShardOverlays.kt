@@ -17,6 +17,7 @@ import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
 import android.text.TextUtils
+import android.util.Size
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
@@ -64,6 +65,62 @@ class ShardOverlays(private val callVisible: (Boolean) -> Unit = {}) {
         active.values.forEach { it.reposition() }
     }
 
+    /** The room a small card on the screen needs, for the notifications over it ([dev.glassworks.PanelExtensions.onRoom]); null for none. */
+    var onRoom: ((Size?) -> Unit)? = null
+    private var toldRoom: Size? = null
+    private val tellRoom = Runnable {
+        val now = active.values.mapNotNull { it.needs }.maxByOrNull { it.height }
+        if (now != toldRoom) { toldRoom = now; onRoom?.invoke(now) }
+    }
+
+    /** The notifications lay themselves out for it, which they can't from inside a layout. */
+    private fun roomChanged() {
+        main.removeCallbacks(tellRoom)
+        main.post(tellRoom)
+    }
+
+    private var menuOpen = false
+    private val asked = HashSet<String>()
+
+    /** What a shard shows now is about what somebody just tapped or typed on its page in the settings menu: they're there to see it. */
+    val overMenu: Boolean get() = active.values.any { it.isShowing && it.onMenu }
+
+    /** Lies over the settings menu, for the cards that answer a tap in it and no others. Made with the first. */
+    private var menuLayer: FrameLayout? = null
+    private lateinit var menuMotion: QuietMotion
+
+    private fun menuLayer(parent: FrameLayout): FrameLayout {
+        menuLayer?.let { return it }
+        val root = parent.parent as? ViewGroup ?: return parent
+        val made = object : FrameLayout(parent.context) {
+            private var guarded = false
+
+            override fun dispatchTouchEvent(event: MotionEvent): Boolean {
+                if (event.actionMasked == MotionEvent.ACTION_DOWN) guarded = menuMotion.catches(event.x, event.y)
+                return guarded || super.dispatchTouchEvent(event)
+            }
+        }
+        made.elevation = OVER_MENU_DP * parent.resources.displayMetrics.density
+        root.addView(made, FrameLayout.LayoutParams(-1, -1))
+        menuMotion = motionOn(made, parent)
+        menuLayer = made
+        return made
+    }
+
+    private fun motionOn(host: FrameLayout, parent: FrameLayout) =
+        QuietMotion(host, { parent.isAttachedToWindow && parent.windowVisibility == View.VISIBLE }, { input == Input.TOUCH })
+
+    fun menuShowing(showing: Boolean) {
+        menuOpen = showing
+        asked.clear()
+        active.values.toList().forEach { it.menuChanged() }
+    }
+
+    /** Somebody pressed a button of shard [id]'s settings, or changed one, here or in Manage. Any thread. */
+    fun asked(id: String) {
+        if (Looper.myLooper() == main.looper) { if (menuOpen) asked += id } else main.post { if (menuOpen) asked += id }
+    }
+
     internal fun guards(x: Float, y: Float) = layer != null && !urgentShowing() && motion.catches(x, y)
 
     private var quiet = { false }
@@ -98,7 +155,7 @@ class ShardOverlays(private val callVisible: (Boolean) -> Unit = {}) {
     fun attach(parent: FrameLayout, doNotDisturb: () -> Boolean, wakeScreen: () -> Unit, urgentShown: () -> Unit = {}) {
         layer?.let(::detach)
         layer = parent
-        motion = QuietMotion(parent, { parent.isAttachedToWindow && parent.windowVisibility == View.VISIBLE }, { input == Input.TOUCH })
+        motion = motionOn(parent, parent)
         quiet = doNotDisturb
         wake = wakeScreen
         this.urgentShown = urgentShown
@@ -117,9 +174,7 @@ class ShardOverlays(private val callVisible: (Boolean) -> Unit = {}) {
 
     /** Back follows drawing order, including cards that appeared late after Do not disturb. */
     fun back(): Boolean {
-        val parent = layer ?: return false
-        for (i in parent.childCount - 1 downTo 0) {
-            val child = parent.getChildAt(i)
+        for (child in listOfNotNull(menuLayer, layer).flatMap { l -> (l.childCount - 1 downTo 0).map(l::getChildAt) }) {
             if (child === closing?.frame) return true
             val entry = active.values.firstOrNull { it.frame === child && it.isShowing } ?: continue
             entry.dismiss()
@@ -156,6 +211,9 @@ class ShardOverlays(private val callVisible: (Boolean) -> Unit = {}) {
         wake = {}
         urgentShown = {}
         active.values.toList().forEach { it.dismiss() }
+        menuLayer?.let { menuMotion.clear(); (it.parent as? ViewGroup)?.removeView(it) }
+        menuLayer = null
+        roomChanged()
         onUrgent = {}
     }
 
@@ -312,7 +370,7 @@ class ShardOverlays(private val callVisible: (Boolean) -> Unit = {}) {
                 }
                 val w = MeasureSpec.getSize(widthSpec)
                 val h = MeasureSpec.getSize(heightSpec)
-                corner.place(w, h, column, dock, live)
+                place(w, h)
                 setMeasuredDimension(w, h)
             }
         }.apply {
@@ -324,8 +382,28 @@ class ShardOverlays(private val callVisible: (Boolean) -> Unit = {}) {
         // Lay out at the destination once and glide there by translation.
         fun reposition() {
             if (stage != null || !attached) return
-            if (frame.isLaidOut) corner.reposition(frame.width, frame.height, column, dock, live)
-            else if (parent.isLaidOut) corner.place(parent.width, parent.height, column, dock, live)
+            if (!frame.isLaidOut) { if (parent.isLaidOut) place(parent.width, parent.height); return }
+            // Over the menu there's nothing to keep clear of.
+            if (answersMenu) corner.reposition(frame.width, frame.height, null, null, null)
+            else corner.reposition(frame.width, frame.height, column, dock, live)
+        }
+
+        private fun place(w: Int, h: Int) {
+            if (answersMenu) corner.place(w, h, null, null, null) else corner.place(w, h, column, dock, live)
+            roomChanged()
+        }
+
+        /** It's about a tap in the settings menu, which is still open. */
+        val answersMenu: Boolean get() = menuOpen && stage == null && !urgent && host.id in asked
+
+        /** What it asks the notifications for, as a small card. */
+        val needs: Size? get() = if (attached && stage == null && !answersMenu) corner.natural else null
+
+        /** The menu closed: a card about it goes back to its place among the others, or waits for Do not disturb's end. */
+        fun menuChanged() {
+            if (!::options.isInitialized) return
+            refresh()
+            reposition()
         }
 
         private lateinit var options: OverlayOptions
@@ -340,7 +418,10 @@ class ShardOverlays(private val callVisible: (Boolean) -> Unit = {}) {
          */
         private var picture: AutoCloseable? = null
 
-        private val attached get() = frame.parent === parent
+        private val attached get() = frame.parent != null
+        val onMenu get() = attached && frame.parent === menuLayer
+
+        private fun takeOff() { (frame.parent as? ViewGroup)?.removeView(frame) }
         override val isShowing: Boolean get() = active[host.id] === this && attached && (stage != null || corner.visibility == View.VISIBLE)
         val urgent: Boolean get() = ::options.isInitialized && options.urgent
         val fullScreen: Boolean get() = stage != null
@@ -510,13 +591,15 @@ class ShardOverlays(private val callVisible: (Boolean) -> Unit = {}) {
             main.removeCallbacks(tick)
             val left = deadline - SystemClock.elapsedRealtime()
             if (left <= 0) return dismiss()
-            if (!options.urgent && quiet()) {
-                parent.removeView(frame)
+            if (!options.urgent && quiet() && !answersMenu) { // whoever tapped is there
+                takeOff()
             } else {
-                if (!attached) {
+                val on = if (answersMenu) menuLayer(parent) else parent
+                if (frame.parent !== on) {
+                    takeOff()
                     // Scanner checks isShowing before opening the camera, before the first layout.
-                    if (stage == null && parent.isLaidOut) corner.place(parent.width, parent.height, column, dock, live)
-                    parent.addView(frame, FrameLayout.LayoutParams(-1, -1))
+                    if (stage == null && parent.isLaidOut) place(parent.width, parent.height)
+                    on.addView(frame, FrameLayout.LayoutParams(-1, -1))
                     if (stage == null) motion.enter(corner)
                 }
                 if (options.wakeScreen && !woke) {
@@ -530,6 +613,7 @@ class ShardOverlays(private val callVisible: (Boolean) -> Unit = {}) {
             }
             host.followCall()
             tellUrgent()
+            roomChanged()
             if (deadline != Long.MAX_VALUE) main.postDelayed(tick, if (options.urgent) left else minOf(left, 1_000L))
         }
 
@@ -540,7 +624,8 @@ class ShardOverlays(private val callVisible: (Boolean) -> Unit = {}) {
             host.followCall()
             main.removeCallbacks(tick)
             if (stage == null && layer === parent && attached) {
-                motion.leave(corner, animate = parent.getChildAt(parent.childCount - 1) === frame, snapshot = true)
+                val on = frame.parent as ViewGroup
+                (if (onMenu) menuMotion else motion).leave(corner, animate = on.getChildAt(on.childCount - 1) === frame, snapshot = true)
             }
             removeContent()
             pictureGone()
@@ -548,6 +633,7 @@ class ShardOverlays(private val callVisible: (Boolean) -> Unit = {}) {
             if (screen != null && layer === parent && frame.isAttachedToWindow) leave(screen)
             else finishClose()
             tellUrgent()
+            roomChanged()
             main.post { host.dismissed(options.onDismissed) }
         }
 
@@ -581,7 +667,7 @@ class ShardOverlays(private val callVisible: (Boolean) -> Unit = {}) {
         fun finishClose() {
             main.removeCallbacks(endClose)
             if (closing === this) closing = null
-            parent.removeView(frame)
+            takeOff()
             closeStage()
             tellUrgent()
         }
@@ -597,6 +683,9 @@ class ShardOverlays(private val callVisible: (Boolean) -> Unit = {}) {
         private const val MINUTE = 60_000L
         private const val MAX_TIMEOUT = 5 * MINUTE
         private const val MAX_SHOWS = 6
+
+        /** Over the settings menu (24 dp), under a critical alert (28 dp) and the camera's dot (30 dp). */
+        private const val OVER_MENU_DP = 25f
 
         /** How long a shard gets to free its decoder once its card is gone. Below [OpenDecoders.LIMIT_MS], or it's no use. */
         internal const val PICTURE_ENDS_MS = 400L

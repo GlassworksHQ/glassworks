@@ -6,6 +6,7 @@ package dev.glassworks.s1
 
 import android.os.SystemClock
 import android.provider.Settings
+import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.SurfaceView
 import android.view.View
@@ -731,5 +732,37 @@ class WhoHasTheScreenTest {
                 assertTrue(TimerBoard.done.isEmpty())
             }
         }
+    }
+
+    private fun GeckoPinHarness.read(): List<View> = ArrayList<View>().also { (rootChildren().first().parent as FrameLayout).addChildrenForAccessibility(it) }
+
+    /** TalkBack finds Assist and nothing under it, and a keyboard's Enter is Assist's, not the dashboard's. */
+    @Test fun underAssistNothingIsReadOrPressedWithoutATouch() = run { h, _ ->
+        val page = h.rootChildren().first()
+        assertTrue(page in h.read())
+        val voice = h.listen()
+        assertEquals(listOf<View>(voice), h.read().filter { it === page || it === voice || it is TimerOverlay || it is NotificationOverlay })
+        val at = SystemClock.uptimeMillis()
+        for (action in listOf(KeyEvent.ACTION_DOWN, KeyEvent.ACTION_UP)) assertTrue(h.activity.dispatchKeyEvent(KeyEvent(at, at, action, KeyEvent.KEYCODE_ENTER, 0)))
+        assertFalse("Enter cancelled it", voice.coversScreen)
+        h.pass(500)
+        assertTrue("the dashboard is back", page in h.read())
+        // Esc closes it, and neither its release nor a key while it fades is the dashboard's.
+        val heard = ArrayList<Int>()
+        page.setOnKeyListener { _, code, _ -> heard += code; true }
+        page.requestFocus()
+        fun key(action: Int, code: Int) { val now = SystemClock.uptimeMillis(); h.activity.dispatchKeyEvent(KeyEvent(now, now, action, code, 0)) }
+        voice.update(VoiceUi("listening", seq = 2), enabled = true)
+        h.pass(500)
+        assertTrue(voice.coversScreen)
+        key(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_ESCAPE)
+        assertFalse(voice.coversScreen)
+        key(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_ESCAPE)
+        key(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_ENTER)
+        h.pass(500)
+        key(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_ENTER)
+        assertEquals(emptyList<Int>(), heard)
+        key(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_ENTER)
+        assertEquals(listOf(KeyEvent.KEYCODE_ENTER), heard)
     }
 }

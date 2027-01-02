@@ -23,6 +23,7 @@
   "shards.add.needsCamera": "Hij heeft een camera nodig, en dit paneel heeft er geen.",
   "shards.add.needsMicrophone": "Hij heeft een microfoon nodig, en dit paneel heeft er geen.",
   "shards.add.needsSpeaker": "Hij heeft een luidspreker nodig, en dit paneel heeft er geen.",
+  "shards.add.needsTouch": "Hij heeft een touchscreen nodig, en dit paneel heeft er geen.",
   "shards.add.newerAndroid": "Hij heeft een nieuwere versie van Android nodig.",
   "shards.add.newerApp": "Hij heeft een nieuwere versie van Glassworks nodig.",
   "shards.add.notNewer": "Deze versie is al geïnstalleerd.",

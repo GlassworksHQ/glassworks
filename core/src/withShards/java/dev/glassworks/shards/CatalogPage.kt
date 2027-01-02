@@ -133,10 +133,16 @@ class CatalogPage(
                     "microphone" -> pm.hasSystemFeature(PackageManager.FEATURE_MICROPHONE)
                     "speaker" -> pm.hasSystemFeature(PackageManager.FEATURE_AUDIO_OUTPUT)
                     "camera" -> pm.hasSystemFeature(PackageManager.FEATURE_CAMERA_ANY)
+                    TOUCHSCREEN -> context.resources.configuration.touchscreen != android.content.res.Configuration.TOUCHSCREEN_NOTOUCH
                     else -> false
                 }.also { seen[what] = it }
             }
         }
+
+        private const val TOUCHSCREEN = "touchscreen"
+
+        /** Useless without a touchscreen. Here and not in the catalog's `requires`: apps in use refuse an entry that names hardware they don't know. */
+        private val NEEDS_TOUCH = setOf("gestures")
 
         /** An entry's Install and Update, by copy key. */
         const val INSTALL = "install"
@@ -148,6 +154,7 @@ class CatalogPage(
          */
         fun cantRun(e: OfficialCatalog.Entry, panel: ShardPanel, has: (String) -> Boolean): String? =
             cantRun(e.apiVersion, e.minSdk, e.abis, e.requires, panel, has)
+                ?: if (e.id in NEEDS_TOUCH && !has(TOUCHSCREEN)) T("shards.add.needsTouch") else null
 
         /** Why this [panel] can't run a shard with these requirements, in its words, or null when it can. */
         fun cantRun(

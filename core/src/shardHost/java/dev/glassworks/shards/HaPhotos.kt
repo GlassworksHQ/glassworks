@@ -99,14 +99,25 @@ internal class HaPhotos(
         const val MAX_BYTES = 20 * 1024 * 1024
         private val source = Regex("media-source://[a-z0-9_]+/.*")
 
-        private fun segment(s: String) = s.isNotBlank() && s != "." && s != ".." &&
-            s.none { it in "/\\%?#:=" || it.isISOControl() }
+        private val escaped = Regex("%[0-9a-fA-F]{2}")
+
+        /**
+         * Whether a folder's or file's id is only names. Up to 2026.12 Home Assistant puts it into the picture's address as it is, where a "?" or "#"
+         * ends the path, and what looks escaped is another character. "50% off" is a name.
+         */
+        private fun plain(id: String) = id.none { it in "?#\\" || it.isISOControl() } && !escaped.containsMatchIn(id)
+
+        private fun named(path: String) = path.split('/').all { it.isNotBlank() && it != "." && it != ".." }
+
+        /** A name to show, and not an address, a query or an id. */
+        private fun label(s: String) = plain(s) && s.isNotBlank() && s.none { it in "/:=" }
 
         fun folderId(folder: String): String? {
-            if (folder.isEmpty()) return ROOT
-            val full = if (folder.startsWith("media-source://")) folder.trimEnd('/') else "$ROOT/$folder"
-            if (!source.matches(full)) return null
-            return full.takeIf { it.substringAfter("://").split('/').all(::segment) }
+            // As people type a folder: "/Trips", "Trips/", with a space after it.
+            val typed = folder.trim()
+            if (typed.trim('/').isEmpty()) return ROOT
+            val full = if (typed.startsWith("media-source://")) typed.trimEnd('/') else "$ROOT/${typed.trim('/')}"
+            return full.takeIf { plain(it) && source.matches(it) && named(it.substringAfter("://")) }
         }
 
         /** Titles are labels only. Don't forward URLs, query strings or raw media IDs posing as titles. */
@@ -116,10 +127,10 @@ internal class HaPhotos(
             val photos = items.mapNotNull { (id, label) ->
                 if (!id.startsWith("$folder/")) return@mapNotNull null
                 val file = id.removePrefix("$folder/")
-                if (!segment(file)) return@mapNotNull null
+                if (!plain(id) || '/' in file || !named(file)) return@mapNotNull null
                 val key = "$generation-${ids.size}"
                 ids[key] = id
-                HomeAssistantImage(key, label.takeIf { segment(it) } ?: file)
+                HomeAssistantImage(key, listOf(label, file).firstOrNull(::label).orEmpty())
             }
             return photos to ids
         }

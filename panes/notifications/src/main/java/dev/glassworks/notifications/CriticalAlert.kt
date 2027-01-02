@@ -19,6 +19,8 @@ import dev.glassworks.notifications.NotificationStore.Entry
 import dev.glassworks.ui.Inter
 import dev.glassworks.ui.Motion
 import dev.glassworks.ui.OverlayStage
+import dev.glassworks.ui.Wrap
+import dev.glassworks.ui.focusRing
 import kotlin.math.cos
 
 /** The alert takes every tap, but only its own buttons can answer it. */
@@ -185,7 +187,7 @@ internal class CriticalAlert(private val owner: NotificationOverlay, private val
             heading.importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
             detail.importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
         }
-        private val buttons = NotificationOverlay.ButtonRows(context, owner.px(10f))
+        private val buttons = Wrap(context, owner.px(10f), owner.px(10f), free = 0.5f)
         private val body = scroll(words)
         private val actions = scroll(buttons)
 
@@ -217,7 +219,7 @@ internal class CriticalAlert(private val owner: NotificationOverlay, private val
                 minHeight = owner.px(48f)
                 setPadding(owner.px(22f), owner.px(10f), owner.px(22f), owner.px(10f))
                 background = if (first) g.surface(80f, look.primaryBg) else g.surface(80f, look.raised, look.edge)
-                isFocusable = true
+                focusRing()
                 setOnClickListener { if (active && panel === this@Panel && touch) act() }
             })
         }

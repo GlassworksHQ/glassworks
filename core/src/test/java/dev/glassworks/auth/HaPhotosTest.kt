@@ -4,6 +4,7 @@
 
 package dev.glassworks.auth
 
+import dev.glassworks.shards.HaPhotos
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Test
@@ -43,4 +44,28 @@ class HaPhotosTest {
         assertEquals("$folder/sunset.jpg", calls.last().getString("media_content_id"))
         assertEquals(null, resolve("video/mp4"))
     }
+
+    /** As people type a folder, and as cameras and people name their files. */
+    @Test fun foldersAndFilesInTheWaysPeopleNameThem() {
+        val trips = HaPhotos.ROOT + "/Trips"
+        for (typed in listOf("Trips", "/Trips", "Trips/", "/Trips/", " Trips ", "$trips/")) assertEquals(typed, trips, HaPhotos.folderId(typed))
+        assertEquals("$trips/2026", HaPhotos.folderId("/Trips/2026/"))
+        assertEquals("$trips/50% off, 10:30", HaPhotos.folderId("Trips/50% off, 10:30"))
+        for (typed in listOf("", "/", " ")) assertEquals("\"$typed\"", HaPhotos.ROOT, HaPhotos.folderId(typed))
+        for (typed in listOf("../secret", "Trips/..", "Trips/./x", "Trips\\x", "Trips/\u0000", "Trips//2026", "http://192.0.2.10/x", "%2E%2e", "Trips%2f..") + NOT_NAMES) assertEquals(typed, null, HaPhotos.folderId(typed))
+        val files = listOf("2026-08-14 10:30.jpg", "50% off.jpg", "a=b.jpg", "x.jpg")
+        val (photos, ids) = HaPhotos.handles(trips, files.map { "$trips/$it" to it } + ("$trips/../x.jpg" to "x") + ("$trips/a/b.jpg" to "b") + NOT_NAMES.map { "$trips/$it" to "x" }, 1)
+        // A source's word for a picture is shown only when it's a name, and so is the file's. Else there's none.
+        assertEquals(listOf("", "50% off.jpg", "", "x.jpg"), photos.map { it.title })
+        assertEquals(files.map { "$trips/$it" }, ids.values.toList())
+        for (said in NOT_NAMES + "http://192.0.2.10/x.jpg" + "a=b" + "media-source://x/y") {
+            assertEquals("x.jpg", HaPhotos.handles(trips, listOf("$trips/x.jpg" to said), 1).first.single().title)
+            assertEquals("", HaPhotos.handles(trips, listOf("$trips/10:30.jpg" to said), 1).first.single().title)
+        }
+    }
+
+    /** Queries, also over more than one folder, fragments, and what only looks like a name because it's escaped, once or twice. */
+    private val NOT_NAMES = listOf(
+        "x?token=made-up", "a?redirect/b=1", "x?token", "50% off?", "x?token%3d1", "x#part", "a%252e", "a%252f..", "%255c", "x%00", "x%0a", "x%0D", "x%3f", "x%23", "x\u0001",
+    )
 }

@@ -662,6 +662,16 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
         // Improv-aware from the start: KioskService (which registers the provider) starts after this.
         wifiStatus = ImprovWifiStatus(this) { wifiSetupUnlocked }
         root = object : android.widget.FrameLayout(this) {
+            override fun addChildrenForAccessibility(out: ArrayList<View>) {
+                super.addChildrenForAccessibility(out)
+                topLayer.keepReachable(out)
+            }
+
+            override fun addFocusables(views: ArrayList<View>?, direction: Int, focusableMode: Int) {
+                super.addFocusables(views, direction, focusableMode)
+                views?.let(topLayer::keepReachable)
+            }
+
             override fun drawChild(canvas: android.graphics.Canvas, child: View, drawingTime: Long): Boolean {
                 val menu = settingsOverlay
                 if (menu != null && menu.isOpaqueCover &&
@@ -2323,7 +2333,9 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
     override fun dispatchKeyEvent(event: android.view.KeyEvent): Boolean {
         if (handedOver) return super.dispatchKeyEvent(event)
         if (wifiSetupUnlocked) wifiSetupTouchedAt = SystemClock.elapsedRealtime()
-        return wakesByKey(event) || super.dispatchKeyEvent(event)
+        if (wakesByKey(event)) return true
+        if (topLayer.takesKey(event, menu = setupShowing || settingsShowing || threadJoinOverlay.isShowing)) return true
+        return super.dispatchKeyEvent(event)
     }
 
     /** Every touch and key that gets as far as the page. */
@@ -2339,6 +2351,9 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
 
     /** What has only a part of the screen and can't wait: a small call, a notification's card. */
     private fun urgentShowing() = extensionLayer?.urgentShowing == true || overlays.any { (it.view as? IdleInterruption)?.interruptsIdle == true }
+
+    /** What can be read, have the focus and hear a key while a layer has the screen to itself. */
+    private val topLayer by lazy { TopLayer(root, { overlays }, { extensionLayer }) }
 
     private val secondTap by lazy { SecondTap(this, ::screenTaken) }
 
@@ -2496,6 +2511,7 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
             if (showing) root.hideKeyboard()
             behind.settings = showing
             cover.settings = showing
+            extensionLayer?.menuShowing(showing)
         }
     }.also { menu ->
         settingsOverlay = menu
@@ -2730,6 +2746,7 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
     @Deprecated("Deprecated in Java")
     override fun onBackPressed() {
         // The topmost layer only. Give pane layers and setup first refusal before the shard layer.
+        if (settingsShowing && extensionLayer?.let { it.overMenu && it.back() } == true) return
         settingsOverlay?.takeIf { it.isShowing }?.let { it.back(); return }
         if (backLayers().any { it.back() }) return
         if (setupOverlay?.back() == true) return

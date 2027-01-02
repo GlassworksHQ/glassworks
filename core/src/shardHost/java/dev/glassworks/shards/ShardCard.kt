@@ -6,6 +6,7 @@ package dev.glassworks.shards
 
 import android.graphics.RectF
 import android.graphics.drawable.GradientDrawable
+import android.util.Size
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
@@ -29,13 +30,7 @@ internal class ShardCard(
     private val g: Glass, name: String, motion: QuietMotion, touch: Boolean, close: () -> Unit,
 ) : QuietCard(g.context, motion) {
     private val source = g.text(14f, weight = Inter.MEDIUM).apply { text = name }
-    val cross = g.text(22f, weight = Inter.LIGHT).apply {
-        text = "×"
-        gravity = Gravity.END or Gravity.CENTER_VERTICAL
-        minimumWidth = g.px(44f)
-        minimumHeight = g.px(44f)
-        setOnClickListener { close() }
-    }
+    val cross = g.cross(g.colors.tx, null, close)
     private val glass = GradientDrawable()
     // A horizontal scroller normally gives its child unlimited width. Only a fixed-width
     // shard gets more than the viewport. Ordinary text still wraps at the card edge.
@@ -124,6 +119,10 @@ internal class ShardCard(
         cross.setTextColor(look.glassMu)
     }
 
+    /** The room it takes with the screen to itself, its margin included (px), once it was placed. */
+    var natural: Size? = null
+        private set
+
     override fun keepsGesture(e: MotionEvent) =
         e.y >= down.top && e.y < down.bottom && (across.canScrollHorizontally(-1) || across.canScrollHorizontally(1))
 
@@ -138,7 +137,10 @@ internal class ShardCard(
         if (moved && visible && isShown && !dragging) motion.glide(this, fromX, fromY)
     }
 
-    /** The higher layers never have to move for us. A covered card keeps its original deadline. */
+    /**
+     * In the top corner where the notifications' cards are, under those or beside them. Where there's too little room it scrolls. Only
+     * with none at all does it wait out of sight, and keeps its original deadline.
+     */
     fun place(w: Int, h: Int, column: RectF?, dock: RectF?, live: RectF?) {
         val square = w <= g.px(520f) && h <= g.px(520f)
         val margin = g.px(if (square) 12f else 16f)
@@ -152,6 +154,7 @@ internal class ShardCard(
         fun fit(room: Int) = measure(MeasureSpec.makeMeasureSpec(width, MeasureSpec.EXACTLY),
             MeasureSpec.makeMeasureSpec(room.coerceAtLeast(1), MeasureSpec.AT_MOST))
         fit(h - 2 * margin)
+        natural = Size(width + margin, measuredHeight + margin)
         val lp = layoutParams as FrameLayout.LayoutParams
         fun tryAt(x: Int, start: Int, shrink: Boolean = false): Boolean {
             if (x < margin) return false
@@ -187,8 +190,10 @@ internal class ShardCard(
             return true
         }
         val right = w - margin - width
-        val fits = if (column == null) tryAt(right, margin, shrink = true)
-        else tryAt(right, ceil(column.bottom).toInt() + gap) || tryAt(column.left.toInt() - gap - width, margin)
+        val fits = if (column == null) tryAt(right, margin, shrink = true) else {
+            val under = ceil(column.bottom).toInt() + gap
+            tryAt(right, under) || tryAt(column.left.toInt() - gap - width, margin) || tryAt(right, under, shrink = true)
+        }
         visibility = if (fits) VISIBLE else INVISIBLE
     }
 }

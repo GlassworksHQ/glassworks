@@ -123,7 +123,7 @@ class NotificationsMockups {
     }
 
     private val images = NotificationImages { ImageFetch.Ok(porchJpeg, "image/jpeg") }
-    private val noSignIn = NotificationImages { ImageFetch.Failed("the panel isn't signed in to Home Assistant") }
+    private val noSignIn = NotificationImages { ImageFetch.Failed(HaImages.SIGNED_OUT) }
 
     private fun shot(name: String, state: NotificationsHub.State, door: Boolean = false, imgs: NotificationImages = images, then: (NotificationOverlay) -> Unit = {}) {
         val root = Mockup.show(FrameLayout(Mockup.activity()))

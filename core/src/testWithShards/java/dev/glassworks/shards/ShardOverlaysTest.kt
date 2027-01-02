@@ -95,14 +95,18 @@ class ShardOverlaysTest {
     }
 
     @Test @Config(qualifiers = "mdpi")
-    fun tallCardsFitLeftOrWaitAndClearTheDockAndLiveRow() {
+    fun tallCardsFitLeftOrUnderOrWaitAndClearTheDockAndLiveRow() {
         val view = View(app).apply { minimumHeight = 600 }
         val handle = host.show(view, OverlayOptions(5000))
         val card = place()
         assertEquals(1064, card.left)
         manager.keepClear(RectF(1064f, 16f, 1424f, 210f), null, null)
         assertEquals(696, place().left)
+        // Under a notification's card on a square panel it scrolls in what's left. Only without room for that it waits.
         manager.keepClear(RectF(12f, 12f, 468f, 210f), null, null)
+        assertEquals(View.VISIBLE, place(480, 480).visibility)
+        assertEquals(218 to 468, card.top to card.bottom)
+        manager.keepClear(RectF(12f, 12f, 468f, 400f), null, null)
         assertEquals(View.INVISIBLE, place(480, 480).visibility)
         assertFalse(handle.isShowing)
         manager.keepClear(null, RectF(170f, 12f, 310f, 58f), RectF(110f, 66f, 370f, 112f))
@@ -118,9 +122,9 @@ class ShardOverlaysTest {
     @Test @Config(sdk = [23, 34], qualifiers = "mdpi")
     fun backSkipsCardsWaitingForRoomEvenBeforeTheirFirstLayout() {
         layer.layout(0, 0, 480, 480)
-        manager.keepClear(RectF(12f, 12f, 468f, 210f), null, null)
+        manager.keepClear(RectF(12f, 12f, 468f, 352f), null, null)
         val options = OverlayOptions(5000)
-        val short = host.showText("Title", "Message", options)
+        val short = host.show(View(app).apply { minimumHeight = 10 }, options)
         val other = manager.Host("scanner", "Scanner") { it() }
         val tall = other.show(View(app).apply { minimumHeight = 420 }, options)
         assertFalse(tall.isShowing)
@@ -695,6 +699,8 @@ class ShardOverlaysTest {
             layout()
         }
 
+        fun texts(text: String) = texts(root).filter { it.text.toString() == text }
+
         fun layout() {
             root.measure(View.MeasureSpec.makeMeasureSpec(1440, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(720, View.MeasureSpec.EXACTLY))
             root.layout(0, 0, 1440, 720)
@@ -1124,5 +1130,67 @@ class ShardOverlaysTest {
         assertEquals("a new view brings the new colors", dev.glassworks.ui.OverlayLook(prefs.overlayPick.palette).glassMu, close.currentTextColor)
         assertTrue(before != close.currentTextColor)
         overlay.dismiss()
+    }
+
+    /** A notification's card makes room for it, once it knows how much. */
+    @Test @Config(qualifiers = "mdpi")
+    fun aSmallCardSaysTheRoomItNeedsAndACallDoesnt() {
+        val told = ArrayList<android.util.Size?>()
+        manager.onRoom = { told += it }
+        val handle = host.show(View(app).apply { minimumHeight = 200 }, OverlayOptions(5_000))
+        place(480, 480)
+        loop.idle()
+        assertEquals(468, told.last()!!.width)
+        assertTrue("${told.last()}", told.last()!!.height in 200..320)
+        handle.update(View(app), urgent)
+        layer.layout(0, 0, 480, 480)
+        loop.idle()
+        assertEquals(null, told.last())
+        handle.dismiss()
+    }
+
+    /** What a shard says about a tap on its settings page is said there, also under Do not disturb. Another shard's card and a call stay under the menu. */
+    @Test fun aCardAboutATapInTheSettingsMenuShowsOverIt() {
+        val screen = Screen()
+        fun over(text: String) = screen.texts(text).any { v -> generateSequence(v as View) { it.parent as? View }.first { it.parent === screen.root }.z > screen.menu.z }
+        val call = screen.overlays.Host("phone", "Phone") { it() }.show(TextView(app).apply { text = "On a call" }, urgent)
+        screen.menu.visibility = View.VISIBLE // opened again during the call
+        val intercom = screen.overlays.Host("intercom", "Intercom") { it() }
+        screen.overlays.asked("intercom") // in Manage, with the menu closed
+        screen.overlays.menuShowing(true)
+        val other = screen.overlays.Host("scanner", "Scanner") { it() }.showText("Ready", "Hold a code up", OverlayOptions(60_000))
+        loop.idle()
+        assertFalse(screen.overlays.overMenu)
+        screen.overlays.asked("intercom")
+        // A notification's card is under the menu: nothing to keep clear of.
+        screen.overlays.keepClear(RectF(0f, 0f, 1440f, 700f), null, null)
+        val card = intercom.showText("Kitchen", "That's no panel's address", OverlayOptions(60_000))
+        loop.idle()
+        assertTrue(card.isShowing && screen.overlays.overMenu)
+        assertTrue("Kitchen's only", over("That's no panel's address") && !over("Hold a code up") && !over("On a call"))
+        assertTrue("the call goes on", call.isShowing)
+        screen.layout()
+        val close = screen.texts("×").last { v -> generateSequence(v as View) { it.parent as? View }.first { it.parent === screen.root }.z > screen.menu.z }
+        screen.tap(close)
+        assertFalse("its cross takes the tap", card.isShowing)
+        assertEquals(0, screen.menuTouches)
+        assertFalse(screen.overlays.overMenu)
+        intercom.showText("Kitchen", "That's no panel's address", OverlayOptions(60_000))
+        screen.overlays.menuShowing(false)
+        loop.idle()
+        assertFalse("the menu is gone", screen.overlays.overMenu)
+        assertTrue("it's among the others", screen.texts("That's no panel's address").isNotEmpty() && !over("That's no panel's address"))
+        other.dismiss()
+        call.dismiss()
+        screen.overlays.detach(screen.shards)
+    }
+
+    @Test fun anAnswerToATapDoesntWaitForDoNotDisturb() {
+        quiet = true
+        layer.layout(0, 0, 1440, 720)
+        manager.menuShowing(true)
+        assertFalse(host.showText("Title", "Message", OverlayOptions(5_000)).isShowing)
+        manager.asked("hello")
+        assertTrue(host.showText("Title", "Message", OverlayOptions(5_000)).isShowing)
     }
 }
