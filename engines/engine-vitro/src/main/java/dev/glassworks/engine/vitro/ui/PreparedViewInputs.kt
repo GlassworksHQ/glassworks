@@ -58,7 +58,8 @@ internal fun CardConfig.readyAhead(): Boolean {
     return childCards.all(CardConfig::readyAhead)
 }
 
-internal fun CardConfig.needsParts(): Boolean = splittableContainer() && stepSize() > MOST_AT_ONCE
+internal fun CardConfig.needsParts(): Boolean =
+    splittableContainer() && (stepSize() > MOST_AT_ONCE || (type == "entities" && (raw.optJSONArray("entities")?.length() ?: 0) >= 4))
 
 // A wrapper that finishes by inspecting or restyling its children must still fit in one step.
 internal fun CardConfig.splittableContainer(): Boolean = when (type) {

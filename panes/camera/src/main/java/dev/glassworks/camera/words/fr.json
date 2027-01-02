@@ -1,5 +1,5 @@
 {
-  "name": "Camera",
+  "name": "Caméra",
   "does": "Réveille l’écran en cas de mouvement, en ignorant les variations de lumière. Propose aussi des instantanés et un flux ONVIF si tu les autorises.",
   "blueprints": [
     {

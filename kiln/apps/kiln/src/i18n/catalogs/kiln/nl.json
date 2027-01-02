@@ -617,7 +617,7 @@
   "handoff.empty": "Er zijn geen actieve rapporten in deze browser.",
   "handoff.elsewhere": "Deze browser heeft geen ontvangstbewijs voor de link. Open de link in de browser waarmee je het rapport hebt verstuurd.",
   "handoff.until": "Verloopt op {when}",
-  "handoff.contactHint": "Een e-mailadres, of je naam op GitHub of Discord",
+  "handoff.contactHint": "E-mail, GitHub of Discord",
   "handoff.contactMail": "We mailen je hier als we je rapport hebben en als we antwoorden. Je adres wordt nooit openbaar en we verwijderen het met het rapport.",
   "handoff.contactMailReply": "We mailen ons antwoord hierheen. Je adres wordt nooit openbaar en we verwijderen het met het rapport.",
   "handoff.contactPrivacy": "Meer over privacy",

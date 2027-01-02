@@ -617,7 +617,7 @@
   "handoff.empty": "Não há relatórios ativos neste navegador.",
   "handoff.elsewhere": "Este navegador não tem comprovante para o link. Abra-o no navegador usado para enviar o relatório.",
   "handoff.until": "Expira em {when}",
-  "handoff.contactHint": "Um e-mail, ou seu nome no GitHub ou Discord",
+  "handoff.contactHint": "E-mail, GitHub ou Discord",
   "handoff.contactMail": "Vamos escrever para cá quando o relatório chegar e quando respondermos. Seu endereço nunca fica público, e nós o excluímos junto com o relatório.",
   "handoff.contactMailReply": "Vamos enviar nossa resposta para cá. Seu endereço nunca fica público, e nós o excluímos junto com o relatório.",
   "handoff.contactPrivacy": "Mais sobre privacidade",

@@ -1,5 +1,5 @@
 {
-  "name": "Camera",
+  "name": "Câmera",
   "does": "Ativa a tela ao detectar movimento, ignorando mudanças de iluminação. Se você permitir, também oferece capturas e transmissão ONVIF.",
   "blueprints": [
     {

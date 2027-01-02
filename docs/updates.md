@@ -27,7 +27,7 @@ For APK installs, check **Silent updates** in Home Assistant or on the **Device*
 
 | Device / setup | Installs silently? | What is needed |
 |---|---|---|
-| **Aqara S1 Plus** (installed with Kiln) | Yes | Handled automatically by the boot image's root update service. |
+| **Full device frames** (installed with Kiln: Aqara S1 Plus, Shelly Wall Display X1i/X2i/XL, SONOFF NSPanel Pro 120 and Gen 2, Dahua VTH5341G-W, lululemon Studio Mirror 1.1) | Yes | Handled automatically by the boot image's root update service. |
 | **lululemon Studio Mirror** (installed with Kiln) | Yes | On the Glassworks image, Kiln installs Glassworks as a privileged system app in `/system/priv-app`. On the stock software, Kiln makes Glassworks the device owner. |
 | **Generic Android (Android 12 or newer)** | Yes if Glassworks is the [device owner](../frames/generic-android/README.md#device-owner) or qualifies for self-updates | As device owner, Glassworks needs no extra permission. Otherwise, the APK must meet Android’s target SDK requirement and you must allow **Install unknown apps** for Glassworks (*Settings → Apps → Glassworks → Install unknown apps*). Kiln can request this during USB install. Check **Silent updates** to confirm. |
 | **Generic Android (Android 6–11)** | Only as device owner | By default, Android asks for a tap on the screen to confirm each update. To enable hands-free updates, make Glassworks the device owner over adb (requires a device with no accounts, such as right after a factory reset). See [Device owner](../frames/generic-android/README.md#device-owner). |

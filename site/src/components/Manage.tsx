@@ -47,6 +47,7 @@ export function Row({
   sub,
   extra,
   end,
+  lang,
 }: {
   href: string;
   lead?: ReactNode;
@@ -54,6 +55,7 @@ export function Row({
   sub?: ReactNode;
   extra?: ReactNode;
   end?: ReactNode;
+  lang?: string;
 }) {
   const body = (
     <>
@@ -70,11 +72,11 @@ export function Row({
     </>
   );
   return /^https?:/.test(href) ? (
-    <a className={m.row} href={href}>
+    <a className={m.row} href={href} lang={lang}>
       {body}
     </a>
   ) : (
-    <Link className={m.row} href={href}>
+    <Link className={m.row} href={href} lang={lang}>
       {body}
     </Link>
   );

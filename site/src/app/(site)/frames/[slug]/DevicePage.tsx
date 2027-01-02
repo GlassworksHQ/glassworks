@@ -290,10 +290,10 @@ export async function DevicePage({ lang, slug }: { lang: string; slug: string })
             </ListCard>
             <ListCard id="frame-docs" title={t("device.docs")} aside={<Link href={`/docs/frames/${d.id}`}>{t("device.docs.all")} ›</Link>}>
               {guides.map((g) => (
-                <Row key={g.url} href={g.url} title={g.title} sub={g.covers} />
+                <Row key={g.url} href={g.url} title={g.title} sub={g.covers} lang="en" />
               ))}
+              {!guides.length && <Row href={`/docs/frames/${d.id}`} title={t("device.about")} sub={t("device.about.sub")} />}
               {notes > 0 && <Row href={researchUrl(d.id)} title={t("foot.research")} sub={t("device.notes", { count: notes })} />}
-              {!guides.length && !notes && <Row href={`/docs/frames/${d.id}`} title={t("device.about")} sub={t("device.about.sub")} />}
             </ListCard>
           </div>
         </div>

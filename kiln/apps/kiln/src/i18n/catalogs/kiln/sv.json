@@ -617,7 +617,7 @@
   "handoff.empty": "Det finns inga aktiva rapporter i den här webbläsaren.",
   "handoff.elsewhere": "Den här webbläsaren har inget kvitto för länken. Öppna den i webbläsaren du använde för att skicka rapporten.",
   "handoff.until": "Går ut {when}",
-  "handoff.contactHint": "En e-postadress, eller ditt namn på GitHub eller Discord",
+  "handoff.contactHint": "E-post, GitHub eller Discord",
   "handoff.contactMail": "Vi mejlar dig hit när vi har din rapport och när vi svarar. Din adress blir aldrig offentlig, och vi raderar den med rapporten.",
   "handoff.contactMailReply": "Vi mejlar vårt svar hit. Din adress blir aldrig offentlig, och vi raderar den med rapporten.",
   "handoff.contactPrivacy": "Mer om integritet",

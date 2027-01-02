@@ -1,5 +1,5 @@
 {
-  "name": "Camera",
+  "name": "Kamera",
   "does": "Väcker skärmen vid rörelse, men inte om bara ljuset ändras. Om du tillåter det kan kameran också ta bilder och strömma video via ONVIF.",
   "blueprints": [
     {

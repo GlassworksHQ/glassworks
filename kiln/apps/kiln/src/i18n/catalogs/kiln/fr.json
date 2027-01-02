@@ -617,7 +617,7 @@
   "handoff.empty": "Il n’y a aucun rapport actif dans ce navigateur.",
   "handoff.elsewhere": "Ce navigateur n’a pas de reçu pour ce lien. Ouvre-le dans le navigateur utilisé pour envoyer le rapport.",
   "handoff.until": "Expire le {when}",
-  "handoff.contactHint": "Un e-mail, ou ton nom GitHub ou Discord",
+  "handoff.contactHint": "E-mail, GitHub ou Discord",
   "handoff.contactMail": "Nous t’écrirons ici quand nous aurons ton rapport et quand nous répondrons. Ton adresse n’est jamais rendue publique, et nous la supprimons avec le rapport.",
   "handoff.contactMailReply": "Nous enverrons notre réponse ici. Ton adresse n’est jamais rendue publique, et nous la supprimons avec le rapport.",
   "handoff.contactPrivacy": "En savoir plus sur la confidentialité",
