@@ -310,6 +310,32 @@ class HomeMovesTest {
         assertFalse(prefs.placeEnded)
     }
 
+    /** Somebody removed the panel in Home Assistant, which took its key back: nobody loses anything, and the next one can add it. */
+    @Test fun aPanelRemovedThereIsAskedNothingAndReadyForTheNextOne() {
+        added()
+        d.onService(home)
+        d.onService(other)
+        assertTrue(prefs.noiseKeyStore.save(null))
+        assertTrue(prefs.haRemoved)
+        assertNull(question(OTHER))
+        assertNull(save(OTHER))
+        assertNull(prefs.leftHome)
+        assertFalse("added nowhere, as far as setup knows", prefs.haSeen)
+        assertFalse(prefs.haRemoved)
+    }
+
+    /** As above, at home: its address changes, and setup doesn't come up over that. */
+    @Test fun aPanelRemovedThereStaysAsItIsWhereItIs() {
+        added()
+        d.onService(home)
+        prefs.noiseKeyStore.save(null)
+        up -= HOME
+        d.onService(home.copy(urls = listOf(MOVED)))
+        assertEquals(MOVED, prefs.haUrl)
+        assertTrue(prefs.haSeen && prefs.haRemoved)
+        assertNull(prefs.leftHome)
+    }
+
     /** From one to a second to a third: the key is still the first one's. */
     @Test fun theFirstOneStaysInQuestion() {
         added(typed = true)

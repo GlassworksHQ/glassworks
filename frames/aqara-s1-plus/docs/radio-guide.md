@@ -14,13 +14,13 @@ Choose a role using **Radio mode** in Home Assistant or under **Settings → Rad
 |---|---|---|
 | **Off** (default) | Radio stays idle and Aqara's stock radio services remain stopped | Ready |
 | **Zigbee coordinator (TCP)** | Hosts a Zigbee network over your LAN for ZHA or Zigbee2MQTT | Works with ZHA and Zigbee2MQTT |
-| **Zigbee router (repeater)** | Joins an existing Zigbee network to extend its mesh range | Works |
+| **Zigbee repeater** | Joins an existing Zigbee network to extend its mesh range | Works |
 | **Thread border router** | Runs a Thread border router for Home Assistant's OpenThread Border Router integration | Works |
-| **Thread router (repeater)** | Joins an existing Thread network to extend its mesh range | Works |
+| **Thread repeater** | Joins an existing Thread network to extend its mesh range | Works |
 
-Note the distinction between the two Thread roles: **Thread border router** creates and routes a Thread network to your LAN, while **Thread router (repeater)** simply joins a Thread network you already have (from Home Assistant's OpenThread Border Router or another border router) to extend coverage.
+Note the distinction between the two Thread roles: **Thread border router** creates and routes a Thread network to your LAN, while **Thread repeater** simply joins a Thread network you already have (from Home Assistant's OpenThread Border Router or another border router) to extend coverage.
 
-*(If you have automations written before v0.4.3, note that the repeater options were renamed from "Zigbee router" and "Thread router" to include "(repeater)".)*
+In Home Assistant, the two repeaters are the **Radio mode** options `Zigbee router (repeater)` and `Thread router (repeater)`. Use those names in automations. The names from before v0.4.3, without "(repeater)", still work.
 
 Whenever you change modes or troubleshoot a connection, check **Radio status** first—it reports what the radio is running and which clients are allowed to connect. Keep in mind that ZHA supports only one Zigbee coordinator per instance, and this radio cannot run Zigbee and Thread simultaneously.
 
@@ -55,7 +55,7 @@ Zigbee2MQTT requires a newer Zigbee stack than the one Aqara ships. Make sure yo
    ```
 4. If Zigbee2MQTT runs on a different machine than Home Assistant (Home Assistant add-ons share the same host), add that machine's IP address to **Radio allowed clients** (see [Who may connect](#who-may-connect)).
 
-ZHA works with the Silicon Labs 8.2.2 stack as well, and switching back to **Aqara 7.3.3** restores Aqara's stack and network untouched. Zigbee router mode always uses Aqara's stack.
+ZHA works with the Silicon Labs 8.2.2 stack as well, and switching back to **Aqara 7.3.3** restores Aqara's stack and network untouched. The Zigbee repeater always uses Aqara's stack.
 
 > [!TIP]
 > Zigbee2MQTT waits 5 seconds for a radio reset reply, and the Silicon Labs stack takes around 4.3 seconds to respond. If Zigbee2MQTT occasionally fails to start with a reset timeout, simply restart it and it will usually connect cleanly on the next try.
@@ -68,24 +68,24 @@ ZHA works with the Silicon Labs 8.2.2 stack as well, and switching back to **Aqa
 1. Set **Radio mode** to **Thread border router**.
 2. In Home Assistant, add the **OpenThread Border Router** integration and enter `http://<panel IP>:8081`. The panel's **Radio** settings page also displays this URL alongside a QR code that opens the setup dialog on your phone.
 
-By default, this mode forms a new Thread network—verified both as a standalone border router with Matter devices and alongside existing Home Assistant or Apple border routers, recovering cleanly after Wi-Fi drops and reboots. If you already run a Thread network and just want to extend its range, use **Thread router (repeater)** below instead. Joining the panel as a second border router on an existing Thread network currently requires manual CLI steps ([see the technical reference](radio.md#thread-border-router-build-profilebr-2026-11-10)).
+By default, this mode forms a new Thread network—verified both as a standalone border router with Matter devices and alongside existing Home Assistant or Apple border routers, recovering cleanly after Wi-Fi drops and reboots. If you already run a Thread network and just want to extend its range, use **Thread repeater** below instead. Joining the panel as a second border router on an existing Thread network currently requires manual CLI steps ([see the technical reference](radio.md#thread-border-router-build-profilebr-2026-11-10)).
 
 If the panel forms a separate Thread network while you already have one, both appear in Home Assistant under **Settings → Devices & services → Thread**—just keep your primary network marked as preferred.
 
 ## Repeater modes
 
-### Zigbee router (repeater)
+### Zigbee repeater
 
-1. Set **Radio mode** to **Zigbee router (repeater)**.
+1. Choose **Zigbee repeater** on the panel's Radio page, or set **Radio mode** to `Zigbee router (repeater)` in Home Assistant.
 2. Open pairing in ZHA (*Add device*—you can scan the QR code on the panel to open it quickly).
 3. While ZHA is listening, tap **Join Zigbee network** on the panel or in Home Assistant. ZHA adds the panel as a Zigbee router.
 4. To leave later, tap **Leave Zigbee network** and remove the device from ZHA.
 
-### Thread router (repeater)
+### Thread repeater
 
-1. Set **Radio mode** to **Thread router (repeater)**.
+1. Choose **Thread repeater** on the panel's Radio page, or set **Radio mode** to `Thread router (repeater)` in Home Assistant.
 2. Send your preferred Thread network credentials to the panel using either method:
-   - **Automatic (easiest):** Tap **Get it from Home Assistant** on the panel's Thread router card (or press **Join Home Assistant's Thread network** in Home Assistant). If the panel is signed in to Home Assistant as an administrator, it fetches your preferred Thread network automatically. Otherwise, scan the one-time QR code with your phone and sign in as a Home Assistant administrator; the panel reads the dataset once and immediately revokes that temporary login. Check **Thread join** in Home Assistant to follow progress.
+   - **Automatic (easiest):** Tap **Get it from Home Assistant** on the panel's Thread repeater card (or press **Join Home Assistant's Thread network** in Home Assistant). If the panel is signed in to Home Assistant as an administrator, it fetches your preferred Thread network automatically. Otherwise, scan the one-time QR code with your phone and sign in as a Home Assistant administrator; the panel reads the dataset once and immediately revokes that temporary login. Check **Thread join** in Home Assistant to follow progress.
    - **Manual copy:** Open Home Assistant's **Thread** page, tap the info icon (ⓘ) under your **Preferred network**, copy **Active dataset TLVs**, and paste it into the panel's **Thread dataset** field under **Configuration** in Home Assistant (or under **Advanced** on the panel, which also supports datasets longer than Home Assistant's 255-character limit). Extra spaces or line breaks are stripped automatically, and the field is write-only.
 3. Watch **Radio status**—it starts as *joined as a child* and promotes to *as a router* within a few minutes.
 

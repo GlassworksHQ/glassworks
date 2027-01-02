@@ -14,7 +14,7 @@ import { DevicePreviewStage, PanelStage, RecoveryStage, StackStage } from '../co
 import type { KilnFrame } from '@glassworks/kiln-core';
 import { useText } from '../i18n/I18n';
 import { useKilnT } from '../i18n/kiln';
-import { Browser, Connect, Done, Failure, Firing, SetUp, StorageCopy, Undo, UndoRemove, NeedsInstallScreen, SamePanelScreen, WrongFrameScreen, YourTurn, askTitle, isFoundState } from './screens';
+import { Browser, Connect, Done, Failure, Firing, SetUp, StorageCopy, Undo, UndoRemove, NeedsInstallScreen, SamePanelScreen, WrongFrameScreen, YourTurn, askTitle, isFoundState, switchOnWords } from './screens';
 import { backupTruth, canProveOriginal, detectClientOs, doneTitle, failureAdvice, isIdentifying, showsPanelWelcome, undoTruth, type TruthFrame } from './truth';
 import type { Session } from './session';
 import { ROUTES, status } from './routes';
@@ -72,6 +72,10 @@ export function announce(
   if (s.needsInstall) return t('needsInstall.title');
   if (s.screen === 'setup' && s.setup.phase === 'later') return t('later.title');
   if (s.screen === 'firing') {
+    if (s.heard !== undefined && frame?.recovery) {
+      const { title, todo } = switchOnWords(t, s.heard, { short: '', ...frame, recovery: frame.recovery });
+      return `${title}. ${todo}`;
+    }
     if (isIdentifying(s)) return t('connect.checking.title');
     if (!milestone) return '';
     return milestone.done ? t('wizard.announce.stepDone', { step: tx(milestone.text) }) : t('wizard.announce.step', { step: tx(milestone.text) });
@@ -84,7 +88,7 @@ export function announce(
     if (!s.done) return '';
     const title = s.flow === 'install' ? installedSays(t, s) : doneTitle(s.done, canProveOriginal(frame?.recipe ? { recipe: frame.recipe } : undefined), t, tx);
     const updates = shownUpdates(s.done, silent);
-    return updates ? t('wizard.announce.doneUpdates', { title, word: updates.tone === 'y' ? t('done.updates.on') : updates.word }) : t('wizard.announce.done', { title });
+    return updates ? t('wizard.announce.doneUpdates', { title, word: updates.tone === 'y' ? t('done.updates.on') : tx(updates.word) }) : t('wizard.announce.done', { title });
   }
   return '';
 }
@@ -142,6 +146,7 @@ function wizardStage(
   const backupPlateLabel = proveOrig ? t('stage.yourOriginal') : t('stage.yourBackup');
 
   if (s.screen === 'firing') {
+    if (s.heard !== undefined) return <RecoveryStage data={frame.recovery} pose="waiting" lamp={{ height: 0.68 }} />;
     const writesLoader = Boolean(frame.recipe.fel.writes);
     if (isFoundState(s, writesLoader)) {
       if (!connectShowsRecovery) {
@@ -259,7 +264,7 @@ export function Wizard({ session, frame: source, base }: { session: Session; fra
   }
   const stage = wizardStage(s, frame, false, connectShowsRecovery, t, session.standard.touch);
   const isConnectHowto = !s.wrongFrame && s.screen === 'connect' && connectShowsRecovery;
-  const foundHandoff = !s.wrongFrame && isFoundState(s, Boolean(frame.recipe.fel.writes));
+  const foundHandoff = !s.wrongFrame && (isFoundState(s, Boolean(frame.recipe.fel.writes)) || (s.flow === 'install' && s.heard !== undefined));
   const rawSteps = wizardNav(s, session);
   // Display-only rail adjustment: keep Connect highlighted on the transient Found screen until Installing begins.
   const displaySteps = foundHandoff && rawSteps.length >= 3
@@ -274,7 +279,7 @@ export function Wizard({ session, frame: source, base }: { session: Session; fra
       lock={lock}
       level={stackLevel(s)}
       error={s.screen === 'error' || !!s.wrongFrame}
-      chip={s.ask ? { kind: 'work', text: t('wizard.yourTurn') } : chip}
+      chip={s.ask || (s.heard !== undefined && s.heard !== 'talking') ? { kind: 'work', text: t('wizard.yourTurn') } : chip}
       stage={stage}
       howto={isConnectHowto}
       href={status(s) === 'idle' ? (r) => base + ROUTES[r] + (session.simulated && typeof location !== 'undefined' ? location.search : '') : undefined}

@@ -9,7 +9,7 @@ import type { FelDevice } from '@glassworks/fel';
 import { isMagiskPatched, loadCompressor, withVbmetaFlags } from '@glassworks/bootpatch';
 import { BootImageRefused } from '@glassworks/bootpatch/diagnostics';
 import { BACKUP_PREFIXES } from '@glassworks/frames/catalog';
-import { AssetError, Assets, BCB_BYTES, LoaderStopped, BackupIntegrityError, BackupRefused, BootMismatchError, LOADER_PUT_BACK, LOADER_STORAGE_ERROR, PendingReset, STORAGE_COPY, StartupUnconfirmed, StorageNotErased, WritesRefused, WipeRefused, assertNoPendingReset, backupFile, backupZip, checkRestorable, fmtSize, wipeMessage, type BackupFile, type BackupMeta, type InstallStop } from '@glassworks/kiln-core';
+import { AssetError, Assets, BCB_BYTES, LoaderStopped, SerialStopped, BackupIntegrityError, BackupRefused, BootMismatchError, LOADER_PUT_BACK, LOADER_STORAGE_ERROR, PendingReset, STORAGE_COPY, StartupUnconfirmed, StorageNotErased, WritesRefused, WipeRefused, assertNoPendingReset, backupFile, backupZip, checkRestorable, fmtSize, wipeMessage, type BackupFile, type BackupMeta, type Heard, type InstallStop } from '@glassworks/kiln-core';
 import { IMPROV_SOCKET } from '@glassworks/app-adb';
 import { SETUP_SOCKET, type PaneCard, type SetupState } from '@glassworks/setup-channel';
 import { PacketReader, PacketType, Rpc, State as ImprovState, frame as packet, parseResult, strings, type ByteStream } from '@glassworks/improv-serial';
@@ -25,8 +25,8 @@ import fixture from './dashboard-demo.json';
 import { FRAME_ID_PROP } from '../standard/ownInstall';
 import { Session, type SessionDeps } from './session';
 
-export const DEMOS = ['run', 'selftest', 'connect', 'connect-beta', 'connect-waiting', 'connect-found', 'wrong-device', 'same-panel', 'same-panel-unsure', 'needs-install', 'needs-install-app', 'ask-fastboot', 'install', 'install-loader', 'install-backup', 'install-saved', 'ask-adb', 'first-boot', 'app', 'app-update', 'app-installing', 'app-keyboard', 'wifi', 'wifi-new', 'wifi-fail', 'home-assistant', 'home-assistant-signed-in', 'dashboard', 'dashboard-many', 'shards', 'panes', 'panes-busy', 'panes-refused', 'radio', 'radio-next', 'radio-thread', 'radio-thread-old',
-  'done', 'done-old-boot', 'done-launchers', 'done-kept-newer', 'done-not-added', 'done-sign-in', 'done-no-wifi', 'done-older-app', 'done-all', 'done-fast-checking', 'done-fast-yes', 'done-fast-no', 'done-fast-memory', 'done-fast-again', 'done-fast-unknown', 'undo', 'undo-many', 'undo-damaged', 'undo-earlier', 'undo-checking', 'undo-none', 'undo-wrong-backup', 'undo-changed', 'undo-locked', 'undo-refused', 'undo-refused-splash', 'undo-remove', 'undo-remove-factory', 'undo-removing', 'undo-fw-mismatch', 'undo-fw-mismatch-match', 'undo-kernel-other', 'undo-kernel-match', 'undo-kernel-unknown', 'undo-radio-restart', 'undo-radio-booting', 'undo-radio-wait', 'undo-radio-reinstall', 'undo-radio-flash', 'undo-radio-no-image', 'undo-apps-back', 'undo-in-recovery', 'undo-still-on', 'undo-reset-no-usb', 'undo-unreadable', 'undo-connect', 'restore', 'undo-done', 'undo-done-skipped', 'undo-done-disabled', 'undo-disabled', 'undo-launcher-unknown', 'undo-admin', 'error', 'error-written', 'error-loader', 'error-loader-put-back', 'error-loader-copy', 'error-in-android', 'error-no-answer', 'error-stopped-again', 'error-maskrom', 'error-maskrom-again', 'error-denied', 'error-denied-written', 'error-undo-backup-refused', 'error-undo-wipe-refused', 'error-writes-refused', 'error-writes-stopped', 'error-undo-no-room', 'error-undo-other-request', 'error-undo-denied', 'error-pending-reset', 'error-pending-recovery', 'error-boot-mismatch', 'error-boot-interrupted',
+export const DEMOS = ['run', 'selftest', 'connect', 'connect-beta', 'connect-waiting', 'switch-on', 'switch-on-silent', 'switch-on-unreadable', 'switch-on-hears', 'switch-on-started', 'switch-on-passed', 'connect-found', 'wrong-device', 'same-panel', 'same-panel-unsure', 'needs-install', 'needs-install-app', 'ask-fastboot', 'install', 'install-loader', 'install-backup', 'install-saved', 'ask-adb', 'first-boot', 'app', 'app-update', 'app-installing', 'app-keyboard', 'wifi', 'wifi-new', 'wifi-fail', 'home-assistant', 'home-assistant-signed-in', 'dashboard', 'dashboard-many', 'shards', 'panes', 'panes-busy', 'panes-refused', 'radio', 'radio-next', 'radio-thread', 'radio-thread-old',
+  'done', 'done-old-boot', 'done-launchers', 'done-kept-newer', 'done-not-added', 'done-sign-in', 'done-no-wifi', 'done-older-app', 'done-all', 'done-fast-checking', 'done-fast-yes', 'done-fast-no', 'done-fast-memory', 'done-fast-again', 'done-fast-unknown', 'undo', 'undo-many', 'undo-damaged', 'undo-earlier', 'undo-checking', 'undo-none', 'undo-wrong-backup', 'undo-changed', 'undo-locked', 'undo-refused', 'undo-refused-splash', 'undo-remove', 'undo-remove-factory', 'undo-removing', 'undo-fw-mismatch', 'undo-fw-mismatch-match', 'undo-kernel-other', 'undo-kernel-match', 'undo-kernel-unknown', 'undo-radio-restart', 'undo-radio-booting', 'undo-radio-wait', 'undo-radio-reinstall', 'undo-radio-flash', 'undo-radio-no-image', 'undo-apps-back', 'undo-in-recovery', 'undo-still-on', 'undo-reset-no-usb', 'undo-unreadable', 'undo-connect', 'restore', 'undo-done', 'undo-done-skipped', 'undo-done-disabled', 'undo-disabled', 'undo-launcher-unknown', 'undo-admin', 'error', 'error-written', 'error-loader', 'error-loader-put-back', 'error-loader-copy', 'error-in-android', 'error-no-answer', 'error-stopped-again', 'error-maskrom', 'error-maskrom-again', 'error-serial-nothing', 'error-serial-unreadable', 'error-serial-started', 'error-serial-passed', 'error-serial-held', 'error-serial-gone', 'error-denied', 'error-denied-written', 'error-undo-backup-refused', 'error-undo-wipe-refused', 'error-writes-refused', 'error-writes-stopped', 'error-undo-no-room', 'error-undo-other-request', 'error-undo-denied', 'error-pending-reset', 'error-pending-recovery', 'error-boot-mismatch', 'error-boot-interrupted',
   'error-no-recovery', 'error-secure-boot', 'error-not-this-panel', 'error-wrong-chip', 'error-wrong-chip-known', 'error-usb-unreliable', 'error-download', 'error-release', 'error-no-release', 'error-not-started', 'error-not-started-again', 'error-adb-held',
   'ask-adb-empty', 'later', 'not-now', 'error-splash-logo', 'error-backup-verify', 'error-loader-unconfirmed',
   'error-backup-refused', 'error-nothing-picked', 'error-earlier', 'error-unknown', 'error-unknown-written'] as const;
@@ -427,6 +427,17 @@ export async function enterDemo(session: Session, d: DemoFrame, which: Demo): Pr
       return;
     case 'connect-waiting':
       dispatch({ type: 'busy', busy: 'connect' });
+      return;
+    case 'switch-on': // a serial console: the device has to be switched on now, and what Kiln hears of it
+    case 'switch-on-silent': // ...nothing for a while
+    case 'switch-on-unreadable':
+    case 'switch-on-hears':
+    case 'switch-on-started':
+    case 'switch-on-passed':
+      if (!frame.recovery.uart) return;
+      dispatch({ type: 'start', flow: 'install', now: Date.now() - (which === 'switch-on-silent' ? 40_000 : 2000) });
+      progress(0.005, 'boot', t('connect.checking.step'), '');
+      dispatch({ type: 'heard', heard: SWITCH_ON[which] });
       return;
     case 'connect-found':
       dispatch({ type: 'start', flow: 'install', now: Date.now() });
@@ -878,6 +889,10 @@ export async function enterDemo(session: Session, d: DemoFrame, which: Demo): Pr
   }
 }
 
+const SWITCH_ON = {
+  'switch-on': 'nothing', 'switch-on-silent': 'nothing', 'switch-on-unreadable': 'unreadable', 'switch-on-hears': 'talking', 'switch-on-started': 'started', 'switch-on-passed': 'passed',
+} as const satisfies Partial<Record<Demo, Heard>>;
+
 const noAnswer = (maskromHint = false) => ({
   error: new LoaderStopped('silent', new Error('USB read timed out after 10 s').message, { maskromHint }),
   at: 2,
@@ -891,6 +906,12 @@ const ERRORS: Partial<Record<Demo, { error: unknown; at: number; written?: Writt
   'error-maskrom-again': noAnswer(true),
   'error-no-answer': noAnswer(),
   'error-stopped-again': noAnswer(),
+  'error-serial-nothing': { error: new SerialStopped('nothing'), at: 2 },
+  'error-serial-unreadable': { error: new SerialStopped('unreadable'), at: 2 },
+  'error-serial-started': { error: new SerialStopped('started'), at: 2 },
+  'error-serial-passed': { error: new SerialStopped('passed'), at: 2 },
+  'error-serial-held': { error: new SerialStopped('held'), at: 1 },
+  'error-serial-gone': { error: new SerialStopped('gone'), at: 2 },
   'error-denied': { error: new Error('access denied'), at: 1 },
   'error-denied-written': { error: new Error('access denied'), at: 1, earlier: 'written' },
   'error-secure-boot': { error: new Error('secure boot is enabled on this chip (SID+0xa0 = 0x00000001): its boot ROM only runs signed code'), at: 1 },

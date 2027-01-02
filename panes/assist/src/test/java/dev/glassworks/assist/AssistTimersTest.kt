@@ -397,4 +397,32 @@ class AssistTimersTest {
         next()
         assertEquals(1, finishes.size)
     }
+
+    /** A call cut its chimes off. The app can restart before it's over. */
+    @Test fun aTimerCutOffByACallRingsAfterARestartUnlessSomebodyEndedIt() {
+        fun ringing(): AssistTimers {
+            events.clear()
+            val timers = start()
+            timers.tea(60)
+            timers.tea(0, false, TimerEventType.FINISHED)
+            timers.delivered(listOf("tea"))
+            next()
+            timers.unheard(listOf(PanelTimer("tea", "Tea", 60, 0, true), PanelTimer("", "No id", 60, 0, true)))
+            next()
+            events.clear()
+            return timers
+        }
+        ringing()
+        elapsed += 90_000
+        start()
+        assertEquals(listOf("tea"), finishes.map { it.id })
+        assertEquals("Tea" to 60, finishes.single().let { it.name to it.totalSeconds })
+        for (end in listOf<(AssistTimers) -> Unit>({ it.stopTimer("tea", false) }, { it.delivered(listOf("tea")) })) {
+            end(ringing())
+            next()
+            events.clear()
+            start()
+            assertTrue(finishes.isEmpty())
+        }
+    }
 }

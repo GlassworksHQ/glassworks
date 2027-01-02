@@ -10,7 +10,7 @@ type UndoMilestone = keyof typeof milestones;
 
 // Each attempt has one outcome. A retry after a stop starts a new attempt. Nothing is persisted or awaited.
 export class UndoMeasurement {
-  private run?: { frame: string; step: UndoStep; last: UndoMilestone; forgotten: number; facts: UndoFacts; restartError?: UndoResult };
+  private run?: { frame: string; step: UndoStep; last: UndoMilestone; forgotten: number; facts: UndoFacts; restartError?: UndoResult; stuck?: UndoResult };
   private readonly hidden = (e: PageTransitionEvent) => { if (!e.persisted) this.leave('tabClosed'); };
 
   begin(frame: string, step: UndoStep, simulated = false) {
@@ -28,6 +28,7 @@ export class UndoMeasurement {
     if (!this.run) return;
     this.run.step = step;
     if (step === 'recovery') this.run.restartError = undefined; // Trying the restart again.
+    else this.run.stuck = undefined;
     if (last && milestones[last] > milestones[this.run.last]) this.run.last = last;
     if (facts) Object.assign(this.run.facts, facts);
   }
@@ -54,8 +55,15 @@ export class UndoMeasurement {
     } catch { /* Don't let a broken error getter interrupt Undo. */ }
   }
 
+  /** What stands in its way while it waits for the device, which leaving now counts as (installs.ts `stuck`). Without one, it can go on. */
+  stuck(error?: unknown) {
+    if (!this.run) return;
+    this.run.stuck = error === undefined ? undefined
+      : { result: 'failure', reason: failureReason(classifyError(error)), detail: errorDetail(error) };
+  }
+
   leave(reason: 'leftFlow' | 'tabClosed' = 'leftFlow') {
-    const pending = this.run?.restartError;
+    const pending = this.run?.restartError ?? this.run?.stuck;
     this.end(() => pending ?? { result: 'abandoned', reason });
   }
 

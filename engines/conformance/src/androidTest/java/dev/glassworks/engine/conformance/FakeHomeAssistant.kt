@@ -133,6 +133,12 @@ class FakeHomeAssistant(port: Int = 0) {
             return
         }
         pages += p
+        if (p == PageAsksTest.FILE) {
+            out.write(("HTTP/1.1 200 OK\r\nContent-Type: application/octet-stream\r\nContent-Disposition: attachment; filename=made-up.tar\r\n" +
+                "Content-Length: 4\r\nConnection: close\r\n\r\nfile").toByteArray())
+            out.flush()
+            return
+        }
         if (p == "/auth/token") {
             val error = """{"error":"invalid_grant"}"""
             out.write(("HTTP/1.1 400 Bad Request\r\nContent-Type: application/json\r\n" +
@@ -145,6 +151,7 @@ class FakeHomeAssistant(port: Int = 0) {
             KEYBOARD_PAGE -> KEYBOARD
             KEYBOARD_SCROLL_PAGE -> KEYBOARD_SCROLL
             TYPING_PAGE -> TYPING
+            PageAsksTest.PAGE -> PageAsksTest.BODY
             "/capture" -> CrossOriginCaptureTest.FRAME
             else -> PAGE.replace("PATH", p.replace("<", "&lt;"))
         }.toByteArray()

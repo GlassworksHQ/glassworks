@@ -74,28 +74,17 @@ class WifiSettingsTest {
         assertTrue("omitted on Manage (no setup callback)", WifiSettings.items(change = null, connected = { false }, setup = null).isEmpty())
     }
 
+    /** Android 10 and 11 only take suggestions: offline, the way to setup stands alone, without a line that the app can't change Wi-Fi. */
+    @Test fun offlineTheWayToSetupIsntContradicted() {
+        val change = change(WifiChange.Block.SUGGESTIONS_ONLY)
+        val rows = WifiSettings.items(change, connected = { false }, setup = {})
+        assertEquals(listOf(WifiSettings.SETUP), rows.map { it.copyKey })
+        assertTrue("on Manage the line is all there is", WifiSettings.items(change, connected = { false }, setup = null).single() is dev.glassworks.pane.SettingsItem.Info)
+    }
+
     /** On a network that works but is the wrong one, the panel offers no Wi-Fi setup: Change has to be there, behind the same PIN. */
     @Test fun aWorkingNetworkCanAlwaysBeChanged() {
-        val change = WifiChange(object : WifiChange.Radio {
-            override fun block(): WifiChange.Block? = null
-            override fun current() = home
-            override fun on() = true
-            override fun inRange(name: String) = true
-            override fun boot(): String? = null
-            override fun useSaved(to: WifiChange.Network, done: (WifiChange.Joined) -> Unit) {}
-            override fun before(name: String) = WifiChange.Before()
-            override fun settle(p: WifiChange.Pending, stays: Boolean) = true
-            override fun join(name: String, password: String, done: (WifiChange.Joined) -> Unit) {}
-            override fun cancel() {}
-            override fun goBack(p: WifiChange.Pending, done: (Boolean) -> Unit) {}
-            override fun reaches(done: (Boolean) -> Unit) {}
-            override fun armHotspot() {}
-        }, object : WifiChange.Store {
-            override fun load(): WifiChange.Pending? = null
-            override fun choice(): WifiChange.Choice? = null
-            override fun choose(c: WifiChange.Choice?) = true
-            override fun save(p: WifiChange.Pending?) = true
-        }, clock = { 0L }, schedule = { _, _ -> {} })
+        val change = change(null)
         // Without the setup row's opener (the app gives none while a network is up), and with it.
         for (setup in listOf<(() -> Unit)?>(null, {})) {
             val items = WifiSettings.items(change, connected = { true }, setup = setup)
@@ -103,4 +92,25 @@ class WifiSettingsTest {
             assertTrue("no setup row", items.none { it.copyKey == WifiSettings.SETUP })
         }
     }
+
+    private fun change(block: WifiChange.Block?) = WifiChange(object : WifiChange.Radio {
+        override fun block() = block
+        override fun current() = home
+        override fun on() = true
+        override fun inRange(name: String) = true
+        override fun boot(): String? = null
+        override fun useSaved(to: WifiChange.Network, done: (WifiChange.Joined) -> Unit) {}
+        override fun before(name: String) = WifiChange.Before()
+        override fun settle(p: WifiChange.Pending, stays: Boolean) = true
+        override fun join(name: String, password: String, done: (WifiChange.Joined) -> Unit) {}
+        override fun cancel() {}
+        override fun goBack(p: WifiChange.Pending, done: (Boolean) -> Unit) {}
+        override fun reaches(done: (Boolean) -> Unit) {}
+        override fun armHotspot() {}
+    }, object : WifiChange.Store {
+        override fun load(): WifiChange.Pending? = null
+        override fun choice(): WifiChange.Choice? = null
+        override fun choose(c: WifiChange.Choice?) = true
+        override fun save(p: WifiChange.Pending?) = true
+        }, clock = { 0L }, schedule = { _, _ -> {} })
 }

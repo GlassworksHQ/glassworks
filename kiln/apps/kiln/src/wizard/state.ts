@@ -2,7 +2,7 @@
 // data. Every change goes through `reduce`; the rail, the stack, the plain log and the chip are
 // derived from it by the selectors below, so a screen never keeps its own copy.
 import type { DetectedFrame } from '@glassworks/frames/catalog';
-import { LOADER_KEPT, LOADER_PUT_BACK, type AskKind, type BackupMeta, type PartState, type PendingResetKind, type Phase, type Progress } from '@glassworks/kiln-core';
+import { LOADER_KEPT, LOADER_PUT_BACK, type AskKind, type BackupMeta, type Heard, type PartState, type PendingResetKind, type Phase, type Progress, type SerialStopWhy } from '@glassworks/kiln-core';
 import { validHaUrl, type SetupState } from '@glassworks/setup-channel';
 import type { Go } from '../components/Nav';
 import { kilnText as t } from '../i18n/kiln';
@@ -103,6 +103,8 @@ export interface Failure {
   connectHelp?: boolean;
   /** Show the frame’s recovery steps. Android is a wrong pick, MaskROM is a hint from an unanswered chip query. */
   startOver?: 'android' | 'maskrom' | 'again';
+  /** The wait at the serial console stopped (kiln-core serial.ts): the frame's note on its adapter goes along. */
+  serial?: SerialStopWhy;
   /** The chip a panel in its Loader named, when it isn't the chosen frame's and nothing was written (wrongChip.ts). */
   otherChip?: string;
   /** Set when Keep or Install stopped for a waiting bootloader command in `misc` (no write, no restart). */
@@ -241,6 +243,8 @@ export interface DoneState {
   updatesState?: string;
   /** Apps left on the device that may take the screen from ours, by package (AppResult). */
   otherLaunchers?: string[];
+  /** The home screen isn't Glassworks' yet. */
+  homeLeft?: HomeLeft;
   /** The newer version of the app the device had already, which stayed. */
   keptNewer?: string;
   /** Whether the app opens fast, once Kiln knows; none when the install started no such job (Android 6), or after a reload. */
@@ -260,8 +264,15 @@ export function doneHa(st: Pick<SetupState, 'ip' | 'online' | 'ha'>): DoneHa {
   return { ...(left ? { left } : {}), ...(added ? { added: true } : {}), signedIn, ...(url && validHaUrl(url) ? { url: `${new URL(url).origin}/config/integrations` } : {}) };
 }
 
-/** What an install's Done has left to do, in its order: a backup that is only in this browser, then Home Assistant. */
-export const stillLeft = (s: Pick<WizardState, 'done' | 'downloaded'>): ('backup' | 'ha')[] => [
+/** Why the home button doesn't open Glassworks. `held`: the app Android won't turn off for Kiln, by name; `opened`: the activity that opened instead. */
+export interface HomeLeft { held?: string; opened?: string }
+
+/** Set-up follows an install of the app alone: what it left undone, and whether Done was reached (`finished`). */
+export interface AppInstall { homeLeft?: HomeLeft; finished?: true }
+
+/** What an install's Done has left to do, in its order: the home screen, a backup that is only in this browser, then Home Assistant. */
+export const stillLeft = (s: Pick<WizardState, 'done' | 'downloaded'>): ('home' | 'backup' | 'ha')[] => [
+  ...(s.done?.homeLeft ? ['home' as const] : []),
   ...(s.done?.backup && `${s.downloaded}.zip` !== s.done.backup.name ? ['backup' as const] : []),
   ...(s.done?.ha?.left ? ['ha' as const] : []),
 ];
@@ -292,6 +303,8 @@ export interface WizardState extends Partial<SetupOffers> {
   /** `notPicked`: the browser's list closed with nothing picked, so the panel may not have been in it yet */
   ask?: { kind: AskKind; busy: boolean; error?: string; notPicked?: boolean };
   progress: { overall: number; phase: Phase; title: string; sub: string; started: number };
+  /** Set while the device has to be switched on so Kiln can catch it, with what Kiln hears of it (kiln-core serial.ts). */
+  heard?: Heard;
   /** a write was flashed and verified: from here on, a failure has changed the panel */
   wrote: boolean;
   /**
@@ -354,6 +367,7 @@ export type Action =
   | { type: 'go'; screen: Screen; flow?: Flow }
   | { type: 'start'; flow: Flow; now: number }
   | { type: 'progress'; p: Progress }
+  | { type: 'heard'; heard?: Heard }
   | { type: 'log'; line: string }
   | { type: 'partition'; part: string; state: PartState; info: Omit<Part, 'state'> }
   | { type: 'ask'; kind: AskKind }
@@ -403,12 +417,12 @@ export function reduce(s: WizardState, a: Action): WizardState {
       // `wrote` and `touched` are this attempt's. Leaving the Error screen (Try again, Undo) starts the
       // next attempt clean; `changed` keeps the panel's history.
       const left = s.screen === 'error' ? { wrote: false, touched: false, putBack: false, loaderKept: false } : {};
-      return { ...s, ...left, screen: a.screen, flow: a.flow ?? s.flow, ask: undefined, loaderRestart: undefined, needsInstall: undefined };
+      return { ...s, ...left, screen: a.screen, flow: a.flow ?? s.flow, ask: undefined, heard: undefined, loaderRestart: undefined, needsInstall: undefined };
     }
     case 'recovery-method': return { ...s, recoveryMethod: a.id };
     case 'start':
       return {
-        ...s, flow: a.flow, screen: 'firing', ask: undefined, loaderRestart: undefined, wrote: false, touched: false, putBack: false, loaderKept: false, changedAtStart: s.changed,
+        ...s, flow: a.flow, screen: 'firing', ask: undefined, heard: undefined, loaderRestart: undefined, wrote: false, touched: false, putBack: false, loaderKept: false, changedAtStart: s.changed,
         log: [], parts: [], failure: undefined, backupSavedThisRun: false,
         // an install changes what undo would give back: a give-back before it no longer counts
         ...(a.flow === 'install' ? { undo: { ready: false, appsBack: false, tried: false, ...(s.undo.resetWaiting ? { resetWaiting: true as const } : {}) } } : {}),
@@ -421,6 +435,8 @@ export function reduce(s: WizardState, a: Action): WizardState {
       const touched = s.touched || a.p.phase === 'flash' || a.p.phase === 'verify';
       return { ...s, touched, changed: touched ? 'written' : s.changed, progress: { ...s.progress, overall, phase: a.p.phase, title: a.p.title, sub: a.p.sub } };
     }
+    case 'heard':
+      return s.heard === a.heard ? s : { ...s, heard: a.heard };
     case 'log': {
       const log = [...s.log, a.line].slice(-LOG_LIMIT);
       // the temporary loader went back on, verified: this attempt left the panel as it found it, and it restarted into Android
@@ -474,6 +490,7 @@ export function reduce(s: WizardState, a: Action): WizardState {
         ...s,
         screen: 'error',
         ask: undefined,
+        heard: undefined,
         failure: a.failure,
         ...(a.failure.pendingReset ? { undo: { ...s.undo, resetWaiting: true } } : {}),
       };

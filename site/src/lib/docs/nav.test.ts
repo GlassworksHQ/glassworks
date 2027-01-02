@@ -10,6 +10,9 @@ vi.mock("./index", () => ({
     { section: "notes", url: "/docs/frames/fixture-frame/notes/display", frame: "fixture-frame", title: "Display notes" },
     { section: "notes", url: "/docs/frames/tested-tablet/notes/bench", frame: "tested-tablet", title: "Bench notes" },
     { section: "developers", url: "/docs/principles", title: "Principles" },
+    { section: "developers", url: "/docs/shards", title: "Writing a shard", label: "Writing a shard" },
+    { section: "developers", url: "/docs/shards/sdk", title: "Shard SDK reference", label: "Shard SDK reference" },
+    { section: "developers", url: "/docs/shards/guestwifi", title: "Guest Wi-Fi" },
     { section: "developers", url: "/docs/libraries/site-ref", title: "Site reference", file: "site-ref" },
     { section: "developers", url: "/docs/libraries/external-ref", title: "External reference", file: "external-ref" },
     { section: "developers", url: "/docs/libraries/pending", title: "Pending library", file: "pending" },
@@ -67,6 +70,12 @@ describe("documentation tracks", () => {
       { label: "External reference", href: "/docs/libraries/external-ref" },
       { label: "API", href: "https://javadoc.io/doc/example/external-ref", aside: "javadoc.io", deep: true, plain: true },
       { label: "Pending library", href: "/docs/libraries/pending" },
+    ]);
+    const shardSdk = developers.groups.find(({ label }) => label === "Shard SDK");
+    expect(shardSdk?.items).toEqual([
+      { label: "Writing a shard", href: "/docs/shards" },
+      { label: "Shard SDK reference", href: "/docs/shards/sdk" },
+      { label: "Guest Wi-Fi", href: "/docs/shards/guestwifi", aside: "Example" },
     ]);
   });
 });

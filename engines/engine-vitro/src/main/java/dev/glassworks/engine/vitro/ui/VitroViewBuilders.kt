@@ -535,6 +535,9 @@ internal fun VitroView.followMushroomSize(card: CardConfig, slot: View, ctx: Vit
     }
 }
 
+private const val MASONRY_PREP_THRESHOLD = 40
+private const val MASONRY_PREP_BATCH = 16
+
 /**
  * HA's masonry view: the cards dealt into columns by [HaMasonry], the columns at most 500 px wide and centered
  * ([MasonryColumnsLayout]), `#columns { margin: 0 4px }` under the view's 4 px top padding, and each card in
@@ -542,45 +545,91 @@ internal fun VitroView.followMushroomSize(card: CardConfig, slot: View, ctx: Vit
  * `--masonry-view-padding` (Vitro's own) replaces the view's padding.
  */
 internal fun VitroView.buildMasonryLayout(cards: List<CardConfig>, ctx: VitroCardContext, widthDp: Int): View {
-    // A pinned card (card-mod `position: fixed`) goes to the overlay first: it takes no column and no weight.
-    val placed = cards.withIndex().filter { (_, card) -> !pinIfFixed(card, ctx) }
     val docked = sidebar.docked
-    val inputs = viewCache.preparedNative[scheduler.buildingIndex]
+    val viewIndex = scheduler.buildingIndex
+    val inputs = viewCache.preparedNative[viewIndex]
+    val deferred = scheduler.pendingSteps
+    val prep = scheduler.pendingPrep?.takeIf { scheduler.sliceAll && deferred != null && cards.size > MASONRY_PREP_THRESHOLD }
     val ahead = if (scheduler.sliceAll && inputs != null) cardsAhead(cards, inputs.web) else null
     val mixed = ahead != null && ahead.size < cards.size
     // Reading a deferred card's size must not register a missing-state watch for it.
     val states = CardStates(store, if (mixed) ::peekState else ::stateForBuild, ctx.haConfig())
-    val (placement, count) = HaMasonry.place(placed.map { it.value }, widthDp, states, docked) { shownNow(it, ctx) }
     // A view over the screensaver has a width of its own ([widthDp]).
-    val ofPage = scheduler.buildingIndex >= 0
+    val ofPage = viewIndex >= 0
     val row = MasonryColumnsLayout(context) { px(if ((if (ofPage) viewport.widthDp else widthDp) < 600) 600f else 500f) }.apply { applyViewPadding(this, ctx) }
-    val columns = (0 until count).map { cardColumn(ctx) }
+    val columns = ArrayList<CardColumn>()
     inputs?.partial = if (mixed) PreparedMasonry(ahead.orEmpty(), columns) else null
-    // Home Assistant deals the cards as the page opens: a condition may have turned since.
-    if (scheduler.sliceAll) inputs?.stillFits = {
-        val now = CardStates(store, ::peekState, ctx.haConfig())
-        HaMasonry.place(placed.map { it.value }, viewport.widthDp, now, sidebar.docked) { shownNow(it, ctx) }.first.contentEquals(placement)
-    }
-    columns.forEach { row.addView(it, LinearLayout.LayoutParams(0, WRAP_CONTENT)) }
-    val viewHasMoving = layerPool.cardLayers == LayerPool.CardLayers.BIG && placed.any { (_, card) -> keepsMoving(card, context) }
-    val columnHasMoving = BooleanArray(count)
-    val columnHasLive = BooleanArray(count)
-    if (viewHasMoving) {
-        placed.forEachIndexed { k, (_, card) ->
-            val colIdx = placement[k]
-            if (keepsMoving(card, context)) columnHasMoving[colIdx] = true
-            if (playsLiveVideo(card)) columnHasLive[colIdx] = true
+    val margin = cardMargin(ctx)
+    var viewportDp = viewport.heightPx / dp
+    var firstScreenDp = viewportDp * FIRST_SCREEN_SHARE
+
+    var placed: List<IndexedValue<CardConfig>>? = null
+    var placement = IntArray(0)
+    var count = 0
+    var sizes = DoubleArray(0)
+    var viewHasMoving = false
+    var columnHasMoving = BooleanArray(0)
+    var tops = DoubleArray(0)
+    var refreshed: DoubleArray? = null
+
+    fun takeTop(k: Int, card: CardConfig, precomputedSize: Double = Double.NaN): Double {
+        val column = placement[k]
+        val top = tops[column]
+        if (shownNow(card, ctx)) {
+            val s = if (precomputedSize.isNaN()) HaCardSize.of(card, { shownNow(it, ctx) }, states) else precomputedSize
+            tops[column] += s * 50.0 + margin[0] + margin[2]
         }
-        for (c in 0 until count) {
-            if (!columnHasMoving[c] && !columnHasLive[c]) layerPool.cacheStaticColumn(this, columns[c])
+        return top
+    }
+
+    fun ensurePlaced() {
+        if (placed != null) return
+        // A pinned card (card-mod `position: fixed`) goes to the overlay first: it takes no column and no weight.
+        val p = cards.withIndex().filter { (_, card) -> !pinIfFixed(card, ctx) }
+        val cardSizes = DoubleArray(p.size)
+        val (pl, cnt) = HaMasonry.place(p.map { it.value }, widthDp, states, docked, sizesOut = cardSizes) { shownNow(it, ctx) }
+        placed = p
+        placement = pl
+        count = cnt
+        sizes = cardSizes
+        tops = DoubleArray(cnt) { 4.0 }
+        if (scheduler.sliceAll) {
+            refreshed = DoubleArray(p.size)
+            // Home Assistant deals the cards as the page opens: a condition may have turned since.
+            inputs?.stillFits = {
+                val now = CardStates(store, ::peekState, ctx.haConfig())
+                HaMasonry.place(p.map { it.value }, viewport.widthDp, now, sidebar.docked) { shownNow(it, ctx) }.first.contentEquals(pl)
+            }
+        }
+        for (c in 0 until cnt) {
+            val col = cardColumn(ctx)
+            columns += col
+            row.addView(col, LinearLayout.LayoutParams(0, WRAP_CONTENT))
+        }
+        viewHasMoving = layerPool.cardLayers == LayerPool.CardLayers.BIG && p.any { (_, card) -> keepsMoving(card, context) }
+        columnHasMoving = BooleanArray(cnt)
+        if (viewHasMoving) {
+            val columnHasLive = BooleanArray(cnt)
+            p.forEachIndexed { k, (_, card) ->
+                val colIdx = pl[k]
+                if (keepsMoving(card, context)) columnHasMoving[colIdx] = true
+                if (playsLiveVideo(card)) columnHasLive[colIdx] = true
+            }
+            for (c in 0 until cnt) {
+                if (!columnHasMoving[c] && !columnHasLive[c]) layerPool.cacheStaticColumn(this, columns[c])
+            }
         }
     }
-    val viewIndex = scheduler.buildingIndex
+
+    // Before the count below is first asked for: a pinned card takes no column, and a count that changed here would build the
+    // page again at every layout. A page prepared in steps has none ([canPrepare]).
+    if (prep == null) ensurePlaced()
     // hui-masonry-view._updateColumns counts viewport media queries, then
     // subtracts one column for an open dock. A cached view checks on return.
     rebuildWhenOther(row, viewIndex) {
-        min(HaMasonry.available(viewport.widthDp, sidebar.docked), placed.size)
+        min(HaMasonry.available(viewport.widthDp, sidebar.docked), placed?.size ?: cards.size)
     }
+
     fun make(configIndex: Int, card: CardConfig, earlyCameras: Boolean, preferLayer: Boolean): View {
         val v = wrapVisibility(card, buildCard(card, ctx, fillViewport = false), ctx)
         clarity?.cardBuilt(viewIndex, configIndex, card, v)
@@ -589,58 +638,73 @@ internal fun VitroView.buildMasonryLayout(cards: List<CardConfig>, ctx: VitroCar
         if (earlyCameras) startCamerasEarly(v)
         return v
     }
-    val deferred = scheduler.pendingSteps
-    // The first screen: each card whose column, as HA's card sizes fill it (50 px a unit, and the card's margins),
-    // puts its top within it. Those are made and attached now, so the view's first frame shows that screen whole;
-    // the rest follow in chunks ([SlicedBuild]), or here too, outside a view build. Every column gets its first
-    // card now, so none changes width as the rest arrive. A card left for later holds its place in its column with
-    // an empty slot (GONE: no room, no margin), so a card built before the ones above it still lands in order.
-    // A card hidden now ([shownNow]: a conditional whose conditions don't hold, a card's `visibility`) still has
-    // its column, as in HA, but takes no room on the screen: it doesn't count toward it. One hidden now that's
-    // within the first screen is built with it (shown again, it's in place at once); one below it is built in its
-    // turn, and shows from then on if its conditions hold by then.
-    val margin = cardMargin(ctx)
-    var viewportDp = viewport.heightPx / dp
-    var firstScreenDp = viewportDp * FIRST_SCREEN_SHARE
-    val tops = DoubleArray(count) { 4.0 }
-    fun takeTop(k: Int, card: CardConfig): Double {
-        val column = placement[k]
-        val top = tops[column]
-        if (shownNow(card, ctx)) tops[column] += HaCardSize.of(card, { shownNow(it, ctx) }, states) * 50.0 + margin[0] + margin[2]
-        return top
-    }
+
     // The slots keep their columns. While the page waits, a condition can change the space above a slot, and the keyboard
     // or a bar the height of the screen.
-    val refreshed = if (scheduler.sliceAll) DoubleArray(placed.size) else null
-    if (refreshed != null) scheduler.pendingScreen = {
+    if (scheduler.sliceAll) scheduler.pendingScreen = {
         viewportDp = viewport.heightPx / dp
         firstScreenDp = viewportDp * FIRST_SCREEN_SHARE
-        tops.fill(4.0)
         val first = java.util.IdentityHashMap<CardConfig, Boolean>()
-        placed.forEachIndexed { k, (_, card) ->
-            refreshed[k] = takeTop(k, card)
-            first[card] = refreshed[k] < firstScreenDp || playsLiveVideo(card)
+        val existing = placed
+        if (existing != null) {
+            tops.fill(4.0)
+            val r = refreshed!!
+            existing.forEachIndexed { k, (_, card) ->
+                r[k] = takeTop(k, card)
+                first[card] = r[k] < firstScreenDp || playsLiveVideo(card)
+            }
+        } else {
+            val (pl, cnt) = HaMasonry.place(cards, widthDp, states, docked) { shownNow(it, ctx) }
+            val probeTops = DoubleArray(cnt) { 4.0 }
+            cards.forEachIndexed { k, card ->
+                val col = pl[k]
+                val top = probeTops[col]
+                if (shownNow(card, ctx)) probeTops[col] += HaCardSize.of(card, { shownNow(it, ctx) }, states) * 50.0 + margin[0] + margin[2]
+                first[card] = top < firstScreenDp || playsLiveVideo(card)
+            }
         }
         first
     }
-    placed.forEachIndexed { k, (configIndex, card) ->
-        val column = columns[placement[k]]
-        val top = takeTop(k, card)
-        if (refreshed != null) refreshed[k] = top
-        val onFirst = top < firstScreenDp || playsLiveVideo(card)
-        val preferLayer = viewHasMoving && columnHasMoving[placement[k]]
-        if (deferred == null || (!scheduler.sliceAll && onFirst)) {
-            column.addView(make(configIndex, card, earlyCameras = top < viewportDp, preferLayer = preferLayer), cardMarginParams(ctx))
-        } else {
-            val slot = (if (mixed) MasonryGap(context) else View(context)).apply { visibility = GONE }
-            column.addView(slot, cardMarginParams(ctx))
-            deferred += CardStep(card, { make(configIndex, card, earlyCameras = (refreshed?.get(k) ?: top) < viewportDp, preferLayer = preferLayer) }, { v ->
-                val at = column.indexOfChild(slot)
-                if (slot is MasonryGap) column.restoreAfter(slot, at + 1)
-                column.removeViewAt(at)
-                column.addView(v, at, cardMarginParams(ctx))
-            }, firstScreen = onFirst)
+
+    fun addRange(from: Int, to: Int, target: MutableList<CardStep>?) {
+        val p = placed!!
+        val end = minOf(to, p.size)
+        for (k in from until end) {
+            val (configIndex, card) = p[k]
+            val column = columns[placement[k]]
+            val top = takeTop(k, card, sizes[k])
+            refreshed?.set(k, top)
+            val onFirst = top < firstScreenDp || playsLiveVideo(card)
+            val preferLayer = viewHasMoving && columnHasMoving[placement[k]]
+            if (target == null || (!scheduler.sliceAll && onFirst)) {
+                column.addView(make(configIndex, card, earlyCameras = top < viewportDp, preferLayer = preferLayer), cardMarginParams(ctx))
+            } else {
+                val slot = (if (mixed) MasonryGap(context) else View(context)).apply { visibility = GONE }
+                column.addView(slot, cardMarginParams(ctx))
+                target += CardStep(card, { make(configIndex, card, earlyCameras = (refreshed?.get(k) ?: top) < viewportDp, preferLayer = preferLayer) }, { v ->
+                    val at = column.indexOfChild(slot)
+                    if (slot is MasonryGap) column.restoreAfter(slot, at + 1)
+                    column.removeViewAt(at)
+                    column.addView(v, at, cardMarginParams(ctx))
+                }, firstScreen = onFirst)
+            }
         }
+    }
+
+    if (prep != null) {
+        prep.addLast { ensurePlaced() }
+        var start = 0
+        while (start < cards.size) {
+            val from = start
+            val to = from + MASONRY_PREP_BATCH
+            prep.addLast {
+                val target = scheduler.pendingSteps ?: return@addLast
+                if (from < placed!!.size) addRange(from, to, target)
+            }
+            start = to
+        }
+    } else {
+        addRange(0, placed!!.size, deferred)
     }
     return row
 }

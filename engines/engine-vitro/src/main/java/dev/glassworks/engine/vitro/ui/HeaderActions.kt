@@ -25,6 +25,7 @@ internal enum class HeaderAction(val icon: String, val key: String, val quickBar
     OVERFLOW("dots-vertical", "ui.panel.lovelace.editor.menu.open"),
     ADD("plus", "ui.panel.lovelace.menu.add"),
     DEVICE("devices", "ui.panel.lovelace.menu.add_device_or_integration"),
+    DEVICE_BEFORE("devices", "ui.panel.lovelace.menu.add_device"),
     AUTOMATION("robot", "ui.panel.lovelace.menu.create_automation"),
     AREA("sofa", "ui.panel.lovelace.menu.create_area"),
     PERSON("account", "ui.panel.lovelace.menu.add_person"),
@@ -54,16 +55,34 @@ internal enum class HeaderAction(val icon: String, val key: String, val quickBar
     EDIT_SIDEBAR("pencil", "ui.sidebar.edit_sidebar");
 
     val label: String get() = HaText.ui(key)
+
+    /**
+     * What a tap on it opens, for "Opening Notifications" while Home Assistant's page loads. Null for what works on the
+     * dashboard itself, such as its editor: that's named by the view.
+     */
+    val opens: String? get() = when (this) {
+        NOTIFICATIONS, ADD, DEVICE, DEVICE_BEFORE, AUTOMATION, AREA, PERSON -> label
+        SEARCH, QUICKBAR_ENTITY, QUICKBAR_COMMAND, QUICKBAR_DEVICE -> HaText.ui("ui.common.search")
+        else -> null
+    }?.ifBlank { null }
 }
 
 internal data class HeaderActions(
     val buttons: List<HeaderAction> = emptyList(),
     val overflow: List<HeaderAction> = emptyList(),
+    /** What + offers, in the words of the release. */
+    val add: List<HeaderAction> = emptyList(),
 ) {
     companion object {
         /** What only an administrator may open, checked again as it's tapped. */
         val adminOnly = setOf(HeaderAction.EDIT_AREA, HeaderAction.EDIT_PANEL, HeaderAction.ASSIGN_AREA)
-        val addItems = listOf(HeaderAction.DEVICE, HeaderAction.AUTOMATION, HeaderAction.AREA, HeaderAction.PERSON)
+        /** Everything a release's + offers ([offers]), for an administrator alone. */
+        val addItems = setOf(HeaderAction.DEVICE, HeaderAction.DEVICE_BEFORE, HeaderAction.AUTOMATION, HeaderAction.AREA, HeaderAction.PERSON)
+
+        private fun offers(config: JSONObject?) = listOf(
+            if (HaRelease.has(HaChange.ADD_DEVICE_OR_INTEGRATION, config)) HeaderAction.DEVICE else HeaderAction.DEVICE_BEFORE,
+            HeaderAction.AUTOMATION, HeaderAction.AREA, HeaderAction.PERSON,
+        )
 
         fun forView(owner: VitroView, narrow: Boolean): HeaderActions {
             // These panels have a header of their own, with one action at most. The kiosk hides hui-root's actions, never this.
@@ -103,7 +122,7 @@ internal data class HeaderActions(
                 }
             }
             if (overflow.isNotEmpty()) buttons += HeaderAction.OVERFLOW
-            return HeaderActions(buttons, overflow)
+            return HeaderActions(buttons, overflow, if (HeaderAction.ADD in buttons) offers(config) else emptyList())
         }
     }
 }
@@ -126,7 +145,7 @@ internal class HeaderButtons(private val owner: VitroView, private val theme: Re
             for (item in actions.buttons) {
                 val entries = when (item) {
                     HeaderAction.OVERFLOW -> actions.overflow
-                    HeaderAction.ADD -> HeaderActions.addItems
+                    HeaderAction.ADD -> actions.add
                     else -> emptyList()
                 }
                 addView(owner.headerButton(item, theme, panel) { anchor ->
@@ -151,7 +170,7 @@ internal fun VitroView.headerButton(
     contentDescription = action.label
     isFocusable = true
     applyHaRipple(this, 24f * dp, theme.dark)
-    setOnClickListener(click)
+    setGuardedClickListener(onClick = click)
 }
 
 // typography.globals.ts:11-33. The scale is in the default size, so an explicit size replaces it.

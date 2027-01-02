@@ -1,7 +1,8 @@
 'use client';
 // The one report form, from every step of Kiln: a problem, a stopped install, or how it went. It goes to Gather, privately.
 // Kiln fills in what it knows, the person adds their own words, and the whole report is shown before anything is sent.
-// Without Gather, and for anyone who'd rather, GitHub's own form opens with the same.
+// Without Gather, and for anyone who'd rather, GitHub's own form opens instead. That is public, so it has a page of its own that
+// says so and shows what goes there, and a page without Gather never calls a report private.
 import * as Dialog from '@radix-ui/react-dialog';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { grades, referenceOf, systemKinds } from '../../../../../gather/worker/public/kiln-report.mjs';
@@ -11,7 +12,7 @@ import { useKilnT } from '../i18n/kiln';
 import type { StartupScreen } from '../wizard/diagnosis';
 import type { BootEvidence } from './bootEvidence';
 import { ContactField, Field } from './ContactField';
-import { CopyReport, IssuePreview, ReportPreview } from './CopyReport';
+import { CopyReport, FormPreview, IssuePreview, ReportPreview } from './CopyReport';
 import { canReport } from './gatherService';
 import { githubFor } from './githubInstead';
 import {
@@ -141,7 +142,8 @@ export function ReportSheet({ subject, start = 'form' }: { subject: Subject; sta
   const { lang } = useLanguage();
   const [{ draft, delivery: known }] = useState(() => before(subject));
   const [delivery, setDelivery] = useState(known);
-  const [stage, setStage] = useState(start);
+  const [enabled] = useState(canReport);
+  const [stage, setStage] = useState<'form' | 'preview' | 'public'>(start === 'preview' && !enabled ? 'public' : start);
   const [works, setWorks] = useState(draft?.works ?? subject.worked);
   const [note, setNote] = useState(draft?.note ?? subject.note ?? '');
   const [contact, setContact] = useState(draft?.contact ?? '');
@@ -157,7 +159,6 @@ export function ReportSheet({ subject, start = 'form' }: { subject: Subject; sta
   const title = useRef<HTMLHeadingElement>(null);
   const form = useRef<HTMLFormElement>(null);
   const shown = useRef(false);
-  const [enabled] = useState(canReport);
   const offers = useOffers(enabled && !delivery?.confirmed);
   // Where this was, as the counts would say it. The person sees every line of it before it's sent.
   const [stop] = useState<ReportFacts['stop']>(() => ({ ...subject.stopped, system: clientSystem(), ...kilnVersion() }));
@@ -166,7 +167,7 @@ export function ReportSheet({ subject, start = 'form' }: { subject: Subject; sta
   const needed = about.check === 'problem';
   const wrong = reportFieldProblems(note, contact);
   const problem = needed && (!subject.asks || works === false);
-  const noteError = wrong.note || refused.note ? t('handoff.badNote') : tried && problem && !note.trim() ? t('problem.missing') : undefined;
+  const noteError = (enabled && wrong.note) || refused.note ? t('handoff.badNote') : tried && problem && !note.trim() ? t('problem.missing') : undefined;
   const contactError = wrong.contact || refused.contact ? t('handoff.badContact') : undefined;
   const ready = !(wrong.note || wrong.contact || (subject.asks && works === undefined) || (problem && !note.trim()));
   const preview = ready
@@ -210,9 +211,19 @@ export function ReportSheet({ subject, start = 'form' }: { subject: Subject; sta
   // Never nothing: whatever Kiln couldn't put together, it says so.
   const stuck = tried && ready && !preview;
 
+  const answered = !(subject.asks && works === undefined) && !(problem && !note.trim());
+  /** The page for GitHub needs their answer and nothing else. What only Gather refuses, as an emoji, can go there. */
+  function toPublic() {
+    setTried(true);
+    if (answered) setStage('public'); else toFirstError();
+  }
   function review() {
+    if (!enabled) { toPublic(); return; }
     setTried(true);
     if (preview) { setStage('preview'); return; }
+    toFirstError();
+  }
+  function toFirstError() {
     requestAnimationFrame(() => form.current?.querySelector<HTMLElement>('[aria-invalid="true"], .report-worked:has([role="alert"]) input')?.focus());
   }
 
@@ -274,7 +285,8 @@ export function ReportSheet({ subject, start = 'form' }: { subject: Subject; sta
   }
 
   const heading = (text: string) => <Dialog.Title asChild><h3 ref={title} tabIndex={-1}>{text}</h3></Dialog.Title>;
-  const onGitHub = (className: string, text: string) => <a className={className} href={github.url} target="_blank" rel="noreferrer">{text}</a>;
+  const publicInstead = <button type="button" className="link" disabled={busy} onClick={toPublic}>{t('report.githubInstead')}</button>;
+  const edit = <BackButton go={{ run: () => { if (!busy) setStage('form'); } }} label={t('report.edit')} />;
 
   if (delivery?.confirmed)
     return (
@@ -285,12 +297,29 @@ export function ReportSheet({ subject, start = 'form' }: { subject: Subject; sta
       </>
     );
 
+  if (stage === 'public')
+    return (
+      <>
+        {heading(t('handoff.public.title'))}
+        <SheetScroll>
+          <Dialog.Description>{t('report.public.body')}</Dialog.Description>
+          <section className="report-parts"><FormPreview {...github.shown} /></section>
+          {github.cut && <p className="small" role="note">{t('report.cutCopy')}</p>}
+          <div className="report-more"><CopyReport {...github.full} /></div>
+        </SheetScroll>
+        <div className="report-foot">
+          <a className="btn ember" href={github.url} target="_blank" rel="noreferrer">{t('report.github')}</a>
+          {edit}
+        </div>
+      </>
+    );
+
   if (stage === 'preview' && preview)
     return (
       <>
         {heading(isPublic ? t('handoff.review.both') : t('handoff.review'))}
         <SheetScroll>
-          <Dialog.Description>{enabled ? t('handoff.english') : t('report.preview.off')}</Dialog.Description>
+          <Dialog.Description>{t('handoff.english')}</Dialog.Description>
           <div className={isPublic ? 'report-both' : undefined}>
           <section className="report-parts">
             {isPublic && <h4>{t('handoff.private.title')}</h4>}
@@ -307,27 +336,20 @@ export function ReportSheet({ subject, start = 'form' }: { subject: Subject; sta
             </section>
           )}
           </div>
-          {enabled && (
-            <p className="small">
-              {offers.month ? t('handoff.privacyMonth') : t('handoff.privacy')}
-            </p>
-          )}
-          {github.cut && (!enabled || status !== undefined) && <p className="small" role="note">{t('report.cutCopy')}</p>}
+          <p className="small">{offers.month ? t('handoff.privacyMonth') : t('handoff.privacy')}</p>
           <div className="report-more">
             <CopyReport title={preview.title} body={[preview.body, preview.facts.note].filter(Boolean).join('\n\n')} />
-            {enabled && onGitHub('link', t('report.githubInstead'))}
+            {publicInstead}
           </div>
         </SheetScroll>
         {/* beside the button that was pressed, never out of sight */}
         {earlier && <p role="alert" className="status err">{t('handoff.earlier')}</p>}
         {status !== undefined && <p role="alert" className="status err">{status === 429 ? t('handoff.later') : t('handoff.error')}</p>}
         <div className="report-foot">
-          {enabled
-            // what is promised above is what is asked for, so it waits for the answer to that
-            ? <button type="button" className="btn ember" disabled={busy || !offers.asked || (!!offers.issues && !next)} onClick={() => { void send(); }}>{busy ? t('handoff.sending') : earlier ? t('handoff.earlier.send') : isPublic ? t('handoff.send.both') : t('handoff.send')}</button>
-            : onGitHub('btn ember', t('report.github'))}
+          {/* what is promised above is what is asked for, so it waits for the answer to that */}
+          <button type="button" className="btn ember" disabled={busy || !offers.asked || (!!offers.issues && !next)} onClick={() => { void send(); }}>{busy ? t('handoff.sending') : earlier ? t('handoff.earlier.send') : isPublic ? t('handoff.send.both') : t('handoff.send')}</button>
           {earlier && <button type="button" className="link" onClick={() => { setDelivery(earlier); }}>{t('handoff.earlier.open')}</button>}
-          <BackButton go={{ run: () => { if (!busy) setStage('form'); } }} label={t('report.edit')} />
+          {edit}
         </div>
       </>
     );
@@ -337,7 +359,7 @@ export function ReportSheet({ subject, start = 'form' }: { subject: Subject; sta
       {heading(subject.asks ? t('report.title') : t('problem.title'))}
       <form ref={form} className="sheet-form" noValidate onSubmit={(e) => { e.preventDefault(); review(); }}>
         <SheetScroll>
-          <Dialog.Description>{subject.asks ? t('report.lede') : t('problem.description')}</Dialog.Description>
+          <Dialog.Description>{!enabled ? t('report.public.lede') : subject.asks ? t('report.lede') : t('problem.description')}</Dialog.Description>
           <div className="report-form">
             {subject.summary && <p className="small">{t(`problem.diagnostic.${subject.summary}`)}</p>}
             {subject.asks && <Worked value={works} missing={tried && works === undefined} change={setWorks} />}
@@ -349,12 +371,12 @@ export function ReportSheet({ subject, start = 'form' }: { subject: Subject; sta
             )}</Field>
             <p className="small">{t('handoff.noSecrets')}</p>
             {subject.asks && <DeviceFields device={device} change={setDevice} busy={busy} />}
-            <ContactField mail={offers.mail} value={contact} error={contactError} onChange={(e) => {
+            {enabled && <ContactField mail={offers.mail} value={contact} error={contactError} onChange={(e) => {
               setContact(e.target.value);
               setRefused((r) => ({ ...r, contact: undefined }));
-            }} />
+            }} />}
             {enabled && !!subject.log?.length && <LogReview log={subject.log} lines={lines} setLines={setLines} busy={busy} included={!!excerpt} change={setExcerpt} />}
-            <div className="report-more">{onGitHub('link', t('report.githubInstead'))}</div>
+            {enabled && <div className="report-more">{publicInstead}</div>}
           </div>
         </SheetScroll>
         {stuck && <p role="alert" className="status err">{t('handoff.cannotBuild')}</p>}

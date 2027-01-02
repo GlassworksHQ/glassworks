@@ -73,7 +73,7 @@ class ManagePageMockups {
         }
     }
 
-    /** What an action says afterward, an update under way, a saved password's sheet, and the phone's menu in German. */
+    /** What an action says afterward, an update under way, a saved password's sheet, a panel nobody added yet, and the phone's menu in German. */
     @Test
     fun noticesAndSheets() {
         assumeTrue("set -Ps1MockupDir=<dir> to write the mock-ups", System.getProperty("s1.mockupDir") != null)
@@ -87,6 +87,10 @@ class ManagePageMockups {
         val camera = SettingsSection("camera", "Camera", listOf(SettingsItem.SignIn("Stream sign-in", { true }, { "viewer" }) { _, d -> d(null) }))
         f.statusFn = { f.status.copy(sections = f.status.sections + camera) }
         save("33-password", b.get("/camera?edit=Stream+sign-in"))
+        f.statusFn = null
+        val notAdded = AppManage.haTile("http://homeassistant.local:8123", connected = false, seen = false, signInMissing = false)
+        f.statusFn = { f.status.copy(tiles = listOf(notAdded) + f.status.tiles.drop(1)) }
+        save("35-not-added", b.get("/"))
         f.statusFn = null
         for (language in listOf("de", "fr", "es")) {
             dev.glassworks.i18n.Language.setProfile(language)

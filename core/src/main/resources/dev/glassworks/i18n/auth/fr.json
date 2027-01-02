@@ -103,6 +103,8 @@
   "auth.denied.title": "Non autorisé",
   "auth.denied.body": "Home Assistant n’autorise pas ce compte pour le moment.",
   "auth.denied.reason": "Home Assistant n’autorise pas ce compte : {reason}",
+  "auth.denied.inactive": "Ce compte est désactivé dans Home Assistant.",
+  "auth.denied.local": "Ce compte ne fonctionne que sur le réseau de ta maison.",
   "auth.denied.retry": "Réessayer",
   "auth.denied.switch_account": "Utiliser un autre compte"
 }

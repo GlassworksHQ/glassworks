@@ -1103,7 +1103,13 @@ object HaAuth {
     fun deniedTitle(): String = T("auth.denied.title")
     fun deniedMessage(reason: String?): String {
         val clean = sanitizeDeniedReason(reason)
-        return if (clean.isEmpty()) T("auth.denied.body") else T("auth.denied.reason", "reason" to clean)
+        return when (clean.replace(' ', '_')) {
+            "" -> T("auth.denied.body")
+            // Home Assistant says these in English whatever its language (homeassistant/components/http/auth.py).
+            "User_is_not_active" -> T("auth.denied.inactive")
+            "User_is_local_only", "User_cannot_authenticate_remotely" -> T("auth.denied.local")
+            else -> T("auth.denied.reason", "reason" to clean)
+        }
     }
     fun deniedRetry(): String = T("auth.denied.retry")
     fun deniedSwitchAccount(): String = T("auth.denied.switch_account")

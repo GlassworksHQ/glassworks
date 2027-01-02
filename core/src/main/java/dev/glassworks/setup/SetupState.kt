@@ -195,6 +195,8 @@ data class SetupInputs(
     val input: Input = Input.TOUCH,
     /** A sign-in is stored, but the dashboard's Home Assistant is at another address than its own (HaAuth.movedAway, #467). */
     val signinMoved: Boolean = false,
+    /** Someone asked how to add the panel: the step shows at once, also on one Home Assistant has removed. */
+    val addRequested: Boolean = false,
     /** Offline, and Wi-Fi is joining or has a network to join ([OfflineText.expectsJoin]). Read only without touch. */
     val joinExpected: Boolean = false,
     /**
@@ -264,7 +266,7 @@ object SetupState {
     fun decide(i: SetupInputs, rules: SetupRules = SetupRules()): SetupDecision {
         val authUnavailableStuck = i.authUnavailableForMs >= rules.authUnavailableGraceMs
         val wantsSignin = !i.signedIn && !i.usePanelLogin && (i.onAuthPage || i.signedOut || i.signinMoved || authUnavailableStuck)
-        val haEverRecorded = i.haSeen || i.apiKeySet || i.haSkipped
+        val haEverRecorded = !i.addRequested && (i.haSeen || i.apiKeySet || i.haSkipped)
 
         val haDone = i.haKnown && haEverRecorded && !i.leftHome
         val pending = i.paneSteps.firstOrNull { !it.done }
@@ -295,8 +297,9 @@ object SetupState {
         // Not while the person signs in on Home Assistant's own login page ("Sign in on this panel instead"), from the tap
         // on, while that page loads too: Add it follows Sign in, so it asks once the page shows Home Assistant.
         val panelLoginOpen = i.usePanelLogin && !i.dashboardLoaded
-        val haGrace = online && i.haKnown && !haEverRecorded && !i.haHelloThisProcess
-        if (haGrace && (i.uptimeMs >= rules.haGraceMs || i.addingBegan) && !panelLoginOpen) reasons += "not added to home assistant"
+        val haGrace = online && i.haKnown && !haEverRecorded && !i.haHelloThisProcess && !i.addRequested
+        val askedHow = online && i.haKnown && i.addRequested
+        if ((askedHow || haGrace && (i.uptimeMs >= rules.haGraceMs || i.addingBegan)) && !panelLoginOpen) reasons += "not added to home assistant"
         if (online && i.haKnown && wantsSignin) reasons += "sign-in needed"
         // Before Continue on Panes every pending step asks; after it, only those of panes that are on.
         val asking = if (i.panesChosen) pendingWanted else pending

@@ -260,6 +260,8 @@ sealed interface SettingsItem {
         val perPanel: Boolean = false,
         /** Why a value its [kind] allows can't be this one, in words for the person, or null: asked before [save], and by a preview. */
         val problem: (String) -> String? = { null },
+        /** What is kept of a value with no [problem], where that isn't all of it: what [save] gets, and a preview says. */
+        val saves: (String) -> String = { it },
         /** Values to offer as well as typing one: a [TextKind.COLOR]'s swatches, `#rrggbb` each. */
         val suggestions: () -> List<String> = { emptyList() },
         /** Asked before this value is saved, or null to save it at once. */

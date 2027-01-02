@@ -24,22 +24,39 @@ const paths = [
 
 export default async function DevelopersPage() {
   const [docs, latest] = await Promise.all([getDocs(), release()]);
-  const docFiles = new Map(docs.map((doc) => [doc.url, doc.file]));
+  const libraryDocs = docs.filter((doc) => doc.url.startsWith("/docs/libraries/"));
+  const meta = new Map<string, { description: string; status?: string }>(libraries.map((lib) => [lib.name, lib]));
+  const order = new Map(libraries.map((lib, index) => [lib.name, index]));
   const refs = apiReferences();
-  const packages = libraries.flatMap((lib) => {
-    const path = `/docs/libraries/${lib.name}`;
-    const file = docFiles.get(path);
-    if (!file) return [];
-    const api = refs.get(lib.name);
-    const coordinate = api?.kind === "site" ? api.coordinate : undefined;
-    return {
-      ...lib,
-      href: path,
-      api: api && api.kind !== "unreleased" ? api.href : undefined,
-      platform: file.startsWith("libs/") ? "Kotlin" : "TypeScript",
-      install: coordinate && (coordinate.startsWith("@") ? `npm install ${coordinate}` : `implementation("${coordinate}")`),
-    };
-  });
+  const packages = libraryDocs
+    .filter((doc) => {
+      const name = doc.url.slice("/docs/libraries/".length);
+      const api = refs.get(name);
+      const publishedLibrary = Boolean(api && api.kind !== "unreleased") && !name.endsWith("-cli");
+      return publishedLibrary || meta.has(name);
+    })
+    .sort((a, b) => {
+      const nameA = a.url.slice("/docs/libraries/".length);
+      const nameB = b.url.slice("/docs/libraries/".length);
+      const orderA = order.get(nameA) ?? Number.MAX_SAFE_INTEGER;
+      const orderB = order.get(nameB) ?? Number.MAX_SAFE_INTEGER;
+      return orderA - orderB || nameA.localeCompare(nameB);
+    })
+    .map((doc) => {
+      const name = doc.url.slice("/docs/libraries/".length);
+      const known = meta.get(name);
+      const api = refs.get(name);
+      const coordinate = api?.kind === "site" ? api.coordinate : undefined;
+      return {
+        name,
+        description: known?.description ?? doc.summary,
+        status: known?.status,
+        href: doc.url,
+        api: api && api.kind !== "unreleased" ? api.href : undefined,
+        platform: doc.file.startsWith("libs/") ? "Kotlin" : "TypeScript",
+        install: coordinate && (coordinate.startsWith("@") ? `npm install ${coordinate}` : `implementation("${coordinate}")`),
+      };
+    });
 
   return (
     <>

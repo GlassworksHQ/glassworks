@@ -39,6 +39,9 @@ interface PanelEvent {
      */
     data class VolumeGain(val gain: Float, val level: Float = gain) : PanelEvent
 
+    /** A call is on the screen, ringing or on, from here or to here (true), or over. It can come twice with the same answer. */
+    data class CallShowing(val on: Boolean) : PanelEvent
+
     /** [missedByMs] is how long ago a restored timer ended. Null when heard live. */
     data class TimerFinished(
         val name: String,

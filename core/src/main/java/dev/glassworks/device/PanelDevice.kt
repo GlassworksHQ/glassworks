@@ -587,7 +587,7 @@ class PanelDevice(
         s.onStatesSubscribed = { info, addr, authenticated ->
             // One that came in with a key the panel doesn't have any more is about to be closed.
             if (ApiServer.isHomeAssistant(info) && !(authenticated && !prefs.apiEncryption)) {
-                if (!prefs.haSeen) { prefs.haSeen = true; EspHomeLog.i("Home Assistant has added the panel") }
+                if (prefs.haAdded()) EspHomeLog.i("Home Assistant has added the panel")
                 SetupSignals.onHaSubscribed()
                 emit(PanelEvent.HomeAssistantSubscribed(addr, authenticated))
             }

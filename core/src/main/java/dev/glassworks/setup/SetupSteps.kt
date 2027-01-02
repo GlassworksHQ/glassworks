@@ -23,7 +23,6 @@ internal class SetupSteps(context: Context) : LinearLayout(context) {
         init {
             orientation = HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            minimumHeight = pieces.px(42f)
             // A number grows with the letters, and so does its circle.
             val s = (pieces.px(26f) * minOf(1.4f, resources.configuration.fontScale.coerceAtLeast(1f))).toInt()
             addView(number, LayoutParams(s, s).apply { marginEnd = pieces.px(14f) })
@@ -40,13 +39,23 @@ internal class SetupSteps(context: Context) : LinearLayout(context) {
         }
     }
 
+    /** A low screen: the lines stand closer, so that what waits under them is in sight. */
+    var close = false
+        set(v) { if (field != v) { field = v; lines.forEach(::space) } }
+
+    private fun space(l: Line) {
+        l.minimumHeight = if (close) l.number.layoutParams.height + pieces.px(4f) else pieces.px(42f)
+        (l.layoutParams as LayoutParams).topMargin = if (l.n > 1 && !close) pieces.px(4f) else 0
+        l.requestLayout()
+    }
+
     private val lines = ArrayList<Line>()
     private var at: Int? = -1
 
     init { orientation = VERTICAL }
 
     fun rows(words: List<String>) {
-        while (lines.size < words.size) Line(context, lines.size + 1).let { lines += it; addView(it, LayoutParams(-1, -2).apply { if (lines.size > 1) topMargin = pieces.px(4f) }) }
+        while (lines.size < words.size) Line(context, lines.size + 1).let { lines += it; addView(it, LayoutParams(-1, -2)); space(it) }
         lines.forEachIndexed { i, l -> if (l.words.text.toString() != words[i]) l.words.text = words[i] }
     }
 

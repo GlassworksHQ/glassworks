@@ -65,9 +65,9 @@ class HomeAddressesTest {
         override fun vpn(home: Boolean) = Unit
         override fun back() = Unit
     }
+    private var look = OverlayLook(Themes.Palette(Glass.SKY, Glass.VIOLET, Glass.BG))
     private val screen by lazy {
         Inter.load = { RepoFiles.inModule("src/main/res/font/inter.ttf").readBytes() }
-        val look = OverlayLook(Themes.Palette(Glass.SKY, Glass.VIOLET, Glass.BG))
         HomeAddresses(app, look, { home }, actions)
     }
 
@@ -117,6 +117,23 @@ class HomeAddressesTest {
         generateSequence<View>(text(url)) { it.parent as? View }.first { it.isClickable }.performClick()
         layout()
     }
+
+    /** The field's own example went as soon as somebody typed. */
+    @Test fun whatIsNoAddressGetsAnExampleOfOne() {
+        val original = home
+        for ((address, example) in listOf(away to "https://home.example.com", local to "homeassistant.local:8123")) {
+            edit(address)
+            views().filterIsInstance<EditText>().single().setText("not an address")
+            text("Save").performClick()
+            layout()
+            assertTrue(example, text("That doesn't look like an address. Try something like $example.").isShownIn(screen))
+            screen.back()
+        }
+        assertTrue(checked.isEmpty())
+        assertEquals(original, home)
+    }
+
+    private fun View.isShownIn(all: View) = generateSequence(this) { if (it === all) null else it.parent as? View }.all { it.visibility == View.VISIBLE }
 
     @Test fun aPathCannotReplaceASavedAddress() {
         val original = home
@@ -210,6 +227,18 @@ class HomeAddressesTest {
             assertTrue(label.width > 0)
             assertEquals(route.url.length, label.layout.getLineEnd(label.lineCount - 1))
             assertTrue(label.layout.height <= label.height)
+        }
+    }
+
+    /** Opened from the settings of a light dashboard, it's in their colors, and everything on it can be read. */
+    @Test fun itIsReadableInALightDashboardsColors() {
+        look = OverlayLook(Themes.Palette(0xff03a9f4.toInt(), 0xffff9800.toInt(), 0xfffafafa.toInt()))
+        layout()
+        screenshot("order-light")
+        val ground = (screen.background as android.graphics.drawable.ColorDrawable).color
+        assertEquals("the settings' own ground", look.colors.bg, ground)
+        for (t in views().filterIsInstance<TextView>().filter { it.text.isNotBlank() }) {
+            assertTrue("${t.text}: ${Themes.contrast(t.currentTextColor or (0xff shl 24), ground)}", Themes.contrast(t.currentTextColor or (0xff shl 24), ground) >= 4.5)
         }
     }
 }

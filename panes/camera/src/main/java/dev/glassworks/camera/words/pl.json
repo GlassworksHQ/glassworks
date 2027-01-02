@@ -1,5 +1,5 @@
 {
-  "name": "Camera",
+  "name": "Kamera",
   "does": "Wybudza ekran po wykryciu ruchu, ale nie przy samej zmianie oświetlenia. Za twoją zgodą może też robić zdjęcia i przesyłać obraz przez ONVIF.",
   "blueprints": [
     {

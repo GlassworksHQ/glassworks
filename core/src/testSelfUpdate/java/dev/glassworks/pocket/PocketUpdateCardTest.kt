@@ -162,6 +162,19 @@ class PocketUpdateCardTest {
         assertEquals("Update", UpdateStates.texts(card).single { it.isClickable }.text.toString())
     }
 
+    @Test fun nothingHasArrivedBeforeTheFirstByte() {
+        fun says(fraction: Double) = UpdateStates.texts(draw(PocketUpdates.State.Downloading(UpdateStates.offer, fraction)))[1].text.toString().substringBefore("\n")
+        assertEquals("0\u00a0MB of 85\u00a0MB", says(0.0))
+        assertEquals("1\u00a0MB of 85\u00a0MB", says(0.000_01))
+        assertEquals("85\u00a0MB of 85\u00a0MB", says(1.0))
+    }
+
+    @Test fun itsButtonsAreLargeEnoughToHit() {
+        for ((name, state) in UpdateStates.all) for (b in UpdateStates.texts(draw(state)).filter { it.isClickable }) {
+            assertTrue("$name: ${b.text} is ${b.height} px", b.height >= 44 * b.resources.displayMetrics.density)
+        }
+    }
+
     @Test fun theSidebarSaysItInAFewWords() {
         fun said(name: String) = UpdateStates.updates(UpdateStates.all.getValue(name)).news?.let { Triple(it.label, it.under, it.percent) }
         assertNull(said("none"))

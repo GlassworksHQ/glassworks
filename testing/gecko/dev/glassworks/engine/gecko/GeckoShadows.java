@@ -266,6 +266,9 @@ public final class GeckoShadows {
         protected void goBack() { events.add(name(real) + ".goBack"); }
 
         @Implementation
+        protected void exitFullScreen() { events.add(name(real) + ".exitFullScreen"); }
+
+        @Implementation
         protected void setActive(boolean active) { events.add(name(real) + ".active " + active); }
     }
 

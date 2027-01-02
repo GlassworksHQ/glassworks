@@ -76,7 +76,9 @@ const sheet = () => screen.getByRole('dialog');
 const dropAll = () => { for (const one of tickets()) drop(one.id); };
 const preview = () => document.querySelector('.report-parts');
 const body = () => document.querySelector('.report-preview pre')!.textContent.split('\n');
-const github = () => new URL((screen.queryByText('Post it publicly on GitHub instead') ?? screen.getByText('Open it on GitHub')).getAttribute('href')!);
+const github = () => new URL(screen.getByText('Open it on GitHub').getAttribute('href') ?? '');
+/** What the page before GitHub's form says goes into it, field by field. */
+const shownThere = () => [...document.querySelectorAll('.report-preview pre')].map((x) => x.textContent);
 const send = async () => { await click('Send private report'); await settle(() => screen.queryByText('We got your report')); };
 
 const problem = <ReportProblem where={() => 'Generic Android · Connect'} browser={() => 'Chrome 142 on macOS'} diagnostic="connection" />;
@@ -367,7 +369,9 @@ describe('"Tell us how it goes"', () => {
     await click('Preview');
     expect(screen.getByRole('alert').textContent).toBe('Kiln couldn’t prepare your report. What you wrote is still here. You can post it publicly on GitHub instead.');
     expect(field(/^What happened/).value).toBe('No sound.');
-    expect(screen.getByText('Post it publicly on GitHub instead').getAttribute('href')).toContain('github.com');
+    await click('Post it publicly on GitHub instead');
+    expect(sheet().textContent).toContain('Everyone can see this');
+    expect(github().searchParams.get('didnt')).toBe('No sound.');
   });
 
   it('without everything working it’s a problem, and needs their words', async () => {
@@ -564,8 +568,38 @@ describe('when it can’t be sent', () => {
     expect(tickets().map((t) => t.key)).toEqual([keys[1]]);
   });
 
+  it('a custom OS that was typed and then taken back with Stock isn’t posted', async () => {
+    here('/android', '', 'https://kiln.example');
+    render(<ReportResult frame="generic-android" device={{ model: 'Teclast P20HD', flow: 'usb', stage: 'done' }} />);
+    await click('Tell us how it goes');
+    fireEvent.click(field('Yes'));
+    type('Stock or custom Android?', 'custom');
+    type('Which custom OS?', 'LineageOS 21');
+    await click('Preview');
+    expect(github().searchParams.get('custom_os')).toBe('LineageOS 21');
+    await click('Edit report');
+    type('Stock or custom Android?', 'stock');
+    await click('Preview');
+    expect(github().searchParams.has('custom_os')).toBe(false);
+    expect(sheet().textContent).not.toContain('LineageOS');
+  });
+
+  it('a hidden character that only Gather refuses is no error where the report goes to GitHub', async () => {
+    here('/android', '', 'https://kiln.example');
+    render(problem);
+    await click('Report a problem');
+    type(/^What happened/, 'It sto\u00adpped.');
+    expect(screen.queryByRole('alert')).toBeNull();
+    await click('Preview');
+    expect(github().searchParams.get('what')).toContain('It stopped.');
+  });
+
   it('GitHub’s form has the same, without the contact', async () => {
     await write();
+    expect(sheet().querySelector('a[href*="github.com"]')).toBeNull(); // never straight from a private page
+    await click('Post it publicly on GitHub instead');
+    expect(screen.getByRole('heading', { name: 'Everyone can see this' })).toBeTruthy();
+    expect(sheet().textContent).not.toMatch(/private report|robin/i);
     const q = github().searchParams;
     expect([q.get('template'), q.get('title'), q.get('browser')]).toEqual(['bug.yml', 'Kiln: Generic Android · Connect', 'Chrome 142 on macOS']);
     expect(q.get('what')).toContain('It stopped.');
@@ -574,8 +608,21 @@ describe('when it can’t be sent', () => {
 
   it.each([['another origin', () => { here('/android', '', 'https://kiln.example'); }], ['a hosted demo', () => { here('/android', '?demo=find'); }]])('from %s there is no Gather: GitHub and a copy', async (_, go) => {
     go();
-    await write();
-    expect(sheet().textContent).toContain('Kiln can\'t send reports from here right now');
+    render(problem);
+    await click('Report a problem');
+    expect(sheet().textContent).toContain('Everyone can read what you write here');
+    expect(sheet().textContent).not.toMatch(/is private|only Glassworks maintainers/);
+    expect(screen.queryByLabelText('How can we reach you? (optional)')).toBeNull();
+    await click('Preview');
+    expect(screen.getByRole('alert').textContent).toBe('Tell us what happened.');
+    type(/^What happened/, 'It stopped with `adb`.\n\nThe panel is at 192.0.2.20.');
+    await click('Preview');
+    expect(screen.getByRole('heading', { name: 'Everyone can see this' })).toBeTruthy();
+    // all that is in the address is on the page, character for character
+    expect(shownThere()).toEqual([...github().searchParams].filter(([k]) => k !== 'template' && k !== 'title').map(([, v]) => v));
+    expect(sheet().textContent).toContain(github().searchParams.get('title') ?? 'a title');
+    expect(shownThere().join()).toContain('`adb`');
+    expect(github().href).not.toContain('192.0.2.20');
     expect(screen.queryByRole('button', { name: 'Send private report' })).toBeNull();
     expect(screen.getByText('Open it on GitHub').className).toContain('ember');
     expect(screen.getByRole('button', { name: 'Copy report' })).toBeTruthy();
@@ -593,7 +640,7 @@ describe('when it can’t be sent', () => {
     expect(sheet().textContent).toContain('GitHub\'s form can\'t fit all your answers.');
     expect(github().href.length).toBeLessThanOrEqual(7500);
     await click('Copy report');
-    expect(writeText).toHaveBeenCalledWith(expect.stringMatching(/^Generic Android\n[\s\S]*THE END$/));
+    expect(writeText).toHaveBeenCalledWith(expect.stringMatching(/^Kiln: Generic Android · Connect\n[\s\S]*THE END/));
   });
 });
 

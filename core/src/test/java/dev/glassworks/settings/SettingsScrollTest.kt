@@ -276,4 +276,22 @@ class SettingsScrollTest {
             views(overlay).filterIsInstance<ImageView>().none { it.drawable != null },
         )
     }
+
+    /** Shards paused after a crash: why was under the install cards, off the S1's screen. */
+    @Test
+    fun whatStoppedTheShardsIsOverTheCards() {
+        val stopped = SettingsItem.Status({ "Glassworks paused the shards." }, { false }, { true })
+        val trust = SettingsItem.Note { "Trust" }
+        val rows = ShardCatalogRows(SettingsItem.Note { "Catalog intro" }, emptyList(), listOf(trust, stopped))
+        org.junit.Assert.assertSame(stopped, rows.first())
+        org.junit.Assert.assertEquals(listOf<SettingsItem>(trust), rows.remaining)
+        val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
+        val overlay = KioskSettingsOverlay(activity)
+        activity.setContentView(overlay, ViewGroup.LayoutParams(-1, -1))
+        overlay.show(KioskSettingsOverlay.Model(listOf(SettingsSection("shards", "Shards", rows)), "0.4.3", emptySet()))
+        ShadowLooper.idleMainLooper()
+        fun words(v: android.view.View): List<String> = if (v is ViewGroup) (0 until v.childCount).flatMap { words(v.getChildAt(it)) } else listOfNotNull((v as? android.widget.TextView)?.text?.toString())
+        val wanted = listOf("Glassworks paused the shards.", "Catalog intro", "Trust")
+        org.junit.Assert.assertEquals(wanted, words(overlay).filter { it in wanted })
+    }
 }

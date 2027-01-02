@@ -88,6 +88,8 @@ class HomeMoves(private val prefs: KioskPrefs) {
 
     /** The address becomes [to] with nobody told what that means: unless it's the same Home Assistant, [KioskPrefs.leftHome] asks. */
     fun changed(to: String?): (SharedPreferences.Editor) -> Unit {
+        // Removed there already: nobody loses the panel, and another one can add it.
+        if (prefs.haRemoved && !prefs.hasPlace && to(to) == HomeMove.ANOTHER) return prefs::endPlace
         val left = holder()?.takeIf { prefs.hasPlace } ?: return {}
         return when (to(to)) {
             HomeMove.STAYS, HomeMove.SAME -> prefs::settle

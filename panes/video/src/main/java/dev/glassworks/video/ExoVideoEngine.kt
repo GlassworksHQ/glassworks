@@ -141,6 +141,7 @@ class ExoVideoEngine(context: Context, private val userAgent: String) : VideoEng
     }
     override fun pause() { player?.pause() }
     override fun seekTo(ms: Long) { player?.seekTo(ms) }
+    override fun toLive() { player?.run { if (isCurrentMediaItemLive) seekToDefaultPosition() } }
     override fun setSpeed(speed: Float) { player?.setPlaybackSpeed(speed) }
 
     override fun setMasterGain(gain: Float) { master = gain.coerceIn(0f, 1f); player?.volume = volume() }

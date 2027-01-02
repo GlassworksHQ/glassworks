@@ -12,10 +12,10 @@ import android.content.pm.PackageManager
 import android.util.Log
 import dev.glassworks.GlassworksRuntime
 import dev.glassworks.KioskPrefs
-import dev.glassworks.auth.AuthRead
 import dev.glassworks.frame.GenericAndroid
 import dev.glassworks.platform.Platform
 import dev.glassworks.pocket.setup.PocketSetupActivity
+import dev.glassworks.setup.SetupPrefs
 
 /**
  * What an app that offers Glassworks Pocket declares for it in its manifest ([dev.glassworks.AppParts.pocket]).
@@ -62,10 +62,11 @@ object PocketMode {
         val moved = if (pocket) HomesMove.toPocket(prefs) else synchronized(Homes.lock) {
             // Keep the selected home and its addresses unchanged between the check and the copy.
             val homes = prefs.homes ?: return false
-            mayUsePanelAddress(context, homes) && HomesMove.toPanel(prefs)
+            PanelAddress.mayUse(context, homes) && HomesMove.toPanel(prefs)
         }
         if (!moved) return false.also { Log.w(TAG, "The mode stays: Home Assistant's address and sign-in couldn't be saved for the other one") }
         FirstRun.done(context)
+        if (!pocket) SetupPrefs(context).explainsPermissions = true // it has no setup that would say what they're for
         if (pocket) stopService(context, runtime)
         Log.i(TAG, "Mode: ${if (pocket) "Glassworks Pocket" else "wall panel"}, from the next start")
         return true
@@ -96,20 +97,17 @@ object PocketMode {
         return true
     }
 
+    /** "Use as an app instead", in the wall panel's own setup ([FirstRun.mayStartOver]): Pocket's comes up from the next start. */
+    fun startOver(context: Context, runtime: GlassworksRuntime) {
+        runtime.discovery?.stopForGood() // first: what it's asking just now isn't stored anymore
+        FirstRun.startPocket(context)
+        stopService(context, runtime)
+        Log.i(TAG, "Mode: Glassworks Pocket's setup instead of the wall panel's, from the next start")
+    }
+
     /** Only once it's up: one still on its way ends itself (KioskService.onCreate). */
     private fun stopService(context: Context, runtime: GlassworksRuntime) {
         if (runtime.device != null) context.stopService(Intent(context, runtime.components.service))
-    }
-
-    /** A panel uses the original address even while Pocket is using a verified alternative. */
-    private fun mayUsePanelAddress(context: Context, homes: Homes): Boolean {
-        val home = homes.current ?: return true
-        val base = homes.reach(home)
-        if (base?.startsWith("https://") == true || homes.signInState(home, base) == AuthRead.Absent) return true
-        val net = HomeNetwork.now(context)
-        // As in HomeTokens, a signed link alone can't authorize an HTTP refresh.
-        return base != null && !(home.byLink && home.sure == net.which) &&
-            HomeReach.mayCarry(home, base, HomeReach.seen(home, net), base)
     }
 
     /** The activity that shows the dashboard in the app's mode. */

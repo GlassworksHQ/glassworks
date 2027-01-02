@@ -26,13 +26,16 @@ import android.view.MotionEvent
 import android.view.SurfaceView
 import android.view.TextureView
 import android.view.View
+import android.view.accessibility.AccessibilityNodeProvider
 import android.view.animation.PathInterpolator
 import android.widget.FrameLayout
+import dev.glassworks.CoversScreen
 import dev.glassworks.KioskPrefs
 import dev.glassworks.frame.Input
 import dev.glassworks.theme.Themes
 import dev.glassworks.edge.EdgeLights
 import dev.glassworks.ui.halo.AudioHalo
+import dev.glassworks.ui.halo.PlayerWords
 import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.max
@@ -78,7 +81,9 @@ class VideoTexture(context: Context, val generation: Int, private val changed: (
  * Everything is drawn here, on the main thread, from [update]'s state and the theme picked on the Appearance page.
  */
 @SuppressLint("ViewConstructor")
-class VideoOverlay(context: Context, private val hub: VideoHub) : FrameLayout(context) {
+class VideoOverlay(context: Context, private val hub: VideoHub) : FrameLayout(context), CoversScreen {
+    override val coversScreen: Boolean get() = mode(state) == Mode.FULL && !waiting && !steppedAside
+
     var input: Input = Input.TOUCH
         set(v) { field = v; halo.input = v }
     var theme: () -> Themes.Pick = { KioskPrefs(context).overlayPick }
@@ -123,10 +128,31 @@ class VideoOverlay(context: Context, private val hub: VideoHub) : FrameLayout(co
     /** The shared layer that reports the timer dock and Assist. */
     var lights: EdgeLights?
         get() = halo.lights
-        set(v) { halo.lights = v }
+        set(v) {
+            if (v === halo.lights) return
+            halo.lights?.removeListener(timersMoved)
+            halo.lights = v
+            v?.addListener(timersMoved)
+        }
+
+    /** The timers lie over the player and take its touches: Close keeps out from under them, paused too. */
+    private val timersMoved: () -> Unit = { if (mode(state) == Mode.FULL) controls.invalidate() }
 
     private var state = VideoState()
     private var look = VideoLook(Themes.DEFAULT.palette)
+
+    /**
+     * Something under the player must be seen now: the picture, the controls and the error screen are out of sight and take no
+     * touch until this is false again. The player pauses meanwhile ([VideoControls.stepAside]).
+     */
+    var aside = false
+        set(v) {
+            if (v == field) return
+            field = v
+            controls.letGo()
+            update(state)
+        }
+    private val steppedAside get() = aside && mode(state) == Mode.FULL
 
     init {
         visibility = GONE
@@ -209,10 +235,13 @@ class VideoOverlay(context: Context, private val hub: VideoHub) : FrameLayout(co
         val video = mode == Mode.FULL && s.phase != Phase.ERROR
         val hideControls = video && s.item?.controls == false
         if (newItem || !hideControls) removeTexture()
-        surface?.visibility = if (video && !hideControls) VISIBLE else GONE
+        surface?.visibility = if (video && !hideControls && !steppedAside) VISIBLE else GONE
+        // Transparent rather than gone: a quiet video that only now starts still gets its first picture.
+        alpha = if (steppedAside) 0f else 1f
+        importantForAccessibility = if (steppedAside) IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS else IMPORTANT_FOR_ACCESSIBILITY_AUTO
         if (video) {
-            val output = if (hideControls) texture ?: makeTexture() else surface ?: makeSurface()
-            attachSurface(output)
+            val output = if (hideControls) texture ?: makeTexture() else surface ?: if (steppedAside) null else makeSurface()
+            output?.let(attachSurface)
         }
         updateCoverage()
         relayout(force)
@@ -237,7 +266,7 @@ class VideoOverlay(context: Context, private val hub: VideoHub) : FrameLayout(co
 
     private fun updateCoverage() {
         val mode = mode(state)
-        setBackgroundColor(if (mode == Mode.FULL && !waiting) Color.BLACK else Color.TRANSPARENT)
+        setBackgroundColor(if (mode == Mode.FULL && !waiting && !steppedAside) Color.BLACK else Color.TRANSPARENT)
         onCoverageChanged(mode != Mode.NONE && !waiting, texture?.hasPicture == true)
     }
 
@@ -300,12 +329,15 @@ class VideoOverlay(context: Context, private val hub: VideoHub) : FrameLayout(co
     }
 
     /** Back closes a popover, then the full-screen player, or the halo's sheet. */
-    fun back(): Boolean = halo.back() || controls.back()
+    fun back(): Boolean = halo.back() || !steppedAside && controls.back()
+
+    override fun dispatchTouchEvent(ev: MotionEvent): Boolean = !steppedAside && super.dispatchTouchEvent(ev)
 
     fun release() {
         removeTexture()
         surface?.let(detachSurface)
         controls.stopTicking()
+        halo.lights?.removeListener(timersMoved)
         halo.release()
     }
 
@@ -372,10 +404,19 @@ class VideoOverlay(context: Context, private val hub: VideoHub) : FrameLayout(co
         private var lastTap = 0L
         private var lastTapSide = 0
         private var tapToggled = false
+        /** The finger came down soon enough after the last tap to make it a double tap. */
+        private var secondTap = false
+        /** That finger came down on the timeline: it jumps ten seconds if it lifts there, and drags if it moves. */
+        private var maybeScrub = false
+        /** What the finger came down on, [Hit.PICTURE] where that's nothing else: lifting it acts on that, wherever it is by then. */
+        private var downOn: Hit? = null
         private var downX = 0f
         private var downY = 0f
         private val slop = android.view.ViewConfiguration.get(context).scaledTouchSlop.toFloat()
         private var coverUrl: String? = null
+
+        /** The volume button's place, kept from one draw to the next: Close is drawn before it and has to know. */
+        private var volumeButton: RectF? = null
 
         // Where each control is, from the last draw.
         private val hits = HashMap<Hit, RectF>()
@@ -389,9 +430,19 @@ class VideoOverlay(context: Context, private val hub: VideoHub) : FrameLayout(co
             stopTicking()
         }
 
+        /** A finger on the rail, or an open popover: over. What shows now stays up its 4 s from here. */
+        fun letGo() {
+            popover = Popover.NONE
+            scrubbing = false; volumeDrag = false; maybeScrub = false
+            downOn = null
+            drawn.forget()
+            lastTouch = now()
+        }
+
         private fun resetControls(visible: Boolean) {
             popover = Popover.NONE
-            scrubbing = false; volumeDrag = false
+            scrubbing = false; volumeDrag = false; maybeScrub = false
+            downOn = null
             hits.clear()
             feedback = null
             tapToggled = false
@@ -410,8 +461,9 @@ class VideoOverlay(context: Context, private val hub: VideoHub) : FrameLayout(co
             if (s.phase == Phase.LOADING && before.phase != Phase.LOADING) loadingSince = t
             if (s.stalled && !before.stalled) loadingSince = t
             // Paused keeps the controls (and the Mirror's info) up; playing again starts the 4 s.
-            if (s.item?.controls != false && s.phase == Phase.PAUSED && before.phase != Phase.PAUSED) show(true)
+            if (s.item?.controls != false && s.phase == Phase.PAUSED && before.phase != Phase.PAUSED && !steppedAside) show(true)
             if (s.phase == Phase.PLAYING && before.phase != Phase.PLAYING) lastTouch = t
+            if (newItem || mode(s) != Mode.FULL) drawn.forget()
             if (!s.phase.shown || mode(s) != Mode.FULL || s.phase == Phase.ERROR) { popover = Popover.NONE; scrubbing = false; volumeDrag = false }
             tick()
         }
@@ -440,10 +492,10 @@ class VideoOverlay(context: Context, private val hub: VideoHub) : FrameLayout(co
 
         private fun tick() {
             removeCallbacks(ticker)
-            ticking = state.phase.shown
+            ticking = state.phase.shown && !steppedAside
             if (!ticking) return
             val t = now()
-            if (touch && shownTarget && state.phase == Phase.PLAYING && popover == Popover.NONE && !scrubbing && !volumeDrag &&
+            if (touch && shownTarget && state.phase == Phase.PLAYING && popover == Popover.NONE && !scrubbing && !volumeDrag && !maybeScrub && !readerOnControl() &&
                 t - lastTouch >= HIDE_MS && mode(state) == Mode.FULL
             ) show(false)
             // A shape change on the settings page while it plays.
@@ -487,6 +539,11 @@ class VideoOverlay(context: Context, private val hub: VideoHub) : FrameLayout(co
         // --- drawing
 
         override fun onDraw(c: Canvas) {
+            drawAll(c)
+            drawn.drawn()
+        }
+
+        private fun drawAll(c: Canvas) {
             hits.clear()
             val s = state
             if (!s.phase.shown) return
@@ -506,7 +563,7 @@ class VideoOverlay(context: Context, private val hub: VideoHub) : FrameLayout(co
             val infoUp = if (touch) shown else if (s.phase == Phase.PAUSED || now() - startedAt < INFO_MS) 1f else 0f
             if (infoUp > 0f) drawScrims(c, w, h, infoUp, top = touch)
             if (touch) {
-                if (shown > 0f) { drawTopBar(c, s, w, shown); drawDock(c, s, w, h, shown) }
+                if (shown > 0f) { drawTopBar(c, s, w, h, shown); drawDock(c, s, w, h, shown) }
                 if (!quiet && shown < 1f) drawHidden(c, s, w, h, 1f - shown)
             } else {
                 drawInfo(c, s, w, h, infoUp)
@@ -535,33 +592,55 @@ class VideoOverlay(context: Context, private val hub: VideoHub) : FrameLayout(co
             fill.shader = null
         }
 
-        private fun drawTopBar(c: Canvas, s: VideoState, w: Float, a: Float) {
+        private fun drawTopBar(c: Canvas, s: VideoState, w: Float, h: Float, a: Float) {
             val item = s.item ?: return
             val rise = (1f - a) * -dp(8f)
             c.save(); c.translate(0f, rise)
             val gutter = dp(24f)
             val chipBottom = drawChip(c, item.source, gutter, dp(20f), a, live = false) // the dock says Live
+            val besideClose = ArrayList<RectF>()
+            besideClose += RectF(r)
             val closeR = dp(28f)
-            val cx = w - gutter - closeR
-            val cy = dp(20f) + closeR
-            glassCircle(c, cx, cy, closeR, a)
-            VideoGlyphs.close(c, cx, cy, dp(22f), alpha(look.glassInk, a), glyph)
-            hits[Hit.CLOSE] = RectF(cx - closeR, cy - closeR, cx + closeR, cy + closeR)
-            val maxW = cx - closeR - dp(16f) - gutter
+            val home = RectF(w - gutter - 2 * closeR, dp(20f), w - gutter, dp(20f) + 2 * closeR)
+            val maxW = home.left - dp(16f) - gutter
             var y = chipBottom + dp(12f)
             if (item.title.isNotEmpty()) {
                 text.set(textPaint(26f, 300, alpha(look.overInk, a))); text.letterSpacing = -0.02f
                 y += -text.ascent()
-                c.drawText(ellipsize(item.title, maxW), gutter, y, text)
+                val title = ellipsize(item.title, maxW)
+                c.drawText(title, gutter, y, text)
+                besideClose += RectF(gutter, y + text.ascent(), gutter + text.measureText(title), y + text.descent())
                 y += text.descent()
                 text.letterSpacing = 0f
             }
             if (item.subtitle.isNotEmpty()) {
                 text.set(textPaint(14f, 400, alpha(look.overMu, a)))
                 y += dp(5f) - text.ascent()
-                c.drawText(ellipsize(item.subtitle, maxW), gutter, y, text)
+                val subtitle = ellipsize(item.subtitle, maxW)
+                c.drawText(subtitle, gutter, y, text)
+                besideClose += RectF(gutter, y + text.ascent(), gutter + text.measureText(subtitle), y + text.descent())
+            }
+            val close = closeSpot(home, s, w, h, besideClose)
+            if (!underMenu(close, w)) {
+                glassCircle(c, close.centerX(), close.centerY(), closeR, a)
+                VideoGlyphs.close(c, close.centerX(), close.centerY(), dp(22f), alpha(look.glassInk, a), glyph)
+                hits[Hit.CLOSE] = close
             }
             c.restore()
+        }
+
+        /** On a short screen the open volume menu reaches Close, which would show through it. The next tap closes the menu. */
+        private fun underMenu(close: RectF, w: Float) =
+            popover == Popover.VOLUME && volumeButton?.let { RectF.intersects(volumeBox(it, w), close) } == true
+
+        /** Close's corner, or the nearest free spot while the timers sit in it. */
+        private fun closeSpot(home: RectF, s: VideoState, w: Float, h: Float, words: List<RectF>): RectF {
+            val timers = lights?.dockBounds ?: return home
+            val dock = RectF(0f, h - dp(108f), w, h)
+            val middle = if (s.phase == Phase.PLAYING && !s.stalled) emptyList() // the big Play, or the spinner
+                else listOf(RectF(w / 2 - dp(52f), h / 2 - dp(52f), w / 2 + dp(52f), h / 2 + dp(52f)))
+            val screen = RectF(dp(12f), dp(12f), w - dp(12f), h - dp(12f))
+            return freeSpot(home, screen, listOf(timers, dock), words + middle, dp(8f))
         }
 
         /** The source chip; returns its bottom. */
@@ -641,7 +720,7 @@ class VideoOverlay(context: Context, private val hub: VideoHub) : FrameLayout(co
             fill.color = alpha(if (popover == Popover.SPEED) look.track else Color.TRANSPARENT, a); c.drawRoundRect(r, dp(20f), dp(20f), fill)
             stroke.color = alpha(look.edge, a); stroke.strokeWidth = dp(1f); c.drawRoundRect(r, dp(20f), dp(20f), stroke)
             c.drawText(speedLabel, r.centerX() - text.measureText(speedLabel) / 2, cy - (text.ascent() + text.descent()) / 2, text)
-            hits[Hit.SPEED] = RectF(r)
+            hits[Hit.SPEED] = RectF(r.left, cy - dp(28f), r.right, cy + dp(28f)) // as high as the buttons beside it
             xr -= sw + gap
             fill.color = alpha(look.edge, a); c.drawRect(xr - dp(1f), cy - dp(20f), xr, cy + dp(20f), fill); xr -= dp(1f) + gap
             }
@@ -713,7 +792,9 @@ class VideoOverlay(context: Context, private val hub: VideoHub) : FrameLayout(co
             val v = volume
             if (popover == Popover.VOLUME) { fill.color = alpha(look.track, a); c.drawCircle(cx, cy, dp(28f), fill) }
             VideoGlyphs.volume(c, cx, cy, dp(26f), alpha(look.glassInk, a), v?.level ?: 1f, v?.muted ?: false, glyph)
-            if (v != null) hits[Hit.VOLUME] = RectF(cx - dp(28f), cy - dp(28f), cx + dp(28f), cy + dp(28f))
+            val button = RectF(cx - dp(28f), cy - dp(28f), cx + dp(28f), cy + dp(28f))
+            volumeButton = button
+            if (v != null) hits[Hit.VOLUME] = button
         }
 
         /** While the controls are hidden: the progress hairline, or the Live tag. */
@@ -812,11 +893,12 @@ class VideoOverlay(context: Context, private val hub: VideoHub) : FrameLayout(co
                     val pad = dp(10f)
                     val ph = pad * 2 + dp(20f) + cell * 2 + dp(8f)
                     val right = min(w - dp(24f), pill.centerX() + pw / 2)
-                    r.set(right - pw, pill.top - dp(36f) - ph, right, pill.top - dp(36f))
+                    val bottom = pill.centerY() - dp(20f) - dp(36f)
+                    r.set(right - pw, bottom - ph, right, bottom)
                     glassRound(c, r, dp(22f), 1f)
                     hits[Hit.POPOVER] = RectF(r)
                     text.set(textPaint(11f, 500, look.glassFa)); text.letterSpacing = 0.2f
-                    c.drawText("SPEED", r.left + pad + dp(6f), r.top + pad - text.ascent(), text); text.letterSpacing = 0f
+                    c.drawText(videoText("video.speed").uppercase(Language.locale), r.left + pad + dp(6f), r.top + pad - text.ascent(), text); text.letterSpacing = 0f
                     val cw = (pw - pad * 2 - dp(8f) * 2) / 3
                     VideoController.SPEEDS.forEachIndexed { i, sp ->
                         val col = i % 3; val row = i / 3
@@ -827,7 +909,7 @@ class VideoOverlay(context: Context, private val hub: VideoHub) : FrameLayout(co
                         fill.color = if (picked) look.glassInk else look.track
                         c.drawRoundRect(rc, dp(14f), dp(14f), fill)
                         text.set(textPaint(15f, 600, if (picked) (if (look.light) Color.WHITE else Themes.INK_DARK) else look.glassMu))
-                        val label = if (sp == 1f) videoText("video.normal") else speedText(sp)
+                        val label = speedName(sp)
                         c.drawText(label, rc.centerX() - text.measureText(label) / 2, rc.centerY() - (text.ascent() + text.descent()) / 2, text)
                         hits[Hit.speed(i)] = rc
                     }
@@ -835,10 +917,7 @@ class VideoOverlay(context: Context, private val hub: VideoHub) : FrameLayout(co
                 Popover.VOLUME -> {
                     val v = volume ?: return
                     val btn = hits[Hit.VOLUME] ?: return
-                    val pw = dp(80f)
-                    val ph = dp(14f) + dp(20f) + dp(10f) + dp(156f) + dp(10f) + dp(48f) + dp(10f)
-                    r.set(btn.centerX() - pw / 2, btn.top - dp(28f) - ph, btn.centerX() + pw / 2, btn.top - dp(28f))
-                    if (r.right > w - dp(12f)) r.offset(w - dp(12f) - r.right, 0f)
+                    r.set(volumeBox(btn, w))
                     glassRound(c, r, dp(22f), 1f)
                     hits[Hit.POPOVER] = RectF(r)
                     val level = if (v.muted) 0f else v.level
@@ -846,7 +925,7 @@ class VideoOverlay(context: Context, private val hub: VideoHub) : FrameLayout(co
                     val value = (level * 100).roundToInt().toString()
                     c.drawText(value, r.centerX() - text.measureText(value) / 2, r.top + dp(14f) - text.ascent(), text); text.fontFeatureSettings = null
                     val railTop = r.top + dp(14f) + dp(20f) + dp(10f)
-                    val railBottom = railTop + dp(156f)
+                    val railBottom = r.bottom - dp(10f) - dp(48f) - dp(10f)
                     val rx = r.centerX()
                     val rail = RectF(rx - dp(3f), railTop, rx + dp(3f), railBottom)
                     fill.color = look.track; c.drawRoundRect(rail, dp(3f), dp(3f), fill)
@@ -865,6 +944,15 @@ class VideoOverlay(context: Context, private val hub: VideoHub) : FrameLayout(co
             }
         }
 
+        /** The volume menu over its button. On a short screen its rail gives way, so the top stays within reach. */
+        private fun volumeBox(btn: RectF, w: Float): RectF {
+            val bottom = btn.top - dp(28f)
+            val rest = dp(14f) + dp(20f) + dp(10f) + dp(10f) + dp(48f) + dp(10f)
+            val railH = (bottom - dp(12f) - rest).coerceIn(dp(48f), dp(156f))
+            val right = min(btn.centerX() + dp(40f), w - dp(12f))
+            return RectF(right - dp(80f), bottom - rest - railH, right, bottom)
+        }
+
         /** The error, full screen on the theme's ground; it closes by itself ([VideoController.ERROR_CLOSE_MS]). */
         private fun drawError(c: Canvas, s: VideoState) {
             val w = width.toFloat()
@@ -872,24 +960,48 @@ class VideoOverlay(context: Context, private val hub: VideoHub) : FrameLayout(co
             c.drawColor(look.ground)
             val item = s.item ?: return
             val maxW = min(dp(470f), w - dp(64f))
-            val title = textPaint(30f, 300, look.ink).apply { letterSpacing = -0.02f }
+            var heading = errorHeading(30f, maxW)
             val body = StaticLayout(s.displayError ?: "", textPaint(16f, 400, look.mu), max(1, maxW.toInt()), Layout.Alignment.ALIGN_CENTER, 1.15f, 0f, false)
             val mono = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { textSize = sp(12.5f); typeface = Typeface.MONOSPACE; color = look.fa }
-            val detail = s.errorDetail.orEmpty()
+            var detail = s.errorDetail.orEmpty()
             val left = ((ERROR_CLOSE_SECONDS * 1000 - (now() - errorSince(s))) / 1000.0).let { kotlin.math.ceil(it).toInt().coerceAtLeast(1) }
             val countdown = videoText("video.closing", "left" to left)
-            val total = dp(32f) + dp(26f) + dp(64f) + dp(22f) + (title.descent() - title.ascent()) + dp(10f) + body.height +
-                (if (detail.isNotEmpty()) dp(10f) + (mono.descent() - mono.ascent()) else 0f) +
-                dp(28f) + (if (touch) dp(52f) + dp(16f) else 0f) + dp(20f)
-            var y = (h - total) / 2
+            val buttonH = dp(52f)
+            val buttonGap = dp(12f)
+            val label = textPaint(16f, 500, look.ink)
+            var retryW = max(dp(156f), label.measureText(TRY_AGAIN) + dp(40f))
+            var closeW = max(dp(124f), label.measureText(CLOSE) + dp(40f))
+            // Side by side, or one over the other where the words are too long for that.
+            val stacked = retryW + buttonGap + closeW > w - dp(32f)
+            if (stacked) { retryW = min(max(retryW, closeW), w - dp(32f)); closeW = retryW }
+            val buttonsH = if (!touch) 0f else (if (stacked) 2 * buttonH + buttonGap else buttonH) + dp(16f)
+            val countdownH = textPaint(13f, 400, look.fa).let { max(dp(20f), it.descent() - it.ascent()) }
+            var icon = true
+            var chip = true
+            fun total() = (if (chip) dp(32f) + dp(26f) else 0f) + (if (icon) dp(64f) + dp(22f) else 0f) + heading.height + dp(10f) + body.height +
+                (if (detail.isNotEmpty()) dp(10f) + (mono.descent() - mono.ascent()) else 0f) + dp(28f) + buttonsH + countdownH
+            // A short screen keeps what it says and the buttons: the picture, the source and the code go first.
+            val room = h - dp(16f)
+            if (total() > room) icon = false
+            if (total() > room) chip = false
+            if (total() > room) detail = ""
+            if (total() > room) heading = errorHeading(22f, maxW)
+            var y = (h - total()) / 2
             // The chip, centered.
-            text.set(textPaint(13f, 500, look.glassMu))
-            val chipW = dp(10f) + dp(16f) + dp(8f) + text.measureText(item.source.label) + dp(13f)
-            drawChip(c, item.source, w / 2 - chipW / 2, y, 1f, false); y += dp(32f) + dp(26f)
-            fill.color = VideoLook.withAlpha(look.rose, 0.14f); c.drawCircle(w / 2, y + dp(32f), dp(32f), fill)
-            VideoGlyphs.error(c, w / 2, y + dp(32f), dp(30f), look.rose, glyph); y += dp(64f) + dp(22f)
-            y += -title.ascent(); c.drawText(ERROR_TITLE, w / 2 - title.measureText(ERROR_TITLE) / 2, y, title); y += title.descent() + dp(10f)
+            if (chip) {
+                text.set(textPaint(13f, 500, look.glassMu))
+                val chipW = dp(10f) + dp(16f) + dp(8f) + text.measureText(item.source.label) + dp(13f)
+                drawChip(c, item.source, w / 2 - chipW / 2, y, 1f, false); y += dp(32f) + dp(26f)
+            }
+            if (icon) {
+                fill.color = VideoLook.withAlpha(look.rose, 0.14f); c.drawCircle(w / 2, y + dp(32f), dp(32f), fill)
+                VideoGlyphs.error(c, w / 2, y + dp(32f), dp(30f), look.rose, glyph); y += dp(64f) + dp(22f)
+            }
+            val message = RectF(w / 2 - maxW / 2, y, w / 2 + maxW / 2, 0f)
+            heading.draw(c, w / 2, y); y += heading.height + dp(10f)
             c.save(); c.translate(w / 2 - maxW / 2, y); body.draw(c); c.restore(); y += body.height
+            message.bottom = y
+            hits[Hit.MESSAGE] = message
             if (detail.isNotEmpty()) {
                 y += dp(10f) - mono.ascent()
                 val dt = TextUtils.ellipsize(detail, mono, maxW, TextUtils.TruncateAt.END).toString()
@@ -897,23 +1009,43 @@ class VideoOverlay(context: Context, private val hub: VideoHub) : FrameLayout(co
             }
             y += dp(28f)
             if (touch) {
-                val retryW = dp(156f); val closeW = dp(124f); val gap = dp(12f)
-                val x0 = w / 2 - (retryW + gap + closeW) / 2
-                r.set(x0, y, x0 + retryW, y + dp(52f))
+                val x0 = if (stacked) w / 2 - retryW / 2 else w / 2 - (retryW + buttonGap + closeW) / 2
+                r.set(x0, y, x0 + retryW, y + buttonH)
                 fill.color = look.ink; c.drawRoundRect(r, dp(26f), dp(26f), fill)
-                text.set(textPaint(16f, 500, look.ground))
-                c.drawText(TRY_AGAIN, r.centerX() - text.measureText(TRY_AGAIN) / 2, r.centerY() - (text.ascent() + text.descent()) / 2, text)
+                drawButtonText(c, TRY_AGAIN, look.ground)
                 hits[Hit.RETRY] = RectF(r)
-                r.set(x0 + retryW + gap, y, x0 + retryW + gap + closeW, y + dp(52f))
+                if (stacked) r.offset(0f, buttonH + buttonGap) else r.set(x0 + retryW + buttonGap, y, x0 + retryW + buttonGap + closeW, y + buttonH)
                 fill.color = look.raised; c.drawRoundRect(r, dp(26f), dp(26f), fill)
                 stroke.color = look.edge; stroke.strokeWidth = dp(1f); c.drawRoundRect(r, dp(26f), dp(26f), stroke)
-                text.set(textPaint(16f, 500, look.ink))
-                c.drawText(CLOSE, r.centerX() - text.measureText(CLOSE) / 2, r.centerY() - (text.ascent() + text.descent()) / 2, text)
+                drawButtonText(c, CLOSE, look.ink)
                 hits[Hit.ERROR_CLOSE] = RectF(r)
-                y += dp(52f) + dp(16f)
+                y += buttonsH
             }
             text.set(textPaint(13f, 400, look.fa))
             c.drawText(countdown, w / 2 - text.measureText(countdown) / 2, y - text.ascent(), text)
+        }
+
+        /** [words] in the middle of [r]. */
+        private fun drawButtonText(c: Canvas, words: String, color: Int) {
+            text.set(textPaint(16f, 500, color))
+            val label = ellipsize(words, r.width() - dp(24f))
+            c.drawText(label, r.centerX() - text.measureText(label) / 2, r.centerY() - (text.ascent() + text.descent()) / 2, text)
+        }
+
+        private fun errorHeading(size: Float, maxW: Float): Heading {
+            val p = textPaint(size, 300, look.ink).apply { letterSpacing = -0.02f }
+            return Heading(p, if (p.measureText(ERROR_TITLE) <= maxW) null
+                else StaticLayout(ERROR_TITLE, p, max(1, maxW.toInt()), Layout.Alignment.ALIGN_CENTER, 1f, 0f, false))
+        }
+
+        /** What went wrong, in one line, or in [lines] where it's too long for that. */
+        private inner class Heading(private val paint: TextPaint, private val lines: StaticLayout?) {
+            val height: Float get() = lines?.height?.toFloat() ?: (paint.descent() - paint.ascent())
+
+            fun draw(c: Canvas, cx: Float, top: Float) {
+                if (lines == null) { c.drawText(ERROR_TITLE, cx - paint.measureText(ERROR_TITLE) / 2, top - paint.ascent(), paint); return }
+                c.save(); c.translate(cx - lines.width / 2f, top); lines.draw(c); c.restore()
+            }
         }
 
         private var errorGen = -1
@@ -951,6 +1083,77 @@ class VideoOverlay(context: Context, private val hub: VideoHub) : FrameLayout(co
             c.drawText(l2, tx, y, app)
         }
 
+        // --- a screen reader
+
+        private val drawn = DrawnControls(this, object : DrawnControls.Player {
+            override fun controls() = reachable()
+            override fun press(id: Int) {
+                val s = state
+                if (id == Hit.PICTURE.id) { if (popover != Popover.NONE) popover = Popover.NONE else show(!shownTarget) }
+                else hits.keys.firstOrNull { it.id == id }?.let { press(it, hub.controls) }
+                if (s.phase.shown) tick()
+            }
+            override fun step(id: Int, forward: Boolean) {
+                if (id == Hit.RAIL.id) press(if (forward) Hit.FORWARD else Hit.BACK, hub.controls)
+                else volume?.let { setVolume((if (it.muted) 0f else it.level) + if (forward) AudioHalo.VOLUME_STEP else -AudioHalo.VOLUME_STEP) }
+                invalidate()
+            }
+            override fun slideTo(id: Int, value: Float) {
+                if (id == Hit.RAIL.id) hub.controls?.seekTo((value * 1000f).toLong()) else setVolume(value / 100f)
+                invalidate()
+            }
+            override fun used() { lastTouch = now() }
+        })
+
+        /** The picture itself is always there to rest on, so it doesn't hold the controls up: a tap on it brings them back. */
+        private fun readerOnControl() = drawn.restsOn.let { it != null && it != Hit.PICTURE.id }
+
+        override fun getAccessibilityNodeProvider(): AccessibilityNodeProvider? =
+            if (touch && !waiting && mode(state) == Mode.FULL) drawn else null
+
+        override fun dispatchHoverEvent(event: MotionEvent): Boolean =
+            getAccessibilityNodeProvider() != null && drawn.hover(event) || super.dispatchHoverEvent(event)
+
+        /** The controls as drawn last, in reading order: an open menu first, it lies over the rest. */
+        private fun reachable(): List<DrawnControls.Control> {
+            val s = state
+            if (getAccessibilityNodeProvider() == null) return emptyList()
+            val error = s.phase == Phase.ERROR
+            val order = when {
+                error -> listOf(Hit.MESSAGE, Hit.RETRY, Hit.ERROR_CLOSE)
+                !shownTarget -> emptyList()
+                else -> MENU_ORDER + BAR_ORDER
+            }
+            val out = ArrayList<DrawnControls.Control>()
+            for (h in order) hits[h]?.let { out += DrawnControls.Control(h.id, name(h, s), it, range(h, s), picked = h.index >= 0 && VideoController.SPEEDS[h.index] == s.speed, words = h == Hit.MESSAGE) }
+            // The picture itself, as a tap on it: the only thing there while the controls are hidden.
+            if (!error) out += DrawnControls.Control(Hit.PICTURE.id, name(Hit.PICTURE, s), RectF(0f, 0f, width.toFloat(), height.toFloat()))
+            return out
+        }
+
+        private fun name(h: Hit, s: VideoState): String = when (h) {
+            Hit.PLAY -> if (s.phase == Phase.PAUSED) PlayerWords.play else PlayerWords.pause
+            Hit.BACK -> PlayerWords.back(VideoController.SKIP_MS)
+            Hit.FORWARD -> PlayerWords.forward(VideoController.SKIP_MS)
+            Hit.RAIL -> PlayerWords.position(hub.controls?.positionMs() ?: 0, s.durationMs)
+            Hit.SPEED -> "${videoText("video.speed")}, ${speedText(s.speed)}"
+            Hit.VOLUME, Hit.VOLUME_RAIL -> PlayerWords.volume
+            Hit.MUTE -> if (volume?.muted == true) PlayerWords.unmute else PlayerWords.mute
+            Hit.RETRY -> TRY_AGAIN
+            Hit.MESSAGE -> listOf(ERROR_TITLE, s.displayError.orEmpty()).filter { it.isNotBlank() }.joinToString(". ")
+            Hit.PICTURE -> if (shownTarget) PlayerWords.closeControls
+                else PlayerWords.openControls(s.item?.run { title.ifEmpty { source.label } }.orEmpty())
+            else -> if (h.index >= 0) speedName(VideoController.SPEEDS[h.index]) else CLOSE
+        }
+
+        private fun range(h: Hit, s: VideoState): DrawnControls.Range? = when (h) {
+            Hit.RAIL -> (s.durationMs / 1000f).let { DrawnControls.Range(it, ((hub.controls?.positionMs() ?: 0) / 1000f).coerceIn(0f, it), percent = false) }
+            Hit.VOLUME_RAIL -> DrawnControls.Range(100f, volume?.let { if (it.muted) 0f else it.level.coerceIn(0f, 1f) * 100f } ?: 0f, percent = true)
+            else -> null
+        }
+
+        private fun speedName(speed: Float) = if (speed == 1f) videoText("video.normal") else speedText(speed)
+
         // --- touch
 
         @SuppressLint("ClickableViewAccessibility")
@@ -966,9 +1169,18 @@ class VideoOverlay(context: Context, private val hub: VideoHub) : FrameLayout(co
                 MotionEvent.ACTION_DOWN -> {
                     downX = e.x; downY = e.y
                     lastTouch = now()
+                    secondTap = lastTouch - lastTap < DOUBLE_TAP_MS
+                    maybeScrub = false
+                    downOn = when {
+                        popover != Popover.NONE -> popoverHit(e.x, e.y) ?: Hit.POPOVER.takeIf { hits[it]?.contains(e.x, e.y) == true }
+                        m == Mode.FULL && s.phase != Phase.ERROR && shown < 0.5f -> null
+                        else -> hit(e.x, e.y)
+                    } ?: Hit.PICTURE
                     if (shown > 0.5f && m == Mode.FULL && s.phase != Phase.ERROR) {
                         hits[Hit.RAIL]?.takeIf { it.contains(e.x, e.y) && popover == Popover.NONE }?.let {
-                            scrubbing = true; scrubFrac = ((e.x - it.left) / it.width()).coerceIn(0f, 1f); invalidate(); return true
+                            scrubFrac = ((e.x - it.left) / it.width()).coerceIn(0f, 1f)
+                            if (tapToggled && secondTap) { maybeScrub = true; return true }
+                            scrubbing = true; invalidate(); return true
                         }
                         hits[Hit.VOLUME_RAIL]?.takeIf { it.contains(e.x, e.y) && popover == Popover.VOLUME }?.let {
                             volumeDrag = true; setVolume(e.y, it); return true
@@ -978,27 +1190,33 @@ class VideoOverlay(context: Context, private val hub: VideoHub) : FrameLayout(co
                 }
                 MotionEvent.ACTION_MOVE -> {
                     lastTouch = now()
+                    if (maybeScrub && (abs(e.x - downX) > slop || abs(e.y - downY) > slop)) { maybeScrub = false; scrubbing = true }
                     if (scrubbing) { hits[Hit.RAIL]?.let { scrubFrac = ((e.x - it.left) / it.width()).coerceIn(0f, 1f) }; invalidate() }
                     if (volumeDrag) hits[Hit.VOLUME_RAIL]?.let { setVolume(e.y, it) }
                     return true
                 }
                 MotionEvent.ACTION_UP -> {
                     lastTouch = now()
+                    maybeScrub = false
                     if (scrubbing) { scrubbing = false; c?.seekTo((scrubFrac * s.durationMs).toLong()); invalidate(); return true }
                     if (volumeDrag) { volumeDrag = false; invalidate(); return true }
                     // A swipe that ends over a button doesn't press it: only a tap that stayed put counts.
-                    if (abs(e.x - downX) <= slop && abs(e.y - downY) <= slop) tap(e.x, e.y, s, m, c)
+                    if (abs(e.x - downX) <= slop && abs(e.y - downY) <= slop) tap(e.x, s, m, c)
                     return true
                 }
-                MotionEvent.ACTION_CANCEL -> { scrubbing = false; volumeDrag = false; invalidate(); return true }
+                MotionEvent.ACTION_CANCEL -> { scrubbing = false; volumeDrag = false; maybeScrub = false; downOn = null; invalidate(); return true }
             }
             return true
         }
 
         private fun setVolume(y: Float, rail: RectF) {
-            val v = volume ?: return
             val top = rail.top + dp(8f); val bottom = rail.bottom - dp(8f)
-            val level = ((bottom - y) / (bottom - top)).coerceIn(0f, 1f)
+            setVolume((bottom - y) / (bottom - top))
+        }
+
+        private fun setVolume(to: Float) {
+            val v = volume ?: return
+            val level = to.coerceIn(0f, 1f)
             if (v.muted && level > 0f) v.mute(false)
             v.set(level)
             invalidate()
@@ -1007,31 +1225,36 @@ class VideoOverlay(context: Context, private val hub: VideoHub) : FrameLayout(co
         private fun popoverHit(x: Float, y: Float): Hit? =
             hits.entries.firstOrNull { (k, v) -> (k.index >= 0 || k == Hit.MUTE || k == Hit.VOLUME_RAIL) && v.contains(x, y) }?.key
 
-        private fun hit(x: Float, y: Float): Hit? = hits.entries.firstOrNull { (k, v) -> k != Hit.POPOVER && v.contains(x, y) }?.key
+        private fun hit(x: Float, y: Float): Hit? = if (hits[Hit.CLOSE]?.contains(x, y) == true) Hit.CLOSE else hits.entries.firstOrNull { (k, v) -> k != Hit.POPOVER && k != Hit.MESSAGE && v.contains(x, y) }?.key
 
-        private fun tap(x: Float, y: Float, s: VideoState, m: Mode, c: VideoControls?) {
+        private fun tap(x: Float, s: VideoState, m: Mode, c: VideoControls?) {
+            val h = downOn ?: return // the screen it was for went meanwhile
             // A popover takes the next tap: one of its own, or anywhere else closes it.
             if (popover != Popover.NONE) {
                 // Only the popover's own parts: whatever sits under it doesn't take the tap.
-                val h = popoverHit(x, y)
-                if (h != null && h.index >= 0) { c?.setSpeed(VideoController.SPEEDS[h.index]); popover = Popover.NONE }
-                else if (h == Hit.MUTE) volume?.let { it.mute(!it.muted) }
-                else if (hits[Hit.POPOVER]?.contains(x, y) != true) popover = Popover.NONE
+                if (h.index >= 0 || h == Hit.MUTE || h == Hit.VOLUME_RAIL) press(h, c)
+                else if (h != Hit.POPOVER) popover = Popover.NONE
                 invalidate(); return
             }
             // A second tap right after one that revealed the controls is a double tap on the picture, not a press of
             // whatever button now sits under the finger (Close, a corner of the dock).
-            if (m == Mode.FULL && s.phase != Phase.ERROR && tapToggled && now() - lastTap < DOUBLE_TAP_MS) { tapPicture(x, s, c); invalidate(); return }
-            val h = if (m == Mode.FULL && s.phase != Phase.ERROR && shown < 0.5f) null else hit(x, y)
+            if (m == Mode.FULL && s.phase != Phase.ERROR && tapToggled && secondTap) { tapPicture(x, s, c); invalidate(); return }
+            if (h == Hit.PICTURE || h == Hit.RAIL) { if (m == Mode.FULL && s.phase != Phase.ERROR) tapPicture(x, s, c) }
+            else if (h in hits) press(h, c)
+            invalidate()
+        }
+
+        private fun press(h: Hit, c: VideoControls?) {
             when (h) {
                 Hit.CLOSE, Hit.ERROR_CLOSE -> c?.close()
                 Hit.RETRY -> c?.retry()
                 Hit.PLAY, Hit.BIG_PLAY -> c?.toggle()
                 Hit.BACK -> { c?.seekBy(-VideoController.SKIP_MS); flash(true) }
                 Hit.FORWARD -> { c?.seekBy(VideoController.SKIP_MS); flash(false) }
-                Hit.SPEED -> popover = Popover.SPEED
-                Hit.VOLUME -> popover = Popover.VOLUME
-                else -> if (m == Mode.FULL && s.phase != Phase.ERROR) tapPicture(x, s, c)
+                Hit.SPEED -> popover = if (popover == Popover.SPEED) Popover.NONE else Popover.SPEED
+                Hit.VOLUME -> popover = if (popover == Popover.VOLUME) Popover.NONE else Popover.VOLUME
+                Hit.MUTE -> volume?.let { it.mute(!it.muted) }
+                else -> if (h.index >= 0) { c?.setSpeed(VideoController.SPEEDS[h.index]); popover = Popover.NONE }
             }
             invalidate()
         }
@@ -1040,7 +1263,7 @@ class VideoOverlay(context: Context, private val hub: VideoHub) : FrameLayout(co
         private fun tapPicture(x: Float, s: VideoState, c: VideoControls?) {
             val t = now()
             val side = when { x < width / 3f -> -1; x > width * 2 / 3f -> 1; else -> 0 }
-            if (side != 0 && side == lastTapSide && t - lastTap < DOUBLE_TAP_MS && s.seekable) {
+            if (side != 0 && side == lastTapSide && secondTap && s.seekable) {
                 c?.seekBy(side * VideoController.SKIP_MS)
                 flash(side < 0)
                 // The first tap toggled the controls: put them back.
@@ -1095,17 +1318,18 @@ class VideoOverlay(context: Context, private val hub: VideoHub) : FrameLayout(co
 
     private enum class Popover { NONE, SPEED, VOLUME }
 
-    /** A control's place, from the last draw. Speed cells carry their [index]. */
-    private class Hit private constructor(val name: String, val index: Int = -1) {
-        override fun equals(other: Any?) = other is Hit && other.name == name && other.index == index
-        override fun hashCode() = name.hashCode() * 31 + index
-
+    /** A control, by its [id]; what was drawn last says where it is. Speed cells carry their [index]. */
+    private data class Hit(val id: Int, val index: Int = -1) {
         companion object {
-            val CLOSE = Hit("close"); val PLAY = Hit("play"); val BIG_PLAY = Hit("bigPlay"); val BACK = Hit("back")
-            val FORWARD = Hit("forward"); val RAIL = Hit("rail"); val SPEED = Hit("speed"); val VOLUME = Hit("volume")
-            val VOLUME_RAIL = Hit("volumeRail"); val MUTE = Hit("mute"); val POPOVER = Hit("popover"); val RETRY = Hit("retry")
-            val ERROR_CLOSE = Hit("errorClose")
-            fun speed(i: Int) = Hit("speed", i)
+            val CLOSE = Hit(1); val PLAY = Hit(2); val BIG_PLAY = Hit(3); val BACK = Hit(4)
+            val FORWARD = Hit(5); val RAIL = Hit(6); val SPEED = Hit(7); val VOLUME = Hit(8)
+            val VOLUME_RAIL = Hit(9); val MUTE = Hit(10); val POPOVER = Hit(11); val RETRY = Hit(12)
+            val ERROR_CLOSE = Hit(13)
+            /** All of the picture, for a screen reader: a tap there shows or hides the controls. */
+            val PICTURE = Hit(14)
+            /** What an error says, for a screen reader. */
+            val MESSAGE = Hit(15)
+            fun speed(i: Int) = Hit(100 + i, i)
         }
     }
 
@@ -1127,6 +1351,10 @@ class VideoOverlay(context: Context, private val hub: VideoHub) : FrameLayout(co
         const val TICK_MS = 250L
         const val FRAME_MS = 16L
         const val ERROR_CLOSE_SECONDS = 8
+
+        /** The order a screen reader goes through the controls: an open menu, then the rest. The big Play is Play again. */
+        private val MENU_ORDER = VideoController.SPEEDS.indices.map(Hit::speed) + listOf(Hit.MUTE, Hit.VOLUME_RAIL)
+        private val BAR_ORDER = listOf(Hit.CLOSE, Hit.PLAY, Hit.BACK, Hit.FORWARD, Hit.RAIL, Hit.SPEED, Hit.VOLUME)
 
         val LIVE: String get() = videoText("video.live")
         val TOAST: String get() = videoText("video.toast")

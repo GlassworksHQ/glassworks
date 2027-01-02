@@ -30,6 +30,7 @@ import android.provider.Settings
 import android.text.Layout
 import android.text.TextUtils
 import android.util.Log
+import android.util.Size
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
@@ -72,9 +73,24 @@ class NotificationOverlay(
     internal val hub: NotificationsHub,
     private val images: NotificationImages?,
     internal val now: () -> Long = SystemClock::elapsedRealtime,
-) : FrameLayout(context), dev.glassworks.IdleInterruption {
+) : FrameLayout(context), dev.glassworks.IdleInterruption, dev.glassworks.CoversScreen {
     // Folded cards stay in the store. Only the front card (including its preview) interrupts idle.
     override val interruptsIdle: Boolean get() = listOpen || state.page != null || built && stage.visibility != GONE || front != null
+
+    override val coversScreen: Boolean get() = listOpen || previewId != null || state.page != null && !underCall || built && stage.visibility != GONE
+
+    /**
+     * A shard's urgent card, a call, has the whole screen under this layer. A half view's picture of the dashboard would lie over
+     * it and take its touches, and so would a view's bar: they're out of sight until it's over. The list and a picture close.
+     */
+    var underCall = false
+        set(v) {
+            if (v == field) return
+            field = v
+            if (!built) return
+            if (v) { closePreview(); if (listOpen) closeList() }
+            render()
+        }
 
     override fun takesTouchOverIdle(x: Float, y: Float) = built && live.hits(x, y)
 
@@ -86,6 +102,25 @@ class NotificationOverlay(
 
     /** Where the page goes: into a half view's dialog ([Rect], px), or back to full screen (null). */
     var onPageArea: ((area: Rect?) -> Unit)? = null
+
+    /**
+     * What a half view leaves of the screen (px), or null while there is none. [alone]: only the view and its cards are up, no
+     * list, picture or critical alert over them.
+     */
+    var onHalf: ((free: Rect?, alone: Boolean) -> Unit)? = null
+    private var toldHalf: Pair<Rect?, Boolean> = null to true
+
+    private var layingOut = false
+
+    private fun tellHalf() {
+        // The timers may take another shape for it, and a layout asked for in the middle of one gets lost.
+        if (layingOut) { post { if (!detached) tellHalf() }; return }
+        val now = (if (built && shownHalf && !underCall) besideDialog(dialogRect(screenW(), screenH()), screenW(), screenH()) else null) to
+            !(listOpen || previewId != null || built && stage.visibility != GONE)
+        if (now == toldHalf) return
+        toldHalf = now
+        onHalf?.invoke(now.first, now.second)
+    }
 
     /** Takes the dashboard's picture before a half view covers it; null, or a null picture: the scrim alone. */
     var capturePage: ((done: (Bitmap?) -> Unit) -> Unit)? = null
@@ -122,15 +157,29 @@ class NotificationOverlay(
             reportBounds()
         }
 
+    /**
+     * The least room a finished timer on the screen under this layer needs (px), or null. Where that much isn't free beside the
+     * card, the card ends above it, and its text scrolls.
+     */
+    var timerNeeds: Size? = null
+        set(v) {
+            if (v == field) return
+            field = v
+            if (built) positionColumn()
+        }
+
     /** The column, timer dock and live row (including its open card), for lower layers in the same window. */
     var onOccupied: ((RectF?, RectF?, RectF?) -> Unit)? = null
 
     override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
         super.onLayout(changed, l, t, r, b)
+        layingOut = true
         reportBounds()
+        layingOut = false
     }
 
     private fun reportBounds() {
+        tellHalf()
         val report = onOccupied ?: return
         fun occupied(group: ViewGroup): RectF? {
             if (visibility != VISIBLE || group.visibility != VISIBLE) return null
@@ -303,11 +352,15 @@ class NotificationOverlay(
         render()
     }
 
-    /** Back: closes the list, then a full-screen page. False when there was nothing to close. */
+    /**
+     * Back: closes the list, then a full-screen page, unless a call is over that. False when there was nothing to close. A critical alert stays, as only
+     * its own buttons answer it, and nothing behind it hears of Back.
+     */
     fun back(): Boolean {
+        if (built && stage.visibility != GONE) return true
         if (listOpen) { closeList(); return true }
         if (previewId != null) { closePreview(); return true }
-        state.page?.let { hub.dismiss(it.id); return true }
+        state.page?.takeIf { !underCall }?.let { hub.dismiss(it.id); return true }
         return built && live.closeExpanded()
     }
 
@@ -502,6 +555,8 @@ class NotificationOverlay(
             pill.measure(maxWidth, MeasureSpec.UNSPECIFIED)
             blocked = !fit(pill.measuredWidth, pill.measuredHeight)
         }
+        // Never more than half the screen: the card's own buttons come first.
+        timerNeeds?.takeIf { fitsCard && w - end - width - gap < it.width }?.let { bottom = maxOf(bottom, minOf(it.height + gap, h / 2)) }
         column.visibility = if (blocked || aside || listOpen || previewId != null) INVISIBLE else VISIBLE
         if (lp.width == width && lp.marginEnd == end && lp.topMargin == top && lp.bottomMargin == bottom) return
         lp.width = width
@@ -814,13 +869,20 @@ class NotificationOverlay(
     internal fun screenH() = panelHeight.takeIf { it > 0 } ?: resources.displayMetrics.heightPixels
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        layingOut = true
+        followSize(widthMeasureSpec, heightMeasureSpec)
+        layingOut = false
+        super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+    }
+
+    private fun followSize(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         val w = MeasureSpec.getSize(widthMeasureSpec)
         val h = MeasureSpec.getSize(heightMeasureSpec)
         if (w > 0 && h > 0 && (w != panelWidth || h != panelHeight)) {
             val restyle = square() != (w <= px(520f) && h <= px(520f)) || w != screenW() && front?.notification?.image != null
             panelWidth = w
             panelHeight = h
-            if (!built) return super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+            if (!built) return
             sheetLayer.getChildAt(1)?.layoutParams?.width = minOf(px(SHEET_DP), w - 2 * px(MARGIN_DP))
             preview.getChildAt(1)?.layoutParams?.width = previewWidth()
             // Measuring a corner card must never reset a page's countdown or ask the engine to move it.
@@ -828,7 +890,6 @@ class NotificationOverlay(
             positionColumn()
             if (state.live.isNotEmpty()) live.update(state.live)
         }
-        super.onMeasure(widthMeasureSpec, heightMeasureSpec)
     }
 
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
@@ -843,8 +904,8 @@ class NotificationOverlay(
         pageBar.removeAllViews()
         footer.removeAllViews()
         val half = e != null && shownHalf
-        pageBar.visibility = if (e != null && !half && capturing == null) View.VISIBLE else View.GONE
-        dialog.visibility = if (half) View.VISIBLE else View.GONE
+        pageBar.visibility = if (e != null && !half && capturing == null && !underCall) View.VISIBLE else View.GONE
+        dialog.visibility = if (half && !underCall) View.VISIBLE else View.GONE
         footer.visibility = dialog.visibility
         if (e == null || capturing != null) return
         if (!half) {
@@ -1467,6 +1528,10 @@ class NotificationOverlay(
 
         /** The half view's dialog on a [w] x [h] screen: the long side's half, on the right of a landscape one, at the bottom of a portrait one. */
         fun dialogRect(w: Int, h: Int): Rect = if (side(w, h)) Rect(w / 2, 0, w, h) else Rect(0, h / 2, w, h)
+
+        /** The larger part of a [w] x [h] screen that a dialog at [d] leaves, on whichever side of it. */
+        fun besideDialog(d: Rect, w: Int, h: Int): Rect =
+            listOf(Rect(0, 0, d.left, h), Rect(d.right, 0, w, h), Rect(0, 0, w, d.top), Rect(0, d.bottom, w, h)).maxBy { it.width() * it.height() }
 
         private fun side(w: Int, h: Int) = w >= h
 

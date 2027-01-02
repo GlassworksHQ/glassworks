@@ -674,6 +674,11 @@ one small interface (`SetupScene`); how those look is `SetupOverlay`'s. All wait
    - **Wi-Fi from a computer or the setup page** goes through the same join, and says where it came from.
    - Online, the step says "You're online" with the network's name (without the location permission, "Wi-Fi") or "With a
      cable". "Use another network" opens the list, and a join that fails says which network the panel is still on.
+   - **"Use as an app instead"** is for whoever tapped "Wall panel" and meant the phone or tablet in their hand: it goes to
+     Pocket's setup. It shows only in an app that can be Glassworks Pocket, on a device that isn't a wall panel and that Kiln
+     didn't prepare, and only until somebody has signed in, Home Assistant has added the panel or it has a PIN
+     (`FirstRun.mayStartOver`, asked at each draw and once more at the tap). An address nobody typed or picked is forgotten,
+     as the last thing before the app starts again.
 2. **Sign in** (under Home Assistant). First the panel **looks for the home** (`setup/HomeSearch.kt`): "Looking for your
    home", after 6 seconds "Still looking", after 12 "Where's your home?" with **Look again**, **Type its address** and
    **Change Wi-Fi**. It goes on looking all the same (`HaDiscovery.findAgain`), and a home that answers late is taken, unless
@@ -776,6 +781,19 @@ one small interface (`SetupScene`); how those look is `SetupOverlay`'s. All wait
    was set up before this build gets it marked done at the first start, so a setup it shows again later (Wi-Fi lost
    for a while) never arms it. It waits while setup, the loading screen or the menu covers the dashboard, and 2.5 s more after setup, so that the dashboard is seen first. A screen
    without touch never shows it.
+
+   Android's own questions (the microphone for Voice, notifications on Android 13 and newer, what other panes and shards need)
+   never come up during setup (`setup/StartupPermissions`). After a first one a small card on the dashboard says what each is
+   for (`PermissionNote`), once Home Assistant's page is drawn and setup isn't up, also where nobody has added the panel yet.
+   It's under everything that may come over the dashboard, and steps aside for the screensaver, a shard's full screen or call,
+   a timer that rings, a notification, the voice overlay and a video (`DashboardNotes`; the shards' note too).
+   - **Continue** asks Android. A real no lasts (`PermissionAsks`). A newer Android's question (12 and 14 in
+     AOSP) also closes with Back or a tap beside it, and comes back as a denial then; that counts as Not now. `shouldShowRequestPermissionRationale` tells them apart.
+   - **Not now** closes the card for this run. It comes back once, at a start at least a day later; the second time it lasts.
+   - **The way back:** turning the pane off or on forgets the no, and the next start asks. For notifications the Screen page
+     in the settings says that they're off and where Android allows them.
+
+   A panel that was set up before is asked as it always was, without the card.
 
 **When it shows** (`SetupState.decide`). Only strong evidence counts, so it never covers a panel
 that already works (the desk panel: Wi-Fi, ESPHome connection from HA, a saved URL, a cookie

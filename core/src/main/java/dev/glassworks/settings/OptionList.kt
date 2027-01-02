@@ -26,7 +26,7 @@ import dev.glassworks.ui.Inter
  * A sheet's options one under the other, a round mark before each and [picked]'s filled (Uplight, #4449). A tap only marks
  * another; the sheet applies it. Longer than its room, it scrolls, and starts where the picked one shows.
  */
-internal class OptionList(context: Context, private val g: Glass, options: List<Pair<String, String>>, picked: String) : ScrollView(context) {
+internal class OptionList(context: Context, private val g: Glass, options: List<Pair<String, String>>, picked: String, ids: Boolean = false) : ScrollView(context) {
     var picked = picked
         private set(v) {
             if (field == v) return
@@ -35,7 +35,10 @@ internal class OptionList(context: Context, private val g: Glass, options: List<
             rows.filter { it.id == was || it.id == v }.forEach { it.marked() }
         }
 
-    private val rows = options.mapIndexed { i, (id, name) -> Row(id, name, last = i == options.lastIndex) }
+    /** Names two options share: their ids tell them apart. */
+    private val twice = if (!ids) emptySet() else options.groupingBy { it.second }.eachCount().filterValues { it > 1 }.keys
+
+    private val rows = options.mapIndexed { i, (id, name) -> Row(id, if (ids && name in twice && id.isNotEmpty() && id != name) "$name\n$id" else name, last = i == options.lastIndex) }
     /** Someone has touched it or picked in it: it stays where it is. */
     private var used = false
 

@@ -13,7 +13,11 @@
     }
   },
   "onDevice": {
-    "title": "Vanaf de tablet"
+    "title": "Vanaf de tablet",
+    "needs": {
+      "generic": "Android 8 of nieuwer",
+      "either": "In de volgende stap vind je beide versies: een voor Android 8 en nieuwer en een voor Android 6 en 7. Deze browser zegt niet welke Android-versie hier draait."
+    }
   },
   "device": {
     "name": "Android-apparaat",

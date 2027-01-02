@@ -343,7 +343,7 @@ object VitroSupport {
         "font-family",
     )
 
-    /** The cards whose texts all take one `text-shadow` from `ha-card` (#5427). */
+    /** The cards whose texts all take a `text-shadow` from `ha-card` (#5427). */
     val TEXT_SHADOW_TYPES: Set<String> = setOf("markdown", "custom:clock-weather-card")
 
     /** Of [CARD_PROPERTIES]' typography cousins, the ones only [FONT_SIZE_TYPES] read. */

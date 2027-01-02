@@ -13,7 +13,11 @@
     }
   },
   "onDevice": {
-    "title": "Desde la tableta"
+    "title": "Desde la tableta",
+    "needs": {
+      "generic": "Android 8 o posterior",
+      "either": "En el siguiente paso encontrarás las dos versiones: una para Android 8 y posteriores y otra para Android 6 y 7. Este navegador no indica la versión de Android."
+    }
   },
   "device": {
     "name": "Dispositivo Android",

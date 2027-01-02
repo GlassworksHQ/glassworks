@@ -154,8 +154,8 @@ class KioskPrefs(
         return sp.edit().putString(KEY_URL, url.trim().ifEmpty { AUTO }).also(also).commit()
     }
 
-    /** A Home Assistant has added this panel: with its key, or without one. */
-    val hasPlace: Boolean get() = haSeen || apiEncryption
+    /** A Home Assistant has this panel: added with its key, or without one, and not removed there since. */
+    val hasPlace: Boolean get() = haHasIt || apiEncryption
 
     /**
      * The panel's ESPHome key, that it has been added, and what hangs on those, as before the first Home Assistant: the panel
@@ -165,7 +165,7 @@ class KioskPrefs(
     fun endPlace(e: SharedPreferences.Editor) {
         e.remove("api_key").putBoolean("api_encryption", false).putBoolean(KEY_PLACE_ENDED, true)
         // The radio's: where Home Assistant was last, which may reach it.
-        for (k in listOf(KEY_HA_SEEN, "setup_ha_skipped", KEY_NAME_IN_HOME, KEY_NAME_HOME, "lan_setup_until", "lan_setup_settings_until", "radio_ha_ipv4", "radio_ha_ipv6") + LEFT_HOME) e.remove(k)
+        for (k in listOf(KEY_HA_SEEN, KEY_HA_REMOVED, KEY_HA_SKIPPED, KEY_NAME_IN_HOME, KEY_NAME_HOME, "lan_setup_until", "lan_setup_settings_until", "radio_ha_ipv4", "radio_ha_ipv6") + LEFT_HOME) e.remove(k)
     }
 
     /** What runs still has to let go of the Home Assistant whose place ended ([dev.glassworks.device.PanelDevice]). */
@@ -286,6 +286,23 @@ class KioskPrefs(
     var haSeen: Boolean
         get() = sp.getBoolean(KEY_HA_SEEN, false)
         set(v) = sp.edit().putBoolean(KEY_HA_SEEN, v).apply()
+
+    /**
+     * Home Assistant had added the panel, and has removed it: as it does, it takes back the key it gave ([noiseKeyStore]). Until it
+     * adds it again. Only what the Overview says goes by this: pairing over the LAN stays closed ([lanSetupOver]).
+     * A panel whose key it never had, or that was off just then, can't tell.
+     */
+    val haRemoved: Boolean get() = sp.getBoolean(KEY_HA_REMOVED, false)
+
+    /** Home Assistant has the panel now: added, and not removed since. */
+    val haHasIt: Boolean get() = haSeen && !haRemoved
+
+    /** Home Assistant subscribed to the panel's states: it has added it. True the first time, or after it was removed. */
+    fun haAdded(): Boolean {
+        if (haHasIt) return false
+        sp.edit().putBoolean(KEY_HA_SEEN, true).remove(KEY_HA_REMOVED).apply()
+        return true
+    }
 
     /**
      * Until when (wall clock, ms) pairing over the LAN is open again after Home Assistant adopted the panel: the
@@ -542,8 +559,8 @@ class KioskPrefs(
 
     /** "Skip" on the setup screen's Add-to-Home-Assistant step. */
     var haSetupSkipped: Boolean
-        get() = sp.getBoolean("setup_ha_skipped", false)
-        set(v) = sp.edit().putBoolean("setup_ha_skipped", v).apply()
+        get() = sp.getBoolean(KEY_HA_SKIPPED, false)
+        set(v) = sp.edit().putBoolean(KEY_HA_SKIPPED, v).apply()
 
     /**
      * Whether the setup screen was up when the app restarted itself (Gecko reads Home Assistant's host only at startup):
@@ -974,7 +991,10 @@ class KioskPrefs(
         // Both writes in one edit: when the key isn't stored (the key store is down), neither is
         // api_encryption, and save() says false, so Home Assistant hears the key wasn't set.
         override fun save(key: ByteArray?): Boolean =
-            if (key == null) sp.edit().remove("api_key").putBoolean("api_encryption", false).commit()
+            if (key == null) sp.edit().remove("api_key").putBoolean("api_encryption", false).also {
+                // Home Assistant takes its key back as someone removes the panel there. An old Skip was about another time.
+                if (haSeen) it.putBoolean(KEY_HA_REMOVED, true).remove(KEY_HA_SKIPPED)
+            }.commit()
             else sp.edit().putString("api_key", Base64.encodeToString(key, Base64.NO_WRAP))
                 .putBoolean("api_encryption", true).commit()
         override fun read(): StoredKey = if (!apiEncryption) StoredKey.Absent else when (val r = sp.secret("api_key")) {
@@ -1077,7 +1097,7 @@ class KioskPrefs(
     private fun secureHosts(page: String?): List<String> {
         val hosts = mutableListOf<String>()
         page?.let(Uri::parse)?.host?.let { hosts += it }
-        extraSecureHosts.split(',').map { it.trim() }.filter { it.isNotEmpty() }.forEach { hosts += it }
+        hosts += dev.glassworks.settings.TrustedHosts.saved(extraSecureHosts)
         return hosts.distinct()
     }
 
@@ -1166,6 +1186,8 @@ class KioskPrefs(
         private const val KEY_PICKED = "dashboard_picked"
         const val KEY_PLACE_ENDED = "place_ended"
         private val LEFT_HOME = listOf(KEY_LEFT_HOME, "left_home_name", "left_home_id")
+        private const val KEY_HA_REMOVED = "ha_removed"
+        private const val KEY_HA_SKIPPED = "setup_ha_skipped"
         const val KEY_WIFI_SEEN = "wifi_seen"
         const val KEY_CLOCK_SEEN_AT = "clock_seen_at"
         private const val KEY_CORNER_HINT = "corner_hint_armed"
