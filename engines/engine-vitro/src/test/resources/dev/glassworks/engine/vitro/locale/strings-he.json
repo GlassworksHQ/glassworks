@@ -449,6 +449,7 @@
  "ui.components.number-buttons.increment": "הגדלה",
  "ui.components.relative_time.never": "לעולם לא",
  "ui.components.siren.more_controls": "עוד פקדים",
+ "ui.components.siren.volume": "עוצמת הקול",
  "ui.components.statistics_charts.loading_statistics": "טוען סטטיסטיקה…",
  "ui.components.statistics_charts.no_statistics_found": "לא נמצאו נתונים סטטיסטיים.",
  "ui.components.statistics_charts.statistic_types.change": "שינוי",

@@ -85,7 +85,7 @@ internal class BubbleMediaPlayer(
     private val power = Button(36f, { mediaControlLabel(media.powerService) }) { send(media.powerService) }
     private val previous = Button(36f, { mediaControlLabel("media_previous_track") }) { send("media_previous_track") }
     private val next = Button(36f, { mediaControlLabel("media_next_track") }) { send("media_next_track") }
-    private val volume = Button(36f, { HaText.ui("ui.card.media_player.volume") }) { openSlider() }
+    private val volume = Button(36f, ::mediaVolumeLabel) { openSlider() }
     private val play = Button(if (large) 42f else 36f, { mediaControlLabel(media.play.service.let { if (it != "media_play_pause") it else if (media.play.icon == "mdi:play") "media_play" else "media_pause" }) }) { send(media.play.service) }
         .apply { paint(palette.accentColor()) }
 
@@ -184,7 +184,7 @@ internal class BubbleMediaPlayer(
 
         /** Bubble gives this slider its own ways: a press moves it at once, and it sends when the finger lifts, whatever the card says. */
         private val options = JSONObject(raw.toString()).apply { put("tap_to_slide", true); remove("slider_live_update") }
-        internal val track: BubbleSliderFrame = BubbleSliderFrame(ctx, options, BubbleSlider(options, entity, celsius = true), palette, palette.mediaRadius(rowHeight) * dp, entity, label = { HaText.ui("ui.card.media_player.volume") }, role = BubbleSliderFrame.Role.VOLUME, look = look).apply {
+        internal val track: BubbleSliderFrame = BubbleSliderFrame(ctx, options, BubbleSlider(options, entity, celsius = true), palette, palette.mediaRadius(rowHeight) * dp, entity, label = ::mediaVolumeLabel, role = BubbleSliderFrame.Role.VOLUME, look = look).apply {
             background = GradientDrawable().apply { cornerRadius = palette.mediaRadius(rowHeight) * dp; setColor(palette.mediaSliderBackground()) }
             clipToOutline = true
         }

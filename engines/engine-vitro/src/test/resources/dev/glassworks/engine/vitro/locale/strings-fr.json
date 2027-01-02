@@ -449,6 +449,7 @@
  "ui.components.number-buttons.increment": "Increment",
  "ui.components.relative_time.never": "Jamais",
  "ui.components.siren.more_controls": "Plus de commandes",
+ "ui.components.siren.volume": "Volume",
  "ui.components.statistics_charts.loading_statistics": "Chargement des statistiques…",
  "ui.components.statistics_charts.no_statistics_found": "Aucune statistique trouvée.",
  "ui.components.statistics_charts.statistic_types.change": "variation",

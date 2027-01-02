@@ -479,7 +479,7 @@ internal class TodoItemEditDialog(
             checkboxSlot.apply {
                 isClickable = canUpdate
                 isEnabled = canUpdate
-                VitroAccess.role(this, A11yRole.CHECKBOX, HaText.ui("ui.components.todo.item.completed")) { checked }
+                VitroAccess.role(this, A11yRole.CHECKBOX, todoCompletedLabel()) { checked }
                 setGuardedClickListener {
                     if (creating || !canUpdate || submitting) return@setGuardedClickListener
                     checked = !checked

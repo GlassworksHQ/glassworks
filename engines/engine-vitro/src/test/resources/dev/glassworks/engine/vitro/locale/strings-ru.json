@@ -449,6 +449,7 @@
  "ui.components.number-buttons.increment": "Увеличить",
  "ui.components.relative_time.never": "Никогда",
  "ui.components.siren.more_controls": "Дополнительные элементы управления",
+ "ui.components.siren.volume": "Громкость",
  "ui.components.statistics_charts.loading_statistics": "Загрузка статистики…",
  "ui.components.statistics_charts.no_statistics_found": "Статистика не найдена.",
  "ui.components.statistics_charts.statistic_types.change": "изменение",

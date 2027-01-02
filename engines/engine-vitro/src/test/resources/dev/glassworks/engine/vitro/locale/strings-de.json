@@ -449,6 +449,7 @@
  "ui.components.number-buttons.increment": "Erhöhen",
  "ui.components.relative_time.never": "Niemals",
  "ui.components.siren.more_controls": "Weitere Steuerelemente",
+ "ui.components.siren.volume": "Lautstärke",
  "ui.components.statistics_charts.loading_statistics": "Statistiken werden geladen …",
  "ui.components.statistics_charts.no_statistics_found": "Keine Statistik gefunden.",
  "ui.components.statistics_charts.statistic_types.change": "Änderung",

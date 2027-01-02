@@ -37,10 +37,13 @@ import dev.glassworks.engine.vitro.ui.MirrorLinearLayout
 import dev.glassworks.engine.vitro.ui.VitroAccess
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.plainCardColor
+import dev.glassworks.i18n.Catalog
 import java.util.Locale
 import java.util.concurrent.Executor
 import org.json.JSONArray
 import org.json.JSONObject
+
+private val T = Catalog("vitro")
 
 /** The controlled Sources lists. Only Type and Integrations have a search field above the rows. */
 internal class RecorderFilterView(
@@ -299,7 +302,11 @@ internal class RecorderFilterView(
             layoutParams = android.widget.AbsListView.LayoutParams(MATCH_PARENT, ctx.px(48f))
             tag = key
             contentDescription = item.label
-            val partial = if (mixed) HaText.ui("ui.components.list-item-option.partly_selected") else null
+            val partial = if (mixed) {
+                HaText.ui("ui.components.list-item-option.partly_selected").ifEmpty { T("vitro.filter.partly_selected") }
+            } else {
+                null
+            }
             VitroAccess.role(this, A11yRole.CHECKBOX, stateDescription = partial) { checked }
             setOnClickListener { if (isAttachedToWindow) choose(key) }
         }
