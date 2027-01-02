@@ -25,7 +25,7 @@ import java.util.concurrent.atomic.AtomicBoolean
 internal class SharedSubscriptions(
     private val transport: HaWsTransport,
     private val closed: AtomicBoolean,
-    private val coreStarting: () -> Boolean,
+    private val core: HaCoreConfig,
 ) {
     private val lock = OrderedLock(OrderedLock.CLIENT, "sharedSubscriptions")
     private val channels = HashMap<String, Channel>()
@@ -51,6 +51,9 @@ internal class SharedSubscriptions(
         val subscribers = LinkedHashSet<Subscriber>()
         var wireId = -1
         var wireGen = -1
+
+        /** [HaCoreConfig.starts] when it was sent, as [HeldSubscriptions] keeps it. */
+        var starts = 0
         var latestEvent: JSONObject? = null
         var notificationsReady = false
         val notifications = LinkedHashMap<String, Any>()
@@ -210,6 +213,7 @@ internal class SharedSubscriptions(
         ch.notificationsReady = false
         ch.notifications.clear()
         for (s in ch.subscribers) s.delivered = false
+        ch.starts = core.starts
         val id = transport.subscribeWithId(
             msg = JSONObject(ch.message.toString()),
             onError = { err -> onChannelError(ch, gen, err) },
@@ -249,7 +253,7 @@ internal class SharedSubscriptions(
     private fun onChannelError(ch: Channel, gen: Int, err: JSONObject?) {
         val code = err?.optString("code")
         val transportErr = code in HeldSubscriptions.LOST
-        val waitStart = !transportErr && code in HeldSubscriptions.NOT_THERE_YET && coreStarting()
+        val waitStart = !transportErr && (core.starting || ch.starts != core.starts)
         val notify = lock.locked {
             if (channels[ch.key] !== ch || ch.wireGen != gen) return
             ch.wireId = -1
@@ -265,6 +269,8 @@ internal class SharedSubscriptions(
                     }
                 }
                 if (ch.subscribers.isEmpty()) channels.remove(ch.key)
+                // Sent while it started, answered only after [resend] had passed it by.
+                else if (waitStart && !core.starting) ensureSentLocked(ch, gen)
                 dropped
             } else {
                 val all = ArrayList(ch.subscribers)
