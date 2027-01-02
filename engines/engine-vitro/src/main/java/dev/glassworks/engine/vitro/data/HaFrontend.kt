@@ -5,6 +5,7 @@
 package dev.glassworks.engine.vitro.data
 
 import dev.glassworks.engine.vitro.island.VitroIslandServer
+import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 import java.net.HttpURLConnection
@@ -194,15 +195,21 @@ object HaFrontend {
         settled?.invoke(false)
     }
 
+    private fun cachedModules(origin: String): List<String> =
+        cached(currentFile(origin))?.optJSONArray(MODULES)?.let { a -> (0 until a.length()).map(a::getString) }.orEmpty()
+
     private fun currentFile(origin: String) = "current-" + key(origin) + ".json"
     private fun metaFile(app: String) = "meta-" + app + ".json"
     private fun stringsFile(prefix: String, lang: String, hash: String) = prefix + "-" + lang + "-" + hash + ".json"
 
-    /** True when the cache has all of [language]'s strings as [origin] served them with [haVersion]. Reads files. */
+    /**
+     * True when the cache has all of [language]'s strings as [origin] served them with [haVersion], and the modules its start page
+     * named then ([cachedModules]). Reads files.
+     */
     fun cachedMatchesVersion(origin: String, language: String, haVersion: String?): Boolean {
         if (haVersion.isNullOrEmpty()) return false
         val cur = cached(currentFile(origin)) ?: return false
-        if (cur.optString("ha_version", "") != haVersion) return false
+        if (cur.optString("ha_version", "") != haVersion || !cur.has(MODULES)) return false
         val app = cur.optString("app").takeIf { it.isNotEmpty() } ?: return false
         val meta = cached(metaFile(app)) ?: return false
         val (lang, hash) = fileOf(meta, language) ?: return false
@@ -243,14 +250,15 @@ object HaFrontend {
         fromCache(requester, origin to language) { installCached(requester, origin to language, missing, done) }
 
     /**
-     * [ensureCached] if the cache is of the release [haVersion], and [same] hears that it is. Else [missing]: Home Assistant was
+     * [ensureCached] if the cache is of the release [haVersion], and [same] hears that it is, with the modules the start page
+     * named then: a sign-out takes the warm start's list and leaves these files. Else [missing]: Home Assistant was
      * updated since. Files are only looked at on this object's thread, so the main thread can ask as the page comes up.
      */
     fun ensureRelease(
-        requester: Any, origin: String, language: String, haVersion: String, same: () -> Unit, missing: () -> Unit, done: () -> Unit,
+        requester: Any, origin: String, language: String, haVersion: String, same: (modules: List<String>) -> Unit, missing: () -> Unit, done: () -> Unit,
     ) = fromCache(requester, origin to language) {
         if (!cachedMatchesVersion(origin, language, haVersion)) return@fromCache missing()
-        same()
+        same(cachedModules(origin))
         installCached(requester, origin to language, missing, done)
     }
 
@@ -359,7 +367,8 @@ object HaFrontend {
             notifyExtraModules(requester, null, readEpoch)
             return null
         }
-        notifyExtraModules(requester, HaStartPage.extraModules(index, origin), readEpoch)
+        val modules = HaStartPage.extraModules(index, origin)
+        notifyExtraModules(requester, modules, readEpoch)
         val meta = cached("meta-$app.json") ?: run {
             val js = fetch("$origin/frontend_latest/app.$app.js")?.toString(Charsets.UTF_8) ?: return null
             val m = metadataOf(js) ?: return null
@@ -370,7 +379,7 @@ object HaFrontend {
         val (strings, complete) = stringsFor(origin, meta, language, source, firstScreenOnly) ?: return null
         // Never point an offline restart at a build whose strings are still only in memory.
         if (complete) {
-            val rec = JSONObject().put("app", app)
+            val rec = JSONObject().put("app", app).put(MODULES, JSONArray(modules))
             if (!haVersion.isNullOrEmpty()) rec.put("ha_version", haVersion)
             store("current-${key(origin)}.json", rec.toString())
         }
@@ -509,6 +518,7 @@ object HaFrontend {
 
     /** v4 adds the recorder panels, v5 the words to move an item up and down, v6 the Energy panel, v7 Home's welcome. */
     private const val STRINGS = "strings-v7"
+    private const val MODULES = "extra_modules"
     private val OLDER_STRINGS = listOf("strings-v6", "strings-v5", "strings-v4", "strings-v3", "strings-v2", "strings")
 
     /** The host generator checks this same fragment order. */

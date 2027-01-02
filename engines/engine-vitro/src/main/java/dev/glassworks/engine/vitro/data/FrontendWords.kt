@@ -29,6 +29,8 @@ internal class FrontendWords(
     private val haVersion: () -> String,
     /** The start page read now, as [HaResources] counts them. */
     private val epoch: () -> Long,
+    /** The start page's modules as read last, while it isn't read again yet ([HaResources.seedExtraModules]). */
+    private val modules: (List<String>) -> Unit,
     /** HA matched the language anew with the languages its frontend has. */
     private val languageChanged: () -> Unit,
     /** The words on screen are others now. */
@@ -70,7 +72,8 @@ internal class FrontendWords(
             return HaFrontend.ensureCached(requester, o, language, missing = { readEarly(o, language) }, done = ::changed)
         }
         if (!sameRelease || gen != startGen.get()) return read(o, language, revalidate)
-        fun again() {
+        fun again(known: List<String>) {
+            if (!closed.get()) modules(known)
             if (deferral.claimVersionRecheck(gen)) transport.schedule(RECHECK_MS) { if (live() && transport.generation == gen) ensure(revalidate = true) }
         }
         // The cached words are on screen already: only a read from the start page as it is now brings an updated Home Assistant's.

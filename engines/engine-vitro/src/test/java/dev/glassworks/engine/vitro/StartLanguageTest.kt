@@ -11,6 +11,7 @@ import dev.glassworks.engine.vitro.data.HaFrontend
 import dev.glassworks.engine.vitro.data.HaLocale
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.data.HaToken
+import dev.glassworks.engine.vitro.model.LovelaceResource
 import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -33,6 +34,7 @@ class StartLanguageTest {
     private val served = HashMap<String, String>()
     private val asked = CopyOnWriteArrayList<String>()
     private val waiting = CopyOnWriteArrayList<Pair<Long, () -> Unit>>()
+    private val resources = CopyOnWriteArrayList<List<String>>()
     private val device = HaLocale.deviceLocale
     private val fetch = HaFrontend.fetch
     private var client: HaDashboardClient? = null
@@ -87,7 +89,9 @@ class StartLanguageTest {
         val c = HaDashboardClient(
             haBase = origin, tokenProvider = { _, done -> done(HaToken.Ok(FakeHaServer.TOKEN)) }, store = EntityStore(),
             connect = { url -> Profile(server.connect(url), server.sockets.last(), language) },
-            listener = object : HaDashboardClient.Listener {}, scheduler = { ms, run -> waiting += ms to run; true }, deferUntilFirstPaint = true,
+            listener = object : HaDashboardClient.Listener {
+                override fun onResources(resources: List<LovelaceResource>) { this@StartLanguageTest.resources += resources.map { it.url } }
+            }, scheduler = { ms, run -> waiting += ms to run; true }, deferUntilFirstPaint = true,
         ).also { client = it }
         c.start("wall-test")
         awaitCondition("connected") { starts > before }
@@ -133,6 +137,17 @@ class StartLanguageTest {
         assertEquals("Abbrechen", words())
         waiting.single { it.first == 60_000L }.second()
         awaitCondition("its new words") { words() == "Verwerfen" }
+    }
+
+    /** A sign-out takes the warm start's list of them, and the words stay: who signs in again has both at once, with nothing read. */
+    @Test fun theStartPagesModulesComeBackWithTheWords() {
+        served["$origin/"] += """<script type="module">import("/hacsfiles/acme/acme.js");</script>"""
+        paint(start("de"))
+        assertTrue("$asked", "/" in asked)
+        resources.clear()
+        paint(start("de"))
+        assertEquals("nothing is read", emptyList<String>(), asked.toList())
+        awaitCondition("its modules: $resources") { resources.any { "/hacsfiles/acme/acme.js" in it } }
     }
 
     /** Only the very same release fits. One that isn't known, here or in the cache, doesn't. */

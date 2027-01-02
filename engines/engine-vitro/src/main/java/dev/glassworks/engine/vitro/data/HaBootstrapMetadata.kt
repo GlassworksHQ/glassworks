@@ -762,7 +762,7 @@ internal class HaBootstrapMetadata(
 
     /** HA's strings in the user's language ([FrontendWords]), then the view draws again; a language HA matched anew too. */
     private val words: FrontendWords = FrontendWords(
-        transport, requester, origin, closed, deferral, { haVersion }, resources::currentStartPageEpoch, ::languageChanged, ::localeChanged,
+        transport, requester, origin, closed, deferral, { haVersion }, resources::currentStartPageEpoch, resources::seedExtraModules, ::languageChanged, ::localeChanged,
     )
 
     /** The dashboard the client's start asks for first. */
