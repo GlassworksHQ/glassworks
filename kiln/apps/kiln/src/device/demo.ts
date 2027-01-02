@@ -5,7 +5,7 @@
 import type { DeviceEntry } from '@glassworks/kiln-core';
 import type { PanelShell } from '@glassworks/adb';
 import type { HandOver } from './DevicePage';
-import { homeLeftOf } from './say';
+import { appInstallOf } from './say';
 import { IMPROV_SOCKET } from '@glassworks/app-adb';
 import { SETUP_SOCKET } from '@glassworks/setup-channel';
 import { fakeReleaseRoute } from '../release/demo';
@@ -56,7 +56,7 @@ export async function appDemo({ frame, sim }: Pick<DeviceEntry, 'frame' | 'sim'>
     ? { release: fakeReleaseRoute(name === 'pick-release-beta' ? 'beta' : 'out', sim.apk(), (ms) => new Promise((r) => setTimeout(r, fast ? 0 : ms)), releaseLine(frame).line) }
     : {};
   let standard: StandardSession | undefined;
-  const s = new AppSession({ frame, connect: async () => device, handOver: (p, r) => { standard = handOver?.(p, { homeLeft: homeLeftOf(r.installed) }); }, ...release, ...(fast ? { sleep: (ms: number) => new Promise<void>((r) => setTimeout(r, ms / 100)) } : {}) }, true);
+  const s = new AppSession({ frame, connect: async () => device, handOver: (p, r) => { standard = handOver?.(p, { appInstall: appInstallOf(r.installed) }); }, ...release, ...(fast ? { sleep: (ms: number) => new Promise<void>((r) => setTimeout(r, ms / 100)) } : {}) }, true);
   if (name === 'pick-wrong') { await s.pickApk(sim.wrongApkName, sim.wrongApk()); return s; }
   if (name === 'pick-release' || name === 'pick-release-beta') return s; // the screen downloads it
   if (name !== 'run') await s.pickApk(sim.apkName, sim.apk());

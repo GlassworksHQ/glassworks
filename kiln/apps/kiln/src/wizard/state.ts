@@ -267,6 +267,9 @@ export function doneHa(st: Pick<SetupState, 'ip' | 'online' | 'ha'>): DoneHa {
 /** Why the home button doesn't open Glassworks. `held`: the app Android won't turn off for Kiln, by name; `opened`: the activity that opened instead. */
 export interface HomeLeft { held?: string; opened?: string }
 
+/** Set-up follows an install of the app alone: what it left undone, and whether Done was reached (`finished`). */
+export interface AppInstall { homeLeft?: HomeLeft; finished?: true }
+
 /** What an install's Done has left to do, in its order: the home screen, a backup that is only in this browser, then Home Assistant. */
 export const stillLeft = (s: Pick<WizardState, 'done' | 'downloaded'>): ('home' | 'backup' | 'ha')[] => [
   ...(s.done?.homeLeft ? ['home' as const] : []),

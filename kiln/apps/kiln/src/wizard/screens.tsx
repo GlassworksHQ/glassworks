@@ -1821,7 +1821,7 @@ export function Failure({ s, session, help, frame, base }: { s: WizardState; ses
             </ol>
           )}
           {advice.wrongPanel && <PanelsToCompare ids={advice.wrongPanel.compare} />}
-          {helpNote && <Note tone="info" title={helpNote.title}>{helpNote.body}</Note>}
+          {helpNote && <Note {...noteLook(helpNote === adapterNote && adapterNote ? adapterNote : {})} title={helpNote.title}>{helpNote.body}</Note>}
         </>
       ) : (
         <p className="lede">{tx(f.body)}</p>

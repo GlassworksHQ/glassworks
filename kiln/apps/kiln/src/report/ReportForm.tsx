@@ -167,7 +167,7 @@ export function ReportSheet({ subject, start = 'form' }: { subject: Subject; sta
   const needed = about.check === 'problem';
   const wrong = reportFieldProblems(note, contact);
   const problem = needed && (!subject.asks || works === false);
-  const noteError = wrong.note || refused.note ? t('handoff.badNote') : tried && problem && !note.trim() ? t('problem.missing') : undefined;
+  const noteError = (enabled && wrong.note) || refused.note ? t('handoff.badNote') : tried && problem && !note.trim() ? t('problem.missing') : undefined;
   const contactError = wrong.contact || refused.contact ? t('handoff.badContact') : undefined;
   const ready = !(wrong.note || wrong.contact || (subject.asks && works === undefined) || (problem && !note.trim()));
   const preview = ready

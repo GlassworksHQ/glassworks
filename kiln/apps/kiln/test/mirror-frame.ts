@@ -9,7 +9,6 @@ import { AppSession, type AppDeps } from '../src/device/appSession';
 import { standardOfDevice } from '../src/standard/frame';
 import { StandardSession } from '../src/standard/session';
 import { withAppStreams } from '../src/wizard/demo';
-import type { HomeLeft } from '../src/wizard/state';
 
 export const mirrorFrame = kilnFrame;
 export const mirrorEntry: DeviceEntry = { kind: 'device', frame: kilnFrame, sim: kilnSim };
@@ -17,10 +16,10 @@ export const MIRROR_BASE = '/lululemon-mirror';
 export const { authMs: AUTH_MS, firstStartAuthMs: FIRST_START_AUTH_MS, readMs: READ_MS } = kilnFrame.timings;
 
 /** The Mirror's standard flow on `p`, as its page makes it at the hand-over: no wait for the app's socket. */
-export function standardOn(p: PanelShell, o: { sleep?: (ms: number) => Promise<void>; homeLeft?: HomeLeft } = {}): StandardSession {
+export function standardOn(p: PanelShell, o: { sleep?: (ms: number) => Promise<void> } = {}): StandardSession {
   return new StandardSession({
     standard: standardOfDevice(kilnFrame), devices: { knownAdb: async () => p, requestAdb: async () => p },
-    loadKey: async () => ({ publicKey: 'QAAAAtest kiln@test' }) as never, sleep: o.sleep ?? (async () => {}), simulated: true, homeLeft: o.homeLeft,
+    loadKey: async () => ({ publicKey: 'QAAAAtest kiln@test' }) as never, sleep: o.sleep ?? (async () => {}), simulated: true,
   });
 }
 
@@ -42,7 +41,7 @@ export function appOn(m: PanelShell, o: Partial<AppDeps> = {}) {
 export function handTo() {
   let standard: StandardSession | undefined;
   return {
-    handOver: (p: PanelShell, o?: Parameters<HandOver>[1]) => { standard = standardOn(p, { homeLeft: o?.homeLeft }); void standard.handOver(p); return standard; },
+    handOver: (p: PanelShell, o?: Parameters<HandOver>[1]) => { standard = standardOn(p); void standard.handOver(p, { appInstall: o?.appInstall }); return standard; },
     standard: () => standard!,
   };
 }

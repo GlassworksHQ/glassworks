@@ -155,7 +155,7 @@ export async function checkMirror(p: PanelShell, ours: MirrorApp = GLASSWORKS): 
 /** pm's refusals that someone testing with the wrong file would hit, said plainly. */
 function installError(out: string, ours: MirrorApp): Error {
   const why = /\[?(INSTALL_[A-Z_]+|Failure \[[^\]]+\])/.exec(out)?.[1] ?? out.trim();
-  if (/OLDER_SDK/.test(out)) return new SaidError(`this APK needs a newer Android than the Mirror's: pick ${ours.name}'s legacy build. Nothing was changed. (${why})`, { code: 'otherAndroid', args: { app: ours.name } });
+  if (/OLDER_SDK/.test(out)) return new SaidError(`this APK needs a newer Android than the Mirror's: pick ${ours.name}'s legacy build. Nothing was changed. (${why})`, { code: 'otherAndroid', args: { app: `${ours.name} (legacy build)` } });
   if (/NO_MATCHING_ABIS/.test(out)) return new SaidError(`this APK has no code for the Mirror's processor. Nothing was changed. (${why})`, { code: 'otherChip' });
   if (/UPDATE_INCOMPATIBLE|INCONSISTENT_CERTIFICATES/.test(out)) {
     return new SaidError(`${ours.name} on the Mirror is signed with another key, so Android won't update it. Undo first, then install this one. Nothing was changed. (${why})`, { code: 'undoFirst' });

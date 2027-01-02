@@ -169,7 +169,7 @@ export async function planInstall(p: PanelShell, apk: Uint8Array): Promise<Plan>
   if (own) throw new OwnFrameRefused(own, `This is an ${own.name}, which has its own install in Kiln (${own.route}). Glassworks for Android would take its app's place as the home screen.`);
   const app = appFor(device.sdk);
   if (!app) {
-    throw new Refused(`Glassworks needs Android 6 (API ${MIN_API}) or newer, and this device runs Android ${device.release || androidName(device.sdk)} (API ${device.sdk || '?'}).`, { code: 'tooOld', args: { version: device.release || androidName(device.sdk) } });
+    throw new Refused(`Glassworks needs Android 6 (API ${MIN_API}) or newer, and this device runs Android ${device.release || androidName(device.sdk)} (API ${device.sdk || '?'}).`, { code: 'tooOld', args: { version: device.release || (device.sdk >= 21 ? androidName(device.sdk) : `API ${device.sdk || '?'}`) } });
   }
   let info: ApkInfo;
   try {
@@ -583,10 +583,10 @@ export async function otherEnabledHome(p: PanelShell, ours: ReadonlySet<string>)
 async function keepLastHome(p: PanelShell): Promise<void> {
   const other = await otherEnabledHome(p, new Set(APPS.map((a) => a.package))).catch((e: unknown) => { unlessLate(e); return 'error' as const; });
   if (other === 'no') {
-    throw new Refused('No other home app is on, so removing Glassworks would leave this device without a home screen. On an Amazon Fire tablet, use Amazon Fire Tablet Undo (/amazon-fire-tablet). On any other device, turn on or install another launcher first, then retry Undo.', { code: 'lastHome' });
+    throw new Refused('No other home app is on, so removing Glassworks would leave this device without a home screen. On an Amazon Fire tablet, use Amazon Fire Tablet Undo (/amazon-fire-tablet). On any other device, turn on or install another launcher first, then retry Undo.', { code: 'lastHome', args: { name: 'Amazon Fire Tablet' } });
   }
   if (other === 'error' && !(await isConfirmedNonFireDevice(p))) {
-    throw new Refused('Could not check whether another home app is on. Keeping Glassworks installed so the device is not left without a home screen. Reconnect and retry Undo. On an Amazon Fire tablet, use Amazon Fire Tablet Undo (/amazon-fire-tablet).', { code: 'homeUnknown' });
+    throw new Refused('Could not check whether another home app is on. Keeping Glassworks installed so the device is not left without a home screen. Reconnect and retry Undo. On an Amazon Fire tablet, use Amazon Fire Tablet Undo (/amazon-fire-tablet).', { code: 'homeUnknown', args: { name: 'Amazon Fire Tablet' } });
   }
 }
 
@@ -637,7 +637,7 @@ async function undoWith(p: PanelShell, o: NonNullable<Parameters<typeof undoGene
     if (!prev || prev.code !== 0) {
       if (!(await isConfirmedNonFireDevice(p))) {
         const why = readErr ?? lines.at(0) ?? `exit ${prev?.code ?? 'error'}`;
-        throw new Refused(`Could not check whether Kiln disabled Amazon Fire Launcher (${why}). Keeping Glassworks installed so the device is not left without a home screen. Reconnect and retry Undo.`, { code: 'homeUnknown' });
+        throw new Refused(`Could not check whether Kiln disabled Amazon Fire Launcher (${why}). Keeping Glassworks installed so the device is not left without a home screen. Reconnect and retry Undo.`, { code: 'homeUnknown', args: { name: 'Amazon Fire Tablet' } });
       }
     } else if (lines.length !== 1 || lines.at(0) !== 'null') {
       throw new Refused(`Unexpected saved Amazon Fire Launcher state (${lines.join(', ') || 'empty'}). Use Amazon Fire Tablet Undo (/amazon-fire-tablet) so the stock launcher is checked before Glassworks is removed.`, { code: 'undoThere', args: { name: 'Amazon Fire Tablet' } });

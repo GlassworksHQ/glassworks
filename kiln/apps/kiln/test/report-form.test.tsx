@@ -568,6 +568,32 @@ describe('when it can’t be sent', () => {
     expect(tickets().map((t) => t.key)).toEqual([keys[1]]);
   });
 
+  it('a custom OS that was typed and then taken back with Stock isn’t posted', async () => {
+    here('/android', '', 'https://kiln.example');
+    render(<ReportResult frame="generic-android" device={{ model: 'Teclast P20HD', flow: 'usb', stage: 'done' }} />);
+    await click('Tell us how it goes');
+    fireEvent.click(field('Yes'));
+    type('Stock or custom Android?', 'custom');
+    type('Which custom OS?', 'LineageOS 21');
+    await click('Preview');
+    expect(github().searchParams.get('custom_os')).toBe('LineageOS 21');
+    await click('Edit report');
+    type('Stock or custom Android?', 'stock');
+    await click('Preview');
+    expect(github().searchParams.has('custom_os')).toBe(false);
+    expect(sheet().textContent).not.toContain('LineageOS');
+  });
+
+  it('a hidden character that only Gather refuses is no error where the report goes to GitHub', async () => {
+    here('/android', '', 'https://kiln.example');
+    render(problem);
+    await click('Report a problem');
+    type(/^What happened/, 'It sto\u00adpped.');
+    expect(screen.queryByRole('alert')).toBeNull();
+    await click('Preview');
+    expect(github().searchParams.get('what')).toContain('It stopped.');
+  });
+
   it('GitHub’s form has the same, without the contact', async () => {
     await write();
     expect(sheet().querySelector('a[href*="github.com"]')).toBeNull(); // never straight from a private page

@@ -424,32 +424,33 @@
   bottom: 0;
   z-index: 3;
   margin-top: auto;
-  padding: 18px 0 12px;
+  padding: 40px 0 12px;
   border-top: 0;
   display: flex;
   flex-direction: column;
   align-items: flex-start;
   gap: 12px;
-  background: var(--bg);
+  background: linear-gradient(to top, var(--bg) calc(100% - 36px), transparent);
+  pointer-events: none;
 }
 
-/* What scrolls under the sticky foot fades out above it, so a card there looks covered, not cut off. */
-.page .col > :global(.card) > :global(.foot)::before {
-  content: "";
-  position: absolute;
-  inset: auto 0 100%;
-  height: 48px;
-  background: linear-gradient(to top, var(--bg), transparent);
-  pointer-events: none;
+/* The fade is the foot's own top, so what scrolls under it looks covered, and nothing is under it once the page has ended. */
+.page .col > :global(.card) > :global(.foot) > * {
+  pointer-events: auto;
 }
 
 /* Nothing to keep in reach without a main button, as on Done. */
 .page .col > :global(.card) > :global(.foot):not(:has(:global(.ember))) {
   position: static;
+  padding-top: 18px;
+  background: none;
 }
 
-.page .col > :global(.card) > :global(.foot):not(:has(:global(.ember)))::before {
-  display: none;
+/* What gets the keyboard's focus stops above the sticky foot, never behind it. */
+@media (min-width: 861px) {
+  :global(html):has(.page .col > :global(.card) > :global(.foot) :global(.ember)) {
+    scroll-padding-bottom: 200px;
+  }
 }
 
 .page .col :global(.tech) > :global(.foot) {
@@ -1192,10 +1193,6 @@
     gap: 10px;
   }
 
-  .page .col > :global(.card) > :global(.foot)::before {
-    display: none;
-  }
-
   /* The utility foot right below says it. */
   .page .col :global(.foot-lock) {
     display: none;
@@ -1214,6 +1211,7 @@
 
   .page .col :global(.details-t),
   .page .col :global(.tech > .link),
+  .page .col :global(.foot-main > .foot-alt),
   .page .col :global(.kind > .link) {
     display: inline-flex;
     align-items: center;

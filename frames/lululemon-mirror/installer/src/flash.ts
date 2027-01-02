@@ -58,7 +58,7 @@ export async function checkFastboot(fb: FastbootLike): Promise<FastbootReport> {
   const maxBytes = max !== undefined && /^0x[0-9a-f]+$/i.test(max.trim()) ? Number.parseInt(max.trim(), 16) : undefined;
   const checks: Check[] = [
     { what: 'System partition', found: mb(system), ok: !!system && system >= SYSTEM_BYTES, need: `at least ${SYSTEM_BYTES} bytes, the Lemon Glass Panes image's size`, id: 'system', bytes: system, least: SYSTEM_BYTES },
-    { what: 'Userdata partition', found: mb(userdata), ok: !!userdata && userdata >= 1024 ** 3 && userdata % 4096 === 0, need: 'at least 1 GiB, whole 4 KiB blocks', id: 'userdata', bytes: userdata, least: 1024 ** 3 },
+    { what: 'Userdata partition', found: mb(userdata), ok: !!userdata && userdata >= 1024 ** 3 && userdata % 4096 === 0, need: '≥ 1 GiB, n × 4096 B', id: 'userdata', bytes: userdata, least: 1024 ** 3 },
     { what: 'Download size', found: mb(maxBytes), ok: !!maxBytes && maxBytes >= 4096, need: 'max-download-size reported in hex (0x…), at least one 4 KiB block', id: 'download', bytes: maxBytes, least: 4096 },
   ];
   const deviceMac = await macFromSerial(await optional(fb, 'serialno'));

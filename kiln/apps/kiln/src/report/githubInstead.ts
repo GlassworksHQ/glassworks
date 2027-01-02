@@ -30,7 +30,7 @@ function formFor(subject: Subject, { note, works, device }: { note: string; work
   const { frame, asks, about, screen, where, browser, summary } = subject;
   if (asks) {
     const { abi, flow, stage } = subject.device ?? {};
-    const fields = { ...EMPTY, ...defined({ model: device.model ?? FRAMES.find((f) => f.id === frame)?.name, android: device.android, osKind: device.os, customOs: device.rom, abi, flow, step: stage, appVersion: device.app, clarity: device.clarity }) };
+    const fields = { ...EMPTY, ...defined({ model: device.model ?? FRAMES.find((f) => f.id === frame)?.name, android: device.android, osKind: device.os, customOs: device.os === 'custom' ? device.rom : undefined, abi, flow, step: stage, appVersion: device.app, clarity: device.clarity }) };
     return githubForm({ ...fields, ...(works === false ? { didnt: note } : { worked: note }) }, max);
   }
   const known = about && diagnosisReport(frame, about as Diagnosis, screen).body;

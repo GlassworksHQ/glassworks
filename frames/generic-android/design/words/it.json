@@ -16,7 +16,7 @@
     "title": "Dal tablet",
     "needs": {
       "generic": "Android 8 o versioni successive",
-      "either": "Nel prossimo passaggio trovi entrambe le versioni: una per Android 8 e successivi, una per Android 6 e 7. Questo browser non dice quale Android c’è qui."
+      "either": "Nel prossimo passaggio trovi entrambe le versioni: una per Android 8 e successivi, una per Android 6 e 7. Questo browser non indica quale versione di Android è installata."
     }
   },
   "device": {

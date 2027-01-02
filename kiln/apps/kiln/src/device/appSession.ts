@@ -240,7 +240,7 @@ export class AppSession {
     const read: Promise<void> = (async () => {
       if (!panel) throw new Error('no device connected');
       const report = await this.d.frame.appFlow.check(panel);
-      if (op === this.ops && this.panel === panel) this.set({ screen: 'checks', report, error: undefined, result: undefined, phases: [] });
+      if (op === this.ops && this.panel === panel) this.set({ screen: 'checks', report, error: undefined, why: undefined, result: undefined, phases: [] });
     })().finally(() => { if (this.checking === read) { this.checking = undefined; this.checkingOn = undefined; } });
     this.checking = read;
     this.checkingOn = panel;
@@ -292,7 +292,7 @@ export class AppSession {
       this.undoStats.progress('remove', 'connected');
     }
     this.ops++;
-    this.set({ screen: 'working', flow, phases: [], error: undefined, result: undefined });
+    this.set({ screen: 'working', flow, phases: [], error: undefined, why: undefined, result: undefined });
     this.d.progress?.set({ at: 'written' });
     try {
       const result = await run((p) => {
@@ -335,7 +335,7 @@ export class AppSession {
     try { await this.check(); } catch (e) {
       if (op !== this.ops) return; // an install or undo started meanwhile: it owns the screen now
       this.drop();
-      this.set({ screen: 'pick', report: undefined, flow: undefined, result: undefined, error: undefined, phases: [],
+      this.set({ screen: 'pick', report: undefined, flow: undefined, result: undefined, error: undefined, why: undefined, phases: [],
         connectError: capText(t('app.wentAway', { the: this.d.frame.the, reason: (e as Error).message })) });
     }
   }
