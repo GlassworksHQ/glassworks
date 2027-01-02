@@ -577,12 +577,13 @@ describe('the button in a mail', () => {
   it('stays open after a reload in this tab via sessionStorage without #shared=, and only until the link ends', async () => {
     const ends = created + 3 * day;
     const shortShared = { ...shared, expires: ends };
-    const replaceSpy = vi.mocked(history.replaceState);
+    const replaceSpy = vi.spyOn(history, 'replaceState');
     answer = () => Response.json(shortShared);
     await visit();
     expect(location.hash).toBe('');
     await press('Open the report');
-    const { key } = calls[0]!;
+    const key = calls.at(0)?.key;
+    expect(key).toBeTruthy();
     expect(screen.getByText(reply.text)).toBeTruthy();
     // No #shared= or token in the address, history, localStorage or sessionStorage.
     expect(location.hash).toBe('');
@@ -601,7 +602,7 @@ describe('the button in a mail', () => {
     expect(calls).toMatchObject([{ path: 'link', method: 'GET', key }]);
     expect(screen.getByText(reply.text)).toBeTruthy();
     // Another tab has no sessionStorage and sees no list of opened replies and no "ended" button.
-    const tabSaved = sessionStorage.getItem('kiln:shared-reply:tab')!;
+    const tabSaved = sessionStorage.getItem('kiln:shared-reply:tab') ?? '';
     sessionStorage.clear();
     cleanup();
     calls = [];
@@ -666,10 +667,10 @@ describe('the button in a mail', () => {
     answer = ({ method, body, key }) => {
       if (method === 'POST') {
         const next = body?.token === token ? shared : secondShared;
-        byKey.set(key!, next);
+        byKey.set(key ?? '', next);
         return Response.json(next);
       }
-      const found = byKey.get(key!);
+      const found = byKey.get(key ?? '');
       return found ? Response.json(found) : new Response('{}', { status: 410 });
     };
     await visit();

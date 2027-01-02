@@ -73,7 +73,7 @@ export default function Reports() {
         (ticket ? (
           <>
             <ReceiptPanel key={ticket.id} ticket={ticket} />
-            <a className="link" href="#" onClick={() => dropTabKey()}>
+            <a className="link" href="#" onClick={() => { dropTabKey(); }}>
               {t('handoff.all')}
             </a>
           </>

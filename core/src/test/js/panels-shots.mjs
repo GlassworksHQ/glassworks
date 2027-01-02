@@ -315,8 +315,10 @@ async function handle(req, res) {
     if (f.get('section') === 'radio' && f.get('key') === 'on' && f.get('answer') !== 'ask-1') return send(res, 409, { ask: { title: 'Turn the radio on?', detail: 'Zigbee devices on this panel join again.', action: 'Turn on', id: 'ask-1' } });
     const extraAsk = askFor?.(u.host, f.get('section'), f.get('key'), f.get('answer'));
     if (extraAsk) return send(res, 409, { ask: extraAsk });
-    Object.assign(item, { value: f.get('value') }, item.kind === 'switch' ? { shown: f.get('value') === 'on' ? 'On' : 'Off' }
-      : item.kind === 'choice' ? { shown: item.options?.find(([v]) => v === f.get('value'))?.[1] ?? f.get('value') } : {});
+    const value = f.get('value');
+    item.value = value;
+    if (item.kind === 'switch') item.shown = value === 'on' ? 'On' : 'Off';
+    if (item.kind === 'choice') item.shown = item.options?.find(([v]) => v === value)?.[1] ?? value;
     onSave?.(u.host, f.get('section'), f.get('key'), f.get('value'));
     if (saveHeld[u.host]) await saveHeld[u.host].promise;
     return send(res, 200, { ok: true, restart: needsRestart.has(f.get('key')) });
@@ -1027,7 +1029,9 @@ async function exact(part) {
       if (host !== B || section !== 'radio' || key !== 'on' || value !== 'on') return;
       const items = panels[B].sections.find((s) => s.id === 'radio').items;
       if (!items.some((i) => i.key === 'Role')) items.push(role('zigbee_tcp'), sw('Led', false));
-      Object.assign(items.find((i) => i.key === 'Channel'), { value: '11', shown: '11' });
+      const moved = items.find((i) => i.key === 'Channel');
+      moved.value = '11';
+      moved.shown = '11';
     };
     const rowText = (name) => `[...document.querySelectorAll('#gw-copy .cp')].find((r) => r.querySelector('b')?.textContent === '${name}')?.textContent ?? ''`;
     try {
@@ -1087,7 +1091,9 @@ async function exact(part) {
       if (section === 'radio' && key === 'on' && value === 'on') {
         if (!items.some((i) => i.key === 'Role')) items.push(role('zigbee_tcp'));
         // Turning on the radio disturbs Channel (still matching) and Wake word (which was left unticked).
-        Object.assign(items.find((i) => i.key === 'Channel'), { value: '11', shown: '11' });
+        const moved = items.find((i) => i.key === 'Channel');
+        moved.value = '11';
+        moved.shown = '11';
         Object.assign(item(B, 'assist', 'Wake word'), { value: 'okay_nabu', shown: 'Okay Nabu' });
       }
       if (section === 'radio' && key === 'Role' && value === 'zigbee_router') {
