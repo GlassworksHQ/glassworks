@@ -101,6 +101,26 @@ class NotificationOverlayTest {
         Mockup.idle()
     }
 
+    /** "Show all" had the focus as the alert came over it: Enter is for the alert's own button then. */
+    @Test
+    fun aKeyboardIsAtTheAlertsButtonAndNotBehindIt() {
+        center.handle("One", "First", "{}")
+        center.handle("Two", "Second", "{}")
+        Mockup.layout(overlay.rootView)
+        fun label(text: String) = views(overlay).filterIsInstance<TextView>().first { it.isShown && it.text.toString().trim(' ', '·') == text }
+        val showAll = generateSequence(label("Show all") as View) { it.parent as? View }.first { it.isFocusable }
+        assertTrue(showAll.requestFocus())
+        center.handle("Water in the cellar", "Alarm", """{"priority":"critical"}""")
+        Mockup.layout(overlay.rootView)
+        Mockup.idle()
+        overlay.requestFocus()
+        assertTrue("the focus is on ${overlay.findFocus()}", label("Dismiss").isFocused)
+        val stops = ArrayList<View>().also { overlay.addFocusables(it, View.FOCUS_FORWARD) }
+        assertEquals("nothing else can be reached", listOf<View>(label("Dismiss")), stops)
+        click("Dismiss")
+        assertTrue("the cards are back in reach", ArrayList<View>().also { overlay.addFocusables(it, View.FOCUS_FORWARD) }.contains(showAll))
+    }
+
     @Test
     fun aButtonReportsAndCloses() {
         center.handle("Someone is at the door", "Doorbell", """{"tag":"doorbell","actions":[{"action":"open_gate","title":"Open the gate"}]}""")

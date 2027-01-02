@@ -345,6 +345,13 @@ class NotificationOverlay(
         if (onlyLive) renderLive() else render()
     }
 
+    /** Under a critical alert the cards are out of a keyboard's reach too. */
+    override fun addFocusables(views: ArrayList<View>, direction: Int, focusableMode: Int) =
+        if (built && stage.active) stage.addFocusables(views, direction, focusableMode) else super.addFocusables(views, direction, focusableMode)
+
+    override fun onRequestFocusInDescendants(direction: Int, previouslyFocusedRect: Rect?) =
+        if (built && stage.active) stage.requestFocus(direction, previouslyFocusedRect) else super.onRequestFocusInDescendants(direction, previouslyFocusedRect)
+
     override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
         if (ev.actionMasked == MotionEvent.ACTION_DOWN) guarded = built && !stage.active && motion.catches(ev.x, ev.y)
         if (guarded) return true
@@ -488,6 +495,7 @@ class NotificationOverlay(
             for (i in 0 until indexOfChild(stage)) getChildAt(i).importantForAccessibility = mode
         }
         stage.show(critical)
+        if (critical != null && hasFocus() && !stage.hasFocus()) stage.requestFocus()
         renderPage(state.page)
         renderLive()
     }

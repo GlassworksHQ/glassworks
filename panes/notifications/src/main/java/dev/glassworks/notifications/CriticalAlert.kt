@@ -207,6 +207,7 @@ internal class CriticalAlert(private val owner: NotificationOverlay, private val
         }
 
         private fun scroll(child: View) = ScrollView(context).also {
+            it.isFocusable = false // the buttons are a keyboard's stops, and the words once they're too long ([onLayout])
             it.addView(child, FrameLayout.LayoutParams(-1, -2))
             addView(it)
         }
@@ -272,6 +273,7 @@ internal class CriticalAlert(private val owner: NotificationOverlay, private val
                 view.layout(x, y, x + view.measuredWidth, y + view.measuredHeight)
             }
             center(body, startY)
+            body.isFocusable = words.height > body.height
             center(actions, body.bottom + gap)
             // Opaque buttons can sit in the glow. Keep even the last scrolled line on the checked ground.
             val reach = ((height - body.bottom).toFloat() / stage.lamp.measuredHeight.coerceAtLeast(1)).coerceIn(0f, 1f)
