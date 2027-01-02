@@ -1388,4 +1388,17 @@ class SettingsOverlayTest {
         Mockup.idle()
         assertEquals("interrupted hide must not retain temporary scroll layer", View.LAYER_TYPE_NONE, ov.layerType)
     }
+
+    @Test
+    @Config(qualifiers = "w800dp-h700dp-mdpi")
+    fun verticalSplitScreenResizeUpdatesSectionPaddingAndStage() {
+        val o = open()
+        val sectionPage = KioskSettingsOverlay::class.java.getDeclaredField("sectionPage").apply { isAccessible = true }.get(o) as View
+        val dp = o.resources.displayMetrics.density
+        assertEquals((28f * dp).toInt(), sectionPage.paddingTop)
+        // Vertical split-screen resize: width stays 800 dp, height drops below 600 dp.
+        o.resources.configuration.screenHeightDp = 450
+        Mockup.layout(o, 800, 450)
+        assertEquals("height-only resize recalculates padding", (20f * dp).toInt(), sectionPage.paddingTop)
+    }
 }
