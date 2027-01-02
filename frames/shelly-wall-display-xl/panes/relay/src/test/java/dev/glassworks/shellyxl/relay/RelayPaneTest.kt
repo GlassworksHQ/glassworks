@@ -528,8 +528,12 @@ class RelayPaneTest {
         val refreshThread = Thread { p.refresh() }.apply { start() }
         assertTrue(readEntered.await(5, TimeUnit.SECONDS))
         val writeThread = Thread { p.setRelay(true) }.apply { start() }
-        // Give setRelay time to reach the lock, then release refresh's hardware read.
-        Thread.sleep(30)
+        // Wait until setRelay is actually blocked on the monitor held by refresh, rather than guessing with a fixed sleep.
+        val blockDeadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5)
+        while (writeThread.state != Thread.State.BLOCKED) {
+            assertTrue("writeThread did not reach RelayPane lock", System.nanoTime() < blockDeadline)
+            Thread.sleep(1)
+        }
         finishRead.countDown()
         refreshThread.join(5_000)
         writeThread.join(5_000)
