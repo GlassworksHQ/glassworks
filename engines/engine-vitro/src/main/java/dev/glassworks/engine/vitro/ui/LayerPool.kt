@@ -296,7 +296,6 @@ internal class LayerPool(context: Context) {
                 viewBudget.setSmallAllowed(false)
             } else if (!hidden && root.visibility == View.VISIBLE) {
                 showBudget(viewBudget)
-                viewBudget.offerSmall(this)
             }
         }
         if (!hidden && restorableOnShow.isNotEmpty()) {
@@ -336,7 +335,7 @@ internal class LayerPool(context: Context) {
         /** Every card (that casts no shadow): devices with RAM to spare, 2 GiB and up. */
         ALL,
 
-        /** Only big cards: 2 GB and less, such as the S1 and the Mirror. */
+        /** Big cards, and with what those leave the small ones of the page that's shown: 2 GB and less, such as the S1 and the Mirror. */
         BIG;
 
         companion object {
@@ -436,7 +435,8 @@ internal class LayerPool(context: Context) {
         }
 
         internal fun offerSmall(owner: LayerPool) {
-            if (!allowSmall || parked != null) return
+            // With no room left there's nothing to ask a page of a hundred cards, each time it's opened.
+            if (!allowSmall || parked != null || used >= limit - owner.otherUsedBytes(this)) return
             val ordered = watched.entries.sortedBy { it.value }.map { it.key }
             for (card in ordered) {
                 if (card.layerType == View.LAYER_TYPE_NONE && card.width > 0 && card.height > 0 && !held.containsKey(card)) {
@@ -587,6 +587,19 @@ internal class LayerPool(context: Context) {
             remove(card)
         }
 
+        /**
+         * [shell], a pop-up that slides in or out, wants a layer for as long as that takes. The small cards behind it make
+         * room, and have theirs again once it gives it back ([slid]).
+         */
+        fun claimSlide(shell: View, w: Int, h: Int): Boolean =
+            claim(shell, w, h, rank = pool?.let { cardLayerRank(it.cardLayers, 0, big = true, preferLayer = false) } ?: 0)
+
+        /** [shell] is where it goes ([claimSlide]). */
+        fun slid(shell: View) {
+            release(shell)
+            offerRest()
+        }
+
         /** Whether [card] holds a share now. */
         fun holds(card: View): Boolean = held.containsKey(card)
 
@@ -681,12 +694,12 @@ internal class LayerPool(context: Context) {
             rootW > 0 && rootH > 0 && w.toLong() * h >= BIG_CARD_SHARE * rootW.toLong() * rootH
 
         /**
-         * Budget priority for a card layer: in [CardLayers.BIG], big cards and [preferLayer] cards sit on the odd rung
-         * above small cards at the same [baseRank], so leftover [BIG_LAYER_BUDGET_BYTES] caches visible tiles/sensors
+         * Budget priority for a card layer: in [CardLayers.BIG], big cards and [preferLayer] cards sit above every small
+         * one, which is 0 whatever its [baseRank] (a short chart in a panel view too: [PanelLayers.rank]), so leftover [BIG_LAYER_BUDGET_BYTES] caches visible tiles/sensors
          * without evicting big cards when the budget fills.
          */
         fun cardLayerRank(mode: CardLayers, baseRank: Int, big: Boolean, preferLayer: Boolean): Int =
-            if (mode == CardLayers.BIG) baseRank * 2 + if (big || preferLayer) 1 else 0 else baseRank
+            if (mode != CardLayers.BIG) baseRank else if (big || preferLayer) baseRank * 2 + 1 else 0
 
         /**
          * A card layer's GPU memory: RGBA 8888 at the size Skia allocates it, each side rounded up as its approximate fit
