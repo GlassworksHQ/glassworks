@@ -391,7 +391,7 @@ network, such as a test instance, no longer takes the panel over:
 **Another Home Assistant starts afresh** (`discovery/HomeMove.kt`). When somebody chooses another one, in the settings or
 on Manage, the question before it says who won't be able to use the panel anymore. The panel then clears its ESPHome key and that it
 was added, closes every connection, signs out of the earlier one, ends the browsers and apps that were let in to Manage and the
-API, unpairs Music Assistant, and clears the timers it started. Setup offers **Add it in Home Assistant** for the new one. Camera passwords are the panel's own
+API, unpairs Music Assistant, clears the timers it started, and forgets the address the radio let in. Setup offers **Add it in Home Assistant** for the new one. Camera passwords are the panel's own
 and stay.
 - The same Home Assistant (the same `uuid`) at a new address keeps the panel, and so does every update and restart. Manage's
   browsers and API tokens belong to an address, so those sign in again, and so does the dashboard.
