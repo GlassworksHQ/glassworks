@@ -922,18 +922,25 @@ class GeckoBehaviourPinTest {
 
     @Test
     fun `a destroyed activity leaves no session open, and a late crash report opens none`() {
-        // Not use{}: the harness's close() destroys the activity, which this test already did.
-        val h = harness()
-        try {
+        val original = HaAuth.dashboardClient
+        harness().use { h ->
+            assertTrue(HaAuth.dashboardClient !== original)
             val s1 = h.session
             val crash = h.content
             val ev = h.eventsDuring { h.controller.pause().stop().destroy() }
             assertEquals(listOf("view.releaseSession", "s1.close"), ev.filter { it == "view.releaseSession" || it.startsWith("s1.") })
             assertFalse(s1.isOpen)
             assertEquals("no new session after close", emptyList<String>(), h.eventsDuring { crash.onCrash(s1) }.filter { ".open" in it })
-        } finally {
-            GeckoPinHarness.haAuthPrefs()?.auth = null
         }
+        assertTrue(HaAuth.dashboardClient === original)
+    }
+
+    @Test fun failedStartupRestoresTheAuthClients() {
+        val original = HaAuth.dashboardClient
+        val failure = IllegalStateException("before activity startup")
+        val thrown = runCatching { harness(prefs = { throw failure }) }.exceptionOrNull()
+        assertTrue(thrown === failure)
+        assertTrue(HaAuth.dashboardClient === original)
     }
 
     // ---- permissions: Home Assistant and the secure hosts get them with no prompt, any other page none (#847)

@@ -47,7 +47,7 @@ class GeckoPinHarness(
     val controller: ActivityController<out MainActivity>
 
     /** The light is baked in place: on a thread of its own it now and then ended the test run, in Robolectric's native code. */
-    private val bakeOn = Uplight.bakeOn.also { Uplight.bakeOn = { it.run() } }
+    private val bakeOn = Uplight.bakeOn
 
     /**
      * HaAuth is process-wide: another class in the same JVM can leave it bound to an earlier test's
@@ -57,18 +57,30 @@ class GeckoPinHarness(
      */
     private val savedHaAuth = HA_AUTH_FIELDS.associateWith { haAuthField(it).get(HaAuth) }
 
+    private val space = HaPageData.space
+    private val restart = ImprovController::class.java.getDeclaredField("settleUntil").apply { isAccessible = true }
+    private val settleUntil = restart.getLong(ImprovController)
+    private var closed = false
+
     init {
-        GeckoShadows.reset()
-        shadows()
-        Dashboards::class.java.getDeclaredField("latest").apply { isAccessible = true }.set(null, null)
-        isolateHaAuth(app)
-        holdRestarts()
-        prefs(KioskPrefs(app))
-        HaAuth.init(app)
-        ShadowLog.clear()
-        controller = (if (startIntent == null) Robolectric.buildActivity(main)
-            else Robolectric.buildActivity(main, startIntent)).setup()
-        idle()
+        try {
+            Uplight.bakeOn = { it.run() }
+            GeckoShadows.reset()
+            shadows()
+            Dashboards::class.java.getDeclaredField("latest").apply { isAccessible = true }.set(null, null)
+            isolateHaAuth(app)
+            // Defer a restart instead of letting it exit the test JVM.
+            restart.setLong(ImprovController, Long.MAX_VALUE)
+            prefs(KioskPrefs(app))
+            HaAuth.init(app)
+            ShadowLog.clear()
+            controller = (if (startIntent == null) Robolectric.buildActivity(main)
+                else Robolectric.buildActivity(main, startIntent)).setup()
+            idle()
+        } catch (failure: Throwable) {
+            restore()
+            throw failure
+        }
     }
 
     val activity: MainActivity get() = controller.get()
@@ -196,16 +208,31 @@ class GeckoPinHarness(
     }
 
     override fun close() {
-        haAuthPrefs()?.auth = null
-        controller.pause().stop().destroy()
-        if (haAuthPrefs() != null) HaAuth.signInStored("test over") // read again, as gone: what Home Assistant said of it isn't the next test's
+        if (closed) return
+        closed = true
+        try {
+            if (!activity.isDestroyed) controller.pause().stop().destroy()
+        } finally {
+            try {
+                haAuthPrefs()?.let {
+                    it.auth = null
+                    HaAuth.signInStored("test over")
+                }
+            } finally {
+                restore()
+            }
+        }
+    }
+
+    private fun restore() {
         savedHaAuth.forEach { (name, prev) -> haAuthField(name).set(HaAuth, prev) }
-        HaPageData::class.java.getDeclaredField("space").apply { isAccessible = true }.set(HaPageData, "")
+        HaPageData::class.java.getDeclaredField("space").apply { isAccessible = true }.set(HaPageData, space)
+        restart.setLong(ImprovController, settleUntil)
         Uplight.bakeOn = bakeOn
     }
 
     companion object {
-        private val HA_AUTH_FIELDS = listOf("http", "dashboardClient", "personClient", "homeFactsClient", "homeProofClient")
+        private val HA_AUTH_FIELDS = listOf("http", "dashboardClient", "personClient", "homeFactsClient", "homeProofClient", "prefs", "app")
         private fun haAuthField(name: String) = HaAuth::class.java.getDeclaredField(name).apply { isAccessible = true }
 
         /** HaAuth's own prefs (process-wide, bound to the first context that initialised it). */
@@ -226,19 +253,9 @@ class GeckoPinHarness(
             synchronized(lock) {
                 haAuthField("exec").set(HaAuth, HaAuth::class.java.getDeclaredMethod("authThread").apply { isAccessible = true }.invoke(HaAuth))
             }
-            haAuthPrefs()?.auth = null
             haAuthField("prefs").set(HaAuth, KioskPrefs(app))
             HaAuth.init(app)
             HaAuth.signInStored("test start")
-        }
-
-        /**
-         * A restart would end the JVM (exitProcess). Holding Improv "busy" makes MainActivity log
-         * `restart deferred` instead, which a test can see.
-         */
-        private fun holdRestarts() {
-            val f = ImprovController::class.java.getDeclaredField("settleUntil").apply { isAccessible = true }
-            f.setLong(ImprovController, Long.MAX_VALUE)
         }
     }
 }
