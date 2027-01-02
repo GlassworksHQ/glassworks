@@ -92,6 +92,7 @@ class MdListSymbol(
     override fun draw(canvas: Canvas) = cast?.draw(canvas, this) { super.draw(canvas) } ?: super.draw(canvas)
 
     override fun onDraw(canvas: Canvas) {
+        if (TextCast.casting && cast?.shapes != true) return
         // The content and this view share the list item's frame; the marker's glyph starts `advance` before it.
         val baseline = (baselineIn(content) ?: return) + content.top - top
         val unit = textSizePx / UNITS_PER_EM

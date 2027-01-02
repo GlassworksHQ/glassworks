@@ -42,17 +42,22 @@ describe("docs render header extraction", () => {
   it("keeps a table's text columns readable beside code on one line, and lets long code wrap", async () => {
     const text = "Opens the Wi-Fi step for a panel that is already set up.";
     const command = "adb shell settings put global policy_control immersive.full=dev.example.app";
-    const md = ["| Address | What it does | Notes |", "|---|---|---|", `| \`/set-up/wifi\` | ${text} | ${text.repeat(4)} |`, `| \`${command}\` | Yes | |`].join("\n");
+    const appId = "dev.glassworks.nspanel_pro_120";
+    const md = ["| Address | What it does | Notes |", "|---|---|---|", `| \`/set-up/wifi\` | ${text} | ${text.repeat(4)} |`, `| \`${appId}\` | \`${command}\` | Yes |`].join("\n");
     const { html } = await render(md, identity);
     expect(html).toContain(`<td class="md-cell-text">${text}</td>`);
     expect(html).toContain('<td class="md-cell-long">');
     expect(html).toContain("<td><code>/set-up/wifi</code></td>");
+    expect(html).toContain(`<td><code>${appId}</code></td>`);
     expect(html).toContain(`<code class="md-code-long">${command}</code>`);
     expect(html).toContain("<td>Yes</td>");
 
+    const media = await render("<table><tr><td><img src=\"a.webp\" alt=\"a\"></td><td><img src=\"b.webp\" alt=\"b\"></td></tr></table>", identity);
+    expect(media.html).toContain('class="md-tbl md-tbl-media"');
+
     const css = fs.readFileSync(path.join(REPO, "site/src/components/docs/prose.css"), "utf8");
-    expect(css).toMatch(/\.md \.md-cell-text \{\s*min-width: 12em;/);
-    expect(css).toMatch(/\.md \.md-cell-long \{\s*min-width: 20em;/);
+    expect(css).toMatch(/\.md \.md-cell-text \{\s*min-width: 7em;/);
+    expect(css).toMatch(/\.md \.md-cell-long \{\s*min-width: 11em;/);
     expect(css).toContain("code:not(.md-code-long)");
   });
 

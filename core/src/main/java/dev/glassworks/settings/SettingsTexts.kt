@@ -49,7 +49,7 @@ internal fun copyKeys(section: String): Map<String, String> = when (section) {
 
 /** The default state labels belong to the menu. Keep a pane's own status as it supplied it. */
 internal val PaneState.statusWord: String?
-    get() = chip ?: when (kind) {
+    get() = chip ?: if (waiting) null else when (kind) {
         PaneState.Kind.RUNNING -> settingsText("settings.overview.running")
         PaneState.Kind.OFF -> settingsText("settings.status.off")
         PaneState.Kind.CANT_RUN -> settingsText("settings.status.unavailable")

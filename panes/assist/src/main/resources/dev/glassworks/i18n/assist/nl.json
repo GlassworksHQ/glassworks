@@ -94,6 +94,7 @@
   "assist.none": "Geen",
   "assist.notAllowed": "Microfoon niet toegestaan",
   "assist.notSaved": "Model niet opgeslagen",
+  "assist.notSet": "Niet ingesteld",
   "assist.off": "Spraak staat uit. De microfoon is dicht, en de entiteiten zijn niet beschikbaar in Home Assistant tot je het aanzet.",
   "assist.offline": "Het activeringswoordmodel kon niet worden gedownload: het paneel kon GitHub niet bereiken. Controleer of het internet kan bereiken.",
   "assist.overlay": "Spraakoverlay",

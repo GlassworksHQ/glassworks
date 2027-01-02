@@ -7,6 +7,7 @@ import type { FelDevice } from '@glassworks/fel';
 import { backupFile, backupId, isBackupIdTaken, verifyStoredFile, type BackupFile, type BackupMeta, type BackupStore } from './backup';
 import type { BackupPlan, FlashStep, InstallerLink, LoaderDevice, PatchContext, Recipe } from './recipe';
 import { restartAfterVerification } from './rockusb';
+import type { Heard } from './serial';
 import { PendingReset, StorageNotErased, WipeFailed, assertNoPendingReset, checkNoPendingReset, checkWipe, queueWipe, readBootMessage, type BootMessage } from './wipe';
 
 /** How long one adb check may take before the connection counts as gone (adbd restarted under it). */
@@ -46,6 +47,8 @@ export type AskKind = 'fastboot' | 'adb' | 'connect';
 export interface FlowUi {
   log(line: string): void;
   progress(p: Progress): void;
+  /** The device has to be switched on now, and this is what Kiln hears of it; `undefined` once it was caught (LoaderDevice `heard`). */
+  heard?(h: Heard | undefined): void;
   partition(part: string, state: PartState, info: { size?: number; sha256?: string; pct?: number }): void;
   /**
    * Hands over to the user: shows the action panel; its button runs `action` inside the click (so
@@ -224,6 +227,7 @@ export class InstallFlow<A extends string, O, R, D extends LoaderDevice = FelDev
    */
   async bootFromFel(fel: D, opts?: { forUndo?: boolean; have?: ReadonlyMap<string, Uint8Array> }): Promise<void> {
     fel.log = (l) => this.log(l);
+    fel.heard = (h) => this.ui.heard?.(h);
     const writes = this.recipe.fel.writes;
     const p = (overall: number, title: string, sub: string, phasePct = 0, phase: Phase = 'boot') =>
       this.ui.progress({ overall, phase, phasePct, title, sub });

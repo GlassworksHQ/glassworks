@@ -476,7 +476,7 @@ open class AppManage(
 
     private fun haTile(): Tile {
         val base = prefs.haBase
-        return haTile(base, connected = runtime.homeAssistantConnected(), seen = prefs.haSeen, signInMissing = !HaAuth.signedIn && base != null)
+        return haTile(base, connected = runtime.homeAssistantConnected(), seen = prefs.haHasIt, signInMissing = !HaAuth.signedIn && base != null, skipped = prefs.haSetupSkipped)
     }
 
     private fun wifiTile(): Tile {
@@ -487,7 +487,8 @@ open class AppManage(
             // The query failed, which says nothing about the link: not "Not connected".
             Log.w(TAG, "can't read the Wi-Fi link", e)
             return Tile(manageText("manage.wifi.label"), manageText("manage.unknown"), "", null)
-        } ?: return Tile(manageText("manage.wifi.label"), manageText("manage.disconnected"), "", Tile.Tone.PROBLEM)
+        } ?: return Tile(manageText("manage.wifi.label"), manageText("manage.disconnected"), "", Tile.Tone.PROBLEM,
+            href = if (runtime.wifiChange == null) null else "/${CoreSettings.NETWORK}")
         return wifiTile(link)
     }
 
@@ -540,6 +541,21 @@ open class AppManage(
         override fun checkForUpdates(): String? {
             val u = runtime.updates ?: return manageText("manage.overview.noUpdates")
             u.onCommand(UpdateManager.CMD_CHECK)
+            return null
+        }
+
+        override fun checkForUpdates(done: (String) -> Unit): String? {
+            val u = runtime.updates ?: return manageText("manage.overview.noUpdates")
+            u.checkNow {
+                val frame = u.frame?.updateAvailable == true
+                done(when {
+                    u.model.checkFailed -> settingsText("settings.overview.checkFailed")
+                    u.model.updateAvailable && runtime.releases.playId != null -> settingsText("settings.overview.foundPlay", "version" to u.model.latestOffer?.version.toString())
+                    u.model.updateAvailable -> settingsText("settings.overview.found", "version" to u.model.latestOffer?.version.toString())
+                    frame -> settingsText("settings.overview.foundFrame", "device" to S1Settings.frameName(runtime))
+                    else -> settingsText("settings.overview.newest")
+                })
+            }
             return null
         }
 
@@ -634,9 +650,10 @@ open class AppManage(
 
         /**
          * Home Assistant at [base]: a connection that was there and is lost is a problem, whether or not the dashboard has its sign-in
-         * ([signInMissing]). One that never was isn't. [seen]: Home Assistant has added the panel before.
+         * ([signInMissing]). One that never was isn't. [seen]: Home Assistant has added the panel, and hasn't removed it. [skipped]: the
+         * person chose not to add it in setup, so only this line says so.
          */
-        fun haTile(base: String?, connected: Boolean, seen: Boolean, signInMissing: Boolean): Tile {
+        fun haTile(base: String?, connected: Boolean, seen: Boolean, signInMissing: Boolean, skipped: Boolean = false): Tile {
             val host = base?.let(TypedAddress::shown) ?: manageText("manage.ha.noAddress")
             val value = when {
                 connected -> manageText("manage.connected")
@@ -646,7 +663,7 @@ open class AppManage(
             val tone = when {
                 connected -> if (signInMissing) Tile.Tone.WORKING else Tile.Tone.OK
                 seen -> Tile.Tone.PROBLEM
-                else -> Tile.Tone.OFF
+                else -> if (skipped) null else Tile.Tone.OFF
             }
             val trouble = manageText("manage.overview.reconnecting")
             if (!signInMissing) return Tile("Home Assistant", value, host, tone, trouble = trouble)
@@ -684,7 +701,7 @@ open class AppManage(
          */
         fun engineTile(name: String, vitroTurnedOff: Boolean = false, drawing: Drawing? = null): Tile {
             val m = Regex("""^(.*?) ((\d+)(?:\.\d+)*)""").find(name)
-            val value = m?.destructured?.let { (product, _, major) -> "$product $major" } ?: name.ifEmpty { manageText("manage.unknown") }
+            val value = m?.destructured?.let { (product, _, major) -> if (major == "0") product else "$product $major" } ?: name.ifEmpty { manageText("manage.unknown") }
             if (vitroTurnedOff) return Tile(manageText("manage.engine.label"), value, VITRO_OFF_TILE, Tile.Tone.PROBLEM, href = "/dashboard")
             val version = m?.destructured?.component2()?.let { manageText("manage.engine.version", "it" to it) }.orEmpty()
             val detail = drawing?.shown?.let(VitroDrawingRows::tile) ?: version

@@ -38,7 +38,6 @@ import { kilnOrigin } from './kiln.mjs';
 import {
   answerHash,
   answerLimits,
-  canProve,
   confirmLimits,
   limits,
   linkLife,
@@ -143,6 +142,8 @@ export class KilnInbox extends DurableObject {
     // At most one row, while Resend refuses the key that reads answers: since when, how many answers were given up because of
     // it, and when the last one was. Nothing about a mail.
     this.sql.exec('CREATE TABLE IF NOT EXISTS unread (since INTEGER, lost INTEGER NOT NULL, last INTEGER)');
+    // How many mails to an address for answers were dropped, for each reason and UTC day. Only the number.
+    this.sql.exec('CREATE TABLE IF NOT EXISTS dropped (day INTEGER NOT NULL, why TEXT NOT NULL, n INTEGER NOT NULL, PRIMARY KEY (day, why))');
     // How many reports each sender had today, by a hash with a secret of that day. Both go when it is over, and then nothing
     // leads back to an address. It isn't joined with a report.
     this.sql.exec('CREATE TABLE IF NOT EXISTS senders (who TEXT PRIMARY KEY, day INTEGER NOT NULL, n INTEGER NOT NULL)');
@@ -710,9 +711,6 @@ export class KilnInbox extends DurableObject {
     };
     const later = (until) => this.sql.exec("UPDATE mails SET at = ? WHERE id = ? AND state = 'waiting'", until, id);
     if (!mailReady(env)) return got ? drop() : later(tomorrow(Date.now()));
-    // Only who can prove that an answer is theirs is asked for one. A retry is the same mail, so it isn't looked up again.
-    const address = replyReady(env) && !this.#row(id).said && mailAddress(this.#read(report)?.contact);
-    const invited = !!address && (await canProve(address));
     const tokens = await mailTokens(env, id, report);
     const link = await tokenHash(tokens.open),
       stop = await tokenHash(tokens.stop),
@@ -745,7 +743,7 @@ export class KilnInbox extends DurableObject {
         // Later mails are in the first one's conversation, and some mail apps go by the subject too.
         subject: follows ? 'Re: ' + r.mail.begun.subject : first,
         thread: ['<' + tokens.thread + at + '>', ...(r.mail.thread ?? [])],
-        ...(invited && { answer: 'reply+' + tokens.answer + '@' + replyDomain(env) }),
+        ...(replyReady(env) && { answer: 'reply+' + tokens.answer + '@' + replyDomain(env) }),
       });
     this.sql.exec(
       'UPDATE mails SET first = ?, tried = ?, tries = ?, at = ?, link = ?, stop = ?, said = ?, answer = ? WHERE id = ?',
@@ -841,13 +839,14 @@ export class KilnInbox extends DurableObject {
 
   /**
    * If an address for an answer leads to a report, and `from` is who our mail went to: all that we wrote or may have asked
-   * there, to tell it from what they write.
+   * there, to tell it from what they write. `false` when it is from somebody else.
    */
   async expectsAnswer(token, from) {
     const hash = await answerHash(token),
       person = await who(this.env, from);
     const { row, r } = this.#answered(hash) ?? {};
-    if (!r || row.who !== person) return;
+    if (!r) return;
+    if (row.who !== person) return false;
     const replies = [...(r.messages ?? []).filter((m) => m.from === 'team'), ...(r.reply ? [r.reply] : [])].map((m) => m.text);
     return [r.title, ...replies, ...Object.values(reportQuestions[row.language]).flatMap(({ text, reason }) => [text, reason])];
   }
@@ -876,13 +875,21 @@ export class KilnInbox extends DurableObject {
     this.sql.exec('INSERT OR IGNORE INTO above VALUES (?, ?)', await answerHash(email), Date.now());
   }
 
+  /** A mail to an address for answers didn't pass a check: `why` is one of our own words in mail-answer.mjs and mail-in.mjs. */
+  dropped(why) {
+    this.sql.exec('INSERT INTO dropped VALUES (?, ?, 1) ON CONFLICT DO UPDATE SET n = n + 1', today(Date.now()), why);
+  }
+
   /** What maintainers have to know about it. What was given up is still at Resend for 30 days. */
   #unread() {
     this.sql.exec('DELETE FROM unread WHERE since IS NULL AND (lost = 0 OR last < ?)', Date.now() - 30 * day);
     this.sql.exec('DELETE FROM above WHERE at < ?', Date.now() - 30 * day);
     const row = this.sql.exec('SELECT * FROM unread').toArray()[0];
     const { above, aboveLast } = this.sql.exec('SELECT COUNT(*) AS above, MAX(at) AS aboveLast FROM above').one();
-    return above ? { ...row, above, aboveLast } : row;
+    this.sql.exec('DELETE FROM dropped WHERE day < ?', today(Date.now() - 30 * day));
+    const dropped = Object.fromEntries(this.sql.exec('SELECT why, SUM(n) AS n FROM dropped GROUP BY why').toArray().map(({ why, n }) => [why, n]));
+    const more = { ...(above && { above, aboveLast }), ...(Object.keys(dropped).length && { dropped }) };
+    return row || Object.keys(more).length ? { ...row, ...more } : undefined;
   }
 
   /**
@@ -893,7 +900,8 @@ export class KilnInbox extends DurableObject {
     const hash = await answerHash(token),
       person = await who(this.env, from);
     const { row, r } = this.#answered(hash) ?? {};
-    if (!r || row.who !== person) return;
+    if (!r) return;
+    if (row.who !== person) return this.dropped('sender');
     const { before, own, all } = this.sql
       .exec(
         'SELECT COALESCE(SUM(report = ? AND id = ?), 0) AS before, COALESCE(SUM(report = ?), 0) AS own, COALESCE(SUM(at >= ?), 0) AS "all" FROM answers',

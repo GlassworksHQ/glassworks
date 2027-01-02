@@ -83,6 +83,31 @@ class UpdateChannelTest {
         assertEquals(listOf(null, null, "Not a channel: nightly"), answers)
     }
 
+    /** The Overview waits for the answer: it comes also within a minute of the last check, which then stands, and when that one failed. */
+    @Test fun aCheckAlwaysAnswers() {
+        fun set(m: UpdateManager, offer: UpdateOffer?) = if (offer == null) m.model.onCheckFailed("offline") else m.model.onChecked(offer)
+        val offer = UpdateOffer(AppVersion.parse("1.4.0")!!, "aqara-s1-plus-v1.4.0", "Notes", "https://github.com/GlassworksHQ/glassworks/releases/tag/aqara-s1-plus-v1.4.0", null, null)
+        for ((found, says) in listOf(offer to "1.4.0", null to CHECK_FAILED)) {
+            val m = checked("1.3.0", { UpdateChannel.STABLE }, LinkedBlockingQueue())
+            val schedule = UpdateManager::class.java.getDeclaredField("schedule").apply { isAccessible = true }.get(m) as CheckSchedule
+            assertTrue("asked just now: no request goes out in this test", schedule.tryManual(android.os.SystemClock.elapsedRealtime()))
+            set(m, found)
+            val done = LinkedBlockingQueue<String>()
+            m.checkNow { done.add("done") }
+            assertEquals("done", done.poll(5, TimeUnit.SECONDS))
+            val runtime = KioskApp.runtime(GenericAndroid(app), AppBuild("1.3.0", 10300, debug = false)).also { it.updates = m }
+            val tokens = dev.glassworks.auth.HaTokenClient(object : dev.glassworks.auth.HttpPoster {
+                override fun postForm(url: String, body: String) = 0 to ""
+                override fun get(url: String, maxBytes: Int) = 0 to ""
+            })
+            val manage = dev.glassworks.manage.AppManage(app, runtime,
+                dev.glassworks.auth.SignInServer(0, { null }, tokens, { _, _ -> }), tokens, KioskPrefs(app))
+            assertNull(manage.actions.checkForUpdates { done.add(it) })
+            val said = done.poll(5, TimeUnit.SECONDS)!!
+            assertTrue(said, says in said)
+        }
+    }
+
     @Test fun everyFramesDevicePageHasTheRowNextToSilentUpdates() {
         val items = GenericAndroid(app).deviceSection(app).items
         val titles = items.map { (it as? dev.glassworks.pane.SettingsItem.Choice)?.title ?: (it as? dev.glassworks.pane.SettingsItem.Info)?.title?.invoke() }
@@ -166,4 +191,6 @@ class UpdateChannelTest {
         assertNull("nothing to pick from: no change", changes.poll(500, TimeUnit.MILLISECONDS))
         assertTrue(m.model.view().missingState)
     }
+
+    private companion object { const val CHECK_FAILED = "Check the panel's internet connection, then try again in a minute." }
 }

@@ -58,8 +58,11 @@ class ManagePages(private val zone: TimeZone = TimeZone.getDefault(), private va
     /** [host]: the panel's address this browser uses, with its port. */
     class Viewer(val who: String, val csrf: String, val homeAssistant: Boolean = true, val host: String = "")
 
-    /** What an action did, over the page it came back to. [again]: with a link to the Overview as it is then, without this. */
-    class Notice(val text: String, val tone: Tone = Tone.OK, val again: Boolean = false) {
+    /**
+     * What an action did, over the page it came back to. [again]: with a link to the Overview as it is then, without this.
+     * [reloads]: the Overview loads once more by itself, for what the action finds.
+     */
+    class Notice(val text: String, val tone: Tone = Tone.OK, val again: Boolean = false, val reloads: Boolean = false) {
         enum class Tone(val dot: String) { OK("ok"), WORKING("work"), FAILED("bad") }
     }
 
@@ -192,7 +195,8 @@ ${foot(viewer)}"""
             more = (if (actions.canReboot) action(v, "/action/reboot", manageText("manage.overview.reboot"), "") else "") +
                 more.joinToString("") { action(v, "/action/${it.key}", it.label, "") },
         ) { pane, master -> toggle(v, pane.sectionId!!, SettingsChange.MASTER, master, pane.title, FROM_OVERVIEW) }
-        return frame(s, "/", manageText("manage.nav.overview"), v, main, notice)
+        // Once: the address it goes to has no notice.
+        return frame(s, "/", manageText("manage.nav.overview"), v, main, notice, head = if (notice?.reloads == true) liveReload("/", UPDATE_CHECK_S) else "")
     }
 
     /**
@@ -247,7 +251,8 @@ ${foot(viewer)}"""
                         fields(v, sec.id, step(sec.id, group, group.title) + "/" + step(sec.id, action, action.title))
                     }
                 }.orEmpty()
-                grid + """<section class="card list pg">${rows(s, v, path, sec.id, catalog?.remaining ?: sec.items, over)}</section>"""
+                fun list(items: List<SettingsItem>) = """<section class="card list pg">${rows(s, v, path, sec.id, items, over)}</section>"""
+                catalog?.urgent?.let { list(listOf(it)) }.orEmpty() + grid + list(catalog?.remaining ?: sec.items)
             }
         val off = state?.kind == PaneState.Kind.OFF
         val more = if (off || links.isEmpty()) "" else """<section class="card list">${links.joinToString("") { (label, href) ->
@@ -823,7 +828,7 @@ ${foot(viewer)}"""
     private fun ticked(scope: ManageScope, ticked: Set<String>?) =
         if (if (ticked == null) scope == ManageScope.DIAGNOSTICS else "scope." + scope.wire in ticked) " checked" else ""
 
-    private fun liveReload(path: String) = """<meta http-equiv="refresh" content="$LIVE_RELOAD_S;url=${esc(path)}">"""
+    private fun liveReload(path: String, inS: Int = LIVE_RELOAD_S) = """<meta http-equiv="refresh" content="$inS;url=${esc(path)}">"""
 
     private fun liveLine(path: String, follows: String, paused: Boolean) =
         if (paused) """<p class="sub">${esc(livePaused(follows))} <a href="${esc(path)}">${esc(manageText("manage.live.resume"))}</a></p>"""
@@ -1036,6 +1041,9 @@ ${if (ha == null) "" else """<script src="$PANELS_BOOT" async></script><script t
         /** The sidebar's foot for a browser signed in with the code the panel showed. */
         /** How often a page with a live row ([DockRow], [CoreSettings.VITRO_DETAILS]) reloads, in seconds: about as often as the panel's menu reads it (2 s). */
         const val LIVE_RELOAD_S = 3
+
+        /** How long the Overview gives a check for updates before it loads again. */
+        private const val UPDATE_CHECK_S = 8
         /** The query parameter that pauses it (`?live=off`), and the line that says which it does, for what it follows. */
         const val LIVE_PARAM = "live"
         val LIVE_DOCK: String get() = manageText("manage.live.dock")

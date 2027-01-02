@@ -117,35 +117,35 @@ export const PANE_FILES: readonly PaneInfo[] = [
     "source": "panes/bluetooth-proxy/src/main/java/dev/glassworks/bluetoothproxy",
     "words": {
       "de": {
-        "name": "Bluetooth proxy",
+        "name": "Bluetooth-Proxy",
         "does": "Leitet Daten von BLE-Sensoren in der Nähe an Home Assistant weiter und verbindet sich bei Bedarf mit Geräten."
       },
       "es": {
-        "name": "Bluetooth proxy",
+        "name": "Proxy de Bluetooth",
         "does": "Envía a Home Assistant los datos de los sensores BLE cercanos y se conecta a los dispositivos que lo necesitan."
       },
       "fr": {
-        "name": "Bluetooth proxy",
+        "name": "Proxy Bluetooth",
         "does": "Relaie les données des capteurs BLE à proximité vers Home Assistant et se connecte aux appareils qui en ont besoin."
       },
       "it": {
-        "name": "Bluetooth proxy",
+        "name": "Proxy Bluetooth",
         "does": "Inoltra a Home Assistant i dati dei sensori BLE vicini e si connette ai dispositivi che lo richiedono."
       },
       "nl": {
-        "name": "Bluetooth proxy",
+        "name": "Bluetooth-proxy",
         "does": "Stuurt gegevens van BLE-sensoren in de buurt door naar Home Assistant en maakt zo nodig verbinding met apparaten."
       },
       "pl": {
-        "name": "Bluetooth proxy",
+        "name": "Proxy Bluetooth",
         "does": "Przekazuje dane z pobliskich czujników BLE do Home Assistant i w razie potrzeby łączy się z urządzeniami."
       },
       "pt-BR": {
-        "name": "Bluetooth proxy",
+        "name": "Proxy Bluetooth",
         "does": "Repassa dados de sensores BLE próximos ao Home Assistant e se conecta aos dispositivos que exigem conexão."
       },
       "sv": {
-        "name": "Bluetooth proxy",
+        "name": "Bluetooth-proxy",
         "does": "Skickar data från BLE-sensorer i närheten till Home Assistant och ansluter vid behov till enheter."
       }
     }
@@ -173,7 +173,7 @@ export const PANE_FILES: readonly PaneInfo[] = [
     "source": "panes/camera/src/main/java/dev/glassworks/camera",
     "words": {
       "de": {
-        "name": "Camera",
+        "name": "Kamera",
         "does": "Weckt den Bildschirm bei Bewegung, aber nicht bei Lichtwechseln. Wenn du es erlaubst, sind auch Schnappschüsse und ein ONVIF-Stream möglich.",
         "blueprints": [
           {
@@ -187,7 +187,7 @@ export const PANE_FILES: readonly PaneInfo[] = [
         ]
       },
       "es": {
-        "name": "Camera",
+        "name": "Cámara",
         "does": "Activa la pantalla al detectar movimiento e ignora los cambios de iluminación. Si lo permites, ofrece capturas y una transmisión ONVIF.",
         "blueprints": [
           {
@@ -201,7 +201,7 @@ export const PANE_FILES: readonly PaneInfo[] = [
         ]
       },
       "fr": {
-        "name": "Camera",
+        "name": "Caméra",
         "does": "Réveille l’écran en cas de mouvement, en ignorant les variations de lumière. Propose aussi des instantanés et un flux ONVIF si tu les autorises.",
         "blueprints": [
           {
@@ -215,7 +215,7 @@ export const PANE_FILES: readonly PaneInfo[] = [
         ]
       },
       "it": {
-        "name": "Camera",
+        "name": "Fotocamera",
         "does": "Riattiva lo schermo quando rileva un movimento, ignorando le variazioni di luce. Se lo consenti, offre anche istantanee e un flusso ONVIF.",
         "blueprints": [
           {
@@ -243,7 +243,7 @@ export const PANE_FILES: readonly PaneInfo[] = [
         ]
       },
       "pl": {
-        "name": "Camera",
+        "name": "Kamera",
         "does": "Wybudza ekran po wykryciu ruchu, ale nie przy samej zmianie oświetlenia. Za twoją zgodą może też robić zdjęcia i przesyłać obraz przez ONVIF.",
         "blueprints": [
           {
@@ -257,7 +257,7 @@ export const PANE_FILES: readonly PaneInfo[] = [
         ]
       },
       "pt-BR": {
-        "name": "Camera",
+        "name": "Câmera",
         "does": "Ativa a tela ao detectar movimento, ignorando mudanças de iluminação. Se você permitir, também oferece capturas e transmissão ONVIF.",
         "blueprints": [
           {
@@ -271,7 +271,7 @@ export const PANE_FILES: readonly PaneInfo[] = [
         ]
       },
       "sv": {
-        "name": "Camera",
+        "name": "Kamera",
         "does": "Väcker skärmen vid rörelse, men inte om bara ljuset ändras. Om du tillåter det kan kameran också ta bilder och strömma video via ONVIF.",
         "blueprints": [
           {
@@ -297,11 +297,11 @@ export const PANE_FILES: readonly PaneInfo[] = [
     "source": "panes/diagnostics/src/main/java/dev/glassworks/diagnostics",
     "words": {
       "de": {
-        "name": "Diagnostics",
+        "name": "Diagnose",
         "does": "CPU, Temperatur, RAM, Speicher, WLAN, Akku und Laufzeit in Home Assistant."
       },
       "es": {
-        "name": "Diagnostics",
+        "name": "Diagnóstico",
         "does": "CPU, temperatura, RAM, almacenamiento, Wi-Fi, batería y tiempo de actividad en Home Assistant."
       },
       "fr": {
@@ -309,23 +309,23 @@ export const PANE_FILES: readonly PaneInfo[] = [
         "does": "CPU, température, RAM, stockage, Wi-Fi, batterie et temps d’activité dans Home Assistant."
       },
       "it": {
-        "name": "Diagnostics",
+        "name": "Diagnostica",
         "does": "CPU, temperatura, RAM, spazio di archiviazione, Wi-Fi, batteria e tempo di attività in Home Assistant."
       },
       "nl": {
-        "name": "Diagnostics",
+        "name": "Diagnose",
         "does": "CPU, temperatuur, RAM, opslag, wifi, batterij en tijd sinds de laatste start in Home Assistant."
       },
       "pl": {
-        "name": "Diagnostics",
+        "name": "Diagnostyka",
         "does": "Procesor, temperatura, pamięć RAM, miejsce na dysku, Wi-Fi, bateria i czas pracy od uruchomienia w Home Assistant."
       },
       "pt-BR": {
-        "name": "Diagnostics",
+        "name": "Diagnóstico",
         "does": "CPU, temperatura, RAM, armazenamento, Wi-Fi, bateria e tempo de funcionamento no Home Assistant."
       },
       "sv": {
-        "name": "Diagnostics",
+        "name": "Diagnostik",
         "does": "Processor, temperatur, RAM, lagring, wifi, batteri och drifttid i Home Assistant."
       }
     }
@@ -351,7 +351,7 @@ export const PANE_FILES: readonly PaneInfo[] = [
     "source": "panes/notifications/src/main/java/dev/glassworks/notifications",
     "words": {
       "de": {
-        "name": "Notifications",
+        "name": "Mitteilungen",
         "does": "Zeigt Benachrichtigungen von Home Assistant mit Bild, Schaltflächen und Ton über dem Dashboard an.",
         "blueprints": [
           {
@@ -365,7 +365,7 @@ export const PANE_FILES: readonly PaneInfo[] = [
         ]
       },
       "es": {
-        "name": "Notifications",
+        "name": "Notificaciones",
         "does": "Notificaciones de Home Assistant en el panel de control, con una imagen, botones y un sonido.",
         "blueprints": [
           {
@@ -393,7 +393,7 @@ export const PANE_FILES: readonly PaneInfo[] = [
         ]
       },
       "it": {
-        "name": "Notifications",
+        "name": "Notifiche",
         "does": "Le notifiche di Home Assistant sulla plancia, con un’immagine, pulsanti e un suono.",
         "blueprints": [
           {
@@ -407,7 +407,7 @@ export const PANE_FILES: readonly PaneInfo[] = [
         ]
       },
       "nl": {
-        "name": "Notifications",
+        "name": "Meldingen",
         "does": "Toont meldingen van Home Assistant over het dashboard heen, met een afbeelding, knoppen en geluid.",
         "blueprints": [
           {
@@ -421,7 +421,7 @@ export const PANE_FILES: readonly PaneInfo[] = [
         ]
       },
       "pl": {
-        "name": "Notifications",
+        "name": "Powiadomienia",
         "does": "Wyświetla na dashboardzie powiadomienia z Home Assistant z obrazem, przyciskami i dźwiękiem.",
         "blueprints": [
           {
@@ -435,7 +435,7 @@ export const PANE_FILES: readonly PaneInfo[] = [
         ]
       },
       "pt-BR": {
-        "name": "Notifications",
+        "name": "Notificações",
         "does": "Notificações do Home Assistant sobre o dashboard, com imagem, botões e som.",
         "blueprints": [
           {
@@ -449,7 +449,7 @@ export const PANE_FILES: readonly PaneInfo[] = [
         ]
       },
       "sv": {
-        "name": "Notifications",
+        "name": "Aviseringar",
         "does": "Visar aviseringar från Home Assistant med bild, knappar och ljud ovanpå kontrollpanelen.",
         "blueprints": [
           {
@@ -524,19 +524,19 @@ export const PANE_FILES: readonly PaneInfo[] = [
     "source": "panes/timers/src/main/java/dev/glassworks/timers",
     "words": {
       "de": {
-        "name": "Timers",
+        "name": "Timer",
         "does": "Zeigt per Sprache gestellte Timer an."
       },
       "es": {
-        "name": "Timers",
+        "name": "Temporizadores",
         "does": "Temporizadores de voz en pantalla."
       },
       "fr": {
-        "name": "Timers",
+        "name": "Minuteurs",
         "does": "Minuteurs vocaux à l’écran."
       },
       "it": {
-        "name": "Timers",
+        "name": "Timer",
         "does": "Timer vocali sullo schermo."
       },
       "nl": {
@@ -544,15 +544,15 @@ export const PANE_FILES: readonly PaneInfo[] = [
         "does": "Toont timers die je met je stem instelt."
       },
       "pl": {
-        "name": "Timers",
+        "name": "Minutniki",
         "does": "Pokazuje na ekranie minutniki ustawione głosem."
       },
       "pt-BR": {
-        "name": "Timers",
+        "name": "Temporizadores",
         "does": "Temporizadores de voz na tela."
       },
       "sv": {
-        "name": "Timers",
+        "name": "Timrar",
         "does": "Visar de timrar du ställer in med rösten."
       }
     }
@@ -574,11 +574,11 @@ export const PANE_FILES: readonly PaneInfo[] = [
         "does": "Spielt Video- oder Audiolinks von Home Assistant oder einem Handy ab, im Vollbild oder als Wiedergabekarte."
       },
       "es": {
-        "name": "Video",
+        "name": "Vídeo",
         "does": "Reproduce enlaces de vídeo o audio enviados desde Home Assistant o un teléfono, a pantalla completa o en la tarjeta «En reproducción»."
       },
       "fr": {
-        "name": "Video",
+        "name": "Vidéo",
         "does": "Lit les contenus vidéo ou audio envoyés par lien depuis Home Assistant ou un téléphone, en plein écran ou dans une carte « Lecture en cours »."
       },
       "it": {
@@ -590,11 +590,11 @@ export const PANE_FILES: readonly PaneInfo[] = [
         "does": "Speelt video of audio af via een link van Home Assistant of een telefoon, op het hele scherm of op de kaart ‘Speelt nu’."
       },
       "pl": {
-        "name": "Video",
+        "name": "Wideo",
         "does": "Odtwarza wideo lub dźwięk z linku przesłanego z Home Assistant lub telefonu, na pełnym ekranie lub na karcie „Teraz odtwarzane”."
       },
       "pt-BR": {
-        "name": "Video",
+        "name": "Vídeo",
         "does": "Reproduz um link de vídeo ou áudio do Home Assistant ou de um celular, em tela cheia ou em um cartão Tocando agora."
       },
       "sv": {
@@ -616,35 +616,35 @@ export const PANE_FILES: readonly PaneInfo[] = [
     "source": "panes/zigbee-thread/src/main/java/dev/glassworks/radio",
     "words": {
       "de": {
-        "name": "Zigbee / Thread radio",
+        "name": "Zigbee- / Thread-Funk",
         "does": "Zigbee-Koordinator oder -Router, Thread-Border-Router."
       },
       "es": {
-        "name": "Zigbee / Thread radio",
+        "name": "Radio Zigbee / Thread",
         "does": "Coordinador o router Zigbee y router de borde Thread."
       },
       "fr": {
-        "name": "Zigbee / Thread radio",
+        "name": "Radio Zigbee / Thread",
         "does": "Coordinateur ou routeur Zigbee, routeur de bordure Thread."
       },
       "it": {
-        "name": "Zigbee / Thread radio",
+        "name": "Radio Zigbee / Thread",
         "does": "Coordinatore o router Zigbee, border router Thread."
       },
       "nl": {
-        "name": "Zigbee / Thread radio",
+        "name": "Zigbee/Thread-radio",
         "does": "Zigbee-coördinator, Zigbee-router of Thread-border-router."
       },
       "pl": {
-        "name": "Zigbee / Thread radio",
+        "name": "Radio Zigbee / Thread",
         "does": "Koordynator lub router Zigbee albo border router Thread."
       },
       "pt-BR": {
-        "name": "Zigbee / Thread radio",
+        "name": "Rádio Zigbee / Thread",
         "does": "Coordenador ou roteador Zigbee, roteador de borda Thread."
       },
       "sv": {
-        "name": "Zigbee / Thread radio",
+        "name": "Zigbee-/Thread-radio",
         "does": "Zigbee-koordinator, Zigbee-router eller Thread-gränsrouter."
       }
     }
@@ -663,35 +663,35 @@ export const PANE_FILES: readonly PaneInfo[] = [
     "source": "frames/shelly-wall-display-xl/panes/relay/src/main/java/dev/glassworks/shellyxl/relay",
     "words": {
       "de": {
-        "name": "Relay",
+        "name": "Relais",
         "does": "Relais für Netzspannung, Wandschaltereingang, Rahmentasten und Tasten-LEDs in Home Assistant."
       },
       "es": {
-        "name": "Relay",
+        "name": "Relé",
         "does": "En Home Assistant tendrás acceso al relé de alimentación del panel, la entrada del interruptor de pared, los botones del marco y sus LED."
       },
       "fr": {
-        "name": "Relay",
+        "name": "Relais",
         "does": "Le relais secteur, l’entrée de l’interrupteur mural, les boutons du cadre et leurs LED dans Home Assistant."
       },
       "it": {
-        "name": "Relay",
+        "name": "Relè",
         "does": "Il relè di alimentazione del pannello, l’ingresso dell’interruttore a parete, i pulsanti della cornice e i rispettivi LED in Home Assistant."
       },
       "nl": {
-        "name": "Relay",
+        "name": "Relais",
         "does": "Het netspanningsrelais van het paneel, de ingang voor de wandschakelaar, de knoppen op de rand en hun leds in Home Assistant."
       },
       "pl": {
-        "name": "Relay",
+        "name": "Przekaźnik",
         "does": "Przekaźnik sieciowy panelu, wejście włącznika ściennego, przyciski na ramce i ich diody LED w Home Assistant."
       },
       "pt-BR": {
-        "name": "Relay",
+        "name": "Relé",
         "does": "O relé de alimentação do painel, a entrada do interruptor de parede, os botões da moldura e os LEDs dos botões no Home Assistant."
       },
       "sv": {
-        "name": "Relay",
+        "name": "Relä",
         "does": "Panelens nätspänningsrelä, ingång för väggströmbrytare, knappar på ramen och deras lysdioder i Home Assistant."
       }
     }
@@ -707,35 +707,35 @@ export const PANE_FILES: readonly PaneInfo[] = [
     "source": "frames/aqara-s1-plus/android/src/main/java/dev/glassworks/s1/frame",
     "words": {
       "de": {
-        "name": "Time zone",
+        "name": "Zeitzone",
         "does": "Behält die Zeitzone bei, die Aqara bei jedem Start zurücksetzt."
       },
       "es": {
-        "name": "Time zone",
+        "name": "Zona horaria",
         "does": "Conserva la zona horaria que Aqara restablece en cada arranque."
       },
       "fr": {
-        "name": "Time zone",
+        "name": "Fuseau horaire",
         "does": "Conserve le fuseau horaire qu’Aqara réinitialise à chaque démarrage."
       },
       "it": {
-        "name": "Time zone",
+        "name": "Fuso orario",
         "does": "Mantiene il fuso orario che Aqara reimposta a ogni avvio."
       },
       "nl": {
-        "name": "Time zone",
+        "name": "Tijdzone",
         "does": "Behoudt de tijdzone die Aqara bij elke start terugzet."
       },
       "pl": {
-        "name": "Time zone",
+        "name": "Strefa czasowa",
         "does": "Zachowuje strefę czasową, którą Aqara resetuje przy każdym uruchomieniu."
       },
       "pt-BR": {
-        "name": "Time zone",
+        "name": "Fuso horário",
         "does": "Mantém o fuso horário que a Aqara redefine a cada inicialização."
       },
       "sv": {
-        "name": "Time zone",
+        "name": "Tidszon",
         "does": "Behåller tidszonen som Aqara återställer vid varje start."
       }
     }
@@ -754,35 +754,35 @@ export const PANE_FILES: readonly PaneInfo[] = [
     "source": "frames/aqara-s1-plus/panes/wall-base/src/main/java/dev/glassworks/s1/base",
     "words": {
       "de": {
-        "name": "Wall base",
+        "name": "Wandsockel",
         "does": "Der kabelgebundene Wandsockel des S1."
       },
       "es": {
-        "name": "Wall base",
+        "name": "Base de pared",
         "does": "La base de pared con cable del S1."
       },
       "fr": {
-        "name": "Wall base",
+        "name": "Base murale",
         "does": "La base murale filaire du S1."
       },
       "it": {
-        "name": "Wall base",
+        "name": "Base a parete",
         "does": "La base a parete cablata dell’S1."
       },
       "nl": {
-        "name": "Wall base",
+        "name": "Wandbasis",
         "does": "De bedrade wandbasis van de S1."
       },
       "pl": {
-        "name": "Wall base",
+        "name": "Podstawa ścienna",
         "does": "Przewodowa podstawa ścienna panelu S1."
       },
       "pt-BR": {
-        "name": "Wall base",
+        "name": "Base de parede",
         "does": "A base de parede com fio do S1."
       },
       "sv": {
-        "name": "Wall base",
+        "name": "Väggbas",
         "does": "Den kabelanslutna väggbasen till S1."
       }
     }

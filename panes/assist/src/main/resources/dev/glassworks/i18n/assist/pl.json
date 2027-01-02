@@ -94,6 +94,7 @@
   "assist.none": "Brak",
   "assist.notAllowed": "Brak dostępu do mikrofonu",
   "assist.notSaved": "Model niezapisany",
+  "assist.notSet": "Nie ustawiono",
   "assist.off": "Głos jest wyłączony. Mikrofon jest zamknięty, a jego encje są niedostępne w Home Assistant, dopóki go nie włączysz.",
   "assist.offline": "Nie udało się pobrać modelu słowa wybudzającego: panel nie mógł połączyć się z GitHubem. Sprawdź, czy ma dostęp do internetu.",
   "assist.overlay": "Nakładka głosowa",

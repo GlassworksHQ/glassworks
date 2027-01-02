@@ -140,7 +140,7 @@ Both `application/x-www-form-urlencoded` and `application/json` request bodies a
 
 ### Screen sleep
 
-`sleep_mode` in section `screen` is `off`, `dim` or `none`, and `dim_brightness`, how dark `dim` gets, is a percentage in steps of 5, with `0` for black. Both are always listed, so you can set the brightness before the mode. `Turn off when idle` and `Wake when someone's near` still work as before Sleep mode: `0` or `off` keeps the screen on, and a time or `on` lets it sleep again without changing `dim`. Copying settings and restoring a backup follow `sleep_mode` where the source has it, over those two. For a source without it (1.2 and older) the time decides: above `0` means `off`, and `0` means `none`.
+`sleep_mode` in section `screen` is `off` (**Screen off** on the page), `dim` (**Dim**) or `none` (**Stay on**), and `dim_brightness`, how dark `dim` gets, is a percentage in steps of 5, with `0` for black. Both are always listed, so you can set the brightness before the mode. `Turn off when idle` and `Wake when someone's near` still work as before Sleep mode: `0` or `off` keeps the screen on, and a time or `on` lets it sleep again without changing `dim`. Copying settings and restoring a backup follow `sleep_mode` where the source has it, over those two. For a source without it (1.2 and older) the time decides: above `0` means `off`, and `0` means `none`.
 
 `Turn off when idle` lists its `choices`, and takes any whole number of seconds from `min` to `max`, like **Idle timeout** in Home Assistant.
 

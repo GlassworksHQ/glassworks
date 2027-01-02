@@ -119,13 +119,16 @@ export async function mailIn(event, env, box) {
   const tokens = [...new Set(addresses.map((address) => replyToken(env, bare(address))).filter(Boolean))];
   if (!tokens.length || typeof event.from !== 'string' || !isId(event.email_id)) return;
   try {
+    let stranger = false;
     for (const token of tokens.slice(0, maxTokens)) {
       const wrote = await box.expectsAnswer(token, event.from);
+      stranger ||= wrote === false;
       if (!wrote) continue;
       const mail = await received(env, event.email_id);
       await box.keyWorks(event.email_id);
       return mail && (await takeMail(env, box, token, { ...(await readable(mail)), wrote })) === 'later' ? 'again' : undefined;
     }
+    if (stranger) await box.dropped('sender');
   } catch (error) {
     // Never the message of an error we didn't write: it could hold a piece of the mail.
     console.warn('Answer not read yet', /^Resend answers \d+$/.test(error?.message) ? error.message : error?.name);

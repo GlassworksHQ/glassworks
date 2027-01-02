@@ -52,10 +52,10 @@
     },
     "kilnFromStep": 2,
     "recoverySteps": [
-      "**Open the rear cover** and connect a **1.8 V USB-TTL adapter** (115200 8N1) to `A53_UART` (TX, RX, GND).",
+      "**Switch the Mirror off and open the rear cover.** Connect a **1.8 V USB-TTL adapter** to `A53_UART`: RX on the adapter to TX on the board, TX to RX, and GND to GND. Leave the square pad free.",
       "**Connect the USB data cable** from the Mirror's USB port to this computer.",
-      "**Click Connect** and choose your USB-TTL serial port.",
-      "**Power on the Mirror** — Kiln sends Enter to interrupt autoboot and catch `u-boot=>` (if it boots past U-Boot, power-cycle once more or catch `u-boot=>` in a terminal and close it before connecting)."
+      "**Click Connect** and choose your USB-TTL serial port, not a Bluetooth one.",
+      "**Switch the Mirror on when Kiln says so.** Kiln stops it as it starts. If it starts without stopping, switch it off, wait 5 seconds, then switch it on again."
     ],
     "felPick": "1.8 V USB-TTL Serial Port (A53_UART)",
     "drivers": {

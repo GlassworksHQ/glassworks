@@ -2742,15 +2742,19 @@ TEXT_SHADOW_LENGTH = re.compile(r"([+-]?(?:\d+(?:\.\d+)?|\.\d+))(px|em|rem)?")
 
 
 def draws_text_shadow(card_type: str, value: str, own: bool) -> bool:
-    """Whether Vitro draws the `text-shadow` (CssTextShadow.read): one on ha-card, of 2 or 3 lengths side by side and a color."""
+    """Whether Vitro draws the `text-shadow` (CssTextShadow.read): on ha-card, up to 8, each of 2 or 3 lengths side by side and a color."""
     if not (own and card_type in COMPAT["textShadowTypes"]):
         return value == "none"
     if value in ("none", "initial") or "__tpl__" in value or "var(" in value:
         return True
     value = re.sub(r"[ \t\r\n\f]+", " ", value).strip(" ")
-    if sum(1 for part, _ in css_parts(value, ",")) > 1:
-        return False
-    words = [word for word, _ in css_parts(value, " ") if word]
+    shadows = _split_top_level(value, ",")
+    return len(shadows) <= 8 and all(draws_one_text_shadow(shadow) for shadow in shadows)
+
+
+def draws_one_text_shadow(value: str) -> bool:
+    # Not css_parts, which takes a non-breaking space off: it's no space in CSS.
+    words = [word for word in _split_top_level(value, " ") if word]
     sizes = []
     for word in words:
         m = TEXT_SHADOW_LENGTH.fullmatch(word)

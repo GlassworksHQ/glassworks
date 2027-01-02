@@ -47,6 +47,18 @@ export async function docsTracks(): Promise<NavTrack[]> {
   });
 
   const userDaily = of("user").filter((d) => !d.frame && d.url !== "/docs/getting-started");
+  const shardGuides = [
+    "/docs/shards",
+    "/docs/shards/studio",
+    "/docs/shards/sdk",
+    "/docs/shards/checks",
+    "/docs/shards/marketplace",
+  ].flatMap(byUrl);
+  const shardGuideUrls = new Set(shardGuides.map((g) => g.href));
+  const shardExamples: NavItem[] = of("developers")
+    .filter((d) => d.url.startsWith("/docs/shards/") && !shardGuideUrls.has(d.url))
+    .map((d) => ({ ...item(d), aside: "Example" }));
+  const shardItems = [...shardGuides, ...shardExamples];
 
   /* Per-frame research links live strictly inside the Research track */
   const frameResearch: NavItem[] = frames.flatMap((f) => {
@@ -118,6 +130,7 @@ export async function docsTracks(): Promise<NavTrack[]> {
             },
           ],
         },
+        ...(shardItems.length > 0 ? [{ label: "Shard SDK", items: shardItems }] : []),
         {
           label: "Kiln",
           items: docs.filter((d) => d.url.startsWith("/docs/kiln")).map(item),

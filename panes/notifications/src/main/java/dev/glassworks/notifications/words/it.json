@@ -1,5 +1,5 @@
 {
-  "name": "Notifications",
+  "name": "Notifiche",
   "does": "Le notifiche di Home Assistant sulla plancia, con un’immagine, pulsanti e un suono.",
   "blueprints": [
     {

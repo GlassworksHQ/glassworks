@@ -1,5 +1,5 @@
 {
-  "name": "Camera",
+  "name": "Kamera",
   "does": "Weckt den Bildschirm bei Bewegung, aber nicht bei Lichtwechseln. Wenn du es erlaubst, sind auch Schnappschüsse und ein ONVIF-Stream möglich.",
   "blueprints": [
     {

@@ -3,15 +3,15 @@
 Vitro draws supported cards in your Home Assistant dashboard with native Android views. It's meant for low-power panels, where the browser is the heaviest thing running. Your dashboard stays in Home Assistant, written the same way as before, and nothing gets installed there.
 
 > [!NOTE]
-> **Feature status:** Vitro is in beta. Wall panels start with Browser. Glassworks Pocket starts with Vitro. Some cards look different in Vitro or still need the browser. You can switch between the two without changing your dashboard.
+> **Feature status:** Vitro is in beta. Most wall panels start with Browser. The Shelly Wall Display X1i and Glassworks Pocket start with Vitro. Some cards look different in Vitro or still need the browser. You can switch between the two without changing your dashboard.
 
 ## Where it runs
 
-Vitro comes with every Glassworks app: the Aqara S1 Plus app, the Shelly Wall Display XL app, Glassworks for generic Android (Android 8 and newer), and that app's legacy build for Android 6 and 7, which the lululemon Studio Mirror runs. It has been tried most on the S1 Plus and on Android tablets. The legacy build has seen the least testing so far, so expect rough edges there.
+Vitro comes with every Glassworks app: every dedicated frame app, Glassworks for generic Android (Android 8 and newer), and its legacy build for Android 6 and 7, which the lululemon Studio Mirror runs. It has been tried most on the S1 Plus and on Android tablets. The legacy build has seen the least testing so far, so expect rough edges there.
 
 ## Turn it on
 
-During setup, sign in to Home Assistant, choose **Vitro (Beta)** or **Browser**, and select the dashboard to open at startup. The artwork is a placeholder. The label describes how Vitro expects to draw the opening view. It can draw every card itself, open some cards in the browser, or use the Home Assistant frontend for the whole view. You can select an unchecked dashboard too.
+During setup, sign in to Home Assistant, choose **Vitro (Beta)** or **Browser**, and select the dashboard to open at startup. Setup sketches each dashboard from its sections and theme once Home Assistant responds. The label describes how Vitro expects to draw the opening view. It can draw every card itself, open some cards in the browser, or use the Home Assistant frontend for the whole view. You can select an unchecked dashboard too.
 
 To change the mode later, follow these steps.
 
@@ -158,7 +158,7 @@ While Vitro is on, open **Home Assistant & dashboard → Vitro details** in Sett
 | What Vitro details shows | What it means |
 |---|---|
 | **On screen now** | The view on screen and who draws it: Vitro, every card natively; Vitro, with some cards in small browser views of their own; or Home Assistant's frontend, with the reason Vitro left it there |
-| A row for each card in a browser view | Where the card sits, such as `home › section 2 › card 3 (custom:mushroom-media-player-card)`, and why Vitro doesn't draw it natively |
+| A row for each card in a browser view | Where the card sits, such as `home › section 2 › card 3 (custom:apexcharts-card)`, and why Vitro doesn't draw it natively |
 | **Each view** | Every view with a tab on the panel: **Native**, how many **browser views** it runs, or **Home Assistant's frontend**. Subviews and views hidden from the panel's user show only while they're on screen |
 
 Each browser view is a small browser of its own, which costs the panel memory, so a view with fewer of them runs lighter. A view you haven't opened yet is judged from its cards. Some things only show once the view is open, such as the rows an auto-entities card matches, so its line can change when you open it.

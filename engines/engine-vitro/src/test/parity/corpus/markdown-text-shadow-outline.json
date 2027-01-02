@@ -1,0 +1,17 @@
+{
+ "title": "Markdown: an outline of four sharp `text-shadow`s (#5427)",
+ "frames": [],
+ "card": {
+  "type": "markdown",
+  "content": "## Good evening\n\nPlain, **bold**, *italic*, `code` and [a link](/lovelace/0).\n\n<ha-icon icon='mdi:lamp'></ha-icon> Lamp\n\n- One\n- Two\n\n> A quote",
+  "card_mod": {
+   "style": {
+    ".": "ha-card { background: #4f7a63; color: #fff; --primary-text-color: #fff; text-shadow: 1px 0 #000, -1px 0 #000, 0 1px #000, 0 -1px #000; }"
+   }
+  }
+ },
+ "fixture": {
+  "states": {},
+  "entities": []
+ }
+}

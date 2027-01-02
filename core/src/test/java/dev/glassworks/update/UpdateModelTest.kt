@@ -35,8 +35,10 @@ class UpdateModelTest {
         assertTrue("a failed check is still no state", m.view().missingState)
         assertEquals("1.2.0", m.view().latestVersion)
         assertTrue(m.statusText().contains("UnknownHostException"))
+        assertTrue("the panel can say that it got no answer", m.checkFailed)
 
         m.onChecked(offer("1.3.0"))
+        assertFalse(m.checkFailed)
         v = m.view()
         assertFalse(v.missingState)
         assertEquals("1.3.0", v.latestVersion)

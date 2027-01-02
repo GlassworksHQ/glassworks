@@ -32,13 +32,25 @@ describe('what the panel answers when it refuses a network or an address', () =>
   });
 });
 
-describe("the radio's roles", () => {
-  it("are the panel's own words in English, each translated", () => {
-    const roles = readFileSync(join(process.cwd(), '../../../panes/zigbee-thread/src/main/java/dev/glassworks/radio/ui/RadioStep.kt'), 'utf8');
-    const keys = Object.keys(en).filter((k) => k.startsWith('radio.role.'));
-    expect(keys).toHaveLength(10);
-    for (const k of keys) {
-      expect(roles, k).toContain(`"${(en as Record<string, string>)[k]}"`);
+describe("the radio step's plain choices", () => {
+  it("match the panel's setup question and translate every card and mode detail", () => {
+    const panelEn = JSON.parse(readFileSync(join(process.cwd(), '../../../panes/zigbee-thread/src/main/resources/dev/glassworks/i18n/radio/en.json'), 'utf8')) as Record<string, string>;
+    const shared: [setupKey: string, panelKey: string][] = [
+      ['radio.title', 'radio.setup.title'],
+      ['radio.lede', 'radio.setup.body'],
+      ['radio.choice.join', 'radio.setup.join'],
+      ['radio.choice.join.about', 'radio.setup.join.detail'],
+      ['radio.choice.new', 'radio.setup.new'],
+      ['radio.choice.off', 'radio.setup.off'],
+      ['radio.choice.off.about', 'radio.setup.off.detail'],
+    ];
+    for (const [setupKey, panelKey] of shared) {
+      expect((en as Record<string, string>)[setupKey], setupKey).toBe(panelEn[panelKey]);
+      expect(german[setupKey], setupKey).toBeTruthy();
+    }
+    for (const mode of ['zigbee_router', 'thread_router', 'zigbee_tcp', 'thread']) {
+      const k = `radio.detail.${mode}`;
+      expect((en as Record<string, string>)[k], k).toBeTruthy();
       expect(german[k], k).toBeTruthy();
     }
   });

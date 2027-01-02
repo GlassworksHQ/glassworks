@@ -465,7 +465,8 @@ internal class PocketUpdates(
         private fun full(e: Exception) = generateSequence<Throwable>(e) { it.cause }.take(5)
             .any { it is android.system.ErrnoException && it.errno == android.system.OsConstants.ENOSPC }
 
-        fun megabytes(bytes: Long): String = T("pocket.update.size", "size" to ((bytes + 999_999) / 1_000_000).coerceAtLeast(1))
+        /** Rounded up. [least]: a package is never said to be smaller. */
+        fun megabytes(bytes: Long, least: Long = 1): String = T("pocket.update.size", "size" to ((bytes + 999_999) / 1_000_000).coerceAtLeast(least))
 
         fun about(offer: UpdateOffer): String = T("pocket.update.about", "version" to offer.version.toString(), "size" to megabytes(offer.apk?.size ?: 0))
     }
