@@ -10,6 +10,9 @@ import java.io.IOException
 import java.security.MessageDigest
 import java.util.Base64
 import java.util.Collections
+import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.atomic.AtomicInteger
 
@@ -34,7 +37,7 @@ class FakeHaAccountServer(
     }
 
     data class Credential(val userId: String, val username: String, val password: String)
-    data class RefreshToken(val token: String, val userId: String, val clientId: String, var revoked: Boolean = false)
+    data class RefreshToken(val token: String, val userId: String, val clientId: String, @Volatile var revoked: Boolean = false)
     data class AccessToken(val token: String, val refreshToken: String, val userId: String)
     data class LoginFlow(
         val flowId: String,
@@ -42,23 +45,23 @@ class FakeHaAccountServer(
         val redirectUri: String,
         val codeChallenge: String?,
         val codeChallengeMethod: String?,
-        var completed: Boolean = false,
-        var aborted: Boolean = false,
+        @Volatile var completed: Boolean = false,
+        @Volatile var aborted: Boolean = false,
     )
-    data class AuthCode(val code: String, val userId: String, val clientId: String, val codeChallenge: String?, var used: Boolean = false)
+    data class AuthCode(val code: String, val userId: String, val clientId: String, val codeChallenge: String?, @Volatile var used: Boolean = false)
     data class Panel(val urlPath: String, val title: String, val componentName: String = "lovelace", val requireAdmin: Boolean = false)
 
-    val providers: MutableList<JSONObject> = mutableListOf(
-        JSONObject().put("name", "Home Assistant Local").put("id", JSONObject.NULL).put("type", "homeassistant"),
+    val providers: MutableList<JSONObject> = CopyOnWriteArrayList(
+        listOf(JSONObject().put("name", "Home Assistant Local").put("id", JSONObject.NULL).put("type", "homeassistant")),
     )
-    val users: MutableMap<String, User> = LinkedHashMap()
+    val users: MutableMap<String, User> = ConcurrentHashMap()
     /** Lowercased username -> Credential (models HA's separate `auth_provider.homeassistant` storage file). */
-    val credentials: MutableMap<String, Credential> = LinkedHashMap()
-    val refreshTokens: MutableMap<String, RefreshToken> = LinkedHashMap()
-    val accessTokens: MutableMap<String, AccessToken> = LinkedHashMap()
-    val loginFlows: MutableMap<String, LoginFlow> = LinkedHashMap()
-    val authCodes: MutableMap<String, AuthCode> = LinkedHashMap()
-    val panels: MutableMap<String, Panel> = LinkedHashMap<String, Panel>().apply {
+    val credentials: MutableMap<String, Credential> = ConcurrentHashMap()
+    val refreshTokens: MutableMap<String, RefreshToken> = ConcurrentHashMap()
+    val accessTokens: MutableMap<String, AccessToken> = ConcurrentHashMap()
+    val loginFlows: MutableMap<String, LoginFlow> = ConcurrentHashMap()
+    val authCodes: MutableMap<String, AuthCode> = ConcurrentHashMap()
+    val panels: MutableMap<String, Panel> = ConcurrentHashMap<String, Panel>().apply {
         put("home", Panel("home", "Home", "lovelace", requireAdmin = false))
         put("lovelace", Panel("lovelace", "Overview", "lovelace", requireAdmin = false))
     }
@@ -78,6 +81,7 @@ class FakeHaAccountServer(
     var onDeleteCredentials: ((username: String, delete: () -> Boolean) -> WsOutcome)? = null
     var onListUsers: ((list: () -> JSONArray) -> WsOutcome)? = null
     var onCurrentUser: ((user: User) -> JSONObject)? = null
+    var onGetPanels: ((defaultPanels: () -> JSONObject) -> WsOutcome)? = null
     var onLoginFlowStart: ((body: JSONObject) -> Pair<Int, String>?)? = null
     var onLoginFlowSubmit: ((flowId: String, body: JSONObject) -> Pair<Int, String>?)? = null
     var onTokenExchange: ((form: Map<String, String>) -> Pair<Int, String>?)? = null
@@ -92,13 +96,14 @@ class FakeHaAccountServer(
     }
 
     private val seq = AtomicInteger(100)
+    private fun randomSecret(): String = UUID.randomUUID().toString()
 
     val adminUser: User
     val adminAuth: StoredAuth
     val adminAccessToken: String
 
     init {
-        adminUser = addUser("admin-1", "Alex", listOf("system-admin"), isOwner = true, username = "alex", password = "admin-made-up-password")
+        adminUser = addUser("admin-1", "Alex", listOf("system-admin"), isOwner = true, username = "alex", password = randomSecret())
         val (auth, access) = issueTokens(adminUser.id, clientId)
         adminAuth = auth
         adminAccessToken = access
@@ -111,7 +116,7 @@ class FakeHaAccountServer(
         isOwner: Boolean = false,
         isActive: Boolean = true,
         username: String? = null,
-        password: String = "other-made-up-password",
+        password: String = randomSecret(),
     ): User {
         val u = User(id, name, groupIds, isOwner = isOwner, isActive = isActive)
         users[id] = u
@@ -381,16 +386,19 @@ class FakeHaAccountServer(
                 WsOutcome.Result(obj)
             }
             "get_panels" -> {
-                val out = JSONObject()
-                for ((path, p) in panels) {
-                    if (!user.isAdmin && p.requireAdmin) continue
-                    out.put(path, JSONObject()
-                        .put("component_name", p.componentName)
-                        .put("title", p.title)
-                        .put("url_path", p.urlPath)
-                        .put("require_admin", p.requireAdmin))
+                val defaultPanels = {
+                    JSONObject().apply {
+                        for ((path, p) in panels) {
+                            if (!user.isAdmin && p.requireAdmin) continue
+                            put(path, JSONObject()
+                                .put("component_name", p.componentName)
+                                .put("title", p.title)
+                                .put("url_path", p.urlPath)
+                                .put("require_admin", p.requireAdmin))
+                        }
+                    }
                 }
-                WsOutcome.Result(out)
+                onGetPanels?.invoke(defaultPanels) ?: WsOutcome.Result(defaultPanels())
             }
             "lovelace/dashboards/list" -> {
                 val arr = JSONArray()

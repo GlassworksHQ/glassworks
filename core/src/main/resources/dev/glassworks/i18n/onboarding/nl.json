@@ -338,7 +338,7 @@
   "onboarding.account.done.title": "Het paneel heeft een eigen account",
   "onboarding.account.done.body": "In Home Assistant is dat de gebruiker “{name}”, geen beheerder. Je eigen aanmelding is van dit paneel verwijderd.",
   "onboarding.account.failed.title": "Dat is niet gelukt",
-  "onboarding.account.failed.body": "Home Assistant heeft het account niet gemaakt en er is niets van achtergebleven. Het paneel gebruikt nog dat van jou.",
+  "onboarding.account.failed.body": "Het account is niet ingesteld en er is niets van achtergebleven. Het paneel gebruikt nog dat van jou.",
   "onboarding.account.failed.leftover": "Het paneel gebruikt nog dat van jou, en mogelijk staat de onafgemaakte gebruiker “{name}” nog in Home Assistant. Je kunt die verwijderen onder Instellingen → Personen → Gebruikers.",
   "onboarding.account.not_ended.title": "Nog één ding te doen",
   "onboarding.account.not_ended.body": "Het paneel gebruikt nu zijn eigen account, maar Home Assistant bevestigde niet dat jouw aanmelding is beëindigd. Beëindig die in je Home Assistant-profiel onder Beveiliging.",

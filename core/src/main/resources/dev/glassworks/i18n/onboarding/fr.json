@@ -338,7 +338,7 @@
   "onboarding.account.done.title": "Le panneau a son propre compte",
   "onboarding.account.done.body": "Dans Home Assistant, c’est l’utilisateur « {name} », sans droits d’administrateur. Ta propre connexion a été retirée de ce panneau.",
   "onboarding.account.failed.title": "Cela n’a pas fonctionné",
-  "onboarding.account.failed.body": "Home Assistant n’a pas créé le compte et rien n’en reste. Le panneau utilise toujours le tien.",
+  "onboarding.account.failed.body": "Le compte n’a pas été configuré et rien n’en reste. Le panneau utilise toujours le tien.",
   "onboarding.account.failed.leftover": "Le panneau utilise toujours le tien, et Home Assistant contient peut-être encore l’utilisateur incomplet « {name} ». Tu peux le supprimer dans Paramètres → Personnes → Utilisateurs.",
   "onboarding.account.not_ended.title": "Il reste une chose à faire",
   "onboarding.account.not_ended.body": "Le panneau utilise maintenant son propre compte, mais Home Assistant n’a pas confirmé la fin de ta connexion. Termine-la dans ton profil Home Assistant, sous Sécurité.",

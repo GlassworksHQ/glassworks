@@ -10,6 +10,8 @@ import org.json.JSONException
 import org.json.JSONObject
 import java.io.IOException
 import java.net.URI
+import java.net.URISyntaxException
+import java.security.GeneralSecurityException
 import java.util.Arrays
 
 /**
@@ -182,14 +184,22 @@ class PanelAccountClient(
             ProvidersResult.NoHomeAssistant -> return ProbeResult.NoProvider
             is ProvidersResult.Error -> return ProbeResult.Failed(p.reason)
         }
-        return withAdminWs(haBase, accessToken, onConnectFail = { ProbeResult.Failed(it) }) { ws ->
+        val first = withAdminWs(haBase, accessToken, onConnectFail = { ProbeResult.Failed(it) }) { ws ->
             val user = ws.ask(JSONObject().put("type", "auth/current_user"))
             val userObj = (user as? WsReply.Ok)?.result as? JSONObject
                 ?: return@withAdminWs ProbeResult.Failed("current_user_failed")
             if (!userObj.optBoolean("is_admin", false)) return@withAdminWs ProbeResult.NotAdmin
             if (userObj.optString("id").isEmpty()) return@withAdminWs ProbeResult.Failed("missing_user_id")
-            val (adminOnly, title) = checkAdminOnlyDashboard(ws, urlSetting)
-            ProbeResult.Eligible(adminOnly, title)
+            val dash = checkAdminOnlyDashboard(ws, urlSetting) ?: return@withAdminWs null
+            ProbeResult.Eligible(dash.first, dash.second)
+        }
+        if (first != null) return first
+        // Dashboard lookup failed after current_user succeeded: try once more; if it still fails,
+        // treat the whole probe as unanswered so we never hide an admin-only dashboard warning.
+        return withAdminWs(haBase, accessToken, onConnectFail = { ProbeResult.Failed(it) }) { ws ->
+            val dash = checkAdminOnlyDashboard(ws, urlSetting)
+                ?: return@withAdminWs ProbeResult.Failed("dashboard_lookup_failed")
+            ProbeResult.Eligible(dash.first, dash.second)
         }
     }
 
@@ -390,16 +400,17 @@ class PanelAccountClient(
 
     // ---- Internal WebSocket helpers ----
 
-    private fun checkAdminOnlyDashboard(ws: WsSession, urlSetting: String): Pair<Boolean, String?> {
+    private fun checkAdminOnlyDashboard(ws: WsSession, urlSetting: String): Pair<Boolean, String?>? {
         val panels = (ws.ask(JSONObject().put("type", "get_panels")) as? WsReply.Ok)?.result as? JSONObject
-        val targetPath = resolveDashboardPath(ws, urlSetting, panels) ?: return false to null
-        panels?.optJSONObject(targetPath)?.let { p ->
+            ?: return null
+        val targetPath = resolveDashboardPath(ws, urlSetting, panels) ?: return null
+        panels.optJSONObject(targetPath)?.let { p ->
             val reqAdmin = p.optBoolean("require_admin", false)
             val title = p.optString("title").trim().ifEmpty { null }
             return reqAdmin to title
         }
         val list = (ws.ask(JSONObject().put("type", "lovelace/dashboards/list")) as? WsReply.Ok)?.result as? JSONArray
-            ?: return false to null
+            ?: return null
         for (i in 0 until list.length()) {
             val item = list.optJSONObject(i) ?: continue
             if (item.optString("url_path").trim().trim('/') == targetPath) {
@@ -409,25 +420,29 @@ class PanelAccountClient(
         return false to null
     }
 
-    private fun resolveDashboardPath(ws: WsSession, urlSetting: String, panels: JSONObject?): String? {
+    private fun resolveDashboardPath(ws: WsSession, urlSetting: String, panels: JSONObject): String? {
         val trimmed = urlSetting.trim()
         val explicitSegment = if (trimmed.isEmpty() || trimmed.equals("auto", ignoreCase = true)) {
             ""
         } else {
             try {
                 URI(trimmed).rawPath.orEmpty().trim('/').substringBefore('/')
-            } catch (_: Exception) {
+            } catch (_: URISyntaxException) {
+                ""
+            } catch (_: IllegalArgumentException) {
                 ""
             }
         }
         if (explicitSegment.isNotEmpty()) return explicitSegment
         // Default ("auto" or root "/"): resolve user core default_panel, then system core default_panel, then home/lovelace
         for (type in listOf("frontend/get_user_data", "frontend/get_system_data")) {
-            val res = (ws.ask(JSONObject().put("type", type).put("key", "core")) as? WsReply.Ok)?.result as? JSONObject
+            val reply = ws.ask(JSONObject().put("type", type).put("key", "core"))
+            if (reply is WsReply.Lost) return null
+            val res = (reply as? WsReply.Ok)?.result as? JSONObject
             val panel = res?.optJSONObject("value")?.optString("default_panel")?.trim()?.takeIf { it.isNotEmpty() }
-            if (panel != null && (panels == null || panels.has(panel))) return panel
+            if (panel != null && panels.has(panel)) return panel
         }
-        return if (panels != null && panels.has("home")) "home" else "lovelace"
+        return if (panels.has("home")) "home" else "lovelace"
     }
 
     private fun listUsers(ws: WsSession): List<UserRecord>? {
@@ -499,7 +514,13 @@ class PanelAccountClient(
         block: (WsSession) -> T,
     ): T {
         val url = HaThreadClient.websocketUrl(haBase) ?: return onConnectFail("invalid_ws_url")
-        val socket = try { connectWs(url) } catch (e: Exception) {
+        val socket = try {
+            connectWs(url)
+        } catch (e: IOException) {
+            return onConnectFail(e.message ?: e.javaClass.simpleName)
+        } catch (e: IllegalArgumentException) {
+            return onConnectFail(e.message ?: e.javaClass.simpleName)
+        } catch (e: GeneralSecurityException) {
             return onConnectFail(e.message ?: e.javaClass.simpleName)
         }
         try {
@@ -511,13 +532,17 @@ class PanelAccountClient(
                 val authRaw = socket.receive() ?: return onConnectFail("closed_during_ws_auth")
                 val auth = JSONObject(authRaw)
                 auth.optString("type") == "auth_ok"
-            } catch (e: Exception) {
+            } catch (e: IOException) {
+                return onConnectFail(e.message ?: e.javaClass.simpleName)
+            } catch (e: JSONException) {
                 return onConnectFail(e.message ?: e.javaClass.simpleName)
             }
             if (!authed) return onConnectFail("ws_auth_rejected")
             return try {
                 block(WsSession(socket))
-            } catch (e: Exception) {
+            } catch (e: IOException) {
+                onBlockFail(e.message ?: e.javaClass.simpleName)
+            } catch (e: JSONException) {
                 onBlockFail(e.message ?: e.javaClass.simpleName)
             }
         } finally {

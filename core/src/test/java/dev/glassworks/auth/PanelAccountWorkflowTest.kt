@@ -10,6 +10,8 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.IOException
@@ -27,13 +29,16 @@ class PanelAccountWorkflowTest {
         val claimed = HashSet<String>()
         var keystoreUnavailable = false
         var failFinishRemove = false
+        var failWrite = false
         var wakeCalls = 0
         val writtenRecords = mutableListOf<PanelAccountRecovery?>()
 
         override fun readRecovery(): PanelAccountRecovery? = record
-        override fun writeRecovery(recovery: PanelAccountRecovery?) {
+        override fun writeRecovery(recovery: PanelAccountRecovery?): Boolean {
+            if (failWrite && recovery != null) return false
             record = recovery
             writtenRecords += recovery
+            return true
         }
 
         override fun readPendingAdminRevoke(adminMark: String, claim: Boolean): EndingRead {
@@ -430,7 +435,7 @@ class PanelAccountWorkflowTest {
         val (wf, _, _) = fixture(ha, store, bridge)
 
         // Startup recovery keeps record while Keystore is down
-        assertEquals(PanelAccountWorkflow.RecoveryOutcome.PendingAdminRevoke("Wall panel", panelUser.id), wf.recoverOnStartup())
+        assertEquals(PanelAccountWorkflow.RecoveryOutcome.PendingAdminRevoke("Wall panel", panelUser.id, newMark), wf.recoverOnStartup())
         assertNotNull("recovery record NOT dropped during Keystore outage", store.record)
 
         // retryRevoke returns RevokeUnconfirmed (never Done) while Keystore is down
@@ -502,7 +507,7 @@ class PanelAccountWorkflowTest {
     }
 
     @Test
-    fun lostCreateUserAnswerWaitsBeforeListingAndDeletesLateUser() {
+    fun lostCreateUserAnswerWaitsBeforeListingAndNamesLateUserWithoutDeleting() {
         val ha = FakeHaAccountServer()
         var pendingName: String? = null
         ha.onCreateUser = { name, _, _ ->
@@ -526,10 +531,11 @@ class PanelAccountWorkflowTest {
             },
         )
 
-        assertEquals(PanelAccountWorkflow.Outcome.FailedClean, wf.createAccount(1L, ha.adminAuth))
+        val outcome = wf.createAccount(1L, ha.adminAuth)
         assertTrue("waited before listing users after lost createUser reply", PanelAccountWorkflow.LOGIN_HASH_SETTLE_MS in delays)
-        assertTrue("late user discovered and deleted", ha.createdUsers().isEmpty())
-        assertNull(store.record)
+        assertEquals(PanelAccountWorkflow.Outcome.FailedLeftover("Wall panel", null), outcome)
+        assertEquals("user matched only by name is never deleted", 1, ha.createdUsers().size)
+        assertNotNull("recovery record kept for unconfirmed leftover", store.record)
     }
 
     @Test
@@ -663,7 +669,7 @@ class PanelAccountWorkflowTest {
         )
         val bridge2 = MemoryAuthBridge(ha, store).apply { current = panelAuth; epoch = 2L }
         val (wf2, _, _) = fixture(ha, store, bridge2)
-        assertEquals(PanelAccountWorkflow.RecoveryOutcome.PendingAdminRevoke("Wall panel", panelUser.id), wf2.recoverOnStartup())
+        assertEquals(PanelAccountWorkflow.RecoveryOutcome.PendingAdminRevoke("Wall panel", panelUser.id, newMark), wf2.recoverOnStartup())
         assertEquals(PanelAccountWorkflow.Outcome.Done("Wall panel", panelUser.id, newMark), wf2.retryRevoke())
         assertTrue(store.endings.isEmpty())
         assertNull(store.record)
@@ -729,7 +735,7 @@ class PanelAccountWorkflowTest {
         val (wf, _, _) = fixture(ha, store, bridge)
 
         // Startup recovery NEVER drops the warning silently when ending entry is missing
-        assertEquals(PanelAccountWorkflow.RecoveryOutcome.PendingAdminRevoke("Wall panel", panelUser.id), wf.recoverOnStartup())
+        assertEquals(PanelAccountWorkflow.RecoveryOutcome.PendingAdminRevoke("Wall panel", panelUser.id, newMark), wf.recoverOnStartup())
         assertNotNull("recovery record kept when ending entry is absent", store.record)
 
         // Try again NEVER claims Done without running both proofs
@@ -762,7 +768,7 @@ class PanelAccountWorkflowTest {
 
         // REVOKING_ADMIN record is NOT dropped either
         store.record = store.record!!.copy(step = PanelAccountRecovery.Step.REVOKING_ADMIN, newTokenMark = "new-mark")
-        assertEquals(PanelAccountWorkflow.RecoveryOutcome.PendingAdminRevoke("Wall panel", "half-1"), wf.recoverOnStartup())
+        assertEquals(PanelAccountWorkflow.RecoveryOutcome.PendingAdminRevoke("Wall panel", "half-1", "new-mark"), wf.recoverOnStartup())
         assertNotNull("revoke recovery record kept during Keystore outage", store.record)
         assertEquals(PanelAccountWorkflow.Outcome.RevokeUnconfirmed("Wall panel", "half-1", "new-mark"), wf.retryRevoke())
     }
@@ -833,13 +839,37 @@ class PanelAccountWorkflowTest {
     }
 
     @Test
-    fun unexpectedExceptionInsideWsBlockReturnsAnswerLostWithoutCrashing() {
+    fun wsExceptionsCatchNetworkTlsJsonBadAddressAndPropagateCancelOrInterrupt() {
         val ha = FakeHaAccountServer()
-        ha.onCreateUser = { _, _, _ -> throw IllegalStateException("unexpected parser error") }
-        val (wf, _, _) = fixture(ha)
 
-        // Caught cleanly as AnswerLost -> runs lost-create diff (0 new users) -> FailedClean without crashing
+        // TLS, DNS, and bad-address connect failures map to ProbeResult.Failed (never Eligible/success)
+        for (ex in listOf(
+            javax.net.ssl.SSLHandshakeException("cert mismatch"),
+            java.net.UnknownHostException("no-such-host.local"),
+            IllegalArgumentException("bad ws uri"),
+            java.security.GeneralSecurityException("trust store error"),
+        )) {
+            val c = PanelAccountClient(http = ha.httpPoster, jsonHttp = ha.jsonHttp, connectWs = { throw ex })
+            val res = c.probe(ha.base, ha.adminAccessToken)
+            assertTrue("${ex.javaClass.simpleName} must return ProbeResult.Failed: $res", res is PanelAccountClient.ProbeResult.Failed)
+        }
+
+        // JSONException inside WS frame handling maps cleanly to AnswerLost (never crashes)
+        ha.onCreateUser = { _, _, _ -> throw org.json.JSONException("malformed frame") }
+        val (wf, _, _) = fixture(ha)
         assertEquals(PanelAccountWorkflow.Outcome.FailedClean, wf.createAccount(1L, ha.adminAuth))
+
+        // CancellationException and InterruptedException MUST propagate out instead of being swallowed
+        for (ex in listOf(
+            java.util.concurrent.CancellationException("cancelled"),
+            InterruptedException("interrupted"),
+        )) {
+            val c = PanelAccountClient(http = ha.httpPoster, jsonHttp = ha.jsonHttp, connectWs = { throw ex })
+            val caught = assertThrows("${ex.javaClass.simpleName} must propagate", ex.javaClass) {
+                c.probe(ha.base, ha.adminAccessToken)
+            }
+            assertSame("${ex.javaClass.simpleName} must propagate", ex, caught)
+        }
     }
 
     @Test
@@ -976,5 +1006,100 @@ class PanelAccountWorkflowTest {
         assertEquals(PanelAccountWorkflow.RecoveryOutcome.CleanedUp, wf.recoverOnStartup())
         assertTrue("other user's login untouched", "wall_panel_taken1" in ha.credentials)
         assertNotNull("other user untouched", ha.users[otherUser.id])
+    }
+
+    @Test
+    fun probeRetriesDashboardLookupOnceAndFailsIfStillUnavailable() {
+        val ha = FakeHaAccountServer()
+        ha.panels["admin-board"] = FakeHaAccountServer.Panel("admin-board", "Admin Board", requireAdmin = true)
+        var calls = 0
+        ha.onGetPanels = { defaultPanels ->
+            if (++calls == 1) FakeHaAccountServer.WsOutcome.DropConnection
+            else FakeHaAccountServer.WsOutcome.Result(defaultPanels())
+        }
+        val (wf, _, _) = fixture(ha)
+
+        // First lookup drops -> retried once and succeeds with adminOnlyDashboard = true
+        val retried = wf.probe(ha.base, ha.adminAccessToken, "${ha.base}/admin-board")
+        assertEquals(PanelAccountClient.ProbeResult.Eligible(true, "Admin Board"), retried)
+        assertEquals("get_panels tried twice", 2, calls)
+
+        // Drops on both attempts -> Failed, NEVER Eligible(false, null)
+        ha.onGetPanels = { FakeHaAccountServer.WsOutcome.DropConnection }
+        val failed = wf.probe(ha.base, ha.adminAccessToken, "${ha.base}/admin-board")
+        assertTrue("double failure treats probe as unanswered: $failed", failed is PanelAccountClient.ProbeResult.Failed)
+    }
+
+    @Test
+    fun preSwapCrashThenKeystoreUnavailableReconcilesAdminAndCleansUpWhenKeystoreReturns() {
+        val ha = FakeHaAccountServer()
+        val created = ha.addUser(id = "pre-swap-u", name = "Wall panel", groupIds = listOf("system-users"), username = "wall_panel_preswp")
+        val (panelAuth, _) = ha.issueTokens(created.id)
+        val store = MemoryStore().apply {
+            record = PanelAccountRecovery(
+                step = PanelAccountRecovery.Step.REVOKING_ADMIN,
+                haBase = ha.base,
+                adminMark = PanelAccountRecovery.tokenMark(ha.adminAuth.refreshToken),
+                displayName = "Wall panel",
+                username = "wall_panel_preswp",
+                userId = created.id,
+                knownUserIds = setOf(ha.adminUser.id),
+                newTokenMark = PanelAccountRecovery.tokenMark(panelAuth.refreshToken),
+                loginOwned = true,
+            )
+        }
+        // Crash occurred BEFORE swap, so stored sign-in is still old admin, and Keystore is down at startup
+        val bridge = MemoryAuthBridge(ha, store).apply {
+            current = ha.adminAuth
+            currentUnavailable = true
+        }
+        val (wf, _, _) = fixture(ha, store, bridge)
+
+        // While Keystore is unavailable, continueWithoutRevokeConfirm MUST keep the recovery record
+        val keep = wf.continueWithoutRevokeConfirm()
+        assertEquals(
+            PanelAccountWorkflow.RecoveryOutcome.PendingAdminRevoke("Wall panel", created.id, PanelAccountRecovery.tokenMark(panelAuth.refreshToken)),
+            keep,
+        )
+        assertNotNull("recovery record kept while Keystore cannot read active sign-in", store.record)
+
+        // Keystore recovers: active sign-in is the admin's -> retryRevoke cleans up created user + login instead of dropping record
+        bridge.currentUnavailable = false
+        val outcome = wf.retryRevoke()
+        assertEquals("pre-swap crash reconciled via cleanup", PanelAccountWorkflow.Outcome.FailedClean, outcome)
+        assertNull("created user cleaned up", ha.users[created.id])
+        assertFalse("created login cleaned up", "wall_panel_preswp" in ha.credentials)
+        assertNull("recovery record cleared after cleanup", store.record)
+
+        // Same reconciliation when Continue is tapped after Keystore recovers with the admin sign-in active
+        val created2 = ha.addUser(id = "pre-swap-u2", name = "Wall panel", groupIds = listOf("system-users"), username = "wall_panel_presw2")
+        store.record = PanelAccountRecovery(
+            step = PanelAccountRecovery.Step.REVOKING_ADMIN,
+            haBase = ha.base,
+            adminMark = PanelAccountRecovery.tokenMark(ha.adminAuth.refreshToken),
+            displayName = "Wall panel",
+            username = "wall_panel_presw2",
+            userId = created2.id,
+            knownUserIds = setOf(ha.adminUser.id),
+            newTokenMark = PanelAccountRecovery.tokenMark(panelAuth.refreshToken),
+            loginOwned = true,
+        )
+        assertEquals(PanelAccountWorkflow.RecoveryOutcome.CleanedUp, wf.continueWithoutRevokeConfirm())
+        assertNull("Continue also cleans up pre-swap user once admin sign-in is known", ha.users[created2.id])
+        assertFalse("Continue cleans up pre-swap login", "wall_panel_presw2" in ha.credentials)
+        assertNull("recovery record cleared", store.record)
+    }
+
+    @Test
+    fun writeRecoveryFailureAbortsBeforeCreatingAnythingInHa() {
+        val ha = FakeHaAccountServer()
+        val store = MemoryStore().apply { failWrite = true }
+        val bridge = MemoryAuthBridge(ha, store)
+        val (wf, _, _) = fixture(ha, store, bridge)
+
+        assertEquals(PanelAccountWorkflow.Outcome.FailedClean, wf.createAccount(1L, ha.adminAuth))
+        assertTrue("no user created in HA when recovery record cannot be saved", ha.createdUsers().isEmpty())
+        assertFalse("config/auth/create never sent", "config/auth/create" in ha.wsCalls)
+        assertEquals(ha.adminAuth, bridge.current)
     }
 }

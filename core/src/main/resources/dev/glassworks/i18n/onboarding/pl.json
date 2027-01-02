@@ -338,7 +338,7 @@
   "onboarding.account.done.title": "Panel ma własne konto",
   "onboarding.account.done.body": "W Home Assistant to użytkownik „{name}”, bez uprawnień administratora. Twoje logowanie zostało usunięte z tego panelu.",
   "onboarding.account.failed.title": "To się nie udało",
-  "onboarding.account.failed.body": "Home Assistant nie utworzył konta i nic po nim nie zostało. Panel nadal używa twojego.",
+  "onboarding.account.failed.body": "Konto nie zostało skonfigurowane i nic po nim nie zostało. Panel nadal używa twojego.",
   "onboarding.account.failed.leftover": "Panel nadal używa twojego konta, a w Home Assistant mógł zostać niedokończony użytkownik „{name}”. Możesz go usunąć w Ustawienia → Osoby → Użytkownicy.",
   "onboarding.account.not_ended.title": "Została jeszcze jedna rzecz",
   "onboarding.account.not_ended.body": "Panel używa już własnego konta, ale Home Assistant nie potwierdził zakończenia twojego logowania. Zakończ je w swoim profilu Home Assistant w sekcji Bezpieczeństwo.",

@@ -61,7 +61,7 @@ class PanelAccountWorkflow(
         data object CleanedUp : RecoveryOutcome
         data class LeftoverUnconfirmed(val displayName: String, val userId: String?) : RecoveryOutcome
         data class SupersededLeftover(val displayName: String, val userId: String?) : RecoveryOutcome
-        data class PendingAdminRevoke(val displayName: String, val userId: String?) : RecoveryOutcome
+        data class PendingAdminRevoke(val displayName: String, val userId: String?, val newTokenMark: String?) : RecoveryOutcome
     }
 
     /** Checks whether the signed-in user is an admin, HA has `"homeassistant"`, and if the dashboard is admin-only. */
@@ -122,7 +122,10 @@ class PanelAccountWorkflow(
                 knownUserIds = knownIds,
                 loginOwned = false,
             )
-            store.writeRecovery(preCreate)
+            if (!store.writeRecovery(preCreate)) {
+                log("panel account recovery record could not be saved; aborting before createUser")
+                return@synchronized Outcome.FailedClean
+            }
 
             val createdUser = when (val c = client.createUser(haBase, adminToken, displayName)) {
                 is PanelAccountClient.CreateUserResult.Created -> c.user
@@ -174,7 +177,15 @@ class PanelAccountWorkflow(
                 userId = userId,
                 loginOwned = true,
             )
-            store.writeRecovery(preLogin)
+            if (!store.writeRecovery(preLogin)) {
+                log("panel account pre-login recovery record could not be saved; rolling back user")
+                val cleaned = deleteUserAndConfirm(haBase, adminToken, userId, username = null, knownUserIds = knownIds)
+                if (cleaned) {
+                    store.writeRecovery(null)
+                    return@synchronized Outcome.FailedClean
+                }
+                return@synchronized Outcome.FailedLeftover(displayName, userId)
+            }
 
             when (val l = client.createLogin(haBase, adminToken, userId, username, password)) {
                 PanelAccountClient.CreateLoginResult.Created -> Unit
@@ -285,7 +296,11 @@ class PanelAccountWorkflow(
                 loginOwned = true,
                 newTokenMark = newMark,
             )
-            store.writeRecovery(revRecord)
+            if (!store.writeRecovery(revRecord)) {
+                log("panel account pre-swap recovery record could not be saved; rolling back before swap")
+                client.revokeBestEffort(newAuth)
+                return@synchronized rollbackCreated(haBase, expectedEpoch, adminToken, userId, username, displayName, knownIds)
+            }
 
             when (authBridge.swapToPanelAccount(expectedEpoch, oldAdmin, newAuth, confirmedToken)) {
                 PanelAccountAuthBridge.SwapResult.Swapped -> Unit
@@ -326,14 +341,41 @@ class PanelAccountWorkflow(
             return@synchronized Outcome.Superseded(record.userId)
         }
         val newMark = record.newTokenMark.orEmpty()
-        when (matchTokenState(newMark)) {
-            TokenMatch.Unavailable -> return@synchronized Outcome.RevokeUnconfirmed(record.displayName, record.userId.orEmpty(), newMark)
-            TokenMatch.Different -> {
+        when (val current = authBridge.currentSignIn()) {
+            CurrentSignIn.Unavailable -> return@synchronized Outcome.RevokeUnconfirmed(record.displayName, record.userId.orEmpty(), newMark)
+            CurrentSignIn.Absent -> {
                 store.writeRecovery(null)
                 store.wakeFinishSignOuts()
                 return@synchronized Outcome.Superseded()
             }
-            TokenMatch.Matches -> Unit
+            is CurrentSignIn.Present -> {
+                if (!FrontendUrls.sameOrigin(current.auth.haBase, record.haBase)) {
+                    store.writeRecovery(null)
+                    store.wakeFinishSignOuts()
+                    return@synchronized Outcome.Superseded()
+                }
+                val curMark = PanelAccountRecovery.tokenMark(current.auth.refreshToken)
+                when {
+                    newMark.isNotEmpty() && curMark == newMark -> Unit
+                    curMark == record.adminMark -> {
+                        // Crash occurred before swap committed, then Keystore was down at startup: clean up now.
+                        val adminToken = authBridge.accessToken(current.epoch, record.haBase)
+                            ?: return@synchronized Outcome.FailedLeftover(record.displayName, record.userId)
+                        val cleaned = cleanupRecord(record, adminToken)
+                        return@synchronized if (cleaned) {
+                            store.writeRecovery(null)
+                            Outcome.FailedClean
+                        } else {
+                            Outcome.FailedLeftover(record.displayName, record.userId)
+                        }
+                    }
+                    else -> {
+                        store.writeRecovery(null)
+                        store.wakeFinishSignOuts()
+                        return@synchronized Outcome.Superseded()
+                    }
+                }
+            }
         }
         when (val pending = store.readPendingAdminRevoke(record.adminMark, claim = true)) {
             // A missing or unreadable ending entry never proves HA revoked the admin sign-in.
@@ -344,12 +386,40 @@ class PanelAccountWorkflow(
     }
 
     /**
-     * User tapped Continue on `RevokeUnconfirmed`: clears setup's recovery record, releases the
-     * claimed ending entry, and wakes `HaAuth.finishSignOuts` with a fresh retry budget.
+     * User tapped Continue on `RevokeUnconfirmed`: clears setup's recovery record once the active
+     * sign-in is known (cleaning up if a pre-swap crash left the admin sign-in active), keeps the
+     * record while Keystore is unavailable, and wakes `HaAuth.finishSignOuts` with a fresh retry budget.
      */
-    fun continueWithoutRevokeConfirm() = synchronized(workLock) {
+    fun continueWithoutRevokeConfirm(): RecoveryOutcome = synchronized(workLock) {
+        val record = store.readRecovery()
+        if (record != null && record.step == PanelAccountRecovery.Step.REVOKING_ADMIN && !authBridge.isMoved(record.haBase)) {
+            when (val current = authBridge.currentSignIn()) {
+                CurrentSignIn.Unavailable -> {
+                    // Keep the recovery record until Keystore can confirm whether the swap committed.
+                    store.wakeFinishSignOuts()
+                    return@synchronized RecoveryOutcome.PendingAdminRevoke(record.displayName, record.userId, record.newTokenMark)
+                }
+                is CurrentSignIn.Present -> {
+                    if (FrontendUrls.sameOrigin(current.auth.haBase, record.haBase) &&
+                        PanelAccountRecovery.tokenMark(current.auth.refreshToken) == record.adminMark
+                    ) {
+                        val adminToken = authBridge.accessToken(current.epoch, record.haBase)
+                        val cleaned = adminToken != null && cleanupRecord(record, adminToken)
+                        if (cleaned) {
+                            store.writeRecovery(null)
+                            store.wakeFinishSignOuts()
+                            return@synchronized RecoveryOutcome.CleanedUp
+                        }
+                        store.wakeFinishSignOuts()
+                        return@synchronized RecoveryOutcome.LeftoverUnconfirmed(record.displayName, record.userId)
+                    }
+                }
+                CurrentSignIn.Absent -> Unit
+            }
+        }
         store.writeRecovery(null)
         store.wakeFinishSignOuts()
+        RecoveryOutcome.NothingPending
     }
 
     /**
@@ -375,7 +445,7 @@ class PanelAccountWorkflow(
         val current = authBridge.currentSignIn()
         if (record.step == PanelAccountRecovery.Step.REVOKING_ADMIN) {
             return@synchronized when (current) {
-                CurrentSignIn.Unavailable -> RecoveryOutcome.PendingAdminRevoke(record.displayName, record.userId)
+                CurrentSignIn.Unavailable -> RecoveryOutcome.PendingAdminRevoke(record.displayName, record.userId, record.newTokenMark)
                 CurrentSignIn.Absent -> {
                     store.writeRecovery(null)
                     store.wakeFinishSignOuts()
@@ -391,7 +461,7 @@ class PanelAccountWorkflow(
                         }
                         curMark == record.newTokenMark -> {
                             // Swap committed: show "One thing is left to do", leaving finishSignOuts free to retry after restart.
-                            RecoveryOutcome.PendingAdminRevoke(record.displayName, record.userId)
+                            RecoveryOutcome.PendingAdminRevoke(record.displayName, record.userId, record.newTokenMark)
                         }
                         curMark == record.adminMark -> {
                             // Crash occurred right before swapToPanelAccount committed: clean up created user.
@@ -608,11 +678,11 @@ class PanelAccountWorkflow(
     }
 
     /**
-     * When `config/auth/create`'s reply was lost, reconnects and diffs `config/auth/list` against
-     * `knownUserIds` for a brand-new user with matching display name, exact `system-users` group, and NO credentials.
-     * - 0 matches -> confirmed clean.
-     * - Exactly 1 match -> deletes it and confirms gone.
-     * - >1 matches (ambiguous) or unreachable -> does NOT delete blindly; returns false.
+     * When `config/auth/create`'s reply was lost, reconnects and checks `config/auth/list` against
+     * `knownUserIds` for any brand-new user with matching display name, exact `system-users` group, and no login.
+     * - 0 matches -> confirmed clean (nothing was created).
+     * - 1+ matches -> never deletes a user matched only by name (another panel could have created it);
+     *   returns false so the screen names the user to check.
      */
     private fun cleanupLostCreate(haBase: String, adminToken: String, record: PanelAccountRecovery): Boolean {
         val now = client.listUsers(haBase, adminToken) ?: return false
@@ -623,11 +693,7 @@ class PanelAccountWorkflow(
                 !u.isAdmin && !u.isOwner &&
                 u.credentialsCount == 0 && u.username == null
         }
-        return when (candidates.size) {
-            0 -> true
-            1 -> deleteUserAndConfirm(haBase, adminToken, candidates.single().id, username = null, knownUserIds = record.knownUserIds)
-            else -> false
-        }
+        return candidates.isEmpty()
     }
 
     /**

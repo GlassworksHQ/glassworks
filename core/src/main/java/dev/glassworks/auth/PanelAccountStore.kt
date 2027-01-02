@@ -117,7 +117,8 @@ sealed interface EndingRead {
  */
 interface PanelAccountStore {
     fun readRecovery(): PanelAccountRecovery?
-    fun writeRecovery(recovery: PanelAccountRecovery?)
+    /** Writes or clears the recovery record durably; returns false if persistence failed. */
+    fun writeRecovery(recovery: PanelAccountRecovery?): Boolean
     fun readPendingAdminRevoke(adminMark: String, claim: Boolean = false): EndingRead
     /**
      * Completes or pauses the active revoke attempt for [auth]. When [confirmed] is true, removes it

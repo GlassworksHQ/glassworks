@@ -338,7 +338,7 @@
   "onboarding.account.done.title": "Panelen har sitt eget konto",
   "onboarding.account.done.body": "I Home Assistant är det användaren ”{name}”, inte en administratör. Din egen inloggning är borttagen från den här panelen.",
   "onboarding.account.failed.title": "Det gick inte",
-  "onboarding.account.failed.body": "Home Assistant skapade inte kontot och inget finns kvar av det. Panelen använder fortfarande ditt.",
+  "onboarding.account.failed.body": "Kontot konfigurerades inte och inget finns kvar av det. Panelen använder fortfarande ditt.",
   "onboarding.account.failed.leftover": "Panelen använder fortfarande ditt konto, och Home Assistant kan fortfarande ha kvar den ofärdiga användaren ”{name}”. Du kan ta bort den under Inställningar → Personer → Användare.",
   "onboarding.account.not_ended.title": "En sak återstår",
   "onboarding.account.not_ended.body": "Panelen använder sitt eget konto nu, men Home Assistant bekräftade inte att din inloggning avslutades. Avsluta den i din Home Assistant-profil under Säkerhet.",

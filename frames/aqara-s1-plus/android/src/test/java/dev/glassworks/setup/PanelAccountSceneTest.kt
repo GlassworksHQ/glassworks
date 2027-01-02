@@ -113,14 +113,7 @@ class PanelAccountSceneTest {
             render(s, st, 480, 480)
             val texts = shownTexts(s)
             assertTrue("has visible texts for $st", texts.isNotEmpty())
-            for (t in texts) {
-                val rect = SetupEyes.seen(s, t)
-                assertTrue("$st text '${t.text}' within 480 width: $rect", rect.left >= 0 && rect.right <= 480)
-                assertTrue("$st text '${t.text}' within 480 height: $rect", rect.top >= 0 && rect.bottom <= 480)
-                for (line in 0 until t.lineCount) {
-                    assertEquals("$st text '${t.text}' not ellipsized", 0, t.layout.getEllipsisCount(line))
-                }
-            }
+            SetupEyes.assertWhole("480x480 $st", s, 480, 480)
         }
         // Admin-only dashboard warning shown when flagged
         render(s, PanelAccountCoordinator.UiState.Offer(true, "Admin Panel"), 480, 480)
@@ -210,10 +203,10 @@ class PanelAccountSceneTest {
     fun rtlLayoutRendersAllActionsInBounds() {
         val s = buildOverlay(1440, 720, rtl = true)
         render(s, PanelAccountCoordinator.UiState.Offer(false, null), 1440, 720)
-        for (t in shownTexts(s)) {
-            val r = SetupEyes.seen(s, t)
-            assertTrue("RTL '${t.text}' fits width: $r", r.left >= 0 && r.right <= 1440)
-            assertTrue("RTL '${t.text}' fits height: $r", r.top >= 0 && r.bottom <= 720)
+        SetupEyes.assertWhole("RTL 1440x720 Offer", s, 1440, 720)
+        for (label in listOf(T("onboarding.account.create"), T("onboarding.account.use_mine"), T("onboarding.more"))) {
+            val box = SetupEyes.box(s, SetupEyes.button(s, label))
+            assertTrue("RTL action '$label' unclipped in 1440x720: $box", box.left >= 0 && box.right <= 1440 && box.top >= 0 && box.bottom <= 720)
         }
     }
 
@@ -233,12 +226,8 @@ class PanelAccountSceneTest {
                 PanelAccountCoordinator.UiState.RevokeUnconfirmed(defaultName),
             )) {
                 render(s, st, 480, 480)
-                val texts = shownTexts(s)
-                assertTrue("$lang $st rendered", texts.isNotEmpty())
-                for (t in texts) {
-                    val r = SetupEyes.seen(s, t)
-                    assertTrue("$lang $st '${t.text}' fits width: $r", r.left >= 0 && r.right <= 480)
-                }
+                assertTrue("$lang $st rendered", shownTexts(s).isNotEmpty())
+                SetupEyes.assertWhole("$lang 480x480 $st", s, 480, 480)
             }
         }
     }

@@ -757,8 +757,8 @@ one small interface (`SetupScene`); how those look is `SetupOverlay`'s. All wait
    `400 invalid_grant` a second time, and removes the ending entry before showing **The panel has its own account**. If
    either check fails, the screen shows **One thing is left to do** while holding the ending entry for **Try again**; after
    **Continue** or an app restart, `HaAuth.finishSignOuts` retries ending it in the background (requiring two confirmations at least 5 s apart before settling, and slowing down to every 10 minutes after the first 10 tries until Home Assistant answers, rather than forgetting it; when proven, it clears the recovery record and advances the open screen to Done). A non-secret recovery record
-   in `setup.xml` (never the password) cleans up any half-made
-   user created by this run after a crash or connection drop. On a panel using such an account, the Sign out and Reset
+   in `setup.xml` (never the password) lets the panel try to clean up any half-made
+   user created by this run after a crash or connection drop, and names the user when cleanup cannot be confirmed. On a panel using such an account, the Sign out and Reset
    confirmations note that the user stays in Home Assistant until deleted there. **To undo it**: delete the user in Home
    Assistant under **Settings → People → Users**, then sign in again on the panel.
 4. **Panes**: "What should it do?", one tile per pane that offers one (`PaneDefinition.setupChoice`), and one for each of

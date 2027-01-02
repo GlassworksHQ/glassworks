@@ -143,6 +143,17 @@ object PanelAccountCoordinator {
             synchronized(lock) {
                 val stillSame = freshSignIn == (auth to epoch) && HaAuth.stored == auth && HaAuth.signInGeneration == epoch
                 if (!stillSame || state !is UiState.Idle) return@synchronized
+                val curPrefs = KioskPrefs(app)
+                val curSetup = SetupPrefs(app)
+                val authMark = PanelAccountRecovery.tokenMark(auth.refreshToken)
+                val stillFirstSetup = !PocketMode.on(app) &&
+                    !curPrefs.pocket && curPrefs.homes == null && !curPrefs.signInEnded &&
+                    !curPrefs.usedAsPanel && !curSetup.dashboardAnswered &&
+                    curSetup.panelAccountAnswered != authMark
+                if (!stillFirstSetup) {
+                    freshSignIn = null
+                    return@synchronized
+                }
                 when (outcome) {
                     is PanelAccountClient.ProbeResult.Eligible -> {
                         state = UiState.Offer(outcome.adminOnlyDashboard, outcome.dashboardTitle)
@@ -150,7 +161,7 @@ object PanelAccountCoordinator {
                     }
                     PanelAccountClient.ProbeResult.NotAdmin,
                     PanelAccountClient.ProbeResult.NoProvider -> {
-                        SetupPrefs(app).panelAccountAnswered = PanelAccountRecovery.tokenMark(auth.refreshToken)
+                        markAnswered(app, authMark)
                         freshSignIn = null
                     }
                     is PanelAccountClient.ProbeResult.Failed -> {
@@ -188,39 +199,38 @@ object PanelAccountCoordinator {
             fresh
         }
         SetupSignals.changed()
+        val attemptFresh = auth to epoch
         val adminMark = PanelAccountRecovery.tokenMark(auth.refreshToken)
         background("panel-account-create") {
             val outcome = workflow(app).createAccount(epoch, auth)
             synchronized(lock) {
                 busy = false
+                fun clearOwnFresh() { if (freshSignIn == attemptFresh) freshSignIn = null }
                 val curMark = currentTokenMark()
                 when (outcome) {
                     is PanelAccountWorkflow.Outcome.Done -> {
+                        clearOwnFresh()
                         if (curMark == outcome.newTokenMark) {
                             createdTokenMark = outcome.newTokenMark
-                            recordPanelAccountName(app, outcome.displayName)
-                            markCurrentAnswered(app)
-                            freshSignIn = null
+                            recordPanelAccountName(app, outcome.newTokenMark, outcome.displayName)
+                            markAnswered(app, outcome.newTokenMark)
                             state = UiState.Done(outcome.displayName)
                         } else if (HaAuth.authState is AuthRead.Unavailable) {
                             createdTokenMark = outcome.newTokenMark
-                            freshSignIn = null
                             state = UiState.Done(outcome.displayName)
                         } else {
                             createdTokenMark = null
-                            freshSignIn = null
                             state = UiState.SupersededLeftover(outcome.displayName)
                         }
                     }
                     is PanelAccountWorkflow.Outcome.RevokeUnconfirmed -> {
+                        clearOwnFresh()
                         if (curMark == outcome.newTokenMark || HaAuth.authState is AuthRead.Unavailable) {
                             createdTokenMark = outcome.newTokenMark
-                            if (curMark == outcome.newTokenMark) recordPanelAccountName(app, outcome.displayName)
-                            freshSignIn = null
+                            if (curMark == outcome.newTokenMark) recordPanelAccountName(app, outcome.newTokenMark, outcome.displayName)
                             state = UiState.RevokeUnconfirmed(outcome.displayName)
                         } else {
                             createdTokenMark = null
-                            freshSignIn = null
                             state = UiState.SupersededLeftover(outcome.displayName)
                         }
                     }
@@ -229,7 +239,7 @@ object PanelAccountCoordinator {
                         if (curMark == adminMark) {
                             state = UiState.FailedClean
                         } else {
-                            freshSignIn = null
+                            clearOwnFresh()
                             state = UiState.Idle
                         }
                     }
@@ -238,18 +248,18 @@ object PanelAccountCoordinator {
                         if (curMark == adminMark) {
                             state = UiState.FailedLeftover(outcome.displayName)
                         } else {
-                            freshSignIn = null
+                            clearOwnFresh()
                             state = UiState.SupersededLeftover(outcome.displayName)
                         }
                     }
                     is PanelAccountWorkflow.Outcome.SupersededLeftover -> {
                         createdTokenMark = null
-                        freshSignIn = null
+                        clearOwnFresh()
                         state = UiState.SupersededLeftover(outcome.displayName)
                     }
                     is PanelAccountWorkflow.Outcome.Superseded -> {
                         createdTokenMark = null
-                        freshSignIn = null
+                        clearOwnFresh()
                         state = UiState.Idle
                     }
                 }
@@ -279,8 +289,8 @@ object PanelAccountCoordinator {
                     outcome is PanelAccountWorkflow.Outcome.Done -> {
                         if (curMark == outcome.newTokenMark) {
                             createdTokenMark = outcome.newTokenMark
-                            recordPanelAccountName(app, outcome.displayName)
-                            markCurrentAnswered(app)
+                            recordPanelAccountName(app, outcome.newTokenMark, outcome.displayName)
+                            markAnswered(app, outcome.newTokenMark)
                             UiState.Done(outcome.displayName)
                         } else {
                             createdTokenMark = null
@@ -289,17 +299,37 @@ object PanelAccountCoordinator {
                     }
                     outcome is PanelAccountWorkflow.Outcome.Superseded && provedByBg != null && curMark != null && curMark == provedByBg.second -> {
                         createdTokenMark = curMark
-                        recordPanelAccountName(app, provedByBg.first)
-                        markCurrentAnswered(app)
+                        recordPanelAccountName(app, curMark, provedByBg.first)
+                        markAnswered(app, curMark)
                         UiState.Done(provedByBg.first)
                     }
                     outcome is PanelAccountWorkflow.Outcome.RevokeUnconfirmed -> {
                         if (curMark == outcome.newTokenMark || HaAuth.authState is AuthRead.Unavailable) {
-                            if (curMark == outcome.newTokenMark) recordPanelAccountName(app, outcome.displayName)
+                            if (curMark == outcome.newTokenMark) recordPanelAccountName(app, outcome.newTokenMark, outcome.displayName)
                             UiState.RevokeUnconfirmed(outcome.displayName)
                         } else {
                             createdTokenMark = null
                             UiState.Idle
+                        }
+                    }
+                    outcome is PanelAccountWorkflow.Outcome.FailedClean -> {
+                        createdTokenMark = null
+                        val cur = HaAuth.stored
+                        if (cur != null && curMark == priorRecord?.adminMark) {
+                            freshSignIn = cur to HaAuth.signInGeneration
+                            UiState.FailedClean
+                        } else {
+                            UiState.Idle
+                        }
+                    }
+                    outcome is PanelAccountWorkflow.Outcome.FailedLeftover -> {
+                        createdTokenMark = null
+                        val cur = HaAuth.stored
+                        if (cur != null && curMark == priorRecord?.adminMark) {
+                            freshSignIn = cur to HaAuth.signInGeneration
+                            UiState.FailedLeftover(outcome.displayName)
+                        } else {
+                            UiState.SupersededLeftover(outcome.displayName)
                         }
                     }
                     outcome is PanelAccountWorkflow.Outcome.SupersededLeftover -> {
@@ -337,9 +367,9 @@ object PanelAccountCoordinator {
             val matchesNew = curMark != null && curMark == record.newTokenMark
             synchronized(lock) {
                 confirmedRevokes[revokedMark] = record.displayName to record.newTokenMark
-                if (matchesNew) {
-                    recordPanelAccountName(app, record.displayName)
-                    markCurrentAnswered(app)
+                if (matchesNew && curMark != null) {
+                    recordPanelAccountName(app, curMark, record.displayName)
+                    markAnswered(app, curMark)
                     if (state is UiState.RevokeUnconfirmed) {
                         createdTokenMark = curMark
                         state = UiState.Done(record.displayName)
@@ -357,20 +387,58 @@ object PanelAccountCoordinator {
     /** User tapped "Use mine anyway (not recommended)" or "Continue" on `Done` / `RevokeUnconfirmed` / `SupersededLeftover`. */
     fun dismiss(context: Context) {
         val app = context.applicationContext
-        val dismissedState = synchronized(lock) {
+        val priorRecord = PanelAccountRecovery.decode(SetupPrefs(app).panelAccountPending)
+        val (dismissedState, dismissedMark) = synchronized(lock) {
             if (busy) return
             val prev = state
-            freshSignIn = null
+            val mark = when (prev) {
+                is UiState.Offer, is UiState.FailedClean, is UiState.FailedLeftover -> {
+                    val m = freshSignIn?.first?.let { PanelAccountRecovery.tokenMark(it.refreshToken) } ?: currentTokenMark()
+                    freshSignIn = null
+                    m
+                }
+                is UiState.Done, is UiState.RevokeUnconfirmed -> createdTokenMark ?: currentTokenMark()
+                is UiState.SupersededLeftover, UiState.Working, UiState.Idle -> null
+            }
             createdTokenMark = null
             state = UiState.Idle
-            prev
+            prev to mark
         }
         if (dismissedState is UiState.RevokeUnconfirmed) {
-            workflow(app).continueWithoutRevokeConfirm()
+            val curMark = currentTokenMark()
+            if (priorRecord != null && priorRecord.step == PanelAccountRecovery.Step.REVOKING_ADMIN &&
+                curMark != null && curMark == priorRecord.adminMark
+            ) {
+                synchronized(lock) { busy = true }
+                background("panel-account-cleanup") {
+                    val res = try {
+                        workflow(app).continueWithoutRevokeConfirm()
+                    } finally {
+                        synchronized(lock) { busy = false }
+                    }
+                    if (res is PanelAccountWorkflow.RecoveryOutcome.LeftoverUnconfirmed) {
+                        synchronized(lock) {
+                            val nowAuth = HaAuth.stored
+                            val nowMark = nowAuth?.let { PanelAccountRecovery.tokenMark(it.refreshToken) }
+                            state = if (nowMark != null && nowMark == priorRecord.adminMark) {
+                                freshSignIn = nowAuth to HaAuth.signInGeneration
+                                UiState.FailedLeftover(res.displayName)
+                            } else {
+                                UiState.SupersededLeftover(res.displayName)
+                            }
+                        }
+                        SetupSignals.changed()
+                    }
+                }
+            } else {
+                workflow(app).continueWithoutRevokeConfirm()
+            }
         } else {
-            SetupPrefs(app).panelAccountPending = null
+            SetupPrefs(app).writePanelAccountPending(null)
         }
-        if (dismissedState !is UiState.SupersededLeftover) markCurrentAnswered(app)
+        if (dismissedState !is UiState.SupersededLeftover && dismissedMark != null) {
+            markAnswered(app, dismissedMark)
+        }
         SetupSignals.changed()
     }
 
@@ -395,13 +463,30 @@ object PanelAccountCoordinator {
             }
             var changed = false
             synchronized(lock) {
+                fun clearPriorFresh() {
+                    val fm = freshSignIn?.first?.let { PanelAccountRecovery.tokenMark(it.refreshToken) }
+                    if (fm != null && fm == priorAdminMark) freshSignIn = null
+                }
                 when (result) {
                     is PanelAccountWorkflow.RecoveryOutcome.PendingAdminRevoke -> {
                         val cur = currentTokenMark()
-                        createdTokenMark = cur
-                        if (cur != null) recordPanelAccountName(app, result.displayName)
-                        state = UiState.RevokeUnconfirmed(result.displayName)
-                        changed = true
+                        val expected = result.newTokenMark
+                        when {
+                            cur != null && expected != null && cur == expected -> {
+                                createdTokenMark = cur
+                                recordPanelAccountName(app, cur, result.displayName)
+                                state = UiState.RevokeUnconfirmed(result.displayName)
+                                changed = true
+                            }
+                            HaAuth.authState is AuthRead.Unavailable -> {
+                                createdTokenMark = null
+                                state = UiState.RevokeUnconfirmed(result.displayName)
+                                changed = true
+                            }
+                            else -> {
+                                createdTokenMark = null
+                            }
+                        }
                     }
                     is PanelAccountWorkflow.RecoveryOutcome.LeftoverUnconfirmed -> {
                         val cur = HaAuth.stored
@@ -410,14 +495,14 @@ object PanelAccountCoordinator {
                             if (cur != null) freshSignIn = cur to HaAuth.signInGeneration
                             state = UiState.FailedLeftover(result.displayName)
                         } else {
-                            freshSignIn = null
+                            clearPriorFresh()
                             createdTokenMark = null
                             state = UiState.SupersededLeftover(result.displayName)
                         }
                         changed = true
                     }
                     is PanelAccountWorkflow.RecoveryOutcome.SupersededLeftover -> {
-                        freshSignIn = null
+                        clearPriorFresh()
                         createdTokenMark = null
                         state = UiState.SupersededLeftover(result.displayName)
                         changed = true
@@ -536,7 +621,7 @@ object PanelAccountCoordinator {
         val sp = SetupPrefs(app)
         val store = object : PanelAccountStore {
             override fun readRecovery(): PanelAccountRecovery? = PanelAccountRecovery.decode(sp.panelAccountPending)
-            override fun writeRecovery(recovery: PanelAccountRecovery?) { sp.panelAccountPending = recovery?.encode() }
+            override fun writeRecovery(recovery: PanelAccountRecovery?): Boolean = sp.writePanelAccountPending(recovery?.encode())
             override fun readPendingAdminRevoke(adminMark: String, claim: Boolean): EndingRead = HaAuth.readPanelEnding(adminMark, claim = claim)
             override fun finishPendingAdminRevoke(auth: StoredAuth, confirmed: Boolean, keepClaimed: Boolean): Boolean =
                 HaAuth.finishPanelEnding(auth, confirmed, keepClaimed)
@@ -598,13 +683,11 @@ object PanelAccountCoordinator {
 
     private fun currentTokenMark(): String? = HaAuth.stored?.let { PanelAccountRecovery.tokenMark(it.refreshToken) }
 
-    private fun recordPanelAccountName(app: Context, displayName: String) {
-        val auth = HaAuth.stored ?: return
-        SetupPrefs(app).panelAccountName = "${PanelAccountRecovery.tokenMark(auth.refreshToken)}|$displayName"
+    private fun recordPanelAccountName(app: Context, tokenMark: String, displayName: String) {
+        SetupPrefs(app).panelAccountName = "$tokenMark|$displayName"
     }
 
-    private fun markCurrentAnswered(app: Context) {
-        val auth = HaAuth.stored ?: return
-        SetupPrefs(app).panelAccountAnswered = PanelAccountRecovery.tokenMark(auth.refreshToken)
+    private fun markAnswered(app: Context, tokenMark: String) {
+        SetupPrefs(app).panelAccountAnswered = tokenMark
     }
 }

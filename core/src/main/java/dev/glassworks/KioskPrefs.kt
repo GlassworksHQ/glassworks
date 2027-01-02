@@ -785,11 +785,13 @@ class KioskPrefs(
     @JvmSynthetic internal fun forgetEnding(which: (StoredAuth) -> Boolean): Boolean {
         val now = endingSignIns() ?: return false
         val left = now.filterNot { which(it.auth) }
-        return if (left.size < now.size) {
-            authSp.edit().run { if (left.isEmpty()) remove(KEY_ENDING) else putString(KEY_ENDING, EndingSignIn.write(left)) }.commit()
-        } else {
-            true
+        if (left.size >= now.size) return true
+        val before = authSp.raw.getString(KEY_ENDING, null)
+        val ok = authSp.edit().run { if (left.isEmpty()) remove(KEY_ENDING) else putString(KEY_ENDING, EndingSignIn.write(left)) }.commit()
+        if (!ok) {
+            authSp.raw.edit().run { if (before == null) remove(KEY_ENDING) else putString(KEY_ENDING, before) }.commit()
         }
+        return ok
     }
 
     /** True when a sign-in is stored, readable or temporarily locked behind Keystore ([FirstRun]). */

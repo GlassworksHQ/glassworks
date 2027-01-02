@@ -88,7 +88,11 @@ class SetupPrefs(context: Context) {
     /** Non-secret recovery record for an in-progress wall-panel account creation (never holds passwords or tokens). */
     var panelAccountPending: String?
         get() = sp.getString("panel_account_pending", null)
-        set(v) { sp.edit().run { if (v == null) remove("panel_account_pending") else putString("panel_account_pending", v) }.commit() }
+        set(v) { writePanelAccountPending(v) }
+
+    /** Persists or clears `panel_account_pending`, returning whether `commit()` succeeded. */
+    @JvmSynthetic internal fun writePanelAccountPending(v: String?): Boolean =
+        sp.edit().run { if (v == null) remove("panel_account_pending") else putString("panel_account_pending", v) }.commit()
 
     /** Non-reversible token fingerprint of the sign-in for which the panel-account screen was already answered. */
     var panelAccountAnswered: String?

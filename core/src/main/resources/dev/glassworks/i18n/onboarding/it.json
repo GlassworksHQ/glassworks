@@ -338,7 +338,7 @@
   "onboarding.account.done.title": "Il pannello ha il suo account",
   "onboarding.account.done.body": "In Home Assistant è l’utente “{name}”, non amministratore. Il tuo accesso è stato rimosso da questo pannello.",
   "onboarding.account.failed.title": "Non ha funzionato",
-  "onboarding.account.failed.body": "Home Assistant non ha creato l’account e non ne è rimasto nulla. Il pannello usa ancora il tuo.",
+  "onboarding.account.failed.body": "L’account non è stato configurato e non ne è rimasto nulla. Il pannello usa ancora il tuo.",
   "onboarding.account.failed.leftover": "Il pannello usa ancora il tuo e in Home Assistant potrebbe essere rimasto l’utente incompleto “{name}”. Puoi eliminarlo in Impostazioni → Persone → Utenti.",
   "onboarding.account.not_ended.title": "Resta una cosa da fare",
   "onboarding.account.not_ended.body": "Ora il pannello usa il suo account, ma Home Assistant non ha confermato la chiusura del tuo accesso. Chiudilo nel tuo profilo Home Assistant, in Sicurezza.",

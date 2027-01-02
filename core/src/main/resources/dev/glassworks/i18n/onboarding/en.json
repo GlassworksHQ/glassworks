@@ -338,7 +338,7 @@
   "onboarding.account.done.title": "The panel has its own account",
   "onboarding.account.done.body": "In Home Assistant it's the user “{name}”, not an administrator. Your own sign-in is gone from this panel.",
   "onboarding.account.failed.title": "That didn't work",
-  "onboarding.account.failed.body": "Home Assistant didn't create the account, and nothing is left of it. The panel still uses yours.",
+  "onboarding.account.failed.body": "The account wasn't set up, and nothing is left of it. The panel still uses yours.",
   "onboarding.account.failed.leftover": "The panel still uses yours, and Home Assistant may still have the unfinished user “{name}”. You can delete it under Settings → People → Users.",
   "onboarding.account.not_ended.title": "One thing is left to do",
   "onboarding.account.not_ended.body": "The panel uses its own account now, but Home Assistant didn't confirm that your sign-in ended. End it in your Home Assistant profile, under Security.",
