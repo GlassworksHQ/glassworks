@@ -2,7 +2,7 @@
 // panel's own page) and the radio role. The same code whether the channel comes over USB (Kiln's wizard,
 // through adb) or the LAN (the panel's own page, #34): only `open` differs.
 import { DEFAULT_PANEL } from '@glassworks/frames/words';
-import { candidates, DEFAULT_DASHBOARD, type DashboardEngine, kilnSignInUrl, NoAnswer, NOT_PAIRED, NotSent, openSignInWindow, Refused, serverPart, validHaUrl, type SetupChannel, type SetupState, type WifiNetwork } from '@glassworks/setup-channel';
+import { candidates, DEFAULT_DASHBOARD, type DashboardEngine, kilnSignInUrl, NoAnswer, NOT_PAIRED, NotSent, openSignInWindow, Refused, serverPart, validHaUrl, type SetupChannel, type SetupState, type WifiNetwork, type PaneChanges } from '@glassworks/setup-channel';
 import type { Setup, SetupOffers } from '../wizard/state';
 import { setupText as t } from '../i18n/setup';
 import { panelSaid } from '../lan/panelSaid';
@@ -50,7 +50,7 @@ export interface SetupSteps {
   /** The Home Assistant address as the person typed it, shown again if they come back to the step. */
   haAddress?: string;
   /** The Panes switches the person changed, by id, kept if the step's screen goes and comes back (pairing again). */
-  panesDraft?: Record<string, boolean>;
+  panesDraft?: PaneChanges;
   /** Unsaved dashboard and display mode choices, kept across Back navigation until saved. */
   dashboardDraft?: { dashboard?: string; engine?: DashboardEngine };
   dashboardVisible?(first: number): void;
@@ -63,7 +63,7 @@ export interface SetupSteps {
   /** The Panes step, when the app offers it; else on to the radio. */
   panes(): Promise<void>;
   /** Continue on Panes, with the cards that were changed: on or off, by id. Every other pane is left alone. */
-  applyPanes(changed: Readonly<Record<string, boolean>>): Promise<void>;
+  applyPanes(changed: PaneChanges): Promise<void>;
   radio(): Promise<void>;
   applyRadio(mode: string): Promise<void>;
   /** Not now: the step is answered, and the radio stays as it is. */
@@ -160,7 +160,7 @@ export class ChannelSetup {
     const s = this.d.phase();
     if (s.phase === 'ha' && s.error) this.d.show({ ...s, error: undefined });
   }
-  panesDraft?: Record<string, boolean>;
+  panesDraft?: PaneChanges;
   dashboardDraft?: { dashboard?: string; engine?: DashboardEngine };
   /** The panel's address on Wi-Fi, from the last state it sent. */
   ip?: string;
@@ -656,7 +656,7 @@ export class ChannelSetup {
   }
 
   /** Continue on Panes. The radio's own step follows only while its card is on; a refusal stays on Panes, saying why. */
-  async applyPanes(changed: Readonly<Record<string, boolean>>): Promise<void> {
+  async applyPanes(changed: PaneChanges): Promise<void> {
     const s = this.d.phase();
     if (s.phase !== 'panes') return;
     const wanted = this.begin('panes');
@@ -669,7 +669,8 @@ export class ChannelSetup {
         return t('setup.dropped');
       });
     } catch (e) {
-      if (!stale()) this.d.show({ ...s, panes: this.channel?.state?.panes ?? s.panes, busy: false, error: this.why(e) });
+      const refused = e instanceof Refused && e.message !== NOT_PAIRED ? changed : s.refused;
+      if (!stale()) this.d.show({ ...s, panes: this.channel?.state?.panes ?? s.panes, busy: false, error: this.why(e), refused });
       return;
     }
     if (stale()) return;

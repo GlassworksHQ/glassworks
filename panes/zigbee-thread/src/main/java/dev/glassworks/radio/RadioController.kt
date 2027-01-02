@@ -271,14 +271,16 @@ class RadioController(
     /**
      * An authenticated Home Assistant ESPHome connection (Noise with the provisioned key) subscribed
      * from [remote]. Remembers its address (one per family) and updates the allow-list if it changed.
-     * Any thread.
+     * Only while that [holds]: the panel may get another Home Assistant before the radio's thread comes to it. Any thread.
      */
-    fun homeAssistantConnected(remote: InetAddress?) = post {
-        val a = RadioAllow.clientAddress(remote) ?: return@post
+    fun homeAssistantConnected(remote: InetAddress?, holds: () -> Boolean = { true }) = post {
+        val a = RadioAllow.clientAddress(remote)?.takeIf { holds() } ?: return@post
         val v6 = ':' in a
         val old = if (v6) allow.haV6 else allow.haV4
         if (old != a) {
             if (v6) allow.haV6 = a else allow.haV4 = a
+            // Forgotten just now, between the question and the save: what was saved goes too.
+            if (!holds()) { if (v6) allow.haV6 = null else allow.haV4 = null; return@post allowAgain() }
             log("Home Assistant's ${if (v6) "IPv6" else "IPv4"} address: ${old ?: "none"} -> $a")
         }
         syncAllow()

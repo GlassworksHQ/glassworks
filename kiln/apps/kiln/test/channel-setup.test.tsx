@@ -2,7 +2,7 @@
 // The setup steps run over any setup channel, not only the wizard's adb one (#34): the same code and
 // screens serve the panel's own page over the LAN, where an unpaired browser is refused every change.
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
-import { NOT_PAIRED, SetupChannel, type SetupState } from '@glassworks/setup-channel';
+import { NOT_PAIRED, type PaneChanges, SetupChannel, type SetupState } from '@glassworks/setup-channel';
 import type { ByteStream } from '@glassworks/improv-serial';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ChannelSetup, type SetupSteps } from '../src/setup/channelSetup';
@@ -413,6 +413,34 @@ describe('the Panes step\'s switches', () => {
     flip(/radio/); go();
     flip(/Voice/); go();
     expect(sent).toEqual([{}, { radio: true }, {}, { assist: false }]);
+  });
+
+  it('what the panel refused is asked for again, though it stored it; what nobody touched is not', async () => {
+    const p = fakePanel({ online: true });
+    p.st.ha = { signedIn: true, url: 'http://homeassistant.local:8123' };
+    p.st.panes = [{ id: 'assist', title: 'Voice', detail: '', on: true }, { id: 'radio', title: 'Radio', detail: '', on: true }];
+    const page = new LanSession(p);
+    await page.start();
+    await page.showCode();
+    await page.enterCode(CODE);
+    await page.panes();
+    const sent: PaneChanges[] = [];
+    const steps = { click: async (_n: string, run: () => Promise<void> | void) => { await run(); }, applyPanes: (c: PaneChanges) => { sent.push(c); return page.applyPanes(c); } } as unknown as SetupSteps;
+    const panes = () => { const v = page.state.view as { setup: Extract<Setup, { phase: 'panes' }> }; return <Panes busy={false} steps={steps} setup={v.setup} />; };
+    const { rerender } = render(panes());
+    const go = async () => { await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Continue' })); await vi.waitFor(() => expect(page.state.view).not.toMatchObject({ setup: { busy: true } })); }); };
+    fireEvent.click(screen.getByRole('switch', { name: /Radio/ }));
+    // It stores Off, says that the radio didn't stop, and its next state already has the switch off.
+    p.panesError = 'Radio: error off: cpcd did not stop';
+    p.beforeRefusal = () => { p.push(); };
+    await go();
+    expect(page.state.view).toMatchObject({ setup: { phase: 'panes', error: expect.stringContaining('did not stop'), panes: [{ on: true }, { id: 'radio', on: false }] } });
+    rerender(panes());
+    p.panesError = undefined;
+    await go();
+    expect(sent).toEqual([{ radio: false }, { radio: false }]);
+    await vi.waitFor(() => expect(page.state.view).toMatchObject({ at: 'done' }));
+    await page.finish();
   });
 
   it.each([

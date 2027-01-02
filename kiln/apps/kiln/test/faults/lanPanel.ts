@@ -37,6 +37,10 @@ export function fakePanel({ open = true, online = undefined as boolean | undefin
     substitute: null as string | null,
     /** The radio stores a mode before it applies it. This is the status it then fails with. */
     radioError: undefined as string | undefined,
+    /** The same for panes.change: it stores the switches, then refuses with this. */
+    panesError: undefined as string | undefined,
+    /** Runs just before a refused panes.change is answered. */
+    beforeRefusal: () => {},
     /** Ops whose next request is never written: the connection was already gone. Runs what happens meanwhile. */
     unsent: new Map<string, () => void>(),
     /** wifi.join refuses with this, as a panel on a network does. */
@@ -112,7 +116,7 @@ export function fakePanel({ open = true, online = undefined as boolean | undefin
               if (m.op === 'ha.set_dashboard') { st.ha.dashboard = m.dashboard; st.ha.engine = m.engine; panel.answered.add('dashboard'); }
               if (m.op === 'panes.change') {
                 for (const p of st.panes ?? []) { if (m.on?.split(',').includes(p.id)) p.on = true; else if (m.off?.split(',').includes(p.id)) p.on = false; }
-                panel.answered.add('panes');
+                if (panel.panesError) { r = { id: m.id, ok: false, error: panel.panesError }; panel.beforeRefusal(); } else panel.answered.add('panes');
               }
               if (m.op === 'radio.answer') st.radio.answered = true;
               if (m.op === 'set_radio') {

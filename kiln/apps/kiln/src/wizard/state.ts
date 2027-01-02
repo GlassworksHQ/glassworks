@@ -3,7 +3,7 @@
 // derived from it by the selectors below, so a screen never keeps its own copy.
 import type { DetectedFrame } from '@glassworks/frames/catalog';
 import { LOADER_KEPT, LOADER_PUT_BACK, type AskKind, type BackupMeta, type Heard, type PartState, type PendingResetKind, type Phase, type Progress, type SerialStopWhy } from '@glassworks/kiln-core';
-import { validHaUrl, type SetupState } from '@glassworks/setup-channel';
+import { type PaneChanges, validHaUrl, type SetupState } from '@glassworks/setup-channel';
 import type { Go } from '../components/Nav';
 import { kilnText as t } from '../i18n/kiln';
 import { cap } from '../i18n/made';
@@ -60,7 +60,7 @@ export type Setup =
   | { phase: 'ha'; ha: SetupState['ha']; note?: string; error?: string; busy?: boolean; signingIn?: boolean }
   | { phase: 'shards'; shards: NonNullable<SetupState['shards']>; error?: string; busy?: boolean }
   /** The Panes step: a switch per card the app offers (`SetupState.panes`), as the person set them. */
-  | { phase: 'panes'; panes: NonNullable<SetupState['panes']>; error?: string; busy?: boolean }
+  | { phase: 'panes'; panes: NonNullable<SetupState['panes']>; error?: string; busy?: boolean; /** What the panel refused: asked for again, though it may have stored it. */ refused?: PaneChanges }
   | { phase: 'radio'; radio: SetupState['radio']; note: string; error?: string; busy?: boolean; /** The mode the panel was asked for and says it couldn't take. */ failed?: string }
   | { phase: 'radio-next'; plan: RadioPlan };
 

@@ -69,6 +69,9 @@ export interface WifiNetwork { ssid: string; rssi: number; secure: boolean }
 /** A card on setup's Panes step (the app's PaneChoice): what the pane does, and whether it is on now. */
 export interface PaneCard { id: string; title: string; detail: string; on: boolean }
 
+/** The panes somebody switched, by id: on or off. One that isn't here stays as it is. */
+export type PaneChanges = Readonly<Partial<Record<string, boolean>>>;
+
 export type DashboardEngine = 'browser' | 'vitro';
 
 /**
@@ -261,7 +264,7 @@ export class SetupChannel {
    * that list unless somebody turned it off: "on" asks nothing of the radio there, and a role that waits for its agent
    * shows as off.
    */
-  async changePanes(changed: Readonly<Record<string, boolean>>): Promise<SetupState> {
+  async changePanes(changed: PaneChanges): Promise<SetupState> {
     const ids = (to: boolean) => Object.keys(changed).filter((id) => changed[id] === to).join(',');
     try { return await this.request('panes.change', { on: ids(true), off: ids(false) }, 35_000); } catch (e) {
       if (!unknownRequest(e)) throw e;

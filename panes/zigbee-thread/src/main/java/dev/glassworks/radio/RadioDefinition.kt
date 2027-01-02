@@ -25,6 +25,7 @@ import dev.glassworks.pane.SetupOp
 import dev.glassworks.pane.SetupScreen
 import dev.glassworks.pane.SetupStep
 import java.util.concurrent.CountDownLatch
+import java.util.concurrent.RejectedExecutionException
 import java.util.concurrent.TimeUnit
 import org.json.JSONArray
 import org.json.JSONObject
@@ -204,7 +205,12 @@ class RadioDefinition(
 
         fun start() = apply {
             Thread({
-                val why = try { synchronized(turn) { if (wanted.gone) null else keepOrSet(mode.id, SETUP, panel = true, wanted) } } catch (e: Exception) { Log.w(TAG, "setup's radio request failed", e); RadioSetupScreen.DIDNT_ANSWER }
+                val why = try {
+                    synchronized(turn) { if (wanted.gone) RadioSetupScreen.DIDNT_ANSWER else keepOrSet(mode.id, SETUP, panel = true, wanted) }
+                } catch (e: RejectedExecutionException) { // the radio was stopped: its thread takes nothing any more
+                    Log.w(TAG, "setup's radio request failed", e)
+                    RadioSetupScreen.DIDNT_ANSWER
+                }
                 end(why)
             }, "s1-setup-radio").apply { isDaemon = true }.start()
         }

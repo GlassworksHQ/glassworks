@@ -64,7 +64,7 @@ async function kiln(release: Release, name: string, start: 'radio' | 'panes', ac
     open: async () => { const c = new SetupChannel(panel.stream); await c.getState(); return c; },
     phase: () => phase, show: (s) => { phase = s; }, here: () => true, done: () => {}, unreachable: (e) => { throw e ?? new Error('unreachable'); }, app: async () => undefined,
   });
-  await steps[start]();
+  await (start === 'radio' ? steps.radio() : steps.panes());
   await act(steps, () => phase);
   steps.close();
   expect(panel.unheard, 'Kiln asked for something the release was never asked').toEqual([]);

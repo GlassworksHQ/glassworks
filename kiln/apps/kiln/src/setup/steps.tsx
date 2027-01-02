@@ -2,7 +2,7 @@
 // Assistant. Kiln's wizard shows them over USB, the panel's own page over the LAN or the panel's setup
 // hotspot (#34, issue 197); `steps` is the wizard's Session or the page's controller.
 import { DEFAULT_PANEL } from '@glassworks/frames/words';
-import { type PaneCard, validHaUrl } from '@glassworks/setup-channel';
+import { type PaneCard, type PaneChanges, validHaUrl } from '@glassworks/setup-channel';
 import * as Collapsible from '@radix-ui/react-collapsible';
 import * as RadioGroup from '@radix-ui/react-radio-group';
 import { useEffect, useId, useState } from 'react';
@@ -258,9 +258,11 @@ function PaneIcon({ svg }: { svg?: string }) {
 export function Panes({ busy, steps, setup, icons }: StepProps<'panes'> & { icons?: (id: string) => string | undefined }) {
   // What the person set survives the screen going (pairing again on the panel's page): kept by the steps. Everything else is
   // as the app says, and only what's different from that is sent.
-  const [set, setSet] = useState<Record<string, boolean>>(() => steps.panesDraft ?? {});
+  const [set, setSet] = useState<PaneChanges>(() => steps.panesDraft ?? {});
   const on = (p: PaneCard) => set[p.id] ?? p.on;
   const flip = (p: PaneCard, to: boolean) => { const next = { ...set, [p.id]: to }; setSet(next); steps.panesDraft = next; };
+  // What was refused is sent again, also where the panel already says so: it may have stored a switch that didn't work.
+  const send = setup.panes.filter((p) => on(p) !== p.on || setup.refused?.[p.id] !== undefined);
   const t = useSetupT();
   const tx = useText();
   return (
@@ -274,7 +276,7 @@ export function Panes({ busy, steps, setup, icons }: StepProps<'panes'> & { icon
               <PaneIcon svg={icons?.(p.id)} />
               <span className="t"><span>{p.title}</span><small>{p.detail}</small></span>
               <input type="checkbox" role="switch" className="sw" checked={on(p)} disabled={setup.busy}
-                onChange={(e) => flip(p, e.target.checked)} />
+                onChange={(e) => { flip(p, e.target.checked); }} />
             </label>
           </li>
         ))}
@@ -284,7 +286,7 @@ export function Panes({ busy, steps, setup, icons }: StepProps<'panes'> & { icon
       <Foot>
         <span />
         <button type="button" className="btn ember" disabled={setup.busy || busy}
-          onClick={() => void steps.click('panes', () => steps.applyPanes(Object.fromEntries(setup.panes.filter((p) => on(p) !== p.on).map((p) => [p.id, on(p)]))))}>{t('common.continue')}</button>
+          onClick={() => void steps.click('panes', () => steps.applyPanes(Object.fromEntries(send.map((p) => [p.id, on(p)]))))}>{t('common.continue')}</button>
       </Foot>
     </section>
   );
@@ -489,7 +491,7 @@ export function Radio({ busy, steps, setup }: StepProps<'radio'>) {
         {raw ? <span><span className={r.plain}>{raw}</span><span className={r.exact}>{error}</span></span> : said && tx(said)}
       </p>
       <Foot>
-        {failed && failed !== 'off' && <button type="button" className="btn ghost" disabled={busy} onClick={() => ask('off')}>{t('radio.turnOff')}</button>}
+        {failed && failed !== 'off' && <button type="button" className="btn ghost" disabled={busy} onClick={() => { ask('off'); }}>{t('radio.turnOff')}</button>}
         {needsProtocol && <span id={pickHintId} className="small foot-why">{t('radio.pickProtocol')}</span>}
         <button
           type="button"

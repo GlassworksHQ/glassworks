@@ -551,11 +551,11 @@ class RadioSetupScreenTest {
     }
 
     /** A definition whose setup thread stands still at its first request until [gate] opens. */
-    private fun held(gate: java.util.concurrent.CountDownLatch, fails: Boolean = false): RadioDefinition {
+    private fun held(gate: java.util.concurrent.CountDownLatch): RadioDefinition {
         runningPanel(RadioMode.OFF, "ok off: radio idle")
         val first = java.util.concurrent.atomic.AtomicBoolean(true)
         return RadioDefinition(panePrefs.radio, { false }, TestReadout(running, prefs), RunningRadio(), signedIn = { false }, modes = {
-            if (Thread.currentThread().name == "s1-setup-radio" && first.getAndSet(false)) { gate.await(10, java.util.concurrent.TimeUnit.SECONDS); if (fails) error("made up") }
+            if (Thread.currentThread().name == "s1-setup-radio" && first.getAndSet(false)) { gate.await(10, java.util.concurrent.TimeUnit.SECONDS) }
             RadioMode.entries.toSet()
         })
     }
@@ -588,8 +588,11 @@ class RadioSetupScreenTest {
     }
 
     @Test
-    fun aRequestThatBreaksIsNoSuccess() {
-        val d = held(java.util.concurrent.CountDownLatch(0), fails = true)
+    fun aRadioThatWasStoppedIsNoSuccess() {
+        // Its thread refuses the request, as when the app's service ends while setup is open.
+        val c = RadioController(S1Agent(init), load = { panePrefs.radio.mode }, store = { panePrefs.radio.mode = it }, inline = false, log = {}, filesDir = tmp.root)
+        c.stop()
+        val d = radioDefinition(app, TestReadout(c, prefs))
         val card = Card()
         val screen = RadioSetupScreen(Mockup.activity(), host(false), d)
         screen.bind(card, entered = true)

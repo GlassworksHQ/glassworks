@@ -101,6 +101,60 @@ class RadioPaneTest {
         assertEquals("192.0.2.11", props.get(RadioHelper.PROP_ALLOW))
     }
 
+    /** The panel's place, which a move ends: the address goes in the same step. */
+    private var place = 0
+    private fun subscribed(address: String, answered: () -> Unit = {}): PanelEvent {
+        val then = place
+        return PanelEvent.HomeAssistantSubscribed(InetAddress.getByName(address), authenticated = true) { (place == then).also { answered() } }
+    }
+    private fun moves() { place++; allow.haV4 = null }
+
+    @Test fun whoeverHadThePanelBeforeIsNotKeptAfterAMove() {
+        // Its subscription was on its way to the radio's thread when the panel moved.
+        pane.onEvent(subscribed("192.0.2.10"))
+        val late = subscribed("192.0.2.10")
+        moves()
+        pane.onEvent(late)
+        pane.onEvent(PanelEvent.HomeLeft)
+        assertNull(allow.haV4)
+        assertEquals("", props.get(RadioHelper.PROP_ALLOW))
+        // The next one is, and an old one that comes even later doesn't take its place.
+        pane.onEvent(subscribed("192.0.2.20"))
+        pane.onEvent(late)
+        pane.onEvent(PanelEvent.HomeLeft)
+        assertEquals("192.0.2.20", allow.haV4)
+        assertEquals("192.0.2.20", props.get(RadioHelper.PROP_ALLOW))
+    }
+
+    @Test fun aMoveWhileTheAddressIsSavedForgetsItToo() {
+        var moved = false
+        // The radio hears that the address still counts, and the panel moves before it's saved.
+        pane.onEvent(subscribed("192.0.2.10") { if (!moved) { moved = true; moves() } })
+        pane.onEvent(PanelEvent.HomeLeft)
+        assertNull(allow.haV4)
+        assertEquals("", props.get(RadioHelper.PROP_ALLOW))
+    }
+
+    @Test fun aSetupRequestThatWasGivenUpIsNoSuccess() {
+        // Time's up, and the worker gets its turn before that is written down: nothing was sent.
+        val d = RadioDefinition(RadioPrefs(app.getSharedPreferences("radio-given-up", Context.MODE_PRIVATE)), { false }, readout(), RunningRadio())
+        val a = d.Attempt(RadioMode.ZIGBEE_TCP)
+        assertTrue(a.wanted.giveUp())
+        a.start()
+        val end = System.nanoTime() + 5_000_000_000L
+        while (!a.over()) { assertTrue(System.nanoTime() < end); Thread.sleep(10) }
+        assertEquals(dev.glassworks.radio.ui.RadioSetupScreen.DIDNT_ANSWER, a.problem)
+    }
+
+    /** Of a panel whose radio doesn't run: nothing may be asked of it here. */
+    private fun readout() = object : RadioReadout {
+        override fun controller(): RadioController? = null
+        override fun mode() = RadioMode.OFF
+        override fun facts() = null
+        override fun haBase(): String? = null
+        override fun panelIp(): String? = null
+    }
+
     @Test fun everyControlThatChangesTheRadioNeedsTheKey() {
         // A panel with no key yet talks plaintext to anyone on the LAN (#847): only the sensors stay open.
         val controls = listOf(

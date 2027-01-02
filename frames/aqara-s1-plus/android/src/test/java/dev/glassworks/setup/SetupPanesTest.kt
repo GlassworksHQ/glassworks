@@ -159,6 +159,25 @@ class SetupPanesTest {
         assertTrue("an answer all the same", s.panesChosen)
     }
 
+    @Test
+    fun anotherTryLeavesAloneWhatNobodyChangedToo() {
+        // Voice is turned off in Home Assistant while Panes is open. Its tile still says on, and nobody touched it.
+        voice = true
+        val s = overlay(listOf(
+            SetupPane(PaneChoice("Voice", "Assist and timers", on = { voice }, apply = { on -> applied += "voice $on"; null }), emptyList()),
+            SetupPane(PaneChoice("Music", "A Sendspin speaker", on = { false }, apply = { on -> applied += "music $on"; "the player didn't start".takeIf { applied.size == 1 } }), emptyList()),
+        ))
+        var done = false
+        s.onPanesDone = { done = true }
+        all(s, ChoiceTile::class.java)[1].performClick()
+        voice = false
+        shown(s, "Continue")!!.performClick()
+        waitFor("refused") { shown(s, "Music: the player didn't start") != null }
+        shown(s, "Try again")!!.performClick()
+        waitFor("done") { done }
+        assertEquals(listOf("music true", "music true"), applied)
+    }
+
     /** After a refusal: what didn't start is applied again, also when it's given up; what worked isn't. */
     @Test
     fun anotherTryAppliesOnlyWhatDidNotStart() {

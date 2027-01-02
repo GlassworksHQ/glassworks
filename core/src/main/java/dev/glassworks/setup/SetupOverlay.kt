@@ -2157,7 +2157,8 @@ class SetupOverlay(
                 applying = false
                 problem = o.problem
                 failed = o.failed
-                if (o.problem != null) choices.indices.forEach { was[it] = choices[it].asksItself || choices[it].on() }
+                // Those nobody changed keep what they were shown against: another try leaves them alone too, whatever they do now.
+                if (o.problem != null) choices.indices.filter { changed[it] }.forEach { was[it] = choices[it].asksItself || choices[it].on() }
                 problemAt = o.answer
                 // Gone back to from a later step: on with that one, as after every other step ([Host.next]).
                 if (o.problem == null) { viewing = null; onPanesDone?.invoke() } else redraw()
