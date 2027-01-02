@@ -105,7 +105,7 @@ function load(): Source[] {
 
   const officialShards = new Set(shardCatalog.shards.map((s) => s.id));
   for (const id of dirs("shards")) {
-    add({ file: `shards/${id}/README.md`, url: `/docs/shards/${id}`, section: officialShards.has(id) ? "user" : "developers" });
+    if (officialShards.has(id)) add({ file: `shards/${id}/README.md`, url: `/docs/shards/${id}`, section: "user" });
   }
 
   /* 2. Developers & Hardware Makers: Principles, Frames, Panes, Libraries, Kiln, Security, Ops */
@@ -129,6 +129,9 @@ function load(): Source[] {
   add({ file: "skills/glassworks-shard/references/sdk.md", url: "/docs/shards/sdk", section: "developers", label: "Shard SDK reference" });
   add({ file: "docs/shards/checks.md", url: "/docs/shards/checks", section: "developers", label: "Shard checks" });
   add({ file: "docs/shards/marketplace.md", url: "/docs/shards/marketplace", section: "developers", label: "Publishing a shard" });
+  for (const id of dirs("shards")) {
+    if (!officialShards.has(id)) add({ file: `shards/${id}/README.md`, url: `/docs/shards/${id}`, section: "developers" });
+  }
   for (const [dir, list] of [["libs", dirs("libs")], ["kiln/packages", dirs("kiln/packages")], ["packages", dirs("packages")]] as const) {
     for (const name of list) add({ file: `${dir}/${name}/README.md`, url: `/docs/libraries/${name}`, section: "developers" });
   }

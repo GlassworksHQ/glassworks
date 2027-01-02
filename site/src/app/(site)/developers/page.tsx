@@ -28,7 +28,13 @@ export default async function DevelopersPage() {
   const meta = new Map<string, { description: string; status?: string }>(libraries.map((lib) => [lib.name, lib]));
   const order = new Map(libraries.map((lib, index) => [lib.name, index]));
   const refs = apiReferences();
-  const packages = [...libraryDocs]
+  const packages = libraryDocs
+    .filter((doc) => {
+      const name = doc.url.slice("/docs/libraries/".length);
+      const api = refs.get(name);
+      const publishedLibrary = Boolean(api && api.kind !== "unreleased") && !name.endsWith("-cli");
+      return publishedLibrary || meta.has(name);
+    })
     .sort((a, b) => {
       const nameA = a.url.slice("/docs/libraries/".length);
       const nameB = b.url.slice("/docs/libraries/".length);

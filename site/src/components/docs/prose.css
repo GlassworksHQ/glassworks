@@ -121,6 +121,10 @@
   overflow-wrap: anywhere;
 }
 
+.md :is(td, th) code {
+  font-size: 0.82em;
+}
+
 .md :is(td, th) > code:not(.md-code-long) {
   overflow-wrap: normal;
   white-space: nowrap;
@@ -202,6 +206,10 @@
   --md-tbl-shadow: rgba(0, 0, 0, 0.5);
 }
 
+.md .md-tbl-media {
+  background: none;
+}
+
 .md table {
   border-collapse: collapse;
   width: 100%;
@@ -216,12 +224,12 @@
   letter-spacing: 0.08em;
   text-transform: uppercase;
   color: var(--faint);
-  padding: 10px 12px;
+  padding: 10px;
   border-bottom: 1px solid var(--edge);
 }
 
 .md td {
-  padding: 10px 12px;
+  padding: 10px;
   border-bottom: 1px solid var(--edge);
   vertical-align: top;
   color: color-mix(in srgb, var(--fg) 88%, var(--muted));
@@ -265,6 +273,41 @@
   min-width: 640px;
   width: 100%;
   max-width: none;
+}
+
+.md .md-wide-img .md-on-light {
+  display: block;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .md .md-wide-img .md-on-dark {
+    display: block;
+  }
+
+  :root:not([data-theme="light"]) .md .md-wide-img .md-on-light {
+    display: none;
+  }
+}
+
+:root[data-theme="dark"] .md .md-wide-img .md-on-dark {
+  display: block;
+}
+
+:root[data-theme="dark"] .md .md-wide-img .md-on-light {
+  display: none;
+}
+
+@media print {
+  .md .md-tbl,
+  .md .md-wide-img {
+    overflow: visible;
+    background: none;
+  }
+
+  .md .md-wide-img img {
+    min-width: 0;
+    max-width: 100%;
+  }
 }
 
 .md p > img:only-child,
