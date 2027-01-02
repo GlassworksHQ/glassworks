@@ -601,18 +601,23 @@ class CoreSettings(
     /** The panel has another address than the Home Assistant that added it, and only a person knows whether that's another one. */
     private fun leftHome(): SettingsItem? = prefs.leftHomeToAsk()?.let { left ->
         SettingsItem.Action(
-            title = settingsText("settings.dashboard.left", "home" to left.label(prefs.haBase)),
+            // At the same address both would have the same name there.
+            title = if (left.here) settingsText("settings.dashboard.leftHere") else settingsText("settings.dashboard.left", "home" to left.label(prefs.haBase)),
             detail = { settingsText("settings.dashboard.leftHint") },
             label = settingsText("settings.dashboard.leftEnd"),
-            confirm = SettingsItem.Confirm(settingsText("settings.dashboard.leftAsk", "home" to left.name), settingsText("settings.dashboard.leftDetail", "home" to left.name), settingsText("settings.dashboard.leftEnd")),
+            confirm = SettingsItem.Confirm(
+                if (left.here) settingsText("settings.dashboard.leftHereAsk") else settingsText("settings.dashboard.leftAsk", "home" to left.name),
+                if (left.here) settingsText("settings.dashboard.leftHereDetail") else settingsText("settings.dashboard.leftDetail", "home" to left.name),
+                settingsText("settings.dashboard.leftEnd"),
+            ),
         ) { done -> done(saved(prefs.answerLeftHome(another = true))) }.keyed(LEFT_HOME)
     }
 
     /** The other answer to [leftHome]. */
-    private fun sameHome(): SettingsItem? = prefs.leftHomeToAsk()?.let {
+    private fun sameHome(): SettingsItem? = prefs.leftHomeToAsk()?.let { left ->
         SettingsItem.Action(
             title = settingsText("settings.dashboard.leftSame"),
-            detail = { settingsText("settings.dashboard.leftSameHint") },
+            detail = { if (left.here) settingsText("settings.dashboard.leftHereSame") else settingsText("settings.dashboard.leftSameHint") },
             label = settingsText("settings.dashboard.leftKeep"),
         ) { done -> done(saved(prefs.answerLeftHome(another = false))) }.keyed(SAME_HOME)
     }

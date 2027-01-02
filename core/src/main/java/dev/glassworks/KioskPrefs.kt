@@ -208,8 +208,9 @@ class KioskPrefs(
             val url = sp.getString(KEY_LEFT_HOME, null) ?: return null
             val here = sp.getBoolean("left_home_here", false)
             val id = sp.getString("left_home_id", null)
-            val back = haBase?.let { dev.glassworks.auth.FrontendUrls.sameOrigin(it, url) } == true && (!here || id == haUrlId)
-            return if (!hasPlace || back) null else LeftHome(url, sp.getString("left_home_name", null).orEmpty(), id, here)
+            val same = haBase?.let { dev.glassworks.auth.FrontendUrls.sameOrigin(it, url) } == true
+            // [LeftHome.here] as things are now: the panel may have gone elsewhere since that was saved.
+            return if (!hasPlace || same && (!here || id == haUrlId)) null else LeftHome(url, sp.getString("left_home_name", null).orEmpty(), id, here = same)
         }
 
     /**

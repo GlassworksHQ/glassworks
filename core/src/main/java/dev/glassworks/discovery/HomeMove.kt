@@ -112,17 +112,20 @@ class HomeMoves(private val prefs: KioskPrefs) {
     /** [to] is where the panel is already: another page of the dashboard there is no move. */
     private fun isHere(to: String?) = to != null && prefs.haBase?.let { sameOrigin(it, to) } == true
 
-    /** From [holder] to the Home Assistant at [to], null while that isn't known; [id] is its, where it said so itself. Back to it is no move, wherever the panel is meanwhile. */
+    /** From [holder] to the Home Assistant at [to], null while that isn't known; [id] is its, where it said so itself. Back to it is no move, wherever the panel is meanwhile, unless another one is known to be there now. */
     fun to(to: String?, id: String? = null): HomeMove {
         val h = holder() ?: return HomeMove.STAYS
-        if (to != null && !h.here && sameOrigin(h.url, to)) return HomeMove.STAYS
+        if (to != null && !h.here && sameOrigin(h.url, to)) return if (h.id != null && (id ?: idAt(to)).let { it != null && it != h.id }) HomeMove.ANOTHER else HomeMove.STAYS
         val old = h.id ?: idAt(h.url).takeIf { !h.here } ?: return HomeMove.UNKNOWN
         val new = id ?: to?.let(::idAt) ?: return HomeMove.UNKNOWN
         return if (old == new) HomeMove.SAME else HomeMove.ANOTHER
     }
 
+    /** [to] is the address [h] had the panel at. Two homes have been there, so no question names one of them: the settings have the two rows. */
+    private fun wasAt(h: LeftHome?, to: String?) = h != null && to != null && sameOrigin(h.url, to)
+
     /** Who can't use the panel any more once it goes to [to], where [id] is, for the question before that; null when nobody is known to. */
-    fun asks(to: String?, id: String? = null): LeftHome? = holder()?.takeIf { prefs.hasPlace && !isHere(to) && to(to, id) == HomeMove.ANOTHER }?.also { h ->
+    fun asks(to: String?, id: String? = null): LeftHome? = holder()?.takeIf { prefs.hasPlace && !isHere(to) && !wasAt(it, to) && to(to, id) == HomeMove.ANOTHER }?.also { h ->
         told += h.url to OAuth.origin(to.orEmpty())
         (id ?: to?.let(::idAt))?.let { told += h.url to it }
     }
@@ -146,7 +149,7 @@ class HomeMoves(private val prefs: KioskPrefs) {
         val h = holder()
         val target = id ?: to?.let(::idAt)
         val asked = h != null && (to != null && h.url to OAuth.origin(to) in told || target != null && h.url to target in told)
-        return if (asked && prefs.hasPlace && !isHere(to) && to(to, id) == HomeMove.ANOTHER) ends() else changed(to, id)
+        return if (asked && prefs.hasPlace && !isHere(to) && !wasAt(h, to) && to(to, id) == HomeMove.ANOTHER) ends() else changed(to, id)
     }
 
     /** The address becomes [to] with nobody told what that means: unless it's the same Home Assistant, [KioskPrefs.leftHome] asks. */
@@ -164,8 +167,8 @@ class HomeMoves(private val prefs: KioskPrefs) {
     }
 
     /**
-     * At the found address, if that's the one the panel uses, one with the id [id] announces itself now: another installation than the one it knows there,
-     * or the one before again. The settings have a way to say it; nobody is asked.
+     * At the found address, if that's the one the panel uses, one with the id [id] announces itself now: another installation
+     * than the one it knows there, or the one before again. The settings have a way to say it; nobody is asked.
      */
     fun sameAddress(id: String?): (SharedPreferences.Editor) -> Unit {
         val left = prefs.leftHome

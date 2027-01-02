@@ -278,6 +278,46 @@ class WhoseThePanelIsTest {
         assertFalse(prefs.placeEndedHere)
     }
 
+    /** "Reset the panel", then another household; both homes are at homeassistant.local. */
+    @Test fun afterAResetAnotherOneAtTheSameAddressCanBeSaid() {
+        added(at = NAME)
+        prefs.auth = null
+        assertTrue(prefs.resetSettings())
+        d.stop()
+        d = discovery()
+        d.onService(HaService("id-other", "Lakeview", listOf(NAME)))
+        assertEquals(NAME, prefs.haUrl)
+        assertEquals("the panel knows it's another one", "id-other", prefs.haUrlId)
+        assertTrue("the earlier one's key is still there", prefs.apiEncryption)
+        assertNotNull("some way to end the earlier one's place", row(CoreSettings.LEFT_HOME))
+    }
+
+    /** Another one is at the address; the panel goes somewhere else for a while, and back. */
+    @Test fun awayAndBackDoesntForgetWhoHasThePanel() {
+        added(at = NAME)
+        d.onService(HaService("id-other", "Lakeview", listOf(NAME)))
+        assertEquals("id-home", prefs.leftHome?.id)
+        assertNull(save(OTHER))
+        assertEquals("id-home", prefs.leftHome?.id)
+        assertNull(save(NAME))
+        assertEquals("id-other", prefs.haUrlId)
+        assertNotNull("still not the one that has it", prefs.leftHome)
+        assertTrue("nothing ended on the way", prefs.hasPlace)
+        assertNull("no dialog names one of two", ManageApi.question(address(), NAME))
+    }
+
+    /** Both are at the address, so neither row names one, or says that an address is new. */
+    @Test fun atTheSameAddressTheRowsSayWhoItWasAndNotWhere() {
+        added(at = NAME)
+        d.onService(HaService("id-other", "Lakeview", listOf(NAME)))
+        val end = row(CoreSettings.LEFT_HOME)!!
+        assertEquals("The Home Assistant that was here before can still use this panel", end.title)
+        assertEquals("Stop the earlier Home Assistant from using this panel?", end.confirm!!.title)
+        assertEquals("It was only set up again. It keeps this panel.", row(CoreSettings.SAME_HOME)!!.detail())
+        prefs.setUrlSetting(OTHER, d.moves.changed(OTHER))
+        assertEquals("homeassistant.local can still use this panel", row(CoreSettings.LEFT_HOME)!!.title)
+    }
+
     private fun items() = CoreSettings(
         prefs, "0.4.3", status = { "" }, deviceSettings = null, licences = SettingsItem.Link(CoreSettings.LICENCES_TITLE, "") {},
         hardware = ScreenHardware(ScreenHardware.Presence.Sensor(ranged = true), light = true, touch = true), discovery = { d },

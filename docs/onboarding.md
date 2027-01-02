@@ -391,7 +391,7 @@ and stay.
   browsers and API tokens belong to an address, so those sign in again, and so does the dashboard.
 - **Reset the panel** keeps the key, and remembers who has it. Set up with another Home Assistant afterwards, the panel asks.
 - Two installations may give the same address (`homeassistant.local`). Where both are heard, the address says nothing about
-  which one is there. Where another one announces itself at the panel's own address, only the settings have the two rows.
+  which one is there. Where another one announces itself at the panel's own address, only the settings have the two rows, also after a reset.
 - Where the panel doesn't know whether it's another one (a typed address, one it hasn't heard on the network) or nobody
   was asked (setup, Kiln, the `Dashboard URL` entity), nothing ends by itself. Setup asks at Add it, where somebody can tap
   an answer and there's no settings PIN. An address that discovery followed by itself is asked about only after ten minutes:

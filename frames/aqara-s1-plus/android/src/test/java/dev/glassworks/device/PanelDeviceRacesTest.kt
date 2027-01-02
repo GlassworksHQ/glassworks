@@ -206,6 +206,50 @@ class PanelDeviceRacesTest {
         assertFalse("and the next move is followed in full", KioskPrefs(app).placeFollowed)
     }
 
+    /** A second move while Manage isn't there: what the second home set up goes too, within seconds. */
+    @Test fun aSecondMoveIsFollowedWhileManageIsStillMissing() {
+        fun store() = dev.glassworks.speaker.PrefsSsStore(app)
+        startup()
+        changeTheKey()
+        KioskPrefs(app).run { setUrlSetting("http://192.0.2.66:8123", ::endPlace) }
+        ShadowLooper.idleMainLooper()
+        exec.runDue()
+        store().putRecord(dev.glassworks.sendspin.SsPairingRecord("made-up-second-home", ByteArray(32) { 9 }, 1L), emptySet())
+        exec.runPeriodic()
+        assertEquals("nothing happens to it meanwhile", 1, store().records().size)
+        changeTheKey()
+        KioskPrefs(app).run { setUrlSetting("http://192.0.2.67:8123", ::endPlace) }
+        ShadowLooper.idleMainLooper()
+        exec.runDue()
+        exec.runPeriodic()
+        assertTrue("the second home's pairing", store().records().isEmpty())
+        assertFalse(KioskPrefs(app).hasPlace)
+    }
+
+    /** Manage hears of each move once, and whether the next one is where the earlier one was. */
+    @Test fun manageHearsOfEachMoveOnce() {
+        val calls = ArrayList<Pair<Any?, Any?>>()
+        val page = java.lang.reflect.Proxy.newProxyInstance(javaClass.classLoader, arrayOf(dev.glassworks.manage.ManagePage::class.java)) { _, m, args ->
+            if (m.name == "homeChanged") { calls += args[0] to args[1]; null } else if (m.returnType == java.lang.Boolean.TYPE) false else null
+        }
+        val field = HaAuth::class.java.getDeclaredField("manage").apply { isAccessible = true }
+        val before = field.get(HaAuth)
+        try {
+            startup()
+            field.set(HaAuth, page)
+            for ((at, same) in listOf("http://192.0.2.66:8123" to true, "http://192.0.2.67:8123" to false)) {
+                calls.clear()
+                changeTheKey()
+                KioskPrefs(app).run { setUrlSetting(at) { endPlace(it, sameAddress = same) } }
+                ShadowLooper.idleMainLooper()
+                exec.runDue()
+                exec.runPeriodic()
+                assertEquals(listOf<Pair<Any?, Any?>>(null to same), calls)
+                assertFalse("done", KioskPrefs(app).run { placeEnded || placeEndedHere || placeFollowed })
+            }
+        } finally { field.set(HaAuth, before) }
+    }
+
     /** Added without a key, as before Home Assistant gave panels one: its connection ends with its place too. */
     @Test fun aConnectionWithoutAKeyEndsWithThePlace() {
         startup()
