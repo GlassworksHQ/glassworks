@@ -10,10 +10,10 @@ import android.content.Context.BIND_AUTO_CREATE
 import android.content.Context.BIND_IMPORTANT
 import android.content.Intent
 import android.content.ServiceConnection
-import android.os.Build
 import android.os.IBinder
 import android.os.Parcel
 import android.os.SystemClock
+import dev.glassworks.platform.Platform
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
@@ -51,7 +51,7 @@ class ScriptConnection(context: Context, private val service: Class<out ScriptSe
         val intent = Intent(app, service).setAction("engine ${made.incrementAndGet()}")
         // The main thread would only hear of it once the page is built.
         val bound = runCatching {
-            if (Build.VERSION.SDK_INT >= 29) app.bindService(intent, FLAGS, { it.run() }, mine) else app.bindService(intent, mine, FLAGS)
+            if (Platform.hasBindServiceExecutor) app.bindService(intent, FLAGS, { it.run() }, mine) else app.bindService(intent, mine, FLAGS)
         }.getOrDefault(false)
         val inTime = !bound || mine.came.await(START_MS, TimeUnit.MILLISECONDS)
         mine.binder?.let { return it }

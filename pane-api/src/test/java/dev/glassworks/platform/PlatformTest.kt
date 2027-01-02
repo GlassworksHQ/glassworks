@@ -40,6 +40,8 @@ class PlatformTest {
         Triple("hasNotificationChannels", 26) { it.hasNotificationChannels },
         Triple("hasForegroundServiceStart", 26) { it.hasForegroundServiceStart },
         Triple("hasPerAppUnknownSources", 26) { it.hasPerAppUnknownSources },
+        Triple("hasScriptEngine", 26) { it.hasScriptEngine },
+        Triple("hasBindServiceExecutor", 29) { it.hasBindServiceExecutor },
         Triple("hasDisplayCutoutMode", 28) { it.hasDisplayCutoutMode },
         Triple("hasSigningInfo", 28) { it.hasSigningInfo },
         Triple("hasLongVersionCode", 28) { it.hasLongVersionCode },

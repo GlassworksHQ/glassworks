@@ -117,6 +117,12 @@ open class PlatformApi(
      */
     val hasPerAppUnknownSources: Boolean get() = apiLevel >= 26
 
+    /**
+     * The engine for the JavaScript in dashboard cards runs here (Android 8): its library (engines/engine-vitro-scripts) is built for
+     * API 26. Below it those cards stay web cards, and nobody is offered the setting.
+     */
+    val hasScriptEngine: Boolean get() = apiLevel >= 26
+
     /** `layoutInDisplayCutoutMode` exists (Android 9). */
     val hasDisplayCutoutMode: Boolean get() = apiLevel >= 28
 
@@ -677,6 +683,9 @@ open class PlatformApi(
     ): Long? =
         if (hasProcessStartTime) Process.getStartElapsedRealtime()
         else procSelfStat()?.let(::procStatStartTicks)?.let { ticks -> ticksPerSecond().takeIf { it > 0 }?.let { ticks * 1000 / it } }
+
+    /** `Context.bindService` takes the thread its callbacks come on (Android 10). Below it they come on the main thread, which may be busy. */
+    val hasBindServiceExecutor: Boolean get() = apiLevel >= 29
 
     /** `PowerManager.getCurrentThermalStatus`, Android's own throttling level (Android 10). Below it there is none. */
     val hasThermalStatus: Boolean get() = apiLevel >= 29

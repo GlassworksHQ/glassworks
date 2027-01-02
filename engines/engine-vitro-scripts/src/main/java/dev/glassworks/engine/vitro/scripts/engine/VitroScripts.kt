@@ -5,12 +5,12 @@
 package dev.glassworks.engine.vitro.scripts.engine
 
 import android.content.Context
-import android.os.Build
 import dev.glassworks.engine.vitro.scripts.CardScriptAnswer
 import dev.glassworks.engine.vitro.scripts.CardScriptRunner
 import dev.glassworks.engine.vitro.scripts.CardScriptUnit
 import dev.glassworks.engine.vitro.scripts.CardStates
 import dev.glassworks.engine.vitro.scripts.ScriptCards
+import dev.glassworks.platform.Platform
 import dev.glassworks.scripts.Answer
 import dev.glassworks.scripts.Ending
 import dev.glassworks.scripts.ScriptConnection
@@ -25,10 +25,7 @@ import dev.glassworks.scripts.ScriptProcess
  */
 object VitroScripts {
     @JvmStatic
-    fun register() { if (Build.VERSION.SDK_INT >= OLDEST) ScriptCards.provider = ::runner }
-
-    /** Android 8: what the library is built for. Before it these cards stay web cards, and nobody is offered the setting. */
-    private const val OLDEST = 26
+    fun register() { if (Platform.hasScriptEngine) ScriptCards.provider = ::runner }
 
     private fun runner(context: Context, states: CardStates): CardScriptRunner = Runner(ScriptConnection(context), states)
 
