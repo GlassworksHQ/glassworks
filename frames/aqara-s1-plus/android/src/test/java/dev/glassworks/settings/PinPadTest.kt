@@ -441,9 +441,9 @@ class PinPadTest {
     @Test @Config(qualifiers = "w360dp-h440dp-port-xhdpi")
     fun uprightSplitScreenAt200PercentNeverLocksOut() = assertNeverLocksOut("split-port-200", 720, 880)
 
-    @Test @Config(qualifiers = "w640dp-h360dp-land-xhdpi")
-    fun phoneLandscapeAt200PercentNeverLocksOut() = assertNeverLocksOut("phone-land-200", 1280, 720)
+    @Test @Config(qualifiers = "w640dp-h240dp-land-xhdpi")
+    fun lowPhoneLandscapeAt200PercentNeverLocksOut() = assertNeverLocksOut("phone-land-200", 1280, 480)
 
-    @Test @Config(qualifiers = "w360dp-h640dp-port-xhdpi")
-    fun phonePortraitAt200PercentNeverLocksOut() = assertNeverLocksOut("phone-port-200", 720, 1280)
+    @Test @Config(qualifiers = "w360dp-h500dp-port-xhdpi")
+    fun shortPhonePortraitAt200PercentNeverLocksOut() = assertNeverLocksOut("phone-port-200", 720, 1000)
 }

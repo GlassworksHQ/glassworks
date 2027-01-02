@@ -13,12 +13,14 @@ import android.graphics.Path
 import android.graphics.Rect
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.StateListDrawable
+import android.os.Bundle
 import android.view.Gravity
 import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewConfiguration
 import android.view.ViewGroup
+import android.view.accessibility.AccessibilityNodeInfo
 import android.widget.TextView
 import kotlin.math.abs
 import dev.glassworks.pane.SettingsItem
@@ -326,7 +328,6 @@ internal class PinPad(context: Context) : ViewGroup(context) {
     private var dragging = false
     private var downY = 0f
     private var lastY = 0f
-    private val offDefaultSp = off.textSize / resources.displayMetrics.scaledDensity
 
     override fun computeVerticalScrollRange(): Int = contentHeight.coerceAtLeast(height)
     override fun computeVerticalScrollExtent(): Int = height
@@ -378,6 +379,33 @@ internal class PinPad(context: Context) : ViewGroup(context) {
         return super.onGenericMotionEvent(event)
     }
 
+    /** A remote or a keyboard goes to what may be off the glass. */
+    override fun requestChildFocus(child: View, focused: View) {
+        super.requestChildFocus(child, focused)
+        if (scrollRange > 0 && !isLayoutRequested) requestChildRectangleOnScreen(child, Rect(0, 0, child.width, child.height), false)
+    }
+
+    /** TalkBack scrolls by what a scroller says it can do. */
+    override fun onInitializeAccessibilityNodeInfo(info: AccessibilityNodeInfo) {
+        super.onInitializeAccessibilityNodeInfo(info)
+        if (scrollRange <= 0) return
+        info.isScrollable = true
+        if (scrollY < scrollRange) info.addAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_SCROLL_FORWARD)
+        if (scrollY > 0) info.addAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_SCROLL_BACKWARD)
+    }
+
+    override fun performAccessibilityAction(action: Int, arguments: Bundle?): Boolean {
+        val by = when (action) {
+            AccessibilityNodeInfo.ACTION_SCROLL_FORWARD -> height / 2
+            AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD -> -height / 2
+            else -> return super.performAccessibilityAction(action, arguments)
+        }
+        val to = (scrollY + by).coerceIn(0, scrollRange)
+        if (to == scrollY) return false
+        scrollTo(0, to)
+        return true
+    }
+
     override fun requestChildRectangleOnScreen(child: View, rectangle: Rect, immediate: Boolean): Boolean {
         if (scrollRange <= 0 || child === light) return false
         val top = child.top + rectangle.top
@@ -423,17 +451,18 @@ internal class PinPad(context: Context) : ViewGroup(context) {
         val startHeadingSp = when { small -> 21f; tight && !wide -> 25f; else -> BIG }
         size(heading, startHeadingSp)
         size(line, if (tight) 14f else 16f)
-        if (off.textSize != android.util.TypedValue.applyDimension(android.util.TypedValue.COMPLEX_UNIT_SP, offDefaultSp, resources.displayMetrics)) off.textSize = offDefaultSp
+        if (off.textSize != android.util.TypedValue.applyDimension(android.util.TypedValue.COMPLEX_UNIT_SP, OFF, resources.displayMetrics)) off.textSize = OFF
         for (t in listOf(heading, line)) t.gravity = if (wide) Gravity.START else Gravity.CENTER_HORIZONTAL
         val free = MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED)
         for (b in listOf(out, off)) b.measure(free, free)
         val foot = px(FOOT_DP + 14f)
         val minSp = leastSp()
-        val minKey = minOf(px(LEAST_KEY_DP), ((w - 2 * margin - 2 * gapX) / 3).coerceAtLeast(1))
+        val leastKey = px(if (resources.configuration.fontScale > 1f) LEAST_KEY_DP else LOW_KEY_DP)
+        val minKey = minOf(leastKey, ((w - 2 * margin - 2 * gapX) / 3).coerceAtLeast(1))
         val textWidth: Int
         if (wide) {
             keySize = minOf(px(KEY_DP), (h - px(if (small) 14f else 20f) - foot - 3 * gapY) / 4, ((((w - 3 * margin) * 0.55f).toInt() - 2 * gapX) / 3).coerceAtLeast(px(LEAST_KEY_DP)))
-                .coerceAtLeast(px(LEAST_KEY_DP))
+                .coerceAtLeast(leastKey)
             textWidth = minOf(px(TEXT_DP), (w - 3 * margin - grid()).coerceAtLeast(px(80f)))
         } else textWidth = minOf(px(420f), (w - 2 * margin).coerceAtLeast(px(80f)))
         val width = MeasureSpec.makeMeasureSpec(textWidth, MeasureSpec.EXACTLY)
@@ -528,7 +557,7 @@ internal class PinPad(context: Context) : ViewGroup(context) {
         val foot = px(FOOT_DP + 14f)
         val minSp = leastSp()
         back.measure(exactly(px(BACK_DP)), exactly(px(BACK_DP)))
-        if (off.textSize != android.util.TypedValue.applyDimension(android.util.TypedValue.COMPLEX_UNIT_SP, offDefaultSp, resources.displayMetrics)) off.textSize = offDefaultSp
+        if (off.textSize != android.util.TypedValue.applyDimension(android.util.TypedValue.COMPLEX_UNIT_SP, OFF, resources.displayMetrics)) off.textSize = OFF
         off.measure(free, free)
         for (t in listOf(heading, line)) t.gravity = if (small) Gravity.START else Gravity.CENTER_HORIZONTAL
         val room: Int
@@ -542,11 +571,10 @@ internal class PinPad(context: Context) : ViewGroup(context) {
             nameLeft = margin
             nameTop = outTop + back.measuredHeight + px(AIR_DP)
             headingWidth = room
-            fit(heading, 21f) { t -> t.text.split(' ').all { t.paint.measureText(it) <= room } }
-            headingSp = heading.textSize / resources.displayMetrics.scaledDensity
+            headingSp = fit(heading, 21f) { t, _ -> t.text.split(' ').all { t.paint.measureText(it) <= room } }
             heading.measure(exactly(room), free)
             if (off.visibility == VISIBLE && off.measuredWidth > room) {
-                var offSp = offDefaultSp
+                var offSp = OFF
                 while (offSp > minSp && off.measuredWidth > room) {
                     offSp = maxOf(offSp - 1f, minSp)
                     off.textSize = offSp
@@ -562,19 +590,17 @@ internal class PinPad(context: Context) : ViewGroup(context) {
                 headingUnderButtons = true
                 nameLeft = (w - room) / 2
                 headingWidth = room
-                fit(heading, 27f) { t -> t.text.split(' ').all { t.paint.measureText(it) <= room } }
-                headingSp = heading.textSize / resources.displayMetrics.scaledDensity
+                headingSp = fit(heading, 27f) { t, _ -> t.text.split(' ').all { t.paint.measureText(it) <= room } }
                 heading.measure(exactly(room), free)
                 nameTop = outTop + maxOf(back.measuredHeight, if (off.visibility == VISIBLE) off.measuredHeight else 0) + px(6f)
             } else {
                 fun name() = heading.paint.measureText(heading.text.toString())
                 // Rather a little smaller than beside the middle the dots stand in.
-                fit(heading, 27f) { it.textSize < 23.5f * resources.displayMetrics.scaledDensity || name() <= w - 2 * maxOf(left, right) }
+                headingSp = fit(heading, 27f) { _, sp -> sp < 23.5f || name() <= w - 2 * maxOf(left, right) }
                 val middle = name() <= w - 2 * maxOf(left, right)
-                if (!middle) fit(heading, 27f) { name() <= w - left - right }
+                if (!middle) headingSp = fit(heading, 27f) { _, _ -> name() <= w - left - right }
                 nameLeft = if (middle) maxOf(left, right) else left
                 headingWidth = w - nameLeft - if (middle) nameLeft else right
-                headingSp = heading.textSize / resources.displayMetrics.scaledDensity
                 heading.measure(exactly(headingWidth), free)
                 nameTop = outTop + (back.measuredHeight - heading.measuredHeight) / 2
             }
@@ -645,7 +671,7 @@ internal class PinPad(context: Context) : ViewGroup(context) {
             off.visibility == VISIBLE -> maxOf(h, contentHeight) - foot - off.measuredHeight - px(4f)
             else -> maxOf(h, contentHeight) - foot
         }
-        fit(line, lineSp) { high(it.text, room) <= if (long) (floor - lineAt).coerceAtLeast(0) else slot }
+        fit(line, lineSp) { t, _ -> high(t.text, room) <= if (long) (floor - lineAt).coerceAtLeast(0) else slot }
         line.measure(exactly(room), free)
         if (small && off.visibility == VISIBLE) {
             val offTop = if (dots.visibility == VISIBLE) dotsAt + dots.measuredHeight + px(4f)
@@ -657,12 +683,13 @@ internal class PinPad(context: Context) : ViewGroup(context) {
         setMeasuredDimension(w, h)
     }
 
-    /** [t] as large as [fits] allows, from [from] sp down to [LEAST] dp: with larger text in Android's settings there's more to give. */
-    private fun fit(t: TextView, from: Float, fits: (TextView) -> Boolean) {
+    /** [t] as large as [fits] allows, from [from] sp down to [LEAST] dp: with larger text in Android's settings there's more to give. The size it came to, in sp. */
+    private fun fit(t: TextView, from: Float, fits: (TextView, sp: Float) -> Boolean): Float {
         val least = LEAST / resources.configuration.fontScale.coerceAtLeast(1f)
         var sp = from
         size(t, sp)
-        while (sp > least && !fits(t)) { sp = maxOf(sp - 1f, least); size(t, sp) }
+        while (sp > least && !fits(t, sp)) { sp = maxOf(sp - 1f, least); size(t, sp) }
+        return sp
     }
 
     /** How high [text] is as the line under the name, [width] px wide. */
@@ -797,11 +824,11 @@ internal class PinPad(context: Context) : ViewGroup(context) {
             }
         }
 
-        /** Caps digit height inside the circular key at large font scales; identical to 27 sp at normal text size. */
+        /** With large text a digit stays inside its key; at normal text size it is 27 sp in every key. */
         fun fitDigit(keyPx: Int) {
             if (glyph != null) return
             val want = android.util.TypedValue.applyDimension(android.util.TypedValue.COMPLEX_UNIT_SP, 27f, resources.displayMetrics)
-            val target = minOf(want, keyPx * 0.62f).coerceAtLeast(1f)
+            val target = if (resources.configuration.fontScale > 1f) minOf(want, keyPx * 0.62f).coerceAtLeast(1f) else want
             if (textSize == target) return
             setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, target)
             typeface = Inter.typeface(context, Inter.LIGHT, target / dp)
@@ -856,10 +883,14 @@ internal class PinPad(context: Context) : ViewGroup(context) {
         const val KEY_DP = 76f
         /** A finger needs this much, also on the smallest square. */
         const val LEAST_KEY_DP = 48f
+        /** In a low window at normal text size they may be this small before the pad scrolls: better a little smaller and all there. */
+        const val LOW_KEY_DP = 40f
         /** The words and the keys of a wide screen together, and the words alone. */
         const val SPAN_DP = 820f
         const val TEXT_DP = 370f
         const val BIG = 42f
+        /** The button that turns the PIN off: [Glass.ghost]'s own. */
+        const val OFF = Glass.BUTTON_SP
         const val TARGET_DP = 64f
         /** The lamp above the foot of the glass. */
         const val FOOT_DP = 16f
