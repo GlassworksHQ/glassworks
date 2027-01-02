@@ -18,7 +18,8 @@ import android.view.ViewGroup
  * - in the frame after one that had no time to spare: always with [READY_SCREENS] of finished cards below what's seen, else
  *   [SKIPS_MAX] times in a row;
  * - for a big card that can't be made in parts (a graph, a map), until the page stands: small ones go past it.
- * None is left out once the end of the finished cards is about to come into view.
+ * None is left out once the end of the finished cards is about to come into view. Once the place of one that isn't made is in view,
+ * it's the next one, and the page builds as fast as one that stands: a rough frame is better than an empty spot.
  *
  * It ends by itself: a finger that rests, or a page that stands still, for [STILL_MS] gets the rest at full pace, and after
  * [WAIT_MAX] of them no step is left out for what's ready or for a card's size. Main thread only.
@@ -57,7 +58,9 @@ internal class HandPace(private val page: VitroView) {
     fun share(b: SlicedBuild): Long? {
         val frameMs = if (beganAt == NEVER) 0L else workClock() - beganAt
         beganAt = NEVER
-        if (!moving) {
+        val scroll = page.currentScroll()
+        val empty = movedAt != NEVER && scroll != null && emptyOneFirst(b, scroll)
+        if (!moving || empty) {
             skipped = 0
             graphAsks = false
             return null
@@ -67,7 +70,7 @@ internal class HandPace(private val page: VitroView) {
             graphHasFrame = true
             return 0L
         }
-        val wait = page.currentScroll()?.let { leavesOut(b, it.height, ahead(b, it), busy = frameMs >= BUSY_MS) } == true
+        val wait = scroll?.let { leavesOut(b, it.height, ahead(b, it), busy = frameMs >= BUSY_MS) } == true
         skipped = if (wait) skipped + 1 else 0
         return if (wait) 0L else STEP_MS
     }
@@ -93,12 +96,27 @@ internal class HandPace(private val page: VitroView) {
         return true
     }
 
+    /** Whether a card's place is in view and empty. The highest one is made next, but for one of a row that comes in one go. */
+    private fun emptyOneFirst(b: SlicedBuild, scroll: ViewGroup): Boolean {
+        if (ahead(b, scroll) >= 0) return false
+        val steps = b.steps
+        val at = highest(b, scroll)
+        if (at > 0 && !steps[at].joinsNext && !steps[at - 1].joinsNext) steps.addFirst(steps.removeAt(at))
+        return true
+    }
+
     /** How far below what's seen the first card still to come has its place, px. */
-    internal fun ahead(b: SlicedBuild, scroll: ViewGroup): Int {
-        val content = scroll.getChildAt(0) ?: return 0
-        var first = Int.MAX_VALUE
-        for (i in 0 until minOf(b.steps.size, LOOK_AT)) first = minOf(first, topIn(content, b.steps[i].slot ?: return 0))
-        return first - scroll.scrollY - scroll.height
+    internal fun ahead(b: SlicedBuild, scroll: ViewGroup): Int =
+        if (b.steps.isEmpty()) Int.MAX_VALUE else topOf(b.steps[highest(b, scroll)], scroll) - scroll.scrollY - scroll.height
+
+    /** Which of the next steps has the highest place. */
+    private fun highest(b: SlicedBuild, scroll: ViewGroup): Int =
+        (0 until minOf(b.steps.size, LOOK_AT)).minByOrNull { topOf(b.steps[it], scroll) } ?: 0
+
+    private fun topOf(step: CardStep, scroll: ViewGroup): Int {
+        val content = scroll.getChildAt(0)
+        val slot = step.slot
+        return if (content == null || slot == null) scroll.scrollY + scroll.height else topIn(content, slot)
     }
 
     /** Where [slot] is in [content]: one that takes no place yet, under the last card before it that is laid out. */

@@ -160,6 +160,27 @@ class HandPaceTest {
         finish()
     }
 
+    /** The finger is faster than the page: the card whose place is in view comes first, a big one too, and the page builds at full speed. */
+    @Test fun anEmptyPlaceInViewIsFilledFirstAndAtFullSpeed() {
+        open(List(120) { tile(it) } + JSONObject().put("type", "history-graph").put("entities", JSONArray().put("sensor.t_1")) + List(60) { tile(120 + it) })
+        down()
+        costMs = 0
+        fun left() = vv.viewCache.unfinished[0]?.steps?.map { it.card.type }.orEmpty()
+        var n = 0
+        while (left().size > 40 && n++ < 400) move((n % 2).toFloat(), 0f)
+        assertEquals("the graph waits", 1, left().count { it == "history-graph" })
+        costMs = 5
+        chunks.clear()
+        repeat(4) {
+            vv.currentScroll()!!.let { it.scrollTo(0, it.getChildAt(0).height) }
+            pass(16)
+        }
+        assertTrue("it still moves", vv.scheduler.hand.moving)
+        assertEquals("the graph is made", 0, left().count { it == "history-graph" })
+        assertTrue("several cards a frame: $chunks", chunks.any { it > 1 })
+        finish()
+    }
+
     /** One swipe, and the page comes to rest: what's left comes at once, at the pace of a page nobody touched. */
     @Test fun afterASwipeTheRestComesAtOnce() {
         fun framesToTheEnd(): Int { var n = 0; while (!built && n++ < 3_000) pass(16); return n }
