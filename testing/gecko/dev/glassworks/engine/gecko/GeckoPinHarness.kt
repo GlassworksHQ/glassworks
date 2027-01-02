@@ -25,11 +25,11 @@ import dev.glassworks.auth.UrlConnectionPoster
 import dev.glassworks.dashboard.Dashboards
 import dev.glassworks.manage.WhoIs
 import dev.glassworks.provisioning.ImprovController
+import dev.glassworks.testing.AuthThread
 import dev.glassworks.ui.Uplight
 import dev.glassworks.web.HaPageData
 import java.net.URI
 import java.time.Duration
-import java.util.concurrent.ExecutorService
 import java.util.concurrent.TimeUnit
 
 /**
@@ -259,15 +259,9 @@ class GeckoPinHarness(
 
         /** Let queued callbacks finish with their own settings and clients. They also take homeLock. */
         internal fun finishAuthWork() {
-            val field = haAuthField("exec")
-            val previous = synchronized(haAuthField("homeLock").get(HaAuth)!!) {
-                val worker = field.get(HaAuth) as ExecutorService
-                val fresh = HaAuth::class.java.getDeclaredMethod("authThread").apply { isAccessible = true }
-                field.set(HaAuth, fresh.invoke(HaAuth))
-                worker.shutdown()
-                worker
-            }
-            check(previous.awaitTermination(15, TimeUnit.SECONDS)) { "HaAuth worker still busy after 15 seconds" }
+            val previous = AuthThread.replace().apply { shutdown() }
+            // One request can take 16 s.
+            check(previous.awaitTermination(20, TimeUnit.SECONDS)) { "HaAuth worker still busy after 20 seconds" }
         }
 
         private fun isolateHaAuth(app: Application) {
