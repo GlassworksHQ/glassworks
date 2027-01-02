@@ -33,6 +33,7 @@
   "video.senders": "Klaar · {count, plural, one {{count} verzender verbonden} other {{count} verzenders verbonden}}",
   "video.server": "De server kon het niet versturen.",
   "video.shape": "Vorm",
+  "video.speed": "Snelheid",
   "video.starting": "Starten",
   "video.status": "Status",
   "video.stillLoading": "Nog aan het laden",

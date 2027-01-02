@@ -11,6 +11,7 @@ import dev.glassworks.audio.MasterVolume
 import dev.glassworks.pane.Pane
 import dev.glassworks.pane.PaneContext
 import dev.glassworks.pane.PanelEvent
+import dev.glassworks.pane.PanelTimer
 import dev.glassworks.screen.ScreenPolicy
 import dev.glassworks.esphome.ActionArg
 import dev.glassworks.esphome.ActionArgType
@@ -35,6 +36,10 @@ import java.util.concurrent.Future
  * - The bus event [RINGING] says a chime can really be heard here, with the ids of the timers it rings for. It comes with each
  *   of the three. Without it Home Assistant can't count on this panel: its sound may be off, its volume at 0 or its speaker busy.
  *
+ * A finished timer makes room for a call ([PanelEvent.CallShowing]): its chimes stop, what finishes meanwhile makes no sound,
+ * and both are written down again as not yet rung, so not even a restart loses them. When the call is over, everything still
+ * on the board rings from the start. Under a notification's view only the screen makes room, and the chimes are heard as usual.
+ *
  * [ui] runs a block on the main thread. [wakeScreen], [screenChanged] and [screenUsed] (somebody used the panel, as a
  * touch says) run there. [screenOn] is asked on any thread.
  */
@@ -46,11 +51,16 @@ class TimersPane(
     private val screenUsed: () -> Unit,
     private val screenOn: () -> Boolean,
     private val report: (HomeAssistantEvent) -> Unit = {},
+    /** Runs a block off the main thread, in order: a call is told there, and a chime writes sound. */
+    private val later: (() -> Unit) -> Unit = { it() },
 ) : Pane {
     override val id = "timers"
 
     /** A timer that finishes and Home Assistant ending another one's ringing, one at a time: the second must not cut the first's chimes. */
     private val ringing = Any()
+
+    /** The chimes stopped for a call, and ring again after it. Under [ringing]. */
+    private var held = false
     @Volatile private var session: TimerSession? = null
 
     private val actions = listOf(
@@ -78,6 +88,7 @@ class TimersPane(
         screenUsed = { if (screen.screenOn) screen.userActivity() },
         screenOn = { screen.screenOn },
         report = ctx.fireEvent,
+        later = { schedule(0L, it) },
     )
 
     private fun timerAction(name: String, silenceOnly: Boolean) = ApiAction(
@@ -117,6 +128,7 @@ class TimersPane(
         val sounding = TimerBoard.done.filterNot { it.silenced }
         val owner = session
         chimes.ring(once) {
+            if (TimerBoard.call) return@ring // cut off by a call: it rings again
             val done = TimerBoard.done
             val heard = sounding.filter { timer -> done.any { it === timer } }
             val ids = heard.map { it.id }.filter { it.isNotEmpty() }
@@ -142,9 +154,41 @@ class TimersPane(
                     missedByMs = event.missedByMs, silent = event.silent)
             }
             val audible = finishes.filterNot { it.silent }
-            if (audible.isNotEmpty()) ring(once = audible.all { (it.missedByMs ?: 0) > HOUR_MS })
+            if (audible.isEmpty()) return@synchronized
+            if (TimerBoard.call) held = true else ring(once = audible.all { (it.missedByMs ?: 0) > HOUR_MS })
         }
-        ui { wakeScreen(); screenChanged() }
+        ui { if (!TimerBoard.call) wakeScreen(); screenChanged() }
+    }
+
+    private fun onCall(on: Boolean) {
+        if (TimerBoard.call == on) return
+        TimerBoard.setCall(on)
+        ui {
+            if (!on && TimerBoard.done.isNotEmpty()) wakeScreen()
+            screenChanged()
+        }
+        later(::followCall)
+    }
+
+    /** As the call is by now: one that came and went at once leaves the chimes ringing on. */
+    private fun followCall() {
+        synchronized(ringing) {
+            if (TimerBoard.call) {
+                held = true
+                chimes.stop()
+            } else {
+                if (!held) return
+                held = false
+                val sounding = TimerBoard.done.filterNot { it.silenced }
+                if (sounding.isNotEmpty()) ring(once = sounding.all { it.once })
+                return
+            }
+        }
+        // Outside the lock, as Assist calls in here with its own.
+        val waiting = TimerBoard.done.filter { !it.silenced && it.id.isNotEmpty() }
+        session?.unheard(waiting.map { PanelTimer(it.id, it.name, it.totalSeconds, 0, true) })
+        // One that somebody ended in the meantime must not be written down for good.
+        session?.delivered(waiting.map { it.id }.filter { id -> TimerBoard.done.none { it.id == id } })
     }
 
     private fun tell(event: String, ids: List<String>) {
@@ -156,16 +200,17 @@ class TimersPane(
         TimerBoard.onShown = null
         TimerBoard.onRemove = null
         TimerBoard.onDismissed = null
+        TimerBoard.setCall(false) // the board outlives this pane, and nobody else would tell it that the call is over
         chimes.stop()
     }
 
     /**
      * The wake word while a finished timer shows does what a tap on it does (#5333), and true says it's used up: no Assist
-     * run starts. Once the screen has gone dark and the chimes are over nobody sees the timer, so the word is the
-     * assistant's as usual. Any thread.
+     * run starts. Once the screen has gone dark, or shows something else, and the chimes are over nobody notices the timer, so
+     * the word is the assistant's as usual. Any thread.
      */
     fun dismissByWakeWord(): Boolean {
-        if (!screenOn() && !chimes.ringing || !TimerBoard.dismissInTime()) return false
+        if ((!screenOn() || TimerBoard.waits) && !chimes.ringing || !TimerBoard.dismissInTime()) return false
         EspHomeLog.i("Finished timer dismissed by the wake word")
         ui { screenUsed(); screenChanged() }
         return true
@@ -179,6 +224,7 @@ class TimersPane(
                 start()
             }
             is PanelEvent.VolumeGain -> TimerBoard.audible = event.level >= MasterVolume.AUDIBLE
+            is PanelEvent.CallShowing -> onCall(event.on)
             is PanelEvent.TimerFinished -> finished(listOf(event))
             is TimerBatch -> finished(event.finishes)
             is PanelEvent.TimersChanged -> {

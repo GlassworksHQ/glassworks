@@ -5,17 +5,21 @@
 package dev.glassworks.timers
 
 import android.content.Context
+import android.graphics.Rect
+import android.graphics.RectF
 import android.graphics.drawable.GradientDrawable
 import android.os.SystemClock
 import android.text.Layout
 import android.text.StaticLayout
 import android.text.TextPaint
 import android.text.TextUtils
+import android.util.Size
 import android.util.TypedValue
 import android.view.Choreographer
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
+import android.view.ViewGroup
 import android.view.animation.PathInterpolator
 import android.widget.FrameLayout
 import android.widget.LinearLayout
@@ -27,6 +31,7 @@ import dev.glassworks.theme.Themes
 import dev.glassworks.ui.Inter
 import dev.glassworks.ui.Motion
 import dev.glassworks.ui.OverlayStage
+import kotlin.math.ceil
 
 private val T = Catalog("timers")
 
@@ -83,6 +88,10 @@ class TimerDoneView(context: Context) : FrameLayout(context) {
     private var lastTexts: TimerTexts.DoneTexts? = null
     private var lastAnnounced = ""
     private var columnPx = px(COLUMN_DP)
+    /** The space around the rows when there's room: none until a screen needs a narrower or other column. */
+    private var sidePad = 0
+    private var topPad = 0
+    private var bottomPad = 0
     private var compact = false
     private var portrait = false
 
@@ -186,6 +195,8 @@ class TimerDoneView(context: Context) : FrameLayout(context) {
     override fun onDetachedFromWindow() {
         Choreographer.getInstance().removeFrameCallback(frame)
         looping = false
+        // No more frames: a fade ends here, or this would keep every touch and Back if it came into a window again.
+        if (active) { vis.snap(1f); applyPresence(1f) } else if (visibility == View.VISIBLE) { vis.snap(0f); finishHide() }
         stage.releaseLamp()
         super.onDetachedFromWindow()
     }
@@ -193,7 +204,11 @@ class TimerDoneView(context: Context) : FrameLayout(context) {
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         val w = MeasureSpec.getSize(widthMeasureSpec)
         val h = MeasureSpec.getSize(heightMeasureSpec)
-        if (w > 0 && h > 0) fit(w, h)
+        if (w > 0 && h > 0) {
+            takeBack()
+            fit(w, h)
+            giveWay(w, h)
+        }
         super.onMeasure(widthMeasureSpec, heightMeasureSpec)
     }
 
@@ -205,32 +220,167 @@ class TimerDoneView(context: Context) : FrameLayout(context) {
     private fun fit(screenW: Int, screenH: Int) {
         val isCompact = minOf(screenW, screenH) <= px(340f) || (screenW <= 520 && screenH <= 520)
         val isPortrait = screenH > screenW
-        val sidePad = px(if (isCompact) 24f else if (isPortrait) 36f else 56f)
-        val topPad = px(if (isCompact) 20f else if (isPortrait) 48f else 28f)
-        val bottomPad = px(if (isCompact) 88f else if (isPortrait) 210f else 130f)
-        val col = minOf(px(COLUMN_DP), screenW - 2 * sidePad).coerceAtLeast(1)
+        val side = px(if (isCompact) 24f else if (isPortrait) 36f else 56f)
+        val col = minOf(px(COLUMN_DP), screenW - 2 * side).coerceAtLeast(1)
 
         if (col != columnPx || isCompact != compact || isPortrait != portrait) {
             columnPx = col
             compact = isCompact
             portrait = isPortrait
-            column.setPadding(sidePad, topPad, sidePad, bottomPad)
-            label.layoutParams.width = col
-            main.layoutParams.width = col
-            sub.layoutParams.width = col
-            selfHint.layoutParams.width = col
-            val headW = restHead.paint.measureText(restHead.text.toString().uppercase()).toInt()
-            rest.maxWidth = (col - px(44f) - headW).coerceAtLeast(px(60f))
-            stopButton.maxWidth = col
-            (restPill.layoutParams as LinearLayout.LayoutParams).topMargin = px(if (isCompact) 10f else 16f)
-            (stopButton.layoutParams as LinearLayout.LayoutParams).topMargin = px(if (isCompact) 14f else 22f)
-            (selfHint.layoutParams as LinearLayout.LayoutParams).topMargin = px(if (isCompact) 12f else 20f)
-            sub.setTextSize(TypedValue.COMPLEX_UNIT_SP, if (isCompact) 14.5f else 16f)
-            val hintSp = if (isCompact) 11.5f else 12.5f
-            selfHint.setTextSize(TypedValue.COMPLEX_UNIT_SP, hintSp)
-            selfHint.typeface = Inter.typeface(context, Inter.REGULAR, hintSp)
-            lastTexts?.let { styleMain(main, it.main, col, isCompact) }
+            sidePad = side
+            topPad = px(if (isCompact) 20f else if (isPortrait) 48f else 28f)
+            bottomPad = px(if (isCompact) 88f else if (isPortrait) 210f else 130f)
+            size(col, isCompact)
         }
+        fitHeight(screenH)
+    }
+
+    /**
+     * Stop (or the hint in its place) gets its room before anything else. On a screen too short for it all, the space
+     * under it goes first, then the timers still running, the heading, and how long the timer was.
+     */
+    private fun fitHeight(screenH: Int) {
+        val texts = lastTexts
+        val shown = mutableListOf<View>(label, main, if (touch) stopButton else selfHint)
+        if (!texts?.sub.isNullOrEmpty()) shown += sub
+        if (!texts?.rest.isNullOrEmpty()) shown += restPill
+        val anyHeight = MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED)
+        val widest = MeasureSpec.makeMeasureSpec(columnPx, MeasureSpec.AT_MOST)
+        val full = MeasureSpec.makeMeasureSpec(columnPx, MeasureSpec.EXACTLY)
+        var needed = 0
+        val heights = shown.associateWith { v ->
+            val lp = v.layoutParams as LinearLayout.LayoutParams
+            v.measure(if (lp.width == ViewGroup.LayoutParams.WRAP_CONTENT) widest else full, anyHeight)
+            (v.measuredHeight + lp.topMargin).also { needed += it }
+        }
+        val least = minOf(px(MIN_EDGE_DP), bottomPad)
+        for (v in listOf(restPill, label, sub)) {
+            if (needed <= screenH - topPad - least) break
+            if (shown.remove(v)) needed -= heights.getValue(v)
+        }
+        // The same answer each time, so this asks for another layout only when a row comes or goes.
+        for (v in listOf(label, sub, restPill)) {
+            val to = if (v in shown) View.VISIBLE else View.GONE
+            if (v.visibility != to) v.visibility = to
+        }
+        val bottom = (screenH - topPad - needed).coerceIn(least, bottomPad)
+        if (column.paddingLeft != sidePad || column.paddingTop != topPad || column.paddingBottom != bottom) {
+            column.setPadding(sidePad, topPad, sidePad, bottom)
+        }
+    }
+
+    private fun size(col: Int, isCompact: Boolean) {
+        label.layoutParams.width = col
+        main.layoutParams.width = col
+        sub.layoutParams.width = col
+        selfHint.layoutParams.width = col
+        val headW = restHead.paint.measureText(restHead.text.toString().uppercase()).toInt()
+        rest.maxWidth = (col - px(44f) - headW).coerceAtLeast(px(60f))
+        stopButton.maxWidth = col
+        (restPill.layoutParams as LinearLayout.LayoutParams).topMargin = px(if (isCompact) 10f else 16f)
+        (stopButton.layoutParams as LinearLayout.LayoutParams).topMargin = px(if (isCompact) 14f else 22f)
+        (selfHint.layoutParams as LinearLayout.LayoutParams).topMargin = px(if (isCompact) 12f else 20f)
+        sub.setTextSize(TypedValue.COMPLEX_UNIT_SP, if (isCompact) 14.5f else 16f)
+        val hintSp = if (isCompact) 11.5f else 12.5f
+        selfHint.setTextSize(TypedValue.COMPLEX_UNIT_SP, hintSp)
+        selfHint.typeface = Inter.typeface(context, Inter.REGULAR, hintSp)
+        lastTexts?.let { styleMain(main, it.main, col, isCompact) }
+    }
+
+    /**
+     * Where a notification's card lies over this stage, in its px, or null. A card with the doorbell's buttons never waits for
+     * a timer, so the timer's name and Stop move out from under it: beside it, or below it where the screen is too narrow.
+     */
+    var card: RectF? = null
+        set(v) {
+            if (v == field) return
+            field = v?.let(::RectF)
+            if (!active) return
+            // The card tells where it is from its own layout pass, in which a request for another one gets lost.
+            if (isInLayout) post { requestLayout() } else requestLayout()
+        }
+
+    /** The least room this needs beside or below a card: its name on two lines and Stop. */
+    fun leastRoom(): Size {
+        val free = MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED)
+        val end = if (touch) stopButton else selfHint
+        end.measure(free, free)
+        val name = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, 2 * 1.08f * LEAST_SP, resources.displayMetrics)
+        return Size(px(LEAST_WIDTH_DP), ceil(name).toInt() + px(14f) + end.measuredHeight + 2 * px(ROOM_PAD_DP))
+    }
+
+    /** The column's padding on the whole screen, while the words and Stop are in a part of it ([giveWay]). */
+    private var wholeScreen: Rect? = null
+
+    /** The words and Stop have the whole screen again, as [fit] left them. */
+    private fun takeBack() {
+        val pads = wholeScreen ?: return
+        wholeScreen = null
+        (column.layoutParams as LayoutParams).setMargins(0, 0, 0, 0)
+        column.setPadding(pads.left, pads.top, pads.right, pads.bottom)
+        showLines(0)
+        size(columnPx, compact)
+    }
+
+    /** How many of the less important lines are out: what else runs, the length, the headline. */
+    private var linesOut = 0
+
+    private fun showLines(out: Int) {
+        linesOut = out
+        restPill.visibility = if (out > 0 || rest.text.isEmpty()) View.GONE else View.VISIBLE
+        sub.visibility = if (out > 1 || sub.text.isEmpty()) View.GONE else View.VISIBLE
+        label.visibility = if (out > 2) View.GONE else View.VISIBLE
+    }
+
+    private fun measureColumn(width: Int): Int {
+        column.measure(MeasureSpec.makeMeasureSpec(width, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
+        return column.measuredHeight
+    }
+
+    /** What [fit] has laid out for the whole screen moves into the free part of it if [card] would cover some of it. */
+    private fun giveWay(w: Int, h: Int) {
+        val card = card ?: return
+        val gap = px(8f)
+        val tall = measureColumn(w)
+        val lines = (0 until column.childCount).map(column::getChildAt).filter { it.visibility == View.VISIBLE }
+        val half = lines.maxOf { v ->
+            val words = (v as? TextView)?.takeIf { it !== stopButton }?.layout
+            if (words == null) v.measuredWidth.toFloat() else minOf(v.measuredWidth.toFloat(), (0 until words.lineCount).maxOf(words::getLineWidth))
+        } / 2
+        val top = column.paddingTop + maxOf(0, h - tall) / 2f
+        val bottom = h - column.paddingBottom - maxOf(0, h - tall) / 2f
+        if (!card.intersects(w / 2f - half - gap, top - gap, w / 2f + half + gap, bottom + gap)) return
+
+        val before = card.left.toInt() - gap
+        val after = w - ceil(card.right).toInt() - gap
+        val above = card.top.toInt() - gap
+        val below = h - ceil(card.bottom).toInt() - gap
+        val room = when {
+            maxOf(before, after) >= px(LEAST_WIDTH_DP) -> if (before >= after) Rect(0, 0, before, h) else Rect(w - after, 0, w, h)
+            below >= above -> Rect(0, h - below, w, h)
+            else -> Rect(0, 0, w, above)
+        }
+        wholeScreen = Rect(column.paddingLeft, column.paddingTop, column.paddingRight, column.paddingBottom)
+        val pad = px(ROOM_PAD_DP)
+        val col = minOf(px(COLUMN_DP), room.width() - 2 * pad).coerceAtLeast(1)
+        (column.layoutParams as LayoutParams).setMargins(room.left, room.top, w - room.right, h - room.bottom)
+        column.setPadding(pad, pad, pad, pad)
+        size(col, isCompact = true)
+        // First the other lines go, then the name gets smaller. Its two lines and Stop always stay.
+        var out = 0
+        while (true) {
+            showLines(out)
+            if (measureColumn(room.width()) <= room.height() || out == 3) break
+            out++
+        }
+        val name = lastTexts?.main.orEmpty()
+        for (sp in NAME_STEPS_COMPACT) {
+            if (column.measuredHeight <= room.height()) break
+            styleMain(main, name, col, isCompact = true, most = sp)
+            measureColumn(room.width())
+        }
+        // What is left over goes below, where the lamp is.
+        column.setPadding(pad, pad, pad, pad + (room.height() - column.measuredHeight).coerceIn(0, px(88f)))
     }
 
     private fun updateTextOver() {
@@ -240,10 +390,10 @@ class TimerDoneView(context: Context) : FrameLayout(context) {
         }
         val lowest = listOf(stopButton, selfHint, restPill, sub, main)
             .filter { it.visibility == View.VISIBLE && it.height > 0 }
-            .maxOfOrNull { it.bottom } ?: 0
+            .maxOfOrNull { column.top + it.bottom } ?: 0
         if (lowest > 0) {
-            val colLeft = column.paddingLeft.toFloat()
-            val colRight = (width - column.paddingRight).toFloat()
+            val colLeft = (column.left + column.paddingLeft).toFloat()
+            val colRight = (column.right - column.paddingRight).toFloat()
             stage.setTextOver(colLeft, colRight, lowest.toFloat())
         } else {
             stage.clearTextOver()
@@ -256,7 +406,8 @@ class TimerDoneView(context: Context) : FrameLayout(context) {
     fun refresh(now: Long = SystemClock.elapsedRealtime()) {
         TimerBoard.expire(now)
         val done = TimerBoard.done
-        if (done.isEmpty()) { hide(); return }
+        // For a call or a notification's view it makes room at once: a fade would lie over Answer.
+        if (done.isEmpty() || TimerBoard.waits) { hide(atOnce = TimerBoard.waits); return }
         displayed = done
         val texts = TimerTexts.done(done, TimerBoard.timers, now)
         if (texts != lastTexts) apply(texts)
@@ -288,10 +439,9 @@ class TimerDoneView(context: Context) : FrameLayout(context) {
             main.text = t.main
         }
         if (sub.text?.toString() != t.sub) sub.text = t.sub
-        sub.visibility = if (t.sub.isEmpty()) View.GONE else View.VISIBLE
         restHead.text = T("timers.done.still_running")
         rest.text = t.rest
-        restPill.visibility = if (t.rest.isEmpty()) View.GONE else View.VISIBLE
+        requestLayout() // [fitHeight] shows the rows that have words and room
         stopButton.text = STOP_LABEL
         selfHint.text = SELF_HINT
         syncTouchUi()
@@ -307,6 +457,16 @@ class TimerDoneView(context: Context) : FrameLayout(context) {
         TimerBoard.dismissFinished()
         hide()
         onDismissed?.invoke()
+    }
+
+    /**
+     * Back does what a tap does. One pressed while this still comes up was for what was there before: it's used up, and the
+     * timer rings on. So is one on its way out.
+     */
+    fun back(): Boolean {
+        if (visibility != View.VISIBLE) return false
+        if (active && vis.value >= 1f) dismiss()
+        return true
     }
 
     private fun show() {
@@ -331,12 +491,15 @@ class TimerDoneView(context: Context) : FrameLayout(context) {
         startLoop()
     }
 
-    private fun hide() {
-        if (!active) return
+    private fun hide(atOnce: Boolean = false) {
+        if (!active) {
+            if (atOnce && visibility == View.VISIBLE) { vis.snap(0f); finishHide() }
+            return
+        }
         active = false
         dropPress()
-        isClickable = false // Stop still takes taps until it's gone, or a second one would land on the dashboard under it
-        if (!Motion.animatorsOn(context)) {
+        isClickable = false
+        if (atOnce || !Motion.animatorsOn(context)) {
             vis.snap(0f)
             finishHide()
             onShowingChanged?.invoke(false)
@@ -346,6 +509,10 @@ class TimerDoneView(context: Context) : FrameLayout(context) {
         onShowingChanged?.invoke(false)
         startLoop()
     }
+
+    /** On its way out it can still be seen: every touch stays here until it's gone, and none does anything. */
+    override fun dispatchTouchEvent(ev: MotionEvent): Boolean =
+        if (active || !touch || ev.actionMasked == MotionEvent.ACTION_CANCEL) super.dispatchTouchEvent(ev) else true
 
     /** Lets go of a finger still down on Stop, so lifting it can't dismiss the next timer to finish. */
     private fun dropPress() {
@@ -431,11 +598,11 @@ class TimerDoneView(context: Context) : FrameLayout(context) {
         tv.isAllCaps = true
     }
 
-    private fun styleMain(tv: TextView, text: String, width: Int, isCompact: Boolean) {
+    private fun styleMain(tv: TextView, text: String, width: Int, isCompact: Boolean, most: Float = Float.MAX_VALUE) {
         val paint = TextPaint(tv.paint)
         fun sizePx(sp: Float) = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, sp, resources.displayMetrics)
         fun extra(p: TextPaint) = p.fontMetricsInt.let { 1.08f * p.textSize - (it.descent - it.ascent) }
-        val steps = if (isCompact) floatArrayOf(34f, 28f, 24f, 20f) else floatArrayOf(44f, 36f, 28f, 24f, 20f)
+        val steps = (if (isCompact) NAME_STEPS_COMPACT else NAME_STEPS).filter { it <= most }
         var chosenSp = steps.last()
         var chosenLines = 2
         for (sp in steps) {
@@ -462,6 +629,13 @@ class TimerDoneView(context: Context) : FrameLayout(context) {
 
     companion object {
         const val COLUMN_DP = 760f
+        private const val LEAST_SP = 20f
+        private val NAME_STEPS = listOf(44f, 36f, 28f, 24f, LEAST_SP)
+        private val NAME_STEPS_COMPACT = listOf(34f, 28f, 24f, LEAST_SP)
+        private const val LEAST_WIDTH_DP = 220f
+        private const val ROOM_PAD_DP = 12f
+        /** The least room under the last row, on a screen with none to spare. */
+        private const val MIN_EDGE_DP = 20f
         /** Primary action on touch screens: dismisses the finished timer and stops its chime. */
         val STOP_LABEL: String get() = T("timers.done.stop")
         /** [TimerBoard.DONE_HOLD_MS] in words: how it ends where nothing can be tapped. */

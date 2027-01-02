@@ -50,9 +50,9 @@ class TimerBoardViewTest {
         return t
     }
 
-    private fun layout(v: View) {
-        v.measure(View.MeasureSpec.makeMeasureSpec(1440, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(720, View.MeasureSpec.EXACTLY))
-        v.layout(0, 0, 1440, 720)
+    private fun layout(v: View, w: Int = 1440, h: Int = 720) {
+        v.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(h, View.MeasureSpec.EXACTLY))
+        v.layout(0, 0, w, h)
     }
 
     private fun <T : View> find(v: View, type: Class<T>): List<T> {
@@ -115,6 +115,60 @@ class TimerBoardViewTest {
         assertEquals(listOf("p"), removed)
         tap(b.parent as View, b.left + 40 * dp, row(0)); layout(t.rootView); idle()
         assertTrue("a running one is only hidden", chip.height < 2 * 38 * dp)
+    }
+
+    /** A landscape phone has no room for five rows: fewer show, and the count says so, at every spot and after a turn. */
+    @Test @Config(qualifiers = "w640dp-h320dp-land-mdpi")
+    fun aShortScreenListsFewerAndKeepsTheCount() {
+        val t = overlay()
+        val root = t.parent as View
+        for ((w, h, listed) in listOf(Triple(640, 320, 3), Triple(780, 360, 4), Triple(360, 780, 5), Triple(360, 640, 5), Triple(480, 480, 5), Triple(640, 320, 3))) {
+            TimerBoard.update(timers(7)); t.refresh(); layout(root, w, h); idle(); layout(root, w, h)
+            val b = board(t)
+            val dock = b.parent as View
+            val top = dock.y + b.top
+            assertTrue("${w}x$h: the board spans $top..${top + b.height}", top >= 0 && top + b.height <= h)
+            val drawn = ArrayList<Pair<String, Float>>()
+            b.draw(object : Canvas(Bitmap.createBitmap(b.width, b.height, Bitmap.Config.ARGB_8888)) {
+                override fun drawText(text: String, x: Float, y: Float, paint: android.graphics.Paint) { drawn += text to y }
+            })
+            assertEquals("${w}x$h", listed, drawn.count { it.first.startsWith("Timer ") })
+            val more = drawn.single { it.first == TimerTexts.boardMore(7, listed) }
+            assertTrue("${w}x$h: the count at ${more.second} of ${b.height}", more.second < b.height - 8)
+        }
+        assertEquals("all five fit where they just do", 5, BoardView.rowsFor(5, 324f))
+        assertEquals("no room at all still lists one", 1, BoardView.rowsFor(7, 50f))
+    }
+
+    /** A board would lie over a call's Answer on a small screen. It waits in the chip at the edge until somebody taps that. */
+    @Test @Config(qualifiers = "w640dp-h320dp-land-mdpi")
+    fun aBoardMakesRoomForACall() {
+        val t = overlay()
+        val root = t.parent as View
+        fun settle() { t.refresh(); repeat(2) { layout(root, 640, 320); idle() } }
+        TimerBoard.update(timers(2))
+        settle() // its views are made with the first timer
+        val dock = board(t).parent as View
+        val chip = t.getChildAt(3)
+        fun out() = (dock.visibility == View.VISIBLE) to (chip.visibility == View.VISIBLE)
+        TimerBoard.setCall(true)
+        settle()
+        assertEquals("two pills stay", true to false, out())
+        TimerBoard.finished("Pasta", id = "p", totalSeconds = 600)
+        settle()
+        assertEquals("three are a board", false to true, out())
+        assertTrue("the chip is at the edge: ${chip.y}..${chip.y + chip.height}", chip.y + chip.height <= 48)
+        chip.performClick()
+        settle()
+        assertEquals("tapped", true to false, out())
+        TimerBoard.setCall(false)
+        TimerBoard.dismissFinished()
+        TimerBoard.update(timers(3))
+        settle()
+        assertEquals("no call", true to false, out())
+        TimerBoard.setCall(true)
+        settle()
+        assertEquals("the next call starts afresh", false to true, out())
     }
 
     @Test fun hideOnTheBoardTucksTheTimersIntoTheEdge() {

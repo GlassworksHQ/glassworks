@@ -117,6 +117,9 @@ interface PanelExtensions {
         /** The screensaver covers the whole page, or is about to go ([dev.glassworks.engine.Page.setCovered]). */
         fun setCovered(covered: Boolean) {}
 
+        /** An urgent card (a call) shows, or is gone. What lies over the extensions' layer and covers it makes room. */
+        fun setUrgent(showing: Boolean) {}
+
         /** A dashboard view's cards, to place over the screensaver ([dev.glassworks.engine.Page.openBlock]). */
         fun openBlock(
             block: dev.glassworks.engine.ViewBlock,
@@ -127,6 +130,9 @@ interface PanelExtensions {
     interface Layer {
         /** The screensaver is on screen now. */
         val screensaverShowing: Boolean get() = false
+
+        /** A call or a shard's own screen has the whole screen now. */
+        val coversScreen: Boolean get() = false
 
         /** A button in the dashboard view over the screensaver is here, in the window's px. */
         fun takesTapOverIdle(x: Float, y: Float): Boolean = false

@@ -42,6 +42,10 @@ class VideoController(
     private var readyOnce = false
     /** The screen went off while it loaded: pause it once it turns out to have a picture, never if it's sound alone. */
     private var pauseIfPicture = false
+    /** Something over the picture has the screen ([stepAside]). */
+    private var aside = hub.aside
+    /** Paused for that alone, so it goes on after. It keeps the speaker, or the music would start meanwhile. */
+    private var held = false
     private var claimed = false
     private var holding = false
     private var waitingForPicture = false
@@ -87,8 +91,14 @@ class VideoController(
     /** What cast sources (FCast, DLNA) drive the player with. Each call runs on the main thread, and only for the current session. */
     val cast: VideoCast = object : VideoCast {
         override fun play(item: VideoItem, session: VideoSession, volume: Float, speed: Float) = main { start(item, session, volume, speed) }
-        override fun pause(session: VideoSession) = whileOwn(session) { if (state.phase == Phase.PLAYING || state.phase == Phase.LOADING) engine.pause() }
-        override fun resume(session: VideoSession) = whileOwn(session) { if (state.phase == Phase.PAUSED) engine.play() }
+        override fun pause(session: VideoSession) = whileOwn(session) {
+            letGo()
+            if (state.phase == Phase.PLAYING || state.phase == Phase.LOADING) engine.pause()
+        }
+        override fun resume(session: VideoSession) = whileOwn(session) {
+            if (state.phase != Phase.PAUSED) return@whileOwn
+            if (aside && state.hasVideo) { held = true; claims() } else engine.play()
+        }
         override fun seekTo(session: VideoSession, ms: Long) = whileOwn(session) {
             if (!state.seekable) return@whileOwn
             val end = if (state.durationMs > 0) state.durationMs else Long.MAX_VALUE
@@ -108,6 +118,7 @@ class VideoController(
 
     override fun toggle() {
         pauseIfPicture = false // someone pressed Play or Pause: their choice stands, not the screen's earlier one
+        letGo()
         when (state.phase) {
             Phase.PLAYING, Phase.LOADING -> engine.pause()
             Phase.PAUSED -> engine.play()
@@ -116,11 +127,38 @@ class VideoController(
     }
 
     override fun pausePicture() {
+        letGo() // the screen went off: it stays paused
         when {
             // Still loading: whether it has a picture is a guess until the stream says, so pause once it does.
             state.phase == Phase.LOADING -> pauseIfPicture = true
             state.phase == Phase.PLAYING && state.hasVideo -> engine.pause()
         }
+    }
+
+    override fun stepAside(on: Boolean) {
+        if (on == aside) return
+        aside = on
+        when {
+            // One that still loads pauses once it turns out to have a picture ([onEngine]).
+            on -> if (state.phase == Phase.PLAYING && state.hasVideo) hold()
+            held -> {
+                held = false
+                if (state.live) engine.toLive()
+                engine.play()
+            }
+        }
+    }
+
+    private fun hold() {
+        held = true
+        engine.pause()
+    }
+
+    /** It no longer goes on by itself. */
+    private fun letGo() {
+        if (!held) return
+        held = false
+        claims()
     }
 
     override fun seekBy(deltaMs: Long) {
@@ -162,6 +200,7 @@ class VideoController(
         cancelDeadline()
         readyOnce = false
         pauseIfPicture = false
+        held = false
         // The item it replaces goes: its sender hears it stopped (a new item from the same sender carries on).
         val before = session
         session = by
@@ -200,6 +239,7 @@ class VideoController(
                 pauseIfPicture = false
                 if (s.hasVideo == true && s.playWhenReady) { engine.pause(); return }
             }
+            if (aside && s.hasVideo == true && s.playWhenReady) { hold(); return }
         }
         // A filename is only a guess. Release sound when the tracks confirm audio alone or this
         // play has an actual picture. Losing the output later mutes again without a new deadline.
@@ -234,6 +274,7 @@ class VideoController(
     private fun onFailed(message: String, detail: String, problem: VideoProblem? = null) {
         if (state.item == null) return
         cancelDeadline()
+        held = false
         engine.stop()
         set(state.copy(phase = Phase.ERROR, stalled = false, error = message, errorDetail = detail, problem = problem))
         val gen = state.generation
@@ -244,6 +285,7 @@ class VideoController(
     private fun closeNow() {
         cancelError()
         cancelDeadline()
+        held = false
         engine.stop()
         readyOnce = false
         val gone = session
@@ -277,13 +319,18 @@ class VideoController(
         if (s == state) return // the player reports often (loading changes); nothing to redraw or tell
         val before = state
         state = s
-        val playing = s.phase == Phase.PLAYING
-        if (playing != claimed) { claimed = playing; outputs.claimSpeaker(playing) }
-        val hold = playing && s.hasVideo
-        if (hold != holding) { holding = hold; outputs.holdScreen(hold) }
+        claims()
         hub.publish(s)
         if (before.phase != s.phase) outputs.phaseChanged()
         report()
+    }
+
+    /** The speaker and the screen are this player's while it plays, and while it waits to go on. */
+    private fun claims() {
+        val playing = state.phase == Phase.PLAYING || held
+        if (playing != claimed) { claimed = playing; outputs.claimSpeaker(playing) }
+        val hold = playing && state.hasVideo
+        if (hold != holding) { holding = hold; outputs.holdScreen(hold) }
     }
 
     /**

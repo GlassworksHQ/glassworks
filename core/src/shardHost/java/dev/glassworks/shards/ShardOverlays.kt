@@ -69,6 +69,18 @@ class ShardOverlays(private val callVisible: (Boolean) -> Unit = {}) {
     private var quiet = { false }
     private var wake: () -> Unit = {}
     private var urgentShown: () -> Unit = {}
+    private var urgentNow = false
+
+    /** An urgent card shows (true), or the last one is gone, its way out included. */
+    var onUrgent: (Boolean) -> Unit = {}
+
+    private fun tellUrgent() {
+        val now = closing != null || urgentShowing()
+        if (now == urgentNow) return
+        urgentNow = now
+        onUrgent(now)
+    }
+
     private var kiosk: KioskPrefs? = null
     /** The overlays' theme now: reads [KioskPrefs.overlayPick] by default; a test can supply its own. */
     var theme: (() -> Themes.Pick)? = null
@@ -122,6 +134,9 @@ class ShardOverlays(private val callVisible: (Boolean) -> Unit = {}) {
     /** Whether any shard shows an urgent card now: touches are for it (#3919). */
     fun urgentShowing(): Boolean = active.values.any { it.isShowing && it.urgent }
 
+    /** A call has the whole screen, or is just leaving it. */
+    val stageShowing: Boolean get() = closing != null || active.values.any { it.isShowing && it.fullScreen }
+
     /** Whether a shard's card shows at ([x], [y]) in the window: a touch there is the card's, not the dashboard's (#3919). */
     fun cardAt(x: Float, y: Float): Boolean = closing != null || active.values.any { it.isShowing && it.covers(x, y) }
 
@@ -141,6 +156,7 @@ class ShardOverlays(private val callVisible: (Boolean) -> Unit = {}) {
         wake = {}
         urgentShown = {}
         active.values.toList().forEach { it.dismiss() }
+        onUrgent = {}
     }
 
     /** A host belongs to exactly one start. A late stop cannot close a newer instance's overlay. */
@@ -327,6 +343,7 @@ class ShardOverlays(private val callVisible: (Boolean) -> Unit = {}) {
         private val attached get() = frame.parent === parent
         override val isShowing: Boolean get() = active[host.id] === this && attached && (stage != null || corner.visibility == View.VISIBLE)
         val urgent: Boolean get() = ::options.isInitialized && options.urgent
+        val fullScreen: Boolean get() = stage != null
 
         fun covers(x: Float, y: Float): Boolean {
             val surface = if (stage != null) frame else corner
@@ -512,6 +529,7 @@ class ShardOverlays(private val callVisible: (Boolean) -> Unit = {}) {
                 }
             }
             host.followCall()
+            tellUrgent()
             if (deadline != Long.MAX_VALUE) main.postDelayed(tick, if (options.urgent) left else minOf(left, 1_000L))
         }
 
@@ -529,6 +547,7 @@ class ShardOverlays(private val callVisible: (Boolean) -> Unit = {}) {
             val screen = stage
             if (screen != null && layer === parent && frame.isAttachedToWindow) leave(screen)
             else finishClose()
+            tellUrgent()
             main.post { host.dismissed(options.onDismissed) }
         }
 
@@ -564,6 +583,7 @@ class ShardOverlays(private val callVisible: (Boolean) -> Unit = {}) {
             if (closing === this) closing = null
             parent.removeView(frame)
             closeStage()
+            tellUrgent()
         }
     }
 

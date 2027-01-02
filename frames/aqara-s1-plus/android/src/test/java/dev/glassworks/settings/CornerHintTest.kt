@@ -5,19 +5,39 @@ import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import android.widget.TextView
+import dev.glassworks.GlassworksRuntime
 import dev.glassworks.KioskPrefs
+import dev.glassworks.MainActivity
+import dev.glassworks.PanelExtensions
+import dev.glassworks.TimerBoard
+import dev.glassworks.TimerOverlay
+import dev.glassworks.VoiceOverlay
+import dev.glassworks.assist.VoiceUi
 import dev.glassworks.engine.gecko.GeckoPinHarness
 import dev.glassworks.engine.gecko.GeckoShadows
+import dev.glassworks.glassworks
+import dev.glassworks.glassworksRuntime
 import dev.glassworks.s1.KioskApp
+import dev.glassworks.s1.S1Panes
 import dev.glassworks.setup.SetupOverlay
+import dev.glassworks.setup.ShardsInSetup
+import dev.glassworks.setup.ShardsNote
+import dev.glassworks.testing.FreshFrames
+import dev.glassworks.video.Phase
+import dev.glassworks.video.VideoItem
+import dev.glassworks.video.VideoState
+import java.time.Duration
 import org.json.JSONObject
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowChoreographer
 
 /**
  * The hint that teaches the settings gesture on the S1 (a touchscreen): once setup has finished, it shows over the
@@ -34,6 +54,13 @@ import org.robolectric.annotation.Config
     ],
 )
 class CornerHintTest {
+    @get:Rule val frames = FreshFrames()
+
+    @After fun tearDown() {
+        TimerBoard.reset()
+        ShadowChoreographer.setFrameDelay(Duration.ofMillis(1))
+    }
+
     private fun GeckoPinHarness.hint(): CornerHint? = rootChildren().filterIsInstance<CornerHint>().singleOrNull()
     private fun GeckoPinHarness.menu(): KioskSettingsOverlay? = rootChildren().filterIsInstance<KioskSettingsOverlay>().singleOrNull()
 
@@ -89,6 +116,91 @@ class CornerHintTest {
         assertTrue("five taps in the corner open the menu", h.menu()?.isShowing == true)
         assertFalse("and the hint goes", h.hint()!!.isShowing)
         assertFalse(KioskPrefs(h.app).cornerHintArmed)
+    }
+
+    /**
+     * It lies over the panes' layers, so it would hide a finished timer's name or the screensaver's clock. One screen to a
+     * test: half a minute without Home Assistant brings up the setup screen.
+     */
+    private fun waitsFor(what: String, screen: (GeckoPinHarness) -> Pair<() -> Unit, () -> Unit>) = harness(armed = true).use { h ->
+        h.signIn(HA)
+        h.dashboardDrawn()
+        // Assist draws for as long as it listens: a frame every 16 ms, as on a panel, not every one.
+        ShadowChoreographer.setPaused(true)
+        ShadowChoreographer.setFrameDelay(Duration.ofMillis(16))
+        val hint = h.hint()!!
+        val (up, gone) = screen(h)
+        assertTrue("before $what", hint.isShowing)
+        up()
+        h.advance(100)
+        assertFalse("$what has the screen to itself", hint.isShowing)
+        h.advance(5_000)
+        assertFalse("$what: for as long as it takes", hint.isShowing)
+        gone()
+        h.advance(2_500)
+        assertTrue("after $what", hint.isShowing)
+        assertTrue("$what didn't use it up", KioskPrefs(h.app).cornerHintArmed)
+    }
+
+    @Test fun itWaitsForAFinishedTimer() = waitsFor("a finished timer") { h ->
+        val timers = h.rootChildren().filterIsInstance<TimerOverlay>().single();
+        { TimerBoard.finished("Pasta"); timers.refresh() } to { TimerBoard.dismissFinished(); timers.refresh() }
+    }
+
+    @Test fun itWaitsForAssist() = waitsFor("Assist") { h ->
+        val voice = h.rootChildren().filterIsInstance<VoiceOverlay>().single();
+        { voice.update(VoiceUi("listening", seq = 1), true) } to { voice.update(VoiceUi("idle", seq = 2), true) }
+    }
+
+    @Test fun itWaitsForAVideo() = waitsFor("a video") { h ->
+        val video = ((h.app as KioskApp).glassworks.app as S1Panes).video
+        val clip = VideoState(VideoItem("http://192.0.2.20/clip.mp4", "A clip"), Phase.PLAYING, 1, durationMs = 120_000);
+        { video.publish(clip) } to { video.publish(VideoState(generation = 1)) }
+    }
+
+    @Test fun itWaitsForTheScreensaver() = waitsFor("the screensaver") { h ->
+        val page = MainActivity::class.java.declaredFields.single { PanelExtensions.Page::class.java.isAssignableFrom(it.type) }
+            .apply { isAccessible = true }.get(h.activity) as PanelExtensions.Page
+        val layer = MainActivity::class.java.getDeclaredField("extensionLayer").apply { isAccessible = true }
+        var photos = false
+        val own = layer.get(h.activity) as PanelExtensions.Layer
+        layer.set(h.activity, object : PanelExtensions.Layer by own { override val screensaverShowing get() = photos });
+        { photos = true; page.setCovered(true) } to { photos = false; page.setCovered(false) }
+    }
+
+    /** What became of a shard picked in setup sits in the same corner, over the panes' layers too: it waits for the same screens. */
+    @Test fun theNoteAboutAShardWaitsForAFinishedTimer() = harness(armed = false).use { h ->
+        h.signIn(HA)
+        h.dashboardDrawn()
+        val offer = PanelExtensions.Offer("tides", "Tides", "When the water comes.", listOf("network"), "Harbour Labs")
+        val shards = ShardsInSetup({ listOf(offer) }, { _, done -> done("It didn't download.") }, post = { it() })
+        shards.pick(offer.id, on = true)
+        shards.add {}
+        GlassworksRuntime::class.java.getDeclaredField("shardsInSetup").apply { isAccessible = true }.set(h.app.glassworksRuntime, shards)
+        fun note() = h.rootChildren().filterIsInstance<ShardsNote>().singleOrNull()?.isShowing == true
+        h.advance(2_500)
+        assertTrue("on the open dashboard (${h.state()})", note())
+        val timers = h.rootChildren().filterIsInstance<TimerOverlay>().single()
+        TimerBoard.finished("Pasta")
+        timers.refresh()
+        h.advance(100)
+        assertFalse("the timer has the screen to itself", note())
+        h.advance(5_000)
+        assertFalse(note())
+        TimerBoard.dismissFinished()
+        timers.refresh()
+        h.advance(2_500)
+        assertTrue("still to be read", note())
+    }
+
+    /** A card in the corner leaves the dashboard as it is, and the hint with it. */
+    @Test fun aRunningTimerLeavesItUp() = harness(armed = true).use { h ->
+        h.signIn(HA)
+        h.dashboardDrawn()
+        TimerBoard.update(listOf(TimerBoard.Entry("p", "Pasta", 600, 480, true)))
+        h.rootChildren().filterIsInstance<TimerOverlay>().single().refresh()
+        h.advance(2_500)
+        assertTrue(h.hint()!!.isShowing)
     }
 
     @Test fun nothingWhenSetupHasNotArmedIt() = harness(armed = false).use { h ->

@@ -12,10 +12,12 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
 import dev.glassworks.VoiceOverlay
+import dev.glassworks.i18n.Catalog
 import dev.glassworks.i18n.Language
 import dev.glassworks.ui.LightInPlace
 import dev.glassworks.ui.Mockup
 import org.junit.After
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
 import org.junit.Before
@@ -24,6 +26,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
@@ -122,6 +125,58 @@ class VoiceOverlayFitTest {
     @Test @Config(qualifiers = "w540dp-h960dp-port-xhdpi")
     fun mirror() = assertAllFit()
 
+    /** A long answer on a small or short screen, with large text: whole lines only, "…" where it stops, and the hint under it. */
+    @Test @Config(qualifiers = "w480dp-h480dp-mdpi")
+    fun aLongAnswerEndsOnAWholeLineAndKeepsItsHint() {
+        val wrong = ArrayList<String>()
+        for (scale in listOf(1f, 1.3f, 1.5f)) {
+            RuntimeEnvironment.setFontScale(scale)
+            for (language in listOf("en", "de", "es", "fr", "it", "nl", "pl", "pt-BR", "sv")) {
+                Language.setProfile(language)
+                val closeHint = Catalog("assist")("assist.tapClose")
+                for ((w, h) in listOf(640 to 320, 780 to 360, 360 to 640, 360 to 780, 480 to 480)) {
+                    val s = stage().let { Stage(it.root, it.voice, w, h) }
+                    s.reply(LONG_QUESTION, LONG_ANSWER)
+                    Mockup.layout(s.root, w, h) // the activity laid it out at its own size since
+                    val what = "$language at ${w}x$h, text $scale"
+                    val echo = Mockup.label(s.root, LONG_QUESTION)
+                    val main = Mockup.label(s.root, LONG_ANSWER)
+                    val hint = Mockup.label(s.root, closeHint)
+                    fun top(v: View) = IntArray(2).also { v.getLocationInWindow(it) }[1] - IntArray(2).also { s.root.getLocationInWindow(it) }[1]
+                    val lines = main.layout
+                    val shown = minOf(lines.lineCount, main.maxLines)
+                    if (top(echo) < 0) wrong += "$what: the question starts at ${top(echo)}"
+                    if (main.height < lines.getLineTop(shown)) wrong += "$what: ${main.height} px for $shown lines, ${lines.getLineTop(shown)} px"
+                    if (lines.getLineEnd(shown - 1) < LONG_ANSWER.length && lines.getEllipsisCount(shown - 1) == 0) wrong += "$what: stops without an ellipsis"
+                    val cut = lines.getEllipsisCount(shown - 1)
+                    if (cut > 0) {
+                        val from = lines.getLineStart(shown - 1)
+                        val seen = LONG_ANSWER.substring(from, from + lines.getEllipsisStart(shown - 1)) + "…"
+                        val right = lines.getLineLeft(shown - 1) + main.paint.measureText(seen)
+                        if (right > main.width + 1) wrong += "$what: the … ends at $right of ${main.width}"
+                    }
+                    if (top(echo) + echo.height > top(main)) wrong += "$what: the answer starts over the question"
+                    if (top(main) + main.height > top(hint)) wrong += "$what: the hint starts over the answer"
+                    if (hint.height < hint.layout.height) wrong += "$what: the hint has ${hint.height} px of ${hint.layout.height}"
+                    if (top(hint) + hint.height > h) wrong += "$what: the hint ends at ${top(hint) + hint.height}"
+                }
+            }
+        }
+        RuntimeEnvironment.setFontScale(1f)
+        assertTrue(wrong.joinToString("\n"), wrong.isEmpty())
+    }
+
+    /** Measuring again with nothing changed asks for no further layout: that would never end. */
+    @Test @Config(qualifiers = "w640dp-h320dp-land-mdpi")
+    fun aShortScreenSettles() {
+        val s = stage()
+        s.reply(LONG_QUESTION, LONG_ANSWER)
+        Mockup.layout(s.root, s.w, s.h)
+        assertFalse(s.voice.isLayoutRequested)
+        Mockup.layout(s.root, s.w, s.h)
+        assertFalse(s.voice.isLayoutRequested)
+    }
+
     private fun shoot(name: String) {
         assumeTrue("set -Ps1MockupDir=<dir> to write the mock-ups", Mockup.dir != null)
         for ((i, r) in REPLIES.withIndex()) {
@@ -141,6 +196,11 @@ class VoiceOverlayFitTest {
     fun mirrorMockups() = shoot("mirror")
 
     private companion object {
+        const val LONG_QUESTION = "What's going on at home today?"
+        const val LONG_ANSWER = "The living room lights are off and the front door is locked. The thermostat is set to 21 degrees, " +
+            "and the washing machine finishes in 25 minutes. The garage door has been open since noon, the vacuum is back on its " +
+            "dock, and the plants in the hallway need water. Tomorrow looks sunny, with a high of 18 degrees and a light wind from " +
+            "the west in the afternoon, so it could be a good day to dry the laundry outside."
         val REPLIES = listOf(
             "Is the front door locked?" to "Yes.",
             "How's it going?" to "I'm doing well, thanks. How can I help you today?",

@@ -901,6 +901,8 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
     private val overlayHost = object : OverlayHost {
         override val activity get() = this@MainActivity
         override fun openInPage(url: String?) {
+            viewOpen = url != null
+            makeRoom()
             if (url != null) this@MainActivity.openInPage(url) else backToDashboard()
         }
         override fun placePage(area: android.graphics.Rect?) {
@@ -915,7 +917,11 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
         override fun capturePage(done: (android.graphics.Bitmap?) -> Unit) = dev.glassworks.engine.PageCapture.capture(page, done)
         override fun openBlock(block: dev.glassworks.engine.ViewBlock, done: (View?, dev.glassworks.engine.ViewProblem?) -> Unit) =
             page?.openBlock(block, done)
-        override fun hideMenu() = hideSettings()
+        override fun hideMenu() {
+            hideSettings()
+            this@MainActivity.layersChanged() // for what comes onto the screen now
+        }
+        override fun layersChanged() = this@MainActivity.layersChanged()
         override fun userActivity() = glassworks.screen.userActivity()
         override fun openMoreInfo(entityId: String) {
             userActivity()
@@ -923,6 +929,21 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
             page?.post(JSONObject().put("type", "moreInfo").put("entityId", entityId).put("base", prefs.haBase))
         }
         override fun post(block: () -> Unit) { handler.post(block) }
+    }
+
+    private var urgentCard = false
+    private var viewOpen = false
+
+    /** The video player and a finished timer are over the page and the shards' calls: they step aside. */
+    private fun makeRoom() {
+        overlays.forEach { it.makeRoom(card = urgentCard, view = viewOpen) }
+        layersChanged()
+    }
+
+    /** A layer took the whole screen or gave it back: what is only for the open dashboard follows. Posted, as the layer may still be at it. */
+    private fun layersChanged() {
+        handler.removeCallbacks(dashboardSeen)
+        handler.post(dashboardSeen)
     }
 
     /** Adds an eager overlay now, or gives an on-demand overlay its slot in [root] for when it first shows. */
@@ -969,6 +990,12 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
             if (covered) root.hideKeyboard()
             behind.covered = covered
             cover.photos = covered
+            layersChanged()
+        }
+
+        override fun setUrgent(showing: Boolean) {
+            urgentCard = showing
+            makeRoom()
         }
 
         override fun openBlock(block: dev.glassworks.engine.ViewBlock, done: (View?, dev.glassworks.engine.ViewProblem?) -> Unit) =
@@ -2296,6 +2323,13 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
         if (!handedOver) resetSwitchIdle()
     }
 
+    /** What has the whole screen over the dashboard now: a pane's layer, the screensaver or a shard's. Null for nothing. */
+    private fun screenTaken(): Any? =
+        overlays.mapNotNull { o -> o.view?.takeIf { (it as? CoversScreen)?.coversScreen == true } }.maxByOrNull { it.z }
+            ?: extensionLayer?.let { if (it.screensaverShowing) "screensaver" else if (it.coversScreen) "shard" else null }
+
+    private val secondTap by lazy { SecondTap(this, ::screenTaken) }
+
     private val idleTouch = IdleTouch(
         screensaverShowing = { extensionLayer?.screensaverShowing == true },
         takesOverIdle = { x, y ->
@@ -2322,6 +2356,7 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
     private var touchUndims = false
 
     private fun dispatchTouch(ev: MotionEvent): Boolean {
+        val second = secondTap.takes(ev)
         if (ev.actionMasked == MotionEvent.ACTION_DOWN) {
             touchUndims = glassworks.screen.dimmed
             if (touchUndims) glassworks.screen.wake(ScreenReason.TOUCH)
@@ -2357,7 +2392,7 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
                 if (cornerHintAdded) cornerHint.tapped(0)
             }
         }
-        return super.dispatchTouchEvent(ev)
+        return second || super.dispatchTouchEvent(ev)
     }
 
     /** The touch in a dialog woke a screen that was dimmed, or slept with its backlight off, whose black lies under the dialog. */
@@ -2383,7 +2418,8 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
 
     /**
      * The corner hint shows while it is armed (setup finished, never dismissed) and nothing covers the dashboard; it
-     * steps aside while something does and comes back after. Every setup tick, so it follows those within 2 s.
+     * steps aside while something does and comes back after. Every setup tick, so it follows those within 2 s, and at once
+     * when a layer takes the whole screen ([layersChanged]).
      */
     private fun syncCornerHint() {
         // Setup's last plate has just opened into the dashboard: that has the screen to itself for a moment.
@@ -2394,7 +2430,7 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
         val armed = touchScreen && prefs.cornerHintArmed
         if (!armed && !cornerHintAdded) return
         val covered = alone > 0L || setupShowing || loadingOverlay.isShowing || settingsShowing ||
-            threadJoinOverlay.isShowing || offlineRelays.showing || glassworks.screen.testDashboard != null || shardsNoteUp
+            threadJoinOverlay.isShowing || offlineRelays.showing || glassworks.screen.testDashboard != null || shardsNoteUp || screenTaken() != null
         val due = CornerHint.due(touch = touchScreen, armed = armed, covered = covered)
         if (due && !cornerHintAdded) { root.addView(cornerHint, android.widget.FrameLayout.LayoutParams(-1, -1)); cornerHintAdded = true }
         if (due != cornerHint.isShowing) Log.i(TAG, "Corner hint: ${if (due) "shown" else "hidden"}")
@@ -2422,7 +2458,7 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
         val says = if (touchScreen) glassworks.setupShards(this)?.let(ShardsNote::of) else null
         if (says == null && !shardsNoteUp) return
         val covered = alone || setupShowing || loadingOverlay.isShowing || settingsShowing ||
-            threadJoinOverlay.isShowing || offlineRelays.showing || glassworks.screen.testDashboard != null
+            threadJoinOverlay.isShowing || offlineRelays.showing || glassworks.screen.testDashboard != null || screenTaken() != null
         val now = says?.takeIf { !covered }
         if ((now != null) != shardsNoteUp) Log.i(TAG, "Shards note: ${if (now != null) "shown" else "hidden"}")
         shardsNoteUp = now != null
@@ -2663,11 +2699,18 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
 
     // ---- back: navigate back inside the page; never leave the kiosk
 
+    /** The panes' layers Back can reach, the one on top first: none under the setup screen or the Thread join screen. */
+    private fun backLayers(): List<PaneOverlay> {
+        if (overlays.isEmpty()) return overlays // handed over at the start: nothing here was made
+        val over = maxOf(if (setupShowing) setupOverlay?.z ?: 0f else 0f, if (threadJoinOverlay.isShowing) threadJoinOverlay.z else 0f)
+        return overlays.asReversed().filter { (it.view?.z ?: 0f) >= over }.sortedByDescending { it.view?.z ?: 0f }
+    }
+
     @Deprecated("Deprecated in Java")
     override fun onBackPressed() {
         // The topmost layer only. Give pane layers and setup first refusal before the shard layer.
         settingsOverlay?.takeIf { it.isShowing }?.let { it.back(); return }
-        if (overlays.asReversed().any { it.back() }) return
+        if (backLayers().any { it.back() }) return
         if (setupOverlay?.back() == true) return
         if (setupPreview) { closeSetupPreview(); return }
         if (::root.isInitialized && offlineRelays.back()) return // over Wi-Fi setup: back to it

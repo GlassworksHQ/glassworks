@@ -33,6 +33,7 @@
   "video.senders": "Gotowy · {count, plural, one {# nadawca połączony} few {# nadawcy połączeni} many {# nadawców połączonych} other {# nadawcy połączonego}}",
   "video.server": "Serwer nie mógł tego wysłać.",
   "video.shape": "Kształt",
+  "video.speed": "Prędkość",
   "video.starting": "Uruchamianie",
   "video.status": "Stan",
   "video.stillLoading": "Wciąż się ładuje",
