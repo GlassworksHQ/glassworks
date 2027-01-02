@@ -283,7 +283,7 @@ internal class DashboardShelf(private val owner: VitroView) {
     }
 
     private fun currentStamp(userId: String?) = Stamp(
-        Triple(HaLocale.current, HaLocale.timeZone().id, HaText.version), userId, owner.isAdminForBuild(),
+        Triple(HaLocale.current, HaLocale.timeZone().id, HaText.wording), userId, owner.isAdminForBuild(),
         owner.session?.haConfig?.invoke()?.optJSONObject("unit_system")?.toString(), owner.resourcesList,
         (owner.resourcesList as? LovelaceResourceList)?.bubbleModules == true, owner.viewport.widthPx, owner.viewport.heightPx,
         owner.darkMode, owner.userThemeName,

@@ -16,6 +16,7 @@ import dev.glassworks.engine.Page
 import dev.glassworks.engine.vitro.cards.LiveCameraFeed
 import dev.glassworks.engine.vitro.cards.PictureCardView
 import dev.glassworks.engine.vitro.data.HaDashboardClient
+import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.data.HaToken
 import dev.glassworks.engine.vitro.model.LovelaceResource
 import dev.glassworks.engine.vitro.ui.DashboardShelf
@@ -367,6 +368,28 @@ class DashboardShelfReturnTest {
         repeat(10) { idle(); Thread.sleep(10) }
         go("dash-b/main")
         await("dash-b as it is now") { names() == listOf("light.a") }
+    }
+
+    /** Home Assistant's words come a moment after Vitro's own, mostly the very same: what's on the shelf has them already. */
+    @Test fun theSameWordsAgainLeaveADashboardOnTheShelf() {
+        val key = "ui.card.vitro_test.word"
+        try {
+            go("dash-a/main")
+            val tree = vv.viewCache[0]!!
+            HaText.word(key)
+            go("dash-b/main")
+            val installs = HaText.version
+            HaText.install(HaText.language ?: "en", HaText.installed())
+            assertTrue("installed again", HaText.version > installs)
+            go("dash-a/main")
+            assertSame("the same words", tree, vv.viewCache[0])
+            go("dash-b/main")
+            HaText.install(HaText.language ?: "en", HaText.installed() + (key to "Another"))
+            go("dash-a/main")
+            assertNotSame("another word", tree, vv.viewCache[0])
+        } finally {
+            HaText.reset()
+        }
     }
 
     /** Vertical-only resize (same width, shorter height) evicts a shelved layout-card whose height mediaquery now falls back. */
