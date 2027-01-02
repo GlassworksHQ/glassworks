@@ -701,6 +701,7 @@ class PanelDevice(
             // The phone that set the new address goes on with it.
             runtime.lanSetup?.closeUnused(SystemClock.elapsedRealtime() - KioskPrefs.movedAt)
             HaAuth.forgetSignOuts()
+            dev.glassworks.auth.PanelAccountCoordinator.onPlaceEnded(ctx)
             emit(PanelEvent.PersonLeft)
             emit(PanelEvent.HomeLeft)
             prefs.placeFollowed = true // Manage may not come up in this start, and this is for once

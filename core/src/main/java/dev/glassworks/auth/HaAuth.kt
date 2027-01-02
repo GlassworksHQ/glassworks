@@ -134,8 +134,10 @@ object HaAuth {
     internal const val DASHBOARDS_RETRY_MS = 30_000L
     private const val PERSON_WAIT_MS = 30_000L
 
-    /** How long [finishSignOuts] waits before it asks again, and how often it does. */
+    /** How long [finishSignOuts] waits before it asks again, how often before slowing down, the slow wait, and the wait between keep-asking proofs. */
     private const val FINISH_AGAIN_MS = 30_000L
+    private const val FINISH_SLOW_MS = 10 * 60_000L
+    private const val KEEP_CONFIRM_MS = 5_000L
     private const val FINISH_TRIES = 10
 
     private lateinit var prefs: KioskPrefs
@@ -270,7 +272,7 @@ object HaAuth {
             // Manage and the page's "Use another account" both come here. Neither credential
             // carries a user id, so a new refresh token may belong to another person.
             val oldHome = target.signInsHome() // before the next one is stored, which is the present one's
-            if (write && !restored) target.storeAuth(next, retire = had && prev?.refreshToken != next.refreshToken)
+            if (write && !restored) target.storeAuth(next, retire = had && prev?.refreshToken != next.refreshToken, ending = prev.takeIf { ending }, keepEnding = ending)
             if (!restored || replacing) {
                 target.dashboardsJson = ""
                 Dashboards.clear()
@@ -702,6 +704,7 @@ object HaAuth {
     private fun revokeReplaced(change: AuthChange, next: StoredAuth, base: String?) {
         val old = change.old ?: return
         if (!old.revokeWhenReplacedBy(next, base)) return
+        if (synchronized(homeLock) { old.refreshToken in inHand || prefs.endingSignIns()?.any { it.auth == old } == true }) return
         onAuthThread {
             if (isAtHome(old, change.oldHome)) AuthLog.i("Replaced sign-in revoke ${if (tokens.revoke(old)) "confirmed" else "not confirmed"}")
             else notRevoked("sign-in-replaced")
@@ -1967,20 +1970,50 @@ object HaAuth {
         if (HomesMove.signedOutAsPanel(prefs, auth)) lentLeft -= auth.refreshToken else lentLeft += auth.refreshToken
     }
 
-    /** Asks Home Assistant to end [auth]; false when it didn't confirm. Its token goes to no address but its own, and to no other Home Assistant there. */
-    private fun end(auth: StoredAuth, reason: String): Boolean {
-        val kept = prefs.endingSignIns()?.firstOrNull { it.auth == auth }
-        if (!isAtHome(auth, kept?.haId)) { notRevoked(reason); return false }
-        return revoke(auth, reason)
-    }
+    /** Tokens for which [canRevoke] already logged that Home Assistant moved / changed address. Under [homeLock]. */
+    private val movedLogged = HashSet<String>()
+
+    /** Monotonic time of the first `invalid_grant` proof for each `keepAsking` entry (in-memory only). Under [homeLock]. */
+    private val keepProvedAt = HashMap<String, Long>()
 
     /** The panel is where [auth] is from, and nobody knows of another Home Assistant there than [haId], null for one nobody knew. */
     private fun isAtHome(auth: StoredAuth, haId: String?) = auth.isFor(prefs.haBase) && !prefs.placeEnded && (haId == null || haId == prefs.haUrlId)
 
-    /** Nothing more is tried for [auth], unless its home in Pocket has to let go of it yet. */
-    private fun settleLocked(auth: StoredAuth) {
+    /** Checks that [auth] still belongs to the panel's current Home Assistant; logs once per token if not. */
+    private fun canRevoke(auth: StoredAuth, reason: String): Boolean {
+        val kept = prefs.endingSignIns()?.firstOrNull { it.auth == auth }
+        if (!isAtHome(auth, kept?.haId)) {
+            val first = synchronized(homeLock) { movedLogged.add(auth.refreshToken) }
+            if (first) notRevoked(reason)
+            return false
+        }
+        synchronized(homeLock) { movedLogged -= auth.refreshToken }
+        return true
+    }
+
+    /** Asks Home Assistant to end [auth]; false when it didn't confirm. Its token goes to no address but its own, and to no other Home Assistant there. */
+    private fun end(auth: StoredAuth, reason: String): Boolean {
+        if (!canRevoke(auth, reason)) return false
+        return revoke(auth, reason)
+    }
+
+    /** True only when Home Assistant answers `400 invalid_grant` for [auth] at its own Home Assistant. */
+    private fun proveGone(auth: StoredAuth, reason: String): Boolean {
+        if (!canRevoke(auth, reason)) return false
+        return (tokens.refresh(auth) as? TokenResult.Error)?.isRevoked == true
+    }
+
+    /** Nothing more is tried for [auth], unless its home in Pocket has to let go of it yet. Returns true if removed from storage. */
+    private fun settleLocked(auth: StoredAuth): Boolean {
         inHand -= auth.refreshToken
-        if (auth.refreshToken in lentLeft) finishAt = clock() + FINISH_AGAIN_MS else prefs.forgetEnding { it == auth }
+        movedLogged -= auth.refreshToken
+        keepProvedAt -= auth.refreshToken
+        return if (auth.refreshToken in lentLeft) {
+            finishAt = clock() + FINISH_AGAIN_MS
+            false
+        } else {
+            prefs.forgetEnding { it == auth }
+        }
     }
 
     /** When [finishSignOuts] looks next, and how often it has tried. */
@@ -1997,29 +2030,217 @@ object HaAuth {
      */
     fun finishSignOuts() {
         if (!::prefs.isInitialized || clock() < finishAt || home() != null) return
+        val now = clock()
+        var waitUntil = Long.MAX_VALUE
         val left = synchronized(homeLock) {
             val all = prefs.endingSignIns() ?: return // the key store is out
             if (all.isEmpty()) { finishAt = Long.MAX_VALUE; return }
-            all.map { it.auth }.filter { it.refreshToken !in inHand }.onEach { inHand += it.refreshToken }
-        }
-        if (left.isEmpty()) return // all of them are still being asked about, and that can fail
-        finishAt = clock() + FINISH_AGAIN_MS
-        unfinished = true
-        val last = ++finishTries >= FINISH_TRIES
-        apart {
-            synchronized(homeLock) { left.forEach(::endLentLocked) } // first: that one waits for nobody
-            val confirmed = left.filter { runCatching { end(it, "app-restarted") }.getOrDefault(false) }
-            synchronized(homeLock) {
-                for (auth in left) {
-                    if (auth in confirmed || last) settleLocked(auth) else inHand -= auth.refreshToken
+            all.filter { entry ->
+                val token = entry.auth.refreshToken
+                if (token in inHand) return@filter false
+                val provedAt = if (entry.keepAsking) keepProvedAt[token] else null
+                if (provedAt != null) {
+                    val due = provedAt + KEEP_CONFIRM_MS
+                    if (now < due) {
+                        if (due < waitUntil) waitUntil = due
+                        return@filter false
+                    }
                 }
+                true
+            }.onEach { inHand += it.auth.refreshToken }
+        }
+        if (left.isEmpty()) {
+            if (waitUntil != Long.MAX_VALUE) finishAt = waitUntil
+            return
+        }
+        val anyInitial = left.any { e -> !e.keepAsking || synchronized(homeLock) { e.auth.refreshToken !in keepProvedAt } }
+        val tries = if (anyInitial && finishTries < FINISH_TRIES) ++finishTries else finishTries
+        val last = tries >= FINISH_TRIES
+        val nextRegular = now + if (last && left.any { it.keepAsking }) FINISH_SLOW_MS else FINISH_AGAIN_MS
+        finishAt = minOf(nextRegular, waitUntil)
+        unfinished = true
+        apart {
+            synchronized(homeLock) { left.forEach { endLentLocked(it.auth) } } // first: that one waits for nobody
+            val confirmed = HashSet<StoredAuth>()
+            var earliestSecondProof = Long.MAX_VALUE
+            for (entry in left) {
+                val auth = entry.auth
+                val token = auth.refreshToken
+                if (!entry.keepAsking) {
+                    if (runCatching { end(auth, "app-restarted") }.getOrDefault(false)) confirmed += auth
+                } else {
+                    val hadFirst = synchronized(homeLock) { token in keepProvedAt }
+                    if (!hadFirst) {
+                        // First check: revoke + prove 400 invalid_grant, then wait >= 5 s in memory before settling.
+                        val firstOk = runCatching { end(auth, "app-restarted") && proveGone(auth, "app-restarted") }.getOrDefault(false)
+                        if (firstOk) {
+                            val t = clock()
+                            synchronized(homeLock) { keepProvedAt[token] = t }
+                            val due = t + KEEP_CONFIRM_MS
+                            if (due < earliestSecondProof) earliestSecondProof = due
+                        } else {
+                            synchronized(homeLock) { keepProvedAt -= token }
+                        }
+                    } else {
+                        // Second check (>= 5 s later): must still be 400 invalid_grant; any outage or revival starts over.
+                        if (runCatching { proveGone(auth, "app-restarted") }.getOrDefault(false)) {
+                            confirmed += auth
+                        } else {
+                            synchronized(homeLock) { keepProvedAt -= token }
+                        }
+                    }
+                }
+            }
+            val settledKeep = ArrayList<StoredAuth>()
+            synchronized(homeLock) {
+                for (entry in left) {
+                    val auth = entry.auth
+                    if (auth in confirmed || (last && !entry.keepAsking)) {
+                        val removed = settleLocked(auth)
+                        if (removed && entry.keepAsking && auth in confirmed) settledKeep += auth
+                    } else {
+                        inHand -= auth.refreshToken
+                    }
+                }
+                if (earliestSecondProof < finishAt) finishAt = earliestSecondProof
                 if (confirmed.size == left.size) unfinished = false
+            }
+            val ctx = app
+            if (ctx != null) {
+                for (auth in settledKeep) {
+                    runCatching { PanelAccountCoordinator.onAdminRevokeConfirmed(ctx, auth) }
+                }
             }
         }
     }
 
     /** The panel has another Home Assistant, or starts over: what the one before was to be told stays untold. */
-    fun forgetSignOuts() { if (::prefs.isInitialized) synchronized(homeLock) { prefs.forgetEnding { true }; unfinished = false } }
+    fun forgetSignOuts() {
+        if (::prefs.isInitialized) synchronized(homeLock) {
+            prefs.forgetEnding { true }
+            inHand.removeAll(panelClaimed)
+            panelClaimed.clear()
+            keepProvedAt.clear()
+            movedLogged.clear()
+            unfinished = false
+        }
+    }
+
+    /** Ending sign-ins currently held by the wall-panel account screen until Continue or another sign-in. Under [homeLock]. */
+    private val panelClaimed = HashSet<String>()
+
+    /**
+     * Atomically swaps a wall panel's active sign-in from [oldAdmin] (matching [expectedEpoch]) to
+     * [newAuth] with [first] cached, recording [oldAdmin] as an ordinary `EndingSignIn` in the same
+     * write and claiming it in [inHand] until [finishPanelEnding] or [wakeFinishSignOuts] releases it.
+     */
+    internal fun swapPanelAccount(
+        expectedEpoch: Long,
+        oldAdmin: StoredAuth,
+        newAuth: StoredAuth,
+        first: TokenResult.Ok,
+    ): PanelAccountAuthBridge.SwapResult {
+        if (!::prefs.isInitialized || prefs.pocket || home() != null) return PanelAccountAuthBridge.SwapResult.SignInChanged
+        var change: AuthChange? = null
+        val result = synchronized(homeLock) {
+            if (prefs.signInEnded || prefs.placeEnded || !FrontendUrls.sameOrigin(oldAdmin.haBase, prefs.haBase)) {
+                return@synchronized PanelAccountAuthBridge.SwapResult.Moved
+            }
+            if (cache.generation() != expectedEpoch) return@synchronized PanelAccountAuthBridge.SwapResult.SignInChanged
+            val read = runCatching { prefs.authState() }.getOrElse { AuthRead.Unavailable }
+            if (read is AuthRead.Unavailable) return@synchronized PanelAccountAuthBridge.SwapResult.StoreFailed
+            val cur = (read as? AuthRead.Present)?.auth
+            if (cur == null || cur.refreshToken != oldAdmin.refreshToken) {
+                return@synchronized PanelAccountAuthBridge.SwapResult.SignInChanged
+            }
+            val c = try {
+                changeAuthLocked(next = newAuth, first = first, expectedEpoch = expectedEpoch, ending = true)
+            } catch (e: SignInNotStored) {
+                AuthLog.w("panel account swap could not be stored: ${e.message}")
+                return@synchronized PanelAccountAuthBridge.SwapResult.StoreFailed
+            }
+            if (!c.changed) return@synchronized PanelAccountAuthBridge.SwapResult.SignInChanged
+            inHand += oldAdmin.refreshToken
+            panelClaimed += oldAdmin.refreshToken
+            signedInAnew()
+            change = c
+            PanelAccountAuthBridge.SwapResult.Swapped
+        }
+        change?.let {
+            afterAuthChange(it)
+            ensureDashboards()
+        }
+        return result
+    }
+
+    /**
+     * Reads the sealed ending sign-in matching [adminMark] under [homeLock] in three states so
+     * Keystore outages are never mistaken for absence. When [claim] is true, claims it in [inHand].
+     */
+    internal fun readPanelEnding(adminMark: String, claim: Boolean = false): EndingRead {
+        if (!::prefs.isInitialized || prefs.pocket || home() != null) return EndingRead.Absent
+        return synchronized(homeLock) {
+            val all = prefs.endingSignIns() ?: return@synchronized EndingRead.Unavailable
+            val entry = all.lastOrNull { PanelAccountRecovery.tokenMark(it.auth.refreshToken) == adminMark }
+                ?: return@synchronized EndingRead.Absent
+            if (entry.haId != null && entry.haId != prefs.haUrlId) {
+                prefs.forgetEnding { it == entry.auth }
+                inHand -= entry.auth.refreshToken
+                panelClaimed -= entry.auth.refreshToken
+                return@synchronized EndingRead.Absent
+            }
+            if (claim) {
+                inHand += entry.auth.refreshToken
+                panelClaimed += entry.auth.refreshToken
+            }
+            EndingRead.Present(entry.auth)
+        }
+    }
+
+    /**
+     * Completes or pauses the active panel-account revoke attempt under [homeLock]. When [confirmed]
+     * is true, removes [auth] from `ending_signins` (false if Keystore couldn't save). When
+     * [confirmed] is false and [keepClaimed] is true, keeps [auth] claimed while the screen stays up;
+     * otherwise releases it to [finishSignOuts] with a fresh retry count.
+     */
+    internal fun finishPanelEnding(auth: StoredAuth, confirmed: Boolean, keepClaimed: Boolean = false): Boolean {
+        if (!::prefs.isInitialized || prefs.pocket || home() != null) return false
+        return synchronized(homeLock) {
+            if (confirmed) {
+                val removed = prefs.forgetEnding { it == auth }
+                if (removed) {
+                    inHand -= auth.refreshToken
+                    panelClaimed -= auth.refreshToken
+                    keepProvedAt -= auth.refreshToken
+                    movedLogged -= auth.refreshToken
+                }
+                removed
+            } else if (keepClaimed) {
+                inHand += auth.refreshToken
+                panelClaimed += auth.refreshToken
+                true
+            } else {
+                inHand -= auth.refreshToken
+                panelClaimed -= auth.refreshToken
+                finishTries = 0
+                finishAt = 0L
+                true
+            }
+        }
+    }
+
+    /** Releases any panel-claimed ending sign-ins and wakes [finishSignOuts] with a fresh retry count. */
+    internal fun wakeFinishSignOuts() {
+        if (!::prefs.isInitialized || prefs.pocket || home() != null) return
+        synchronized(homeLock) {
+            inHand.removeAll(panelClaimed)
+            panelClaimed.clear()
+            if (prefs.endingSignIns()?.isNotEmpty() == true) {
+                finishTries = 0
+                finishAt = 0L
+            }
+        }
+    }
 
     /** What was there when someone signed out of a home. Another thread may change any of it before their sign-out gets its turn. */
     private class SignOutAsk(val epoch: Long, val token: String?, val context: String?)

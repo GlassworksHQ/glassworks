@@ -85,6 +85,21 @@ class SetupPrefs(context: Context) {
         get() = sp.getBoolean("location_looked", false)
         set(v) { sp.edit().putBoolean("location_looked", v).commit() }
 
+    /** Non-secret recovery record for an in-progress wall-panel account creation (never holds passwords or tokens). */
+    var panelAccountPending: String?
+        get() = sp.getString("panel_account_pending", null)
+        set(v) { sp.edit().run { if (v == null) remove("panel_account_pending") else putString("panel_account_pending", v) }.commit() }
+
+    /** Non-reversible token fingerprint of the sign-in for which the panel-account screen was already answered. */
+    var panelAccountAnswered: String?
+        get() = sp.getString("panel_account_answered", null)
+        set(v) { sp.edit().run { if (v == null) remove("panel_account_answered") else putString("panel_account_answered", v) }.commit() }
+
+    /** `"<tokenMark>|<displayName>"` when the panel is signed in with a panel-created account (for reset/sign-out notes). */
+    var panelAccountName: String?
+        get() = sp.getString("panel_account_name", null)
+        set(v) { sp.edit().run { if (v == null) remove("panel_account_name") else putString("panel_account_name", v) }.commit() }
+
     /**
      * The app restarts at setup's very end ([dev.glassworks.Glassworks.restartAfterSetup]): the next start goes on with
      * the dashboard opening, in this light and with this many [shards] on the stack, and not with a step. Taken once.

@@ -1,0 +1,749 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
+package dev.glassworks.auth
+
+import android.content.Context
+import dev.glassworks.KioskPrefs
+import dev.glassworks.discovery.HomeMoves
+import dev.glassworks.frame.Input
+import dev.glassworks.manage.HaUser
+import dev.glassworks.manage.WhoIs
+import dev.glassworks.secrets.SecretStore
+import dev.glassworks.setup.SetupPrefs
+import dev.glassworks.testing.AuthThread
+import dev.glassworks.testing.FakeAndroidKeyStore
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.annotation.Config
+import java.io.File
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+
+/**
+ * Integration tests for [PanelAccountCoordinator] with real [HaAuth], [KioskPrefs], [SetupPrefs],
+ * [FakeAndroidKeyStore], and [HomeMoves].
+ */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34])
+class PanelAccountIntegrationTest {
+    private val app = RuntimeEnvironment.getApplication()
+    private lateinit var prefs: KioskPrefs
+    private lateinit var ha: FakeHaAccountServer
+    private val httpField = HaAuth::class.java.getDeclaredField("http").apply { isAccessible = true }
+    private val prefsField = HaAuth::class.java.getDeclaredField("prefs").apply { isAccessible = true }
+    private lateinit var realHttp: HttpPoster
+
+    @Before
+    fun setUp() {
+        AuthThread.renew()
+        FakeAndroidKeyStore.install()
+        for (f in listOf("kiosk", "auth", "setup")) {
+            app.getSharedPreferences(f, Context.MODE_PRIVATE).edit().clear().commit()
+        }
+        realHttp = httpField.get(HaAuth) as HttpPoster
+        HaAuth.init(app)
+        prefs = KioskPrefs(app)
+        prefsField.set(HaAuth, prefs)
+        ha = FakeHaAccountServer()
+        httpField.set(HaAuth, ha.httpPoster)
+        HaAuth.dashboardClient = { _, _ -> emptyList() }
+        HaAuth.personClient = { _, _ -> WhoIs.Known(HaUser("Alex", isAdmin = true, id = ha.adminUser.id)) }
+        prefs.setHaUrl(ha.base, "mdns", "ha-uuid-1")
+
+        PanelAccountCoordinator.resetForTests()
+        PanelAccountCoordinator.clientFactory = { ha.client() }
+        PanelAccountCoordinator.background = { _, work -> work() }
+        PanelAccountCoordinator.delay = { _ -> }
+        PanelAccountCoordinator.defaultNameProvider = { "Wall panel" }
+    }
+
+    @After
+    fun tearDown() {
+        FakeAndroidKeyStore.down = false
+        PanelAccountCoordinator.resetForTests()
+        httpField.set(HaAuth, realHttp)
+        HaAuth.dashboardClient = null
+        HaAuth.personClient = null
+        runCatching { HaAuth.forgetSignOuts() }
+        runCatching { prefs.auth = null }
+        FakeAndroidKeyStore.uninstall()
+    }
+
+    private fun freshSignInAsAdmin(auth: StoredAuth = ha.adminAuth) {
+        HaAuth.storeSignIn(auth, "test")
+        PanelAccountCoordinator.onSignInChanged(app)
+        PanelAccountCoordinator.onFreshSetupSignIn(app, Input.TOUCH, setupPreview = false, inSetupFlow = true)
+    }
+
+    @Test
+    fun endToEndSwapProvesTwiceWipesEndingSignInAndNeverStoresPasswordOnDisk() {
+        val signInsBefore = HaAuth.signIns
+        freshSignInAsAdmin()
+        val afterAdminSignIn = HaAuth.signIns
+        PanelAccountCoordinator.onHaStepDone(app)
+        assertEquals(PanelAccountCoordinator.UiState.Offer(false, "Home"), PanelAccountCoordinator.state)
+
+        PanelAccountCoordinator.createAccount(app)
+        assertEquals(PanelAccountCoordinator.UiState.Done("Wall panel"), PanelAccountCoordinator.state)
+        assertEquals("swap increments signIns once", afterAdminSignIn + 1, HaAuth.signIns)
+        assertTrue(afterAdminSignIn >= signInsBefore)
+
+        // Panel holds the new non-admin refresh token, old admin is revoked AND already wiped from ending_signins
+        val current = prefs.auth!!
+        assertNotEquals(ha.adminAuth.refreshToken, current.refreshToken)
+        assertTrue("old admin revoked", ha.isRevoked(ha.adminAuth.refreshToken))
+        assertTrue("ending_signins already empty before Done", prefs.endingSignIns().orEmpty().isEmpty())
+        assertNull(SetupPrefs(app).panelAccountPending)
+        assertTrue(PanelAccountCoordinator.hasPanelAccount(app))
+        assertEquals("Wall panel", PanelAccountCoordinator.panelAccountDisplayName(app))
+
+        // Password and raw refresh tokens NEVER appear in plaintext on disk
+        val credPassword = ha.createdCredentials().single().password
+        val prefsDir = File(app.dataDir, "shared_prefs")
+        val allXml = prefsDir.listFiles().orEmpty().joinToString("\n") { it.readText() }
+        assertFalse("password never on disk", credPassword in allXml)
+        assertFalse("old admin token never plaintext", ha.adminAuth.refreshToken in allXml)
+        assertFalse("new refresh token never plaintext", current.refreshToken in allXml)
+
+        // A delayed sign-in notification for our own swap does NOT dismiss Done
+        PanelAccountCoordinator.onSignInChanged(app)
+        assertEquals(PanelAccountCoordinator.UiState.Done("Wall panel"), PanelAccountCoordinator.state)
+
+        PanelAccountCoordinator.dismiss(app)
+        assertEquals(PanelAccountCoordinator.UiState.Idle, PanelAccountCoordinator.state)
+        assertFalse(PanelAccountCoordinator.isPending)
+    }
+
+    @Test
+    fun revokedPanelAccountAfterUnconfirmedAdminRevokeSignsOutInsteadOfRestoringAdmin() {
+        ha.onRevoke = { _, _ -> 200 to "" }
+        freshSignInAsAdmin()
+        PanelAccountCoordinator.onHaStepDone(app)
+        PanelAccountCoordinator.createAccount(app)
+        assertEquals(PanelAccountCoordinator.UiState.RevokeUnconfirmed("Wall panel"), PanelAccountCoordinator.state)
+        assertEquals(listOf(ha.adminAuth), prefs.endingSignIns().orEmpty().map { it.auth })
+
+        // Later someone deletes the panel's user in HA (the documented undo path) -> new token returns 400 invalid_grant
+        val panelAuth = prefs.auth!!
+        ha.refreshTokens.remove(panelAuth.refreshToken)
+        var adminRefreshSent = false
+        ha.onRefresh = { token, defaultRefresh ->
+            if (token == ha.adminAuth.refreshToken) adminRefreshSent = true
+            defaultRefresh()
+        }
+
+        val latch = CountDownLatch(1)
+        var access: HaAuth.Access? = null
+        HaAuth.accessToken(force = true) { access = it; latch.countDown() }
+        assertTrue(latch.await(5, TimeUnit.SECONDS))
+
+        // Panel signs out cleanly; NEVER sends or restores the admin refresh token
+        val failed = access as? HaAuth.Access.Failed
+        assertNotNull(failed)
+        assertTrue("panel signed out normally", failed!!.signedOut)
+        assertNull("no sign-in restored", prefs.auth)
+        assertFalse("admin refresh token NEVER sent or reused", adminRefreshSent)
+    }
+
+    @Test
+    fun unconfirmedRevokeSealsOrdinaryEndingSignInAndContinuesViaFinishSignOuts() {
+        val realClock = HaAuth.clock
+        var now = 2_000_000L
+        HaAuth.clock = { now }
+        try {
+            var blockRevoke = true
+            ha.onRevoke = { _, defaultRevoke -> if (blockRevoke) 200 to "" else defaultRevoke() }
+
+            freshSignInAsAdmin()
+            PanelAccountCoordinator.onHaStepDone(app)
+            PanelAccountCoordinator.createAccount(app)
+            assertEquals(PanelAccountCoordinator.UiState.RevokeUnconfirmed("Wall panel"), PanelAccountCoordinator.state)
+
+            // Sealed in auth.xml inside ending_signins, NEVER plaintext
+            val authXml = File(app.dataDir, "shared_prefs/auth.xml").readText()
+            assertTrue("ending_signins sealed", "name=\"ending_signins\">${SecretStore.MARK}" in authXml)
+            assertFalse("admin token not plaintext", ha.adminAuth.refreshToken in authXml)
+            assertEquals(listOf(ha.adminAuth), prefs.endingSignIns().orEmpty().map { it.auth })
+
+            // While "One thing is left to do" is up, finishSignOuts must NOT touch or drop the claimed admin entry
+            val finishAtField = HaAuth::class.java.getDeclaredField("finishAt").apply { isAccessible = true }
+            val finishTriesField = HaAuth::class.java.getDeclaredField("finishTries").apply { isAccessible = true }
+            val inHandField = HaAuth::class.java.getDeclaredField("inHand").apply { isAccessible = true }
+            fun waitIdle() {
+                val end = System.currentTimeMillis() + 5_000L
+                while ((inHandField.get(HaAuth) as Set<*>).isNotEmpty() && System.currentTimeMillis() < end) Thread.sleep(10)
+                assertTrue("inHand drained", (inHandField.get(HaAuth) as Set<*>).isEmpty())
+            }
+            finishTriesField.setInt(HaAuth, 10)
+            repeat(12) {
+                finishAtField.setLong(HaAuth, 0L)
+                HaAuth.finishSignOuts()
+            }
+            assertEquals("claimed entry never dropped by finishSignOuts while screen is up", listOf(ha.adminAuth), prefs.endingSignIns().orEmpty().map { it.auth })
+
+            // Simulate app restart: startup recovery restores RevokeUnconfirmed, preserves account name,
+            // and leaves finishSignOuts free to end the admin sign-in even if nobody taps.
+            SetupPrefs(app).panelAccountName = null
+            HaAuth.wakeFinishSignOuts() // simulates process restart clearing in-memory panelClaimed
+            PanelAccountCoordinator.resetForTests()
+            PanelAccountCoordinator.recoverOnStartup(app)
+            assertEquals(PanelAccountCoordinator.UiState.RevokeUnconfirmed("Wall panel"), PanelAccountCoordinator.state)
+            assertEquals("panelAccountName restored by recovery", "Wall panel", PanelAccountCoordinator.panelAccountDisplayName(app))
+
+            // After restart: first proof alone must NOT settle a keepAsking entry
+            blockRevoke = false
+            HaAuth.finishSignOuts()
+            waitIdle()
+            assertTrue("old admin revoked on first proof", ha.isRevoked(ha.adminAuth.refreshToken))
+            assertEquals("entry stays until second proof >= 5 s later", listOf(ha.adminAuth), prefs.endingSignIns().orEmpty().map { it.auth })
+            assertEquals("screen stays RevokeUnconfirmed before second proof", PanelAccountCoordinator.UiState.RevokeUnconfirmed("Wall panel"), PanelAccountCoordinator.state)
+
+            // Simulate HA losing power within 1 s and reviving the admin token: second check fails and starts over
+            ha.refreshTokens[ha.adminAuth.refreshToken]?.revoked = false
+            now += 5_000L
+            HaAuth.finishSignOuts()
+            waitIdle()
+            assertEquals("revived admin entry NOT settled", listOf(ha.adminAuth), prefs.endingSignIns().orEmpty().map { it.auth })
+            assertEquals(PanelAccountCoordinator.UiState.RevokeUnconfirmed("Wall panel"), PanelAccountCoordinator.state)
+
+            // Next try revokes + proves first time again, then >= 5 s later proves second time -> settles and advances screen to Done
+            now += 30_000L
+            HaAuth.finishSignOuts()
+            waitIdle()
+            assertEquals("still waiting for second proof after re-revoke", listOf(ha.adminAuth), prefs.endingSignIns().orEmpty().map { it.auth })
+            now += 5_000L
+            HaAuth.finishSignOuts()
+            waitIdle()
+            assertTrue("finishSignOuts wiped ending_signins after second proof", prefs.endingSignIns().orEmpty().isEmpty())
+            assertNull("recovery record cleared once background proved revoke", SetupPrefs(app).panelAccountPending)
+            assertEquals("open RevokeUnconfirmed screen advanced to Done", PanelAccountCoordinator.UiState.Done("Wall panel"), PanelAccountCoordinator.state)
+
+            // A subsequent restart does NOT show RevokeUnconfirmed again
+            PanelAccountCoordinator.resetForTests()
+            PanelAccountCoordinator.recoverOnStartup(app)
+            assertEquals(PanelAccountCoordinator.UiState.Idle, PanelAccountCoordinator.state)
+        } finally {
+            HaAuth.clock = realClock
+        }
+    }
+
+    @Test
+    fun secondAdminSignInAfterUnconfirmedRevokeClearsStaleRecordAndCreatesOwnAccount() {
+        val adminB = ha.addUser(id = "admin-b", name = "Blake", groupIds = listOf("system-admin"), username = "blake")
+        val (adminBAuth, _) = ha.issueTokens(adminB.id)
+
+        // A's revoke stays unconfirmed
+        ha.onRevoke = { _, _ -> 200 to "" }
+        freshSignInAsAdmin(ha.adminAuth)
+        PanelAccountCoordinator.onHaStepDone(app)
+        PanelAccountCoordinator.createAccount(app)
+        assertEquals(PanelAccountCoordinator.UiState.RevokeUnconfirmed("Wall panel"), PanelAccountCoordinator.state)
+
+        // B signs in as admin during setup -> stale recovery cleared, B gets offered and creates a real non-admin account
+        ha.onRevoke = null
+        freshSignInAsAdmin(adminBAuth)
+        assertNull("stale recovery cleared when another admin signed in", SetupPrefs(app).panelAccountPending)
+        PanelAccountCoordinator.onHaStepDone(app)
+        assertTrue(PanelAccountCoordinator.state is PanelAccountCoordinator.UiState.Offer)
+
+        PanelAccountCoordinator.createAccount(app)
+        assertTrue("Done with B's new panel account", PanelAccountCoordinator.state is PanelAccountCoordinator.UiState.Done)
+        assertNotEquals("B's admin token is NOT active", adminBAuth.refreshToken, prefs.auth!!.refreshToken)
+        assertTrue("B's admin token revoked", ha.isRevoked(adminBAuth.refreshToken))
+    }
+
+    @Test
+    fun keystoreOutageDuringSwapKeepsAdminSignInAndCleansUpNewUser() {
+        freshSignInAsAdmin()
+        PanelAccountCoordinator.onHaStepDone(app)
+        assertTrue(PanelAccountCoordinator.state is PanelAccountCoordinator.UiState.Offer)
+
+        // Cache admin token before Keystore goes down
+        val cachedLatch = CountDownLatch(1)
+        var cached = false
+        HaAuth.accessToken(force = false) { cached = it is HaAuth.Access.Ok; cachedLatch.countDown() }
+        assertTrue(cachedLatch.await(5, TimeUnit.SECONDS))
+        assertTrue(cached)
+
+        PanelAccountCoordinator.clientFactory = {
+            PanelAccountClient(
+                http = ha.httpPoster,
+                jsonHttp = ha.jsonHttp,
+                connectWs = { url ->
+                    val ws = ha.connectWs(url)
+                    if (ha.createdCredentials().isNotEmpty()) FakeAndroidKeyStore.down = true
+                    ws
+                },
+            )
+        }
+
+        PanelAccountCoordinator.createAccount(app)
+        FakeAndroidKeyStore.down = false
+        assertEquals(PanelAccountCoordinator.UiState.FailedClean, PanelAccountCoordinator.state)
+        assertEquals("admin sign-in preserved", ha.adminAuth, prefs.auth)
+        assertFalse("admin token not revoked", ha.isRevoked(ha.adminAuth.refreshToken))
+        assertTrue("created user cleaned up", ha.createdUsers().isEmpty())
+    }
+
+    @Test
+    fun homeMoveCancelsOfferAndWipesEndingWithoutSendingTokenToNewHome() {
+        ha.onRevoke = { _, _ -> 200 to "" }
+        freshSignInAsAdmin()
+        PanelAccountCoordinator.onHaStepDone(app)
+        PanelAccountCoordinator.createAccount(app)
+        assertEquals(PanelAccountCoordinator.UiState.RevokeUnconfirmed("Wall panel"), PanelAccountCoordinator.state)
+        assertTrue(prefs.endingSignIns().orEmpty().isNotEmpty())
+
+        prefs.apiEncryption = true
+        val moves = HomeMoves(prefs)
+        prefs.setUrlSetting("http://192.0.2.99:8123", moves.changed("http://192.0.2.99:8123"))
+        assertTrue(prefs.answerLeftHome(another = true))
+        HaAuth.forgetSignOuts()
+        PanelAccountCoordinator.onPlaceEnded(app)
+
+        assertEquals(PanelAccountCoordinator.UiState.Idle, PanelAccountCoordinator.state)
+        assertTrue("ending_signins wiped on home move", prefs.endingSignIns().orEmpty().isEmpty())
+        assertNull(SetupPrefs(app).panelAccountPending)
+        assertTrue("no token sent to new home", ha.httpCalls.none { "192.0.2.99" in it })
+    }
+
+    @Test
+    fun existingPanelGuardsBlockOfferUsingRealPrefs() {
+        HaAuth.storeSignIn(ha.adminAuth, "test")
+
+        // 1. Already used as a wall panel (prefs.usedAsPanel = true)
+        app.getSharedPreferences("kiosk", Context.MODE_PRIVATE).edit().putBoolean("corner_hint_done", true).commit()
+        assertTrue(prefs.usedAsPanel)
+        PanelAccountCoordinator.onFreshSetupSignIn(app, Input.TOUCH, setupPreview = false, inSetupFlow = true)
+        PanelAccountCoordinator.onHaStepDone(app)
+        assertEquals(PanelAccountCoordinator.UiState.Idle, PanelAccountCoordinator.state)
+        app.getSharedPreferences("kiosk", Context.MODE_PRIVATE).edit().remove("corner_hint_done").commit()
+        assertFalse(prefs.usedAsPanel)
+
+        // 2. Dashboard step already answered (setup.dashboardAnswered = true)
+        SetupPrefs(app).dashboardAnswered = true
+        PanelAccountCoordinator.onFreshSetupSignIn(app, Input.TOUCH, setupPreview = false, inSetupFlow = true)
+        PanelAccountCoordinator.onHaStepDone(app)
+        assertEquals(PanelAccountCoordinator.UiState.Idle, PanelAccountCoordinator.state)
+        SetupPrefs(app).dashboardAnswered = false
+
+        // 3. Outside setup flow (inSetupFlow = false)
+        PanelAccountCoordinator.onFreshSetupSignIn(app, Input.TOUCH, setupPreview = false, inSetupFlow = false)
+        PanelAccountCoordinator.onHaStepDone(app)
+        assertEquals(PanelAccountCoordinator.UiState.Idle, PanelAccountCoordinator.state)
+
+        // 4. Setup preview (setupPreview = true)
+        PanelAccountCoordinator.onFreshSetupSignIn(app, Input.TOUCH, setupPreview = true, inSetupFlow = true)
+        PanelAccountCoordinator.onHaStepDone(app)
+        assertEquals(PanelAccountCoordinator.UiState.Idle, PanelAccountCoordinator.state)
+
+        // 5. Non-touch frame
+        PanelAccountCoordinator.onFreshSetupSignIn(app, Input.NONE, setupPreview = false, inSetupFlow = true)
+        PanelAccountCoordinator.onHaStepDone(app)
+        assertEquals(PanelAccountCoordinator.UiState.Idle, PanelAccountCoordinator.state)
+
+        // 6. Glassworks Pocket
+        app.getSharedPreferences("kiosk", Context.MODE_PRIVATE).edit().putBoolean("pocket", true).commit()
+        PanelAccountCoordinator.onFreshSetupSignIn(app, Input.TOUCH, setupPreview = false, inSetupFlow = true)
+        PanelAccountCoordinator.onHaStepDone(app)
+        assertEquals(PanelAccountCoordinator.UiState.Idle, PanelAccountCoordinator.state)
+    }
+
+    @Test
+    fun offeredAtMostOncePerSignIn() {
+        freshSignInAsAdmin()
+        PanelAccountCoordinator.onHaStepDone(app)
+        assertTrue(PanelAccountCoordinator.state is PanelAccountCoordinator.UiState.Offer)
+
+        PanelAccountCoordinator.dismiss(app)
+        assertEquals(PanelAccountCoordinator.UiState.Idle, PanelAccountCoordinator.state)
+
+        PanelAccountCoordinator.onFreshSetupSignIn(app, Input.TOUCH, setupPreview = false, inSetupFlow = true)
+        PanelAccountCoordinator.onHaStepDone(app)
+        assertEquals(PanelAccountCoordinator.UiState.Idle, PanelAccountCoordinator.state)
+    }
+
+    @Test
+    fun supersessionWithUnconfirmedCleanupShowsSupersededLeftoverState() {
+        val other = ha.addUser(id = "other-admin", name = "Sam", groupIds = listOf("system-admin"), username = "sam")
+        val (otherAuth, _) = ha.issueTokens(other.id)
+        var delayCalls = 0
+        PanelAccountCoordinator.delay = { _ ->
+            if (++delayCalls == 1) {
+                // Real HA revokes the replaced sign-in when another user signs in
+                ha.refreshTokens[ha.adminAuth.refreshToken]?.revoked = true
+                ha.accessTokens.entries.removeIf { it.value.refreshToken == ha.adminAuth.refreshToken }
+                HaAuth.storeSignIn(otherAuth, "other-user")
+                PanelAccountCoordinator.onSignInChanged(app)
+            }
+        }
+
+        freshSignInAsAdmin()
+        PanelAccountCoordinator.onHaStepDone(app)
+        PanelAccountCoordinator.createAccount(app)
+
+        assertEquals(PanelAccountCoordinator.UiState.SupersededLeftover("Wall panel"), PanelAccountCoordinator.state)
+        assertTrue(PanelAccountCoordinator.hasNotice)
+        assertEquals("newer sign-in remains active", otherAuth, prefs.auth)
+        // A later sign-in change does NOT wipe the leftover notice before Continue is tapped
+        PanelAccountCoordinator.onSignInChanged(app)
+        assertEquals(PanelAccountCoordinator.UiState.SupersededLeftover("Wall panel"), PanelAccountCoordinator.state)
+        PanelAccountCoordinator.dismiss(app)
+        assertEquals(PanelAccountCoordinator.UiState.Idle, PanelAccountCoordinator.state)
+        assertFalse(PanelAccountCoordinator.hasNotice)
+    }
+
+    @Test
+    fun signOutDuringSettleShowsSupersededLeftoverWhileSignedOutAndAcrossNextSignIn() {
+        val other = ha.addUser(id = "next-user", name = "Sam", groupIds = listOf("system-admin"), username = "sam")
+        val (otherAuth, _) = ha.issueTokens(other.id)
+        var delayCalls = 0
+        PanelAccountCoordinator.delay = { _ ->
+            if (++delayCalls == 1) {
+                // Someone signs out during the 5 s settle (revoking the cached admin token too)
+                val latch = CountDownLatch(1)
+                HaAuth.signOut("ha-button") { latch.countDown() }
+                assertTrue(latch.await(5, TimeUnit.SECONDS))
+                ha.accessTokens.entries.removeIf { it.value.refreshToken == ha.adminAuth.refreshToken }
+                PanelAccountCoordinator.onSignInChanged(app)
+            }
+        }
+
+        freshSignInAsAdmin()
+        PanelAccountCoordinator.onHaStepDone(app)
+        PanelAccountCoordinator.createAccount(app)
+
+        // Even while signed out, SupersededLeftover is active and hasNotice is true so setup shows it
+        assertNull(prefs.auth)
+        assertEquals(PanelAccountCoordinator.UiState.SupersededLeftover("Wall panel"), PanelAccountCoordinator.state)
+        assertTrue("hasNotice true while signed out", PanelAccountCoordinator.hasNotice)
+
+        // Next sign-in does NOT erase the leftover notice before the person taps Continue
+        HaAuth.storeSignIn(otherAuth, "next-signin")
+        PanelAccountCoordinator.onSignInChanged(app)
+        assertEquals(PanelAccountCoordinator.UiState.SupersededLeftover("Wall panel"), PanelAccountCoordinator.state)
+
+        PanelAccountCoordinator.dismiss(app)
+        assertEquals(PanelAccountCoordinator.UiState.Idle, PanelAccountCoordinator.state)
+    }
+
+    @Test
+    fun signInChangedBeforeRollbackNeverShowsPanelStillUsesYours() {
+        val other = ha.addUser(id = "other-2", name = "Sam", groupIds = listOf("system-admin"), username = "sam")
+        val (otherAuth, _) = ha.issueTokens(other.id)
+        // Login fails while another sign-in lands and cleanup fails -> SupersededLeftover (never FailedLeftover!)
+        ha.onLoginFlowSubmit = { flowId, _ ->
+            HaAuth.storeSignIn(otherAuth, "other-signin")
+            ha.refreshTokens[ha.adminAuth.refreshToken]?.revoked = true
+            ha.accessTokens.entries.removeIf { it.value.refreshToken == ha.adminAuth.refreshToken }
+            PanelAccountCoordinator.onSignInChanged(app)
+            200 to """{"type":"form","flow_id":"$flowId","step_id":"init","errors":{"base":"invalid_auth"}}"""
+        }
+
+        freshSignInAsAdmin()
+        PanelAccountCoordinator.onHaStepDone(app)
+        PanelAccountCoordinator.createAccount(app)
+
+        assertEquals(PanelAccountCoordinator.UiState.SupersededLeftover("Wall panel"), PanelAccountCoordinator.state)
+    }
+
+    @Test
+    fun realKeystoreOutageDuringRecoveryAndRetryKeepsRecordAndNeverClaimsDone() {
+        ha.onRevoke = { _, _ -> 200 to "" }
+        freshSignInAsAdmin()
+        PanelAccountCoordinator.onHaStepDone(app)
+        PanelAccountCoordinator.createAccount(app)
+        assertEquals(PanelAccountCoordinator.UiState.RevokeUnconfirmed("Wall panel"), PanelAccountCoordinator.state)
+
+        // Simulate restart with Android Keystore unavailable
+        PanelAccountCoordinator.resetForTests()
+        FakeAndroidKeyStore.down = true
+        PanelAccountCoordinator.recoverOnStartup(app)
+        assertNotNull("recovery record NOT dropped during real Keystore outage", SetupPrefs(app).panelAccountPending)
+        assertEquals(PanelAccountCoordinator.UiState.RevokeUnconfirmed("Wall panel"), PanelAccountCoordinator.state)
+
+        // Tapping Try again during real Keystore outage NEVER returns Done
+        PanelAccountCoordinator.retryRevoke(app)
+        assertEquals(PanelAccountCoordinator.UiState.RevokeUnconfirmed("Wall panel"), PanelAccountCoordinator.state)
+        assertNotNull("recovery record still present", SetupPrefs(app).panelAccountPending)
+        FakeAndroidKeyStore.down = false
+    }
+
+    @Test
+    fun placeEndedDuringWaitBlocksTokensEvenAtSameAddress() {
+        var delayCalls = 0
+        var callsAfterPlaceEnded = -1
+        PanelAccountCoordinator.delay = { _ ->
+            if (++delayCalls == 1) {
+                // Simulate PanelDevice.followPlace() having already cleared placeEnded while another HA sits at the same IP
+                prefs.placeEnded = false
+                PanelAccountCoordinator.onPlaceEnded(app)
+                callsAfterPlaceEnded = ha.httpCalls.size
+            }
+        }
+
+        freshSignInAsAdmin()
+        PanelAccountCoordinator.onHaStepDone(app)
+        PanelAccountCoordinator.createAccount(app)
+
+        assertEquals("no HTTP calls sent after onPlaceEnded even at same address", callsAfterPlaceEnded, ha.httpCalls.size)
+        assertEquals(PanelAccountCoordinator.UiState.SupersededLeftover("Wall panel"), PanelAccountCoordinator.state)
+    }
+
+    @Test
+    fun tryAgainWorksAfterStartupKeystoreOutageOnHalfMadeUser() {
+        val halfMade = ha.addUser(id = "half-outage", name = "Wall panel", groupIds = listOf("system-users"), username = "wall_panel_outage")
+        HaAuth.storeSignIn(ha.adminAuth, "test")
+        SetupPrefs(app).panelAccountPending = PanelAccountRecovery(
+            step = PanelAccountRecovery.Step.SIGNING_IN,
+            haBase = ha.base,
+            adminMark = PanelAccountRecovery.tokenMark(ha.adminAuth.refreshToken),
+            displayName = "Wall panel",
+            username = "wall_panel_outage",
+            userId = halfMade.id,
+            knownUserIds = setOf(ha.adminUser.id),
+            loginOwned = true,
+        ).encode()
+
+        // Cold startup while Keystore is down (fresh KioskPrefs has no cached open secret) -> FailedLeftover with empty freshSignIn
+        FakeAndroidKeyStore.down = true
+        prefs = KioskPrefs(app)
+        prefsField.set(HaAuth, prefs)
+        assertEquals(AuthRead.Unavailable, HaAuth.authState)
+        PanelAccountCoordinator.recoverOnStartup(app)
+        assertEquals(PanelAccountCoordinator.UiState.FailedLeftover("Wall panel"), PanelAccountCoordinator.state)
+
+        // Keystore returns; tapping Try again takes stored sign-in, cleans up half-made user, and finishes
+        FakeAndroidKeyStore.down = false
+        PanelAccountCoordinator.createAccount(app)
+        assertEquals(PanelAccountCoordinator.UiState.Done("Wall panel"), PanelAccountCoordinator.state)
+        assertNull("half-made user cleaned up on retry", ha.users[halfMade.id])
+    }
+
+    @Test
+    fun adminEndingSignInSurvivesOutageLongerThanFiveMinutesAndRevokesWhenHaReturns() {
+        val realClock = HaAuth.clock
+        var now = 1_000_000L
+        HaAuth.clock = { now }
+        try {
+            var haReachable = false
+            var revokeAttempts = 0
+            ha.onRevoke = { _, defaultRevoke ->
+                revokeAttempts++
+                if (haReachable) defaultRevoke() else -1 to ""
+            }
+
+            freshSignInAsAdmin()
+            PanelAccountCoordinator.onHaStepDone(app)
+            PanelAccountCoordinator.createAccount(app)
+            assertEquals(PanelAccountCoordinator.UiState.RevokeUnconfirmed("Wall panel"), PanelAccountCoordinator.state)
+
+            // User taps Continue (or restarts) while Home Assistant is down for > 5 minutes
+            PanelAccountCoordinator.dismiss(app)
+            assertEquals(PanelAccountCoordinator.UiState.Idle, PanelAccountCoordinator.state)
+            assertEquals(listOf(ha.adminAuth), prefs.endingSignIns().orEmpty().map { it.auth })
+            assertTrue("admin ending entry marked keepAsking", prefs.endingSignIns()!!.single().keepAsking)
+
+            val inHandField = HaAuth::class.java.getDeclaredField("inHand").apply { isAccessible = true }
+            fun waitIdle() {
+                val end = System.currentTimeMillis() + 5_000L
+                while ((inHandField.get(HaAuth) as Set<*>).isNotEmpty() && System.currentTimeMillis() < end) Thread.sleep(10)
+                assertTrue("inHand drained", (inHandField.get(HaAuth) as Set<*>).isEmpty())
+            }
+
+            // 10 unanswered tries at 30 s intervals (5+ minutes): entry MUST NOT be dropped
+            val beforeLoop = revokeAttempts
+            repeat(10) {
+                HaAuth.finishSignOuts()
+                waitIdle()
+                now += 30_000L
+            }
+            assertEquals("10 fast tries ran", beforeLoop + 10, revokeAttempts)
+            assertEquals("admin ending entry still kept after 10 unanswered tries", listOf(ha.adminAuth), prefs.endingSignIns().orEmpty().map { it.auth })
+
+            // Within the 10-minute slow backoff window, finishSignOuts does not fire again yet
+            now += 60_000L
+            HaAuth.finishSignOuts()
+            waitIdle()
+            assertEquals("no extra request before 10 min slow interval", beforeLoop + 10, revokeAttempts)
+
+            // 10+ minutes later, Home Assistant is back -> 1st proof revokes & waits 5 s, 2nd proof settles
+            haReachable = true
+            now += 10 * 60_000L
+            HaAuth.finishSignOuts()
+            waitIdle()
+            assertTrue("admin token revoked on 1st proof after long outage", ha.isRevoked(ha.adminAuth.refreshToken))
+            assertEquals("still held until 2nd proof >= 5 s later", listOf(ha.adminAuth), prefs.endingSignIns().orEmpty().map { it.auth })
+
+            now += 5_000L
+            HaAuth.finishSignOuts()
+            waitIdle()
+            assertTrue("ending_signins cleared once 2nd proof confirmed", prefs.endingSignIns().orEmpty().isEmpty())
+        } finally {
+            HaAuth.clock = realClock
+        }
+    }
+
+    @Test
+    fun mixedEndingSignInsDropOrdinaryAfterTenTriesKeepAdminAndTrimOrdinaryFirst() {
+        // 1. Trimming to 5 drops oldest ordinary entries before any keepAsking entry
+        val admin = StoredAuth(ha.base, ha.clientId, "tok-admin-keep")
+        val ord = (1..6).map { StoredAuth(ha.base, ha.clientId, "tok-ord-$it") }
+        val trimmed = EndingSignIn.read(
+            EndingSignIn.write(listOf(EndingSignIn(admin, "ha-uuid-1", keepAsking = true)) + ord.map { EndingSignIn(it, "ha-uuid-1") }),
+        )
+        assertEquals(5, trimmed.size)
+        assertEquals(listOf("tok-admin-keep", "tok-ord-3", "tok-ord-4", "tok-ord-5", "tok-ord-6"), trimmed.map { it.auth.refreshToken })
+        assertTrue(trimmed.first().keepAsking)
+
+        // 2. Mixed list in finishSignOuts: ordinary entry drops after 10 unanswered tries while admin entry stays and settles on 2 proofs
+        val realClock = HaAuth.clock
+        var now = 3_000_000L
+        HaAuth.clock = { now }
+        try {
+            var reachable = false
+            ha.onRevoke = { _, defaultRevoke -> if (reachable) defaultRevoke() else -1 to "" }
+            val otherUser = ha.addUser(id = "u-ord", name = "Jordan", groupIds = listOf("system-users"), username = "jordan")
+            val (ordAuth, _) = ha.issueTokens(otherUser.id)
+
+            freshSignInAsAdmin()
+            PanelAccountCoordinator.onHaStepDone(app)
+            PanelAccountCoordinator.createAccount(app)
+            PanelAccountCoordinator.dismiss(app)
+
+            // Put an ordinary ending sign-in alongside the admin keepAsking entry
+            val mixed = listOf(EndingSignIn(ordAuth, "ha-uuid-1", keepAsking = false)) + prefs.endingSignIns().orEmpty()
+            app.getSharedPreferences("auth", Context.MODE_PRIVATE).edit()
+                .putString("ending_signins", EndingSignIn.write(mixed)).commit()
+            prefs = KioskPrefs(app)
+            prefsField.set(HaAuth, prefs)
+            assertEquals(2, prefs.endingSignIns()!!.size)
+
+            val inHandField = HaAuth::class.java.getDeclaredField("inHand").apply { isAccessible = true }
+            fun waitIdle() {
+                val end = System.currentTimeMillis() + 5_000L
+                while ((inHandField.get(HaAuth) as Set<*>).isNotEmpty() && System.currentTimeMillis() < end) Thread.sleep(10)
+            }
+            repeat(10) {
+                HaAuth.finishSignOuts()
+                waitIdle()
+                now += 30_000L
+            }
+            assertEquals("ordinary entry dropped after 10 tries, admin kept", listOf(ha.adminAuth), prefs.endingSignIns().orEmpty().map { it.auth })
+
+            reachable = true
+            now += 10 * 60_000L
+            HaAuth.finishSignOuts()
+            waitIdle()
+            assertEquals("waiting for 2nd proof", listOf(ha.adminAuth), prefs.endingSignIns().orEmpty().map { it.auth })
+            now += 5_000L
+            HaAuth.finishSignOuts()
+            waitIdle()
+            assertTrue("admin entry settled after 2nd proof", prefs.endingSignIns().orEmpty().isEmpty())
+        } finally {
+            HaAuth.clock = realClock
+        }
+    }
+
+    @Test
+    fun unexplainedMissingEndingEntryNeverCountsAsDoneAndChangedAddressLogsOnce() {
+        val realClock = HaAuth.clock
+        var now = 4_000_000L
+        HaAuth.clock = { now }
+        try {
+            ha.onRevoke = { _, _ -> 200 to "" }
+            freshSignInAsAdmin()
+            PanelAccountCoordinator.onHaStepDone(app)
+            PanelAccountCoordinator.createAccount(app)
+            assertEquals(PanelAccountCoordinator.UiState.RevokeUnconfirmed("Wall panel"), PanelAccountCoordinator.state)
+
+            // Delete ending_signins without finishSignOuts proving it -> Try again MUST stay RevokeUnconfirmed
+            assertTrue(prefs.forgetEnding { true })
+            PanelAccountCoordinator.retryRevoke(app)
+            assertEquals("unexplained missing entry never counts as Done", PanelAccountCoordinator.UiState.RevokeUnconfirmed("Wall panel"), PanelAccountCoordinator.state)
+
+            // Separate check: changed address logs notRevoked only once across repeated slow retries
+            PanelAccountCoordinator.dismiss(app)
+            HaAuth.forgetSignOuts()
+            app.getSharedPreferences("auth", Context.MODE_PRIVATE).edit()
+                .putString("ending_signins", EndingSignIn.write(listOf(EndingSignIn(ha.adminAuth, "ha-uuid-1", keepAsking = true)))).commit()
+            prefs = KioskPrefs(app)
+            prefsField.set(HaAuth, prefs)
+            prefs.setHaUrl("http://192.0.2.77:8123", "manual", "ha-uuid-1")
+
+            val movedLoggedField = HaAuth::class.java.getDeclaredField("movedLogged").apply { isAccessible = true }
+            val inHandField = HaAuth::class.java.getDeclaredField("inHand").apply { isAccessible = true }
+            fun waitIdle() {
+                val end = System.currentTimeMillis() + 5_000L
+                while ((inHandField.get(HaAuth) as Set<*>).isNotEmpty() && System.currentTimeMillis() < end) Thread.sleep(10)
+            }
+            val finishAtField = HaAuth::class.java.getDeclaredField("finishAt").apply { isAccessible = true }
+            finishAtField.setLong(HaAuth, 0L)
+            repeat(3) {
+                HaAuth.finishSignOuts()
+                waitIdle()
+                now += 10 * 60_000L
+            }
+            assertTrue("address change recorded so notRevoked logs only once", ha.adminAuth.refreshToken in (movedLoggedField.get(HaAuth) as Set<*>))
+            assertTrue("no revoke sent to changed address", ha.httpCalls.none { "192.0.2.77" in it })
+        } finally {
+            HaAuth.clock = realClock
+        }
+    }
+
+    @Test
+    fun accountSwitchDoesNotFireDuplicateRevokeReplacedAndSkipsEndingEntries() {
+        var revokeCalls = 0
+        ha.onRevoke = { token, defaultRevoke ->
+            if (token == ha.adminAuth.refreshToken) revokeCalls++
+            defaultRevoke()
+        }
+
+        freshSignInAsAdmin()
+        PanelAccountCoordinator.onHaStepDone(app)
+        PanelAccountCoordinator.createAccount(app)
+        assertEquals(PanelAccountCoordinator.UiState.Done("Wall panel"), PanelAccountCoordinator.state)
+
+        // Flush HaAuth's auth thread to verify swapPanelAccount queued no duplicate revokeReplaced
+        val latch = CountDownLatch(1)
+        HaAuth.accessToken(force = false) { latch.countDown() }
+        assertTrue(latch.await(5, TimeUnit.SECONDS))
+        assertEquals("account switch sends exactly one admin revoke (no revokeReplaced)", 1, revokeCalls)
+
+        // Even while an admin keepAsking entry is still unconfirmed in ending_signins, revokeReplaced skips it
+        revokeCalls = 0
+        ha.onRevoke = { token, _ ->
+            if (token == ha.adminAuth.refreshToken) revokeCalls++
+            200 to ""
+        }
+        val otherUser = ha.addUser(id = "u-next", name = "Casey", groupIds = listOf("system-users"), username = "casey")
+        val (nextAuth, _) = ha.issueTokens(otherUser.id)
+        app.getSharedPreferences("auth", Context.MODE_PRIVATE).edit()
+            .putString("ending_signins", EndingSignIn.write(listOf(EndingSignIn(ha.adminAuth, "ha-uuid-1", keepAsking = true)))).commit()
+        prefs = KioskPrefs(app)
+        prefsField.set(HaAuth, prefs)
+
+        val authChangeClass = HaAuth::class.java.declaredClasses.single { it.simpleName == "AuthChange" }
+        val ctor = authChangeClass.declaredConstructors.single { it.parameterCount == 13 }.apply { isAccessible = true }
+        val fakeChange = ctor.newInstance(ha.adminAuth, nextAuth, 2L, ha.adminAuth.refreshToken, true, false, false, true, true, false, false, false, "ha-uuid-1")
+        val revokeReplaced = HaAuth::class.java.getDeclaredMethod("revokeReplaced", authChangeClass, StoredAuth::class.java, String::class.java).apply { isAccessible = true }
+        revokeReplaced.invoke(HaAuth, fakeChange, nextAuth, ha.base)
+
+        val latch2 = CountDownLatch(1)
+        HaAuth.accessToken(force = false) { latch2.countDown() }
+        assertTrue(latch2.await(5, TimeUnit.SECONDS))
+        assertEquals("revokeReplaced skips an admin token already tracked in ending_signins", 0, revokeCalls)
+    }
+}

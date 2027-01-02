@@ -394,5 +394,6 @@
   "settings.wifi.forgetRefused": "Android pozwala usunąć sieć tylko aplikacji, która ją zapisała. Tę sieć zapisano poza Glassworks, np. podczas pierwszej konfiguracji panelu.",
   "settings.wifi.forgetInUse": "Panel korzysta teraz z tej sieci. Najpierw połącz go z inną.",
   "settings.wifi.forgetUntilRestart": "Usunięto sieć, ale Android nie mógł zapisać zmiany. Po ponownym uruchomieniu panelu sieć może wrócić na listę.",
-  "settings.wifi.forgetUnknown": "Panel nie może ustalić, z którą siecią jest teraz połączony, więc nic nie usunięto. Spróbuj za chwilę."
+  "settings.wifi.forgetUnknown": "Panel nie może ustalić, z którą siecią jest teraz połączony, więc nic nie usunięto. Spróbuj za chwilę.",
+  "settings.reset.confirm.panel_account": "Własny użytkownik panelu „{name}” pozostaje w Home Assistant, dopóki go tam nie usuniesz."
 }

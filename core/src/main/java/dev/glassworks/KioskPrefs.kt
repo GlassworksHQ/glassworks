@@ -734,7 +734,7 @@ class KioskPrefs(
      * [auth], and with [retire] the home's web pages start over with nothing saved, in the same edit ([WebContexts]). [ending] is
      * the sign-in somebody signs out of, which Home Assistant still has to hear of: kept in that edit too ([endingSignIns]).
      */
-    fun storeAuth(v: StoredAuth?, retire: Boolean, ending: StoredAuth? = null) {
+    fun storeAuth(v: StoredAuth?, retire: Boolean, ending: StoredAuth? = null, keepEnding: Boolean = false) {
         homes?.let { h ->
             // Signed in with no home there: its Home Assistant is the first one.
             if (v != null && h.current == null && h.add(v.haBase, "") == null) throw SignInNotStored(T("auth.store.cant_store"))
@@ -754,7 +754,7 @@ class KioskPrefs(
         reset?.save(e)
         if (v == null) e.remove("refresh_token").remove("ha_base").remove("client_id")
         else e.putString("refresh_token", v.refreshToken).putString("ha_base", v.haBase).putString("client_id", v.clientId)
-        if (ending != null) e.putString(KEY_ENDING, EndingSignIn.write(endingSignIns().orEmpty() + EndingSignIn(ending, signInsHome())))
+        if (ending != null) e.putString(KEY_ENDING, EndingSignIn.write(endingSignIns().orEmpty() + EndingSignIn(ending, signInsHome(), keepAsking = keepEnding)))
         if (!e.commit()) {
             val back = authSp.raw.edit()
             for (key in listOf("refresh_token", "ha_base", "client_id", KEY_ENDING)) back.putString(key, before[key] as String?)
@@ -781,11 +781,15 @@ class KioskPrefs(
         is SecretPrefs.Secret.Value -> EndingSignIn.read(s.text)
     }
 
-    /** Nothing is left to do about those of [endingSignIns] that [which] names. */
-    @JvmSynthetic internal fun forgetEnding(which: (StoredAuth) -> Boolean) {
-        val now = endingSignIns() ?: return
+    /** Nothing is left to do about those of [endingSignIns] that [which] names. False when the key store couldn't open or save them. */
+    @JvmSynthetic internal fun forgetEnding(which: (StoredAuth) -> Boolean): Boolean {
+        val now = endingSignIns() ?: return false
         val left = now.filterNot { which(it.auth) }
-        if (left.size < now.size) authSp.edit().run { if (left.isEmpty()) remove(KEY_ENDING) else putString(KEY_ENDING, EndingSignIn.write(left)) }.commit()
+        return if (left.size < now.size) {
+            authSp.edit().run { if (left.isEmpty()) remove(KEY_ENDING) else putString(KEY_ENDING, EndingSignIn.write(left)) }.commit()
+        } else {
+            true
+        }
     }
 
     /** True when a sign-in is stored, readable or temporarily locked behind Keystore ([FirstRun]). */

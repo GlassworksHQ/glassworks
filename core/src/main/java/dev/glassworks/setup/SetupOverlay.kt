@@ -156,6 +156,8 @@ class SetupOverlay(
         val helped: Boolean = false,
         /** Opened on demand from Settings while offline on a PIN-locked panel: show a Close button to re-lock it. */
         val closable: Boolean = false,
+        /** Current state of the wall-panel account setup step ([SetupFlow.ACCOUNT]). */
+        val account: dev.glassworks.auth.PanelAccountCoordinator.UiState = dev.glassworks.auth.PanelAccountCoordinator.UiState.Idle,
     )
 
     var onChooseNetwork: (() -> Unit)? = null
@@ -194,6 +196,10 @@ class SetupOverlay(
     var onPanesDone: (() -> Unit)? = null
     /** A pane's step was answered on the screen ([SetupHost.next]). */
     var onStepDone: (() -> Unit)? = null
+    /** Wall-panel account setup actions ([SetupFlow.ACCOUNT]). */
+    var onAccountCreate: (() -> Unit)? = null
+    var onAccountRetryRevoke: (() -> Unit)? = null
+    var onAccountDismiss: (() -> Unit)? = null
     internal var onApprovalStep: ((ApprovalStep) -> Unit)? = null
 
     /**
@@ -269,6 +275,7 @@ class SetupOverlay(
         stepsById.filter { (_, v) -> v.first != OWN && (model?.preview == true || wanted(v.first)) }.keys.toList(),
         // Nothing to add (they need Android 8, and one that is there already isn't offered): no such step.
         ownIds.filter { it != ShardsStep.ID || shards == null || shards.left.isNotEmpty() },
+        account = model?.let { it.step == SetupFlow.ACCOUNT || it.account !is dev.glassworks.auth.PanelAccountCoordinator.UiState.Idle } == true,
     )
 
     // ---- the pieces
@@ -414,6 +421,12 @@ class SetupOverlay(
         onHotspot = { onHotspotAction?.invoke(it) }
         onImprov = { onImprovAction?.invoke(it) }
     }
+    private val accountScene: PanelAccountScene = PanelAccountScene(
+        scenes = scenes,
+        onCreate = { if (model?.preview != true) onAccountCreate?.invoke() },
+        onRetryRevoke = { if (model?.preview != true) onAccountRetryRevoke?.invoke() },
+        onDismiss = { if (model?.preview == true) advance() else onAccountDismiss?.invoke() },
+    )
 
     /** Setup is up for want of Wi-Fi: a phone nearby may send it ([dev.glassworks.provisioning.ImprovController.listen]). */
     val asksForWifi: Boolean get() = model?.let { isShowing && !it.preview && !it.wifi.online && it.step == SetupFlow.WIFI } == true
@@ -1422,7 +1435,8 @@ class SetupOverlay(
         previewChip.visibility = if (m.preview || m.closable) View.VISIBLE else View.GONE
         back.contentDescription = T("onboarding.back")
         // Not while the step does what its button asked for: it goes on by itself, and would take whoever left it along.
-        val works = primary in used && primary.waits
+        val works = (primary in used && primary.waits) ||
+            (m.step == SetupFlow.ACCOUNT && m.account is dev.glassworks.auth.PanelAccountCoordinator.UiState.Working)
         showArrow(input == Input.TOUCH && moment != Moment.HELLO && moment != Moment.ADDED && !covered && m.step != SetupFlow.DONE && !works && (wifiBack || searchBack || inStep != null || previous() != null))
         bindStage(m)
     }
@@ -1674,6 +1688,7 @@ class SetupOverlay(
                 shown == SetupFlow.HA -> bindHa(m, done)
                 else -> { bindSignin(m, done); null }
             }
+            SetupFlow.ACCOUNT -> scene { accountScene.bind(m.account, ::waits) }
             SetupFlow.PANES -> bindPanes(m, entered)
             else -> {
                 // A pane's step fills the card itself (SetupCard.content), slot included, and sets its status

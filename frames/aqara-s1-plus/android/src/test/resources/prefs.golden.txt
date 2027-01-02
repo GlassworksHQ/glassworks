@@ -180,6 +180,9 @@ setup|first_run|String|null
 setup|later_permissions|StringSet|null
 setup|location_looked|Boolean|false
 setup|opening|String|null
+setup|panel_account_answered|String|null
+setup|panel_account_name|String|null
+setup|panel_account_pending|String|null
 setup|refused_permissions|StringSet|null
 setup|signed_in_once|Boolean|false
 setup|this_device_answered|Boolean|false

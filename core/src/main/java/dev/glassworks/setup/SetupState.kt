@@ -48,6 +48,8 @@ object SetupFlow {
     const val WIFI = "wifi"
     /** Home Assistant's second sub-step: Home Assistant adds the panel. */
     const val HA = "ha"
+    /** Home Assistant's third sub-step (wall panels only, once per fresh admin sign-in): give the panel its own account. */
+    const val ACCOUNT = "account"
     /** Home Assistant's first sub-step: sign in. */
     const val SIGNIN = "signin"
     /** Panes' first sub-step: which panes are on (one card per PaneDefinition.setupChoice). */
@@ -60,7 +62,7 @@ object SetupFlow {
      */
     fun group(id: String, own: Collection<String> = emptyList()): String? = when (id) {
         WIFI, DONE -> null
-        HA, SIGNIN -> HA
+        HA, SIGNIN, ACCOUNT -> HA
         in own -> null
         else -> PANES
     }
@@ -70,10 +72,16 @@ object SetupFlow {
      * ids of the steps of the panes that are on, which follow the Panes step in its group; [own]: the device's
      * steps (#403's This device, #422's Silent updates), each a row of its own after Panes.
      */
-    fun ids(panes: Boolean, paneSteps: List<String> = emptyList(), own: List<String> = emptyList()): List<String> =
-        listOf(WIFI, SIGNIN, HA) + (if (panes) listOf(PANES) + paneSteps else emptyList()) + own + DONE
+    fun ids(
+        panes: Boolean,
+        paneSteps: List<String> = emptyList(),
+        own: List<String> = emptyList(),
+        account: Boolean = false,
+    ): List<String> =
+        listOf(WIFI, SIGNIN, HA) + (if (account) listOf(ACCOUNT) else emptyList()) +
+            (if (panes) listOf(PANES) + paneSteps else emptyList()) + own + DONE
 
-    private val CORE = setOf(WIFI, HA, PANES, SIGNIN, DONE)
+    private val CORE = setOf(WIFI, HA, ACCOUNT, PANES, SIGNIN, DONE)
 
     /**
      * The panes' [steps] that setup can take, in order. A step is left out, with why in [skipped], when
@@ -99,9 +107,15 @@ object SetupFlow {
     }
 
     /** A step id from `--es setup_step <id>` (a pane's step too, e.g. `radio`, or the device's, `silent_updates`), or null. */
-    fun parse(s: String?, panes: Boolean, paneSteps: List<String> = emptyList(), own: List<String> = emptyList()): String? {
+    fun parse(
+        s: String?,
+        panes: Boolean,
+        paneSteps: List<String> = emptyList(),
+        own: List<String> = emptyList(),
+        account: Boolean = false,
+    ): String? {
         val t = s?.trim() ?: return null
-        return ids(panes, paneSteps, own).firstOrNull { it.equals(t, ignoreCase = true) }
+        return ids(panes, paneSteps, own, account).firstOrNull { it.equals(t, ignoreCase = true) }
     }
 }
 
@@ -210,6 +224,10 @@ data class SetupInputs(
     val wifiSetupRequested: Boolean = false,
     /** How long stored credentials have been unreadable (`prefs.authUnavailable`) continuously; 0 when readable or absent. */
     val authUnavailableForMs: Long = 0L,
+    /** Setup has an unanswered panel-account offer, active creation, or unconfirmed admin revoke after Add this panel. */
+    val accountPending: Boolean = false,
+    /** Setup has a leftover-user notice that must show even while nobody is signed in. */
+    val accountNotice: Boolean = false,
 )
 
 data class SetupRules(
@@ -301,6 +319,7 @@ object SetupState {
         val askedHow = online && i.haKnown && i.addRequested
         if ((askedHow || haGrace && (i.uptimeMs >= rules.haGraceMs || i.addingBegan)) && !panelLoginOpen) reasons += "not added to home assistant"
         if (online && i.haKnown && wantsSignin) reasons += "sign-in needed"
+        if (i.accountNotice || (wifiDone && i.signedIn && haDone && i.accountPending)) reasons += "panel_account"
         // Before Continue on Panes every pending step asks; after it, only those of panes that are on.
         val asking = if (i.panesChosen) pendingWanted else pending
         if (wifiDone && haDone && asking != null) reasons += asking.reason
@@ -322,9 +341,11 @@ object SetupState {
         val signinDone = i.signedIn ||
             (wifiDone && i.haKnown && !wantsSignin && !signinUnknown && (!laterWaiting || loaded || i.usePanelLogin))
         val step = when {
+            i.accountNotice -> SetupFlow.ACCOUNT
             !wifiDone -> SetupFlow.WIFI
             !signinDone -> SetupFlow.SIGNIN
             !haDone -> SetupFlow.HA
+            i.accountPending && i.signedIn -> SetupFlow.ACCOUNT
             !panesDone -> SetupFlow.PANES
             pendingWanted != null -> pendingWanted.id
             ownPending != null -> ownPending.id

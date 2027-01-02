@@ -394,5 +394,6 @@
   "settings.wifi.forgetRefused": "O Android só permite esquecer uma rede pelo app que a salvou. Esta rede foi salva fora do Glassworks, por exemplo, na configuração inicial do painel.",
   "settings.wifi.forgetInUse": "O painel está usando essa rede. Mude para outra primeiro.",
   "settings.wifi.forgetUntilRestart": "Rede esquecida, mas o Android não conseguiu salvar a alteração. A rede pode reaparecer quando o painel reiniciar.",
-  "settings.wifi.forgetUnknown": "O painel não conseguiu identificar a rede atual. Nenhuma rede foi esquecida. Tente de novo em instantes."
+  "settings.wifi.forgetUnknown": "O painel não conseguiu identificar a rede atual. Nenhuma rede foi esquecida. Tente de novo em instantes.",
+  "settings.reset.confirm.panel_account": "O usuário próprio do painel “{name}” continua no Home Assistant até você excluí-lo lá."
 }

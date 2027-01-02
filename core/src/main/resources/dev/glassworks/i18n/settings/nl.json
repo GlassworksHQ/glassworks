@@ -394,5 +394,6 @@
   "settings.wifi.forgetRefused": "Android staat alleen toe dat de app die het netwerk heeft opgeslagen het ook verwijdert. Dit netwerk is buiten Glassworks opgeslagen, bijvoorbeeld toen je het paneel voor het eerst instelde.",
   "settings.wifi.forgetInUse": "Het paneel is nu met dat netwerk verbonden. Schakel eerst over naar een ander netwerk.",
   "settings.wifi.forgetUntilRestart": "Netwerk vergeten. Android kon de wijziging niet opslaan, dus na een herstart van het paneel kan het netwerk weer in de lijst staan.",
-  "settings.wifi.forgetUnknown": "Het paneel kan nu niet bepalen met welk netwerk het verbonden is. Er is geen netwerk vergeten. Probeer het zo opnieuw."
+  "settings.wifi.forgetUnknown": "Het paneel kan nu niet bepalen met welk netwerk het verbonden is. Er is geen netwerk vergeten. Probeer het zo opnieuw.",
+  "settings.reset.confirm.panel_account": "De eigen gebruiker van het paneel “{name}” blijft in Home Assistant tot je die daar verwijdert."
 }

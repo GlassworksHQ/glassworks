@@ -394,5 +394,6 @@
   "settings.wifi.forgetRefused": "Solo la aplicación que guardó la red puede hacer que Android la olvide. Esta red se guardó fuera de Glassworks, por ejemplo, durante la configuración inicial del panel.",
   "settings.wifi.forgetInUse": "El panel está conectado a esa red. Cambia primero a otra.",
   "settings.wifi.forgetUntilRestart": "El panel ha olvidado la red, pero Android no ha podido guardar el cambio. Puede que vuelva a aparecer al reiniciar el panel.",
-  "settings.wifi.forgetUnknown": "El panel no ha podido determinar a qué red está conectado y no ha olvidado ninguna. Vuelve a intentarlo en un momento."
+  "settings.wifi.forgetUnknown": "El panel no ha podido determinar a qué red está conectado y no ha olvidado ninguna. Vuelve a intentarlo en un momento.",
+  "settings.reset.confirm.panel_account": "El usuario propio del panel «{name}» sigue en Home Assistant hasta que lo elimines allí."
 }

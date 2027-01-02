@@ -394,5 +394,6 @@
   "settings.wifi.forgetRefused": "Android låter bara appen som sparade ett nätverk glömma det. Det här nätverket sparades utanför Glassworks, till exempel när panelen konfigurerades första gången.",
   "settings.wifi.forgetInUse": "Panelen är ansluten till det nätverket just nu. Byt till ett annat först.",
   "settings.wifi.forgetUntilRestart": "Nätverket har tagits bort, men Android kunde inte spara ändringen. Nätverket kan därför dyka upp igen när panelen startar om.",
-  "settings.wifi.forgetUnknown": "Panelen kan inte avgöra vilket nätverk den är ansluten till just nu. Inget nätverk togs bort. Försök igen om en stund."
+  "settings.wifi.forgetUnknown": "Panelen kan inte avgöra vilket nätverk den är ansluten till just nu. Inget nätverk togs bort. Försök igen om en stund.",
+  "settings.reset.confirm.panel_account": "Panelens egen användare ”{name}” finns kvar i Home Assistant tills du tar bort den där."
 }

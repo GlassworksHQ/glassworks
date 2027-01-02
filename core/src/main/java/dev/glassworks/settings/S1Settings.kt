@@ -127,6 +127,7 @@ object S1Settings {
             screensavers = runtime.extensions?.let { it::screensavers },
             screenBlueprints = blueprints(CoreSettings.SCREEN),
             account = runtime.dashboardAccount::shown,
+            panelAccountName = { dev.glassworks.auth.PanelAccountCoordinator.panelAccountDisplayName(context) },
             product = runtime.build.product,
             screenLock = { dev.glassworks.platform.ScreenLock.secure(context) },
             wakeBlocked = { frame.wakeNeedsNotifications && !dev.glassworks.platform.Platform.notificationsAllowed(context) },
@@ -221,6 +222,7 @@ object S1Settings {
     fun clearSettings(prefs: KioskPrefs, context: Context, holder: dev.glassworks.discovery.LeftHome? = null): Boolean {
         val app = context.applicationContext
         HaAuth.forgetSignOuts()
+        dev.glassworks.auth.PanelAccountCoordinator.onFactoryReset(app)
         return (if (holder != null) prefs.resetSettings(holder) else prefs.resetSettings()) && SetupPrefs(app).reset() && HaAuth.forgetPendingSignIns(app) &&
             dev.glassworks.web.HaPageData.forget(app) && ResetFiles.clear(app)
     }

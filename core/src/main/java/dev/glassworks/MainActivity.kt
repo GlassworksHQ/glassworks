@@ -389,6 +389,10 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput, dev.gla
         greeted = false
         leaveDenied()
         endAccountSwitch()
+        dev.glassworks.auth.PanelAccountCoordinator.onSignInChanged(this)
+        if (signedIn) dev.glassworks.auth.PanelAccountCoordinator.onFreshSetupSignIn(
+            this, input, setupPreview = setupPreview, inSetupFlow = setupShowing || setupHidForLogin || usePanelLogin,
+        )
         // The sign-in changed: the next page is another one's (the dashboard, or the sign-in page), shown in full.
         pageShown = false
         // A test's dashboard stays on screen: the page follows the sign-in once the test ends (onTestDashboard).
@@ -1059,6 +1063,9 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput, dev.gla
             onHotspotAction = ::onHotspotAction
             onPanesDone = { if (!setupPreview) refreshSetup() }
             onStepDone = { refreshSetup() }
+            onAccountCreate = { dev.glassworks.auth.PanelAccountCoordinator.createAccount(this@MainActivity) }
+            onAccountRetryRevoke = { dev.glassworks.auth.PanelAccountCoordinator.retryRevoke(this@MainActivity) }
+            onAccountDismiss = { dev.glassworks.auth.PanelAccountCoordinator.dismiss(this@MainActivity); refreshSetup() }
             page = ::dashboardState
             onLeaving = {
                 behindPlate?.let(loadingOverlay::show)
@@ -1139,6 +1146,8 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput, dev.gla
             neverSetUp = neverSetUp() || (welcomeDue && !wifiSetupLocked()),
             wifiSetupLocked = wifiSetupLocked(),
             wifiSetupRequested = wifiSetupUnlocked && !w.online,
+            accountPending = dev.glassworks.auth.PanelAccountCoordinator.isPending,
+            accountNotice = dev.glassworks.auth.PanelAccountCoordinator.hasNotice,
         )
     }
 
@@ -1292,6 +1301,9 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput, dev.gla
         if (d.show || d.step == SetupFlow.DONE) setupHidForLogin = false
         val adding = !d.haDone && (setupAnswers.addingBegan || d.show && d.step == SetupFlow.HA)
         if (setupAnswers.addingBegan != adding) setupAnswers.addingBegan = adding
+        if (d.haDone && HaAuth.signedIn && !setupPreview) {
+            dev.glassworks.auth.PanelAccountCoordinator.onHaStepDone(this)
+        }
         if (d.show) {
             VitroSentinel.setupShown() // no dashboard on this start: its end isn't a Vitro failure
             runtime.dashboardLoading = false
@@ -1409,6 +1421,7 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput, dev.gla
             leftHome = if (!preview && asksAboutLeftHome()) prefs.leftHome else null,
             helped = SetupChannelServer.inUse,
             closable = !preview && step == SetupFlow.WIFI && !wifiJoinInFlight() && canLeaveWifiSetup(),
+            account = if (preview) dev.glassworks.auth.PanelAccountCoordinator.UiState.Offer(false, null) else dev.glassworks.auth.PanelAccountCoordinator.state,
         )
 
     // ---- setup: the panel's own Wi-Fi (#197)
@@ -1488,7 +1501,7 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput, dev.gla
      */
     private fun applySetupPreview(intent: Intent) {
         val asked = intent.getStringExtra("setup_step")
-        val step = SetupFlow.parse(asked, setupPanes.isNotEmpty(), paneSteps.map { it.id }, previewOwnSteps())
+        val step = SetupFlow.parse(asked, setupPanes.isNotEmpty(), paneSteps.map { it.id }, previewOwnSteps(), account = true)
         if (asked == WELCOME && intent.getBooleanExtra("welcome_measure", false)) {
             // What each level costs on this panel, in the log and out of sight (tools/perf/welcome.py). Changes nothing.
             WelcomeGlass(this).measure(WelcomeShow.Layout.about(root.width / dp(), root.height / dp()), root.width, root.height)
