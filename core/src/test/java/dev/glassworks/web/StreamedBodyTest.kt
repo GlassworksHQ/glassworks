@@ -12,6 +12,10 @@ import org.junit.Assert.fail
 import org.junit.Test
 import java.io.ByteArrayInputStream
 import java.io.IOException
+import java.net.InetAddress
+import java.util.concurrent.atomic.AtomicLong
+import javax.net.SocketFactory
+import kotlin.concurrent.thread
 
 /** A body the server streams to its handler (a shard's upload, #940), and the multipart form a page with no scripts sends. */
 class StreamedBodyTest {
@@ -38,6 +42,35 @@ class StreamedBodyTest {
             fail("a large body elsewhere is still refused")
         } catch (_: IOException) {
         }
+    }
+
+    /** Dropped for so long in all, however its bytes trickle in, and its answer is still there to read; a second limit gives no more time. */
+    @Test fun aBodyIsDroppedForNoLongerThanItsTime() {
+        val took = AtomicLong()
+        val server = HttpServer(0, { req ->
+            val from = System.nanoTime()
+            req.bodyWithin(400)
+            req.dropBody(10)
+            assertTrue("a longer one isn't read", System.nanoTime() - from < 300_000_000)
+            req.bodyWithin(60_000)
+            req.dropBody(1_000_000)
+            took.set((System.nanoTime() - from) / 1_000_000)
+            HttpResponse.text(422, "no")
+        }, bindAddress = InetAddress.getLoopbackAddress(), streamed = { true })
+        server.start()
+        try {
+            SocketFactory.getDefault().createSocket("127.0.0.1", server.localPort).use { s ->
+                s.soTimeout = 10_000
+                val out = s.getOutputStream().apply { write("POST /u HTTP/1.1\r\nHost: x\r\nContent-Length: 1000\r\n\r\n".toByteArray()); flush() }
+                val trickle = thread { try { repeat(100) { out.write(1); out.flush(); Thread.sleep(50) } } catch (_: IOException) { /* answered */ } }
+                assertTrue(s.getInputStream().bufferedReader().readLine().startsWith("HTTP/1.1 422"))
+                s.close()
+                trickle.join()
+            }
+        } finally {
+            server.stop()
+        }
+        assertTrue("${took.get()} ms", took.get() in 300..5_000)
     }
 
     private fun form(file: ByteArray, boundary: String, field: String = "package") =

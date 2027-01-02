@@ -198,7 +198,7 @@ Home Assistant applies `disabled_by_default` only when an entity is registered f
 | `select` **Screen rotation** | `screen_rotation` | Overrides the frame's orientation live (`Default`, `Landscape`, `Landscape (flipped)`, `Portrait`, `Portrait (flipped)`, plus `Auto` on devices with a working accelerometer). |
 | `text` **Dashboard URL** | `dashboard_url` | Loads a specific dashboard URL (`auto` loads your default Home Assistant dashboard). Encrypted connection only ([why](#what-works-without-encryption)). |
 | `select` **Dashboard** | `dashboard` | Lists `Default` plus every Lovelace dashboard fetched from Home Assistant (and `Custom` if a custom URL is saved). Selecting an option saves and reloads immediately. |
-| `number` **Zoom** (`0` = auto) | `zoom` | Overrides CSS display scale ratio, from `0.5` to `3`, and restarts the app. |
+| `number` **Zoom** (`0` = auto) | `zoom` | Overrides CSS display scale ratio, from `0.5` to `3`, and restarts the app. Below `0.25` counts as `0`, and from there up to `0.5` as `0.5`. |
 | `button` **Reload dashboard** | `reload_dashboard` | Reloads the active dashboard web page. |
 | `button` **Open device settings** | `open_settings` | Opens the device's own Android settings app on screen (encrypted connection only). On the S1 Plus that's Aqara's: [don't open its WLAN page](manage.md#changing-the-panels-wi-fi). |
 | `button` **Restart app** | `restart_app` | Restarts the Glassworks kiosk process. |

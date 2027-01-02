@@ -70,6 +70,11 @@ internal fun panelWords(): JSONObject {
         put("copy", manageText("manage.panels.copy"))
         put("skip", manageText("manage.panels.skip"))
         put("own", manageText("manage.panels.own"))
+        put("ownDashboard", manageText("manage.panels.ownDashboard"))
+        put("ownRotation", manageText("manage.panels.ownRotation"))
+        put("ownRelay", manageText("manage.panels.ownRelay"))
+        put("ownSpeaker", manageText("manage.panels.ownSpeaker"))
+        put("ownOther", manageText("manage.panels.ownOther"))
         put("copied", manageText("manage.panels.copied"))
         put("pending", manageText("manage.panels.pending"))
         put("asks", manageText("manage.panels.asks"))
@@ -97,6 +102,7 @@ internal fun panelWords(): JSONObject {
         put("unsupported", manageText("manage.panels.unsupported"))
         put("withOthers", manageText("manage.backup.withOthers"))
         put("cant", manageText("manage.panels.cant"))
+        put("cantDim", manageText("manage.panels.cantDim"))
         put("restart", manageText("manage.panels.restart"))
         put("copyTo", manageText("manage.panels.copyTo"))
         put("questions", manageText("manage.panels.questions"))
@@ -187,6 +193,7 @@ internal fun panelWords(): JSONObject {
         put("shardDone", manageText("manage.panels.shardDone"))
         put("shardUnsure", manageText("manage.panels.shardUnsure"))
         put("installOn", forms { n -> manageText("manage.panels.installOn", "n" to n) })
+        put("putOn", forms { n -> manageText("manage.panels.putOn", "n" to n) })
         put("updateOn", forms { n -> manageText("manage.panels.updateOn", "n" to n) })
         put("shardUpdates", forms { n -> manageText("manage.panels.shardUpdates", "n" to n) })
         put("same", forms { n -> manageText("manage.panels.same", "n" to n) })
@@ -217,6 +224,8 @@ internal fun remoteWords(): JSONObject = JSONObject().apply {
     put("lost", manageText("manage.remote.lost"))
     put("signedOut", manageText("manage.remote.signedOut"))
     put("screen", manageText("manage.remote.screen"))
+    put("again", manageText("manage.remote.again"))
+    put("signIn", manageText("manage.signIn.continue"))
 }
 
 /** What the Overview's script says (overview.js). */
@@ -231,6 +240,7 @@ internal fun overviewWords(): JSONObject = JSONObject().apply {
     put("gone", manageText("manage.remote.gone"))
     put("signedOut", manageText("manage.remote.signedOut"))
     put("screen", manageText("manage.remote.screen"))
+    put("signIn", manageText("manage.signIn.continue"))
 }
 
 internal fun String.inPanelLanguage() =

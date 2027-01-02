@@ -46,6 +46,33 @@ class ManageNewHomeTest {
         assertEquals(1, f.revokedAt.size)
     }
 
+    /** One in its last minutes that another took the place of is still there for All panels: both go. */
+    @Test fun theOneInItsLastMinutesGoesWithTheOneThatTookItsPlace() {
+        val b = signedIn()
+        f.monoMs += ManageServer.KEEP_MS - 60_000
+        assertEquals(200, b.post(ManageServer.HA_KEEP, mapOf("csrf" to b.csrf(), "refresh" to "TAB-REFRESH")).status)
+        assertTrue(f.revoked.isEmpty())
+        f.haBase = next
+        f.server.homeChanged(endAt = before)
+        assertEquals(setOf("REFRESH", "TAB-REFRESH"), f.revoked.toSet())
+        assertEquals(listOf(before, before), f.revokedAt)
+        f.server.sweep()
+        assertEquals(2, f.revoked.size)
+    }
+
+    /** Its last yes outlives an app restart for five minutes, and not the change to another Home Assistant before that. */
+    @Test fun aYesWrittenDownForARestartGoesToo() {
+        val b = signedIn()
+        assertEquals(200, b.reboots().status)
+        f.haBase = next
+        f.server.homeChanged(endAt = before)
+        val after = ManageFixture(haBase = before, dir = f.dir)
+        after.now = f.now; after.monoMs = f.monoMs + 10_000
+        after.Browser().also { it.cookies.putAll(b.cookies) }.post("/action/reboot", mapOf("csrf" to "x"))
+        assertTrue(after.ran.isEmpty())
+        assertTrue(after.sessions.list(before).isEmpty())
+    }
+
     /** Nobody heard it there: another device may have that address now, so no token goes to it, nor to the new one. */
     @Test fun withoutKnowingWhatIsThereNoTokenGoesAnywhere() {
         signedIn()
@@ -115,9 +142,11 @@ class ManageNewHomeTest {
         assertFalse(f.clients.lookup(raw, before) is ClientStore.Lookup.Ok)
     }
 
-    /** After an app restart a remembered browser's sign-in is only on disk, where nobody but that browser opens it. */
+    /** 1.3.0-beta.2 kept a remembered browser's sign-in on disk, where nobody but that browser opens it. */
     @Test fun oneThatIsOnlyStoredIsInTheLogToo() {
         signedIn()
+        val file = File(f.dir, "sessions.json")
+        file.writeText(org.json.JSONArray(file.readText()).also { it.getJSONObject(0).put("sealed", "00112233") }.toString())
         val after = ManageFixture(haBase = next, dir = f.dir)
         after.server.homeChanged(endAt = before)
         assertTrue(after.sessions.list(next).isEmpty())

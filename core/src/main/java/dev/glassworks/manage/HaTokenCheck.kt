@@ -11,8 +11,10 @@ package dev.glassworks.manage
  * only when that address is on the local network ([HaSignIn.isLocal]), as its own sign-in does.
  *
  * An administrator's answer is kept for [ttlMs] per token, so a page that reads and then changes a panel doesn't
- * make it ask Home Assistant each time; a sign-in ([check] with `fresh`) always asks, past both caches. A token Home Assistant didn't
- * confirm is kept as refused for [refusedTtlMs], and at most [maxAsking] questions to Home Assistant run at once,
+ * make it ask Home Assistant each time; a sign-in ([check] with `fresh`) always asks. A token Home Assistant didn't
+ * confirm is kept as refused for [refusedTtlMs]. One it turned away isn't asked about again for [goneTtlMs], by a sign-in
+ * neither: it's over for good, and Home Assistant counts each try as a failed sign-in from the panel's address, which it
+ * can ban. At most [maxAsking] questions to Home Assistant run at once,
  * so made-up tokens can't hold the panel's few web workers while Home Assistant is slow or down (verifier on #487).
  * Whether the address is local is decided once per [ttlMs] for each address, behind the same limit: deciding can
  * mean a name lookup (CodeRabbit on #487).
@@ -25,6 +27,8 @@ class HaTokenCheck(
     private val monoMs: () -> Long = { System.nanoTime() / 1_000_000 },
     private val ttlMs: Long = 60_000,
     private val refusedTtlMs: Long = 10_000,
+    /** As long as an access token lasts: after that nobody holds a page open with it. */
+    private val goneTtlMs: Long = 30 * 60_000,
     private val maxAsking: Int = 2,
     private val max: Int = 32,
     /** Its [maxAsking] slots; the Manage server passes the ones its other Home Assistant calls share. */
@@ -38,13 +42,21 @@ class HaTokenCheck(
         object NoHa : Result()
         /** No token, or one Home Assistant didn't confirm (unknown, expired, or Home Assistant didn't answer). */
         object Refused : Result()
+        /** Home Assistant itself turned the token away: it's over, and asking again changes nothing. */
+        object Gone : Result()
         /** [maxAsking] questions to Home Assistant are running already: try again in a moment. */
         object Busy : Result()
     }
 
-    /** What Home Assistant said for a token at [haBase]: its user, or null when it didn't confirm it. */
-    /** [seq]: when its question to Home Assistant started, in the order of [started]. */
-    private class Known(val haBase: String, val user: HaUser?, val atMs: Long, val seq: Long)
+    /**
+     * What Home Assistant said for a token at [haBase]: whose it is, that it doesn't take it, or nothing. [seq]: when its
+     * question to Home Assistant started, in the order of [started].
+     */
+    private class Known(val haBase: String, val who: WhoIs, val atMs: Long, val seq: Long) {
+        val gone get() = who == WhoIs.Refused
+    }
+
+    private fun lasts(k: Known) = when (k.who) { is WhoIs.Known -> ttlMs; WhoIs.Refused -> goneTtlMs; WhoIs.NoAnswer -> refusedTtlMs }
 
     private val started = java.util.concurrent.atomic.AtomicLong()
 
@@ -57,8 +69,8 @@ class HaTokenCheck(
 
     /**
      * [token] as Home Assistant answers for it now, or as it answered in the last [ttlMs] ([refusedTtlMs] for a
-     * refusal). [fresh]: no answer from before counts, so a token revoked since can't start a sign-in, and one Home
-     * Assistant refused while it was down can sign in once it's back. Still under the [maxAsking] limit.
+     * refusal). [fresh]: no yes from before counts, so a token revoked since can't start a sign-in, and one Home
+     * Assistant didn't answer about can sign in once it's back. One it turned away stays [Result.Gone]. Still under the [maxAsking] limit.
      */
     fun check(token: String?, fresh: Boolean = false): Result {
         val t = token?.trim()
@@ -74,13 +86,13 @@ class HaTokenCheck(
         // Again: deciding can take a name lookup's time, and an answer must not outlive its minute by that much.
         val checkedAt = monoMs()
         val before = synchronized(known) {
-            known.entries.removeAll { checkedAt - it.value.atMs >= if (it.value.user != null) ttlMs else refusedTtlMs }
-            known[key]?.takeIf { it.haBase == base && !fresh }
+            known.entries.removeAll { checkedAt - it.value.atMs >= lasts(it.value) }
+            known[key]?.takeIf { it.haBase == base && (!fresh || it.gone) }
         }
-        val user = if (before != null) before.user else {
+        val who = if (before != null) before.who else {
             if (!asking.tryAcquire()) return Result.Busy
             val seq = started.incrementAndGet()
-            val u = try { gateway.currentUser(base, t) } finally { asking.release() }
+            val u = try { gateway.whoIs(base, t) } finally { asking.release() }
             synchronized(known) {
                 // A slower, older question for the same token must not replace a newer answer: a token refused
                 // since (revoked) would pass for a minute on the old "yes" (CodeRabbit on #487).
@@ -89,12 +101,19 @@ class HaTokenCheck(
             }
             u
         }
-        if (user == null) return Result.Refused
-        return if (user.isAdmin) Result.Ok(user, base) else Result.NotAdmin(user.name)
+        return when (who) {
+            WhoIs.Refused -> Result.Gone
+            WhoIs.NoAnswer -> Result.Refused
+            is WhoIs.Known -> if (who.user.isAdmin) Result.Ok(who.user, base) else Result.NotAdmin(who.user.name)
+        }
     }
 
     /** Another Home Assistant answers now: nothing the one before said counts. */
     fun forget() = synchronized(known) { known.clear() }
+
+    /** Whether Home Assistant at [haBase] turned [token] away when it was last asked. */
+    fun gone(token: String, haBase: String): Boolean =
+        synchronized(known) { known[SessionStore.hash(token)]?.let { it.gone && it.haBase == haBase && monoMs() - it.atMs < goneTtlMs } == true }
 
     /** [isLocal] for [base], from the last [ttlMs]; else decided now under the [maxAsking] limit, or null when that's full. */
     private fun isLocalNow(base: String, now: Long): Boolean? {

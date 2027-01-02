@@ -41,7 +41,7 @@ interface NotificationOutputs {
  * button's `action` and the notification's `tag`, the shape of the Companion app's
  * `mobile_app_notification_action`. Home Assistant adds the panel's `device_id`.
  */
-data class ActionReport(val action: String, val tag: String?) {
+class ActionReport(val action: String, val tag: String?) {
     val data: Map<String, String> get() = buildMap {
         put("action", action)
         if (tag != null) put("tag", tag)

@@ -56,6 +56,12 @@ import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 import kotlin.math.ceil
 
+/** A [LinearLayout] child's place, [top] px below the one before it. */
+internal fun below(w: Int, h: Int, weight: Float, top: Int) = LinearLayout.LayoutParams(w, h, weight).apply { topMargin = top }
+
+/** The same, [end] px before the next one. */
+internal fun before(w: Int, h: Int, weight: Float, end: Int) = LinearLayout.LayoutParams(w, h, weight).apply { marginEnd = end }
+
 /**
  * The notifications over the dashboard (#118, the approved design): one card at top right and
  * its Show all pill, Do not disturb's pill, the list as a sheet from the right, the
@@ -77,7 +83,10 @@ class NotificationOverlay(
     // Folded cards stay in the store. Only the front card (including its preview) interrupts idle.
     override val interruptsIdle: Boolean get() = listOpen || state.page != null || built && stage.visibility != GONE || front != null
 
-    override val coversScreen: Boolean get() = listOpen || previewId != null || state.page != null && !underCall || built && stage.visibility != GONE
+    override val coversScreen: Boolean get() = covered() || state.page != null && !underCall
+
+    /** The list, a picture or a critical alert is over everything else here. */
+    private fun covered() = listOpen || previewId != null || built && stage.visibility != GONE
 
     /**
      * A shard's urgent card, a call, has the whole screen under this layer. A half view's picture of the dashboard would lie over
@@ -108,18 +117,22 @@ class NotificationOverlay(
      * list, picture or critical alert over them.
      */
     var onHalf: ((free: Rect?, alone: Boolean) -> Unit)? = null
-    private var toldHalf: Pair<Rect?, Boolean> = null to true
+    private var toldFree: Rect? = null
+    private var toldAlone = true
 
     private var layingOut = false
 
     private fun tellHalf() {
         // The timers may take another shape for it, and a layout asked for in the middle of one gets lost.
         if (layingOut) { post { if (!detached) tellHalf() }; return }
-        val now = (if (built && shownHalf && !underCall) besideDialog(dialogRect(screenW(), screenH()), screenW(), screenH()) else null) to
-            !(listOpen || previewId != null || built && stage.visibility != GONE)
-        if (now == toldHalf) return
-        toldHalf = now
-        onHalf?.invoke(now.first, now.second)
+        val w = screenW()
+        val h = screenH()
+        val free = if (built && shownHalf && !underCall) besideDialog(dialogRect(w, h), w, h) else null
+        val alone = !covered()
+        if (free == toldFree && alone == toldAlone) return
+        toldFree = free
+        toldAlone = alone
+        onHalf?.invoke(free, alone)
     }
 
     /** Takes the dashboard's picture before a half view covers it; null, or a null picture: the scrim alone. */
@@ -935,7 +948,6 @@ class NotificationOverlay(
     private fun bar(e: Entry, half: Boolean): View = LinearLayout(context).apply {
         val n = e.notification
         val button = ViewButton.of(state.waiting, if (half) ViewSize.HALF else ViewSize.FULL, input)
-        orientation = LinearLayout.HORIZONTAL
         gravity = Gravity.CENTER_VERTICAL
         if (half) {
             setPadding(px(24f), 0, px(if (button != null) 16f else 24f), 0)
@@ -944,15 +956,14 @@ class NotificationOverlay(
             setPadding(px(20f), px(8f), px(if (button != null) 8f else 20f), px(8f))
         }
         // A full view's pill hugs short titles. A long title yields to the countdown and Back now.
-        addView(LinearLayout(context).apply {
-            orientation = LinearLayout.VERTICAL
+        addView(vertical().apply {
             addView(g.text(15f, g.colors.tx, Inter.MEDIUM).apply { text = n.title.ifEmpty { n.message }; setSingleLine(); ellipsize = TextUtils.TruncateAt.END })
             addView(g.text(13f, g.colors.mu).apply { text = barLine(e, half) }.also { pageLine = it })
-        }, LinearLayout.LayoutParams(if (half) 0 else -2, -2, 1f).apply { marginEnd = px(18f) })
+        }, before(if (half) 0 else -2, -2, 1f, px(18f)))
         val ends = e.expiresAt
         if (ends != null && n.timeoutS != null) {
             addView(TimeLeft(context, ends, n.timeoutS * 1000L).also { pageTime = it },
-                LinearLayout.LayoutParams(px(80f), px(3f)).apply { marginEnd = px(if (button != null) 18f else 0f) })
+                before(px(80f), px(3f), 0f, px(if (button != null) 18f else 0f)))
             if (!detached) main.postDelayed(pageTick, 1_000)
         }
         button?.let { b -> addView(smallPill(b.label, white = true).apply { setOnClickListener { hub.dismiss(e.id) } }) }
@@ -1057,7 +1068,7 @@ class NotificationOverlay(
         setPadding(side, px(if (cross) 3f else if (flat) 12f else 15f), side, px(if (flat) 11f else 14f))
         addView(LinearLayout(context).apply {
             gravity = Gravity.CENTER_VERTICAL
-            addView(House(context, look.glassMu), LinearLayout.LayoutParams(px(16f), px(16f)).apply { marginEnd = px(7f) })
+            addView(House(context, look.glassMu), before(px(16f), px(16f), 0f, px(7f)))
             val age = NotificationsDefinition.ago(now() - e.postedAt).replaceFirstChar { it.uppercase() }
             val source = if (n.priority == Priority.HIGH) notificationText("notifications.important") + age
                 else notificationText("notifications.source", "age" to age)
@@ -1068,21 +1079,21 @@ class NotificationOverlay(
         val thumbnail = flat && n.image != null && screenW() >= px(400f) && loaded(e)?.reason == null
         val content = if (!thumbnail) this else {
             val row = LinearLayout(context).apply {
-                addView(picture(e), LinearLayout.LayoutParams(px(132f), px(102f)).apply { marginEnd = px(12f) })
+                addView(picture(e), before(px(132f), px(102f), 0f, px(12f)))
             }
-            addView(row, LinearLayout.LayoutParams(-1, -2, 1f).apply { topMargin = px(if (cross) 4f else 12f) })
+            addView(row, below(-1, -2, 1f, px(if (cross) 4f else 12f)))
             LinearLayout(context).also {
                 it.orientation = LinearLayout.VERTICAL
                 row.addView(it, LinearLayout.LayoutParams(0, -2, 1f))
             }
         }
-        val body = held?.parent as? LinearLayout ?: LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
+        val body = held?.parent as? LinearLayout ?: vertical()
         if (held != null) {
             held.restyle()
             for (i in body.childCount - 1 downTo 0) if (body.getChildAt(i) !== held) body.removeViewAt(i)
         }
         fun part(v: View, top: Float, height: Int = -2) =
-            body.addView(v, held?.let(body::indexOfChild) ?: -1, LinearLayout.LayoutParams(-1, height).apply { topMargin = px(top) })
+            body.addView(v, held?.let(body::indexOfChild) ?: -1, below(-1, height, 0f, px(top)))
         val gap = if (thumbnail || cross) 0f else 6f
         if (n.image != null && !thumbnail) {
             val width = minOf(screenW() - 2 * cardMargin(), px(if (view != null) VIEW_DP else CARD_DP)) - side * 2
@@ -1116,11 +1127,11 @@ class NotificationOverlay(
                         setOnClickListener { if (front?.id == e.id) tap(e, a.id, a.uri) }
                     })
                 }
-            }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = px(if (flat) 8f else 12f) })
+            }, below(-1, -2, 0f, px(if (flat) 8f else 12f)))
         }
         val ends = e.expiresAt
         if (ends != null && n.timeoutS != null) {
-            addView(TimeLeft(context, ends, n.timeoutS * 1000L), LinearLayout.LayoutParams(-1, px(3f)).apply { topMargin = px(10f) })
+            addView(TimeLeft(context, ends, n.timeoutS * 1000L), below(-1, px(3f), 0f, px(10f)))
         }
     }
 
@@ -1152,8 +1163,7 @@ class NotificationOverlay(
             onClose(close)
         }
         preview.addView(outside, LayoutParams(-1, -1))
-        val frame = LinearLayout(context).apply {
-            orientation = LinearLayout.VERTICAL
+        val frame = vertical().apply {
             background = glassBg(22f)
             setPadding(px(12f), 0, px(12f), px(12f))
             addView(closeButton(label, close), LinearLayout.LayoutParams(-2, -2).apply { gravity = Gravity.END })
@@ -1244,8 +1254,7 @@ class NotificationOverlay(
 
     private fun sheetGlass() = glassBg(24f)
 
-    private fun sheet() = LinearLayout(context).apply {
-        orientation = LinearLayout.VERTICAL
+    private fun sheet() = vertical().apply {
         isClickable = true
         background = sheetGlass()
         setPadding(px(22f), px(16f), px(18f), px(16f))
@@ -1265,7 +1274,6 @@ class NotificationOverlay(
         val scrolled = sheetScroll(s)
         s.removeAllViews()
         s.addView(LinearLayout(context).apply {
-            orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             addView(g.heading(23f).apply { text = notificationText("notifications.title") }, LinearLayout.LayoutParams(0, -2, 1f))
             // A live activity stays through Clear all: only Home Assistant ends it.
@@ -1278,19 +1286,17 @@ class NotificationOverlay(
             addView(closeButton(notificationText("notifications.close"), dismissSheet))
         })
         s.addView(LinearLayout(context).apply {
-            orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             setPadding(0, px(10f), 0, px(12f))
-            addView(LinearLayout(context).apply {
-                orientation = LinearLayout.VERTICAL
+            addView(vertical().apply {
                 addView(g.text(16.5f, g.colors.tx).apply { text = notificationText("notifications.dnd") })
                 addView(g.text(14f, g.colors.mu).apply { text = if (state.doNotDisturb) notificationText("notifications.criticalSound") else notificationText("notifications.off") },
-                    LinearLayout.LayoutParams(-1, -2).apply { topMargin = px(4f) })
+                    below(-1, -2, 0f, px(4f)))
             }, LinearLayout.LayoutParams(0, -2, 1f))
             addView(g.toggle(state.doNotDisturb, notificationText("notifications.dnd")) { on -> onDoNotDisturb?.invoke(on) })
         })
         s.addView(View(context).apply { setBackgroundColor(g.colors.bd) }, LinearLayout.LayoutParams(-1, px(1f).coerceAtLeast(1)).apply { bottomMargin = px(12f) })
-        val rows = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
+        val rows = vertical()
         if (state.list.isEmpty()) rows.addView(g.text(15f, g.colors.mu).apply { text = NotificationsDefinition.NOTHING })
         state.list.forEachIndexed { i, e ->
             if (i > 0) rows.addView(View(context).apply { setBackgroundColor(look.edge) }, LinearLayout.LayoutParams(-1, 1))
@@ -1303,7 +1309,7 @@ class NotificationOverlay(
             if (scrolled > 0) post { scrollTo(0, scrolled) }
         }, LinearLayout.LayoutParams(-1, 0, 1f))
         s.addView(g.text(14f, look.glassMu).apply { text = NotificationsDefinition.KEPT },
-            LinearLayout.LayoutParams(-1, -2).apply { topMargin = px(10f) })
+            below(-1, -2, 0f, px(10f)))
     }
 
     /** Do not disturb changed in the list. The activity saves it (the pane's setting). */
@@ -1311,7 +1317,6 @@ class NotificationOverlay(
 
     private fun row(e: Entry) = LinearLayout(context).apply {
         val n = e.notification
-        orientation = LinearLayout.HORIZONTAL
         gravity = Gravity.CENTER_VERTICAL
         setPadding(0, px(14f), 0, px(14f))
         minimumHeight = px(48f)
@@ -1325,30 +1330,29 @@ class NotificationOverlay(
             hub.show(id)
             closeList()
         }
-        addView(LinearLayout(context).apply {
-            orientation = LinearLayout.VERTICAL
+        addView(vertical().apply {
             addView(LinearLayout(context).apply {
-                orientation = LinearLayout.HORIZONTAL
                 addView(g.text(15f, g.colors.tx, 600).apply { text = n.title.ifEmpty { n.message } },
-                    LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = px(8f) })
+                    before(0, -2, 1f, px(8f)))
                 addView(g.text(14f, look.glassMu).apply { text = NotificationsDefinition.ago(now() - e.postedAt) })
             })
             if (n.title.isNotEmpty() && n.message.isNotEmpty()) addView(g.text(14f, look.glassMu).apply { text = n.message; maxLines = 3; ellipsize = TextUtils.TruncateAt.END },
-                LinearLayout.LayoutParams(-1, -2).apply { topMargin = px(4f) })
+                below(-1, -2, 0f, px(4f)))
             val critical = n.priority == Priority.CRITICAL
             if (e.held || n.url != null || critical || e.isLive) addView(LinearLayout(context).apply {
-                orientation = LinearLayout.HORIZONTAL
-                if (e.isLive) addView(g.label(notificationText("notifications.live")).apply { setTextColor(look.glassLabel) }, LinearLayout.LayoutParams(-2, -2).apply { marginEnd = px(12f) })
-                if (critical) addView(g.label(notificationText("notifications.critical")).apply { setTextColor(look.glassRose) }, LinearLayout.LayoutParams(-2, -2).apply { marginEnd = px(12f) })
-                if (e.held && (n.url == null || e.isLive)) addView(g.label(if (state.doNotDisturb) notificationText("notifications.heldDnd") else notificationText("notifications.held")), LinearLayout.LayoutParams(-2, -2).apply { marginEnd = px(12f) })
+                if (e.isLive) addView(g.label(notificationText("notifications.live")).apply { setTextColor(look.glassLabel) }, before(-2, -2, 0f, px(12f)))
+                if (critical) addView(g.label(notificationText("notifications.critical")).apply { setTextColor(look.glassRose) }, before(-2, -2, 0f, px(12f)))
+                if (e.held && (n.url == null || e.isLive)) addView(g.label(if (state.doNotDisturb) notificationText("notifications.heldDnd") else notificationText("notifications.held")), before(-2, -2, 0f, px(12f)))
                 if (n.url != null && !e.isLive) addView(g.text(13.5f, g.colors.tx, Inter.MEDIUM).apply { text = notificationText("notifications.openPage") })
-            }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = px(8f) })
+            }, below(-1, -2, 0f, px(8f)))
         }, LinearLayout.LayoutParams(0, -2, 1f))
         loaded(e)?.bitmap?.let { addView(Rounded(context, it), LinearLayout.LayoutParams(px(60f), px(44f)).apply { marginStart = px(8f) }) }
         if (!e.isLive) addView(closeButton(notificationText("notifications.dismiss")) { hub.dismiss(e.id) })
     }
 
     // ------------------------------------------------------------------ pieces
+
+    internal fun vertical() = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
 
     internal fun glassBg(r: Float) = GradientDrawable().apply {
         cornerRadius = r * dp
@@ -1358,12 +1362,11 @@ class NotificationOverlay(
     }
 
     private fun pill() = LinearLayout(context).apply {
-        orientation = LinearLayout.HORIZONTAL
         gravity = Gravity.CENTER_VERTICAL
         background = glassBg(999f)
         minimumHeight = px(44f)
         setPadding(px(14f), px(9f), px(16f), px(9f))
-        addView(Moon(context, g.colors), LinearLayout.LayoutParams(px(16f), px(16f)).apply { marginEnd = px(9f) })
+        addView(Moon(context, g.colors), before(px(16f), px(16f), 0f, px(9f)))
         addView(g.text(14f, g.colors.tx, Inter.MEDIUM))
         addView(g.text(14f, look.glassMu))
     }
@@ -1529,9 +1532,13 @@ class NotificationOverlay(
         /** The half view's dialog on a [w] x [h] screen: the long side's half, on the right of a landscape one, at the bottom of a portrait one. */
         fun dialogRect(w: Int, h: Int): Rect = if (side(w, h)) Rect(w / 2, 0, w, h) else Rect(0, h / 2, w, h)
 
-        /** The larger part of a [w] x [h] screen that a dialog at [d] leaves, on whichever side of it. */
-        fun besideDialog(d: Rect, w: Int, h: Int): Rect =
-            listOf(Rect(0, 0, d.left, h), Rect(d.right, 0, w, h), Rect(0, 0, w, d.top), Rect(0, d.bottom, w, h)).maxBy { it.width() * it.height() }
+        /** The part of a [w] x [h] screen that a dialog at [d] leaves, on whichever side of it: [d] takes one side from end to end. */
+        fun besideDialog(d: Rect, w: Int, h: Int): Rect = when {
+            d.left > 0 -> Rect(0, 0, d.left, h)
+            d.top > 0 -> Rect(0, 0, w, d.top)
+            d.right < w -> Rect(d.right, 0, w, h)
+            else -> Rect(0, d.bottom, w, h)
+        }
 
         private fun side(w: Int, h: Int) = w >= h
 

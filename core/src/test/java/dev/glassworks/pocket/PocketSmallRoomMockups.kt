@@ -153,7 +153,7 @@ class PocketSmallRoomMockups {
         else loading.stuck(t("pocket.reach.new", "home" to "Harbour House"), t("pocket.reach.new.why"), t("pocket.reach.here"), 1L) {}
         loading.elsewhere(t("pocket.addresses.title"), true)
         pass(1_500)
-        if (end) { views(loading).filterIsInstance<android.widget.ScrollView>().firstOrNull()?.scrollTo(0, 100_000); pass(64) }
+        if (end) { views(loading).filterIsInstance<android.widget.ScrollView>().forEach { it.scrollTo(0, 100_000) }; pass(64) }
         root.measure(MeasureSpec.makeMeasureSpec(root.width, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(root.height, MeasureSpec.EXACTLY))
         save(name, root)
     }
@@ -163,11 +163,13 @@ class PocketSmallRoomMockups {
         question("1-question-end", end = true)
         Language.setProfile("de")
         question("1-refused-de", second = true)
+        question("1-refused-de-end", second = true, end = true)
     }
 
     @Test @Config(qualifiers = "w740dp-h360dp-land-xhdpi") fun aNewNetworkInAFlatWindow() {
         question("1-question-flat")
         question("1-question-flat-end", end = true)
+        question("1-refused-flat", second = true)
     }
 
     /** The words as the app says them, under the prompt they answer. The bubble is drawn here: Android's own isn't the app's to draw. */

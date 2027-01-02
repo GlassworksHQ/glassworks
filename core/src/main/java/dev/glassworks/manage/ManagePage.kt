@@ -20,6 +20,12 @@ interface ManagePage {
     /** The page stops with the web server: its log, and any work it does in the background. */
     fun stop() = stopLog()
 
+    /**
+     * The app is about to restart, which ends its process: the page first ends in Home Assistant what it keeps there, for
+     * a moment at most. [done] runs once, on the main thread.
+     */
+    fun beforeRestart(done: () -> Unit) = done()
+
     /** What the page's Overview shows now; the panel's settings menu opens on the same Overview. */
     fun status(): PanelStatus
 

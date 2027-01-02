@@ -11,6 +11,7 @@ executed on this computer; its files are only served to headless Chromium.
   python3 tools/vitro-parity/frontend_pin.py             # fetch and check the selected release's frontend, print where it is
   python3 tools/vitro-parity/frontend_pin.py --version   # the selected release's frontend build
   python3 tools/vitro-parity/frontend_pin.py --default   # the corpus's default release
+  python3 tools/vitro-parity/frontend_pin.py --cached 2026.11   # where that release's is, or nothing: it never fetches
 
 Moving the default: add the release below (PyPI's `home-assistant-frontend` and the `homeassistant` release that
 requires it), run hacore.py and locale-data.mjs for it, set DEFAULT, then a full refresh.
@@ -59,8 +60,25 @@ def root():
     return _clarity.root(VERSION, SHA256)
 
 
+def cached(name):
+    """Release [name]'s unpacked `hass_frontend` when the cache has it, checked as [root] does, else None. Never fetches."""
+    version, digest, _ = RELEASES.get(name, (None, None, None))
+    if version is None:
+        return None
+    out = os.path.join(_clarity.CACHE, f"hass_frontend-{version}")
+    try:
+        with open(os.path.join(out, ".unpacked"), encoding="ascii") as f:
+            found = f.read().strip() == digest
+    except OSError:
+        return None
+    front = os.path.join(out, "hass_frontend")
+    return front if found and os.path.isdir(front) else None
+
+
 if __name__ == "__main__":
-    if "--version" in sys.argv:
+    if "--cached" in sys.argv:
+        print(cached(sys.argv[sys.argv.index("--cached") + 1]) or "")
+    elif "--version" in sys.argv:
         print(VERSION)
     elif "--default" in sys.argv:
         print(DEFAULT)

@@ -73,6 +73,8 @@ class HaGatewayClient(private val tokens: HaTokenClient, private val connect: (S
             ask(ws, 2, JSONObject().put("type", "auth/delete_refresh_token").put("refresh_token_id", id))?.optBoolean("success", false) == true
         } ?: false
 
+    override fun answers(haBase: String): Boolean = tokens.answers(haBase)
+
     /**
      * Fetches the Lovelace dashboards visible to [accessToken]'s user (`auth/current_user` + `lovelace/dashboards/list`),
      * leaving out `require_admin` dashboards for non-administrators just like the kiosk web extension does.

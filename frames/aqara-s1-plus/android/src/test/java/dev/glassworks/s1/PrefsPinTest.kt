@@ -115,6 +115,8 @@ class PrefsPinTest {
         panes.voice.setWakeWords("okay_nabu", "hey_jarvis") // both words in one edit (#5422)
         panes.voice.replyAfter = dev.glassworks.assist.AfterQuestion.LENGTH // #5544
         kiosk.screenRotation = dev.glassworks.screen.ScreenRotation.PORTRAIT // #1420
+        for (pick in listOf("glassworks/dark", dev.glassworks.theme.Themes.HA_PICK)) kiosk.overlayTheme = pick // the variant before Home Assistant's theme is kept
+        kiosk.overlayDark
         kiosk.saverViewAt = dev.glassworks.screen.SaverView.At.TOP
         kiosk.saverViewWidth = dev.glassworks.screen.SaverView.Width.LARGE
         kiosk.shownHost("http://192.0.2.10:8123/")

@@ -10,7 +10,7 @@ compiles the host that runs a shard (`src/shardHost`) into every build, and the 
 installer (`src/withShards`) only into debug and release, including the GitHub and Kiln builds. CI checks every DEX in
 the Play bundle: no class loader of Android's, none of the loader, store or link classes, and the built-in shards
 present (`tools/release/check_shard_dex.py`). It also checks that the GitHub APK still carries the loader's host, and
-that every native library in the bundle is 16 KB-aligned (`tools/release/check_play_natives.py`).
+that every native library in the bundle is 16 KB-aligned (`tools/release/check_play_natives.py`). An app update can bring a shard that uses more than the owner agreed to. It runs without that until the owner allows it on the Shards page or turns it on in the shard's own settings (`BuiltInShardsPage.State`).
 
 A **shard** is an add-on a panel owner installs from the Manage page: code from someone else that runs inside Glassworks and adds a feature Core doesn't have. Examples are a SIP intercom, a photo screensaver, a doorbell overlay, and a pane for a sensor only one person owns.
 

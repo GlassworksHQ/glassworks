@@ -563,6 +563,12 @@ class KioskPrefs(
     val cornerHintArmed: Boolean
         get() = sp.getBoolean(KEY_CORNER_HINT, false)
 
+    /**
+     * Somebody has used this as a wall panel: setup finished, they know the way to the settings, or they changed what the panel
+     * does. None of these is written by the app itself on a device that only has it installed ([dev.glassworks.pocket.FirstRun]).
+     */
+    val usedAsPanel: Boolean get() = cornerHintArmed || sp.getBoolean(KEY_CORNER_HINT_DONE, false) || BY_HAND.any(sp::contains)
+
     /** Setup finished: the corner hint shows, unless it is done ([cornerHintDone], [checkCornerHint]). */
     fun armCornerHint() {
         if (!sp.getBoolean(KEY_CORNER_HINT_DONE, false)) sp.edit().putBoolean(KEY_CORNER_HINT, true).apply()
@@ -1158,9 +1164,23 @@ class KioskPrefs(
         private const val SETUP_UP_AT_RESTART = "setup_up_at_restart"
         const val AUTO = "auto"
 
+        /** Settings that only a person changes, in the panel's menu or on Manage ([usedAsPanel]). */
+        private val BY_HAND = listOf("screen_mode", "idle_off_sec", "wake_on_approach", SCREENSAVER, "hide_header", "hide_sidebar", "return_to_dashboard_on_idle",
+            "overlay_theme", KEY_SCREEN_ROTATION, KEY_ZOOM, KEY_VITRO_ENABLED)
+
         /** What [zoom] can be besides 0, automatic. Home Assistant's number ends there too. */
         val ZOOM = 0.5f..3f
         fun zoomFits(zoom: Float) = zoom == 0f || zoom in ZOOM
+
+        /**
+         * What Home Assistant's number means between 0 and [ZOOM], which it can't leave out: the nearer of the two, whatever
+         * the zoom is now, so the same number always does the same. Null: it's none at all.
+         */
+        fun zoomFrom(sent: Float): Float? = when {
+            zoomFits(sent) -> sent
+            sent > 0f && sent < ZOOM.start -> if (sent < ZOOM.start / 2) 0f else ZOOM.start
+            else -> null
+        }
 
         /**
          * What a factory reset keeps in `kiosk.xml` ([resetSettings]): the panel's identity in Home Assistant (its ESPHome

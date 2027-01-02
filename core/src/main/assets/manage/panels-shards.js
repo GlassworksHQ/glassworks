@@ -15,6 +15,12 @@ const AFTER = [15_000, 45_000];
 /** How long a panel may be at it before the page stops asking. */
 const LONGEST = 5 * 60_000;
 
+/**
+ * How long the sign-in must last when an install starts. The panel this page is on may be one of them: its app restarts then,
+ * and can't renew it (ManageServer.LAST_MS).
+ */
+const NEEDS = 10 * 60_000;
+
 /** [ctx]: `card`, `panels()`, `access()`, `again(p)`, `stale()`, as panels-cards.js'. */
 export function shards(ctx) {
   let open = null;
@@ -66,7 +72,8 @@ export function shards(ctx) {
           draw();
         } }), h('div', {}, h('b', {}, x.panel.name), h('span', {}, text)));
     });
-    const word = send.some((x) => x.shard.can === 'install') ? words.installOn : words.updateOn;
+    const news = send.filter((x) => x.shard.can === 'install').length;
+    const word = !news ? words.updateOn : news === send.length ? words.installOn : words.putOn;
     return h('form', { class: 'gse', onsubmit: (e) => { e.preventDefault(); install(r, send); } },
       ...say(send.length ? send : r.on, 'uses'), ...lines, ...say(send, 'ask'),
       h('div', { class: 'cpf' }, h('span', {}), h('button', { class: 'pill primary', type: 'submit', 'data-f': 'shard-go', disabled: !send.length }, send.length ? countText(word, send.length) : words.nothingToSet)));
@@ -80,7 +87,7 @@ export function shards(ctx) {
     const stale = ctx.stale();
     const tell = (p, o) => { said.set(key(r.id, p), o); if (!stale()) draw(); };
     for (const x of to) tell(x.panel, { text: words.shardWorking, busy: true });
-    const access = await ctx.access();
+    const access = await ctx.access(NEEDS);
     if (!access || stale()) return;
     await Promise.all(to.map(async ({ panel, shard }) => {
       const o = await installShard(panel, access, shard, undefined, undefined, undefined, stale);

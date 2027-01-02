@@ -43,6 +43,8 @@ class ManageFixture(
     var hosts = setOf("192.0.2.40", "glassworks-panel.local", "fd00::40", "127.0.0.1")
     /** The server's monotonic clock, ms: tests move it past a question's five minutes. */
     var monoMs = 0L
+    /** Which start of the panel [monoMs] counts from; null where Android doesn't say. */
+    var boot: Int? = 7
     val log = ManageLog(File(dir, "log"), clock = { now })
     val sessions = SessionStore(File(dir, "sessions.json"), clock = { now }, pin = { pin?.id })
     val clients = ClientStore(File(dir, "clients.json"), clock = { now })
@@ -66,8 +68,13 @@ class ManageFixture(
     val userChecks = Collections.synchronizedList(ArrayList<String>())
     /** When set, each `auth/current_user` waits for it: Home Assistant slow or down. */
     @Volatile var userGate: java.util.concurrent.CountDownLatch? = null
+    /** Whether the fake HA answers at all, when asked before a browser is sent there; [answersAsked]: how often it was. */
+    @Volatile var haAnswers = true
+    var answersAsked = 0
     /** Tokens the fake HA doesn't know. */
     val refusedTokens = Collections.synchronizedSet(HashSet<String>())
+    /** Each time the panel asked with one of those: Home Assistant counts it as a failed sign-in from there. */
+    val turnedAway = Collections.synchronizedList(ArrayList<String>())
     val gateway = object : HaGateway {
         override fun exchangeCode(haBase: String, clientId: String, code: String, codeVerifier: String): HaGateway.Tokens {
             exchanged += "$haBase $clientId $code"
@@ -79,7 +86,8 @@ class ManageFixture(
             return if (accessToken in refusedTokens) null else user
         }
         override fun whoIs(haBase: String, accessToken: String): WhoIs =
-            if (accessToken in refusedTokens) WhoIs.Refused else super.whoIs(haBase, accessToken)
+            super.whoIs(haBase, accessToken).let { if (accessToken in refusedTokens) { turnedAway += accessToken; WhoIs.Refused } else it }
+        override fun answers(haBase: String): Boolean { answersAsked++; return haAnswers }
         override fun revoke(haBase: String, clientId: String, refreshToken: String): Boolean {
             revoked += refreshToken
             revokedAt += haBase
@@ -136,8 +144,10 @@ class ManageFixture(
     @Volatile var duringRefresh: (() -> Unit)? = null
     var canReboot = true
     var canControlSetup = true
+    /** Why Reload dashboard fails, in the panel's words. */
+    var actionProblem: String? = null
     val actions = object : PanelActions {
-        override fun reloadDashboard(): String? { ran += "reload"; return null }
+        override fun reloadDashboard(): String? { ran += "reload"; return actionProblem }
         override fun restartApp(): String? { ran += "restart"; return null }
         override val canReboot get() = this@ManageFixture.canReboot
         override fun reboot(): String? { ran += "reboot"; return null }
@@ -288,6 +298,7 @@ class ManageFixture(
         idempotency = idempotency,
         oauthKey = OAuthKey(File(dir, "oauth.key")),
         wallClock = { now },
+        boot = { boot },
     )
 
     init {
@@ -359,9 +370,9 @@ class ManageFixture(
 
         /**
          * An upload to [path] (a shard's, unless a test gives another), as a browser's form sends it: [body] as the request's stream, unread by the server, as
-         * [dev.glassworks.web.HttpServer] hands over the requests [ManageServer.streams] names. [read] counts what was read.
+         * [dev.glassworks.web.HttpServer] hands over the requests [ManageServer.streams] names. [read] counts what was read; [onRead] runs before each read.
          */
-        fun upload(body: ByteArray, contentType: String, csrf: String?, read: java.util.concurrent.atomic.AtomicLong = java.util.concurrent.atomic.AtomicLong(), path: String = ManageShards.UPLOAD): HttpResponse {
+        fun upload(body: ByteArray, contentType: String, csrf: String?, read: java.util.concurrent.atomic.AtomicLong = java.util.concurrent.atomic.AtomicLong(), path: String = ManageShards.UPLOAD, onRead: () -> Unit = {}): HttpResponse {
             val h = HashMap<String, String>()
             h["host"] = host
             h["user-agent"] = ua
@@ -370,13 +381,27 @@ class ManageFixture(
             if (cookies.isNotEmpty()) h["cookie"] = cookies.entries.joinToString("; ") { (k, v) -> "$k=$v" }
             val stream = object : java.io.InputStream() {
                 val inner = body.inputStream()
-                override fun read(): Int = inner.read().also { if (it >= 0) read.incrementAndGet() }
-                override fun read(b: ByteArray, off: Int, len: Int): Int = inner.read(b, off, len).also { if (it > 0) read.addAndGet(it.toLong()) }
+                override fun read(): Int {
+                    onRead()
+                    return inner.read().also { if (it >= 0) read.incrementAndGet() }
+                }
+
+                override fun read(b: ByteArray, off: Int, len: Int): Int {
+                    onRead()
+                    return inner.read(b, off, len).also { if (it > 0) read.addAndGet(it.toLong()) }
+                }
             }
             val query = csrf?.let { mapOf("csrf" to it) } ?: emptyMap()
             val req = HttpRequest("POST", path, query, h, ByteArray(0), remote, null, stream, body.size.toLong())
             check(server.streams(req)) { "the server would read this body itself" }
             return server.handle(req)
+        }
+
+        /** The page a form's answer goes back to, loaded as the browser does. */
+        fun follow(r: HttpResponse): HttpResponse {
+            check(r.status == 303) { "not a way back: ${r.status}" }
+            val (path, query) = r.headers.getValue("Location").let { it.substringBefore('?') to it.substringAfter('?', "") }
+            return get(if (query.isEmpty()) path else "$path?$query")
         }
 
         fun csrf(): String = Regex("name=\"csrf\" value=\"([^\"]+)\"").find(get("/").text())!!.groupValues[1]

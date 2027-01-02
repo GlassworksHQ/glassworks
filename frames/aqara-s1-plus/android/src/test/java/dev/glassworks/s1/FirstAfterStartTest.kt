@@ -411,16 +411,16 @@ class FirstAfterStartTest {
         frames(1)
     }
 
-    @Test fun anOfflineScreensButtonsComeInTheirOrder() = started { h ->
+    @Test fun aRefusedAccountsButtonsComeInTheirOrder() = started { h ->
         val loading = h.loading
         val pressed = mutableListOf<String>()
-        loading.onAction = { pressed += "first" }
-        loading.onSecondaryAction = { pressed += "second" }
+        loading.onRefusedRetry = { pressed += "first" }
+        loading.onSwitchAccount = { pressed += "second" }
         loading.show(LoadingOverlay.State.Offline("Signed out", "This account can't open the dashboard.", "Try again", "Use another account"))
         h.frames(200)
         assertTrue(loading.says("Try again") && loading.says("Use another account"))
-        assertEquals("the words, then the buttons, then the boot's picture",
-            listOf("StackView", "TextView", "TextView", "TextView", "TextView", "ImageView"), loading.children())
+        assertEquals("over the mark and the line, under the boot's picture",
+            listOf("StackView", "TextView", "TextView", "RefusedScreen", "ImageView"), loading.children())
         assertEquals(listOf("Try again", "Use another account"), loading.focusOrder())
         views(loading).filter { it.hasOnClickListeners() }.forEach { it.performClick() }
         assertEquals(listOf("first", "second"), pressed)

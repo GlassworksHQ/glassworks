@@ -100,7 +100,7 @@ class NotificationOverlayTest {
     fun aButtonReportsAndCloses() {
         center.handle("Someone is at the door", "Doorbell", """{"tag":"doorbell","actions":[{"action":"open_gate","title":"Open the gate"}]}""")
         click("Open the gate")
-        assertEquals(listOf(ActionReport("open_gate", "doorbell")), reports)
+        assertEquals(listOf("open_gate" to "doorbell"), reports.map { it.action to it.tag })
         assertTrue(hub.state.cards.isEmpty())
     }
 
@@ -361,7 +361,7 @@ class NotificationOverlayTest {
         pass(300)
         layout()
         gesture(shown("Lock"))
-        assertEquals(listOf(ActionReport("lock", "door")), reports)
+        assertEquals(listOf("lock" to "door"), reports.map { it.action to it.tag })
         assertTrue(expanded)
         gesture(shown("1 more"))
         assertTrue(overlay.listOpen)
@@ -1399,7 +1399,7 @@ class NotificationOverlayTest {
         center.handle("m", "Door", """{"tag":"door","actions":[{"action":"open","title":"Open"}]}""")
         layout()
         gesture(shown("Open")) { update() }
-        assertEquals("a card's button", listOf(ActionReport("open", "door")), reports)
+        assertEquals("a card's button", listOf("open" to "door"), reports.map { it.action to it.tag })
 
         center.handle("m", "Smoke", """{"tag":"smoke","priority":"critical"}""")
         layout()
@@ -1532,7 +1532,7 @@ class NotificationOverlayTest {
 
         live("Washer", "washer", pause)
         gesture(shown("Pause")) { live("Washer", "washer", pause.replace("lovelace/pause", "lovelace/laundry")) }
-        assertEquals(listOf(ActionReport("pause", "washer")), reports)
+        assertEquals(listOf("pause" to "washer"), reports.map { it.action to it.tag })
         assertEquals("its link as it is now", listOf<String?>("http://homeassistant.local:8123/lovelace/laundry"), pages)
         overlay.back()
         pages.clear()

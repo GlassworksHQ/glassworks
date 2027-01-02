@@ -11,6 +11,9 @@ import java.security.MessageDigest
 import java.security.SecureRandom
 import java.util.Base64
 
+/** Who is signed in to the Manage page, in the files folder. It is there only once somebody has been. */
+internal const val SESSIONS_FILE = "manage/sessions.json"
+
 /** How a browser signed in to the Manage page. */
 enum class SignedInWith { HOME_ASSISTANT, PANEL_CODE }
 
@@ -37,10 +40,16 @@ data class Session(
     val haBase: String?,
     /** Signed in with the panel's code: the PIN it gave as well ([dev.glassworks.settings.PinLock.id]), null when none was set. */
     val pin: String? = null,
-    /** A remembered browser's Home Assistant sign-in, which only its cookie opens ([KeptSeal]); null when none is kept. */
+    /** The Home Assistant sign-in 1.3.0-beta.2 left on disk for a remembered browser ([KeptSeal]), until that browser comes back. */
     val sealed: String? = null,
+    /** When Home Assistant last said this person is an administrator; null for never, or after a no. */
+    val yes: Yes? = null,
 ) {
-    /** Neither the form token nor the sealed sign-in: this may reach a log. */
+    /** [atMs] on the panel's clock since it started, and which start that was: the clock begins anew with each. */
+    data class Yes(val atMs: Long, val boot: Int)
+
+
+    /** Neither the form token nor a sealed sign-in: this may reach a log. */
     override fun toString() = "session-$id"
 }
 
@@ -138,39 +147,38 @@ class SessionStore(
     }
 
     /**
-     * Keeps the Home Assistant sign-in [k] for the remembered browser with the cookie [token], across a restart. Not for
-     * one that ends with the browser, nor a handoff's one-day token.
+     * The sign-in 1.3.0-beta.2 left on disk for the browser with the cookie [token]. Opened or not, it's off the disk
+     * after this, so it's given once.
      */
     @Synchronized
-    fun seal(token: String, k: HaSignIn.Kept) {
-        val s = sessions[hash(token)]?.takeIf { it.remember && !k.longLived } ?: return
-        sessions[s.key] = s.copy(sealed = KeptSeal.seal(k, token, s.id, random) ?: return)
-        save()
-    }
-
-    /** What [seal] kept for the browser with the cookie [token], if it's still kept. */
-    @Synchronized
-    fun unseal(token: String): HaSignIn.Kept? {
+    fun takeSealed(token: String): HaSignIn.Kept? {
         val s = sessions[hash(token)]?.takeIf { clock() < it.expiresMs } ?: return null
-        return s.sealed?.let { KeptSeal.open(it, token, s.id) }
-    }
-
-    /** Forgets what [seal] kept for the session [id]: Home Assistant ended it, or is about to. */
-    @Synchronized
-    fun dropSealed(id: String) {
-        val s = sessions.values.firstOrNull { it.id == id && it.sealed != null } ?: return
+        val sealed = s.sealed ?: return null
         sessions[s.key] = s.copy(sealed = null)
         saveOrDelete()
+        return KeptSeal.open(sealed, token, s.id)
     }
 
-    /** Whether the session [id] gets its Home Assistant sign-in back after a restart: not when it couldn't be written, now either. */
+    /** Home Assistant's last yes about [id]'s person ([Session.yes]), for a start of the app soon after; null once it said no. */
     @Synchronized
-    fun keepsSealed(id: String): Boolean = sessions.values.any { it.id == id && it.sealed != null && clock() < it.expiresMs && (onDisk[id] == it.sealed || save()) }
+    fun saidYes(id: String, yes: Session.Yes?) {
+        val s = sessions.values.firstOrNull { it.id == id && it.yes != yes } ?: return
+        sessions[s.key] = s.copy(yes = yes)
+        // Only a remembered browser is in the file. A no that can't be written mustn't leave the yes there.
+        if (!s.remember) return
+        if (yes == null) saveOrDelete() else save()
+    }
 
-    /** What the file holds under [Session.sealed], by [Session.id]: a write that fails later leaves it there. */
-    private var onDisk: Map<String, String> = emptyMap()
+    /** The session [id] as it is now, or null when there's none (any more). */
+    @Synchronized
+    fun find(id: String): Session? = sessions.values.firstOrNull { it.id == id && clock() < it.expiresMs }
 
-    private fun sealedNow() = sessions.values.filter { it.remember && it.sealed != null }.associate { it.id to it.sealed!! }
+    /** Removes the sessions that ran out, on disk too, with what 1.3.0-beta.2 left there for them. */
+    @Synchronized
+    fun dropExpired() {
+        val now = clock()
+        if (sessions.values.removeAll { now >= it.expiresMs }) saveOrDelete()
+    }
 
     private fun gave(s: Session, pin: String?) = pin == null || s.with != SignedInWith.PANEL_CODE || s.pin == pin
 
@@ -217,15 +225,16 @@ class SessionStore(
     private fun saveOrDelete(): Boolean {
         if (save()) return true
         val f = file ?: return true
-        return runCatching { !f.exists() || f.delete() }.getOrDefault(false).also { if (it) onDisk = emptyMap() }
+        return runCatching { !f.exists() || f.delete() }.getOrDefault(false)
     }
 
     private fun load() {
         val f = file ?: return
+        // One that was being written when the app went: never read, and it may hold what the file does.
+        runCatching { tmp(f).delete() }
         if (!f.exists()) return
         try {
             val arr = JSONArray(f.readText())
-            val now = clock()
             for (i in 0 until arr.length()) {
                 val o = arr.getJSONObject(i)
                 val s = Session(
@@ -234,37 +243,41 @@ class SessionStore(
                     createdMs = o.getLong("created"), lastUsedMs = o.getLong("used"), expiresMs = o.getLong("expires"),
                     remember = o.optBoolean("remember"), csrf = o.getString("csrf"), haBase = o.optString("ha").ifEmpty { null },
                     pin = o.optString("pin").ifEmpty { null }, sealed = o.optString("sealed").ifEmpty { null },
+                    yes = if (o.has("yes") && o.has("boot")) Session.Yes(o.getLong("yes"), o.getInt("boot")) else null,
                 )
-                if (now < s.expiresMs) sessions[s.key] = s
+                sessions[s.key] = s
             }
-            onDisk = sealedNow()
+            dropExpired()
         } catch (_: Exception) {
-            // A damaged file signs everyone out; that is safe.
+            // A damaged file signs everyone out; that is safe. It goes from the disk too, with what 1.3.0-beta.2 kept in it.
             sessions.clear()
+            runCatching { f.delete() }
         }
     }
 
     /** Writes the remembered sessions; false when the file couldn't be written. */
-    private fun save(): Boolean = write().also { if (it) onDisk = sealedNow() else if (file?.exists() != true) onDisk = emptyMap() }
-
-    private fun write(): Boolean {
+    private fun save(): Boolean {
         val f = file ?: return true
         val arr = JSONArray()
         // A session that dies with the browser needn't survive a restart either.
         for (s in sessions.values.filter { it.remember }) arr.put(
             JSONObject().put("key", s.key).put("id", s.id).put("user", s.user ?: "").put("with", s.with.name)
                 .put("browser", s.browser).put("created", s.createdMs).put("used", s.lastUsedMs).put("expires", s.expiresMs)
-                .put("remember", s.remember).put("csrf", s.csrf).put("ha", s.haBase ?: "").put("pin", s.pin ?: "").put("sealed", s.sealed ?: ""),
+                .put("remember", s.remember).put("csrf", s.csrf).put("ha", s.haBase ?: "").put("pin", s.pin ?: "")
+                .also { o -> s.sealed?.let { o.put("sealed", it) } }
+                .also { o -> s.yes?.let { o.put("yes", it.atMs).put("boot", it.boot) } },
         )
         return try {
             f.parentFile?.mkdirs()
-            val tmp = File(f.parentFile, f.name + ".tmp")
+            val tmp = tmp(f)
             tmp.writeText(arr.toString())
             tmp.renameTo(f) || (f.delete() && tmp.renameTo(f))
         } catch (_: Exception) {
             false
         }
     }
+
+    private fun tmp(f: File) = File(f.parentFile, f.name + ".tmp")
 
     private fun randomToken(bytes: Int): String {
         val b = ByteArray(bytes)

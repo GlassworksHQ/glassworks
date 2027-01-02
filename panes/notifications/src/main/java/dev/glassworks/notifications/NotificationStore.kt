@@ -295,7 +295,7 @@ class NotificationStore(private val now: () -> Long, val max: Int = 20) {
     }
 
     /** What [act] did: the action tapped, the notification's tag, and whether it closed. */
-    data class Acted(val action: NotificationAction, val tag: String?, val closed: Boolean)
+    class Acted(val action: NotificationAction, val tag: String?, val closed: Boolean)
 
     /**
      * A tap on [actionId] of entry [id], in one step: the entry can't be replaced or cleared between

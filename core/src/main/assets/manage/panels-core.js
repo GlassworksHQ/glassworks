@@ -171,6 +171,7 @@ export function accepts(item, value) {
  * Where there's a sleep mode it says all that, so neither the old switch for waking nor Never goes along: they would change
  * it again. Elsewhere the old switch goes only where it says the same as the time: "off" kept the screen on whatever the
  * time, and "on" would let a screen turn off that stayed on by its time. A backup does the same (SettingsBackup.kt).
+ * From a panel that dims to one that can't ([cantDim]) none of it goes: its time alone would turn the other screen off.
  */
 function asleep(items, theirs) {
   const said = (key) => (items.find((i) => i.key === key) || {}).value;
@@ -184,6 +185,10 @@ function asleep(items, theirs) {
   const option = (theirs.options || []).find((o) => o[0] === mode);
   return own != null || !option ? left : [{ ...theirs, value: mode, shown: option[1] }, ...left];
 }
+
+const SLEEPS = new Set(['sleep_mode', 'Turn off when idle', "Wake when someone's near"]);
+/** [items] dim their screen with nobody there, and the other panel, whose sleep mode is [theirs], doesn't know how. */
+const cantDim = (items, theirs) => items.some((i) => i.key === 'sleep_mode' && i.value === 'dim') && !(theirs?.options || []).some((o) => o[0] === 'dim');
 
 /** Match the stable Assist key and its 1.3 beta spelling. Writes use the receiving panel's own key. */
 export function copyKey(section, key) {
@@ -215,6 +220,14 @@ const comesUp = (section, key, changes) => {
   return section === 'screen' && (key === 'Brightness' ? on('Auto brightness', 'on') : key.startsWith('screensaver_') && on('screensaver', ''));
 };
 
+/** Why [item] of [section] stays each panel's own (`copy: false`), in words. By what it is, so an older panel's gets its reason too. */
+export function ownReason(section, { key, kind }) {
+  if (section === 'dashboard') return kind === 'text' ? words.own : words.ownDashboard;
+  if (section === 'screen' && kind === 'choice') return words.ownRotation;
+  if (kind === 'switch' || /(^|\/)relay-\d+$/.test(key)) return words.ownRelay;
+  return /(^|\/)(reply-speaker|after-question)$/.test(key) ? words.ownSpeaker : words.ownOther;
+}
+
 /**
  * What copying [from]'s settings to [to] would do, both as `/manage/api/settings` answers. Each of [from]'s
  * settings is one of:
@@ -223,8 +236,9 @@ const comesUp = (section, key, changes) => {
  *   rows for the source it uses): picked along, [copyOver] sends it once it's there;
  * - `missing`: [to]'s version or hardware doesn't have it, so it is never sent;
  * - `cant`: [to] has it, but not that value (an option its version lacks), so it is never sent;
+ * - `cantDim`: [from] dims its screen with nobody there and [to] can't, so what [to]'s does stays as it is;
  * - `skip`: a sign-in, whose password never leaves a panel;
- * - `own`: the panel's own connection (its Home Assistant address, `copy: false`), never copied.
+ * - `own`: that panel's own (`copy: false`), never copied, with why (`why`, [ownReason]).
  * [same] counts the ones that already match, and [kept] says which. The theme comes last in its section. Nothing on [to] that [from] lacks is touched, apart from [asleep]'s.
  */
 export function plan(from, to) {
@@ -233,11 +247,13 @@ export function plan(from, to) {
   const rows = [];
   const kept = new Set();
   for (const s of from.sections) {
-    for (const i of s.id === 'screen' ? asleep(s.items, theirs.get('screen\nsleep_mode')) : s.items) {
+    const noDim = s.id === 'screen' && cantDim(s.items, theirs.get('screen\nsleep_mode'));
+    for (const i of s.id === 'screen' && !noDim ? asleep(s.items, theirs.get('screen\nsleep_mode')) : s.items) {
       const t = theirs.get(s.id + '\n' + copyKey(s.id, i.key));
       const row = { section: s.id, key: t?.key ?? i.key, kind: i.kind, label: label(s, i.path ?? i.key), from: i.shown ?? '' };
-      // The panel's own connection (its Home Assistant address): never copied (the 2026-11-18 panel run signed a dashboard out).
-      if (i.copy === false || (t && t.copy === false)) rows.push({ ...row, state: 'own' });
+      if (noDim && SLEEPS.has(i.key)) { if (i.key === 'sleep_mode') rows.push({ ...row, state: 'cantDim' }); }
+      // Its Home Assistant address, for one: the 2026-11-18 panel run signed a dashboard out.
+      else if (i.copy === false || (t && t.copy === false)) rows.push({ ...row, state: 'own', why: ownReason(s.id, t ?? i) });
       else if (i.kind === 'sign-in' && (!t ? !OWN_SECTIONS.has(s.id) : t.kind === i.kind)) rows.push({ ...row, state: 'skip' });
       else if (!t || t.kind !== i.kind) rows.push({ ...row, state: 'missing' });
       else if (t.value === i.value) kept.add(idOf(row));
@@ -251,7 +267,7 @@ export function plan(from, to) {
   const has = new Map(from.sections.flatMap((s) => s.items.map((i) => [idOf({ section: s.id, key: i.key }), i.value])));
   for (const r of rows) if (r.state === 'with') r.value = has.get(idOf(r));
   const theme = rows.findIndex(isTheme);
-  const end = rows.findLastIndex((r) => r.section === THEME.section);
+  const end = rows.map((r) => r.section).lastIndexOf(THEME.section);
   if (theme >= 0) rows.splice(end, 0, ...rows.splice(theme, 1));
   return { rows, same: kept.size, kept };
 }
@@ -382,7 +398,8 @@ export function reachability(status, body) {
   if (status === 200 && body && body.api >= 1) return { state: 'up', version: body.version };
   const problem = body && typeof body.problem === 'string' ? body.problem : '';
   // 401 means the panel's Home Assistant didn't confirm the token: unknown, expired, or Home Assistant didn't answer it.
-  if (status === 401) return { state: 'refused', why: problem ? fill(words.refusalReason, { problem }) : words.refusal };
+  // `gone`: Home Assistant itself turned the token away, so it's no use to anyone any more.
+  if (status === 401) return { state: 'refused', why: problem ? fill(words.refusalReason, { problem }) : words.refusal, ...(body && body.refused === true ? { gone: true } : {}) };
   if (status === 503) return { state: 'busy', why: problem || words.checking };
   return { state: 'refused', why: problem || fill(words.refusedStatus, { status }) };
 }
@@ -589,19 +606,21 @@ export function storedFor(raw, ha, session) {
 /**
  * A fresh Home Assistant access token from this panel, out of the sign-in it keeps with this Manage session
  * (`POST /manage/ha/access`, same origin, with the session's [csrf]): one sign-in for the page and All panels (#466
- * panel run). `{ access_token, expires_in }`; null when the panel keeps none (a code sign-in) or HA refused it; or
- * `{ outage, problem }` when Home Assistant (or this panel) didn't answer: the sign-in is still there, try again.
+ * panel run). `{ access_token, expires_in, run }`, [run] naming the panel's start it's from; null when the panel keeps none
+ * (a code sign-in) or HA refused it, or `{ none, run }` from a panel that says which start it's in; or
+ * `{ outage, problem }` when Home Assistant (or this panel) didn't answer: the sign-in is still there, try again. [page]: the
+ * name this open page goes by there, so that only its own going away counts for it.
  */
-export async function panelAccess(csrf, fetchFn = fetch, ms = ACCESS_MS) {
+export async function panelAccess(csrf, fetchFn = fetch, ms = ACCESS_MS, page = '') {
   let r;
   try {
-    r = await timed(fetchFn, '/manage/ha/access', { method: 'POST', body: new URLSearchParams({ csrf }) }, ms);
+    r = await timed(fetchFn, '/manage/ha/access', { method: 'POST', body: new URLSearchParams(page ? { csrf, page } : { csrf }) }, ms);
   } catch {
     return { outage: true, problem: words.panelUnavailable };
   }
   if (r.status === 200 && r.body && typeof r.body.access_token === 'string') return r.body;
   // This Manage page's own sign-in ended: trying again won't help, signing in to Manage again will (CodeRabbit on #534).
-  if (r.status === 401) return { manageEnded: true, problem: (r.body && r.body.problem) || words.ended };
+  if (r.status === 401) return { manageEnded: true, problem: (r.body && r.body.problem) || words.ended, run: r.body && r.body.run };
   // The form token is another session's (signed in again in another tab): this page is out of date, not signed out of HA.
   if (r.status === 403) return { stale: true, problem: words.stale };
   // HA's address changed: this page has the old one, so it reloads rather than offer a sign-in there.
@@ -609,7 +628,7 @@ export async function panelAccess(csrf, fetchFn = fetch, ms = ACCESS_MS) {
   if (r.status === 503) return { outage: true, problem: (r.body && r.body.problem) || words.haUnavailable };
   // Any other server error: the panel's sign-in may be fine, so try again rather than sign in again (CodeRabbit on #534).
   if (r.status >= 500) return { outage: true, problem: words.failure };
-  return null;
+  return r.body && r.body.run ? { none: true, run: r.body.run } : null;
 }
 
 /**
@@ -628,8 +647,57 @@ export async function panelKeep(csrf, refresh, fetchFn = fetch, ms = ACCESS_MS) 
 }
 
 /**
+ * After this panel's app restarted ([run], which names its start, is another than the one this tab's [access] token came
+ * from): it forgot the sign-in that token is from, so the tab brings it back (`POST /manage/ha/keep`), good for [left] more
+ * seconds. The panel then serves the page's other tabs with it, and ends that sign-in in Home Assistant in time. Asks first,
+ * so the token only goes where it's missing. `{ run, brought }` when the panel keeps one now ([run]: its start), `{ gone }`
+ * when Home Assistant no longer takes the token, else null.
+ */
+export async function bringBack(csrf, { access, run }, left, fetchFn = fetch, ms = ACCESS_MS) {
+  const post = (form) => timed(fetchFn, '/manage/ha/keep', { method: 'POST', body: new URLSearchParams({ csrf, ...form }) }, ms);
+  try {
+    const has = await post({ holds: '1' });
+    if (has.status !== 200 || !has.body || !has.body.run) return null;
+    if (has.body.kept) return { run: has.body.run, brought: false };
+    // The same start: someone ended it, and Home Assistant would count the token as one more failed sign-in.
+    if (!run || has.body.run === run) return null;
+    const r = await post({ access, left: String(Math.max(0, Math.floor(left))) });
+    if (r.status === 403 && r.body && r.body.refused === true) return { gone: true };
+    return r.status === 200 && r.body && r.body.ok === true ? { run: has.body.run, brought: true } : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Whether this panel keeps a Home Assistant sign-in for the session now: true or false, or null when it didn't say. */
+export async function panelHolds(csrf, fetchFn = fetch, ms = ACCESS_MS) {
+  try {
+    const r = await timed(fetchFn, '/manage/ha/keep', { method: 'POST', body: new URLSearchParams({ csrf, holds: '1' }) }, ms);
+    return r.status === 200 && r.body && typeof r.body.kept === 'boolean' ? r.body.kept : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Whether Home Assistant at [ha] answers this browser at all, asked before the page leaves for its login there. */
+export async function answers(ha, fetchFn = fetch, ms = 5_000) {
+  const c = new AbortController();
+  const t = setTimeout(() => c.abort(), ms);
+  try {
+    // `no-cors`: what it says can't be read, and needn't be.
+    await fetchFn(ha + '/auth/providers', { mode: 'no-cors', cache: 'no-store', credentials: 'omit', signal: c.signal });
+    return true;
+  } catch {
+    return false;
+  } finally {
+    clearTimeout(t);
+  }
+}
+
+/**
  * Ends the sign-in this panel keeps for All panels (`POST /manage/ha/forget`): it revokes it in Home Assistant. True when
- * HA confirmed it, false when not, and 'ended' when this Manage page's sign-in has ended, so the panel can't say.
+ * HA confirmed it, false when not, and 'ended' when this Manage page's sign-in has ended, so the panel can't say. From a
+ * panel that says which start it's in (`run`), an object: `ok`, `ended`, or `none` when it has none to end.
  */
 export async function panelForget(csrf, fetchFn = fetch, ms = FORGET_MS) {
   try {
@@ -639,8 +707,11 @@ export async function panelForget(csrf, fetchFn = fetch, ms = FORGET_MS) {
     // 403: the form token is another session's (signed in again in another tab); Try again would be refused the same.
     // 200 with left: HA's address had changed, so the panel didn't send the token to the old one: not revoked.
     // Only a readable { ok: true } confirms it: a body that didn't arrive may have said left (CodeRabbit on #534).
-    if (r.status === 200) return !r.body || r.body.ok !== true ? false : r.body.left ? 'left' : true;
+    if (r.status === 200) return !r.body || r.body.ok !== true ? false : r.body.left ? 'left' : r.body.run ? { ok: true, run: r.body.run } : true;
     // 503: the panel was busy and didn't start; the sign-in is still kept, so it's for Try again, not "may stay active".
+    const run = r.body && r.body.run;
+    if (run && r.status === 404 && r.body.none === true) return { none: true, run };
+    if (run && r.status === 401) return { ended: true, run };
     return r.status === 401 ? 'ended' : r.status === 403 ? 'stale' : r.status === 503 ? 'busy' : false;
   } catch {
     return false;
