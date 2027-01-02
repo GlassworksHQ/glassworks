@@ -156,7 +156,7 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
 
     private val scrim = MoreInfoScrim(theme.vars, wide)
     internal var onEnterEnd: (() -> Unit)? = null
-    private var entering = false
+    @Volatile private var entering = false // asked on any thread (StateDraws.hold)
         set(value) {
             val was = field
             field = value
