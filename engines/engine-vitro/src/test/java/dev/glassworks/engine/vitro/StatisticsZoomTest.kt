@@ -9,7 +9,6 @@ import android.app.Application
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.RectF
-import android.os.Looper
 import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
@@ -41,10 +40,8 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
-import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
-import java.time.Duration
 
 /** A zoomed statistics graph (#3784), against `ha-chart-base.ts` and ECharts 6.1.0's `AxisProxy.ts` and `scaleRawExtentInfo.ts`. */
 @RunWith(RobolectricTestRunner::class)
@@ -231,7 +228,7 @@ class StatisticsZoomTest {
     /** The card asks again as it comes back, once it has been away long enough to stop. */
     private fun again(card: StatisticsGraphCardView) {
         card.visibility = View.GONE
-        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(dev.glassworks.engine.vitro.ui.CardGate.KEEP_MS + 1))
+        idleMainFor(dev.glassworks.engine.vitro.ui.CardGate.KEEP_MS + 1)
         val before = answers
         val previous = host(card).chart.builtScene
         card.visibility = View.VISIBLE
@@ -261,7 +258,7 @@ class StatisticsZoomTest {
     /** Two fingers a tenth of the way apart, then all the way: from 2027.1 at least a quarter of the bars shows. */
     private fun pinchedSpan(type: String): Double {
         val chart = host(card(type))
-        ChartPinches(chart, chart, type) { shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(20)) }.run {
+        ChartPinches(chart, chart, type) { idleMainFor(20) }.run {
             move(230f to 270f, 60f to 440f)
             lift()
         }
@@ -296,7 +293,7 @@ class StatisticsZoomTest {
     @Test fun fingersOnAStatisticsGraphLeaveAllAroundItAsItIs() {
         for (type in listOf("line", "bar")) {
             val card = card(type)
-            ChartPinches(card, host(card), "statistics, $type") { shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(20)) }.check()
+            ChartPinches(card, host(card), "statistics, $type") { idleMainFor(20) }.check()
         }
     }
 
@@ -307,7 +304,7 @@ class StatisticsZoomTest {
             val chart = host(card)
             // From its middle out to both ends.
             redraw(card) { chart.show(42.0, 58.0) }
-            val fingers = ChartPinches(card, chart, type) { shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(20)) }
+            val fingers = ChartPinches(card, chart, type) { idleMainFor(20) }
             var drawings = 0
             var compared = 0
             fingers.move(100f to 400f, 230f to 270f, steps = 20) {
@@ -455,7 +452,7 @@ class StatisticsZoomTest {
             assertTrue("$type: zoomed as well", scene().fills.isEmpty())
             redraw(card) { host(card).show(0.0, 100.0) }
             host(card).chart.performClick()
-            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(160))
+            idleMainFor(160)
             assertEquals("$type: a tap has nothing to say", null, ChartTips.showing)
             again(card)
             assertTrue("$type: with new statistics too", scene().fills.isEmpty())

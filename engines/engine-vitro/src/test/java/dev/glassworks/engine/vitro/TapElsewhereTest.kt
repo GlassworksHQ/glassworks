@@ -62,10 +62,11 @@ class TapElsewhereTest {
     }
 
     private fun advance(ms: Long = 16) {
+        val deadline = System.nanoTime() + java.util.concurrent.TimeUnit.SECONDS.toNanos(10)
         var left = ms
         while (left > 0) {
             val step = minOf(left, 16L)
-            idleMainFor(step)
+            idleMainFor(step, deadline)
             left -= step
         }
     }
