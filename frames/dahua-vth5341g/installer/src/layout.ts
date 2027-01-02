@@ -24,6 +24,7 @@ export const VTH_LAYOUT: RockUsbDirectLayout = {
   },
   // Stock U-Boot Loader has no 32 MiB read wall; probing boot's start confirms we aren't still in stock usbplug.
   readWall: { lba: 0x22000, sectors: 16, fill: 0xcc },
+  names: ['dhstorage'],
   writable: ['boot'],
 };
 

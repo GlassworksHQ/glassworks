@@ -299,8 +299,9 @@ describe('the table in an error', () => {
     expect(JSON.stringify(Object.entries(e)) + e.message).not.toContain('7F3K9');
   });
 
-  it('knows the name of every partition on the panels we have', () => {
-    for (const all of [KNOWN, larger, Object.keys(NS120.parts).map((name, i) => ({ name, startLba: i, sectors: 1 }))]) expect(new LayoutMismatch('x', '', partitions(all)).table).not.toContain('other');
+  it('the frame knows the name of every partition on its panels', () => {
+    const own = [...Object.keys(VTH_LAYOUT.parts), ...VTH_LAYOUT.names ?? []];
+    for (const all of [KNOWN, larger]) expect(new LayoutMismatch('x', '', partitions(all), own).table).not.toContain('other');
   });
 
   it('once something was written, the way back is Undo as before', () => {

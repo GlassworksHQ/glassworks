@@ -35,6 +35,8 @@ export interface RockUsbLayout {
   loader: { part: string; copyBytes: number };
   /** Where a stock loader's read wall starts, and the byte it fills reads past it with. Probed after the restart. */
   readWall: { lba: number; sectors: number; fill: number };
+  /** Other partition names on these panels, which an error may show. */
+  names?: readonly string[];
   /** The partitions the installer link may write, besides Copy A (only ever back to stock). */
   writable: readonly string[];
 }
@@ -88,14 +90,14 @@ export class LoaderNotStarted extends Error {
   override name = 'LoaderNotStarted';
 }
 
-/** The partition names Kiln knows, with those in the frame's own layout. Any other name could be a unit's own label. */
-const KNOWN_NAMES: ReadonlySet<string> = new Set(['uboot', 'trust', 'misc', 'resource', 'kernel', 'boot', 'recovery', 'backup', 'security', 'cache', 'system', 'metadata',
-  'vendor', 'oem', 'odm', 'product', 'logo', 'dhstorage', 'frp', 'userdata', 'dtb', 'dtbo', 'baseparameter', 'super', 'smatek', 'keypart', 'STSN', 'stback']);
+/** Android's and Rockchip's usual partition names. With those in the frame's layout (`parts`, `names`), all that Kiln knows: any other could be a unit's own label. */
+const USUAL_NAMES: ReadonlySet<string> = new Set(['uboot', 'trust', 'misc', 'resource', 'kernel', 'boot', 'recovery', 'backup', 'security', 'cache', 'system', 'metadata',
+  'vendor', 'oem', 'odm', 'product', 'logo', 'frp', 'userdata', 'dtb', 'baseparameter']);
 
 /** The table as an error, a report and the counts may show it: a name Kiln doesn't know is only `other1`, `other2`. */
 function labeled(all: readonly GptPartition[], own: readonly string[]) {
   let others = 0;
-  return all.slice(0, 40).map(({ name, startLba, sectors }) => ({ name: KNOWN_NAMES.has(name) || own.includes(name) ? name : `other${++others}`, startLba, sectors }));
+  return all.slice(0, 40).map(({ name, startLba, sectors }) => ({ name: USUAL_NAMES.has(name) || own.includes(name) ? name : `other${++others}`, startLba, sectors }));
 }
 
 /**
@@ -107,7 +109,7 @@ export class LayoutMismatch extends Error {
   override name = 'LayoutMismatch';
   /** One partition a line, for a report. */
   readonly table: string;
-  /** `own`: the partition names in the frame's layout. */
+  /** `own`: the partition names the frame knows. */
   constructor(why: string, chip: string, partitions: readonly GptPartition[], own: readonly string[] = []) {
     const all = labeled(partitions, own);
     // a start only where a partition doesn't follow the one before, so the whole table fits in an error's detail
@@ -157,21 +159,22 @@ const equal = (a: Uint8Array, b: Uint8Array) => a.length === b.length && a.every
 const firstDiff = (a: Uint8Array, b: Uint8Array) => a.findIndex((x, i) => x !== b[i]);
 const mib = (n: number) => `${Math.round(n / 1048576)} MiB`;
 
-function checkParts(gpt: Gpt, parts: RockUsbLayout['parts'], chip: string): void {
+function checkParts(gpt: Gpt, { parts, names = [] }: Pick<RockUsbLayout, 'parts' | 'names'>, chip: string): void {
+  const own = [...Object.keys(parts), ...names];
   for (const [name, want] of Object.entries(parts)) {
     const p = findPartition(gpt.partitions, name);
-    if (!p) throw new LayoutMismatch(`the partition table has no ${name}. This isn't the device Kiln expects`, chip, gpt.partitions, Object.keys(parts));
+    if (!p) throw new LayoutMismatch(`the partition table has no ${name}. This isn't the device Kiln expects`, chip, gpt.partitions, own);
     const badSize = want.minSectors ? p.sectors < want.sectors : p.sectors !== want.sectors;
     if (p.startLba !== want.startLba || badSize) {
       const exp = want.minSectors ? `at least ${want.sectors}` : `${want.sectors}`;
-      throw new LayoutMismatch(`${name} is at LBA 0x${p.startLba.toString(16)}, ${p.sectors} sectors, not 0x${want.startLba.toString(16)}, ${exp}. This isn't the layout Kiln expects`, chip, gpt.partitions, Object.keys(parts));
+      throw new LayoutMismatch(`${name} is at LBA 0x${p.startLba.toString(16)}, ${p.sectors} sectors, not 0x${want.startLba.toString(16)}, ${exp}. This isn't the layout Kiln expects`, chip, gpt.partitions, own);
     }
   }
 }
 
 /** Throws unless the GPT has every partition the frame names, at exactly its start and size. Returns the line to log. */
 export function checkRockUsbLayout(gpt: Gpt, l: RockUsbLayout, chip = ''): string {
-  checkParts(gpt, l.parts, chip);
+  checkParts(gpt, l, chip);
   const loader = findPartition(gpt.partitions, l.loader.part);
   if (!loader || loader.bytes < 2 * l.loader.copyBytes) throw new Error(`the ${l.loader.part} partition can't hold two ${mib(l.loader.copyBytes)} copies; nothing was changed.`);
   return `partition layout OK (${Object.keys(l.parts).join(', ')})`;
@@ -450,12 +453,14 @@ export interface RockUsbDirectLayout {
   parts: Readonly<Record<string, { startLba: number; sectors: number; minSectors?: boolean }>>;
   /** Probe LBA past 32 MiB to confirm the read wall is absent before taking backups. */
   readWall: { lba: number; sectors: number; fill: number };
+  /** Other partition names on these panels, which an error may show. */
+  names?: readonly string[];
   /** Partitions Kiln is allowed to write (e.g. ['boot']). */
   writable: readonly string[];
 }
 
 export function checkRockUsbDirectLayout(gpt: Gpt, l: RockUsbDirectLayout, chip = ''): string {
-  checkParts(gpt, l.parts, chip);
+  checkParts(gpt, l, chip);
   return `partition layout OK (${Object.keys(l.parts).join(', ')})`;
 }
 
