@@ -267,7 +267,9 @@ internal fun VitroView.buildSectionsLayout(
         scheduler.sliceAll && scheduler.sliceSections && scheduler.pendingSteps != null &&
             view.sections.isNotEmpty() && !(maxColumns <= 1 && view.sidebar?.tabbed == true)
     }
-    populateSections(view, ctx, grid, sectionViews, builtSpans, rowGap, { columnsFor(it.toLong()) }, prep, extraSteps) {
+    val placedCards = ArrayList<Triple<Int, Int, View>>()
+    val layersForReflow = layerPool.buildingLayers
+    populateSections(view, ctx, grid, sectionViews, builtSpans, rowGap, { columnsFor(it.toLong()) }, prep, extraSteps, { i, k, v -> placedCards += Triple(i, k, v) }) {
         if (layerPool.cardLayers == LayerPool.CardLayers.BIG && view.sections.any { s -> s.cards.any { keepsMoving(it, context) } }) {
             for ((i, sec) in view.sections.withIndex()) {
                 if (sec.cards.none { keepsMoving(it, context) || playsLiveVideo(it) }) {
@@ -285,6 +287,12 @@ internal fun VitroView.buildSectionsLayout(
         maxColumns = nextMax
         grid.colGap = nextColGapPx
         applyColumns()
+        if (layersForReflow != null && placedCards.isNotEmpty() && layerPool.cardLayers == LayerPool.CardLayers.BIG) {
+            val nextSlices = sectionSlices(view, ctx, { columnsFor(it.toLong()) }, rowGap).numberPlaces()
+            val updated = java.util.IdentityHashMap<View, Int>(placedCards.size)
+            for ((si, ki, v) in placedCards) nextSlices.getOrNull(si)?.places?.getOrNull(ki)?.let { updated[v] = it }
+            layersForReflow.updatePlaces(updated, layerPool)
+        }
         true
     }
     return grid
@@ -330,6 +338,7 @@ internal fun VitroView.buildSection(
     alwaysShows: Boolean = false,
     drawBackground: Boolean = true,
     existingGrid: HaGridLayout? = null,
+    onCardBuilt: ((Int, View) -> Unit)? = null,
 ): HaGridLayout {
     // What hides the section from outside it (the sidebar's own `visibility`) hides it as its own conditions do.
     val sectionVisibility = outerVisibility + section.visibility
@@ -404,7 +413,8 @@ internal fun VitroView.buildSection(
         val cardView = wrapVisibility(card, built, ctx)
         clarity?.cardBuilt(viewIndex, cardOffset + k, card, cardView)
         slotIndices[cardView] = k
-        cacheCardAsLayer(cardView, card, ctx, place = slices?.places?.get(k))
+        cacheCardAsLayer(cardView, card, ctx, place = slices?.places?.get(k) ?: (cardOffset + k))
+        onCardBuilt?.invoke(k, cardView)
         if (earlyCameras) startCamerasEarly(cardView)
         val lp = slotParams(size)
         cardView.layoutParams = lp

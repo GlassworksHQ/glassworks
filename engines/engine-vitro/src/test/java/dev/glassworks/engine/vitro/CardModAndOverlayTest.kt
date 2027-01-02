@@ -991,7 +991,8 @@ class CardModAndOverlayTest {
                 "markdown" to inGrid(vv.all().filterIsInstance<dev.glassworks.engine.vitro.cards.MarkdownCardView>().single()),
             )
         }
-        assertEquals(mapOf("tile" to View.LAYER_TYPE_NONE, "markdown" to View.LAYER_TYPE_HARDWARE), layers("{}"))
+        // In BIG mode, small cards also claim leftover BIG_LAYER_BUDGET_BYTES at lower rank; shadows still block all layers.
+        assertEquals(mapOf("tile" to View.LAYER_TYPE_HARDWARE, "markdown" to View.LAYER_TYPE_HARDWARE), layers("{}"))
         assertEquals(mapOf("tile" to View.LAYER_TYPE_NONE, "markdown" to View.LAYER_TYPE_NONE),
             layers("""{"ha-card-box-shadow": "0 2px 8px rgba(0,0,0,0.3)"}"""))
 
