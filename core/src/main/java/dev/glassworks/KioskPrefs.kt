@@ -177,8 +177,10 @@ class KioskPrefs(
         if (!newer) signInMark().let { if (it.isNotEmpty()) e.putString(KEY_SIGN_IN_ENDED, it) }
         if (sameAddress) e.putBoolean(KEY_LENT_ENDED, true)
         e.remove("api_key").putBoolean("api_encryption", false).putBoolean(KEY_PLACE_ENDED, true).putBoolean("place_ended_here", sameAddress).remove("place_followed")
+        e.putInt(KEY_PLACES, places + 1)
+        // The radio's: where Home Assistant was last, which may reach it.
         if (leftHome == null) movedAt = SystemClock.elapsedRealtime()
-        for (k in listOf("dashboards", KEY_HA_SEEN, KEY_HA_REMOVED, KEY_HA_SKIPPED, KEY_NAME_IN_HOME, KEY_NAME_HOME, "lan_setup_until", "lan_setup_settings_until") + LEFT_HOME) e.remove(k)
+        for (k in listOf("dashboards", KEY_HA_SEEN, KEY_HA_REMOVED, KEY_HA_SKIPPED, KEY_NAME_IN_HOME, KEY_NAME_HOME, "lan_setup_until", "lan_setup_settings_until", "radio_ha_ipv4", "radio_ha_ipv6") + LEFT_HOME) e.remove(k)
     }
 
     /** Which sign-in is stored, "" for none: another one each time one is stored, and it says nothing about it. Without the key store. */
@@ -197,6 +199,12 @@ class KioskPrefs(
     var lentEnded: Boolean
         get() = sp.getBoolean(KEY_LENT_ENDED, false)
         internal set(v) { sp.edit().run { if (v) putBoolean(KEY_LENT_ENDED, true) else remove(KEY_LENT_ENDED) }.commit() }
+
+    /**
+     * Counts the places that ended, in the very step that ends one ([endPlace]). What was begun for a Home Assistant and comes
+     * to its end later holds only while this is as it was then.
+     */
+    val places: Int get() = sp.getInt(KEY_PLACES, 0)
 
     /** What runs still has to let go of the Home Assistant whose place ended ([dev.glassworks.device.PanelDevice]). */
     var placeEnded: Boolean
@@ -1325,6 +1333,7 @@ class KioskPrefs(
         const val KEY_LEFT_HOME = "left_home"
         private const val KEY_PICKED = "dashboard_picked"
         const val KEY_PLACE_ENDED = "place_ended"
+        private const val KEY_PLACES = "places_ended"
         private const val KEY_SIGN_IN_ENDED = "sign_in_ended"
         private const val KEY_LENT_ENDED = "lent_sign_in_ended"
         private const val NEW_SIGN_IN = "left_home_new_sign_in"

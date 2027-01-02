@@ -263,6 +263,38 @@ class NsPanelRadioTest {
         assertEquals("refresh does not rewrite a matching property", listOf("off"), writes)
     }
 
+    /** The agent hasn't answered, so Off stands in for the stored role: the card says it's on, and only a tap on it turns it off. */
+    @Test fun continueOnPanesKeepsARoleThatWaitsForItsAgent() {
+        for ((how, changes) in listOf<Pair<(PanesStep) -> String?, Boolean>>(
+            { p: PanesStep -> p.change(emptySet(), emptySet()) } to false, { p: PanesStep -> p.set(setOf("radio")) } to false, // Kiln's, and an older one's
+            { p: PanesStep -> p.change(emptySet(), setOf("radio")) } to true,
+        )) {
+            val map = props()
+            map[NsPanelAgent.SERVICE] = ""
+            map[NsPanelAgent.RADIO_MODE_PROP] = "thread"
+            val agent = NsPanelAgent(read = { map[it].orEmpty() }, write = { k, v -> map[k] = v })
+            val prefs = RadioPrefs(RuntimeEnvironment.getApplication().getSharedPreferences("radio-waits", 0))
+            prefs.mode = "thread"
+            val modes = { NsPanelFrame.radioModes(agent.version()) }
+            val ctrl = RadioController(agent, load = { prefs.mode }, store = { prefs.mode = it }, inline = true, supportedModes = modes)
+            val def = RadioDefinition.app(prefs, { false }, agent, { null }, modes) { null }
+            def.running.controller = ctrl
+            ctrl.start()
+            assertEquals(RadioMode.OFF, ctrl.mode)
+            val panes = PanesStep(listOf(SetupPane(def.setupChoice, def.setupSteps, def.id)))
+            assertTrue("the card says so", panes.toJson().getJSONObject(0).getBoolean("on"))
+            assertEquals("and the radio's own part", "thread", def.step.channelState()!!.getString("mode"))
+            assertEquals(null, how(panes))
+            val now = if (changes) "off" else "thread"
+            assertEquals(now, prefs.mode)
+            assertEquals(now, map[NsPanelAgent.RADIO_MODE_PROP])
+            map[NsPanelAgent.SERVICE] = "running"
+            map[NsPanelAgent.VERSION] = "3"
+            ctrl.refresh()
+            assertEquals(now, ctrl.mode.id)
+        }
+    }
+
     @Test fun offReachesThePropertyBeforeStartupAndRefreshRepairsAMissedWrite() {
         val map = props()
         map[NsPanelAgent.SERVICE] = ""

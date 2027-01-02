@@ -160,6 +160,7 @@ server.on('upgrade', (req, sock) => {
         if (m.op === 'set_ha' && silent) continue;
         if (m.op === 'set_ha' || m.op === 'ha.set_url') { state.ha.url = m.url; console.log(`the "panel" has the address ${m.url}`); }
         if (m.op === 'ha.set_dashboard' && m.dashboard) state.ha.dashboard = m.dashboard;
+        if (m.op === 'radio.answer') state.radio.answered = true;
         if (m.op === 'set_radio' || m.op === 'radio.set_mode') Object.assign(state.radio, { mode: m.mode, answered: true, status: m.mode === 'off' ? 'Off' : 'Running' });
         if (m.op === 'wifi.scan') { setTimeout(() => send({ id: m.id, ok: true, state, networks: NETWORKS }), 1200); continue; }
         if (m.op === 'wifi.join') {

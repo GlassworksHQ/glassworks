@@ -105,11 +105,17 @@ interface SetupCard {
     /** The main button. Not [enabled] it's at what it was asked for: [text] says that, and a ring turns beside it. */
     fun primary(text: String, enabled: Boolean = true, onClick: () -> Unit)
 
+    /** The main button while the step still needs something of somebody, and says what: it takes no tap, and no ring turns. */
+    fun notYet(text: String) = primary(text, enabled = false) {}
+
     /** The second button; null hides it. */
     fun secondary(text: String?, onClick: () -> Unit = {})
 
     /** "More", the quietest button: opens [title] with [items], each a lead and its text. For the exact names and the reasons. */
     fun more(title: String, items: List<Pair<String, String>>) = Unit
+
+    /** The step's content takes all the room it can get: the picture above it gets small on a screen that has little. */
+    fun fillsCard() = Unit
 
     /** Less room above the buttons, for a step whose content fills the card. */
     fun tightButtons()

@@ -37,7 +37,7 @@ describe('the radio step', () => {
     await s.route('radio');
     expect(panel(s).radio).toMatchObject({ mode: 'off', answered: false });
     const seen = (s as unknown as { steps: { channel: { state: SetupState } } }).steps.channel; // Done lets the channel go
-    await s.click('radio', () => s.applyRadio('off'));
+    await s.click('radio', () => s.answerRadio());
     expect(seen.state.radio).toMatchObject({ mode: 'off', answered: true });
     expect(s.store.state.screen).toBe('done');
     s.close();

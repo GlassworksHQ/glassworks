@@ -254,7 +254,7 @@ class SetupWaysBackTest {
             assertEquals("after \"$cover\"", listOf(true, false, true, true, false, false), SetupEyes.tiles(x.s).map(ChoiceTile::on))
             x.go().performClick()
             x.settle()
-            assertEquals("after \"$cover\": Continue changes nothing", listOf("Bluetooth proxy true", "Music false", "Radio true", "Voice true"), applied.sorted())
+            assertEquals("after \"$cover\": Continue changes nothing", listOf("Radio true"), applied)
         }
     }
 
@@ -275,13 +275,14 @@ class SetupWaysBackTest {
         val x = Setup()
         val release = java.util.concurrent.CountDownLatch(1)
         val a = Mockup.activity()
-        val slow = SetupPane(PaneChoice("Music", "", on = { true }, apply = { release.await(5, java.util.concurrent.TimeUnit.SECONDS); null }), emptyList())
+        val slow = SetupPane(PaneChoice("Music", "", on = { false }, apply = { release.await(5, java.util.concurrent.TimeUnit.SECONDS); null }), emptyList())
         val s = SetupOverlay(a, TestFrames.s1(), listOf(slow))
         a.setContentView(s, ViewGroup.LayoutParams(-1, -1))
         fun back() = SetupEyes.views(s).any { it.isShown && it.contentDescription == "Back" }
         s.render(x.at(SetupFlow.PANES))
         Mockup.idle()
         assertTrue(back())
+        SetupEyes.tap(s, "Music")
         SetupEyes.button(s, "Continue").performClick()
         Mockup.idle()
         assertTrue("it applies", s.holdsPanes && !back())

@@ -759,13 +759,14 @@ Assistant entities and the Thread join from Home Assistant, as a Glassworks pane
   border-router mode's own network (`$DIR/thread`) is not touched.
 - `Radio status`: in coordinator mode `listening on :6638 for <who>` and `ZHA: radio type EZSP, serial
   path socket://<ip>:6638`; the border router adds `REST open to <who>`;
+  right after a request it says `applying <mode>` while the agent still shows the error from before, for 9 s at most;
   in Zigbee router mode it shows the router host's state instead of the helper's; in Thread router
   mode the role and the network's name, from the helper (`joined “Name” as a child; it becomes a
   router when the network promotes it`, `… as a router`, `dataset set, looking for the network`,
   `not on a Thread network yet`).
-- Setup screen (#63 round 2): on the Panes step the radio is one card, "Zigbee / Thread radio", with a
-  switch (off = Off). Turned on, it has its own step under Panes: the roles technology first
-  (`radio/ui/RadioTechPicker`: Zigbee coordinator or repeater β, Thread border router or repeater β),
+- Setup screen: the radio has its own step after Panes, "Got smart lights or sensors?". Three choices
+  (`radio/ui/RadioChoiceTiles`): "Join the network you have" (repeater), "Connect new devices here" (Zigbee
+  coordinator or Thread border router) and "Not now", with Zigbee or Thread inside the first two. It's
   applied with Continue through the same request as the setup channel's `radio.set_mode`, then the
   role's follow-up card (QR codes, Join, the dataset field), as in the settings menu. The step holds
   from its Continue until the card's own Continue, also while the radio applies. The controls that ask
@@ -775,7 +776,7 @@ Assistant entities and the Thread join from Home Assistant, as a Glassworks pane
   (`RadioStep.OPTIONS`): a mode the step doesn't offer is refused with "Unknown radio mode", even when
   `RadioMode` has it ([onboarding.md](../../../docs/onboarding.md#from-the-web-installer-improv-serial--setup-channel-over-adb-)).
 - Kiosk settings menu, Radio section (`radio/ui/RadioSectionView`): the radio's on/off at the top
-  right (the section's master switch; off asks first, on shows the roles), the roles as in setup
+  right (the section's master switch; off asks first, on shows the roles), the roles technology first
   (`RadioTechPicker`, #63 round 2; the one in effect lit, another asks to switch), then a panel with
   a header strip in the role's colour and a status pill (`RadioFollowUp.health`): Off as an empty state
   ("Turn it on at the top right"); the active role's follow-up

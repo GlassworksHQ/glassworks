@@ -8,41 +8,69 @@ import dev.glassworks.auth.ThreadKnown
 import dev.glassworks.radio.RadioMode
 
 /**
- * What setup asks about the radio, in what people own rather than what it speaks: three answers on top of its four modes.
- * Which answer is there, which is recommended, and which mode it stands for are all decided here. Pure (RadioAnswersTest).
+ * What setup asks about the radio, in what people own rather than what it speaks: three choices, with Zigbee or Thread
+ * inside the two that turn it on. Kiln asks the same (kiln/apps/kiln/src/setup/steps.tsx). Which there are, what's picked
+ * and the mode that stands for are all decided here. Pure (RadioAnswersTest).
  */
 object RadioAnswers {
-    enum class Answer(
-        /** What the radio does then. */
-        val mode: RadioMode,
-    ) {
-        /** Into the Thread network Home Assistant has: the panel repeats it. */
-        JOIN(RadioMode.THREAD_ROUTER),
+    /** What a device speaks. */
+    enum class Tech { ZIGBEE, THREAD }
 
-        /** New Zigbee devices join this panel. */
-        COORDINATE(RadioMode.ZIGBEE_TCP),
-        OFF(RadioMode.OFF),
+    enum class Choice(private val zigbee: RadioMode?, private val thread: RadioMode?) {
+        /** The panel repeats a network there is already. */
+        JOIN(RadioMode.ZIGBEE_ROUTER, RadioMode.THREAD_ROUTER),
 
-        /** One of the other two modes is on already, set in Settings: it's shown by its own name and can stay. */
-        KEEP_ZIGBEE_REPEATER(RadioMode.ZIGBEE_ROUTER),
-        KEEP_BORDER_ROUTER(RadioMode.THREAD),
+        /** New devices join a network of the panel's own. */
+        CONNECT(RadioMode.ZIGBEE_TCP, RadioMode.THREAD),
+
+        /** Not now. */
+        OFF(null, null);
+
+        /** What the radio does then. Null for [OFF]. */
+        fun mode(tech: Tech): RadioMode? = if (tech == Tech.ZIGBEE) zigbee else thread
     }
+
+    /** A choice that is there, and which of the two it can be. [Choice.OFF] has neither. */
+    data class Offer(val choice: Choice, val techs: List<Tech>)
+
+    /** What is picked so far. A [choice] without its [tech] still waits for that; neither is nothing at all. */
+    data class Pick(val choice: Choice? = null, val tech: Tech? = null)
+
+    val NOT_NOW = Pick(Choice.OFF)
 
     /**
-     * The answers to offer, in order. [modes]: what this frame's radio can do. [network]: whether Home Assistant has a Thread
-     * network; joining isn't offered where it has none, and is where it wouldn't say, which an administrator can sort out.
-     * [now]: the mode in effect. A radio that can do neither of the first two things offers what it can.
+     * The choices to offer, in order. [modes]: what this frame's radio can do. [network]: whether Home Assistant has a Thread
+     * network. Where it has none, joining one isn't offered, beside joining a Zigbee network, which nobody can know about.
+     * It stays where the radio does it already ([now]), and where somebody has [picked] it before that was known.
      */
-    fun offered(modes: Set<RadioMode>, network: ThreadKnown, now: RadioMode): List<Answer> {
-        val keeps = listOf(Answer.KEEP_ZIGBEE_REPEATER, Answer.KEEP_BORDER_ROUTER).filter { it.mode in modes }
-        val usual = listOf(Answer.JOIN, Answer.COORDINATE).filter { it.mode in modes }
-        val shown = usual.filter { it != Answer.JOIN || network != ThreadKnown.NONE || now == it.mode }
-        return shown + keeps.filter { usual.isEmpty() || it.mode == now } + Answer.OFF
+    fun offered(modes: Set<RadioMode>, network: ThreadKnown, now: RadioMode, picked: Pick = Pick()): List<Offer> = Choice.entries.mapNotNull { c ->
+        val can = Tech.entries.filter { c.mode(it) in modes }
+        val kept = now == RadioMode.THREAD_ROUTER || picked == Pick(Choice.JOIN, Tech.THREAD)
+        val techs = if (c == Choice.JOIN && network == ThreadKnown.NONE && !kept && can.size > 1) can - Tech.THREAD else can
+        Offer(c, techs).takeIf { c == Choice.OFF || techs.isNotEmpty() }
     }
 
-    /** Join the network there is; without one, or where that can't be told, not now. */
-    fun recommended(offered: List<Answer>, network: ThreadKnown): Answer =
-        if (network == ThreadKnown.THERE && Answer.JOIN in offered) Answer.JOIN else Answer.OFF
+    /** The answer for the [mode] the radio is in. Nothing where none stands for it: any of them would change what it does. */
+    fun of(mode: RadioMode, offers: List<Offer>): Pick =
+        if (mode == RadioMode.OFF) NOT_NOW else offers.firstNotNullOfOrNull { o -> o.techs.firstOrNull { o.choice.mode(it) == mode }?.let { Pick(o.choice, it) } } ?: Pick()
 
-    fun of(mode: RadioMode): Answer = Answer.entries.first { it.mode == mode }
+    /**
+     * [choice] was tapped. Back on the one the radio is in ([now]), its half is picked again. Another waits for Zigbee or
+     * Thread: nobody guesses. Where there's only one of them, that's it.
+     */
+    fun choose(choice: Choice, offers: List<Offer>, now: RadioMode): Pick =
+        of(now, offers).takeIf { it.choice == choice } ?: still(Pick(choice), offers)
+
+    /** [pick] with what's offered now: a half that's gone isn't picked anymore, and a lone one is. */
+    fun still(pick: Pick, offers: List<Offer>): Pick {
+        val techs = (offers.firstOrNull { it.choice == pick.choice } ?: return Pick()).techs
+        return Pick(pick.choice, pick.tech?.takeIf { it in techs } ?: techs.singleOrNull())
+    }
+
+    /** What the radio is asked for with [pick]; null while it says too little. */
+    fun mode(pick: Pick): RadioMode? = when {
+        pick.choice == Choice.OFF -> RadioMode.OFF
+        pick.choice == null || pick.tech == null -> null
+        else -> pick.choice.mode(pick.tech)
+    }
 }

@@ -40,4 +40,14 @@ class ChoiceTileTest {
         tile.under(null)
         assertEquals(1, gone)
     }
+
+    /** Somebody who can't see what's picked under the line hears it with the tile. */
+    @Test
+    fun whatsPickedInItIsSaidWithIt() {
+        val a = Robolectric.buildActivity(Activity::class.java).setup().get()
+        val tile = ChoiceTile(a, LineIcon.WIFI, wide = true, ChoiceTile.Role.ONE_OF).apply { say("Join", "A line.") }
+        assertEquals("Join, A line.", tile.createAccessibilityNodeInfo().text.toString())
+        tile.also = "Thread"
+        assertEquals("Join, A line., Thread", tile.createAccessibilityNodeInfo().text.toString())
+    }
 }

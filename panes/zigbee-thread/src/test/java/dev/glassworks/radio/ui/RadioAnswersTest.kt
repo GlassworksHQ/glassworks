@@ -6,51 +6,66 @@ package dev.glassworks.radio.ui
 
 import dev.glassworks.auth.ThreadKnown
 import dev.glassworks.radio.RadioMode
-import dev.glassworks.radio.ui.RadioAnswers.Answer
+import dev.glassworks.radio.ui.RadioAnswers.Choice
+import dev.glassworks.radio.ui.RadioAnswers.Offer
+import dev.glassworks.radio.ui.RadioAnswers.Pick
+import dev.glassworks.radio.ui.RadioAnswers.Tech
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** Setup's three answers about the radio, on top of its modes. */
+/** Setup's three choices about the radio, with Zigbee or Thread inside, on top of its modes. */
 class RadioAnswersTest {
     private val all = RadioMode.entries.toSet()
-    private fun offered(modes: Set<RadioMode> = all, network: ThreadKnown = ThreadKnown.THERE, now: RadioMode = RadioMode.OFF) = RadioAnswers.offered(modes, network, now)
+    private val both = Tech.entries.toList()
+    private fun offered(modes: Set<RadioMode> = all, network: ThreadKnown = ThreadKnown.THERE, now: RadioMode = RadioMode.OFF, picked: Pick = Pick()) =
+        RadioAnswers.offered(modes, network, now, picked)
 
-    @Test fun threeAnswersAndTheModeEachStandsFor() {
-        assertEquals(listOf(Answer.JOIN, Answer.COORDINATE, Answer.OFF), offered())
-        assertEquals(listOf(RadioMode.THREAD_ROUTER, RadioMode.ZIGBEE_TCP, RadioMode.OFF), offered().map { it.mode })
+    @Test fun theChoicesStandForTheSameFiveModes() {
+        assertEquals(listOf(Offer(Choice.JOIN, both), Offer(Choice.CONNECT, both), Offer(Choice.OFF, emptyList())), offered())
+        assertEquals(mapOf(
+            Pick(Choice.JOIN, Tech.ZIGBEE) to "zigbee_router", Pick(Choice.JOIN, Tech.THREAD) to "thread_router",
+            Pick(Choice.CONNECT, Tech.ZIGBEE) to "zigbee_tcp", Pick(Choice.CONNECT, Tech.THREAD) to "thread",
+            RadioAnswers.NOT_NOW to "off",
+        ), (offered().flatMap { o -> o.techs.map { Pick(o.choice, it) } } + RadioAnswers.NOT_NOW).associateWith { RadioAnswers.mode(it)?.id })
     }
 
-    @Test fun joiningIsRecommendedWithANetworkElseNotNow() {
-        assertEquals(Answer.JOIN, RadioAnswers.recommended(offered(), ThreadKnown.THERE))
-        assertEquals(Answer.OFF, RadioAnswers.recommended(offered(network = ThreadKnown.NONE), ThreadKnown.NONE))
-        assertEquals("whoever isn't an administrator can't see it", Answer.OFF, RadioAnswers.recommended(offered(network = ThreadKnown.UNKNOWN), ThreadKnown.UNKNOWN))
-        assertEquals("never a coordinator, which is homework in Home Assistant", emptyList<Answer>(),
-            ThreadKnown.entries.map { RadioAnswers.recommended(offered(network = it), it) }.filter { it == Answer.COORDINATE })
+    @Test fun aChoiceWithoutItsHalfAsksForNothing() {
+        for (c in listOf(Choice.JOIN, Choice.CONNECT)) {
+            val pick = RadioAnswers.choose(c, offered(), RadioMode.OFF)
+            assertEquals("nobody guesses", Pick(c), pick)
+            assertEquals(null, RadioAnswers.mode(pick))
+        }
+        assertEquals(null, RadioAnswers.mode(Pick()))
     }
 
-    @Test fun joiningIsntOfferedWhereThereIsNothingToJoin() {
-        assertEquals(listOf(Answer.COORDINATE, Answer.OFF), offered(network = ThreadKnown.NONE))
-        assertTrue("an administrator can still", Answer.JOIN in offered(network = ThreadKnown.UNKNOWN))
-        assertTrue("it's on already", Answer.JOIN in offered(network = ThreadKnown.NONE, now = RadioMode.THREAD_ROUTER))
-    }
-
-    /** Set in Settings, then setup again: it isn't hidden, nor taken away without a tap. */
-    @Test fun oneOfTheOtherTwoStaysWhereItIsOn() {
-        assertEquals(listOf(Answer.JOIN, Answer.COORDINATE, Answer.KEEP_ZIGBEE_REPEATER, Answer.OFF), offered(now = RadioMode.ZIGBEE_ROUTER))
-        assertEquals(listOf(Answer.JOIN, Answer.COORDINATE, Answer.KEEP_BORDER_ROUTER, Answer.OFF), offered(now = RadioMode.THREAD))
+    @Test fun withNoThreadNetworkOnlyThatHalfOfJoiningGoes() {
+        assertEquals(listOf(Offer(Choice.JOIN, listOf(Tech.ZIGBEE)), Offer(Choice.CONNECT, both), Offer(Choice.OFF, emptyList())), offered(network = ThreadKnown.NONE))
+        assertEquals("an administrator can still", offered(), offered(network = ThreadKnown.UNKNOWN))
+        assertEquals("the radio does it already", offered(), offered(network = ThreadKnown.NONE, now = RadioMode.THREAD_ROUTER))
+        assertEquals("somebody picked it first", offered(), offered(network = ThreadKnown.NONE, picked = Pick(Choice.JOIN, Tech.THREAD)))
+        assertEquals("never the whole choice", listOf(Offer(Choice.JOIN, listOf(Tech.THREAD)), Offer(Choice.OFF, emptyList())),
+            offered(setOf(RadioMode.OFF, RadioMode.THREAD_ROUTER), ThreadKnown.NONE))
     }
 
     @Test fun aFrameOffersOnlyWhatItsRadioCanDo() {
-        assertEquals(listOf(Answer.COORDINATE, Answer.OFF), offered(setOf(RadioMode.ZIGBEE_TCP, RadioMode.OFF)))
-        assertEquals(Answer.OFF, RadioAnswers.recommended(offered(setOf(RadioMode.ZIGBEE_TCP, RadioMode.OFF)), ThreadKnown.THERE))
-        assertEquals("neither of the first two: what it can", listOf(Answer.KEEP_ZIGBEE_REPEATER, Answer.OFF), offered(setOf(RadioMode.ZIGBEE_ROUTER, RadioMode.OFF)))
+        val offers = offered(setOf(RadioMode.ZIGBEE_TCP, RadioMode.OFF))
+        assertEquals(listOf(Offer(Choice.CONNECT, listOf(Tech.ZIGBEE)), Offer(Choice.OFF, emptyList())), offers)
+        assertEquals("the only one there is", Pick(Choice.CONNECT, Tech.ZIGBEE), RadioAnswers.choose(Choice.CONNECT, offers, RadioMode.OFF))
+        assertEquals(listOf(Offer(Choice.OFF, emptyList())), offered(setOf(RadioMode.OFF)))
     }
 
-    @Test fun everyModeHasItsAnswer() {
-        for (m in RadioMode.entries) {
-            assertEquals(m, RadioAnswers.of(m).mode)
-            assertTrue("$m can be shown while it's on", RadioAnswers.of(m) in offered(now = m))
-        }
+    @Test fun everyModeIsShownAsItIs() {
+        for (m in RadioMode.entries) for (n in ThreadKnown.entries) assertEquals("$m, $n", m, RadioAnswers.mode(RadioAnswers.of(m, offered(network = n, now = m))))
+        assertEquals("one this frame has no more picks nothing", Pick(), RadioAnswers.of(RadioMode.ZIGBEE_ROUTER, offered(setOf(RadioMode.OFF, RadioMode.ZIGBEE_TCP))))
+    }
+
+    @Test fun backOnThePanelsOwnChoiceItsHalfIsPickedAgain() {
+        assertEquals(Pick(Choice.JOIN, Tech.THREAD), RadioAnswers.choose(Choice.JOIN, offered(), RadioMode.THREAD_ROUTER))
+        assertEquals(Pick(Choice.CONNECT), RadioAnswers.choose(Choice.CONNECT, offered(), RadioMode.THREAD_ROUTER))
+    }
+
+    @Test fun whatsOfferedLaterKeepsThePickWhereItCan() {
+        assertEquals(Pick(Choice.CONNECT, Tech.THREAD), RadioAnswers.still(Pick(Choice.CONNECT, Tech.THREAD), offered(network = ThreadKnown.NONE)))
+        assertEquals(Pick(), RadioAnswers.still(Pick(Choice.JOIN), offered(setOf(RadioMode.OFF, RadioMode.ZIGBEE_TCP))))
     }
 }

@@ -1,7 +1,7 @@
 // The panel's own setup page (#34): pairing with the code on the panel's screen, then Kiln's setup steps
 // (src/setup) over the panel's /setup/channel WebSocket. The panel serves this page at /setup, so every
 // request goes to its own origin.
-import { type DashboardEngine, NOT_PAIRED, SetupChannel, type SetupState } from '@glassworks/setup-channel';
+import { type DashboardEngine, NOT_PAIRED, SetupChannel, type SetupState, type PaneChanges } from '@glassworks/setup-channel';
 import { setupText as t } from '../i18n/setup';
 import { ChannelSetup, type SetupSteps, type WifiSteps, why } from '../setup/channelSetup';
 import { THREAD_FROM_HA } from '../setup/radioPlan';
@@ -182,7 +182,7 @@ export class LanSession implements SetupSteps, WifiSteps {
 
   get fresh(): number { return this.steps.fresh; }
   get panesDraft() { return this.steps.panesDraft; }
-  set panesDraft(v: Record<string, boolean> | undefined) { this.steps.panesDraft = v; }
+  set panesDraft(v: PaneChanges | undefined) { this.steps.panesDraft = v; }
   get haAddress() { return this.steps.haAddress; }
   set haAddress(v: string | undefined) { this.steps.haAddress = v; }
   dashboardVisible(first: number) { this.steps.dashboardVisible(first); }
@@ -272,9 +272,10 @@ export class LanSession implements SetupSteps, WifiSteps {
   saveHa(url: string, dashboard?: string, engine?: DashboardEngine): Promise<void> { return this.steps.saveHa(url, dashboard, engine); }
   skipHa(url: string): Promise<void> { return this.steps.skipHa(url); }
   panes(): Promise<void> { return this.steps.panes(); }
-  applyPanes(on: readonly string[]): Promise<void> { return this.steps.applyPanes(on); }
+  applyPanes(changed: PaneChanges): Promise<void> { return this.steps.applyPanes(changed); }
   radio(): Promise<void> { return this.steps.radio(); }
   applyRadio(mode: string): Promise<void> { return this.steps.applyRadio(mode); }
+  answerRadio(): Promise<void> { return this.steps.answerRadio(); }
   /** Skip and Finish: the button stays busy until the panel has ended the pairing (or said it couldn't). */
   finish(): Promise<void> { return this.done(); }
 

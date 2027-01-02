@@ -57,6 +57,19 @@ class SetupGoTest {
         return Color.green(b.getPixel(16, go.height / 2))
     }
 
+    /** A step that still needs something: dim as while it waits, but nothing turns, and it's white again right after. */
+    @Test fun notYetItIsDimAndHoldsStill() {
+        later(32)
+        val white = fill()
+        go.isEnabled = false
+        later(32)
+        assertTrue("dim: ${fill()} of $white", fill() < white / 3)
+        assertFalse(go.turning)
+        go.isEnabled = true
+        later(32)
+        assertEquals(white, fill())
+    }
+
     @Test fun itsColorChangesOnTheWay() {
         later(50)
         val white = fill()

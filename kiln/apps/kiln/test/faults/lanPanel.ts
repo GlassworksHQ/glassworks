@@ -37,6 +37,10 @@ export function fakePanel({ open = true, online = undefined as boolean | undefin
     substitute: null as string | null,
     /** The radio stores a mode before it applies it. This is the status it then fails with. */
     radioError: undefined as string | undefined,
+    /** The same for panes.change: it stores the switches, then refuses with this. */
+    panesError: undefined as string | undefined,
+    /** Runs just before a refused panes.change is answered. */
+    beforeRefusal: () => {},
     /** Ops whose next request is never written: the connection was already gone. Runs what happens meanwhile. */
     unsent: new Map<string, () => void>(),
     /** wifi.join refuses with this, as a panel on a network does. */
@@ -55,6 +59,8 @@ export function fakePanel({ open = true, online = undefined as boolean | undefin
     shown: false,
     calls: [] as string[],
     asked: [] as string[],
+    /** Something changed by itself (Home Assistant, the panel's own screen): the panel says so, as it does within 1.5 s. */
+    push: () => {},
     /** At the panel end, after applying the request. False loses only its reply. */
     deliver: (_op: string, _ok: boolean) => true,
     async fetch(path: string, init?: { method: 'POST'; body?: string; signal?: AbortSignal }) {
@@ -79,6 +85,8 @@ export function fakePanel({ open = true, online = undefined as boolean | undefin
       // the channel carries the session the browser had when it opened (as the panel's cookie does)
       const pairedAtOpen = panel.paired;
       let cb: (c: Uint8Array) => void = () => {};
+      const push = () => cb(new TextEncoder().encode(`${JSON.stringify({ event: 'state', state: st })}\n`));
+      panel.push = push;
       return {
         onData: (f) => { cb = f; },
         close: async () => { panel.closedChannels++; },
@@ -106,10 +114,11 @@ export function fakePanel({ open = true, online = undefined as boolean | undefin
                 if (st.ha.dashboard) st.ha.dashboard = 'Default';
               }
               if (m.op === 'ha.set_dashboard') { st.ha.dashboard = m.dashboard; st.ha.engine = m.engine; panel.answered.add('dashboard'); }
-              if (m.op === 'panes.set') {
-                for (const pane of st.panes ?? []) pane.on = m.on.split(',').includes(pane.id);
-                panel.answered.add('panes');
+              if (m.op === 'panes.change') {
+                for (const p of st.panes ?? []) { if (m.on?.split(',').includes(p.id)) p.on = true; else if (m.off?.split(',').includes(p.id)) p.on = false; }
+                if (panel.panesError) { r = { id: m.id, ok: false, error: panel.panesError }; panel.beforeRefusal(); } else panel.answered.add('panes');
               }
+              if (m.op === 'radio.answer') st.radio.answered = true;
               if (m.op === 'set_radio') {
                 // RadioController stores the mode, then applies it. A stored mode counts as answered, also one that failed.
                 st.radio.mode = m.mode;
@@ -119,7 +128,10 @@ export function fakePanel({ open = true, online = undefined as boolean | undefin
               }
             }
             const answer = () => {
-              if (panel.deliver(m.op, r.ok)) cb(new TextEncoder().encode(`${JSON.stringify(r)}\n`));
+              if (!panel.deliver(m.op, r.ok)) return;
+              cb(new TextEncoder().encode(`${JSON.stringify(r)}\n`));
+              // A no has no state in it. What changed all the same follows right after, in a message of its own.
+              if (!r.ok && m.op === 'set_radio') setTimeout(push, 5);
             };
             if (m.op === 'set_ha' && panel.setHaGate) void panel.setHaGate.then(answer);
             else queueMicrotask(answer);

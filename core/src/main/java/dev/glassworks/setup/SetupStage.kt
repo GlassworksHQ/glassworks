@@ -64,7 +64,7 @@ class SetupStage(context: Context) : View(context) {
         data class Dashboard(val picture: Bitmap, val name: String) : Held
     }
 
-    enum class Camera { REST, BIG, KEYBOARD, END }
+    enum class Camera { REST, BIG, SMALL, KEYBOARD, END }
 
     /** What there is to see at a step. */
     data class Scene(
@@ -347,7 +347,7 @@ class SetupStage(context: Context) : View(context) {
     /** The lamp to where [s] has it. */
     private fun light(s: Scene, ms: Float) {
         val end = s.camera == Camera.END
-        val to = if (end) shape.lampEnd else if (s.held != null) shape.lampHeld else shape.lamp
+        val to = if (end) shape.lampEnd else if (s.held != null) shape.lampHeld else if (s.camera == Camera.SMALL) shape.lampSmall else shape.lamp
         // Past the words: the line and its own light go out here and come on there, and the room's light slides along.
         val passes = shape.over && !clock.still && lampOn.now > 0f && kotlin.math.abs(lampY.now - to.y * dp) > PASSES * dp
         // Nor is it where somebody types: the field is there.
@@ -379,6 +379,7 @@ class SetupStage(context: Context) : View(context) {
         val to = when {
             s.held != null -> shape.hold ?: run { clock.to(camA, 0f, 160f, LINEAR); return }
             s.camera == Camera.BIG -> shape.big
+            s.camera == Camera.SMALL -> shape.small ?: shape.rest
             s.camera == Camera.END -> shape.end
             s.camera == Camera.KEYBOARD -> shape.rest.let { if (shape.over) { clock.to(camA, 0f, 160f, LINEAR); return } else it.copy(y = it.y * .49f, unit = it.unit * .55f) }
             else -> shape.rest
@@ -760,7 +761,7 @@ class SetupStage(context: Context) : View(context) {
     }
 
     /** Where those are (tests). */
-    val around: List<android.graphics.RectF> get() = (shape.tile / 2 * dp).let { r -> devices.map { android.graphics.RectF(it.x - r, it.y - r, it.x + r, it.y + r) } }
+    val around: List<android.graphics.RectF> get() = if (scene?.linked == null) emptyList() else (shape.tile / 2 * dp).let { r -> devices.map { android.graphics.RectF(it.x - r, it.y - r, it.x + r, it.y + r) } }
 
     // ---- the last plate becomes the dashboard
 
@@ -1223,7 +1224,7 @@ class SetupStage(context: Context) : View(context) {
     override fun hasOverlappingRendering() = false
 
     /** Where the mark's box is while nothing is held up, for what flies here ([dev.glassworks.welcome.WelcomeScene.leave]). */
-    val box: PlateStack.Place get() = shape.rest.let { PlateStack.Place((it.x - 60 * it.unit) * dp, (it.y - 60 * it.unit) * dp, it.unit * dp) }
+    val box: PlateStack.Place get() = (shape.small?.takeIf { scene?.camera == Camera.SMALL } ?: shape.rest).let { PlateStack.Place((it.x - 60 * it.unit) * dp, (it.y - 60 * it.unit) * dp, it.unit * dp) }
 
     companion object {
         private const val GAP = 19f

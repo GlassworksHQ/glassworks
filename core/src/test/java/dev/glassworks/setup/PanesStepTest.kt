@@ -65,6 +65,23 @@ class PanesStepTest {
         assertTrue(s.wanted(1))
     }
 
+    /** Only what was changed: the other switch may have been turned in Home Assistant meanwhile. */
+    @Test
+    fun changeTouchesOnlyTheCardsItNames() {
+        val s = step()
+        val c = SetupChannel(Core(), panes = s)
+        assertTrue(reply(c, """{"id":1,"op":"panes.change","on":"","off":""}""").getBoolean("ok"))
+        assertEquals(emptyList<String>(), applied)
+        assertTrue("an answer all the same", s.chosen)
+        voice = false // in Home Assistant
+        assertFalse("it says what runs", s.wanted(0))
+        assertTrue(reply(c, """{"id":2,"op":"panes.change","on":"sendspin"}""").getBoolean("ok"))
+        assertEquals(listOf("sendspin true"), applied)
+        assertTrue(reply(c, """{"id":3,"op":"panes.change","off":"sendspin"}""").getBoolean("ok"))
+        assertEquals(listOf("sendspin true", "sendspin false"), applied)
+        assertEquals("This panel has no pane 'radio'.", reply(c, """{"id":4,"op":"panes.change","off":"radio"}""").getString("error"))
+    }
+
     @Test
     fun anUnknownPaneIsRefusedAndNothingApplies() {
         val s = step()

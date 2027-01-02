@@ -20,9 +20,8 @@ const ALL_OPTIONS: RadioOption[] = [
   { id: 'thread_router', label: 'Thread router (repeater)', detail: 'Repeater', repeater: true },
 ];
 
-function mountRadio(radio: Partial<SetupState['radio']> = {}, extra: { error?: string; note?: string; busy?: boolean } = {}) {
+function mountRadio(radio: Partial<SetupState['radio']> = {}, extra: { failed?: string; error?: string; note?: string; busy?: boolean } = {}) {
   const applied: string[] = [];
-  const finished = vi.fn();
   const steps: SetupSteps = {
     click: async (_name, run) => { await run(); },
     signIn: () => {},
@@ -32,7 +31,8 @@ function mountRadio(radio: Partial<SetupState['radio']> = {}, extra: { error?: s
     applyPanes: async () => {},
     radio: async () => {},
     applyRadio: async (mode) => { applied.push(mode); },
-    finish: finished,
+    answerRadio: async () => { applied.push('answer only'); },
+    finish: () => {},
   };
   const setup = {
     phase: 'radio' as const,
@@ -45,14 +45,15 @@ function mountRadio(radio: Partial<SetupState['radio']> = {}, extra: { error?: s
     },
     note: extra.note ?? 'Status: Off: radio idle',
     error: extra.error,
+    failed: extra.failed,
     busy: extra.busy,
   };
   render(<Radio busy={false} steps={steps} setup={setup} />);
-  return { applied, finished };
+  return { applied };
 }
 
 describe('Radio step: three cards with Zigbee | Thread inside', () => {
-  it('defaults to Not now and maps Not now to off only when Finish is pressed', () => {
+  it('defaults to Not now, which only answers the step when Finish is pressed', () => {
     const { applied } = mountRadio();
     const outer = screen.getByRole('radiogroup', { name: 'Radio role' });
     const notNow = within(outer).getByRole('radio', { name: /Not now/ });
@@ -61,7 +62,7 @@ describe('Radio step: three cards with Zigbee | Thread inside', () => {
     expect(applied).toEqual([]);
 
     fireEvent.click(screen.getByRole('button', { name: 'Finish' }));
-    expect(applied).toEqual(['off']);
+    expect(applied).toEqual(['answer only']);
   });
 
   it.each([
@@ -155,7 +156,7 @@ describe('Radio step: three cards with Zigbee | Thread inside', () => {
     expect((screen.getByRole('radio', { name: /Connect new devices here/ }) as HTMLButtonElement).disabled).toBe(true);
     expect((screen.getByRole('radio', { name: /Not now/ }) as HTMLButtonElement).disabled).toBe(false);
     fireEvent.click(screen.getByRole('button', { name: 'Finish' }));
-    expect(applied).toEqual(['off']);
+    expect(applied).toEqual(['answer only']);
   });
 
   const radio = (name: RegExp | string) => screen.getByRole('radio', { name }) as HTMLButtonElement;
@@ -215,17 +216,14 @@ describe('Radio step: three cards with Zigbee | Thread inside', () => {
   it.each([
     ['a mode this page does not know', { mode: 'wisun', options: [...ALL_OPTIONS, { id: 'wisun', label: 'Wi-SUN', detail: 'New' }] }],
     ['a mode the panel no longer offers', { mode: 'zigbee_router', options: ALL_OPTIONS.filter((o) => o.id !== 'zigbee_router') }],
-  ])('%s: nothing is chosen for them, and Skip leaves the radio as it is', (_what, state) => {
-    const { applied, finished } = mountRadio(state);
+  ])('%s: nothing is chosen for them, and Not now leaves the radio as it is', (_what, state) => {
+    const { applied } = mountRadio(state);
     expect(screen.getAllByRole('radio').filter((x) => x.getAttribute('aria-checked') === 'true')).toEqual([]);
     expect(screen.getAllByRole('radio')).toHaveLength(3);
     expect(button('Continue').disabled).toBe(true);
-    fireEvent.click(button('Skip for now'));
-    expect(finished).toHaveBeenCalledOnce();
-    expect(applied).toEqual([]);
     fireEvent.click(radio('Not now'));
     fireEvent.click(button('Finish'));
-    expect(applied).toEqual(['off']);
+    expect(applied).toEqual(['answer only']);
   });
 
   it('no role offered, or none at all: Not now is the way on', () => {
@@ -233,17 +231,72 @@ describe('Radio step: three cards with Zigbee | Thread inside', () => {
       const { applied } = mountRadio({ options });
       expect(screen.getAllByRole('radio')).toEqual([radio('Not now')]);
       fireEvent.click(button('Finish'));
-      expect(applied).toEqual(['off']);
+      expect(applied).toEqual(['answer only']);
       cleanup();
     }
   });
 
-  it('without the helper a panel with a role set can go on without switching it off', () => {
-    const { applied, finished } = mountRadio({ mode: 'thread', helper: false });
-    expect(checked('Connect new devices here')).toBe(true);
-    fireEvent.click(button('Skip for now'));
-    expect(finished).toHaveBeenCalledOnce();
-    expect(applied).toEqual([]);
+  it('without the helper a panel with a role set can go on without switching it off, and only so', () => {
+    const { applied } = mountRadio({ mode: 'thread', helper: false });
+    expect(checked('Not now')).toBe(true);
+    expect(checked('Connect new devices here')).toBe(false);
+    fireEvent.click(button('Finish'));
+    expect(applied).toEqual(['answer only']);
+    cleanup();
+    // It went away while the page was open, after a failure too: nothing of a role is left to ask for.
+    const steps = { click: async (_: string, run: () => Promise<void>) => { await run(); }, applyRadio: async (m: string) => { applied.push(m); } } as unknown as SetupSteps;
+    const page = (helper: boolean) => <Radio busy={false} steps={steps} setup={{
+      phase: 'radio', radio: { mode: 'thread', status: 'ok Thread border router', options: ALL_OPTIONS, helper }, note: '', failed: 'thread', error: 'The radio failed.',
+    }} />;
+    const { rerender } = render(page(true));
+    expect((button('Try again') as HTMLButtonElement).disabled).toBe(false);
+    rerender(page(false));
+    expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Turn off' })).toBeNull();
+    expect((button('Continue') as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.click(button('Continue'));
+    expect(applied).toEqual(['answer only']);
+  });
+
+  it('after a failure: Try again asks for the same, Turn off turns it off, and another pick is a fresh question', () => {
+    const first = mountRadio({ mode: 'thread' }, { error: 'The radio failed.', failed: 'thread' });
+    fireEvent.click(button('Try again'));
+    fireEvent.click(button('Turn off'));
+    expect(first.applied).toEqual(['thread', 'off']);
+    fireEvent.click(radio('Not now'));
+    expect(screen.queryByRole('button', { name: 'Turn off' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull();
+    expect(screen.queryByText('The radio failed.')).toBeNull();
+    fireEvent.click(button('Finish'));
+    expect(first.applied.at(-1)).toBe('answer only');
+    cleanup();
+    // Another half is another pick too.
+    const half = mountRadio({ mode: 'thread' }, { error: 'The radio failed.', failed: 'thread' });
+    fireEvent.click(radio('Zigbee'));
+    fireEvent.click(button('Continue'));
+    expect(half.applied).toEqual(['zigbee_tcp']);
+    cleanup();
+    // What failed was turning it off: one button for that is enough.
+    const off = mountRadio({ mode: 'thread' }, { error: 'Still on.', failed: 'off' });
+    expect(screen.queryByRole('button', { name: 'Turn off' })).toBeNull();
+    fireEvent.click(button('Try again'));
+    expect(off.applied).toEqual(['off']);
+    cleanup();
+    // A raw status stands under what to do; a sentence of the panel's own stands alone.
+    for (const [failed, error, first] of [
+      ['thread', 'error thread: otbr-agent stopped', "Try again, or turn it off and set it up later in Settings. The radio didn't start."],
+      ['off', 'error off: services still running', "Try again. The radio didn't turn off."],
+      ['thread', 'Thread border router is not offered on this panel. Still in Off.', undefined],
+    ] as const) {
+      mountRadio({ mode: 'thread' }, { error, failed });
+      const said = screen.getByRole('status');
+      expect([...(first ? said.firstChild! : said).childNodes].map((n) => n.textContent)).toEqual(first ? [first, error] : [error]);
+      cleanup();
+    }
+    // A lost connection says nothing about the radio.
+    mountRadio({ mode: 'thread' }, { error: 'No answer.' });
+    expect(screen.queryByRole('button', { name: 'Turn off' })).toBeNull();
+    expect(button('Continue')).toBeTruthy();
   });
 
   it('radioPlan still produces a follow-up plan for all four active modes and none for off', () => {
