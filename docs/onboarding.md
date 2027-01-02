@@ -479,6 +479,11 @@ This is the part that removes the login screen. Implemented in `auth/` (`OAuth.k
   without touch. On a screen nothing else can wake, the step wakes it and keeps it on. The phone's setup page
   and Manage say the dashboard isn't signed in and offer the sign-in, HA's *Signed in* sensor says `no`, and
   the settings menu drops its Dashboard sign-in row, as with no sign-in.
+- **Signing out** is in the panel's settings, under **Home Assistant & dashboard → Dashboard sign-in**, on its Manage page, and as
+  Home Assistant's *Sign out* button on the panel's device. All three do the same: the panel has Home Assistant end the sign-in,
+  clears the person's messages and asks for a new sign-in. Its key, its place in Home Assistant, the address and the settings
+  stay. If Home Assistant doesn't confirm, the panel is signed out all the same, and its settings and Manage page say where to
+  remove the sign-in there, until somebody signs in or the app restarts.
 - The token goes to no address other than the one the sign-in is for. While the dashboard is elsewhere it
   goes nowhere: no refresh, no cached token, no revoke. Signing in again stores a new sign-in. The old refresh
   token stays in the old Home Assistant, under your profile, Security, Refresh tokens, where you can delete it.

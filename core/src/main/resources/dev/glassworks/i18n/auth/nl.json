@@ -97,6 +97,7 @@
   "auth.blueprints.unexpected": "Home Assistant gaf een antwoord dat het paneel niet verwachtte.",
   "auth.blueprints.not_http": "Het Home Assistant-adres van het paneel is geen http(s)-adres.",
   "auth.store.cant_store": "Het paneel kan de aanmelding nu niet opslaan",
+  "auth.sign_out.left": "Het paneel is afgemeld, maar Home Assistant heeft dat niet bevestigd. Verwijder de aanmelding ook daar: je profiel → Beveiliging → Refresh-tokens.",
   "auth.store.cant_remove": "De aanmelding kan nu niet worden verwijderd",
   "auth.store.cant_store_pending": "De openstaande aanmeldingen kunnen nu niet worden opgeslagen",
   "auth.thread.no_address": "Het adres van Home Assistant is nog niet bekend",

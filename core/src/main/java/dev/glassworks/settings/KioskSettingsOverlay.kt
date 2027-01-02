@@ -1079,7 +1079,7 @@ class KioskSettingsOverlay(context: Context) : FrameLayout(context) {
             items.urgent?.let { addBlock(between(it)) }
             addBlock(g.text(15f, MU).apply { text = items.intro.text() })
             addBlock(shardGrid(g, items.cards, live) { action, prefix ->
-                actionButton(action) { now(prefix + action.title) as? SettingsItem.Action ?: action }
+                actionButton(action, prefix + action.title) { now(prefix + action.title) as? SettingsItem.Action ?: action }
             })
             layOut(items.remaining)
             return
@@ -1512,14 +1512,19 @@ class KioskSettingsOverlay(context: Context) : FrameLayout(context) {
      * run (Home Assistant's zone changed; CodeRabbit on #331). Done, the page is drawn again from the model:
      * what the action changed shows at once.
      */
-    private fun actionButton(i: SettingsItem.Action, current: () -> SettingsItem.Action): TextView {
+    private fun actionButton(i: SettingsItem.Action, key: String, current: () -> SettingsItem.Action): TextView {
         val button = g.ghost(i.label).apply { setPadding(px(18f), px(8f), px(18f), px(8f)) }
+        fun bind() { button.isEnabled = key !in running }
+        bind()
+        live += ::bind
         fun run(a: SettingsItem.Action) {
-            button.isEnabled = false
+            running += key
+            bind()
             save({ done -> a.run(done) }) { why ->
-                button.isEnabled = true
+                running -= key
+                bind()
                 if (!isShowing || locked) return@save
-                if (why != null) showProblem(why)
+                if (why != null) { showProblem(why); refresh() }
                 else {
                     problem.visibility = View.GONE
                     reload?.invoke()?.let { model = it }
@@ -1531,9 +1536,12 @@ class KioskSettingsOverlay(context: Context) : FrameLayout(context) {
         return button
     }
 
+    /** The actions whose answer is still to come: their buttons are off, also on a page that's drawn again meanwhile. */
+    private val running = HashSet<String>()
+
     private fun actionRow(i: SettingsItem.Action, prefix: String): View {
         fun current() = now(prefix + i.title) as? SettingsItem.Action ?: i
-        val button = actionButton(i, ::current)
+        val button = actionButton(i, prefix + i.title, ::current)
         return follow(LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL

@@ -97,6 +97,7 @@
   "auth.blueprints.unexpected": "Home Assistant odpowiedział czymś, czego panel się nie spodziewał.",
   "auth.blueprints.not_http": "Adres Home Assistant panelu nie jest adresem http(s).",
   "auth.store.cant_store": "Panel nie może teraz zapisać logowania",
+  "auth.sign_out.left": "Panel jest wylogowany, ale Home Assistant tego nie potwierdził. Usuń to logowanie także tam: twój profil → Bezpieczeństwo → Tokeny.",
   "auth.store.cant_remove": "Nie można teraz usunąć logowania",
   "auth.store.cant_store_pending": "Nie można teraz zapisać oczekujących logowań",
   "auth.thread.no_address": "Adres Home Assistant nie jest jeszcze znany",

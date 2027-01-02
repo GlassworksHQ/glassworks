@@ -97,6 +97,7 @@
   "auth.blueprints.unexpected": "Home Assistant dio una respuesta que el panel no esperaba.",
   "auth.blueprints.not_http": "La dirección de Home Assistant del panel no es una dirección http(s).",
   "auth.store.cant_store": "Ahora mismo el panel no puede guardar la sesión",
+  "auth.sign_out.left": "El panel ha cerrado la sesión, pero Home Assistant no lo ha confirmado. Elimínala también allí: tu perfil → Seguridad → Actualizar tokens.",
   "auth.store.cant_remove": "Ahora mismo no se puede eliminar la sesión",
   "auth.store.cant_store_pending": "Ahora mismo no se pueden guardar los inicios de sesión pendientes",
   "auth.thread.no_address": "La dirección de Home Assistant aún no se conoce",
