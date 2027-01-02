@@ -255,8 +255,7 @@ class PanelDeviceRacesTest {
     @Test fun aConnectionWithoutAKeyEndsWithThePlace() {
         startup()
         val port = mdns.starts.single().port
-        SocketFactory.getDefault().createSocket().use { s ->
-            s.connect(InetSocketAddress(InetAddress.getLoopbackAddress(), port), 2_000)
+        SocketFactory.getDefault().createSocket("127.0.0.1", port).use { s ->
             s.soTimeout = 500
             val name = "Home Assistant 2026.12.1".toByteArray()
             val hello = byteArrayOf(10, name.size.toByte()) + name
