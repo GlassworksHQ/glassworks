@@ -136,7 +136,7 @@ class ClockCardView(ctx: VitroCardContext, private val config: CardConfig) : Car
             elevation = 0f
         }
         addView(wrapper, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
-        cardCss = ThemeResolver.cardStyle(raw, ctx.theme.vars)?.takeIf { "{{" !in it && "{%" !in it }
+        cardCss = withOwnCss(ThemeResolver.cardStyle(raw, ctx.theme.vars)?.takeIf { "{{" !in it && "{%" !in it }) // as [activeCardCss] is
         build()
     }
 
