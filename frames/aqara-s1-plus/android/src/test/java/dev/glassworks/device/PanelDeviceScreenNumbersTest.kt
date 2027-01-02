@@ -182,6 +182,19 @@ class PanelDeviceScreenNumbersTest {
         assertEquals("presence" to 300f, prefs.screenMode to state("idle_timeout"))
     }
 
+    /** A scene made while the screen always stays on, over one that turns off: that one's time is there again after it. */
+    @Test fun aSceneThatKeepsTheScreenOnLeavesItsTime() = withDevice { set, state ->
+        fun mode(m: String) = entityList().single { it.objectId == "screen_mode" }.let { it.command(ProtoMessage(ProtoWriter().fixed32(1, it.key, true).string(2, m).toByteArray())) }
+        for (timeFirst in listOf(true, false)) for (sec in listOf(0f, 120f)) {
+            prefs.screenMode = "presence"; prefs.idleOffSec = 120
+            if (timeFirst) { set("idle_timeout", sec); mode("always") } else { mode("always"); set("idle_timeout", sec) }
+            assertEquals("$timeFirst $sec", "always" to 0f, prefs.screenMode to state("idle_timeout"))
+            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMinutes(1))
+            mode("presence")
+            assertEquals("$timeFirst $sec", "presence" to 120f, prefs.screenMode to state("idle_timeout"))
+        }
+    }
+
     /** Less than a second is none: it doesn't take the screen out of "always". */
     @Test fun aPartOfASecondIsZero() = withDevice { set, _ ->
         prefs.screenMode = "always"; prefs.idleOffSec = 300

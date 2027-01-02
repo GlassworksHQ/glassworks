@@ -185,9 +185,6 @@ class PanelDevice(
                 it[0] = ((it[0].toInt() and 0xFC) or 0x02).toByte() // unicast, locally administered
             }
 
-        /** How far apart the parts of one Home Assistant scene arrive, at most. */
-        private const val SCENE_MS = 5_000L
-
         /** The library's logs go under the tag the docs use (`adb logcat -s Glassworks.ESPHome`). */
         const val ESPHOME_LOG_TAG = "Glassworks.ESPHome"
 
@@ -866,10 +863,7 @@ class PanelDevice(
             get = { prefs.screenMode },
             set = { mode ->
                 val changed = prefs.screenMode != mode
-                // A scene sends the mode and the time in any order: its 0 came first, for the mode that comes now.
-                if (changed && zeroAt.let { it != null && SystemClock.elapsedRealtime() - it < SCENE_MS }) prefs.idleOffSec = 0
-                zeroAt = null
-                prefs.screenMode = mode
+                sleepFromHome.mode(mode)
                 // Only a transition wakes the panel, and only a screen that is off or dimmed, as the panel's own row does: a
                 // screensaver stays up (#2929). Replaying "always" must respect a later screen-off.
                 if (changed && mode == "always") ui {
@@ -884,7 +878,7 @@ class PanelDevice(
             "idle_timeout", "Idle timeout", "mdi:timer-outline", min = 0f, max = 3600f, step = 5f,
             unit = "s", mode = 1, deviceClass = "duration",
             get = { if (prefs.screenMode == "always") 0f else prefs.idleOffSec.toFloat() },
-            set = { setIdleTimeout(it.toInt()) },
+            set = { sleepFromHome.time(it.toInt()) },
         ),
         // *Dim to* on the Screen page, 0 as black there too. Off by default: it does something only on a panel that dims (#5399).
         DimLevel(prefs, screen.visibleFloor).let { dim ->
@@ -1022,16 +1016,7 @@ class PanelDevice(
         ).apply { authOnly = true },
     )
 
-    /** When Home Assistant last set an idle timeout of 0 on a screen that always stays on, or null ([setIdleTimeout]). */
-    @Volatile private var zeroAt: Long? = null
-
-    private fun setIdleTimeout(sec: Int) {
-        val always = prefs.screenMode == "always"
-        // 0 is what it shows already while the screen always stays on (a scene puts it back, say): the time kept for later stays.
-        zeroAt = if (always && sec <= 0) SystemClock.elapsedRealtime() else null
-        if (sec > 0 || !always) prefs.idleOffSec = sec
-        if (sec > 0 && prefs.screenMode != "dim") prefs.screenMode = "presence"
-    }
+    private val sleepFromHome = SleepFromHome(prefs)
 
     /**
      * As the Screen page's slider: on its steps, and a range the sensor didn't take isn't kept, so Home Assistant shows the one
