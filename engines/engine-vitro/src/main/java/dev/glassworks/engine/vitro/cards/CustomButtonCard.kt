@@ -119,10 +119,7 @@ class CustomButtonCardView(private val ctx: VitroCardContext, private val config
     private val blinks = ButtonCardBlinks()
     private var rendered = false
 
-    /** Its scripts need a browser, and it's still here. */
-    private var gaveUp = false
-
-    /** They take a while: until they answer, the card shows what it can say without them ([ButtonCardPlaces.meanwhile]), and its actions work. */
+    /** Its scripts take a while, or need a browser: until they answer, the card shows what it can say without them ([ButtonCardPlaces.meanwhile]), and its actions work. */
     private var meanwhile = false
     private val showMeanwhile = Runnable {
         if (scripts?.drawn != false || surface.failure != null) return@Runnable
@@ -212,7 +209,7 @@ class CustomButtonCardView(private val ctx: VitroCardContext, private val config
         scripts?.drew(s)
         visibility = if (hidden()) GONE else VISIBLE
         // A moment for its scripts to answer, in which the card is an empty box of about its size: other words for a blink would be worse.
-        touch.ready = scripts?.drawn != false || gaveUp || meanwhile
+        touch.ready = scripts?.drawn != false || meanwhile
         grid.visibility = if (touch.ready) VISIBLE else INVISIBLE
         val configState = ButtonCardStates.match(states, s)
         val vars = vars(s)
@@ -812,13 +809,8 @@ class CustomButtonCardView(private val ctx: VitroCardContext, private val config
 
         override fun failed() = showError(true)
         override fun leave() {
+            // Whatever holds that up, the card shows what it can meanwhile ([showMeanwhile]).
             buildAgainAround(this@CustomButtonCardView, ctx.scope.build)
-            // Whatever holds that up, a card that never had a look shows what it can without its scripts, and no empty box.
-            if (scripts?.drawn == false) ctx.main.postDelayed({
-                if (!isAttachedToWindow || gaveUp) return@postDelayed
-                gaveUp = true
-                draw(ButtonCardPlaces.withoutScripts(config.raw), entityId?.let { ctx.store[it] })
-            }, NO_BOX_MS)
         }
 
         private fun showError(on: Boolean) {
@@ -1182,9 +1174,6 @@ class CustomButtonCardView(private val ctx: VitroCardContext, private val config
         const val BASE_FONT_PX = 1.2f * ButtonCardCss.ROOT_FONT_PX
         /** Keywords that leave an inherited property at its parent's value. */
         private val INHERITED = setOf("inherit", "unset", "revert")
-        /** Longer than a view takes to be built again for its web card. */
-        private const val NO_BOX_MS = 600L
-
         /** Scripts that answer within this show nothing else before. A running process takes a few milliseconds, a new one seconds. */
         private const val MEANWHILE_MS = 150L
         /** A `white-space` that leaves every blank where it is. */

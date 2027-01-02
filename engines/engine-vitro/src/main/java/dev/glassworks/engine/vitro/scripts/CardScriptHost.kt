@@ -5,6 +5,7 @@
 package dev.glassworks.engine.vitro.scripts
 
 import android.content.Context
+import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
 import org.json.JSONObject
 
@@ -19,9 +20,12 @@ internal class CardScriptHost(context: Context, private val store: EntityStore, 
     private var units = 0
     private var unsubscribe: (() -> Unit)? = null
 
-    /** How each card looked last, by its config: one that's built again starts with it. */
-    val looks = object : LinkedHashMap<String, JSONObject>(16, 0.75f, true) {
-        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, JSONObject>) = size > MOST_LOOKS
+    /** A card's config with its scripts' values in it, and the state of its entity they were worked out for. */
+    class Look(val raw: JSONObject, val state: EntityState?)
+
+    /** How each card looked last, by its config: one that's built again starts with it, while its entity is as it was. */
+    val looks = object : LinkedHashMap<String, Look>(16, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Look>) = size > MOST_LOOKS
     }
 
     /** A unit of the space [name], whose script is the resource of that name. */

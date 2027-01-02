@@ -32,9 +32,11 @@ class ScriptServiceTest {
     /** A system that only notes who is bound. */
     private class System(base: Context) : ContextWrapper(base) {
         val bound = ArrayList<ServiceConnection>()
+        val asked = ArrayList<Pair<String?, Int>>()
         override fun getApplicationContext(): Context = this
         override fun bindService(service: Intent, conn: ServiceConnection, flags: Int): Boolean {
             bound += conn
+            asked += service.action to flags
             conn.onServiceConnected(ComponentName("dev.glassworks", "ScriptService"), Binder())
             return true
         }
@@ -70,6 +72,8 @@ class ScriptServiceTest {
         assertNotNull(connection.open())
         connection.kill()
         assertEquals(0, system.bound.size)
+        assertEquals("each time by another name, or Android gives the old engine back", 2, system.asked.map { it.first }.distinct().size)
+        for ((_, flags) in system.asked) assertEquals("started for it, and as important as the app", Context.BIND_AUTO_CREATE or Context.BIND_IMPORTANT, flags)
         assertEquals("the main thread may be busy with the page", if (android.os.Build.VERSION.SDK_INT >= 29) 2 else 0, system.direct)
     }
 

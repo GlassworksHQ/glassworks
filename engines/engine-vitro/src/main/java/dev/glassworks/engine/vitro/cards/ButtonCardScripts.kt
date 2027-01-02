@@ -78,11 +78,14 @@ internal class ButtonCardScripts private constructor(
     private val absent = HashSet<String>()
     private var endHold: (() -> Unit)? = null
 
+    /** How the card last looked. Old words beside a new state would be wrong, for seconds if the process has to start. */
+    private val look = host.looks[key]?.takeIf { it.state == entityId?.let { id -> ctx.store[id] } }
+
     /** The card's config before the first answer: as it last looked, else as much as it can say without its scripts. */
-    val first: JSONObject = host.looks[key] ?: places.meanwhile
+    val first: JSONObject = look?.raw ?: places.meanwhile
 
     /** Whether the card has a look of its own: [first] is one, or an answer came. */
-    var drawn = key in host.looks
+    var drawn = look != null
         private set
 
     /** An answer is on its way for every change of the card's entity: the card draws that change with it. */
@@ -184,7 +187,7 @@ internal class ButtonCardScripts private constructor(
                 values == null || placed -> leave()
                 raw == null -> { drawn = true; drawnValues = null; show.failed() }
                 values == drawnValues && s == drawnFor -> shown = n
-                else -> { drawn = true; drawnValues = values; drawnFor = s; host.looks[key] = raw; show.draw(raw, s); shown = n }
+                else -> { drawn = true; drawnValues = values; drawnFor = s; host.looks[key] = CardScriptHost.Look(raw, s); show.draw(raw, s); shown = n }
             }
             pause(paused)
         }

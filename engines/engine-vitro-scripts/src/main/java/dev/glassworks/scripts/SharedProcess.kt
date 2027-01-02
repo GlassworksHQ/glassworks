@@ -14,9 +14,12 @@ import java.util.concurrent.locks.ReentrantReadWriteLock
 internal class SharedProcess {
     /** One connection's time with the process, from its start to the next one. */
     class User {
-        /** The process was ended for somebody else, or stopped while somebody else was alone in it. */
+        /** The process was ended for somebody else, or stopped in a call of somebody else's while this one was in none. */
         @Volatile var endedForAnother = false
             internal set
+
+        /** In a call now. */
+        @Volatile internal var calling = false
     }
 
     private val users = CopyOnWriteArraySet<User>()
@@ -32,10 +35,12 @@ internal class SharedProcess {
     fun <T : Any> turn(by: User?, alone: Boolean, call: () -> T?): T? {
         val turn = if (alone) turns.writeLock() else turns.readLock()
         turn.lock()
+        by?.calling = true
         try {
-            // Told before anybody else's turn, who would find the process gone and take that for their own doing.
-            return call().also { if (it == null && alone) endsFor(by) }
+            // Told before anybody else's turn, who would find the process gone and take that for their own doing. Who was in a call may have been it.
+            return call().also { if (it == null) for (user in users) if (user !== by && !user.calling) user.endedForAnother = true }
         } finally {
+            by?.calling = false
             turn.unlock()
         }
     }

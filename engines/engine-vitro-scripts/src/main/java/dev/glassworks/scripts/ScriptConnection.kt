@@ -22,8 +22,6 @@ import java.util.concurrent.atomic.AtomicInteger
 class ScriptConnection(context: Context, private val service: Class<out ScriptService> = ScriptService::class.java) : ScriptLink {
     private val app = context.applicationContext
 
-    /** Android gives the same binder to the same intent, and two users of one engine would close it on each other. */
-    private val name = "engine ${made.incrementAndGet()}"
     private var held: Held? = null
     @Volatile private var user: SharedProcess.User? = null
 
@@ -43,7 +41,8 @@ class ScriptConnection(context: Context, private val service: Class<out ScriptSe
         user = shared.join()
         val mine = Held()
         synchronized(this) { held = mine }
-        val intent = Intent(app, service).setAction(name)
+        // A name of its own each time: while another page keeps the service, Android gives the same intent its old binder again, whose engine is closed.
+        val intent = Intent(app, service).setAction("engine ${made.incrementAndGet()}")
         // The main thread would only hear of it once the page is built.
         val bound = runCatching {
             if (Build.VERSION.SDK_INT >= 29) app.bindService(intent, FLAGS, { it.run() }, mine) else app.bindService(intent, mine, FLAGS)

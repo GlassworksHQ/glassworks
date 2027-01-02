@@ -154,6 +154,25 @@ class IsolatedProcessTest {
         assertEquals(1, s.starts)
     }
 
+    /** As after a full memory, or a while without a card: this page's engine is a new one, and the other's end is only the other's. */
+    @Test fun openedAgainWhileAnotherStaysItOutlivesThatOne() {
+        val other = ScriptConnection(app, ReachService::class.java)
+        other.open()!!
+        val first = link.open()!!
+        val pid = first.ask(ReachService.WHO) { readInt(); readInt() }
+        link.close()
+        val again = link.open()!!
+        assertEquals("the other one kept it", pid, again.ask(ReachService.WHO) { readInt(); readInt() })
+        assertNotEquals("an engine of its own", first, again)
+        other.close()
+        SystemClock.sleep(700)
+        assertEquals("still there without the other", pid, again.ask(ReachService.WHO) { readInt(); readInt() })
+        link.close()
+        val s = start()
+        s.add("a", "return states['light.a'].state")
+        assertEquals(mapOf("a" to "on"), next())
+    }
+
     /** Cards that hang on one page, each of which ends the process, while another page's run on. */
     @Test fun badCardsOnOnePageAreNoFaultOfAnotherPages() {
         val s = start(ScriptLimits())

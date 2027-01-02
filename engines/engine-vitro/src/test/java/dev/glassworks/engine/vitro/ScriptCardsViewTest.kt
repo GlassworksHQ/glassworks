@@ -108,11 +108,15 @@ class ScriptCardsViewTest {
     /** Says so when it's told to. */
     private class Later : CardScriptRunner {
         var say: () -> Unit = {}
+
+        /** It says so as soon as it's asked, after this. */
+        var asked: (() -> Unit)? = null
         override fun space(name: String, source: ByteArray) = Unit
         override fun changed(ids: Collection<String>) = Unit
         override fun unit(space: String, args: () -> ByteArray, answered: (CardScriptAnswer) -> Unit): CardScriptUnit {
             args()
             say = { answered(CardScriptAnswer(null, emptyList())) }
+            asked?.let { it(); say() }
             return object : CardScriptUnit { override fun pause(paused: Boolean) = Unit; override fun end() = Unit }
         }
     }
@@ -157,6 +161,18 @@ class ScriptCardsViewTest {
         runner.say()
         repeat(3) { settle() }
         assertEquals(listOf("native"), shown(view))
+        assertTrue("${texts(view)}", "fixed" in texts(view) && texts(view).none { "[[[" in it })
+        view.session!!.stateDraws.touched(false)
+        repeat(3) { settle() }
+        assertEquals(listOf("web [[[ x ]]]"), shown(view))
+    }
+
+    /** Before the card has shown anything at all. */
+    @Test fun `while something holds the view up, a card that gave up at once is no empty box either`() {
+        val runner = Later().apply { asked = { all(activity.window.decorView).filterIsInstance<VitroView>().first().session!!.stateDraws.touched(true) } }
+        val view = scripted("""{"type":"custom:button-card","entity":"light.a","show_label":true,"name":"[[[ x ]]]","label":"fixed"}""", runner)
+        repeat(3) { settle() }
+        assertEquals("the finger holds it", listOf("native"), shown(view))
         assertTrue("${texts(view)}", "fixed" in texts(view) && texts(view).none { "[[[" in it })
         view.session!!.stateDraws.touched(false)
         repeat(3) { settle() }

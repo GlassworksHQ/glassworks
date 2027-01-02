@@ -49,13 +49,14 @@ class ButtonCardScriptsTest {
     private val store = EntityStore()
     private val watched = LinkedHashSet<String>()
     private var watchedAll = 0
+    private val opened = ArrayList<String>()
     private var user = JSONObject("""{"id":"u1","name":"Anna","is_admin":true}""")
     private val link = LocalLink()
     private val ctx by lazy { context() }
 
     private fun context() = VitroCardContext(
         context = activity, haBase = "http://192.0.2.10:8123", store = store, theme = ThemeResolver.resolve(ThemeCatalog(), true), resources = emptyList(),
-        accessToken = { null }, haUser = { user }, callService = { _, _, _, _ -> }, navigate = {}, openMoreInfo = {}, fetchHistory = { _, _, _ -> },
+        accessToken = { null }, haUser = { user }, callService = { _, _, _, _ -> }, navigate = {}, openMoreInfo = { opened += it }, fetchHistory = { _, _, _ -> },
         subscribeTemplate = { _, _ -> {} }, watchEntity = { watched += it }, watchAllEntities = { watchedAll++ },
     )
 
@@ -475,12 +476,22 @@ class ButtonCardScriptsTest {
         val gate = CountDownLatch(1)
         reset(); on(LocalLink { gate.await(10, TimeUnit.SECONDS) })
         val json = """{"entity":"light.a","show_label":true,"show_state":true,"name":"[[[ return 'Room' ]]]","label":"[[[ return 'x' ]]]","icon":"[[[ return 'mdi:lamp' ]]]",
-            "custom_fields":{"f":"[[[ return 'own' ]]]","g":"fixed"},"styles":{"icon":[{"color":"[[[ return 'red' ]]]"}]}}"""
+            "custom_fields":{"f":"[[[ return 'own' ]]]","g":"fixed"},"styles":{"icon":[{"color":"[[[ return 'red' ]]]"}]},"tap_action":{"action":"more-info"}}"""
         val card = card(json)
+        fun tap() {
+            card.measure(View.MeasureSpec.makeMeasureSpec(300, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(200, View.MeasureSpec.EXACTLY)); card.layout(0, 0, 300, 200)
+            val at = android.os.SystemClock.uptimeMillis()
+            for (action in listOf(android.view.MotionEvent.ACTION_DOWN, android.view.MotionEvent.ACTION_UP)) android.view.MotionEvent.obtain(at, at + 20, action, 150f, 60f, 0).let { card.dispatchTouchEvent(it); it.recycle() }
+            shadowOf(Looper.getMainLooper()).idle()
+        }
         shadowOf(Looper.getMainLooper()).idle()
         assertEquals("no other words for a blink", emptyList<String>(), card.texts())
+        tap()
+        assertEquals("nothing to tap yet", emptyList<String>(), opened)
         shadowOf(Looper.getMainLooper()).idleFor(200, TimeUnit.MILLISECONDS)
         assertEquals("what only a script knows is an empty line", listOf("Lamp", "On", "\u00A0", "\u00A0", "fixed"), card.texts())
+        tap()
+        assertEquals(listOf("light.a"), opened)
         assertTrue("its own icon", all(card).any { it is dev.glassworks.engine.vitro.ui.MdiIconView && it.isShown })
         assertFalse(all(card).any { it is TextView && "[[[" in it.text })
         put("light.a", "off")
@@ -488,8 +499,11 @@ class ButtonCardScriptsTest {
         assertEquals("it follows its state", "Off", card.texts()[1])
         gate.countDown()
         card.shows("Room", "Off", "x", "own", "fixed")
-        // Seen before, it starts with that look.
+        // Seen before, it starts with that look, unless its entity is another by now.
         assertEquals(listOf("Room", "Off", "x", "own", "fixed"), CustomButtonCardView(ctx, config(json)).texts())
+        (card.parent as ViewGroup).removeView(card)
+        put("light.a", "on")
+        assertEquals(emptyList<String>(), CustomButtonCardView(ctx, config(json)).texts())
     }
 
     @Test fun `a script that goes from one state to all of them waits for all`() {

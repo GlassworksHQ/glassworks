@@ -42,6 +42,9 @@ class ScriptProcessTest {
         val closed = AtomicInteger()
         @Volatile var comes = true
 
+        /** The process ends whenever states have a message of their own. */
+        @Volatile var endsOnPut = false
+
         /** How long the process takes to start, as on a panel that has to unpack the whole app for it. */
         @Volatile var startMs = 0L
         @Volatile private var gone = CountDownLatch(1)
@@ -58,6 +61,7 @@ class ScriptProcessTest {
                     if (mine.count == 0L) throw DeadObjectException()
                     if (code == Wire.PUT || code == Wire.RUN) messages.incrementAndGet()
                     if (code == Wire.PUT) puts.incrementAndGet()
+                    if (code == Wire.PUT && endsOnPut) { stop(); throw DeadObjectException() }
                     val busy = now
                     if (code == Wire.NOW && busy != null) { reply!!.writeInt(busy.first); reply.writeInt(busy.second); return true }
                     if (code == Wire.RUN) {
@@ -414,7 +418,7 @@ class ScriptProcessTest {
         turned.set(1)
         change("light.a", "1")
         assertEquals((0 until bad).associate { "bad$it" to "CRASHED" } + ("good" to "1"), next(bad + 1))
-        assertEquals("one for all of them, and two for each bad one", 1 + 2 * bad, link.opened.get() - before)
+        assertEquals("after the one with all of them, and after each bad one's two but the last, when nobody waits any more", 2 * bad, link.opened.get() - before)
         change("light.a", "2")
         assertEquals("the good one goes on", mapOf("good" to "2"), next())
     }
@@ -582,8 +586,42 @@ class ScriptProcessTest {
             var i = 0
             while (theirs.size < 12 && i < 20_000) { change("light.a", "${++i}"); assertEquals(mapOf("good" to "$i"), next()) }
             assertEquals(List(12) { Ending.CRASHED }, theirs.map { it.ending })
-            assertEquals("it never stopped it alone twice in a row", false, good.over)
+            assertEquals("it never stopped it alone", 0 to 0, good.crashes to good.aloneAt.size)
         } finally { other.close() }
+    }
+
+    /** A card that goes through every state takes a while on a slow panel. */
+    @Test fun `one that runs by chance alone keeps no other page waiting`() {
+        val house = House()
+        val held = CountDownLatch(1)
+        val inside = CountDownLatch(1)
+        start(house.Room { _, _ -> inside.countDown(); held.await(10, TimeUnit.SECONDS) }, ScriptLimits(hangMs = 20_000))
+        add("slow", "return 1")
+        assertTrue(inside.await(10, TimeUnit.SECONDS))
+        val other = ScriptProcess(house.Room { _, _ -> }, home, ScriptLimits(hangMs = 20_000)).apply { space("test", TEST_SPACE) }
+        val theirs = LinkedBlockingQueue<Answer>()
+        try {
+            other.unit("test", { args("return 'there'") }) { theirs.put(it) }
+            assertEquals("there", theirs.poll(5, TimeUnit.SECONDS)?.text)
+        } finally { held.countDown(); other.close() }
+        assertEquals(mapOf("slow" to "1"), next())
+    }
+
+    @Test fun `a process that ends each time it's given many changed states isn't started without end`() {
+        repeat(40) { home.states["sensor.s$it"] = "0" }
+        val link = Link()
+        start(link, ScriptLimits(hangMs = 20_000))
+        add("sum", "let n = 0; for (let i = 0; i < 40; i++) n += Number(states['sensor.s' + i].state); return n")
+        next()
+        link.endsOnPut = true
+        val got = ArrayList<String?>()
+        for (i in 1..20) {
+            repeat(40) { home.states["sensor.s$it"] = "$i" }
+            scripts.changed((0 until 40).map { "sensor.s$it" })
+            got += answers.poll(2, TimeUnit.SECONDS)?.second?.let { it.text ?: it.ending.name } ?: break
+        }
+        assertEquals((1..5).map { "${it * 40}" } + "CRASHED", got)
+        assertEquals(6, link.opened.get())
     }
 
     @Test fun `new arguments go over, and the ones after them are kept too`() {
@@ -757,7 +795,7 @@ class ScriptProcessTest {
         })
         add("a", "return 1")
         assertEquals(mapOf("a" to "CRASHED"), next())
-        assertEquals(2, calls.get())
+        assertEquals("once as any other, and twice alone", 3, calls.get())
     }
 
     @Test fun `while nobody sees a unit no state goes over, and then the newest does`() {
