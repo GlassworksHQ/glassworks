@@ -3,7 +3,7 @@
 Vitro draws supported cards in your Home Assistant dashboard with native Android views. It's meant for low-power panels, where the browser is the heaviest thing running. Your dashboard stays in Home Assistant, written the same way as before, and nothing gets installed there.
 
 > [!NOTE]
-> **Feature status:** Vitro is in beta. Most wall panels start with Browser, while 1 GB panels like the Shelly Wall Display X1i and Glassworks Pocket start with Vitro. Some cards look different in Vitro or still need the browser. You can switch between the two without changing your dashboard.
+> **Feature status:** Vitro is in beta. Most wall panels start with Browser. The Shelly Wall Display X1i and Glassworks Pocket start with Vitro. Some cards look different in Vitro or still need the browser. You can switch between the two without changing your dashboard.
 
 ## Where it runs
 

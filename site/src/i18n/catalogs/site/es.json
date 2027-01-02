@@ -681,7 +681,7 @@
   "vitro.grades.title": "¿Qué tal rinde tu dispositivo?",
   "vitro.grades.lede": "En el {frame}, la puntuación de Clarity pasó de {web} a {vitro}. Elige un dispositivo para ver todos los resultados de toques, desplazamiento, cámaras y memoria.",
   "vitro.try.title": "Prueba Vitro Beta.",
-  "vitro.try.lede": "La mayoría de los paneles de pared se inician con Navegador. Glassworks Pocket y los paneles de 1 GB como el Shelly Wall Display X1i se inician con Vitro. Tu panel de control sigue en Home Assistant, así que puedes cambiar de uno a otro cuando quieras.",
+  "vitro.try.lede": "La mayoría de los paneles de pared se inician con Navegador. El Shelly Wall Display X1i y Glassworks Pocket se inician con Vitro. Tu panel de control sigue en Home Assistant, así que puedes cambiar de uno a otro cuando quieras.",
   "vitro.try.guide": "Guía de configuración →",
   "vitro.try.install": "Instalar en Android",
   "vitro.try.1": "Comprueba tus tarjetas",

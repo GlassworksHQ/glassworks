@@ -681,7 +681,7 @@
   "vitro.grades.title": "E il tuo dispositivo, come se la cava?",
   "vitro.grades.lede": "Su {frame} il voto Clarity è passato da {web} a {vitro}. Scegli un dispositivo per vedere tutti i risultati: tocco, scorrimento, telecamere e memoria.",
   "vitro.try.title": "Prova la beta di Vitro.",
-  "vitro.try.lede": "La maggior parte dei pannelli a parete si avvia con Browser. Glassworks Pocket e i pannelli da 1 GB come Shelly Wall Display X1i si avviano con Vitro. La plancia resta in Home Assistant, quindi puoi passare da uno all’altro quando vuoi.",
+  "vitro.try.lede": "La maggior parte dei pannelli a parete si avvia con Browser. Shelly Wall Display X1i e Glassworks Pocket si avviano con Vitro. La plancia resta in Home Assistant, quindi puoi passare da uno all’altro quando vuoi.",
   "vitro.try.guide": "Guida alla configurazione →",
   "vitro.try.install": "Installa su Android",
   "vitro.try.1": "Controlla le tue schede",
