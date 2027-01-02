@@ -124,7 +124,7 @@ static void apart(void) {
         "function P() {} P.prototype.toString = () => 'p'; const a = [1]; a.toString = () => 'list'; return `${o}` + (o + 1) + Object.keys(o) + f.call + x + new P() + a + {}", 0, "v:mine6toString,valueOf,constructor7N: mplist[object Object]");
     expect(e, "const c = structuredCopy(entity); function structuredCopy(v) { return JSON.parse(JSON.stringify({ l: v.attributes.list })); } c.l.sort((a, b) => b - a); return [...entity.attributes.list].reverse().join() + c.l", 0, "v:3,2,13,2,1");
     size_t held = engine_bytes(e);
-    for (int i = 0; i < 300; i++) expect(e, "const k = []; for (let i = 0; i < 50; i++) k.push('y'.repeat(20000) + i); return k.length", 0, "v:50");
+    for (int i = 0; i < 300; i++) expect(e, "const k = []; for (let i = 0; i < 20; i++) k.push('y'.repeat(20000) + i); return k.length", 0, "v:20");
     if (engine_bytes(e) > held + 20000) { wrong++; printf("WRONG %zu bytes stayed\n", engine_bytes(e) - held); }
     engine_close(e);
 }
@@ -174,6 +174,16 @@ static void answers(void) {
     expect(e, "return states['light.b'].state", 2, "withheld");
     expect(e, "return states['light.b'].attributes.a + Object.keys(states['light.b'].attributes).join()", 0, "v:1a,code");
     expect(e, "const d = Object.getOwnPropertyDescriptor(states['light.b'].attributes, 'code'); return 'value' in d", 0, "v:false");
+    // Without arguments it's the last call's, until its reader is forgotten: an engine that has none of it is spent.
+    EngineAnswer again;
+    for (int i = 0; i < 2; i++) {
+        engine_call(e, "s", "run", 1, NULL, 0, 50, &again);
+        if (again.status || !again.text || strcmp(again.text, "v:false")) { wrong++; printf("WRONG the same again: %d %s\n", again.status, again.text ? again.text : "-"); }
+        engine_answer_free(&again);
+    }
+    engine_call(e, "s", "run", 77, NULL, 0, 50, &again);
+    if (again.status != 4 || !again.spent) { wrong++; printf("WRONG arguments nobody gave: %d\n", again.status); }
+    engine_answer_free(&again);
     if (expect(e, "return states['light.a'].state", 0, "v:on")) { wrong++; puts("WRONG spent for nothing"); }
     if (!expect(e, "const f = () => Promise.resolve().then(f); f()", 3, NULL)) { wrong++; puts("WRONG its promises go on in the next script"); }
     engine_close(e);

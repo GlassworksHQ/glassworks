@@ -30,8 +30,11 @@ class ScriptProcessTest {
         /** Of each message that runs scripts. */
         val sizes: MutableList<Int> = java.util.Collections.synchronizedList(ArrayList())
 
-        /** Messages with states. */
+        /** Messages with states, with a run or on their own. */
         val puts = AtomicInteger()
+
+        /** Messages to run or with states. */
+        val messages = AtomicInteger()
 
         /** What the process says it's busy with, when it isn't asked for real. */
         @Volatile var now: Pair<Int, Int>? = null
@@ -49,9 +52,11 @@ class ScriptProcessTest {
             gone = mine
             Thread.sleep(startMs)
             if (!comes) return null
+            val kept = HashMap<Int, ByteArray>()
             return object : ScriptBinder() {
                 override fun onTransact(code: Int, data: Parcel, reply: Parcel?, flags: Int): Boolean {
                     if (mine.count == 0L) throw DeadObjectException()
+                    if (code == Wire.PUT || code == Wire.RUN) messages.incrementAndGet()
                     if (code == Wire.PUT) puts.incrementAndGet()
                     val busy = now
                     if (code == Wire.NOW && busy != null) { reply!!.writeInt(busy.first); reply.writeInt(busy.second); return true }
@@ -60,11 +65,12 @@ class ScriptProcessTest {
                         var place = 0
                         val at = data.dataPosition()
                         repeat(data.readInt()) {
-                            data.readInt(); data.createByteArray()
+                            val reader = data.readInt(); data.createByteArray()
                             at(place++)
-                            onRun(data.createByteArray()!!.decodeToString())
+                            onRun((data.createByteArray()?.also { a -> kept[reader] = a } ?: kept.getValue(reader)).decodeToString())
                             data.readInt()
                         }
+                        if (data.readInt() > 0) puts.incrementAndGet()
                         data.setDataPosition(at)
                     }
                     return super.onTransact(code, data, reply, flags)
@@ -305,6 +311,71 @@ class ScriptProcessTest {
         add("slow", "return 'slow'")
         assertEquals(mapOf("slow" to "slow"), next())
         assertEquals(1, link.opened.get())
+    }
+
+    @Test fun `a change for a hundred units is one message, and what the process has stays there`() {
+        val link = Link()
+        start(link)
+        val units = (1..100).map { "u$it" }
+        units.forEach { add(it, "return '$it' + states['light.a'].state /* ${"x".repeat(300)} */") }
+        next(100)
+        assertQuiet()
+        link.messages.set(0); link.sizes.clear()
+        change("light.a", "1")
+        assertEquals(units.associateWith { it + "1" }, next(100))
+        assertEquals("the state and all of them", 1, link.messages.get())
+        assertTrue("their scripts didn't go over again: ${link.sizes}", link.sizes.single() < 100 * 100)
+        // A new process has nothing of it.
+        link.stop()
+        change("light.a", "2")
+        assertEquals(units.associateWith { it + "2" }, next(100))
+        assertTrue("${link.sizes}", link.sizes.sum() > 100 * 300)
+    }
+
+    /** It's found as each that was there runs by itself, and only it is over. */
+    @Test fun `one bad unit among a hundred takes nobody with it`() {
+        lateinit var link: Link
+        val bad = AtomicInteger()
+        link = Link { if ("turns" in it && bad.get() == 1) { link.stop(); throw DeadObjectException() } }
+        start(link)
+        val good = (1..99).map { "u$it" }
+        good.take(60).forEach { add(it, "return '$it' + states['light.a'].state") }
+        add("bad", "return 'turns' + states['light.a'].state")
+        good.drop(60).forEach { add(it, "return '$it' + states['light.a'].state") }
+        next(100)
+        bad.set(1)
+        change("light.a", "1")
+        assertEquals(good.associateWith { it + "1" } + ("bad" to "CRASHED"), next(100))
+        link.messages.set(0)
+        change("light.a", "2")
+        assertEquals(good.associateWith { it + "2" }, next(99))
+        assertEquals("together again", 1, link.messages.get())
+        assertQuiet()
+    }
+
+    @Test fun `new arguments go over, and the ones after them are kept too`() {
+        val link = Link()
+        start(link)
+        var script = "return 1"
+        val unit = add("a") { script }
+        next()
+        script = "return states['light.a'].state"
+        scripts.again(unit)
+        assertEquals(mapOf("a" to "on"), next())
+        change("light.a", "x")
+        assertEquals(mapOf("a" to "x"), next())
+    }
+
+    /** Many states at once, such as after a while nobody looked, have messages of their own. */
+    @Test fun `many changed states go over before the run`() {
+        repeat(200) { home.states["sensor.s$it"] = "0" }
+        val link = Link()
+        start(link)
+        add("sum", "let n = 0; for (let i = 0; i < 200; i++) n += Number(states['sensor.s' + i].state); return n")
+        assertEquals(mapOf("sum" to "0"), next())
+        repeat(200) { home.states["sensor.s$it"] = "1" }
+        scripts.changed((0 until 200).map { "sensor.s$it" })
+        assertEquals(mapOf("sum" to "200"), next())
     }
 
     @Test fun `any number of bad scripts ends only themselves`() {

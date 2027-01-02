@@ -75,6 +75,13 @@ class ScriptUnit internal constructor(
     /** When it was there for a bad end since it last ran well: [ScriptProcess]'s losses until they turn out to be this unit's. */
     internal val lossesAt = ArrayList<Long>()
     internal val reads = HashSet<String>()
+
+    /** The arguments the process numbered [givenTo] has of it. */
+    internal var given: ByteArray? = null
+    internal var givenTo = 0
+
+    /** It has had an answer, in any process. */
+    internal var ran = false
     @Volatile internal var over = false
     @Volatile internal var paused = false
 }
@@ -202,7 +209,7 @@ class ScriptProcess(private val link: ScriptLink, private val home: ScriptHome, 
         thread.schedule({ if (since == idleSince && units.isEmpty()) letGo() }, limits.idleMs, TimeUnit.MILLISECONDS)
     }
 
-    /** What has changed goes over first, then every unit that waits or read some of it runs, several in a call. */
+    /** What has changed goes over, and every unit that waits or read some of it runs, many in one call. */
     private fun work() {
         if (changed.isNotEmpty()) {
             // One nobody has read is new to a unit that went through them all.
@@ -221,30 +228,40 @@ class ScriptProcess(private val link: ScriptLink, private val home: ScriptHome, 
             val alone = due.firstOrNull { it in suspects }
             if (alone?.full == true && used) letGo()
             if (!up()) return giveUp()
+            val states = ArrayList<Pair<ByteArray, ByteArray?>>()
             if (stale.isNotEmpty()) {
                 val ids = stale.toList()
-                stale.clear()
-                if (!put(ids)) { lost(emptyList()); continue }
+                // A few go along with the run. Many have messages of their own.
+                if (ids.size <= ALONG) ids.mapTo(states) { it.toByteArray() to stateOf(it) }
+                if (states.isEmpty() || states.sumOf { (id, json) -> id.size + (json?.size ?: 0) } > Wire.MESSAGE / 4) {
+                    states.clear()
+                    stale.clear()
+                    if (!put(ids)) { lost(emptyList()); continue }
+                }
             }
-            run(alone?.let(::listOf) ?: due.take(TOGETHER))
+            // First words come a few at a time, so a page of many cards isn't empty until the last one has run.
+            val group = alone?.let(::listOf) ?: due.take(FIRST).takeIf { first -> first.any { !it.ran } } ?: due.take(TOGETHER)
+            if (run(group, states)) stale.clear()
         }
     }
 
     private class Ran(val answers: List<Answer>, val spent: Boolean)
 
-    private fun run(due: List<ScriptUnit>) {
+    /** Runs [due], after the process took [states]. False when nothing went over. */
+    private fun run(due: List<ScriptUnit>, states: List<Pair<ByteArray, ByteArray?>>): Boolean {
         val batch = ArrayList<ScriptUnit>()
         val args = ArrayList<ByteArray>()
         var size = 0
         for (unit in due) {
             val a = runCatching(unit.args).getOrNull()
             if (a == null || a.size > Wire.MESSAGE) { waiting -= unit; answered(unit, Answer(Ending.LEFT, if (a == null) "arguments" else "size")); continue }
-            if (size + a.size > Wire.MESSAGE) break // the next call's
-            size += a.size
+            val more = if (has(unit, a)) 0 else a.size
+            if (size + more > Wire.MESSAGE) break // the next call's
+            size += more
             batch += unit
             args += a
         }
-        if (batch.isEmpty()) return
+        if (batch.isEmpty()) return false
         waiting -= batch.toSet()
         val fresh = !used
         used = true
@@ -252,9 +269,10 @@ class ScriptProcess(private val link: ScriptLink, private val home: ScriptHome, 
             writeInt(batch.size)
             for ((i, unit) in batch.withIndex()) {
                 writeInt(unit.reader)
-                writeByteArray(unit.space.toByteArray()); writeByteArray(args[i])
+                writeByteArray(unit.space.toByteArray()); writeByteArray(args[i].takeUnless { has(unit, it) })
                 writeInt(limits.runMs)
             }
+            write(states)
         }) {
             val spent = readInt() != 0
             val count = readInt()
@@ -264,8 +282,10 @@ class ScriptProcess(private val link: ScriptLink, private val home: ScriptHome, 
                 val text = createByteArray()?.toString(Charsets.UTF_8)
                 Answer(Ending.entries[status], text, createByteArray()?.toString(Charsets.UTF_8)?.split('\n')?.filter { it.isNotEmpty() }.orEmpty())
             }, spent)
-        } ?: return lost(batch)
+        }
+        if (ran == null) { lost(batch); return true }
         waiting += batch.drop(ran.answers.size)
+        for (i in ran.answers.indices) batch[i].let { it.given = args[i]; it.givenTo = starts; it.ran = true }
         for ((unit, answer) in batch.zip(ran.answers)) {
             suspects -= unit
             if (answer.ending == Ending.MEMORY && ran.spent && !(fresh && batch.size == 1) && mayHaveItsOwn(unit)) {
@@ -283,6 +303,15 @@ class ScriptProcess(private val link: ScriptLink, private val home: ScriptHome, 
         asked.clear()
         none.clear()
         if (ran.spent) letGo(kill = true)
+        return true
+    }
+
+    /** Whether the process has [args] of [unit] from an earlier run. */
+    private fun has(unit: ScriptUnit, args: ByteArray) = unit.givenTo == starts && (unit.given === args || unit.given.contentEquals(args))
+
+    private fun Parcel.write(states: List<Pair<ByteArray, ByteArray?>>) {
+        writeInt(states.size)
+        for ((id, json) in states) { writeByteArray(id); writeByteArray(json) }
     }
 
     /** Each new engine makes all units wait, so one that needs it again and again is over. That's its own doing, and no loss of everyone's. */
@@ -378,7 +407,7 @@ class ScriptProcess(private val link: ScriptLink, private val home: ScriptHome, 
                 size += (json?.size ?: 0) + ids[i].length
                 i++
             }
-            if (call(Wire.PUT, { writeInt(part.size); for ((id, json) in part) { writeByteArray(id); writeByteArray(json) } }) { readInt() == 1 } != true) return false
+            if (call(Wire.PUT, { write(part) }) { readInt() == 1 } != true) return false
         }
         return true
     }
@@ -474,8 +503,14 @@ class ScriptProcess(private val link: ScriptLink, private val home: ScriptHome, 
         /** In [Answer.reads]: the unit went through every state there is. */
         const val EVERY = "*"
 
-        /** Units in one call: one trip costs about as much as running a card's scripts. */
-        private const val TOGETHER = 16
+        /** Units in one call: the way there and back costs about as much as running ten cards' scripts. */
+        private const val TOGETHER = 128
+
+        /** And while some of them have never run. */
+        private const val FIRST = 16
+
+        /** States that go along with a run. */
+        private const val ALONG = 32
 
         /** The process stops with a unit alone so often, one time after the other, and it's the unit's doing. */
         private const val ALONE = 2

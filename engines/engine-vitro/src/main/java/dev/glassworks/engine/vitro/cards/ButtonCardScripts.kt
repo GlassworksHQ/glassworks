@@ -93,6 +93,11 @@ internal class ButtonCardScripts private constructor(
     private var askedOf = 0
     private var asked: List<ButtonCardPlaces.Place> = emptyList()
 
+    /** The arguments of the last run, and what they were made of: the options used, the user and the language. Only on the engine's thread. */
+    private var packed: ByteArray? = null
+    private var packedOf: List<ButtonCardPlaces.Place> = emptyList()
+    private var packedFor = "" to ""
+
     /** The last answer that was judged, and what it was worked out for. Only on the engine's thread. */
     private var toldText: String? = null
     private var toldFor: EntityState? = null
@@ -134,11 +139,15 @@ internal class ButtonCardScripts private constructor(
         askedFor = s
         askedOf = ctx.store.count
         asked = places.used(ButtonCardStates.match(states, s))
+        val user = ctx.haUser().takeIf { it.length() > 0 }?.let { u -> JSONObject().also { o -> USER_FIELDS.forEach { f -> if (u.has(f)) o.put(f, u.opt(f)) } } }?.toString().orEmpty()
+        val language = HaLocale.current.language
+        // The same ones nearly always, and then the process has them.
+        val last = packed
+        if (last != null && asked == packedOf && user == packedFor.first && language == packedFor.second) return last
         return JSONObject()
-            .put("entity", entityId).put("language", HaLocale.current.language).put("variables", variables)
-            .put("user", ctx.haUser().takeIf { it.length() > 0 }?.let { u -> JSONObject().also { o -> USER_FIELDS.forEach { f -> if (u.has(f)) o.put(f, u.opt(f)) } } }?.toString().orEmpty())
+            .put("entity", entityId).put("language", language).put("variables", variables).put("user", user)
             .put("scripts", JSONArray().also { a -> asked.forEach { p -> a.put(JSONArray().put(shownAs(p)).put(p.source)) } })
-            .toString().toByteArray()
+            .toString().toByteArray().also { packed = it; packedOf = asked; packedFor = user to language }
     }
 
     /** How button-card shows what the script at [p] gives (`said` in button-card.js). */

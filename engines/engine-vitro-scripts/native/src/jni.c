@@ -99,10 +99,10 @@ JNIEXPORT jboolean JNICALL Java_dev_glassworks_scripts_NativeEngine_nativePut(JN
 JNIEXPORT jint JNICALL Java_dev_glassworks_scripts_NativeEngine_nativeCall(JNIEnv *env, jclass k, jlong at, jbyteArray space, jbyteArray method, jint reader, jbyteArray args, jint ms, jobjectArray out) {
     Held *h = (Held *)(intptr_t)at;
     h->env = env;
-    size_t n, len;
-    char *where = text_of(env, space, &n), *what = text_of(env, method, &n), *s = text_of(env, args, &len);
+    size_t n, len = 0;
+    char *where = text_of(env, space, &n), *what = text_of(env, method, &n), *s = args ? text_of(env, args, &len) : NULL;
     EngineAnswer a = { ENGINE_MEMORY, 1 };
-    if (where && what && s) engine_call(h->engine, where, what, reader, s, len, ms, &a);
+    if (where && what && (s || !args)) engine_call(h->engine, where, what, reader, s, len, ms, &a);
     free(where); free(what); free(s);
     jbyteArray text = a.text ? bytes_of(env, a.text, a.text_len) : a.what ? bytes_of(env, a.what, a.what_len) : NULL;
     jbyteArray reads = bytes_of(env, a.reads, a.reads_len);

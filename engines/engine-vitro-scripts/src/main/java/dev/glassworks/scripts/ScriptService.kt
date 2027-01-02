@@ -99,32 +99,35 @@ internal open class ScriptBinder : Binder() {
                 reply.writeInt(if (name != null && source != null && e.space(name, source)) 1 else 0)
             }
             Wire.PUT -> {
-                repeat(data.readInt()) { data.createByteArray()?.let { id -> e.put(id, data.createByteArray()) } }
+                put(e, data)
                 reply.writeInt(if (e.spent) GONE else 1)
             }
             Wire.RUN -> run(e, data, reply)
             Wire.FORGET -> {
                 val reader = data.readInt()
-                e.forget(reader)
                 // The space may keep something for it too.
                 e.call(data.createByteArray()!!, FORGET, reader, NOTHING, FORGET_MS, arrayOfNulls(2))
+                e.forget(reader)
                 reply.writeInt(1)
             }
         }
     }
 
+    private fun put(e: NativeEngine, data: Parcel) = repeat(data.readInt()) { data.createByteArray()?.let { id -> e.put(id, data.createByteArray()) } }
+
+    private class Turn(val reader: Int, val space: ByteArray, val args: ByteArray?, val ms: Int)
+
+    /** The units, and then the states that have changed, which they see. */
     private fun run(e: NativeEngine, data: Parcel, reply: Parcel) {
+        val units = List(data.readInt()) { Turn(data.readInt(), data.createByteArray()!!, data.createByteArray(), data.readInt()) }
+        put(e, data)
         val done = ArrayList<Pair<Int, Array<ByteArray?>>>()
         var size = 0
-        repeat(data.readInt()) { place ->
-            val reader = data.readInt()
-            val space = data.createByteArray()!!
-            val args = data.createByteArray()!!
-            val ms = data.readInt()
-            if (e.spent || size > Wire.MESSAGE) return@repeat // the app asks again for those without an answer
+        for ((place, unit) in units.withIndex()) {
+            if (e.spent || size > Wire.MESSAGE) break // the app asks again for those without an answer
             val out = arrayOfNulls<ByteArray>(2)
             running = place
-            done += e.call(space, RUN, reader, args, ms, out) to out
+            done += e.call(unit.space, RUN, unit.reader, unit.args, unit.ms, out) to out
             running = -1
             size += out.sumOf { it?.size ?: 0 }
         }

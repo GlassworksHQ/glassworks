@@ -51,11 +51,12 @@ int engine_space(Engine *e, const char *name, const char *source, size_t len, in
 // A state that is new or has changed; json NULL: it's gone. 0, or ENGINE_MEMORY.
 int engine_put(Engine *e, const char *id, const char *json, size_t len);
 
-// Runs space.method(reader, args) within `ms` of processor time. `reader` is who reads states in it.
+// Runs space.method(reader, args) within `ms` of processor time. `reader` is who reads states in it. `args` NULL: those of its last call.
+// An engine that has none of it ends the call as one without memory does, and is spent.
 void engine_call(Engine *e, const char *space, const char *method, int reader, const char *args, size_t len, int ms, EngineAnswer *out);
 void engine_answer_free(EngineAnswer *a);
 
-// The reader is gone, with what it has read.
+// The reader is gone, with what it has read and its arguments.
 void engine_forget(Engine *e, int reader);
 
 // Processor time, in ms, the run under way has had; 0 when none is or it waits for the home. From any thread: a loop inside the

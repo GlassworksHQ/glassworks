@@ -54,7 +54,8 @@ internal class NativeEngine(memory: Long, home: (NativeEngine) -> EngineHome) {
 
     fun put(id: ByteArray, json: ByteArray?): Boolean = nativePut(open(), id, json).also { if (!it) spent = true }
 
-    fun call(space: ByteArray, method: ByteArray, reader: Int, args: ByteArray, ms: Int, out: Array<ByteArray?>): Int {
+    /** [args] null: those of [reader]'s last call. */
+    fun call(space: ByteArray, method: ByteArray, reader: Int, args: ByteArray?, ms: Int, out: Array<ByteArray?>): Int {
         val status = nativeCall(open(), space, method, reader, args, ms, out)
         if (status and SPENT != 0) spent = true
         return status and SPENT.inv()
@@ -89,7 +90,7 @@ internal class NativeEngine(memory: Long, home: (NativeEngine) -> EngineHome) {
         @JvmStatic private external fun nativeClose(at: Long)
         @JvmStatic private external fun nativeSpace(at: Long, name: ByteArray, source: ByteArray, ms: Int): Boolean
         @JvmStatic private external fun nativePut(at: Long, id: ByteArray, json: ByteArray?): Boolean
-        @JvmStatic private external fun nativeCall(at: Long, space: ByteArray, method: ByteArray, reader: Int, args: ByteArray, ms: Int, out: Array<ByteArray?>): Int
+        @JvmStatic private external fun nativeCall(at: Long, space: ByteArray, method: ByteArray, reader: Int, args: ByteArray?, ms: Int, out: Array<ByteArray?>): Int
         @JvmStatic private external fun nativeForget(at: Long, reader: Int)
         @JvmStatic private external fun nativeBusy(at: Long): Int
         @JvmStatic private external fun nativeBytes(at: Long): Long

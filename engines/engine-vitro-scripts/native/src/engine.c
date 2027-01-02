@@ -54,6 +54,7 @@ struct Engine {
     JSValue spaces;       // name -> what the space returned
     JSValue readers;      // reader -> the ids it has read
     JSValue reading;      // the set of the reader that runs now, or undefined
+    JSValue given;        // reader -> the arguments of its last call
     int reads_all;        // "*" is in it
     JSValue host;
     int all_held;         // `held` has every state, in the home's order
@@ -515,7 +516,7 @@ Engine *engine_open(size_t memory, const EngineHome *home, const char *sandbox, 
     Engine *e = calloc(1, sizeof *e);
     if (!e) return NULL;
     e->home = *home; e->limit = memory;
-    e->held = e->missing = e->withheld = e->spaces = e->readers = e->reading = e->host = JS_UNDEFINED;
+    e->held = e->missing = e->withheld = e->spaces = e->readers = e->reading = e->given = e->host = JS_UNDEFINED;
     OR_WHEN_IT_DIES(e, engine_close(e); return NULL)
     e->rt = JS_NewRuntime2(&MEMORY, e);
     if (!e->rt) no_memory(e);
@@ -537,8 +538,9 @@ Engine *engine_open(size_t memory, const EngineHome *home, const char *sandbox, 
         e->held = JS_NewObjectProto(c, JS_NULL);
         e->spaces = JS_NewObjectProto(c, JS_NULL);
         e->readers = JS_NewObjectProto(c, JS_NULL);
+        e->given = JS_NewObjectProto(c, JS_NULL);
         e->withheld = JS_NewCFunction2(c, (JSCFunction *)(void *)withheld_get, "", 0, JS_CFUNC_getter, 0);
-        ok = JS_FreezeObject(c, e->withheld) >= 0 && !JS_IsException(e->held) && !JS_IsException(e->spaces) && !JS_IsException(e->readers) && !add_host(e);
+        ok = JS_FreezeObject(c, e->withheld) >= 0 && !JS_IsException(e->held) && !JS_IsException(e->spaces) && !JS_IsException(e->readers) && !JS_IsException(e->given) && !add_host(e);
     }
     if (ok) {
         begin(e, 1000);
@@ -559,7 +561,7 @@ static void close_runtime(Engine *e) {
     if (e->c) {
         JS_UpdateStackTop(e->rt);
         JS_FreeValue(e->c, JS_GetException(e->c));
-        JSValue all[] = { e->held, e->missing, e->withheld, e->spaces, e->readers, e->reading, e->host };
+        JSValue all[] = { e->held, e->missing, e->withheld, e->spaces, e->readers, e->reading, e->given, e->host };
         for (size_t i = 0; i < sizeof all / sizeof *all; i++) JS_FreeValue(e->c, all[i]);
         JS_FreeContext(e->c);
     }
@@ -586,13 +588,15 @@ int engine_space(Engine *e, const char *name, const char *source, size_t len, in
     return bad ? -1 : 0;
 }
 
+// Runs space.method(reader, args). Without `args` it's those of the reader's last call, which needn't be read again.
 static JSValue call(Engine *e, const char *space, const char *method, int reader, const char *args, size_t len) {
     JSContext *c = e->c;
     JSValue r = JS_EXCEPTION, f = JS_UNDEFINED, a = JS_UNDEFINED, s = JS_GetPropertyStr(c, e->spaces, space);
     if (!JS_IsObject(s)) goto done;
     f = JS_GetPropertyStr(c, s, method);
-    a = JS_ParseJSON(c, args, len, "args");
+    a = args ? JS_ParseJSON(c, args, len, "args") : JS_GetPropertyUint32(c, e->given, (uint32_t)reader);
     if (!JS_IsFunction(c, f) || JS_IsException(a)) goto done;
+    if (args && JS_SetPropertyUint32(c, e->given, (uint32_t)reader, JS_DupValue(c, a)) < 0) goto done;
     e->reading = JS_GetPropertyUint32(c, e->readers, (uint32_t)reader);
     if (JS_IsUndefined(e->reading)) {
         e->reading = JS_NewObjectProto(c, JS_NULL);
@@ -624,6 +628,11 @@ static void call_in(Engine *e, const char *space, const char *method, int reader
     begin(e, ms);
     JS_FreeValue(c, e->missing);
     e->missing = JS_NewObjectProto(c, JS_NULL);
+    JSAtom who = JS_NewAtomUInt32(c, (uint32_t)reader);
+    int known = args ? 1 : JS_HasProperty(c, e->given, who);
+    JS_FreeAtom(c, who);
+    // Somebody takes this engine for another one. It's as good as gone: the next gets everything anew.
+    if (known <= 0) { out->status = ENGINE_MEMORY; end(e); out->spent = 1; return; }
     JSValue r = call(e, space, method, reader, args, len);
     if (JS_IsString(r)) {
         const char *s = JS_ToCStringLen(c, &out->text_len, r);
@@ -664,7 +673,7 @@ void engine_forget(Engine *e, int reader) {
     OR_WHEN_IT_DIES(e, return)
     JS_UpdateStackTop(e->rt);
     JSAtom p = JS_NewAtomUInt32(e->c, (uint32_t)reader);
-    if (JS_DeleteProperty(e->c, e->readers, p, 0) < 0) JS_FreeValue(e->c, JS_GetException(e->c));
+    if (JS_DeleteProperty(e->c, e->readers, p, 0) < 0 || JS_DeleteProperty(e->c, e->given, p, 0) < 0) JS_FreeValue(e->c, JS_GetException(e->c));
     JS_FreeAtom(e->c, p);
     DONE(e);
 }
