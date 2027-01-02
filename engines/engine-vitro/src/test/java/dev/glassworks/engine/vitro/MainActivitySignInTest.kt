@@ -643,11 +643,82 @@ class MainActivitySignInTest {
     @Test fun deniedTapsLeaveTheAutomaticTries() = denied { activity ->
         repeat(3) {
             tap(activity, "Try again")
+            tokensAnswered()
             later(1_000)
         }
         assertEquals("one request a tap", 4, asked.get())
         for (next in listOf(5 * 60_000L, 30 * 60_000L, 2 * 60 * 60_000L)) later(next)
         assertEquals("and all three tries", 7, asked.get())
+    }
+
+    private fun button(activity: MainActivity, words: String) = visibleTexts(activity).first { it.text.toString() == words }
+    private fun logins() = fallback.pages.flatMap { it.loads }.count { it.startsWith("$base/auth/authorize?") }
+
+    /** The screen takes 760 ms to go: a second login page would make the first one's answer worth nothing. */
+    @Test fun deniedDoubleTapOpensOneLoginPage() = denied { activity ->
+        val switch = button(activity, SWITCH)
+        repeat(8) {
+            switch.performClick()
+            idleFor(100)
+        }
+        assertEquals(1, logins())
+    }
+
+    /** What's left of the screen offers no Wi-Fi settings, and asks nobody for anything. */
+    @Test fun deniedTryAgainIsOverOnceItIsLeft() = denied { activity ->
+        fun nothingOpened(why: String) {
+            assertNull(why, shadowOf(activity).nextStartedActivity)
+            assertTrue(why, (MainActivity::class.java.getDeclaredField("settingsOverlay").apply { isAccessible = true }.get(activity) as dev.glassworks.settings.KioskSettingsOverlay?)?.isShowing != true)
+        }
+        val again = button(activity, "Try again")
+        tap(activity, SWITCH)
+        again.performClick()
+        later(100)
+        nothingOpened("after Use another account")
+        assertEquals(1, asked.get())
+        @Suppress("DEPRECATION") activity.onBackPressed()
+        later(3_000)
+        // And as the account is allowed again.
+        answer = ALLOWED
+        val before = asked.get()
+        val (retry, switch) = button(activity, "Try again") to button(activity, SWITCH)
+        val login = logins()
+        retry.performClick()
+        // The screen hasn't heard of it: that's still to come on the main thread.
+        val end = System.nanoTime() + TimeUnit.SECONDS.toNanos(5)
+        while (HaAuth.accessDenied != null && System.nanoTime() < end) Thread.sleep(2)
+        assertNull("allowed", HaAuth.accessDenied)
+        retry.performClick()
+        switch.performClick()
+        later(200)
+        nothingOpened("as it's allowed again")
+        assertEquals("no login page either", login, logins())
+        assertEquals(before + 1, asked.get())
+    }
+
+    /** Each of them counts toward Home Assistant's IP ban. */
+    @Test fun deniedDoubleTapOnTryAgainAsksOnce() = denied { activity ->
+        repeat(3) {
+            tap(activity, "Try again")
+            tokensAnswered()
+        }
+        assertEquals(2, asked.get())
+        later(1_000)
+        tap(activity, "Try again")
+        tokensAnswered()
+        assertEquals("a second later it's another try", 3, asked.get())
+    }
+
+    @Test fun deniedFollowsTheLanguage() = denied { activity ->
+        try {
+            dev.glassworks.i18n.Language.setProfile("de")
+            later(1_000)
+            val texts = visibleTexts(activity).map { it.text.toString() }
+            for (words in listOf(HaAuth.deniedTitle(), HaAuth.deniedMessage("User is not active"), HaAuth.deniedRetry(), HaAuth.deniedSwitchAccount())) assertTrue("$words: $texts", words in texts)
+            assertFalse("$texts", "Not allowed" in texts)
+        } finally {
+            dev.glassworks.i18n.Language.reset()
+        }
     }
 
     @Test fun deniedLetsTheScreenSleep() = denied {

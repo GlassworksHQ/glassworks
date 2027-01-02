@@ -334,7 +334,8 @@ class PanelBanTest {
         assertEquals(5, posts)
         assertTrue(HaAuth.signedIn)
         tokenAnswer = success
-        manage.actions.reloadDashboard() // no wait for an explicit retry
+        now += HaAuth.MANUAL_RETRY_GAP_MS
+        manage.actions.reloadDashboard() // no longer wait for an explicit retry
         assertTrue(ask() is HaAuth.Access.Ok)
         assertNull(HaAuth.accessDenied)
         manage.actions.reloadDashboard()

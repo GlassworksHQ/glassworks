@@ -414,8 +414,8 @@ class FirstAfterStartTest {
     @Test fun aRefusedAccountsButtonsComeInTheirOrder() = started { h ->
         val loading = h.loading
         val pressed = mutableListOf<String>()
-        loading.onAction = { pressed += "first" }
-        loading.onSecondaryAction = { pressed += "second" }
+        loading.onRefusedRetry = { pressed += "first" }
+        loading.onSwitchAccount = { pressed += "second" }
         loading.show(LoadingOverlay.State.Offline("Signed out", "This account can't open the dashboard.", "Try again", "Use another account"))
         h.frames(200)
         assertTrue(loading.says("Try again") && loading.says("Use another account"))

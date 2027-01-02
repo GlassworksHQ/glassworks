@@ -34,6 +34,7 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import org.robolectric.shadows.ShadowChoreographer
 
 /**
  * A panel whose account Home Assistant refuses (#4789): the heading, the reason in white under it, then the buttons, all of it on
@@ -45,9 +46,16 @@ import org.robolectric.annotation.GraphicsMode
 class RefusedScreenTest {
     private val spoken = mutableListOf<String>()
 
-    @Before fun inter() = Mockup.interFromSources()
+    @Before fun setUp() {
+        Mockup.interFromSources()
+        // Frame by frame, as on a panel: without this every fade is over at once.
+        ShadowChoreographer.setPaused(true)
+        ShadowChoreographer.setFrameDelay(Duration.ofMillis(16))
+    }
 
     @After fun tearDown() {
+        ShadowChoreographer.setPaused(false)
+        ShadowChoreographer.setFrameDelay(Duration.ofMillis(1))
         Language.reset()
         RuntimeEnvironment.setFontScale(1f)
     }
@@ -66,18 +74,18 @@ class RefusedScreenTest {
     }
 
     /** In a window of a panel, where what TalkBack is told is noted. */
-    private fun on(o: LoadingOverlay, rtl: Boolean = false): LoadingOverlay {
+    private fun on(o: LoadingOverlay, rtl: Boolean = false, under: View? = null, over: View? = null): LoadingOverlay {
         val a = o.context as android.app.Activity
         a.setContentView(object : FrameLayout(a) {
             override fun onRequestSendAccessibilityEvent(child: View, event: AccessibilityEvent): Boolean {
                 if (event.eventType == AccessibilityEvent.TYPE_ANNOUNCEMENT) spoken += event.text.joinToString()
                 return false
             }
-        }.apply { if (rtl) layoutDirection = View.LAYOUT_DIRECTION_RTL; addView(o) }, ViewGroup.LayoutParams(-1, -1))
+        }.apply { if (rtl) layoutDirection = View.LAYOUT_DIRECTION_RTL; under?.let(::addView); addView(o); over?.let(::addView) }, ViewGroup.LayoutParams(-1, -1))
         return o
     }
 
-    private fun after(ms: Long) = shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(ms))
+    private fun after(ms: Long) = repeat(((ms + 15) / 16).toInt()) { shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(16)) }
 
     private fun check(at: String, w: Int, h: Int, floor: Float, reason: String, scrolls: Boolean = false, rtl: Boolean = false) {
         val s = refused(reason)
@@ -177,10 +185,9 @@ class RefusedScreenTest {
 
     @Test fun itComesOverTheConnectingScreenAndLeavesItAsItWas() {
         val o = on(LoadingOverlay(Mockup.activity()))
-        val connecting = LoadingOverlay.State.Connecting(LoadingOverlay.CONNECTING, "homeassistant.local")
         val pressed = mutableListOf<String>()
-        o.onAction = { pressed += "again" }
-        o.onSecondaryAction = { pressed += "another" }
+        o.onRefusedRetry = { pressed += "again" }
+        o.onSwitchAccount = { pressed += "another" }
         o.show(connecting)
         after(3_000)
         val before = read(o).map { it.text.toString() }
@@ -204,6 +211,187 @@ class RefusedScreenTest {
         assertEquals(before, read(o).map { it.text.toString() })
         assertTrue(read(o).all { it.alpha == 1f })
         assertFalse(views(o).any { it is ScrollView && it.isShown })
+    }
+
+    private val connecting = LoadingOverlay.State.Connecting(LoadingOverlay.CONNECTING, "homeassistant.local")
+
+    /** With what its buttons did. */
+    private fun counted(o: LoadingOverlay) = mutableListOf<String>().also { pressed ->
+        o.onAction = { pressed += "Wi-Fi" }
+        o.onRefusedRetry = { pressed += "again" }
+        o.onSwitchAccount = { pressed += "another" }
+    }
+
+    private fun talkBack() = shadowOf(RuntimeEnvironment.getApplication().getSystemService(Context.ACCESSIBILITY_SERVICE) as AccessibilityManager)
+        .run { setEnabled(true); setTouchExplorationEnabled(true) }
+
+    /** It takes 760 ms to leave, and a double tap is faster. */
+    @Test fun itsButtonsDoNothingFromTheMomentItLeaves() {
+        for (leave in listOf<(LoadingOverlay) -> Unit>({ it.show(connecting) }, { it.hide() })) {
+            val o = on(LoadingOverlay(Mockup.activity()))
+            val pressed = counted(o)
+            o.show(connecting)
+            after(3_000)
+            o.show(refused(SHORT))
+            after(3_000)
+            val buttons = read(o).drop(2)
+            leave(o)
+            repeat(20) {
+                for (b in buttons) b.performClick()
+                after(50)
+            }
+            assertEquals(emptyList<String>(), pressed)
+        }
+    }
+
+    @Test fun itsButtonsWorkAgainIfItStaysAfterAll() {
+        val o = on(LoadingOverlay(Mockup.activity()))
+        val pressed = counted(o)
+        o.show(refused(SHORT))
+        after(3_000)
+        o.show(connecting)
+        after(300)
+        o.show(refused(SHORT))
+        after(3_000)
+        for (b in read(o).drop(2)) b.performClick()
+        assertEquals(listOf("again", "another"), pressed)
+    }
+
+    /** Allowed again as it fades in: the dashboard is there, and nobody hears or sees a refusal over it. */
+    @Test fun hiddenAsItFadesInItNeverComes() {
+        talkBack()
+        val o = on(LoadingOverlay(Mockup.activity()))
+        o.show(connecting)
+        after(3_000)
+        o.show(refused(SHORT))
+        after(LoadingOverlay.SETTLE_MS + 60)
+        assertEquals("still fading the last words out", connecting, o.state)
+        o.hide()
+        repeat(40) {
+            after(16)
+            assertFalse("after ${it * 16} ms", views(o).any { v -> v is ScrollView && v.isShown })
+        }
+        after(2_000)
+        assertEquals(emptyList<String>(), spoken)
+        assertEquals(View.GONE, o.visibility)
+    }
+
+    /** At a cold start the boot's picture is still on top. */
+    @Test fun itWaitsUnderTheBootsPicture() {
+        talkBack()
+        val o = on(LoadingOverlay(Mockup.activity()))
+        val pressed = counted(o)
+        o.show(refused(SHORT))
+        val screen = views(o).single { it is ScrollView }
+        fun press() = views(screen).filter { it.hasOnClickListeners() }.forEach { it.performClick() }
+        var hidden = 0
+        while (screen.alpha < 0.1f) {
+            press()
+            after(16)
+            hidden++
+        }
+        assertTrue("$hidden frames", hidden > 10)
+        assertEquals(emptyList<String>(), pressed + spoken)
+        after(1_500)
+        press()
+        assertEquals(listOf("again", "another"), pressed)
+        assertEquals(1, spoken.size)
+    }
+
+    /** The page under it would like the keyboard to itself. */
+    @Test fun theFocusComesToItAndStays() {
+        talkBack()
+        val activity = Mockup.activity()
+        // As a browser engine's: the page's own view takes the focus.
+        val page = FrameLayout(activity).apply { isFocusable = true; addView(View(activity).apply { isFocusable = true }) }
+        val o = on(LoadingOverlay(activity), under = page)
+        after(48)
+        org.robolectric.util.ReflectionHelpers.setField(org.robolectric.util.ReflectionHelpers.getField<Any>(o, "mAttachInfo"), "mInTouchMode", false)
+        o.show(connecting)
+        after(3_000)
+        assertTrue(page.requestFocus())
+        val s = refused(SHORT)
+        o.show(s)
+        after(3_000)
+        Mockup.dir?.let { Mockup.save("ring-panel", o.parent as View, 1440, 720) }
+        val (title, _, retry, switch) = read(o)
+        assertTrue("TalkBack is at the heading", title.isAccessibilityFocused)
+        assertEquals("which it reads by itself", listOf(s.detail), spoken)
+        assertTrue("a keyboard is at the first button", retry.isFocused)
+        assertTrue("and that shows", retry.foreground.isStateful && retry.foreground.current is android.graphics.drawable.GradientDrawable)
+        assertFalse("only there", switch.foreground.current is android.graphics.drawable.GradientDrawable)
+        page.requestFocus()
+        assertFalse("the page can't have it", page.hasFocus())
+        assertTrue(retry.isFocused)
+        for (way in listOf(View.FOCUS_RIGHT, View.FOCUS_RIGHT, View.FOCUS_DOWN, View.FOCUS_UP, View.FOCUS_LEFT, View.FOCUS_LEFT, View.FOCUS_FORWARD)) {
+            val next = (if (switch.isFocused) switch else retry).focusSearch(way)
+            assertTrue("$way leads to $next", next === retry || next === switch)
+            next.requestFocus()
+        }
+        o.show(connecting)
+        after(3_000)
+        assertTrue("it's the page's again", page.requestFocus() && page.hasFocus())
+    }
+
+    /** The PIN's keypad or the settings are open over it. */
+    @Test fun theFocusStaysOnWhatIsOpenOverIt() {
+        talkBack()
+        val activity = Mockup.activity()
+        val keypad = View(activity).apply { isFocusable = true }
+        val o = on(LoadingOverlay(activity), over = keypad)
+        o.covered = { true }
+        after(48)
+        org.robolectric.util.ReflectionHelpers.setField(org.robolectric.util.ReflectionHelpers.getField<Any>(o, "mAttachInfo"), "mInTouchMode", false)
+        o.show(connecting)
+        after(3_000)
+        assertTrue(keypad.requestFocus())
+        o.show(refused(SHORT))
+        after(3_000)
+        assertTrue(keypad.isFocused)
+        assertFalse(read(o)[0].isAccessibilityFocused)
+    }
+
+    /** A phone held sideways, its camera on the left, three buttons on the right and the status bar on top. */
+    @Test @Config(qualifiers = "w640dp-h360dp-land-xhdpi") fun itIsClearOfEverySide() {
+        val activity = Mockup.activity()
+        val edge = 96
+        val marks = object : View(activity) {
+            private val red = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { color = android.graphics.Color.RED }
+            override fun onDraw(c: android.graphics.Canvas) {
+                c.drawCircle(edge / 2f, height / 2f, 20f, red)
+                red.alpha = 0x66
+                c.drawRect(width - edge.toFloat(), 0f, width.toFloat(), height.toFloat(), red)
+                red.alpha = 0xFF
+            }
+        }
+        for (font in listOf(1f, 1.5f)) {
+            RuntimeEnvironment.setFontScale(font)
+            val o = on(LoadingOverlay(activity), over = marks.also { (it.parent as? ViewGroup)?.removeView(it) })
+            o.dispatchApplyWindowInsets(android.view.WindowInsets.Builder()
+                .setDisplayCutout(android.view.DisplayCutout(android.graphics.Insets.of(edge, 0, 0, 0), Rect(0, 300, edge, 420), null, null, null))
+                .setInsets(android.view.WindowInsets.Type.systemBars(), android.graphics.Insets.of(0, 48, edge, 40)).build())
+            o.show(refused(LONG))
+            o.previewBoot(LoadingOverlay.BOOT_END_MS)
+            Mockup.layout(o.parent as View, 1280, 720)
+            Mockup.dir?.let { Mockup.save(if (font == 1f) "cutout-panel" else "cutout-panel-150", o.parent as View, 1280, 720) }
+            fun place(v: View) = Rect(0, 0, v.width, v.height).also { o.offsetDescendantRectToMyCoords(v, it) }
+            val shown = read(o)
+            assertEquals(4, shown.size)
+            for (v in shown) place(v).let { assertTrue("${v.text}: $it", it.left >= edge && it.right <= 1280 - edge) }
+            assertTrue("under the status bar: ${place(shown[0])}", place(shown[0]).top >= 48)
+            views(o).single { it is ScrollView }.scrollTo(0, 10_000)
+            assertTrue("under the bar at the bottom: ${place(shown[3])}", place(shown[3]).bottom <= 720 - 40)
+        }
+    }
+
+    /** Right to left from its first layout on. */
+    @Test fun theGapIsBetweenTheButtonsAtOnce() {
+        RuntimeEnvironment.getApplication().applicationInfo.flags = RuntimeEnvironment.getApplication().applicationInfo.flags or ApplicationInfo.FLAG_SUPPORTS_RTL
+        val o = on(LoadingOverlay(Mockup.activity()), rtl = true)
+        o.show(refused(SHORT))
+        Mockup.layout(o.parent as View, 1440, 720)
+        val (retry, switch) = views(o).single { it is ScrollView }.let(::views).filter { it.hasOnClickListeners() }.take(2)
+        assertEquals((12 * o.resources.displayMetrics.density).toInt(), retry.left - switch.right)
     }
 
     private companion object {

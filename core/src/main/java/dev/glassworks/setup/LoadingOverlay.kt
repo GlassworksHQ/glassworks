@@ -13,12 +13,14 @@ import android.text.TextUtils
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
+import android.view.WindowInsets
 import android.view.animation.LinearInterpolator
 import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.TextView
 import dev.glassworks.frame.BootRest
 import dev.glassworks.i18n.Catalog
+import dev.glassworks.platform.Platform
 import dev.glassworks.ui.Glass
 import dev.glassworks.ui.Inter
 import dev.glassworks.ui.StackView
@@ -66,11 +68,15 @@ class LoadingOverlay(
         data class Unreachable(val host: String, val retryAt: Long, val other: Boolean = false) : State
     }
 
-    /** The [State.Offline] button, and "Try again" where the account is refused. */
+    /** The [State.Offline] button. */
     var onAction: (() -> Unit)? = null
 
-    /** "Use another account" where it's refused. */
-    var onSecondaryAction: (() -> Unit)? = null
+    /** "Try again" and "Use another account" where the account is refused. Neither is ever asked for once that's over. */
+    var onRefusedRetry: (() -> Unit)? = null
+    var onSwitchAccount: (() -> Unit)? = null
+
+    /** Something else is open over this screen. */
+    var covered: () -> Boolean = { false }
 
     var isShowing = false
         private set
@@ -120,17 +126,36 @@ class LoadingOverlay(
     private val refused = lazy(LazyThreadSafetyMode.NONE) {
         RefusedScreen(context, StackView(context).apply { viewBox = true; looks = List(3) { Look.DIM } }).apply {
             setBackgroundColor(Glass.BG)
-            onRetry = { onAction?.invoke() }
-            onSwitch = { onSecondaryAction?.invoke() }
+            onRetry = { onRefusedRetry?.invoke() }
+            onSwitch = { onSwitchAccount?.invoke() }
+            covered = { this@LoadingOverlay.covered() }
             under(this, LayoutParams(-1, -1))
+            keepClear()
         }
     }
+
+    private var safeArea = IntArray(4)
+
+    override fun onApplyWindowInsets(insets: WindowInsets): WindowInsets {
+        safeArea = Platform.safeAreaInsets(insets, rootView)
+        if (refused.isInitialized()) refused.value.keepClear()
+        return super.onApplyWindowInsets(insets)
+    }
+
+    private fun RefusedScreen.keepClear() = keepClear(safeArea[0], safeArea[1], safeArea[2], safeArea[3])
+
+    /** Its buttons and its voice are only there while it's what is so, and out from under the boot's picture. */
+    private fun refusedLive() {
+        if (refused.isInitialized()) refused.value.live = isShowing && come == 1f && state.refuses && target.refuses
+    }
+
+    private val State?.refuses get() = (this as? State.Offline)?.refused == true
 
     /** Over everything but the boot's picture. */
     private fun under(v: View, at: LayoutParams) { v.visibility = View.GONE; addView(v, indexOfChild(rest), at) }
 
     /** What comes and goes with a state: the line, or the whole of [refused]. */
-    private fun words(): View = if ((state as? State.Offline)?.refused == true) refused.value else line
+    private fun words(): View = if (state.refuses) refused.value else line
 
     /** The boot's device line, in its small spaced capitals ("" without a boot frame). */
     private val deviceLine = bootRest?.line?.uppercase().orEmpty()
@@ -288,6 +313,7 @@ class LoadingOverlay(
             visibility = View.VISIBLE
             alpha = 1f
             if (!handedOff) { handedOff = true; continueFromBoot() } // only the first: later it's no boot
+            refusedLive()
             return
         }
         if (s == target) return
@@ -297,11 +323,13 @@ class LoadingOverlay(
             removeCallbacks(settle)
             state = s
             if (bootLine != true) line.text = formatLine(s) // during the device line, the handoff shows it after
-            if (s is State.Offline && sayRefused(s)) refused.value.announce()
+            if (s is State.Offline && sayRefused(s)) refused.value.announce(comes = false)
+            refusedLive()
             return
         }
         target = s
         targetSince = now
+        refusedLive()
         removeCallbacks(settle)
         // A fade already running ends on the words it started with, never this newer state's (verifier
         // 4bc205dc): stop it; settle starts a new one. The boot's handoff drives the line itself.
@@ -351,7 +379,9 @@ class LoadingOverlay(
 
     /** The words have faded out for [asked]: show the newest state asked for, if it changed meanwhile. Public for tests. */
     fun fadedOut(asked: State) {
+        if (!isShowing) return
         bind(target ?: asked, SystemClock.uptimeMillis())
+        refusedLive()
         words().run { alpha = 0f; animate().alpha(1f).setDuration(260).start() }
     }
 
@@ -418,6 +448,9 @@ class LoadingOverlay(
     private var restShown = false
     private var bootLine: Boolean? = null
 
+    /** How much of the state's words the boot's picture has let through. */
+    private var come = 1f
+
     /** The handoff [t] ms after the first frame. */
     private fun bootAt(t: Long) {
         val after = t - BOOT_HOLD_MS
@@ -443,13 +476,14 @@ class LoadingOverlay(
             line.text = if (device) deviceLine else state?.let { formatLine(it) }.orEmpty()
             requestLayout()
         }
-        val come = ((after - out) / LINE_IN_MS.toFloat()).coerceIn(0f, 1f)
+        come = ((after - out) / LINE_IN_MS.toFloat()).coerceIn(0f, 1f)
         line.alpha = when {
             device && restShown -> 0f
             device -> 1f - (after / LINE_OUT_MS.toFloat()).coerceIn(0f, 1f)
             else -> come
         }
         words().let { if (it !== line) it.alpha = come }
+        refusedLive()
     }
 
     /** The boot's last frame is on screen (tests). */
@@ -574,8 +608,10 @@ class LoadingOverlay(
         if (!isShowing) return
         isShowing = false
         target = null
+        refusedLive()
         removeCallbacks(tick)
         removeCallbacks(settle)
+        words().animate().cancel() // on the way to a state that isn't asked for any more
         animate().alpha(0f).setDuration(300).withEndAction {
             if (!isShowing) {
                 visibility = View.GONE

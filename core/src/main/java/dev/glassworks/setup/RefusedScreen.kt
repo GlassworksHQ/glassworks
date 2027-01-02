@@ -6,12 +6,20 @@ package dev.glassworks.setup
 
 import android.annotation.SuppressLint
 import android.content.Context
+import android.graphics.Color
+import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.StateListDrawable
+import android.view.FocusFinder
 import android.view.Gravity
 import android.view.View
+import android.view.ViewGroup
+import android.view.ViewTreeObserver
+import android.view.accessibility.AccessibilityNodeInfo
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import dev.glassworks.platform.PaneTitle
+import dev.glassworks.pocket.Hush
 import dev.glassworks.pocket.saysButton
 import dev.glassworks.ui.Glass
 
@@ -30,15 +38,23 @@ internal class RefusedScreen(context: Context, private val picture: View? = null
     var onSwitch: () -> Unit = {}
     var onOther: () -> Unit = {}
 
+    /** Something else is open over this, and keeps the focus. */
+    var covered: () -> Boolean = { false }
+
     private val g = Glass(context)
     private val heading = g.heading(SIZES[0].heading).apply { gravity = Gravity.CENTER; PaneTitle.heading(this) }
     private val reason = g.text(SIZES[0].reason, Glass.TX).apply { gravity = Gravity.CENTER; setLineSpacing(0f, 1.25f) }
-    private val retry = g.ghost("").apply { setOnClickListener { onRetry() } }
-    private val switch = g.ghost("").apply { setOnClickListener { onSwitch() } }
+    private val retry = g.ghost("").apply { setOnClickListener { if (live) onRetry() } }
+    private val switch = g.ghost("").apply { setOnClickListener { if (live) onSwitch() } }
 
     /** A third way, quieter than the two. */
-    private val other = g.plain("").apply { visibility = GONE; setOnClickListener { onOther() } }
-    private val buttons = listOf(retry, switch, other).onEach { it.saysButton(); it.minimumHeight = g.px(TOUCH_DP) }
+    private val other = g.plain("").apply { visibility = GONE; setOnClickListener { if (live) onOther() } }
+    private val buttons = listOf(retry, switch, other).onEach {
+        it.saysButton()
+        it.minimumHeight = g.px(TOUCH_DP)
+        it.foreground = ring()
+        it.isEnabled = false // until it's [live]
+    }
     private val row = LinearLayout(context).apply { gravity = Gravity.CENTER; addView(retry, wrap()); addView(switch, wrap()) }
     private val column = LinearLayout(context).apply {
         orientation = LinearLayout.VERTICAL
@@ -60,6 +76,15 @@ internal class RefusedScreen(context: Context, private val picture: View? = null
 
     private fun wrap() = LinearLayout.LayoutParams(-2, -2)
 
+    /** Where a keyboard or a remote is. */
+    private fun ring() = StateListDrawable().apply {
+        addState(intArrayOf(android.R.attr.state_focused), GradientDrawable().apply {
+            cornerRadius = 999f
+            setColor(Color.TRANSPARENT)
+            setStroke(g.px(RING_DP), Glass.TX)
+        })
+    }
+
     /** Sets the words, and whether what's wrong is news: TalkBack says it then ([announce]). */
     fun say(title: String, why: String, retry: String, switch: String): Boolean {
         val news = heading.text.toString() != title || reason.text.toString() != why
@@ -80,31 +105,110 @@ internal class RefusedScreen(context: Context, private val picture: View? = null
         fitted = null
     }
 
-    /** As this comes up it's at its first word, and TalkBack says what's wrong: now, or once it's in sight. */
-    fun announce() {
+    /**
+     * As this [comes] up, or says something else, it's at its first word and TalkBack says what's wrong: now, or once it's
+     * in sight and [live]. As it comes up, TalkBack's focus starts at the heading too, and a keyboard's at the first button.
+     */
+    fun announce(comes: Boolean = true) {
         scrollTo(0, 0)
         unsaid = true
+        arrives = arrives || comes
         removeCallbacks(spoken)
         post(spoken)
     }
 
     private var unsaid = false
+    private var arrives = false
     private val spoken = Runnable {
-        if (unsaid && isShown) { unsaid = false; announceForAccessibility("${heading.text}. ${reason.text}") }
+        if (!unsaid || !live || !isShown || !isLaidOut || isLayoutRequested) return@Runnable
+        unsaid = false
+        val heard = arrives && !covered() && arrive()
+        arrives = false
+        announceForAccessibility(if (heard) reason.text else "${heading.text}. ${reason.text}")
+    }
+
+    /** Whether TalkBack is at the heading now, and so reads it. */
+    private fun arrive(): Boolean {
+        if (!isInTouchMode) retry.requestFocus()
+        return heading.performAccessibilityAction(AccessibilityNodeInfo.ACTION_ACCESSIBILITY_FOCUS, null)
+    }
+
+    private fun sayLater() { if (unsaid) { removeCallbacks(spoken); post(spoken) } }
+
+    override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
+        super.onLayout(changed, l, t, r, b)
+        sayLater()
     }
 
     override fun onVisibilityChanged(changedView: View, visibility: Int) {
         super.onVisibilityChanged(changedView, visibility)
-        if (visibility == VISIBLE && unsaid) { removeCallbacks(spoken); post(spoken) }
+        if (visibility == VISIBLE) sayLater()
+    }
+
+    override fun onAttachedToWindow() {
+        super.onAttachedToWindow()
+        if (live) { keep(true); sayLater() }
     }
 
     override fun onDetachedFromWindow() {
         removeCallbacks(spoken)
+        keep(false)
         super.onDetachedFromWindow()
     }
 
-    /** Whether its buttons take a tap. */
-    fun takesTaps(on: Boolean) = buttons.forEach { it.isEnabled = on }
+    /**
+     * It's in sight and about what's so: its buttons take a tap, it speaks, and the focus stays on it. Not while it comes
+     * up under another picture, nor from the moment it starts to leave.
+     */
+    var live = false
+        set(on) {
+            if (field == on) return
+            field = on
+            for (b in buttons) b.isEnabled = on
+            if (isAttachedToWindow) keep(on)
+            if (on) sayLater() else removeCallbacks(spoken)
+        }
+
+    /** Nothing under this screen is read out or takes the focus: not a page that comes to be there meanwhile, either. */
+    private var hushed: Pair<List<View>, Hush>? = null
+    private val watch = ViewTreeObserver.OnGlobalLayoutListener { hush() }
+    private val strays = ViewTreeObserver.OnGlobalFocusChangeListener { _, now ->
+        val under = hushed?.first.orEmpty()
+        if (now != null && generateSequence<Any>(now) { (it as? View)?.parent }.any { it in under }) {
+            if (isInTouchMode) now.clearFocus() else retry.requestFocus()
+        }
+    }
+
+    private fun keep(on: Boolean) {
+        viewTreeObserver.run {
+            removeOnGlobalLayoutListener(watch)
+            removeOnGlobalFocusChangeListener(strays)
+            if (on) { addOnGlobalLayoutListener(watch); addOnGlobalFocusChangeListener(strays) }
+        }
+        if (on) return hush()
+        hushed?.second?.end()
+        hushed = null
+    }
+
+    private fun hush() {
+        val screen = parent as? View
+        val all = screen?.parent as? ViewGroup ?: return
+        val under = (0 until all.indexOfChild(screen)).map(all::getChildAt)
+        if (under == hushed?.first) return
+        hushed?.second?.end()
+        hushed = under to Hush(under)
+        for (v in under) v.findFocus()?.clearFocus()
+    }
+
+    override fun focusSearch(focused: View?, direction: Int): View? = FocusFinder.getInstance().findNextFocus(this, focused, direction) ?: focused
+
+    /** Keeps clear of Android's bars and the cutout. The same on the left and the right, so it stays in the middle. */
+    fun keepClear(left: Int, top: Int, right: Int, bottom: Int) {
+        val side = maxOf(left, right)
+        if (paddingLeft == side && paddingTop == top && paddingRight == side && paddingBottom == bottom) return
+        fitted = null
+        setPadding(side, top, side, bottom)
+    }
 
     // ---- sizes
 
@@ -114,8 +218,8 @@ internal class RefusedScreen(context: Context, private val picture: View? = null
     private var fitted: Pair<Int, Int>? = null
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
-        val w = MeasureSpec.getSize(widthMeasureSpec)
-        val h = MeasureSpec.getSize(heightMeasureSpec)
+        val w = MeasureSpec.getSize(widthMeasureSpec) - paddingLeft - paddingRight
+        val h = MeasureSpec.getSize(heightMeasureSpec) - paddingTop - paddingBottom
         if (w > 0 && h > 0 && fitted != w to h) {
             fit(w, h)
             fitted = w to h
@@ -136,7 +240,7 @@ internal class RefusedScreen(context: Context, private val picture: View? = null
         gap(switch, if (beside) 0f else BETWEEN_DP)
         (switch.layoutParams as LinearLayout.LayoutParams).run {
             marginStart = if (beside) g.px(BETWEEN_DP) else 0
-            resolveLayoutDirection(row.layoutDirection) // Android does that only when it's given new ones
+            resolveLayoutDirection(this@RefusedScreen.layoutDirection) // Android does that only when it's given new ones, and the row may not know its own yet
         }
         gap(reason, 12f)
         gap(row, if (small) 22f else 28f)
@@ -175,5 +279,6 @@ internal class RefusedScreen(context: Context, private val picture: View? = null
         const val BETWEEN_DP = 12f
         const val LEAST_PICTURE_DP = 48f
         const val TOUCH_DP = 48f
+        const val RING_DP = 2f
     }
 }

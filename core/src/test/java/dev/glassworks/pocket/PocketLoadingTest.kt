@@ -585,6 +585,72 @@ class PocketLoadingTest {
         assertEquals("once, though it's set again", listOf("Not allowed. User is not active"), spoken)
     }
 
+    /** With a page that would like the keyboard to itself: TalkBack and a keyboard start on what's wrong, and stay on it. */
+    @Test fun theFocusComesToARefusedAccountAndStays() {
+        shadowOf(app.getSystemService(Context.ACCESSIBILITY_SERVICE) as AccessibilityManager).run { setEnabled(true); setTouchExplorationEnabled(true) }
+        val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
+        val field = View(activity).apply { isFocusable = true }
+        loading = PocketLoading(activity, { null }, { tries++ })
+        activity.setContentView(FrameLayout(activity).apply { addView(FrameLayout(activity).apply { addView(field) }); addView(loading) }, ViewGroup.LayoutParams(-1, -1))
+        pass(48)
+        org.robolectric.util.ReflectionHelpers.setField(org.robolectric.util.ReflectionHelpers.getField<Any>(loading, "mAttachInfo"), "mInTouchMode", false)
+        loading.connecting("homeassistant.local")
+        loading.clock.start()
+        loading.connecting("homeassistant.local")
+        pass(2_000)
+        assertTrue(field.requestFocus())
+        loading.stuck("Not allowed", HaAuth.deniedMessage("User is not active"), "Try again", 1L, "Use another account", {}) {}
+        loading.elsewhere("Open another home", true)
+        pass(1_500)
+        System.getProperty("s1.mockupDir")?.let { dir ->
+            File(dir).mkdirs()
+            File(dir, "ring-pocket.png").outputStream().use { picture().compress(Bitmap.CompressFormat.PNG, 100, it) }
+        }
+        val (title, _, retry, switch, other) = texts().filter { it.isShown }
+        assertTrue("TalkBack is at the heading", title.isAccessibilityFocused)
+        assertTrue("and a keyboard at the first button", retry.isFocused)
+        for (b in listOf(retry, switch, other)) assertTrue("${b.text} shows it", b.foreground.let { it.isStateful && it.current is android.graphics.drawable.GradientDrawable || !b.isFocused })
+        assertFalse("not the page under it", field.requestFocus())
+        val met = mutableListOf<View>(retry)
+        for (way in listOf(View.FOCUS_DOWN, View.FOCUS_DOWN, View.FOCUS_DOWN, View.FOCUS_UP, View.FOCUS_LEFT, View.FOCUS_RIGHT, View.FOCUS_FORWARD)) {
+            val next = met.last().focusSearch(way)
+            assertTrue("$way leads to $next", next === retry || next === switch || next === other)
+            next.requestFocus()
+            met += next
+        }
+        assertTrue("every button: $met", met.containsAll(listOf(retry, switch, other)))
+        loading.connecting("homeassistant.local")
+        pass(500)
+        assertTrue("the page has it back", field.requestFocus())
+    }
+
+    /** A phone held sideways, its camera on the left and three buttons on the right. */
+    @Test @Config(qualifiers = "w640dp-h360dp-land-xhdpi") fun aRefusedAccountIsClearOfACutoutSideways() {
+        withElsewhere("Open another home")
+        pass(2_000)
+        loading.stuck(HaAuth.deniedTitle(), HaAuth.deniedMessage(LONG), HaAuth.deniedRetry(), 1L, HaAuth.deniedSwitchAccount(), {}) {}
+        loading.elsewhere("Open another home", true)
+        val dp = loading.resources.displayMetrics.density
+        val edge = (48 * dp).toInt()
+        loading.dispatchApplyWindowInsets(android.view.WindowInsets.Builder()
+            .setDisplayCutout(android.view.DisplayCutout(android.graphics.Insets.of(edge, 0, 0, 0), Rect(0, 300, edge, 420), null, null, null))
+            .setInsets(android.view.WindowInsets.Type.systemBars(), android.graphics.Insets.of(0, (24 * dp).toInt(), edge, 0)).build())
+        pass(1_500)
+        System.getProperty("s1.mockupDir")?.let { dir ->
+            File(dir).mkdirs()
+            val b = picture()
+            Canvas(b).run {
+                drawCircle(edge / 2f, 360f, 20 * dp / 2, android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { color = Color.RED })
+                drawRect(b.width - edge.toFloat(), 0f, b.width.toFloat(), b.height.toFloat(), android.graphics.Paint().apply { color = 0x66FF0000 })
+            }
+            File(dir, "cutout-pocket.png").outputStream().use { b.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        }
+        val shown = texts().filter { it.isShown && it.alpha > 0.9f }
+        assertEquals(5, shown.size)
+        for (v in shown) place(v).let { assertTrue("${v.text}: $it of ${loading.width}", it.left >= edge && it.right <= loading.width - edge) }
+        assertTrue("under the status bar", place(shown[0]).top >= 24 * dp)
+    }
+
     @Test @Config(qualifiers = "w280dp-h560dp-xhdpi") fun aRefusedAccountFitsAt280dp() = refusedFits("280dp") { it == "130-long" }
     @Test fun aRefusedAccountFitsAt360dp() = refusedFits("360dp")
     @Test @Config(qualifiers = "w767dp-h360dp-land-xhdpi") fun aRefusedAccountFitsSideways() = refusedFits("sideways")
@@ -632,7 +698,7 @@ class PocketLoadingTest {
                 RuntimeEnvironment.setFontScale(font)
                 val size = if (font == 1f) "" else "130-"
                 check("${size}short", "User is not active")
-                check("${size}long", "This account can only sign in from the local network. Ask whoever looks after Home Assistant to allow it from here, or sign in with another one")
+                check("${size}long", LONG)
                 for (language in listOf("de", "pl", "pt-BR")) {
                     dev.glassworks.i18n.Language.setProfile(language)
                     check(size + language, "User is not active")
@@ -694,6 +760,10 @@ class PocketLoadingTest {
     }
 
     /** Stands in for a dashboard. */
+    private companion object {
+        const val LONG = "This account can only sign in from the local network. Ask whoever looks after Home Assistant to allow it from here, or sign in with another one"
+    }
+
     private class Page(context: Context) : View(context) {
         private val paint = android.graphics.Paint()
         val touched = ArrayList<Int>()

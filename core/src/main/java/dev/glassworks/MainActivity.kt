@@ -219,6 +219,8 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
     }
 
     private var deniedShown = false
+    /** What its buttons go by: for a moment the account is allowed again and this screen has yet to hear of it. */
+    private val stillDenied get() = deniedShown && HaAuth.accessDenied != null
     private var stopped = false
     /** In [onNewIntent]: the activity is paused, also the one in front. */
     private var takingIntent = false
@@ -320,21 +322,18 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
         }
     }
 
-    /** Single shared handler for [loadingOverlay]'s primary button and the offline relay strip's button (#4789). */
-    private fun onLoadingOverlayAction() {
-        if (deniedShown) {
-            if (HaAuth.retryNow()) probeDenied()
-        } else {
-            openWifiSettings()
-        }
+    /** "Try again" on the denied screen and on the offline relay strip over it (#4789). */
+    private fun retryDenied() {
+        if (stillDenied && HaAuth.retryNow()) probeDenied()
     }
 
     /** Opens HA's login page without clearing the kept sign-in; asks for the settings PIN first when one is set (#4789). */
     private fun onSwitchAccount() {
+        if (!stillDenied) return // allowed again, or a second tap: another login page would end the first one's
         if (glassworks.pinLock(this).isSet) {
             val menu = settings()
             menu.overview = settingsOverview()
-            menu.unlock { if (deniedShown) startSwitchAccount() } // the account may be allowed again by now
+            menu.unlock { if (stillDenied) startSwitchAccount() } // the account may be allowed again by now
             handler.removeCallbacks(settingsTick)
             handler.postDelayed(settingsTick, 500)
         } else startSwitchAccount()
@@ -521,13 +520,14 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
     /** What the relays' screen says for the one under it, and that one's way on: they cover its text and its button. */
     private fun offlineStatus(): OfflineStatus {
         if (setupShowing) return OfflineStatus(action = OfflineStatus.Action(OfflineText.SETUP_ACTION, aside = true))
-        if (deniedShown) return OfflineStatus(HaAuth.deniedTitle(), OfflineStatus.Action(HaAuth.deniedRetry(), run = ::onLoadingOverlayAction))
+        if (deniedShown) return OfflineStatus(HaAuth.deniedTitle(), OfflineStatus.Action(HaAuth.deniedRetry(), run = ::retryDenied))
         val s = loadingOverlay.state.takeIf { loadingOverlay.isShowing }
             ?: return OfflineStatus(action = OfflineStatus.Action(T("panel.relays.dashboard"), aside = true))
         return when (s) {
             is LoadingOverlay.State.Unreachable ->
                 OfflineStatus(action = OfflineStatus.Action(T("panel.relays.retry")) { handler.removeCallbacks(retryLoad); retryLoad.run() })
-            is LoadingOverlay.State.Offline -> OfflineStatus(s.title, s.action?.let { OfflineStatus.Action(it, run = ::onLoadingOverlayAction) })
+            is LoadingOverlay.State.Offline -> if (s.refused) OfflineStatus() else // no longer: it's on its way out
+                OfflineStatus(s.title, s.action?.let { OfflineStatus.Action(it, run = ::openWifiSettings) })
             is LoadingOverlay.State.Connecting -> OfflineStatus()
         }
     }
@@ -640,8 +640,10 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
                 rotation == bootRotation
         }
         loadingOverlay = LoadingOverlay(this, bootRest, glassworks.frame.bootScaleFloor).apply {
-            onAction = ::onLoadingOverlayAction
-            onSecondaryAction = ::onSwitchAccount
+            onAction = ::openWifiSettings
+            onRefusedRetry = ::retryDenied
+            onSwitchAccount = this@MainActivity::onSwitchAccount
+            covered = { setupShowing || settingsShowing || threadJoinOverlay.isShowing || offlineRelays.showing }
         }
         loadingBar = LoadingBar(this)
         pageHold = PageHold(this)
@@ -2549,6 +2551,7 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
             Log.i(TAG, "Language: ${Language.current}")
             extensionLayer?.languageChanged()
             settingsOverlay?.languageChanged()
+            if (deniedShown) HaAuth.accessDenied?.let(::showAccessDenied)
         }
     }
 

@@ -2085,6 +2085,7 @@ class HomesSignInTest {
             assertEquals("wait before trying again", listOf("$secure/auth/token"), posts.toList())
             assertTrue(retry is HaAuth.Access.Failed)
             assertTrue(homes.get(a)!!.alternatives.single().address.checked)
+            shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(HaAuth.MANUAL_RETRY_GAP_MS))
             assertTrue(HaAuth.retryNow())
             assertEquals(x.base, (ask(force = true).get() as HaAuth.Access.Ok).base)
             assertEquals(listOf("$secure/auth/token", "$secure/auth/token"), posts.toList())
@@ -3136,6 +3137,7 @@ class HomesSignInTest {
             assertEquals(7, calls.get())
 
             // Recovery on 200 OK resets the counter so a later 403 starts fresh at 5 min.
+            nowMs += HaAuth.MANUAL_RETRY_GAP_MS
             response.set(200 to """{"access_token":"recovered","expires_in":1800,"token_type":"Bearer"}""")
             assertTrue(HaAuth.retryNow())
             assertEquals("recovered", (ask(force = true).get() as HaAuth.Access.Ok).accessToken)
@@ -3169,6 +3171,7 @@ class HomesSignInTest {
             // 400 invalid_grant unambiguously removes the sign-in and bumps generation.
             val genBefore = HaAuth.signInGeneration
             response.set(400 to """{"error":"invalid_grant"}""")
+            nowMs += HaAuth.MANUAL_RETRY_GAP_MS
             assertTrue(HaAuth.retryNow())
             val rev = ask(force = true).get() as HaAuth.Access.Failed
             assertTrue("400 invalid_grant removes sign-in", rev.signedOut)
@@ -3401,6 +3404,7 @@ class HomesSignInTest {
 
             // 4. Recovery (200 OK) clears accessDenied and notifies null.
             mode.set("ok")
+            nowMs += HaAuth.MANUAL_RETRY_GAP_MS
             assertTrue(HaAuth.retryNow())
             val ok = ask(force = true).get() as HaAuth.Access.Ok
             assertEquals("back-ok", ok.accessToken)
@@ -3450,13 +3454,14 @@ class HomesSignInTest {
 
             // Three explicit "Try again" taps and a wake retry MUST NOT consume any of the 3 automatic tries.
             repeat(3) {
+                nowMs += HaAuth.MANUAL_RETRY_GAP_MS
                 assertTrue(HaAuth.retryNow())
                 assertEquals("access_denied", (ask(force = true).get() as HaAuth.Access.Failed).reason)
             }
             HaAuth.lookAgain()
             assertEquals("access_denied", (ask(force = true).get() as HaAuth.Access.Failed).reason)
             assertEquals(5, calls.get())
-            assertEquals("5 min wait preserved after taps and wake", HaAuth.AUTH_ERROR_WAITS_MS[0], HaAuth.nextRetryWaitMs())
+            assertEquals("5 min wait preserved after taps and wake", HaAuth.AUTH_ERROR_WAITS_MS[0] - 3 * HaAuth.MANUAL_RETRY_GAP_MS, HaAuth.nextRetryWaitMs())
 
             // All 3 automatic retries still run at 5 min, 30 min, and 2 h.
             for ((idx, waitMs) in HaAuth.AUTH_ERROR_WAITS_MS.withIndex()) {
@@ -3476,6 +3481,65 @@ class HomesSignInTest {
             HaAuth.http = realHttp
             HaAuth.clock = realClock
         }
+    }
+
+    /** Each refusal counts toward Home Assistant's IP ban, and a double tap is one try. */
+    @Test fun oneTapOnTryAgainIsOneRequest() {
+        val realClock = HaAuth.clock
+        val realHttp = HaAuth.http
+        var nowMs = 10_000L
+        val calls = java.util.concurrent.atomic.AtomicInteger(0)
+        HaAuth.clock = { nowMs }
+        HaAuth.http = object : HttpPoster {
+            override fun postForm(url: String, body: String): Pair<Int, String> { calls.incrementAndGet(); return 403 to """{"error":"access_denied"}""" }
+            override fun get(url: String, maxBytes: Int) = -1 to ""
+        }
+        fun tap() = HaAuth.retryNow().also { if (it) ask(force = true).get() }
+        try {
+            val auth = x.signIn("one-tap")
+            assertTrue(HaAuth.openHome(homes.add(auth.haBase, "manual", signIn = auth)!!.id))
+            ask(force = true).get()
+            assertEquals(1, calls.get())
+            assertTrue(HaAuth.retryNow())
+            assertFalse("the first tap's request hasn't gone out", HaAuth.retryNow())
+            ask(force = true).get()
+            assertEquals(2, calls.get())
+            assertFalse("its answer was quick", tap())
+            nowMs += 999
+            assertFalse(tap())
+            assertEquals(2, calls.get())
+            nowMs += 1
+            assertTrue("a second later it's another try", tap())
+            assertEquals(3, calls.get())
+            val elsewhere = y.signIn("one-tap")
+            assertTrue(HaAuth.openHome(homes.add(elsewhere.haBase, "manual", signIn = elsewhere)!!.id))
+            ask(force = true).get()
+            assertTrue("that was about another account", tap())
+            assertEquals(5, calls.get())
+        } finally {
+            HaAuth.http = realHttp
+            HaAuth.clock = realClock
+        }
+    }
+
+    /** The key store is out as someone taps: that tap is over, and the button isn't dead after it. */
+    @Test fun aTapThatSentNothingIsNotTheLastOne() {
+        val aes = javax.crypto.spec.SecretKeySpec(ByteArray(32) { it.toByte() }, "AES")
+        var outage = false
+        fun prefsNow(p: KioskPrefs) = HaAuth::class.java.getDeclaredField("prefs").apply { isAccessible = true }.set(HaAuth, p)
+        app.getSharedPreferences("kiosk", 0).edit().clear().commit()
+        val flaky = dev.glassworks.secrets.SecretStore { if (outage) null else aes }
+        KioskPrefs(app, secrets = flaky).let { prefsNow(it); it.setHaUrl(x.base, "mdns"); it.auth = x.signIn("one") }
+        outage = true
+        prefsNow(KioskPrefs(app, secrets = flaky))
+        assertTrue(HaAuth.retryNow())
+        assertEquals("keystore_unavailable", (ask(force = true).get() as HaAuth.Access.Failed).reason)
+        outage = false
+        prefsNow(KioskPrefs(app, secrets = flaky))
+        assertTrue("the next tap counts", HaAuth.retryNow())
+        assertTrue(ask(force = true).get() is HaAuth.Access.Ok)
+        prefsNow(prefs)
+        app.getSharedPreferences("kiosk", 0).edit().putBoolean("pocket", true).commit()
     }
 
     /** A panel sleeps past its wait: its screen and its activity both ask as it wakes, and Home Assistant counts each refusal toward an IP ban. */

@@ -101,6 +101,7 @@ internal class PocketLoading(context: Context, private val page: () -> View?, pr
         fun tap(then: () -> Unit) { if (SystemClock.elapsedRealtime() - stuckAt > HomeWord.LATE_TAP_MS) then() }
         RefusedScreen(context).apply {
             onRetry = { tap { stuck?.invoke() } }
+            covered = { over() != null }
             onSwitch = { tap { stuckSecond?.invoke() } }
             onOther = { leave() }
             visibility = INVISIBLE
@@ -249,7 +250,7 @@ internal class PocketLoading(context: Context, private val page: () -> View?, pr
         if (secondAct != null && secondThen != null) {
             stuckSecond = secondThen
             line.text = "" // said again once it's wanted again
-            if (refused.say(words, why, act, secondAct) || !was) refused.announce()
+            if (refused.say(words, why, act, secondAct) || !was) refused.announce(comes = !was)
             refused.other(other.text.toString(), offered)
             this.words.measureAgain()
         } else {
@@ -262,7 +263,7 @@ internal class PocketLoading(context: Context, private val page: () -> View?, pr
     private fun unstuck() {
         if (stuck == null) return
         stuck = null
-        if (stuckSecond != null) { stuckSecond = null; show(refused, 0f); words.measureAgain() }
+        if (stuckSecond != null) { stuckSecond = null; refused.live = false; show(refused, 0f); words.measureAgain() }
         clock.troubled = false
         again.text = T("pocket.loading.tryNow")
     }
@@ -450,6 +451,7 @@ internal class PocketLoading(context: Context, private val page: () -> View?, pr
         if (stuckSecond != null) (refused.layoutParams as LayoutParams).run {
             topMargin = maxOf(REFUSED_EDGE_DP * dp, barTop).toInt()
             bottomMargin = maxOf(REFUSED_EDGE_DP * dp, barBottom).toInt()
+            refused.keepClear(barLeft, 0, barRight, 0)
         }
         super.onMeasure(widthMeasureSpec, heightMeasureSpec)
     }
@@ -475,9 +477,13 @@ internal class PocketLoading(context: Context, private val page: () -> View?, pr
     private val foot get() = maxOf(EDGE_DP * dp, barBottom)
     private var barTop = 0f
     private var barBottom = 0f
+    private var barLeft = 0
+    private var barRight = 0
 
     override fun onApplyWindowInsets(insets: WindowInsets): WindowInsets {
-        val (_, top, _, bottom) = Platform.safeAreaInsets(insets, rootView)
+        val (left, top, right, bottom) = Platform.safeAreaInsets(insets, rootView)
+        barLeft = left
+        barRight = right
         barTop = top.toFloat()
         barBottom = bottom.toFloat()
         words.measureAgain()
@@ -631,7 +637,7 @@ internal class PocketLoading(context: Context, private val page: () -> View?, pr
         val spoken = if (open >= 0f) 1 - span(open, 0f, 0.25f * clock.unfold) else 1f
         if (stuckSecond != null) {
             show(refused, bad * spoken)
-            refused.takesTaps(clock.troubled && open < 0f)
+            refused.live = clock.troubled && open < 0f
         }
         val usual = if (stuckSecond != null) 0f else spoken // the words of a refused account are in the place of all these
         show(word, PlateStack.OUT.getInterpolation(span(a, 420f, 820f)) * usual)
