@@ -34,6 +34,7 @@ import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.inlineLeft
 import dev.glassworks.engine.vitro.ui.pageRtl
+import dev.glassworks.engine.vitro.ui.typesIn
 import dev.glassworks.ui.Inter
 import org.json.JSONArray
 import org.json.JSONObject
@@ -481,6 +482,7 @@ internal class TimerDurationField(private val ctx: VitroCardContext) : ViewGroup
 
     /** Where input [i] starts, px. */
     private fun inputAt(i: Int) = ctx.px((inputCss + GAP) * i)
+    private val inputBounds = Array(3) { IntArray(4) }
     private var binding = false
 
     /** The values [bind] last showed: a field that still shows them hasn't changed (HA fires no `change`). */
@@ -489,7 +491,7 @@ internal class TimerDurationField(private val ctx: VitroCardContext) : ViewGroup
     init {
         setWillNotDraw(false)
         background = fill
-        inputs.forEach { addView(it) }
+        inputs.forEach { addView(it); typesIn(it) }
         labels.forEach { addView(it) }
         separators.forEach { addView(it) }
         // The field itself holds focus only while [blur] parks it here, so a D-pad never stops on it.
@@ -596,9 +598,23 @@ internal class TimerDurationField(private val ctx: VitroCardContext) : ViewGroup
         val h = MeasureSpec.getSize(heightMeasureSpec)
         inputCss = if (w <= ctx.px(3 * INPUT + 2 * GAP)) INPUT else (w / ctx.dp - 2 * GAP) / 3
         for (c in labels + separators) c.measure(MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED), MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
+        // The value's line centred 34 px down (12 px of label room over a line centred in the 56 px field).
+        val cy = (34f * ctx.dp).roundToInt()
         for ((i, e) in inputs.withIndex()) {
+            val boxLeft = inputAt(i)
+            val boxRight = ctx.px((inputCss + GAP) * i + inputCss)
             val (start, end) = contentEdges(i)
+            e.setPadding(0, 0, 0, 0)
             e.measure(MeasureSpec.makeMeasureSpec(end - start, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
+            val textH = e.measuredHeight
+            val textTop = cy - textH / 2
+            val eLeft = min(boxLeft, start)
+            val eRight = maxOf(boxRight, end)
+            val eTop = min(0, textTop)
+            val eBottom = maxOf(h, textTop + textH)
+            e.setPadding(start - eLeft, textTop - eTop, eRight - end, eBottom - (textTop + textH))
+            e.measure(MeasureSpec.makeMeasureSpec(eRight - eLeft, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(eBottom - eTop, MeasureSpec.EXACTLY))
+            inputBounds[i].apply { this[0] = eLeft; this[1] = eTop; this[2] = eRight; this[3] = eBottom }
         }
         setMeasuredDimension(w, h)
     }
@@ -613,11 +629,8 @@ internal class TimerDurationField(private val ctx: VitroCardContext) : ViewGroup
 
     override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
         for ((i, e) in inputs.withIndex()) {
-            val (start, end) = contentEdges(i)
-            // The value's line centred 34 px down (12 px of label room over a line centred in the 56 px field).
-            val cy = (34f * ctx.dp).roundToInt()
-            val top = cy - e.measuredHeight / 2
-            e.layout(start, top, end, top + e.measuredHeight)
+            val box = inputBounds[i]
+            e.layout(box[0], box[1], box[2], box[3])
             val label = labels[i]
             val lx = ctx.px((inputCss + GAP) * i + 16f)
             val ly = ctx.px(12f)
