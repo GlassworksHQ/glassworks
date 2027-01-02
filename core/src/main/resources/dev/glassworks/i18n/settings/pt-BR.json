@@ -108,7 +108,7 @@
   "settings.labs.notice": "O Vitro foi desativado porque o app parou várias vezes. Veja os detalhes em Configurações → {dashboard}.",
   "settings.labs.reason": "{detail} Motivo da última falha: {reason}.",
   "settings.labs.scripts": "JavaScript no button-card (Labs)",
-  "settings.labs.scriptsDetail": "Executa os scripts do button-card no painel, e esses cards não precisam de uma visualização do navegador. Eles rodam separados de todo o resto e não têm acesso ao seu login nem à rede.",
+  "settings.labs.scriptsDetail": "Executa os scripts do button-card no painel, e esses cards não precisam de uma visualização do navegador. Eles não têm acesso ao seu login nem à rede. Ainda é um teste: isso ainda não rodou em uma casa de verdade e, depois que o app inicia, esses textos podem levar alguns segundos para aparecer (cerca de 7 em um Aqara S1 Plus).",
   "settings.labs.shown": "Na tela agora",
   "settings.labs.title": "Detalhes do Vitro",
   "settings.labs.views": "Cada visualização",

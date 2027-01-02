@@ -300,7 +300,6 @@ class VitroSession(
     internal var page: PageControls? = null
     /** The pictures nothing answered for, asked for again when the connection is back. */
     internal val picturesAgain by lazy(LazyThreadSafetyMode.NONE) { PicturesAgain(this) }
-    /** The script files the web cards' pages couldn't load, asked for again (main thread). */
     /** The JavaScript of this page's cards, once one has some Vitro runs; null while nothing here runs any. */
     private var scriptHost: CardScriptHost? = null
 
@@ -310,6 +309,7 @@ class VitroSession(
     /** Nobody is at the page any more: what its cards' JavaScript knows goes ([CardScriptHost.close]). */
     internal fun closeScripts() { scriptHost?.close() }
 
+    /** The script files the web cards' pages couldn't load, asked for again (main thread). */
     internal val lateScripts by lazy(LazyThreadSafetyMode.NONE) { LateScripts(this) }
     /** Tests set their own limit. */
     internal var big: BigPictures? = null

@@ -108,7 +108,7 @@
   "settings.labs.notice": "Vitro wurde deaktiviert, weil die App wiederholt beendet wurde. Einzelheiten findest du unter Einstellungen → {dashboard}.",
   "settings.labs.reason": "{detail} Beim letzten Mal: {reason}.",
   "settings.labs.scripts": "JavaScript in button-card (Labs)",
-  "settings.labs.scriptsDetail": "Führt die Skripte in button-card auf dem Panel aus, sodass diese Karten keine Browseransicht brauchen. Sie laufen getrennt von allem anderen und kommen weder an deine Anmeldung noch ins Netzwerk.",
+  "settings.labs.scriptsDetail": "Führt die Skripte in button-card auf dem Panel aus, sodass diese Karten keine Browseransicht brauchen. An deine Anmeldung und ins Netzwerk kommen sie nicht. Noch ein Versuch: In einem echten Zuhause lief es noch nicht, und nach dem Start der App können diese Texte einige Sekunden brauchen (etwa 7 auf einem Aqara S1 Plus).",
   "settings.labs.shown": "Jetzt auf dem Bildschirm",
   "settings.labs.title": "Vitro-Details",
   "settings.labs.views": "Alle Ansichten",

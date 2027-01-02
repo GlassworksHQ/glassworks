@@ -67,8 +67,10 @@ class ScriptCardsViewTest {
         when (v) { is WebIslandCardView -> "web ${v.islandConfig.raw.opt("name")}"; is CustomButtonCardView -> "native"; else -> null }
     }
 
+    private var made = 0
+
     private fun page(on: Boolean, runner: Runner): VitroView {
-        ScriptCards.provider = { _, _ -> runner }
+        ScriptCards.provider = { _, _ -> made++; runner }
         ScriptCards.start(EngineSettings(emptyList(), 1f, false, cardScripts = on))
         val view = VitroView(activity, store, 0).apply { useTestSession() }
         view.resourcesList = listOf(LovelaceResource("/hacsfiles/button-card/button-card.js", "module"))
@@ -210,6 +212,9 @@ class ScriptCardsViewTest {
         val runner = Runner()
         assertEquals(listOf("web [[[ fine ]]]", "web [[[ browser ]]]", "native"), shown(page(on = false, runner)))
         assertTrue(runner.asked.isEmpty())
+        assertEquals("no runner is made, which is what starts anything", 0, made)
+        page(on = true, runner)
+        assertEquals("one is, with it on", 1, made)
     }
 
     @Test fun `without the card's own script there's no web card to change to`() {

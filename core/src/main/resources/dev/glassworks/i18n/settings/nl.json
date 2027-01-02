@@ -108,7 +108,7 @@
   "settings.labs.notice": "Vitro is uitgezet omdat de app steeds stopte. Instellingen → {dashboard} heeft de details.",
   "settings.labs.reason": "{detail} De laatste keer: {reason}.",
   "settings.labs.scripts": "JavaScript in button-card (Labs)",
-  "settings.labs.scriptsDetail": "Voert de scripts in button-card uit op het paneel, zodat die kaarten geen browserweergave nodig hebben. Ze draaien los van al het andere en kunnen niet bij je aanmelding of het netwerk.",
+  "settings.labs.scriptsDetail": "Voert de scripts in button-card uit op het paneel, zodat die kaarten geen browserweergave nodig hebben. Ze kunnen niet bij je aanmelding of het netwerk. Nog een proef: het heeft nog niet in een echt huis gedraaid, en na het starten van de app kan het enkele seconden duren voordat deze teksten verschijnen (ongeveer 7 op een Aqara S1 Plus).",
   "settings.labs.shown": "Nu op het scherm",
   "settings.labs.title": "Vitro-details",
   "settings.labs.views": "Elke weergave",

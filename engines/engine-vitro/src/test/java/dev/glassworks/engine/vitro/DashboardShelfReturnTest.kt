@@ -182,6 +182,22 @@ class DashboardShelfReturnTest {
         }
     }
 
+    /** With the setting off a web card that asks for every state that late changes nothing, as ever. */
+    @Test fun whatAsksForEveryStateOnTheShelfHasItMadeAnewOnlyWithScriptsOn() {
+        fun keptAfter(): Boolean {
+            go("dash-a/main")
+            val a = tagNow()
+            go("dash-b/main")
+            assertNotNull(vv.shelf.held)
+            vv.session!!.watchAllEntities(a)
+            idle(500)
+            return vv.shelf.held != null
+        }
+        assertEquals(true, keptAfter())
+        scripts()
+        try { assertEquals(false, keptAfter()) } finally { dev.glassworks.engine.vitro.scripts.ScriptCards.reset() }
+    }
+
     /** A group gets a new member while its dashboard is on the shelf: a card asks for an entity once. */
     @Test fun anEntityACardAsksForOnTheShelfIsFollowedOnceItIsBack() {
         go("dash-a/main")

@@ -14,6 +14,7 @@ import android.view.ViewGroup
 import android.widget.TextView
 import dev.glassworks.engine.EngineSettings
 import dev.glassworks.engine.vitro.cards.CustomButtonCardView
+import dev.glassworks.engine.vitro.cards.cardInk
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.model.LovelaceParser
@@ -193,6 +194,19 @@ class ButtonCardShutTest {
     }
 
     /** As without the setting, for the five of the review: one gesture does nothing. */
+    /** What is as in Home Assistant now without any script, and with the setting off too. */
+    @Test fun `a blank entity is the card's own, an empty color is none, and blanks are one space`() {
+        setting(false)
+        assertEquals(listOf("more light.a"), does(""""tap_action":{"action":"more-info","entity":null}""", tap))
+        fun icon(styles: String) = all(card(""""icon":"mdi:gate","color":"red","styles":{"icon":[$styles]}""")).filterIsInstance<dev.glassworks.engine.vitro.ui.MdiIconView>().first { it.isShown }.tintColor
+        assertEquals(0xFFFF0000.toInt(), icon(""))
+        assertEquals("the card's own ink", ctx.cardInk, icon("""{"color":""}"""))
+        fun fill(styles: String) = all(card(""""color":"red","color_type":"card","styles":{"card":[$styles]}""")).filterIsInstance<CardSurface>().first().activeCardMod.backgroundColor
+        assertEquals(0xFFFF0000.toInt(), fill(""))
+        assertEquals(null, fill("""{"background-color":""}"""))
+        assertTrue(all(card(""""name":"Two  \n lines"""")).filterIsInstance<android.widget.TextView>().any { it.text.toString() == "Two lines" })
+    }
+
     @Test fun `with the setting off those do nothing either`() {
         setting(false)
         for (options in listOf(""""tap_action":{$go},"lock":{"enabled":$js}""", """"tap_action":{$go,"confirmation":$js}""", """"tap_action":{$go,"protect":$js}""", """"tap_action":$js"""))
