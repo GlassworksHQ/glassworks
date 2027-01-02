@@ -126,6 +126,7 @@ class DashboardShelfReturnTest {
             fun say(text: String?) { args(); answered(dev.glassworks.engine.vitro.scripts.CardScriptAnswer(text?.let { """[{"v":"$it"}]""" }, listOf("light.a"))) }
         }
         override fun space(name: String, source: ByteArray) = Unit
+        override fun close() = Unit
         override fun changed(ids: Collection<String>) { changes += ids }
         override fun unit(space: String, args: () -> ByteArray, answered: (dev.glassworks.engine.vitro.scripts.CardScriptAnswer) -> Unit) = Unit1(args, answered).also { units += it }
     }

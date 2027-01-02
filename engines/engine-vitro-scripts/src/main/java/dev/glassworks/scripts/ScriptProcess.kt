@@ -31,6 +31,9 @@ interface ScriptLink {
     /** Lets go of the process, which then ends. Nothing runs in it. */
     fun close()
 
+    /** As [close], but the process stays for [ms] when nobody else has it: for who opens it next, and gets it at once. */
+    fun keep(ms: Long) = close()
+
     /** Ends the process, whatever it does. Any thread. */
     fun kill()
 
@@ -231,12 +234,20 @@ class ScriptProcess(private val link: ScriptLink, private val home: ScriptHome, 
 
     private fun known(id: String) = allGiven || EVERY in watched || id in given || id in watched || id in asked
 
-    /** Another home, or the end: everything is forgotten, and the process ends. It can be used again. */
-    fun clear() = on { letGo(); units.toList().forEach { it.over = true; drop(it) }; losses.clear(); putsAt.clear() }
-
-    /** The end, for good. */
+    /**
+     * The end, for good, and nobody hears of anything any more. The process forgets all it was given as soon as the call under way is over.
+     * Empty, it stays as long as after the last unit: a page that follows would wait seconds for a new one.
+     */
     fun close() {
-        on { letGo(); units.toList().forEach { it.over = true; drop(it) }; closed = true; thread.shutdown(); watch.shutdownNow() }
+        closed = true
+        on {
+            val empty = call(Wire.CLOSE, { }) { readInt() == 1 } == true
+            letGo(keep = empty)
+            units.toList().forEach { it.over = true; drop(it) }
+            spaces.clear()
+            watch.shutdownNow()
+            thread.shutdownNow() // what was to come after the last unit too, which would keep the thread as long
+        }
     }
 
     private fun on(what: () -> Unit) = try { thread.execute(what) } catch (_: RejectedExecutionException) { }
@@ -246,7 +257,7 @@ class ScriptProcess(private val link: ScriptLink, private val home: ScriptHome, 
         for (id in unit.reads) readers[id]?.let { it -= unit; if (it.isEmpty()) { readers -= id; watched -= id } }
         unit.reads.clear()
         // The last one too: the process may stay for the next page.
-        if (process != null) call(Wire.FORGET, { writeInt(unit.reader); writeByteArray(unit.space.toByteArray()) }) { }
+        if (process != null && !closed) call(Wire.FORGET, { writeInt(unit.reader); writeByteArray(unit.space.toByteArray()) }) { }
     }
 
     /** No units: the process may stay a while, for the next page. */
@@ -269,14 +280,14 @@ class ScriptProcess(private val link: ScriptLink, private val home: ScriptHome, 
             }
             changed.clear()
         }
-        while (true) {
+        while (!closed) {
             var due = waiting.filterNot { it.paused }
             if (due.isEmpty()) return
             // Every state goes over for those that go through them all, which takes a while: nobody else waits for that.
             if (!allGiven) due = due.filterNot { EVERY in it.reads }.ifEmpty { due }
             val alone = due.firstOrNull { it in suspects }
             if (alone?.full == true && used) letGo()
-            if (!up()) return giveUp()
+            if (!up()) return if (closed) Unit else giveUp()
             val states = ArrayList<Pair<ByteArray, ByteArray?>>()
             if (stale.isNotEmpty()) {
                 val ids = stale.toList()
@@ -388,7 +399,7 @@ class ScriptProcess(private val link: ScriptLink, private val home: ScriptHome, 
     }
 
     private fun answered(unit: ScriptUnit, answer: Answer) {
-        if (unit.over) return
+        if (unit.over || closed) return
         val many = unit.reads.size > MOST_READS
         val told = if (many && answer.ending == Ending.OK) Answer(Ending.LEFT, "size") else answer
         if (told.ending != Ending.OK && told.ending != Ending.THREW) end(unit)
@@ -439,6 +450,7 @@ class ScriptProcess(private val link: ScriptLink, private val home: ScriptHome, 
             if (recent(losses).size >= limits.losses || recent(putsAt).size >= limits.losses) return false
             process = link.open()?.also { new -> runCatching { new.linkToDeath(noted, 0) } }
             starts++
+            if (closed) return false // [close] comes next, and keeps it for who wants it now
             if (process == null || !start()) lost(emptyList())
         }
         return true
@@ -451,7 +463,7 @@ class ScriptProcess(private val link: ScriptLink, private val home: ScriptHome, 
         call(Wire.OPEN, { writeStrongBinder(Asked()); writeLong(limits.memory) }) { readInt() == 1 } == true &&
             spaces.all { (name, source) -> call(Wire.SPACE, { writeByteArray(name.toByteArray()); writeByteArray(source) }) { readInt() == 1 } == true }
 
-    private fun letGo(kill: Boolean = false) {
+    private fun letGo(kill: Boolean = false, keep: Boolean = false) {
         if (process == null) return
         process = null
         used = false
@@ -460,7 +472,7 @@ class ScriptProcess(private val link: ScriptLink, private val home: ScriptHome, 
         none.clear()
         stale.clear()
         allGiven = false
-        if (kill) link.kill() else link.close()
+        if (kill) link.kill() else if (keep) link.keep(limits.idleMs) else link.close()
     }
 
     private fun put(ids: List<String>): Boolean {
@@ -603,7 +615,7 @@ class ScriptProcess(private val link: ScriptLink, private val home: ScriptHome, 
         private val TOO_LONG = """{"attributes":{},"withheld":{"state":["entity_id","state","attributes","last_changed","last_updated","context"]}}""".toByteArray()
 
         /** Threads that end when they have had nothing to do for a while. */
-        private fun timer(name: String, threads: Int = 1): ScheduledExecutorService =
+        internal fun timer(name: String, threads: Int = 1): ScheduledExecutorService =
             ScheduledThreadPoolExecutor(threads) { Thread(it, name).apply { isDaemon = true } }.apply {
                 setKeepAliveTime(10, TimeUnit.SECONDS)
                 allowCoreThreadTimeOut(true)

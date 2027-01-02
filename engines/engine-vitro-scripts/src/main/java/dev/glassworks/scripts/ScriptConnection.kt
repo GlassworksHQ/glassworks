@@ -18,6 +18,7 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicReference
 
 /** [ScriptService] in its own process, which ends when the last connection lets go of it: nothing else holds an isolated one. */
 class ScriptConnection(context: Context, private val service: Class<out ScriptService> = ScriptService::class.java) : ScriptLink {
@@ -40,7 +41,18 @@ class ScriptConnection(context: Context, private val service: Class<out ScriptSe
         override fun onBindingDied(name: ComponentName) { came.countDown(); release(this) }
     }
 
+    /** Whoever held the process for this lets go only once it's here. */
     override fun open(): IBinder? {
+        val last = kept.getAndSet(null)
+        try { return bind() } finally { if (last !== this) last?.close() }
+    }
+
+    override fun keep(ms: Long) {
+        kept.getAndSet(this)?.let { if (it !== this) it.close() }
+        keeper.schedule({ if (kept.compareAndSet(this, null)) close() }, ms, TimeUnit.MILLISECONDS)
+    }
+
+    private fun bind(): IBinder? {
         close()
         val me = shared.join(SharedProcess.User(there = { synchronized(this) { held }?.binder?.pingBinder() }, letGo = { synchronized(this) { held }?.let(::release) }))
         user = me
@@ -100,6 +112,10 @@ class ScriptConnection(context: Context, private val service: Class<out ScriptSe
         /** As important as the app that waits for it: on a busy device it starts in a third of the time, and scrolling is no worse for it. */
         const val FLAGS = BIND_AUTO_CREATE or BIND_IMPORTANT
         val made = AtomicInteger()
+
+        /** The one that holds the process while no page has it: one is enough. */
+        val kept = AtomicReference<ScriptConnection?>()
+        val keeper = ScriptProcess.timer("scripts-kept")
         val shared = SharedProcess()
     }
 }

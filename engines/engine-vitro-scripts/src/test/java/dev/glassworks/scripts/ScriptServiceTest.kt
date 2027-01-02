@@ -83,6 +83,51 @@ class ScriptServiceTest {
         assertEquals("the main thread may be busy with the page", if (android.os.Build.VERSION.SDK_INT >= 29) 2 else 0, system.direct)
     }
 
+    private fun await(done: () -> Boolean) {
+        val end = java.lang.System.nanoTime() + 5_000_000_000
+        while (!done() && java.lang.System.nanoTime() < end) Thread.sleep(2)
+        assertTrue(done())
+    }
+
+    /** It takes seconds to start on a panel. */
+    @Test fun `a page that has gone holds the process until the next one has it, and for a while at most`() {
+        val order = java.util.Collections.synchronizedList(ArrayList<String>())
+        val base = System(RuntimeEnvironment.getApplication())
+        val system = object : ContextWrapper(base) {
+            override fun getApplicationContext(): Context = this
+            override fun bindService(service: Intent, flags: Int, executor: java.util.concurrent.Executor, conn: ServiceConnection) = base.bindService(service, flags, executor, conn).also { order += "asked" }
+            override fun unbindService(conn: ServiceConnection) { base.unbindService(conn); order += "let go" }
+        }
+        val (one, two, three, four) = List(4) { ScriptConnection(system) }
+        one.open(); one.keep(60_000)
+        two.open()
+        assertEquals(listOf("asked", "asked", "let go"), order.toList())
+        // Two pages that go: one of them is enough.
+        three.open()
+        order.clear()
+        two.keep(60_000); three.keep(60_000)
+        assertEquals(listOf("let go"), order.toList())
+        assertEquals(1, base.bound.size)
+        four.open()
+        assertEquals("only the page that's there", 1, base.bound.size)
+        four.keep(50)
+        await { base.bound.isEmpty() }
+    }
+
+    /** Android starts none while somebody holds the old one. */
+    @Test fun `a process that ends while a page that has gone holds it is let go of`() {
+        val system = System(RuntimeEnvironment.getApplication())
+        val (gone, here) = List(2) { ScriptConnection(system) }
+        gone.open()
+        here.open()
+        gone.keep(60_000)
+        here.kill()
+        assertEquals(0, system.bound.size)
+        here.open()
+        assertEquals(1, system.bound.size)
+        here.close()
+    }
+
     /** Android 8 that's told before it has noticed the end itself starts no process for anybody any more. */
     @Test fun `of a process that has ended it lets go a moment later, and never on the main thread`() {
         val system = System(RuntimeEnvironment.getApplication())

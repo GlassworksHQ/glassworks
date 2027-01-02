@@ -154,6 +154,32 @@ class IsolatedProcessTest {
         assertEquals(1, s.starts)
     }
 
+    /** A page that follows another at once, as after a new sign-in: it doesn't wait for a process, and finds nothing in the one there is. */
+    @Test fun aPageAfterAnotherHasTheSameProcessWithNothingInIt() {
+        val first = start()
+        first.add("a", "return states['light.a'].state")
+        next()
+        val process = bound()
+        val pid = process.ask(ReachService.WHO) { readInt(); readInt() }
+        val engine = { process.ask(Wire.SPACE, { writeByteArray("x".toByteArray()); writeByteArray("".toByteArray()) }) { readInt() } }
+        assertNotEquals("it has an engine", ScriptBinder.GONE, engine())
+        first.close()
+        SystemClock.sleep(300)
+        assertEquals("its engine is gone, and it isn't", ScriptBinder.GONE, engine())
+        val other = ScriptConnection(app, ReachService::class.java)
+        val second = ScriptProcess(other, home, ScriptLimits(idleMs = 1_000)).also { it.space("test", TEST_SPACE) }
+        val from = SystemClock.elapsedRealtime()
+        second.add("b", "return states['light.b'].state")
+        assertEquals(mapOf("b" to "off"), next())
+        Log.i(TAG, "a page after another: an answer after ${SystemClock.elapsedRealtime() - from} ms")
+        val its = bound(other)
+        assertEquals(pid, its.ask(ReachService.WHO) { readInt(); readInt() })
+        val gone = CountDownLatch(1)
+        its.linkToDeath({ gone.countDown() }, 0)
+        second.close()
+        assertTrue("nobody needs it any more", gone.await(10, TimeUnit.SECONDS))
+    }
+
     /** As after a full memory, or a while without a card: this page's engine is a new one, and the other's end is only the other's. */
     @Test fun openedAgainWhileAnotherStaysItOutlivesThatOne() {
         val other = ScriptConnection(app, ReachService::class.java)
@@ -257,7 +283,7 @@ class IsolatedProcessTest {
     }
 
     /** The process the scripts run in now. */
-    private fun bound(): IBinder = ScriptConnection::class.java.getDeclaredField("held").apply { isAccessible = true }.get(link)!!
+    private fun bound(link: ScriptConnection = this.link): IBinder = ScriptConnection::class.java.getDeclaredField("held").apply { isAccessible = true }.get(link)!!
         .let { held -> held.javaClass.getDeclaredMethod("getBinder").apply { isAccessible = true }.invoke(held) as IBinder }
 
     private companion object { const val TAG = "ScriptsTest" }

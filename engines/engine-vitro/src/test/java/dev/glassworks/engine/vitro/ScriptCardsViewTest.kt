@@ -48,6 +48,7 @@ class ScriptCardsViewTest {
         val asked = ArrayList<String>()
         override fun space(name: String, source: ByteArray) = Unit
         override fun changed(ids: Collection<String>) = Unit
+        override fun close() = Unit
         override fun unit(space: String, args: () -> ByteArray, answered: (CardScriptAnswer) -> Unit): CardScriptUnit {
             val script = JSONObject(args().decodeToString()).getJSONArray("scripts").getJSONArray(0).getString(1)
             asked += script.trim()
@@ -113,6 +114,7 @@ class ScriptCardsViewTest {
         var asked: (() -> Unit)? = null
         override fun space(name: String, source: ByteArray) = Unit
         override fun changed(ids: Collection<String>) = Unit
+        override fun close() = Unit
         override fun unit(space: String, args: () -> ByteArray, answered: (CardScriptAnswer) -> Unit): CardScriptUnit {
             args()
             say = { answered(CardScriptAnswer(null, emptyList())) }

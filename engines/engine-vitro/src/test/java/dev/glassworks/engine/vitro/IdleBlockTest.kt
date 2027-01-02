@@ -285,6 +285,7 @@ class IdleBlockTest {
         ScriptCards.provider = { _, _ -> object : CardScriptRunner {
             override fun space(name: String, source: ByteArray) = Unit
             override fun changed(ids: Collection<String>) = Unit
+            override fun close() = Unit
             override fun unit(space: String, args: () -> ByteArray, answered: (CardScriptAnswer) -> Unit): CardScriptUnit {
                 val all = "all" in args().decodeToString()
                 // Nothing for a browser's, or a count of every state there is, which a view there never has.

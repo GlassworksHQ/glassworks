@@ -47,6 +47,9 @@ internal object Wire {
     /** The end of the process, whatever it does. Nobody waits for it. */
     const val END = OPEN + 6
 
+    /** The engine goes with all it was given; the process stays. */
+    const val CLOSE = OPEN + 7
+
     /** Back to the app: one state, and a part of all of them. */
     const val STATE = OPEN
     const val PART = OPEN + 1
@@ -62,7 +65,7 @@ internal open class ScriptBinder : Binder() {
 
     override fun onTransact(code: Int, data: Parcel, reply: Parcel?, flags: Int): Boolean {
         if (code == Wire.END) { end(); return true }
-        if (code !in Wire.OPEN..Wire.NOW || reply == null) return super.onTransact(code, data, reply, flags)
+        if (code !in Wire.OPEN..Wire.NOW && code != Wire.CLOSE || reply == null) return super.onTransact(code, data, reply, flags)
         if (code == Wire.NOW) { now(reply); return true } // not in turn: a script may hang in the call that is
         synchronized(this) { answer(code, data, reply) }
         return true
@@ -77,9 +80,10 @@ internal open class ScriptBinder : Binder() {
         reply.writeInt(busy)
     }
 
-    fun close() = synchronized(this) { engine?.close(); engine = null }
+    fun close() = synchronized(this) { engine?.close(); engine = null; home = null }
 
     private fun answer(code: Int, data: Parcel, reply: Parcel) {
+        if (code == Wire.CLOSE) { close(); return reply.writeInt(1) }
         if (code == Wire.OPEN) {
             home = data.readStrongBinder()
             val memory = data.readLong()

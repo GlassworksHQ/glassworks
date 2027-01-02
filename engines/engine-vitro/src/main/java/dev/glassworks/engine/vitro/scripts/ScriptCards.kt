@@ -13,6 +13,7 @@ import dev.glassworks.engine.vitro.model.ViewConfig
 import dev.glassworks.i18n.Catalog
 import java.util.Collections
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicInteger
 
 private val T = Catalog("vitro")
 
@@ -37,6 +38,9 @@ interface CardScriptRunner {
 
     /** These states are new, changed or gone. Nobody has to say so while there's no unit. */
     fun changed(ids: Collection<String>)
+
+    /** The end, for good: nothing runs or answers any more, and nothing it was given stays anywhere. */
+    fun close()
 }
 
 interface CardScriptUnit {
@@ -55,7 +59,7 @@ class CardScriptAnswer(val text: String?, val reads: List<String>, val missing: 
 
 /**
  * Cards whose JavaScript Vitro runs itself (Settings → Vitro, off by default), and those it gave up on: they're web cards until the
- * app starts again.
+ * app starts again, or somebody signs out.
  */
 object ScriptCards {
     /** Set by an app that has the engine (VitroScripts.register). */
@@ -68,15 +72,17 @@ object ScriptCards {
     private val gaveUp = ConcurrentHashMap<String, String>()
     private val types: MutableSet<String> = Collections.newSetFromMap(ConcurrentHashMap())
 
-    /** How many cards it has given up on: a view's own verdict may be another one since ([ViewConfig.webFallback]). */
-    internal val givenUp: Int get() = gaveUp.size
+    private val changes = AtomicInteger()
+
+    /** 0 while it has given up on no card, and another number each time it does: a view's own verdict may be another one since ([ViewConfig.webFallback]). */
+    internal val givenUp: Int get() = if (gaveUp.isEmpty()) 0 else changes.get()
 
     internal fun start(settings: EngineSettings) { on = settings.cardScripts && provider != null }
 
     /** [card]'s scripts need a browser. */
     fun giveUp(card: CardConfig) {
         types += card.type
-        gaveUp[card.raw.toString()] = T("vitro.fallback.buttonCardScript")
+        if (gaveUp.put(card.raw.toString(), T("vitro.fallback.buttonCardScript")) == null) changes.incrementAndGet()
     }
 
     fun gaveUp(card: CardConfig): Boolean = verdict(card) != null
@@ -87,5 +93,8 @@ object ScriptCards {
         return gaveUp[card.raw.toString()]?.let { CardVerdict(card.type, CardRoute.ISLAND, listOf(it)) }
     }
 
-    internal fun reset() { on = false; provider = null; gaveUp.clear(); types.clear() }
+    /** Another person or another home: their cards begin anew. */
+    internal fun forget() { gaveUp.clear(); types.clear() }
+
+    internal fun reset() { on = false; provider = null; forget() }
 }

@@ -307,6 +307,9 @@ class VitroSession(
     internal fun cardScripts(context: android.content.Context): CardScriptHost? =
         scriptHost ?: ScriptCards.provider?.let { CardScriptHost(context, store, it) }?.also { scriptHost = it }
 
+    /** Nobody is at the page any more: what its cards' JavaScript knows goes ([CardScriptHost.close]). */
+    internal fun closeScripts() { scriptHost?.close() }
+
     internal val lateScripts by lazy(LazyThreadSafetyMode.NONE) { LateScripts(this) }
     /** Tests set their own limit. */
     internal var big: BigPictures? = null

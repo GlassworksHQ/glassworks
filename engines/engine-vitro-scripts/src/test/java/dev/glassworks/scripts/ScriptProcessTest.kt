@@ -213,9 +213,8 @@ class ScriptProcessTest {
     }
 
     @Test fun `a unit that comes after none starts with the states of now`() {
-        val link = Link()
-        start(link, ScriptLimits(idleMs = 20_000))
         for (script in listOf("return states['light.a'].state", "return Object.values(states)[0].state")) {
+            start(Link(), ScriptLimits(idleMs = 20_000))
             val u = add("u", script)
             next()
             scripts.remove(u)
@@ -223,8 +222,81 @@ class ScriptProcessTest {
             add("v", script)
             assertEquals(script, mapOf("v" to "changed"), next())
             home.states["light.a"] = "on"
-            scripts.clear()
+            scripts.close()
         }
+    }
+
+    private fun await(what: String, seconds: Int = 5, done: () -> Boolean) {
+        val until = System.nanoTime() + seconds * 1_000_000_000L
+        while (!done()) { if (System.nanoTime() > until) throw AssertionError(what); Thread.sleep(5) }
+    }
+    private fun threads() = Thread.getAllStackTraces().keys.count { it.name.startsWith("scripts") }
+
+    /** A thread ends by itself after 10 seconds with nothing to do, and after the last unit there's something to do for 30. */
+    @Test fun `ten pages that came and went leave no thread behind`() {
+        await("those of other tests", 45) { threads() == 0 }
+        repeat(10) {
+            start(Link(), ScriptLimits())
+            val unit = add("a", "return states['light.a'].state")
+            next()
+            if (it % 2 == 0) scripts.remove(unit) // as its cards go, or not
+            scripts.close()
+        }
+        await("${threads()} threads") { threads() == 0 }
+    }
+
+    /** Keeps the process it has, as a page does that another may follow. */
+    private class Kept(private val real: Link) : ScriptLink by real {
+        @Volatile var at: IBinder? = null
+        @Volatile var keptFor = -1L
+        override fun open() = real.open().also { at = it }
+        override fun keep(ms: Long) { keptFor = ms }
+    }
+
+    @Test fun `the process of a page that has gone knows nothing any more, and stays for the next`() {
+        val inside = CountDownLatch(1)
+        val goOn = CountDownLatch(1)
+        val real = Link { if ("again" in it) { inside.countDown(); goOn.await(10, TimeUnit.SECONDS) } }
+        val link = Kept(real)
+        start(link, ScriptLimits(idleMs = 20_000))
+        add("a", "return states['light.a'].state")
+        next()
+        val engine = ScriptBinder::class.java.getDeclaredField("engine").apply { isAccessible = true }
+        assertTrue(engine.get(link.at) != null)
+        add("b", "return 'again' + states['light.b'].state")
+        inside.await(10, TimeUnit.SECONDS)
+        scripts.close() // in the middle of a run
+        goOn.countDown()
+        await("it has to be told") { link.keptFor >= 0 }
+        assertEquals("the engine, and every state in it", null, engine.get(link.at))
+        assertEquals("as long as after the last card", 20_000L, link.keptFor)
+        assertEquals("nobody ended it", 0, real.closed.get())
+        change("light.a", "x")
+        assertQuiet()
+    }
+
+    @Test fun `a page that goes before its process has come leaves that to the next`() {
+        val real = Link().apply { startMs = 300 }
+        val link = Kept(real)
+        start(link, ScriptLimits(idleMs = 20_000))
+        add("a", "return states['light.a'].state")
+        await("nobody asked") { real.opened.get() == 1 }
+        scripts.close()
+        await("it isn't kept") { link.keptFor >= 0 }
+        assertEquals(1 to 0, real.opened.get() to real.closed.get())
+        assertQuiet()
+    }
+
+    @Test fun `a page that goes when its process has ended holds on to none`() {
+        val real = Link()
+        val link = Kept(real)
+        start(link, ScriptLimits(idleMs = 20_000))
+        add("a", "return states['light.a'].state")
+        next()
+        real.stop()
+        scripts.close()
+        await("it isn't let go of") { real.closed.get() > 0 }
+        assertEquals(-1L, link.keptFor)
     }
 
     @Test fun `a process that was killed is replaced by the next change, and nothing is missed`() {

@@ -64,6 +64,7 @@ class ButtonCardShutTest {
         ScriptCards.provider = { _, _ -> object : CardScriptRunner {
             override fun space(name: String, source: ByteArray) = Unit
             override fun changed(ids: Collection<String>) = Unit
+            override fun close() = Unit
             override fun unit(space: String, args: () -> ByteArray, answered: (CardScriptAnswer) -> Unit): CardScriptUnit {
                 say = { text -> args(); answered(CardScriptAnswer(text, emptyList())) }
                 return object : CardScriptUnit { override fun pause(paused: Boolean) = Unit; override fun end() = Unit }

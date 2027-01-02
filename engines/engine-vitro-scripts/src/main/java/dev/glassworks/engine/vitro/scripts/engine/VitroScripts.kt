@@ -37,6 +37,7 @@ object VitroScripts {
 
         override fun space(name: String, source: ByteArray) = process.space(name, source)
         override fun changed(ids: Collection<String>) = process.changed(ids)
+        override fun close() = process.close()
 
         override fun unit(space: String, args: () -> ByteArray, answered: (CardScriptAnswer) -> Unit): CardScriptUnit {
             val unit = process.unit(space, args) { answered(it.told()) }
