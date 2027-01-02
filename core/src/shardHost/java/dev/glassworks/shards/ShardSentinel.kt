@@ -236,7 +236,8 @@ class ShardSentinel(
 
     /**
      * The app is crashing with [error]. When its stack runs in one shard's code, that shard is recorded for the next
-     * start to turn off. Before the app dies, with `commit()`. Returns whether a shard was blamed. Never throws.
+     * start to turn off. Before the app dies, with `commit()`. Returns whether a shard was blamed and that was saved: only then
+     * will it be off, and the crash isn't Vitro's. Never throws.
      */
     fun onCrash(error: Throwable): Boolean {
         synchronized(lock) {
@@ -244,9 +245,9 @@ class ShardSentinel(
             crashed = true
             return runCatching {
                 val id = shardIn(error, owners) ?: return false
-                prefs.edit().putString(CRASHED, id).commit()
-                Log.e(TAG, "The app is crashing in shard $id's code: it'll be off from the next start")
-                true
+                val saved = prefs.edit().putString(CRASHED, id).commit()
+                Log.e(TAG, "The app is crashing in shard $id's code: " + if (saved) "it'll be off from the next start" else "that couldn't be saved")
+                saved
             }.getOrDefault(false)
         }
     }

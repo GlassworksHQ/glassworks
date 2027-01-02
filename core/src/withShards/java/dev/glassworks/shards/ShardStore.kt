@@ -47,6 +47,8 @@ class ShardStore(
 ) {
     /** Extracts a verified package copy into a staging folder; tests inject a pause to verify locking. */
     @Volatile internal var extract: (ShardPackage, File, File) -> Unit = { pkg, copy, part -> pkg.extract(copy, part) }
+    /** The folders in [INCOMING] that an [install] is extracting into now: [sweepOrphans] leaves them alone. Under the lock. */
+    private val extractingNow = HashSet<String>()
     /**
      * Shard [id] is waiting to be removed ([removeAtNextStart]) and its code is still loaded: it can't be installed again
      * until the app restarts and the removal is done.
@@ -184,10 +186,12 @@ class ShardStore(
      */
     fun install(staged: Staged, link: String? = null, enableNew: Boolean = false, requireExisting: Boolean? = null): Installed {
         val copy = staged.file
+        val pkg = staged.pkg
+        val id = pkg.manifest.id
+        val folder = "${pkg.manifest.version}-${token()}"
+        val partName = "$folder$PART"
         var part: File? = null
         try {
-            val pkg = staged.pkg
-            val id = pkg.manifest.id
             val incoming = synchronized(this) {
                 if (!copy.isFile) throw IOException("the package's copy is gone")
                 if (requireExisting != null) {
@@ -195,11 +199,11 @@ class ShardStore(
                     if ((id in ids()) != requireExisting) throw StateChanged(id)
                 }
                 check(pkg)
+                extractingNow += partName
                 File(root, INCOMING).apply { mkdirsPrivate(this) }
             }
             // Extract, verify every file's SHA-256, fsync, and chmod dex files outside the store's lock.
-            val folder = "${pkg.manifest.version}-${token()}"
-            val extracting = File(incoming, "$folder.part").also { part = it }
+            val extracting = File(incoming, partName).also { part = it }
             extracting.deleteRecursively()
             extract(pkg, copy, extracting)
             // Android 14 refuses to load a dex file the app can write.
@@ -220,6 +224,9 @@ class ShardStore(
                 if (pinned == null && !deletePrefs(id)) throw IOException("cannot clear what an earlier $id left")
 
                 val shardDir = File(root, id).apply { mkdirsPrivate(this) }
+                // Until it's recorded below, only this says that the folder is a first install's: see [sweepOrphans].
+                val unrecorded = File(shardDir, UNRECORDED)
+                if (pinned == null) unrecorded.createNewFile()
                 val final = File(shardDir, folder)
                 if (!extracting.renameTo(final)) {
                     extracting.deleteRecursively()
@@ -254,6 +261,7 @@ class ShardStore(
                     final.deleteRecursively()
                     throw IOException("cannot record ${id}'s install")
                 }
+                unrecorded.delete()
                 // What's no longer the current or kept version goes: a version that never started, an older kept one.
                 val keep = setOfNotNull(folder, state.getString("$id.$PREVIOUS", null))
                 if (older != null && older !in keep) File(shardDir, older).deleteRecursively()
@@ -262,6 +270,7 @@ class ShardStore(
             }
         } finally {
             part?.deleteRecursively()
+            synchronized(this) { extractingNow -= partName }
             copy.delete()
         }
     }
@@ -328,24 +337,21 @@ class ShardStore(
     }
 
     /**
-     * Deletes orphaned directories left inside installed shard folders (or `.part` folders in `.incoming`) by an
-     * interrupted install. Keeps every folder named by [state] (`current` and `previous`) and never touches [DATA].
+     * Deletes what installs that were cut off left behind: versions [state] doesn't name in an installed shard's folder (never
+     * its [DATA] or [OAT]), `.part` folders nothing extracts into now, and the folder of a first install that was never recorded.
+     * A shard's folder that [state] just doesn't know stays: the state may not have been readable at this start.
      */
     @Synchronized fun sweepOrphans() {
         for (id in ids()) {
+            val current = state.getString("$id.$CURRENT", null) ?: continue
             val shardDir = File(root, id)
-            if (!shardDir.isDirectory) continue
-            val keep = setOfNotNull(
-                DATA,
-                state.getString("$id.$CURRENT", null),
-                state.getString("$id.$PREVIOUS", null),
-            )
+            File(shardDir, UNRECORDED).delete()
+            val keep = setOfNotNull(DATA, OAT, current, state.getString("$id.$PREVIOUS", null))
             shardDir.listFiles { f -> f.isDirectory && f.name !in keep }.orEmpty().forEach { it.deleteRecursively() }
         }
-        val incoming = File(root, INCOMING)
-        if (incoming.isDirectory) {
-            incoming.listFiles { f -> f.isDirectory && f.name.endsWith(".part") }.orEmpty().forEach { it.deleteRecursively() }
-        }
+        val known = allIds()
+        root.listFiles { f -> f.name !in known && File(f, UNRECORDED).isFile }.orEmpty().forEach { it.deleteRecursively() }
+        File(root, INCOMING).listFiles { f -> f.isDirectory && f.name.endsWith(PART) && f.name !in extractingNow }.orEmpty().forEach { it.deleteRecursively() }
     }
 
     /**
@@ -414,7 +420,12 @@ class ShardStore(
 
         private val random = SecureRandom()
         private const val INCOMING = ".incoming"
+        private const val PART = ".part"
+        /** In a shard's folder while its first install is under way: no state names it yet. */
+        private const val UNRECORDED = ".unrecorded"
         private const val DATA = "data"
+        /** Where Android 6 and 7 keep a shard's code compiled, beside its versions. Without it they'd compile it at every start. */
+        private const val OAT = "oat"
         private const val INSTALLED = "installed"
         private const val CURRENT = "current"
         private const val PREVIOUS = "previous"

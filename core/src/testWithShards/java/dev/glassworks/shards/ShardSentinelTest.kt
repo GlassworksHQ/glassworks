@@ -18,6 +18,7 @@ import dev.glassworks.screen.ScreenPolicy
 import org.junit.After
 import org.junit.Before
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -442,8 +443,23 @@ class ShardSentinelTest {
         // With an owner function that knows the class.
         val field = ShardSentinel::class.java.getDeclaredField("owners").apply { isAccessible = true }
         field.set(s, { name: String -> if (name == "com.example.a.Main") "a" else null })
-        s.onCrash(IllegalStateException("x").apply { stackTrace = arrayOf(StackTraceElement("com.example.a.Main", "f", "M.kt", 2)) })
+        val crash = IllegalStateException("x").apply { stackTrace = arrayOf(StackTraceElement("com.example.a.Main", "f", "M.kt", 2)) }
+        assertTrue(s.onCrash(crash))
         assertEquals("a", prefs.getString("crashed", null))
+    }
+
+    /** Not saved, the shard isn't off at the next start: then the crash has to count against Vitro, or nothing ends the loop. */
+    @Test fun `a shard's crash that can't be saved isn't taken for one`() {
+        val full = object : android.content.SharedPreferences by prefs {
+            override fun edit() = object : android.content.SharedPreferences.Editor by prefs.edit() {
+                override fun putString(key: String?, value: String?) = this
+                override fun commit() = false
+            }
+        }
+        val s = ShardSentinel(full, turnOff = { turnedOff += it }, clock = { now }, wallClock = { wall }, boot = { boot }, pid = { pid },
+            exitOf = { null }, tombstoneOf = { null }, updatedAt = { updated })
+        ShardSentinel::class.java.getDeclaredField("owners").apply { isAccessible = true }.set(s, { _: String -> "a" })
+        assertFalse(s.onCrash(IllegalStateException("x").apply { stackTrace = arrayOf(StackTraceElement("com.example.a.Main", "f", "M.kt", 2)) }))
     }
 
     /** A tombstone as Android 12 writes one (tombstone.proto): the crashing [tid], its threads' backtraces, the maps. */
