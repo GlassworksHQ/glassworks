@@ -36,9 +36,10 @@
   "gestures.name.bottom_right_triple_tap": "Tocar tres veces abajo a la derecha",
   "gestures.name.bottom_right_hold": "Mantener pulsado abajo a la derecha",
   "gestures.name.top_left_hold": "Mantener pulsado arriba a la izquierda",
+  "gestures.topLeft": "Arriba a la izquierda no hay toques que elegir: cinco allí abren los ajustes del panel.",
   "gestures.name.corner_sequence": "Qué hace la secuencia",
-  "gestures.noViews": "Añade primero las vistas que quieres recorrer.",
-  "gestures.noView": "Elige primero la vista que se muestra.",
+  "gestures.noViews": "Añade primero las vistas que quieres recorrer en los ajustes de Gestures de este panel.",
+  "gestures.noView": "Elige primero la vista que se muestra en los ajustes de Gestures de este panel.",
   "gestures.cantShow": "No se puede mostrar {path}. Revisa la ruta.",
   "gestures.noAssist": "Assist no se inició. Comprueba que la voz esté activa y sin silenciar.",
   "gestures.notAwake": "No se pudo mantener la pantalla encendida. Inténtalo de nuevo."

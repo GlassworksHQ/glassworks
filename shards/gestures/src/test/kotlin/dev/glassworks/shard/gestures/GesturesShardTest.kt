@@ -245,6 +245,36 @@ class GesturesShardTest {
         }
     }
 
+    @Test fun `the views to flip through are asked for right under the gesture that needs them, once`() {
+        context.runShard(GesturesShard()) { shard ->
+            fun at(key: String) = context.settings.current.indexOfFirst { it is Setting.Choice && it.key == key }
+            context.settingChanged(shard, "bottom_right_double_tap", "next")
+            assertEquals(Choices.VIEWS, (context.settings.current[at("bottom_right_double_tap") + 1] as Setting.TextList).key)
+            context.settingChanged(shard, "two_finger_swipe_left", "previous")
+            assertEquals(1, context.settings.current.count { it is Setting.TextList })
+            assertTrue(context.settings.current[at("two_finger_swipe_left") + 1] is Setting.TextList)
+        }
+    }
+
+    @Test fun `a gesture that can't do its thing says why on the screen and on its page, until one works`() {
+        context.runShard(GesturesShard()) { shard ->
+            fun notes() = context.settings.current.filterIsInstance<Setting.Note>().map { it.text }
+            context.settingChanged(shard, "two_finger_swipe_left", "next")
+            context.gestureMade(shard, left)
+            val card = context.overlays.current!!
+            assertEquals("gestures.name.two_finger_swipe_left", card.title)
+            assertEquals("gestures.noViews", card.message)
+            assertFalse("it goes by itself, and wakes nothing", card.options.urgent || card.options.wakeScreen)
+            assertTrue("gestures.noViews" in notes())
+            context.settingChanged(shard, Choices.VIEWS, listOf("/lovelace/a", "/lovelace/b"))
+            assertFalse("settled", "gestures.noViews" in notes())
+            context.gestureMade(shard, left)
+            assertEquals("nothing to say", 1, context.overlays.shown.size)
+            context.gestureMade(shard, TouchGesture.FingerHold(2))
+            assertEquals("nor for one that only tells Home Assistant", 1, context.overlays.shown.size)
+        }
+    }
+
     @Test fun `the settings speak the panel's language`() {
         context.runShard(GesturesShard()) { shard ->
             context.words.messages["gestures.intro"] = "Hallo"

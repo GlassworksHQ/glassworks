@@ -36,9 +36,10 @@
   "gestures.name.bottom_right_triple_tap": "Drie keer rechtsonder tikken",
   "gestures.name.bottom_right_hold": "Rechtsonder vasthouden",
   "gestures.name.top_left_hold": "Linksboven vasthouden",
+  "gestures.topLeft": "Linksboven valt er geen tik te kiezen: vijf keer daar opent de instellingen van het paneel.",
   "gestures.name.corner_sequence": "Wat de reeks doet",
-  "gestures.noViews": "Voeg eerst de weergaven toe om door te bladeren.",
-  "gestures.noView": "Kies eerst de weergave om te tonen.",
+  "gestures.noViews": "Voeg eerst de weergaven toe om door te bladeren, in de Gestures-instellingen van dit paneel.",
+  "gestures.noView": "Kies eerst de weergave om te tonen, in de Gestures-instellingen van dit paneel.",
   "gestures.cantShow": "Kan {path} niet tonen. Controleer het pad.",
   "gestures.noAssist": "Assist start niet. Staat spraak aan en de microfoon niet op stil?",
   "gestures.notAwake": "Kan het scherm niet aan houden. Probeer het opnieuw."

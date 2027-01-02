@@ -36,9 +36,10 @@
   "gestures.name.bottom_right_triple_tap": "Toucher trois fois en bas à droite",
   "gestures.name.bottom_right_hold": "Maintenir en bas à droite",
   "gestures.name.top_left_hold": "Maintenir en haut à gauche",
+  "gestures.topLeft": "En haut à gauche, pas de toucher à choisir : cinq à cet endroit ouvrent les réglages du panneau.",
   "gestures.name.corner_sequence": "Ce que fait la suite",
-  "gestures.noViews": "Ajoute d’abord les vues à faire défiler.",
-  "gestures.noView": "Choisis d’abord la vue à afficher.",
+  "gestures.noViews": "Ajoute d’abord les vues à faire défiler dans les réglages Gestures de ce panneau.",
+  "gestures.noView": "Choisis d’abord la vue à afficher dans les réglages Gestures de ce panneau.",
   "gestures.cantShow": "Impossible d’afficher {path}. Vérifie le chemin.",
   "gestures.noAssist": "Assist n’a pas démarré. Vérifie que la voix est active et non coupée.",
   "gestures.notAwake": "Impossible de garder l’écran allumé. Réessaie."
