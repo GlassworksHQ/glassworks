@@ -89,8 +89,8 @@
       "a": "al panel"
     },
     "recoveryNote": {
-      "title": "Puede que Kiln no funcione con el lote 2023-W16",
-      "body": "Dos paneles chinos S1 Plus (JYMKP01LM) marcados con 1623 en la placa no aparecieron por USB. Todos los demás lotes probados hasta ahora han funcionado.",
+      "title": "Puede que Kiln no funcione con algunos paneles chinos S1 Plus",
+      "body": "Algunos paneles chinos S1 Plus (JYMKP01LM) no aparecen por USB en modo de recuperación, así que Kiln no puede hacer la instalación en ellos. Hasta ahora se ha notificado con 1223, 1623 y 2523 — mira las cuatro cifras junto a NPD0222WSK01 en la placa. No se cambia nada en un panel que no aparece.",
       "link": {
         "text": "Seguir el tema #971"
       }

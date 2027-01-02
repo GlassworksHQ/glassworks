@@ -90,8 +90,8 @@
       }
     },
     "recoveryNote": {
-      "title": "Kiln funktioniert möglicherweise nicht mit Charge 2023-W16",
-      "body": "Zwei chinesische S1-Plus-Panels (JYMKP01LM) mit der Markierung 1623 auf der Platine wurden über USB nicht erkannt. Alle anderen bisher getesteten Chargen haben funktioniert.",
+      "title": "Kiln funktioniert möglicherweise nicht mit manchen chinesischen S1-Plus-Panels",
+      "body": "Manche chinesische S1-Plus-Panels (JYMKP01LM) tauchen im Wiederherstellungsmodus nicht über USB auf, sodass Kiln darauf nicht installieren kann. Bisher wurde das bei 1223, 1623 und 2523 gemeldet — schau auf die vier Ziffern neben NPD0222WSK01 auf der Platine. An einem Panel, das nicht auftaucht, wird nichts verändert.",
       "link": {
         "text": "Issue #971 verfolgen"
       }

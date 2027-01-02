@@ -85,8 +85,8 @@
       }
     },
     "recoveryNote": {
-      "title": "Kiln werkt mogelijk niet met batch 2023-W16",
-      "body": "Twee Chinese S1 Plus-panelen (JYMKP01LM) met 1623 op de printplaat verschenen niet via USB. Alle andere tot nu toe geteste batches werkten wel.",
+      "title": "Kiln werkt mogelijk niet met sommige Chinese S1 Plus-panelen",
+      "body": "Sommige Chinese S1 Plus-panelen (JYMKP01LM) verschijnen in herstelmodus niet via USB, waardoor Kiln er niet op kan installeren. Tot nu toe is dit gemeld bij 1223, 1623 en 2523 — kijk naar de vier cijfers naast NPD0222WSK01 op de printplaat. Op een paneel dat niet verschijnt wordt niets gewijzigd.",
       "link": {
         "text": "Volg issue #971"
       }
