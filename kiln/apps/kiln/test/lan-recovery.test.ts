@@ -71,8 +71,8 @@ it('a dropped dashboard save keeps the Panes switches that aren\'t saved yet', a
 it('a dropped Panes choice keeps the dashboard choice that isn\'t saved yet', async () => {
   const { p, page, settle, asked } = await open('panes');
   page.dashboardDraft = { dashboard: 'Room', engine: 'vitro' };
-  p.unsent.set('panes.set', () => {});
-  await settle(page.applyPanes([]));
+  p.unsent.set('panes.change', () => {});
+  await settle(page.applyPanes({ assist: false }));
   asked('panes');
   expect(page.dashboardDraft).toEqual({ dashboard: 'Room', engine: 'vitro' });
 });
@@ -82,22 +82,22 @@ it.each(['lost', 'never sent'])('a Panes choice that was %s is asked for again, 
   page.panesDraft = { assist: true };
   // someone else switched it, or the panel stored it and then failed: the switches alone don't say
   const meanwhile = () => { p.st.panes![0]!.on = false; p.answered.clear(); };
-  if (how === 'lost') lose('panes.set', meanwhile); else p.unsent.set('panes.set', meanwhile);
+  if (how === 'lost') lose('panes.change', meanwhile); else p.unsent.set('panes.change', meanwhile);
   const fresh = page.fresh;
-  await settle(page.applyPanes(['assist']));
-  expect(writes('panes.set')).toBe(how === 'lost' ? 1 : 0);
+  await settle(page.applyPanes({ assist: true }));
+  expect(writes('panes.change')).toBe(how === 'lost' ? 1 : 0);
   asked('panes', { panes: [{ id: 'assist', on: false }] });
   expect(page.panesDraft).toBeUndefined();
   expect(page.fresh).toBe(fresh + 1);
-  await settle(page.applyPanes([]));
+  await settle(page.applyPanes({ assist: false }));
   expect([...p.answered]).toEqual(['panes']);
   expect(page.state.view).toMatchObject({ setup: { phase: 'radio' } });
 });
 
 it('switches that match after a lost reply don\'t count: storing Off can fail and leave the step open', async () => {
   const { p, page, lose, settle, asked } = await open('panes');
-  lose('panes.set', () => { p.answered.clear(); });
-  await settle(page.applyPanes([]));
+  lose('panes.change', () => { p.answered.clear(); });
+  await settle(page.applyPanes({ assist: false }));
   asked('panes', { panes: [{ id: 'assist', on: false }] });
 });
 
@@ -105,9 +105,9 @@ it('an unchanged Panes choice never turns off a radio that was switched on since
   const { p, page, settle, writes, asked } = await open();
   p.st.panes = [{ id: 'radio', title: 'Radio', detail: '', on: false }];
   await page.panes();
-  p.unsent.set('panes.set', () => { p.st.panes![0]!.on = true; });
-  await settle(page.applyPanes([]));
-  expect(writes('panes.set')).toBe(0);
+  p.unsent.set('panes.change', () => { p.st.panes![0]!.on = true; });
+  await settle(page.applyPanes({ assist: false }));
+  expect(writes('panes.change')).toBe(0);
   asked('panes', { panes: [{ id: 'radio', on: true }] });
 });
 
@@ -169,6 +169,74 @@ it('a radio choice that never left isn\'t sent by itself', async () => {
   asked('radio', { radio: { mode: 'off' } });
   await settle(page.applyRadio('zigbee_tcp'));
   expect(page.state.view).toMatchObject({ setup: { phase: 'radio-next' } });
+});
+
+it.each([
+  ['Turn off', 'off'],
+  ['the role it had', 'thread'],
+])('a refused mode the panel stored all the same can be left again: %s', async (_, then) => {
+  const { p, page, settle } = await open('radio');
+  Object.assign(p.st.radio, { mode: 'thread', answered: true, status: 'ok Thread border router: running' });
+  p.st.radio.options.push({ id: 'thread', label: 'Thread border router', detail: '' });
+  await settle(page.radio());
+  p.radioError = 'error Zigbee coordinator (TCP): cpcd socket missing';
+  await settle(page.applyRadio('zigbee_tcp'));
+  expect(page.state.view).toMatchObject({ setup: { phase: 'radio', failed: 'zigbee_tcp', radio: { mode: 'zigbee_tcp' } } });
+  p.radioError = undefined;
+  await settle(page.applyRadio(then));
+  expect(p.st.radio.mode).toBe(then);
+});
+
+it('after a dropped request too, a role somebody else picks meanwhile is shown, not asked back', async () => {
+  const { p, page, lose, settle, writes } = await open('radio');
+  lose('set_radio');
+  await settle(page.applyRadio('zigbee_tcp'));
+  // Away from the step, and back: it shows what the panel has.
+  await settle(page.panes());
+  await settle(page.radio());
+  expect(page.state.view).toMatchObject({ setup: { phase: 'radio', radio: { mode: 'zigbee_tcp' } } });
+  Object.assign(p.st.radio, { mode: 'thread', status: 'ok Thread border router: running' });
+  p.push();
+  await settle(page.applyRadio('zigbee_tcp'));
+  expect(writes('set_radio')).toBe(1);
+  expect(page.state.view).toMatchObject({ setup: { phase: 'radio', radio: { mode: 'thread' } } });
+});
+
+it('a role that failed before opens as failed, and one without the radio\'s agent asks for nothing', async () => {
+  const { p, page, settle, writes } = await open();
+  const status = 'error Zigbee coordinator (TCP): cpcd socket missing';
+  Object.assign(p.st.radio, { mode: 'zigbee_tcp', answered: true, status });
+  await settle(page.radio());
+  expect(page.state.view).toMatchObject({ setup: { phase: 'radio', failed: 'zigbee_tcp', error: status } });
+  Object.assign(p.st.radio, { helper: false, status: 'Zigbee coordinator (TCP) needs the root helper (radio not installed); radio is Off.' });
+  await settle(page.radio());
+  expect(page.state.view).toMatchObject({ setup: { phase: 'radio' } });
+  expect(page.state.view).not.toMatchObject({ setup: { failed: expect.any(String) } });
+  await settle(page.applyRadio('zigbee_tcp'));
+  expect(writes('set_radio')).toBe(0);
+});
+
+it('the radio\'s agent goes away while the page is open: Continue says what is left, and asks for nothing', async () => {
+  const { p, page, settle, writes } = await open('radio');
+  p.st.radio.helper = false;
+  p.push();
+  const before = page.fresh;
+  await settle(page.applyRadio('zigbee_tcp'));
+  expect(writes('set_radio')).toBe(0);
+  expect(page.state.view).toMatchObject({ setup: { phase: 'radio', radio: { helper: false }, note: expect.stringContaining('Not now') } });
+  expect(page.fresh).toBe(before + 1); // the page starts over, on Not now
+});
+
+it('an agent that gave up and never answers Off ends the wait', async () => {
+  const { p, page, settle, writes } = await open('radio');
+  const status = 'error Zigbee coordinator (TCP): bridge stopped; stock Zigbee restored';
+  Object.assign(p.st.radio, { mode: 'zigbee_tcp', answered: true, status });
+  await settle(page.radio());
+  p.radioError = status;
+  await settle(page.applyRadio('off'));
+  expect(page.state.view).toMatchObject({ setup: { phase: 'radio', busy: false, failed: 'off' } });
+  expect(writes('set_radio')).toBeGreaterThan(3); // it looks every 3 s
+  expect(writes('set_radio')).toBeLessThan(16);
 });
 
 it('a refused mode with Off standing in for it says what the panel says', async () => {

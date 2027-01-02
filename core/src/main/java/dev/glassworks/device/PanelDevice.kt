@@ -608,12 +608,13 @@ class PanelDevice(
         }
         // HA subscribes only after it has added the panel: remember that (setup screen, step 2).
         s.onStatesSubscribed = { info, addr, authenticated ->
+            val place = prefs.places // before the key: with this one and the key there, it's the Home Assistant of this place
             // One that came in with a key the panel doesn't have any more is about to be closed.
             if (ApiServer.isHomeAssistant(info) && !(authenticated && !prefs.apiEncryption)) {
                 if (prefs.haAdded()) EspHomeLog.i("Home Assistant has added the panel")
                 SetupSignals.onHaSubscribed()
                 if (authenticated) runCatching { exec.execute { (runtime.discovery?.moves ?: dev.glassworks.discovery.HomeMoves(prefs)).heldBy(addr) } }
-                emit(PanelEvent.HomeAssistantSubscribed(addr, authenticated))
+                emit(PanelEvent.HomeAssistantSubscribed(addr, authenticated) { prefs.places == place })
             }
         }
         s.onTimeZone = { zone -> emit(PanelEvent.HomeAssistantTimeZone(zone)) }

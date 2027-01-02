@@ -1,0 +1,307 @@
+{
+ "states": [
+  {"ip":"192.0.2.10","online":true,"ha":{"url":"http:\/\/homeassistant.local:8123","signedIn":true,"signinUrl":"http:\/\/192.0.2.10:8099\/signin"},"panes":[{"id":"assist","title":"Voice","detail":"Ask for things out loud","on":true},{"id":"sendspin","title":"Music","detail":"Play music here","on":true},{"id":"notifications","title":"Notifications","detail":"Alerts from your home","on":true},{"id":"radio","title":"Zigbee \/ Thread radio","detail":"For your devices","on":false},{"id":"wall-base","title":"Wall base","detail":"What's wired behind it","on":true}],"radio":{"mode":"off","status":"ok Off: Aqara radio services stopped, radio idle","options":[{"id":"off","label":"Off","detail":"The radio stays idle. Choose this if unsure."},{"id":"zigbee_tcp","label":"Zigbee coordinator","detail":"For ZHA or Zigbee2MQTT, as a network radio."},{"id":"thread","label":"Thread border router","detail":"Runs a Thread network for Home Assistant (OTBR)."},{"id":"zigbee_router","label":"Zigbee router (repeater)","detail":"Joins the Zigbee network you already have.","repeater":true},{"id":"thread_router","label":"Thread router (repeater)","detail":"Joins the Thread network you already have.","repeater":true}],"helper":true,"answered":false}},
+  {"ip":"192.0.2.10","online":true,"ha":{"url":"http:\/\/homeassistant.local:8123","signedIn":true,"signinUrl":"http:\/\/192.0.2.10:8099\/signin"},"panes":[{"id":"assist","title":"Voice","detail":"Ask for things out loud","on":true},{"id":"sendspin","title":"Music","detail":"Play music here","on":true},{"id":"notifications","title":"Notifications","detail":"Alerts from your home","on":true},{"id":"radio","title":"Zigbee \/ Thread radio","detail":"For your devices","on":true},{"id":"wall-base","title":"Wall base","detail":"What's wired behind it","on":true}],"radio":{"mode":"off","status":"ok Off: Aqara radio services stopped, radio idle","options":[{"id":"off","label":"Off","detail":"The radio stays idle. Choose this if unsure."},{"id":"zigbee_tcp","label":"Zigbee coordinator","detail":"For ZHA or Zigbee2MQTT, as a network radio."},{"id":"thread","label":"Thread border router","detail":"Runs a Thread network for Home Assistant (OTBR)."},{"id":"zigbee_router","label":"Zigbee router (repeater)","detail":"Joins the Zigbee network you already have.","repeater":true},{"id":"thread_router","label":"Thread router (repeater)","detail":"Joins the Thread network you already have.","repeater":true}],"helper":true,"answered":false}},
+  {"ip":"192.0.2.10","online":true,"ha":{"url":"http:\/\/homeassistant.local:8123","signedIn":true,"signinUrl":"http:\/\/192.0.2.10:8099\/signin"},"panes":[{"id":"assist","title":"Voice","detail":"Ask for things out loud","on":true},{"id":"sendspin","title":"Music","detail":"Play music here","on":true},{"id":"notifications","title":"Notifications","detail":"Alerts from your home","on":true},{"id":"radio","title":"Zigbee \/ Thread radio","detail":"For your devices","on":true},{"id":"wall-base","title":"Wall base","detail":"What's wired behind it","on":true}],"radio":{"mode":"zigbee_tcp","status":"ok Zigbee coordinator (TCP): listening on :6638 for ? (firewall not reported yet) (socat range 192.0.2.20). ZHA: radio type EZSP, serial path socket:\/\/<panel IP>:6638","options":[{"id":"off","label":"Off","detail":"The radio stays idle. Choose this if unsure."},{"id":"zigbee_tcp","label":"Zigbee coordinator","detail":"For ZHA or Zigbee2MQTT, as a network radio."},{"id":"thread","label":"Thread border router","detail":"Runs a Thread network for Home Assistant (OTBR)."},{"id":"zigbee_router","label":"Zigbee router (repeater)","detail":"Joins the Zigbee network you already have.","repeater":true},{"id":"thread_router","label":"Thread router (repeater)","detail":"Joins the Thread network you already have.","repeater":true}],"helper":true,"answered":true}},
+  {"ip":"192.0.2.10","online":true,"ha":{"url":"http:\/\/homeassistant.local:8123","signedIn":true,"signinUrl":"http:\/\/192.0.2.10:8099\/signin"},"panes":[{"id":"assist","title":"Voice","detail":"Ask for things out loud","on":true},{"id":"sendspin","title":"Music","detail":"Play music here","on":false},{"id":"notifications","title":"Notifications","detail":"Alerts from your home","on":true},{"id":"radio","title":"Zigbee \/ Thread radio","detail":"For your devices","on":true},{"id":"wall-base","title":"Wall base","detail":"What's wired behind it","on":true}],"radio":{"mode":"zigbee_tcp","status":"ok Zigbee coordinator (TCP): listening on :6638 for ? (firewall not reported yet) (socat range 192.0.2.20). ZHA: radio type EZSP, serial path socket:\/\/<panel IP>:6638","options":[{"id":"off","label":"Off","detail":"The radio stays idle. Choose this if unsure."},{"id":"zigbee_tcp","label":"Zigbee coordinator","detail":"For ZHA or Zigbee2MQTT, as a network radio."},{"id":"thread","label":"Thread border router","detail":"Runs a Thread network for Home Assistant (OTBR)."},{"id":"zigbee_router","label":"Zigbee router (repeater)","detail":"Joins the Zigbee network you already have.","repeater":true},{"id":"thread_router","label":"Thread router (repeater)","detail":"Joins the Thread network you already have.","repeater":true}],"helper":true,"answered":true}},
+  {"ip":"192.0.2.10","online":true,"ha":{"url":"http:\/\/homeassistant.local:8123","signedIn":true,"signinUrl":"http:\/\/192.0.2.10:8099\/signin"},"panes":[{"id":"assist","title":"Voice","detail":"Ask for things out loud","on":true},{"id":"sendspin","title":"Music","detail":"Play music here","on":true},{"id":"notifications","title":"Notifications","detail":"Alerts from your home","on":true},{"id":"radio","title":"Zigbee \/ Thread radio","detail":"For your devices","on":false},{"id":"wall-base","title":"Wall base","detail":"What's wired behind it","on":true}],"radio":{"mode":"off","status":"ok Off: Aqara radio services stopped, radio idle","options":[{"id":"off","label":"Off","detail":"The radio stays idle. Choose this if unsure."},{"id":"zigbee_tcp","label":"Zigbee coordinator","detail":"For ZHA or Zigbee2MQTT, as a network radio."},{"id":"thread","label":"Thread border router","detail":"Runs a Thread network for Home Assistant (OTBR)."},{"id":"zigbee_router","label":"Zigbee router (repeater)","detail":"Joins the Zigbee network you already have.","repeater":true},{"id":"thread_router","label":"Thread router (repeater)","detail":"Joins the Thread network you already have.","repeater":true}],"helper":true,"answered":true}},
+  {"ip":"192.0.2.10","online":true,"ha":{"url":"http:\/\/homeassistant.local:8123","signedIn":true,"signinUrl":"http:\/\/192.0.2.10:8099\/signin"},"panes":[{"id":"assist","title":"Voice","detail":"Ask for things out loud","on":true},{"id":"sendspin","title":"Music","detail":"Play music here","on":true},{"id":"notifications","title":"Notifications","detail":"Alerts from your home","on":true},{"id":"radio","title":"Zigbee \/ Thread radio","detail":"For your devices","on":true},{"id":"wall-base","title":"Wall base","detail":"What's wired behind it","on":true}],"radio":{"mode":"zigbee_tcp","status":"ok Zigbee coordinator (TCP): listening on :6638 for ? (firewall not reported yet) (socat range 192.0.2.20). ZHA: radio type EZSP, serial path socket:\/\/<panel IP>:6638","options":[{"id":"off","label":"Off","detail":"The radio stays idle. Choose this if unsure."},{"id":"zigbee_tcp","label":"Zigbee coordinator","detail":"For ZHA or Zigbee2MQTT, as a network radio."},{"id":"thread","label":"Thread border router","detail":"Runs a Thread network for Home Assistant (OTBR)."},{"id":"zigbee_router","label":"Zigbee router (repeater)","detail":"Joins the Zigbee network you already have.","repeater":true},{"id":"thread_router","label":"Thread router (repeater)","detail":"Joins the Thread network you already have.","repeater":true}],"helper":true,"answered":false}},
+  {"ip":"192.0.2.10","online":true,"ha":{"url":"http:\/\/homeassistant.local:8123","signedIn":true,"signinUrl":"http:\/\/192.0.2.10:8099\/signin"},"panes":[{"id":"assist","title":"Voice","detail":"Ask for things out loud","on":true},{"id":"sendspin","title":"Music","detail":"Play music here","on":true},{"id":"notifications","title":"Notifications","detail":"Alerts from your home","on":true},{"id":"radio","title":"Zigbee \/ Thread radio","detail":"For your devices","on":true},{"id":"wall-base","title":"Wall base","detail":"What's wired behind it","on":true}],"radio":{"mode":"zigbee_tcp","status":"error Zigbee coordinator (TCP): cpcd socket missing","options":[{"id":"off","label":"Off","detail":"The radio stays idle. Choose this if unsure."},{"id":"zigbee_tcp","label":"Zigbee coordinator","detail":"For ZHA or Zigbee2MQTT, as a network radio."},{"id":"thread","label":"Thread border router","detail":"Runs a Thread network for Home Assistant (OTBR)."},{"id":"zigbee_router","label":"Zigbee router (repeater)","detail":"Joins the Zigbee network you already have.","repeater":true},{"id":"thread_router","label":"Thread router (repeater)","detail":"Joins the Thread network you already have.","repeater":true}],"helper":true,"answered":true}},
+  {"ip":"192.0.2.10","online":true,"ha":{"url":"http:\/\/homeassistant.local:8123","signedIn":true,"signinUrl":"http:\/\/192.0.2.10:8099\/signin"},"panes":[{"id":"assist","title":"Voice","detail":"Ask for things out loud","on":true},{"id":"sendspin","title":"Music","detail":"Play music here","on":true},{"id":"notifications","title":"Notifications","detail":"Alerts from your home","on":true},{"id":"radio","title":"Zigbee \/ Thread radio","detail":"For your devices","on":true},{"id":"wall-base","title":"Wall base","detail":"What's wired behind it","on":true}],"radio":{"mode":"off","status":"ok Off: Aqara radio services stopped, radio idle","options":[{"id":"off","label":"Off","detail":"The radio stays idle. Choose this if unsure."},{"id":"zigbee_tcp","label":"Zigbee coordinator","detail":"For ZHA or Zigbee2MQTT, as a network radio."},{"id":"thread","label":"Thread border router","detail":"Runs a Thread network for Home Assistant (OTBR)."},{"id":"zigbee_router","label":"Zigbee router (repeater)","detail":"Joins the Zigbee network you already have.","repeater":true},{"id":"thread_router","label":"Thread router (repeater)","detail":"Joins the Thread network you already have.","repeater":true}],"helper":true,"answered":true}},
+  {"ip":"192.0.2.10","online":true,"ha":{"url":"http:\/\/homeassistant.local:8123","signedIn":true,"signinUrl":"http:\/\/192.0.2.10:8099\/signin"},"panes":[{"id":"assist","title":"Voice","detail":"Ask for things out loud","on":true},{"id":"sendspin","title":"Music","detail":"Play music here","on":true},{"id":"notifications","title":"Notifications","detail":"Alerts from your home","on":true},{"id":"radio","title":"Zigbee \/ Thread radio","detail":"For your devices","on":true},{"id":"wall-base","title":"Wall base","detail":"What's wired behind it","on":true}],"radio":{"mode":"zigbee_router","status":"ok Zigbee router (repeater): running","options":[{"id":"off","label":"Off","detail":"The radio stays idle. Choose this if unsure."},{"id":"zigbee_tcp","label":"Zigbee coordinator","detail":"For ZHA or Zigbee2MQTT, as a network radio."},{"id":"thread","label":"Thread border router","detail":"Runs a Thread network for Home Assistant (OTBR)."},{"id":"zigbee_router","label":"Zigbee router (repeater)","detail":"Joins the Zigbee network you already have.","repeater":true},{"id":"thread_router","label":"Thread router (repeater)","detail":"Joins the Thread network you already have.","repeater":true}],"helper":true,"answered":true}},
+  {"ip":"192.0.2.10","online":true,"ha":{"url":"http:\/\/homeassistant.local:8123","signedIn":true,"signinUrl":"http:\/\/192.0.2.10:8099\/signin"},"panes":[{"id":"assist","title":"Voice","detail":"Ask for things out loud","on":true},{"id":"sendspin","title":"Music","detail":"Play music here","on":false},{"id":"notifications","title":"Notifications","detail":"Alerts from your home","on":true},{"id":"radio","title":"Zigbee \/ Thread radio","detail":"For your devices","on":true},{"id":"wall-base","title":"Wall base","detail":"What's wired behind it","on":true}],"radio":{"mode":"zigbee_router","status":"ok Zigbee router (repeater): running","options":[{"id":"off","label":"Off","detail":"The radio stays idle. Choose this if unsure."},{"id":"zigbee_tcp","label":"Zigbee coordinator","detail":"For ZHA or Zigbee2MQTT, as a network radio."},{"id":"thread","label":"Thread border router","detail":"Runs a Thread network for Home Assistant (OTBR)."},{"id":"zigbee_router","label":"Zigbee router (repeater)","detail":"Joins the Zigbee network you already have.","repeater":true},{"id":"thread_router","label":"Thread router (repeater)","detail":"Joins the Thread network you already have.","repeater":true}],"helper":true,"answered":true}},
+  {"ip":"192.0.2.10","online":true,"ha":{"url":"http:\/\/homeassistant.local:8123","signedIn":true,"signinUrl":"http:\/\/192.0.2.10:8099\/signin"},"panes":[{"id":"assist","title":"Voice","detail":"Ask for things out loud","on":true},{"id":"sendspin","title":"Music","detail":"Play music here","on":true},{"id":"notifications","title":"Notifications","detail":"Alerts from your home","on":true},{"id":"radio","title":"Zigbee \/ Thread radio","detail":"For your devices","on":true},{"id":"wall-base","title":"Wall base","detail":"What's wired behind it","on":true}],"radio":{"mode":"zigbee_router","status":"ok Zigbee router (repeater): running","options":[{"id":"off","label":"Off","detail":"The radio stays idle. Choose this if unsure."},{"id":"zigbee_tcp","label":"Zigbee coordinator","detail":"For ZHA or Zigbee2MQTT, as a network radio."},{"id":"thread","label":"Thread border router","detail":"Runs a Thread network for Home Assistant (OTBR)."},{"id":"zigbee_router","label":"Zigbee router (repeater)","detail":"Joins the Zigbee network you already have.","repeater":true},{"id":"thread_router","label":"Thread router (repeater)","detail":"Joins the Thread network you already have.","repeater":true}],"helper":true,"answered":false}},
+  {"ip":"192.0.2.10","online":true,"ha":{"url":"http:\/\/homeassistant.local:8123","signedIn":true,"signinUrl":"http:\/\/192.0.2.10:8099\/signin"},"panes":[{"id":"assist","title":"Voice","detail":"Ask for things out loud","on":true},{"id":"sendspin","title":"Music","detail":"Play music here","on":true},{"id":"notifications","title":"Notifications","detail":"Alerts from your home","on":true},{"id":"radio","title":"Zigbee \/ Thread radio","detail":"For your devices","on":true},{"id":"wall-base","title":"Wall base","detail":"What's wired behind it","on":true}],"radio":{"mode":"zigbee_router","status":"error Zigbee router (repeater): cpcd socket missing","options":[{"id":"off","label":"Off","detail":"The radio stays idle. Choose this if unsure."},{"id":"zigbee_tcp","label":"Zigbee coordinator","detail":"For ZHA or Zigbee2MQTT, as a network radio."},{"id":"thread","label":"Thread border router","detail":"Runs a Thread network for Home Assistant (OTBR)."},{"id":"zigbee_router","label":"Zigbee router (repeater)","detail":"Joins the Zigbee network you already have.","repeater":true},{"id":"thread_router","label":"Thread router (repeater)","detail":"Joins the Thread network you already have.","repeater":true}],"helper":true,"answered":true}},
+  {"ip":"192.0.2.10","online":true,"ha":{"url":"http:\/\/homeassistant.local:8123","signedIn":true,"signinUrl":"http:\/\/192.0.2.10:8099\/signin"},"panes":[{"id":"assist","title":"Voice","detail":"Ask for things out loud","on":true},{"id":"sendspin","title":"Music","detail":"Play music here","on":true},{"id":"notifications","title":"Notifications","detail":"Alerts from your home","on":true},{"id":"radio","title":"Zigbee \/ Thread radio","detail":"For your devices","on":true},{"id":"wall-base","title":"Wall base","detail":"What's wired behind it","on":true}],"radio":{"mode":"thread","status":"ok Thread border router: otbr-agent running","options":[{"id":"off","label":"Off","detail":"The radio stays idle. Choose this if unsure."},{"id":"zigbee_tcp","label":"Zigbee coordinator","detail":"For ZHA or Zigbee2MQTT, as a network radio."},{"id":"thread","label":"Thread border router","detail":"Runs a Thread network for Home Assistant (OTBR)."},{"id":"zigbee_router","label":"Zigbee router (repeater)","detail":"Joins the Zigbee network you already have.","repeater":true},{"id":"thread_router","label":"Thread router (repeater)","detail":"Joins the Thread network you already have.","repeater":true}],"helper":true,"answered":true}},
+  {"ip":"192.0.2.10","online":true,"ha":{"url":"http:\/\/homeassistant.local:8123","signedIn":true,"signinUrl":"http:\/\/192.0.2.10:8099\/signin"},"panes":[{"id":"assist","title":"Voice","detail":"Ask for things out loud","on":true},{"id":"sendspin","title":"Music","detail":"Play music here","on":false},{"id":"notifications","title":"Notifications","detail":"Alerts from your home","on":true},{"id":"radio","title":"Zigbee \/ Thread radio","detail":"For your devices","on":true},{"id":"wall-base","title":"Wall base","detail":"What's wired behind it","on":true}],"radio":{"mode":"thread","status":"ok Thread border router: otbr-agent running","options":[{"id":"off","label":"Off","detail":"The radio stays idle. Choose this if unsure."},{"id":"zigbee_tcp","label":"Zigbee coordinator","detail":"For ZHA or Zigbee2MQTT, as a network radio."},{"id":"thread","label":"Thread border router","detail":"Runs a Thread network for Home Assistant (OTBR)."},{"id":"zigbee_router","label":"Zigbee router (repeater)","detail":"Joins the Zigbee network you already have.","repeater":true},{"id":"thread_router","label":"Thread router (repeater)","detail":"Joins the Thread network you already have.","repeater":true}],"helper":true,"answered":true}},
+  {"ip":"192.0.2.10","online":true,"ha":{"url":"http:\/\/homeassistant.local:8123","signedIn":true,"signinUrl":"http:\/\/192.0.2.10:8099\/signin"},"panes":[{"id":"assist","title":"Voice","detail":"Ask for things out loud","on":true},{"id":"sendspin","title":"Music","detail":"Play music here","on":true},{"id":"notifications","title":"Notifications","detail":"Alerts from your home","on":true},{"id":"radio","title":"Zigbee \/ Thread radio","detail":"For your devices","on":true},{"id":"wall-base","title":"Wall base","detail":"What's wired behind it","on":true}],"radio":{"mode":"thread","status":"ok Thread border router: otbr-agent running","options":[{"id":"off","label":"Off","detail":"The radio stays idle. Choose this if unsure."},{"id":"zigbee_tcp","label":"Zigbee coordinator","detail":"For ZHA or Zigbee2MQTT, as a network radio."},{"id":"thread","label":"Thread border router","detail":"Runs a Thread network for Home Assistant (OTBR)."},{"id":"zigbee_router","label":"Zigbee router (repeater)","detail":"Joins the Zigbee network you already have.","repeater":true},{"id":"thread_router","label":"Thread router (repeater)","detail":"Joins the Thread network you already have.","repeater":true}],"helper":true,"answered":false}},
+  {"ip":"192.0.2.10","online":true,"ha":{"url":"http:\/\/homeassistant.local:8123","signedIn":true,"signinUrl":"http:\/\/192.0.2.10:8099\/signin"},"panes":[{"id":"assist","title":"Voice","detail":"Ask for things out loud","on":true},{"id":"sendspin","title":"Music","detail":"Play music here","on":true},{"id":"notifications","title":"Notifications","detail":"Alerts from your home","on":true},{"id":"radio","title":"Zigbee \/ Thread radio","detail":"For your devices","on":true},{"id":"wall-base","title":"Wall base","detail":"What's wired behind it","on":true}],"radio":{"mode":"thread","status":"error Thread border router: cpcd socket missing","options":[{"id":"off","label":"Off","detail":"The radio stays idle. Choose this if unsure."},{"id":"zigbee_tcp","label":"Zigbee coordinator","detail":"For ZHA or Zigbee2MQTT, as a network radio."},{"id":"thread","label":"Thread border router","detail":"Runs a Thread network for Home Assistant (OTBR)."},{"id":"zigbee_router","label":"Zigbee router (repeater)","detail":"Joins the Zigbee network you already have.","repeater":true},{"id":"thread_router","label":"Thread router (repeater)","detail":"Joins the Thread network you already have.","repeater":true}],"helper":true,"answered":true}},
+  {"ip":"192.0.2.10","online":true,"ha":{"url":"http:\/\/homeassistant.local:8123","signedIn":true,"signinUrl":"http:\/\/192.0.2.10:8099\/signin"},"panes":[{"id":"assist","title":"Voice","detail":"Ask for things out loud","on":true},{"id":"sendspin","title":"Music","detail":"Play music here","on":true},{"id":"notifications","title":"Notifications","detail":"Alerts from your home","on":true},{"id":"radio","title":"Zigbee \/ Thread radio","detail":"For your devices","on":true},{"id":"wall-base","title":"Wall base","detail":"What's wired behind it","on":true}],"radio":{"mode":"thread_router","status":"ok Thread router (repeater): running","options":[{"id":"off","label":"Off","detail":"The radio stays idle. Choose this if unsure."},{"id":"zigbee_tcp","label":"Zigbee coordinator","detail":"For ZHA or Zigbee2MQTT, as a network radio."},{"id":"thread","label":"Thread border router","detail":"Runs a Thread network for Home Assistant (OTBR)."},{"id":"zigbee_router","label":"Zigbee router (repeater)","detail":"Joins the Zigbee network you already have.","repeater":true},{"id":"thread_router","label":"Thread router (repeater)","detail":"Joins the Thread network you already have.","repeater":true}],"helper":true,"answered":true,"threadJoin":{"phase":"idle"}}},
+  {"ip":"192.0.2.10","online":true,"ha":{"url":"http:\/\/homeassistant.local:8123","signedIn":true,"signinUrl":"http:\/\/192.0.2.10:8099\/signin"},"panes":[{"id":"assist","title":"Voice","detail":"Ask for things out loud","on":true},{"id":"sendspin","title":"Music","detail":"Play music here","on":false},{"id":"notifications","title":"Notifications","detail":"Alerts from your home","on":true},{"id":"radio","title":"Zigbee \/ Thread radio","detail":"For your devices","on":true},{"id":"wall-base","title":"Wall base","detail":"What's wired behind it","on":true}],"radio":{"mode":"thread_router","status":"ok Thread router (repeater): running","options":[{"id":"off","label":"Off","detail":"The radio stays idle. Choose this if unsure."},{"id":"zigbee_tcp","label":"Zigbee coordinator","detail":"For ZHA or Zigbee2MQTT, as a network radio."},{"id":"thread","label":"Thread border router","detail":"Runs a Thread network for Home Assistant (OTBR)."},{"id":"zigbee_router","label":"Zigbee router (repeater)","detail":"Joins the Zigbee network you already have.","repeater":true},{"id":"thread_router","label":"Thread router (repeater)","detail":"Joins the Thread network you already have.","repeater":true}],"helper":true,"answered":true,"threadJoin":{"phase":"idle"}}},
+  {"ip":"192.0.2.10","online":true,"ha":{"url":"http:\/\/homeassistant.local:8123","signedIn":true,"signinUrl":"http:\/\/192.0.2.10:8099\/signin"},"panes":[{"id":"assist","title":"Voice","detail":"Ask for things out loud","on":true},{"id":"sendspin","title":"Music","detail":"Play music here","on":true},{"id":"notifications","title":"Notifications","detail":"Alerts from your home","on":true},{"id":"radio","title":"Zigbee \/ Thread radio","detail":"For your devices","on":true},{"id":"wall-base","title":"Wall base","detail":"What's wired behind it","on":true}],"radio":{"mode":"thread_router","status":"ok Thread router (repeater): running","options":[{"id":"off","label":"Off","detail":"The radio stays idle. Choose this if unsure."},{"id":"zigbee_tcp","label":"Zigbee coordinator","detail":"For ZHA or Zigbee2MQTT, as a network radio."},{"id":"thread","label":"Thread border router","detail":"Runs a Thread network for Home Assistant (OTBR)."},{"id":"zigbee_router","label":"Zigbee router (repeater)","detail":"Joins the Zigbee network you already have.","repeater":true},{"id":"thread_router","label":"Thread router (repeater)","detail":"Joins the Thread network you already have.","repeater":true}],"helper":true,"answered":false,"threadJoin":{"phase":"idle"}}},
+  {"ip":"192.0.2.10","online":true,"ha":{"url":"http:\/\/homeassistant.local:8123","signedIn":true,"signinUrl":"http:\/\/192.0.2.10:8099\/signin"},"panes":[{"id":"assist","title":"Voice","detail":"Ask for things out loud","on":true},{"id":"sendspin","title":"Music","detail":"Play music here","on":true},{"id":"notifications","title":"Notifications","detail":"Alerts from your home","on":true},{"id":"radio","title":"Zigbee \/ Thread radio","detail":"For your devices","on":true},{"id":"wall-base","title":"Wall base","detail":"What's wired behind it","on":true}],"radio":{"mode":"thread_router","status":"error Thread router (repeater): cpcd socket missing","options":[{"id":"off","label":"Off","detail":"The radio stays idle. Choose this if unsure."},{"id":"zigbee_tcp","label":"Zigbee coordinator","detail":"For ZHA or Zigbee2MQTT, as a network radio."},{"id":"thread","label":"Thread border router","detail":"Runs a Thread network for Home Assistant (OTBR)."},{"id":"zigbee_router","label":"Zigbee router (repeater)","detail":"Joins the Zigbee network you already have.","repeater":true},{"id":"thread_router","label":"Thread router (repeater)","detail":"Joins the Thread network you already have.","repeater":true}],"helper":true,"answered":true,"threadJoin":{"phase":"idle"}}},
+  {"ip":"192.0.2.10","online":true,"ha":{"url":"http:\/\/homeassistant.local:8123","signedIn":true,"signinUrl":"http:\/\/192.0.2.10:8099\/signin"},"panes":[{"id":"assist","title":"Voice","detail":"Ask for things out loud","on":true},{"id":"sendspin","title":"Music","detail":"Play music here","on":true},{"id":"notifications","title":"Notifications","detail":"Alerts from your home","on":true},{"id":"wall-base","title":"Wall base","detail":"What's wired behind it","on":true}]}
+ ],
+ "panels": {
+  "fresh: Not now": { "roleBefore": "none", "roleAfter": "none", "steps": [
+   {"request":{"op":"state","firstDashboard":0},"reply":{"ok":true,"state":0},"radioWasTold":[],"storedRole":"none"},
+   {"request":{"op":"state"},"reply":{"ok":true,"state":0},"radioWasTold":[],"storedRole":"none"},
+   {"request":{"op":"radio.answer"},"reply":{"ok":false,"error":"Unknown request 'radio.answer'."},"radioWasTold":[],"storedRole":"none"},
+   {"request":{"op":"state"},"reply":{"ok":true,"state":0},"radioWasTold":[],"storedRole":"none"}
+  ] },
+  "fresh: Panes": { "roleBefore": "none", "roleAfter": "none", "steps": [
+   {"request":{"op":"state"},"reply":{"ok":true,"state":0},"radioWasTold":[],"storedRole":"none"},
+   {"request":{"op":"panes.change","on":"","off":""},"reply":{"ok":false,"error":"Unknown request 'panes.change'."},"radioWasTold":[],"storedRole":"none"},
+   {"request":{"op":"state"},"reply":{"ok":true,"state":0},"radioWasTold":[],"storedRole":"none"},
+   {"request":{"op":"panes.set","on":"assist,sendspin,notifications,radio,wall-base"},"reply":{"ok":true,"state":1},"radioWasTold":[],"storedRole":"none"},
+   {"request":{"op":"radio.answer"},"reply":{"ok":false,"error":"Unknown request 'radio.answer'."},"radioWasTold":[],"storedRole":"none"},
+   {"request":{"op":"state"},"reply":{"ok":true,"state":1},"radioWasTold":[],"storedRole":"none"}
+  ] },
+  "fresh: Zigbee": { "roleBefore": "none", "roleAfter": "zigbee_tcp", "steps": [
+   {"request":{"op":"state"},"reply":{"ok":true,"state":0},"radioWasTold":[],"storedRole":"none"},
+   {"request":{"op":"set_radio","mode":"zigbee_tcp"},"reply":{"ok":true,"state":2},"radioWasTold":["persist.s1kiosk.radio_mode=zigbee_tcp","ctl.restart=s1kiosk_radio"],"storedRole":"zigbee_tcp"}
+  ] },
+  "zigbee_tcp: Not now": { "roleBefore": "zigbee_tcp", "roleAfter": "zigbee_tcp", "steps": [
+   {"request":{"op":"state"},"reply":{"ok":true,"state":2},"radioWasTold":[],"storedRole":"zigbee_tcp"},
+   {"request":{"op":"radio.answer"},"reply":{"ok":false,"error":"Unknown request 'radio.answer'."},"radioWasTold":[],"storedRole":"zigbee_tcp"},
+   {"request":{"op":"state"},"reply":{"ok":true,"state":2},"radioWasTold":[],"storedRole":"zigbee_tcp"}
+  ] },
+  "zigbee_tcp: Panes": { "roleBefore": "zigbee_tcp", "roleAfter": "zigbee_tcp", "steps": [
+   {"request":{"op":"state"},"reply":{"ok":true,"state":2},"radioWasTold":[],"storedRole":"zigbee_tcp"},
+   {"request":{"op":"panes.change","on":"","off":""},"reply":{"ok":false,"error":"Unknown request 'panes.change'."},"radioWasTold":[],"storedRole":"zigbee_tcp"},
+   {"request":{"op":"state"},"reply":{"ok":true,"state":2},"radioWasTold":[],"storedRole":"zigbee_tcp"},
+   {"request":{"op":"panes.set","on":"assist,sendspin,notifications,radio,wall-base"},"reply":{"ok":true,"state":2},"radioWasTold":[],"storedRole":"zigbee_tcp"}
+  ] },
+  "zigbee_tcp: Panes, music off": { "roleBefore": "zigbee_tcp", "roleAfter": "zigbee_tcp", "steps": [
+   {"request":{"op":"state"},"reply":{"ok":true,"state":2},"radioWasTold":[],"storedRole":"zigbee_tcp"},
+   {"request":{"op":"panes.change","on":"","off":"sendspin"},"reply":{"ok":false,"error":"Unknown request 'panes.change'."},"radioWasTold":[],"storedRole":"zigbee_tcp"},
+   {"request":{"op":"state"},"reply":{"ok":true,"state":2},"radioWasTold":[],"storedRole":"zigbee_tcp"},
+   {"request":{"op":"panes.set","on":"assist,notifications,radio,wall-base"},"reply":{"ok":true,"state":3},"radioWasTold":[],"storedRole":"zigbee_tcp"}
+  ] },
+  "zigbee_tcp: Panes, radio off": { "roleBefore": "zigbee_tcp", "roleAfter": "off", "steps": [
+   {"request":{"op":"state"},"reply":{"ok":true,"state":2},"radioWasTold":[],"storedRole":"zigbee_tcp"},
+   {"request":{"op":"panes.change","on":"","off":"radio"},"reply":{"ok":false,"error":"Unknown request 'panes.change'."},"radioWasTold":[],"storedRole":"zigbee_tcp"},
+   {"request":{"op":"state"},"reply":{"ok":true,"state":2},"radioWasTold":[],"storedRole":"zigbee_tcp"},
+   {"request":{"op":"panes.set","on":"assist,sendspin,notifications,wall-base"},"reply":{"ok":true,"state":4},"radioWasTold":["persist.s1kiosk.radio_mode=off","ctl.restart=s1kiosk_radio"],"storedRole":"off"}
+  ] },
+  "zigbee_tcp with its card open: Not now": { "roleBefore": "zigbee_tcp", "roleAfter": "zigbee_tcp", "steps": [
+   {"request":{"op":"state"},"reply":{"ok":true,"state":5},"radioWasTold":[],"storedRole":"zigbee_tcp"},
+   {"request":{"op":"radio.answer"},"reply":{"ok":false,"error":"Unknown request 'radio.answer'."},"radioWasTold":[],"storedRole":"zigbee_tcp"},
+   {"request":{"op":"state"},"reply":{"ok":true,"state":5},"radioWasTold":[],"storedRole":"zigbee_tcp"}
+  ] },
+  "zigbee_tcp failed: Not now": { "roleBefore": "zigbee_tcp", "roleAfter": "zigbee_tcp", "steps": [
+   {"request":{"op":"state"},"reply":{"ok":true,"state":6},"radioWasTold":[],"storedRole":"zigbee_tcp"},
+   {"request":{"op":"radio.answer"},"reply":{"ok":false,"error":"Unknown request 'radio.answer'."},"radioWasTold":[],"storedRole":"zigbee_tcp"},
+   {"request":{"op":"state"},"reply":{"ok":true,"state":6},"radioWasTold":[],"storedRole":"zigbee_tcp"}
+  ] },
+  "zigbee_tcp failed: Try again": { "roleBefore": "zigbee_tcp", "roleAfter": "zigbee_tcp", "steps": [
+   {"request":{"op":"state"},"reply":{"ok":true,"state":6},"radioWasTold":[],"storedRole":"zigbee_tcp"},
+   {"request":{"op":"set_radio","mode":"zigbee_tcp"},"reply":{"ok":false,"error":"error Zigbee coordinator (TCP): cpcd socket missing"},"radioWasTold":["ctl.restart=s1kiosk_radio"],"storedRole":"zigbee_tcp"}
+  ] },
+  "zigbee_tcp waiting: Not now": { "roleBefore": "zigbee_tcp", "roleAfter": "zigbee_tcp", "steps": [
+   {"request":{"op":"state"},"reply":{"ok":true,"state":4},"radioWasTold":[],"storedRole":"zigbee_tcp"},
+   {"request":{"op":"radio.answer"},"reply":{"ok":false,"error":"Unknown request 'radio.answer'."},"radioWasTold":[],"storedRole":"zigbee_tcp"},
+   {"request":{"op":"state"},"reply":{"ok":true,"state":4},"radioWasTold":[],"storedRole":"zigbee_tcp"}
+  ] },
+  "zigbee_tcp waiting: Panes": { "roleBefore": "zigbee_tcp", "roleAfter": "zigbee_tcp", "steps": [
+   {"request":{"op":"state"},"reply":{"ok":true,"state":4},"radioWasTold":[],"storedRole":"zigbee_tcp"},
+   {"request":{"op":"panes.change","on":"","off":""},"reply":{"ok":false,"error":"Unknown request 'panes.change'."},"radioWasTold":[],"storedRole":"zigbee_tcp"},
+   {"request":{"op":"state"},"reply":{"ok":true,"state":4},"radioWasTold":[],"storedRole":"zigbee_tcp"},
+   {"request":{"op":"panes.set","on":"assist,sendspin,notifications,radio,wall-base"},"reply":{"ok":true,"state":7},"radioWasTold":[],"storedRole":"zigbee_tcp"},
+   {"request":{"op":"radio.answer"},"reply":{"ok":false,"error":"Unknown request 'radio.answer'."},"radioWasTold":[],"storedRole":"zigbee_tcp"},
+   {"request":{"op":"state"},"reply":{"ok":true,"state":7},"radioWasTold":[],"storedRole":"zigbee_tcp"}
+  ] },
+  "zigbee_tcp waiting with its card open: Not now": { "roleBefore": "zigbee_tcp", "roleAfter": "zigbee_tcp", "steps": [
+   {"request":{"op":"state"},"reply":{"ok":true,"state":0},"radioWasTold":[],"storedRole":"zigbee_tcp"},
+   {"request":{"op":"radio.answer"},"reply":{"ok":false,"error":"Unknown request 'radio.answer'."},"radioWasTold":[],"storedRole":"zigbee_tcp"},
+   {"request":{"op":"state"},"reply":{"ok":true,"state":0},"radioWasTold":[],"storedRole":"zigbee_tcp"}
+  ] },
+  "zigbee_tcp waiting with its card open: Off": { "roleBefore": "zigbee_tcp", "roleAfter": "off", "steps": [
+   {"request":{"op":"state"},"reply":{"ok":true,"state":0},"radioWasTold":[],"storedRole":"zigbee_tcp"},
+   {"request":{"op":"set_radio","mode":"off"},"reply":{"ok":true,"state":0},"radioWasTold":["ctl.restart=s1kiosk_radio"],"storedRole":"off"}
+  ] },
+  "zigbee_router: Not now": { "roleBefore": "zigbee_router", "roleAfter": "zigbee_router", "steps": [
+   {"request":{"op":"state"},"reply":{"ok":true,"state":8},"radioWasTold":[],"storedRole":"zigbee_router"},
+   {"request":{"op":"radio.answer"},"reply":{"ok":false,"error":"Unknown request 'radio.answer'."},"radioWasTold":[],"storedRole":"zigbee_router"},
+   {"request":{"op":"state"},"reply":{"ok":true,"state":8},"radioWasTold":[],"storedRole":"zigbee_router"}
+  ] },
+  "zigbee_router: Panes": { "roleBefore": "zigbee_router", "roleAfter": "zigbee_router", "steps": [
+   {"request":{"op":"state"},"reply":{"ok":true,"state":8},"radioWasTold":[],"storedRole":"zigbee_router"},
+   {"request":{"op":"panes.change","on":"","off":""},"reply":{"ok":false,"error":"Unknown request 'panes.change'."},"radioWasTold":[],"storedRole":"zigbee_router"},
+   {"request":{"op":"state"},"reply":{"ok":true,"state":8},"radioWasTold":[],"storedRole":"zigbee_router"},
+   {"request":{"op":"panes.set","on":"assist,sendspin,notifications,radio,wall-base"},"reply":{"ok":true,"state":8},"radioWasTold":[],"storedRole":"zigbee_router"}
+  ] },
+  "zigbee_router: Panes, music off": { "roleBefore": "zigbee_router", "roleAfter": "zigbee_router", "steps": [
+   {"request":{"op":"state"},"reply":{"ok":true,"state":8},"radioWasTold":[],"storedRole":"zigbee_router"},
+   {"request":{"op":"panes.change","on":"","off":"sendspin"},"reply":{"ok":false,"error":"Unknown request 'panes.change'."},"radioWasTold":[],"storedRole":"zigbee_router"},
+   {"request":{"op":"state"},"reply":{"ok":true,"state":8},"radioWasTold":[],"storedRole":"zigbee_router"},
+   {"request":{"op":"panes.set","on":"assist,notifications,radio,wall-base"},"reply":{"ok":true,"state":9},"radioWasTold":[],"storedRole":"zigbee_router"}
+  ] },
+  "zigbee_router: Panes, radio off": { "roleBefore": "zigbee_router", "roleAfter": "off", "steps": [
+   {"request":{"op":"state"},"reply":{"ok":true,"state":8},"radioWasTold":[],"storedRole":"zigbee_router"},
+   {"request":{"op":"panes.change","on":"","off":"radio"},"reply":{"ok":false,"error":"Unknown request 'panes.change'."},"radioWasTold":[],"storedRole":"zigbee_router"},
+   {"request":{"op":"state"},"reply":{"ok":true,"state":8},"radioWasTold":[],"storedRole":"zigbee_router"},
+   {"request":{"op":"panes.set","on":"assist,sendspin,notifications,wall-base"},"reply":{"ok":true,"state":4},"radioWasTold":["persist.s1kiosk.radio_mode=off","ctl.restart=s1kiosk_radio"],"storedRole":"off"}
+  ] },
+  "zigbee_router with its card open: Not now": { "roleBefore": "zigbee_router", "roleAfter": "zigbee_router", "steps": [
+   {"request":{"op":"state"},"reply":{"ok":true,"state":10},"radioWasTold":[],"storedRole":"zigbee_router"},
+   {"request":{"op":"radio.answer"},"reply":{"ok":false,"error":"Unknown request 'radio.answer'."},"radioWasTold":[],"storedRole":"zigbee_router"},
+   {"request":{"op":"state"},"reply":{"ok":true,"state":10},"radioWasTold":[],"storedRole":"zigbee_router"}
+  ] },
+  "zigbee_router failed: Not now": { "roleBefore": "zigbee_router", "roleAfter": "zigbee_router", "steps": [
+   {"request":{"op":"state"},"reply":{"ok":true,"state":11},"radioWasTold":[],"storedRole":"zigbee_router"},
+   {"request":{"op":"radio.answer"},"reply":{"ok":false,"error":"Unknown request 'radio.answer'."},"radioWasTold":[],"storedRole":"zigbee_router"},
+   {"request":{"op":"state"},"reply":{"ok":true,"state":11},"radioWasTold":[],"storedRole":"zigbee_router"}
+  ] },
+  "zigbee_router failed: Try again": { "roleBefore": "zigbee_router", "roleAfter": "zigbee_router", "steps": [
+   {"request":{"op":"state"},"reply":{"ok":true,"state":11},"radioWasTold":[],"storedRole":"zigbee_router"},
+   {"request":{"op":"set_radio","mode":"zigbee_router"},"reply":{"ok":false,"error":"error Zigbee router (repeater): cpcd socket missing"},"radioWasTold":["ctl.restart=s1kiosk_radio"],"storedRole":"zigbee_router"}
+  ] },
+  "zigbee_router waiting: Not now": { "roleBefore": "zigbee_router", "roleAfter": "zigbee_router", "steps": [
+   {"request":{"op":"state"},"reply":{"ok":true,"state":4},"radioWasTold":[],"storedRole":"zigbee_router"},
+   {"request":{"op":"radio.answer"},"reply":{"ok":false,"error":"Unknown request 'radio.answer'."},"radioWasTold":[],"storedRole":"zigbee_router"},
+   {"request":{"op":"state"},"reply":{"ok":true,"state":4},"radioWasTold":[],"storedRole":"zigbee_router"}
+  ] },
+  "zigbee_router waiting: Panes": { "roleBefore": "zigbee_router", "roleAfter": "zigbee_router", "steps": [
+   {"request":{"op":"state"},"reply":{"ok":true,"state":4},"radioWasTold":[],"storedRole":"zigbee_router"},
+   {"request":{"op":"panes.change","on":"","off":""},"reply":{"ok":false,"error":"Unknown request 'panes.change'."},"radioWasTold":[],"storedRole":"zigbee_router"},
+   {"request":{"op":"state"},"reply":{"ok":true,"state":4},"radioWasTold":[],"storedRole":"zigbee_router"},
+   {"request":{"op":"panes.set","on":"assist,sendspin,notifications,radio,wall-base"},"reply":{"ok":true,"state":7},"radioWasTold":[],"storedRole":"zigbee_router"},
+   {"request":{"op":"radio.answer"},"reply":{"ok":false,"error":"Unknown request 'radio.answer'."},"radioWasTold":[],"storedRole":"zigbee_router"},
+   {"request":{"op":"state"},"reply":{"ok":true,"state":7},"radioWasTold":[],"storedRole":"zigbee_router"}
+  ] },
+  "zigbee_router waiting with its card open: Not now": { "roleBefore": "zigbee_router", "roleAfter": "zigbee_router", "steps": [
+   {"request":{"op":"state"},"reply":{"ok":true,"state":0},"radioWasTold":[],"storedRole":"zigbee_router"},
+   {"request":{"op":"radio.answer"},"reply":{"ok":false,"error":"Unknown request 'radio.answer'."},"radioWasTold":[],"storedRole":"zigbee_router"},
+   {"request":{"op":"state"},"reply":{"ok":true,"state":0},"radioWasTold":[],"storedRole":"zigbee_router"}
+  ] },
+  "zigbee_router waiting with its card open: Off": { "roleBefore": "zigbee_router", "roleAfter": "off", "steps": [
+   {"request":{"op":"state"},"reply":{"ok":true,"state":0},"radioWasTold":[],"storedRole":"zigbee_router"},
+   {"request":{"op":"set_radio","mode":"off"},"reply":{"ok":true,"state":0},"radioWasTold":["ctl.restart=s1kiosk_radio"],"storedRole":"off"}
+  ] },
+  "thread: Not now": { "roleBefore": "thread", "roleAfter": "thread", "steps": [
+   {"request":{"op":"state"},"reply":{"ok":true,"state":12},"radioWasTold":[],"storedRole":"thread"},
+   {"request":{"op":"radio.answer"},"reply":{"ok":false,"error":"Unknown request 'radio.answer'."},"radioWasTold":[],"storedRole":"thread"},
+   {"request":{"op":"state"},"reply":{"ok":true,"state":12},"radioWasTold":[],"storedRole":"thread"}
+  ] },
+  "thread: Panes": { "roleBefore": "thread", "roleAfter": "thread", "steps": [
+   {"request":{"op":"state"},"reply":{"ok":true,"state":12},"radioWasTold":[],"storedRole":"thread"},
+   {"request":{"op":"panes.change","on":"","off":""},"reply":{"ok":false,"error":"Unknown request 'panes.change'."},"radioWasTold":[],"storedRole":"thread"},
+   {"request":{"op":"state"},"reply":{"ok":true,"state":12},"radioWasTold":[],"storedRole":"thread"},
+   {"request":{"op":"panes.set","on":"assist,sendspin,notifications,radio,wall-base"},"reply":{"ok":true,"state":12},"radioWasTold":[],"storedRole":"thread"}
+  ] },
+  "thread: Panes, music off": { "roleBefore": "thread", "roleAfter": "thread", "steps": [
+   {"request":{"op":"state"},"reply":{"ok":true,"state":12},"radioWasTold":[],"storedRole":"thread"},
+   {"request":{"op":"panes.change","on":"","off":"sendspin"},"reply":{"ok":false,"error":"Unknown request 'panes.change'."},"radioWasTold":[],"storedRole":"thread"},
+   {"request":{"op":"state"},"reply":{"ok":true,"state":12},"radioWasTold":[],"storedRole":"thread"},
+   {"request":{"op":"panes.set","on":"assist,notifications,radio,wall-base"},"reply":{"ok":true,"state":13},"radioWasTold":[],"storedRole":"thread"}
+  ] },
+  "thread: Panes, radio off": { "roleBefore": "thread", "roleAfter": "off", "steps": [
+   {"request":{"op":"state"},"reply":{"ok":true,"state":12},"radioWasTold":[],"storedRole":"thread"},
+   {"request":{"op":"panes.change","on":"","off":"radio"},"reply":{"ok":false,"error":"Unknown request 'panes.change'."},"radioWasTold":[],"storedRole":"thread"},
+   {"request":{"op":"state"},"reply":{"ok":true,"state":12},"radioWasTold":[],"storedRole":"thread"},
+   {"request":{"op":"panes.set","on":"assist,sendspin,notifications,wall-base"},"reply":{"ok":true,"state":4},"radioWasTold":["persist.s1kiosk.radio_mode=off","ctl.restart=s1kiosk_radio"],"storedRole":"off"}
+  ] },
+  "thread with its card open: Not now": { "roleBefore": "thread", "roleAfter": "thread", "steps": [
+   {"request":{"op":"state"},"reply":{"ok":true,"state":14},"radioWasTold":[],"storedRole":"thread"},
+   {"request":{"op":"radio.answer"},"reply":{"ok":false,"error":"Unknown request 'radio.answer'."},"radioWasTold":[],"storedRole":"thread"},
+   {"request":{"op":"state"},"reply":{"ok":true,"state":14},"radioWasTold":[],"storedRole":"thread"}
+  ] },
+  "thread failed: Not now": { "roleBefore": "thread", "roleAfter": "thread", "steps": [
+   {"request":{"op":"state"},"reply":{"ok":true,"state":15},"radioWasTold":[],"storedRole":"thread"},
+   {"request":{"op":"radio.answer"},"reply":{"ok":false,"error":"Unknown request 'radio.answer'."},"radioWasTold":[],"storedRole":"thread"},
+   {"request":{"op":"state"},"reply":{"ok":true,"state":15},"radioWasTold":[],"storedRole":"thread"}
+  ] },
+  "thread failed: Try again": { "roleBefore": "thread", "roleAfter": "thread", "steps": [
+   {"request":{"op":"state"},"reply":{"ok":true,"state":15},"radioWasTold":[],"storedRole":"thread"},
+   {"request":{"op":"set_radio","mode":"thread"},"reply":{"ok":false,"error":"error Thread border router: cpcd socket missing"},"radioWasTold":["ctl.restart=s1kiosk_radio"],"storedRole":"thread"}
+  ] },
+  "thread waiting: Not now": { "roleBefore": "thread", "roleAfter": "thread", "steps": [
+   {"request":{"op":"state"},"reply":{"ok":true,"state":4},"radioWasTold":[],"storedRole":"thread"},
+   {"request":{"op":"radio.answer"},"reply":{"ok":false,"error":"Unknown request 'radio.answer'."},"radioWasTold":[],"storedRole":"thread"},
+   {"request":{"op":"state"},"reply":{"ok":true,"state":4},"radioWasTold":[],"storedRole":"thread"}
+  ] },
+  "thread waiting: Panes": { "roleBefore": "thread", "roleAfter": "thread", "steps": [
+   {"request":{"op":"state"},"reply":{"ok":true,"state":4},"radioWasTold":[],"storedRole":"thread"},
+   {"request":{"op":"panes.change","on":"","off":""},"reply":{"ok":false,"error":"Unknown request 'panes.change'."},"radioWasTold":[],"storedRole":"thread"},
+   {"request":{"op":"state"},"reply":{"ok":true,"state":4},"radioWasTold":[],"storedRole":"thread"},
+   {"request":{"op":"panes.set","on":"assist,sendspin,notifications,radio,wall-base"},"reply":{"ok":true,"state":7},"radioWasTold":[],"storedRole":"thread"},
+   {"request":{"op":"radio.answer"},"reply":{"ok":false,"error":"Unknown request 'radio.answer'."},"radioWasTold":[],"storedRole":"thread"},
+   {"request":{"op":"state"},"reply":{"ok":true,"state":7},"radioWasTold":[],"storedRole":"thread"}
+  ] },
+  "thread waiting with its card open: Not now": { "roleBefore": "thread", "roleAfter": "thread", "steps": [
+   {"request":{"op":"state"},"reply":{"ok":true,"state":0},"radioWasTold":[],"storedRole":"thread"},
+   {"request":{"op":"radio.answer"},"reply":{"ok":false,"error":"Unknown request 'radio.answer'."},"radioWasTold":[],"storedRole":"thread"},
+   {"request":{"op":"state"},"reply":{"ok":true,"state":0},"radioWasTold":[],"storedRole":"thread"}
+  ] },
+  "thread waiting with its card open: Off": { "roleBefore": "thread", "roleAfter": "off", "steps": [
+   {"request":{"op":"state"},"reply":{"ok":true,"state":0},"radioWasTold":[],"storedRole":"thread"},
+   {"request":{"op":"set_radio","mode":"off"},"reply":{"ok":true,"state":0},"radioWasTold":["ctl.restart=s1kiosk_radio"],"storedRole":"off"}
+  ] },
+  "thread_router: Not now": { "roleBefore": "thread_router", "roleAfter": "thread_router", "steps": [
+   {"request":{"op":"state"},"reply":{"ok":true,"state":16},"radioWasTold":[],"storedRole":"thread_router"},
+   {"request":{"op":"radio.answer"},"reply":{"ok":false,"error":"Unknown request 'radio.answer'."},"radioWasTold":[],"storedRole":"thread_router"},
+   {"request":{"op":"state"},"reply":{"ok":true,"state":16},"radioWasTold":[],"storedRole":"thread_router"}
+  ] },
+  "thread_router: Panes": { "roleBefore": "thread_router", "roleAfter": "thread_router", "steps": [
+   {"request":{"op":"state"},"reply":{"ok":true,"state":16},"radioWasTold":[],"storedRole":"thread_router"},
+   {"request":{"op":"panes.change","on":"","off":""},"reply":{"ok":false,"error":"Unknown request 'panes.change'."},"radioWasTold":[],"storedRole":"thread_router"},
+   {"request":{"op":"state"},"reply":{"ok":true,"state":16},"radioWasTold":[],"storedRole":"thread_router"},
+   {"request":{"op":"panes.set","on":"assist,sendspin,notifications,radio,wall-base"},"reply":{"ok":true,"state":16},"radioWasTold":[],"storedRole":"thread_router"}
+  ] },
+  "thread_router: Panes, music off": { "roleBefore": "thread_router", "roleAfter": "thread_router", "steps": [
+   {"request":{"op":"state"},"reply":{"ok":true,"state":16},"radioWasTold":[],"storedRole":"thread_router"},
+   {"request":{"op":"panes.change","on":"","off":"sendspin"},"reply":{"ok":false,"error":"Unknown request 'panes.change'."},"radioWasTold":[],"storedRole":"thread_router"},
+   {"request":{"op":"state"},"reply":{"ok":true,"state":16},"radioWasTold":[],"storedRole":"thread_router"},
+   {"request":{"op":"panes.set","on":"assist,notifications,radio,wall-base"},"reply":{"ok":true,"state":17},"radioWasTold":[],"storedRole":"thread_router"}
+  ] },
+  "thread_router: Panes, radio off": { "roleBefore": "thread_router", "roleAfter": "off", "steps": [
+   {"request":{"op":"state"},"reply":{"ok":true,"state":16},"radioWasTold":[],"storedRole":"thread_router"},
+   {"request":{"op":"panes.change","on":"","off":"radio"},"reply":{"ok":false,"error":"Unknown request 'panes.change'."},"radioWasTold":[],"storedRole":"thread_router"},
+   {"request":{"op":"state"},"reply":{"ok":true,"state":16},"radioWasTold":[],"storedRole":"thread_router"},
+   {"request":{"op":"panes.set","on":"assist,sendspin,notifications,wall-base"},"reply":{"ok":true,"state":4},"radioWasTold":["persist.s1kiosk.radio_mode=off","ctl.restart=s1kiosk_radio"],"storedRole":"off"}
+  ] },
+  "thread_router with its card open: Not now": { "roleBefore": "thread_router", "roleAfter": "thread_router", "steps": [
+   {"request":{"op":"state"},"reply":{"ok":true,"state":18},"radioWasTold":[],"storedRole":"thread_router"},
+   {"request":{"op":"radio.answer"},"reply":{"ok":false,"error":"Unknown request 'radio.answer'."},"radioWasTold":[],"storedRole":"thread_router"},
+   {"request":{"op":"state"},"reply":{"ok":true,"state":18},"radioWasTold":[],"storedRole":"thread_router"}
+  ] },
+  "thread_router failed: Not now": { "roleBefore": "thread_router", "roleAfter": "thread_router", "steps": [
+   {"request":{"op":"state"},"reply":{"ok":true,"state":19},"radioWasTold":[],"storedRole":"thread_router"},
+   {"request":{"op":"radio.answer"},"reply":{"ok":false,"error":"Unknown request 'radio.answer'."},"radioWasTold":[],"storedRole":"thread_router"},
+   {"request":{"op":"state"},"reply":{"ok":true,"state":19},"radioWasTold":[],"storedRole":"thread_router"}
+  ] },
+  "thread_router failed: Try again": { "roleBefore": "thread_router", "roleAfter": "thread_router", "steps": [
+   {"request":{"op":"state"},"reply":{"ok":true,"state":19},"radioWasTold":[],"storedRole":"thread_router"},
+   {"request":{"op":"set_radio","mode":"thread_router"},"reply":{"ok":false,"error":"error Thread router (repeater): cpcd socket missing"},"radioWasTold":["ctl.restart=s1kiosk_radio"],"storedRole":"thread_router"}
+  ] },
+  "thread_router waiting: Not now": { "roleBefore": "thread_router", "roleAfter": "thread_router", "steps": [
+   {"request":{"op":"state"},"reply":{"ok":true,"state":4},"radioWasTold":[],"storedRole":"thread_router"},
+   {"request":{"op":"radio.answer"},"reply":{"ok":false,"error":"Unknown request 'radio.answer'."},"radioWasTold":[],"storedRole":"thread_router"},
+   {"request":{"op":"state"},"reply":{"ok":true,"state":4},"radioWasTold":[],"storedRole":"thread_router"}
+  ] },
+  "thread_router waiting: Panes": { "roleBefore": "thread_router", "roleAfter": "thread_router", "steps": [
+   {"request":{"op":"state"},"reply":{"ok":true,"state":4},"radioWasTold":[],"storedRole":"thread_router"},
+   {"request":{"op":"panes.change","on":"","off":""},"reply":{"ok":false,"error":"Unknown request 'panes.change'."},"radioWasTold":[],"storedRole":"thread_router"},
+   {"request":{"op":"state"},"reply":{"ok":true,"state":4},"radioWasTold":[],"storedRole":"thread_router"},
+   {"request":{"op":"panes.set","on":"assist,sendspin,notifications,radio,wall-base"},"reply":{"ok":true,"state":7},"radioWasTold":[],"storedRole":"thread_router"},
+   {"request":{"op":"radio.answer"},"reply":{"ok":false,"error":"Unknown request 'radio.answer'."},"radioWasTold":[],"storedRole":"thread_router"},
+   {"request":{"op":"state"},"reply":{"ok":true,"state":7},"radioWasTold":[],"storedRole":"thread_router"}
+  ] },
+  "thread_router waiting with its card open: Not now": { "roleBefore": "thread_router", "roleAfter": "thread_router", "steps": [
+   {"request":{"op":"state"},"reply":{"ok":true,"state":0},"radioWasTold":[],"storedRole":"thread_router"},
+   {"request":{"op":"radio.answer"},"reply":{"ok":false,"error":"Unknown request 'radio.answer'."},"radioWasTold":[],"storedRole":"thread_router"},
+   {"request":{"op":"state"},"reply":{"ok":true,"state":0},"radioWasTold":[],"storedRole":"thread_router"}
+  ] },
+  "thread_router waiting with its card open: Off": { "roleBefore": "thread_router", "roleAfter": "off", "steps": [
+   {"request":{"op":"state"},"reply":{"ok":true,"state":0},"radioWasTold":[],"storedRole":"thread_router"},
+   {"request":{"op":"set_radio","mode":"off"},"reply":{"ok":true,"state":0},"radioWasTold":["ctl.restart=s1kiosk_radio"],"storedRole":"off"}
+  ] },
+  "thread_router, then zigbee_tcp fails: Turn off": { "roleBefore": "thread_router", "roleAfter": "off", "steps": [
+   {"request":{"op":"state"},"reply":{"ok":true,"state":16},"radioWasTold":[],"storedRole":"thread_router"},
+   {"request":{"op":"set_radio","mode":"zigbee_tcp"},"reply":{"ok":false,"error":"error Zigbee coordinator (TCP): cpcd socket missing"},"pushed":6,"radioWasTold":["persist.s1kiosk.radio_mode=zigbee_tcp","ctl.restart=s1kiosk_radio"],"storedRole":"zigbee_tcp"},
+   {"request":{"op":"state"},"reply":{"ok":true,"state":6},"radioWasTold":[],"storedRole":"zigbee_tcp"},
+   {"request":{"op":"set_radio","mode":"off"},"reply":{"ok":true,"state":4},"radioWasTold":["persist.s1kiosk.radio_mode=off","ctl.restart=s1kiosk_radio"],"storedRole":"off"}
+  ] },
+  "thread_router, then zigbee_tcp fails: the first again": { "roleBefore": "thread_router", "roleAfter": "thread_router", "steps": [
+   {"request":{"op":"state"},"reply":{"ok":true,"state":16},"radioWasTold":[],"storedRole":"thread_router"},
+   {"request":{"op":"set_radio","mode":"zigbee_tcp"},"reply":{"ok":false,"error":"error Zigbee coordinator (TCP): cpcd socket missing"},"pushed":6,"radioWasTold":["persist.s1kiosk.radio_mode=zigbee_tcp","ctl.restart=s1kiosk_radio"],"storedRole":"zigbee_tcp"},
+   {"request":{"op":"state"},"reply":{"ok":true,"state":6},"radioWasTold":[],"storedRole":"zigbee_tcp"},
+   {"request":{"op":"set_radio","mode":"thread_router"},"reply":{"ok":true,"state":16},"radioWasTold":["persist.s1kiosk.radio_mode=thread_router","ctl.restart=s1kiosk_radio"],"storedRole":"thread_router"}
+  ] },
+  "no radio: Panes": { "roleBefore": "none", "roleAfter": "none", "steps": [
+   {"request":{"op":"state"},"reply":{"ok":true,"state":20},"radioWasTold":[],"storedRole":"none"},
+   {"request":{"op":"panes.change","on":"","off":""},"reply":{"ok":false,"error":"Unknown request 'panes.change'."},"radioWasTold":[],"storedRole":"none"},
+   {"request":{"op":"state"},"reply":{"ok":true,"state":20},"radioWasTold":[],"storedRole":"none"},
+   {"request":{"op":"panes.set","on":"assist,sendspin,notifications,wall-base"},"reply":{"ok":true,"state":20},"radioWasTold":[],"storedRole":"none"}
+  ] },
+  "thread_router, not paired: Not now": { "roleBefore": "thread_router", "roleAfter": "thread_router", "steps": [
+   {"request":{"op":"state"},"reply":{"ok":true,"state":16},"radioWasTold":[],"storedRole":"thread_router"},
+   {"request":{"op":"radio.answer"},"reply":{"ok":false,"error":"Pair with the panel first: enter the code it shows."},"radioWasTold":[],"storedRole":"thread_router"}
+  ] },
+  "thread_router, not paired: Panes": { "roleBefore": "thread_router", "roleAfter": "thread_router", "steps": [
+   {"request":{"op":"state"},"reply":{"ok":true,"state":16},"radioWasTold":[],"storedRole":"thread_router"},
+   {"request":{"op":"panes.change","on":"","off":""},"reply":{"ok":false,"error":"Pair with the panel first: enter the code it shows."},"radioWasTold":[],"storedRole":"thread_router"}
+  ] }
+ }
+}

@@ -186,15 +186,26 @@ class HomeMovesTest {
         }
     }
 
-    @Test fun theNameInThatHomeGoesToo() {
+    @Test fun whatTheRadioLetsInAndTheNameInThatHomeGoToo() {
         added()
         val sp = app.getSharedPreferences("kiosk", Context.MODE_PRIVATE)
+        sp.edit().putString("radio_ha_ipv4", "192.0.2.10").putString("radio_allow", "198.51.100.23").commit()
         prefs.heardNameInHome("Hallway", HOME)
         prefs.armLanSetup()
         d.onService(home)
         d.onService(other)
+        // In one step: whoever sees that the place is another one finds the address gone already.
+        val place = prefs.places
+        var atTheChange: String? = "not told"
+        val told = android.content.SharedPreferences.OnSharedPreferenceChangeListener { p, _ -> if (prefs.places != place && atTheChange == "not told") atTheChange = p.getString("radio_ha_ipv4", null) }
+        sp.registerOnSharedPreferenceChangeListener(told)
         assertNull(run(row(CoreSettings.OTHER_HOME)!!))
         assertAfresh("chosen")
+        assertEquals(place + 1, prefs.places)
+        org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
+        assertNull(atTheChange)
+        assertNull(sp.getString("radio_ha_ipv4", null))
+        assertEquals("a list somebody wrote is theirs", "198.51.100.23", sp.getString("radio_allow", null))
         assertNull(sp.getString(KioskPrefs.KEY_NAME_IN_HOME, null))
     }
 

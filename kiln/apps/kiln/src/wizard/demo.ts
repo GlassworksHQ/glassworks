@@ -25,7 +25,7 @@ import fixture from './dashboard-demo.json';
 import { FRAME_ID_PROP } from '../standard/ownInstall';
 import { Session, type SessionDeps } from './session';
 
-export const DEMOS = ['run', 'selftest', 'connect', 'connect-beta', 'connect-waiting', 'switch-on', 'switch-on-silent', 'switch-on-unreadable', 'switch-on-hears', 'switch-on-started', 'switch-on-passed', 'connect-found', 'wrong-device', 'same-panel', 'same-panel-unsure', 'needs-install', 'needs-install-app', 'ask-fastboot', 'install', 'install-loader', 'install-backup', 'install-saved', 'ask-adb', 'first-boot', 'app', 'app-update', 'app-installing', 'app-keyboard', 'wifi', 'wifi-new', 'wifi-fail', 'home-assistant', 'home-assistant-signed-in', 'dashboard', 'dashboard-many', 'shards', 'panes', 'panes-busy', 'panes-refused', 'radio', 'radio-next', 'radio-thread', 'radio-thread-old',
+export const DEMOS = ['run', 'selftest', 'connect', 'connect-beta', 'connect-waiting', 'switch-on', 'switch-on-silent', 'switch-on-unreadable', 'switch-on-hears', 'switch-on-started', 'switch-on-passed', 'connect-found', 'wrong-device', 'same-panel', 'same-panel-unsure', 'needs-install', 'needs-install-app', 'ask-fastboot', 'install', 'install-loader', 'install-backup', 'install-saved', 'ask-adb', 'first-boot', 'app', 'app-update', 'app-installing', 'app-keyboard', 'wifi', 'wifi-new', 'wifi-fail', 'home-assistant', 'home-assistant-signed-in', 'dashboard', 'dashboard-many', 'shards', 'panes', 'panes-busy', 'panes-refused', 'radio', 'radio-refused', 'radio-next', 'radio-thread', 'radio-thread-old',
   'done', 'done-old-boot', 'done-launchers', 'done-kept-newer', 'done-not-added', 'done-sign-in', 'done-no-wifi', 'done-older-app', 'done-all', 'done-fast-checking', 'done-fast-yes', 'done-fast-no', 'done-fast-memory', 'done-fast-again', 'done-fast-unknown', 'undo', 'undo-many', 'undo-damaged', 'undo-earlier', 'undo-checking', 'undo-none', 'undo-wrong-backup', 'undo-changed', 'undo-locked', 'undo-refused', 'undo-refused-splash', 'undo-remove', 'undo-remove-factory', 'undo-removing', 'undo-fw-mismatch', 'undo-fw-mismatch-match', 'undo-kernel-other', 'undo-kernel-match', 'undo-kernel-unknown', 'undo-radio-restart', 'undo-radio-booting', 'undo-radio-wait', 'undo-radio-reinstall', 'undo-radio-flash', 'undo-radio-no-image', 'undo-apps-back', 'undo-in-recovery', 'undo-still-on', 'undo-reset-no-usb', 'undo-unreadable', 'undo-connect', 'restore', 'undo-done', 'undo-done-skipped', 'undo-done-disabled', 'undo-disabled', 'undo-launcher-unknown', 'undo-admin', 'error', 'error-written', 'error-loader', 'error-loader-put-back', 'error-loader-copy', 'error-in-android', 'error-no-answer', 'error-stopped-again', 'error-maskrom', 'error-maskrom-again', 'error-serial-nothing', 'error-serial-unreadable', 'error-serial-started', 'error-serial-passed', 'error-serial-held', 'error-serial-gone', 'error-denied', 'error-denied-written', 'error-undo-backup-refused', 'error-undo-wipe-refused', 'error-writes-refused', 'error-writes-stopped', 'error-undo-no-room', 'error-undo-other-request', 'error-undo-denied', 'error-pending-reset', 'error-pending-recovery', 'error-boot-mismatch', 'error-boot-interrupted',
   'error-no-recovery', 'error-secure-boot', 'error-not-this-panel', 'error-wrong-chip', 'error-wrong-chip-known', 'error-usb-unreliable', 'error-download', 'error-release', 'error-no-release', 'error-not-started', 'error-not-started-again', 'error-adb-held',
   'ask-adb-empty', 'later', 'not-now', 'error-splash-logo', 'error-backup-verify', 'error-loader-unconfirmed',
@@ -102,11 +102,11 @@ function setupStream(net: Net, radio = true, panes?: DemoPanes, ha?: Partial<Set
     close: async () => {},
     write: async (data) => {
       for (const line of new TextDecoder().decode(data).split('\n').filter(Boolean)) {
-        const m = JSON.parse(line) as { id: number; op: string; url?: string; dashboard?: string; engine?: SetupState['ha']['engine']; ids?: string[]; mode?: string; on?: string };
-        if (m.op === 'panes.set' && panes?.refuse) { send({ id: m.id, ok: false, error: panes.refuse }, 1200); continue; }
-        if (m.op === 'panes.set') {
-          const on = new Set((m.on ?? '').split(',').filter(Boolean));
-          state.panes = state.panes?.map((c) => ({ ...c, on: on.has(c.id) }));
+        const m = JSON.parse(line) as { id: number; op: string; url?: string; dashboard?: string; engine?: SetupState['ha']['engine']; ids?: string[]; mode?: string; on?: string; off?: string };
+        if (m.op === 'panes.change' && panes?.refuse) { send({ id: m.id, ok: false, error: panes.refuse }, 1200); continue; }
+        if (m.op === 'panes.change') {
+          const has = (ids: string | undefined, id: string) => !!ids?.split(',').includes(id);
+          state.panes = state.panes?.map((c) => ({ ...c, on: has(m.on, c.id) || (c.on && !has(m.off, c.id)) }));
         }
         if (m.op === 'set_ha') { state.ha.url = m.url; setTimeout(() => { state.ha.signedIn = true; state.ha.added = true; send({ event: 'state', state }); }, 6000); }
         // Done's hand-off: by then the person has signed in and tapped Add this panel
@@ -116,6 +116,7 @@ function setupStream(net: Net, radio = true, panes?: DemoPanes, ha?: Partial<Set
           if (m.engine) state.ha.engine = m.engine;
         }
         if (m.op === 'shards.install') state.shards = state.shards?.filter((card) => !m.ids?.includes(card.id));
+        if (m.op === 'radio.answer') state.radio.answered = true;
         if (m.op === 'set_radio') {
           state.radio.mode = m.mode!;
           state.radio.answered = true;
@@ -123,7 +124,7 @@ function setupStream(net: Net, radio = true, panes?: DemoPanes, ha?: Partial<Set
           state.radio.allowed = m.mode === 'off' ? undefined : '';
         }
         state.ip = net.online ? IP : undefined;
-        send({ id: m.id, ok: true, state }, m.op === 'set_radio' || m.op === 'panes.set' || m.op === 'shards.install' ? 1500 : 200);
+        send({ id: m.id, ok: true, state }, m.op === 'set_radio' || m.op === 'panes.change' || m.op === 'shards.install' ? 1500 : 200);
       }
     },
   };
@@ -561,11 +562,19 @@ export async function enterDemo(session: Session, d: DemoFrame, which: Demo): Pr
       return;
     case 'panes-busy': // Continue pressed: the app applies the switches
       await session.route('panes');
-      void session.click('panes', () => session.applyPanes(['wall-base', 'assist', 'sendspin', 'radio']));
+      void session.click('panes', () => session.applyPanes({ sendspin: true }));
       return;
     case 'radio':
       await session.route('radio');
       return;
+    case 'radio-refused': { // a mode the panel couldn't take
+      await session.route('radio');
+      const { setup } = session.store.state;
+      if (setup.phase !== 'radio') return;
+      const error = 'error Zigbee coordinator (TCP): cpcd socket missing';
+      session.store.dispatch({ type: 'setup', setup: { ...setup, radio: { ...setup.radio, mode: 'zigbee_tcp', answered: true, status: error }, error, failed: 'zigbee_tcp' } });
+      return;
+    }
     case 'radio-next':
       await session.route('radio');
       await session.applyRadio('zigbee_tcp');

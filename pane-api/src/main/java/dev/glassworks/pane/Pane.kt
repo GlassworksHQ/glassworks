@@ -57,9 +57,10 @@ interface PanelEvent {
     /**
      * Home Assistant subscribed to the entity states from [address]. [authenticated]: the connection uses
      * the API key Home Assistant provisioned (Noise). Only an authenticated one proves it is that Home
-     * Assistant, so a pane that trusts the address checks it.
+     * Assistant, so a pane that trusts the address checks it. [holds]: the panel still has the Home Assistant it had then.
+     * A pane that keeps the address asks it where it does so, which may be later and on a thread of its own.
      */
-    data class HomeAssistantSubscribed(val address: InetAddress?, val authenticated: Boolean) : PanelEvent
+    data class HomeAssistantSubscribed(val address: InetAddress?, val authenticated: Boolean, val holds: () -> Boolean = { true }) : PanelEvent
 
     /**
      * Home Assistant's own time zone, from its answer to the panel's time request on an authenticated

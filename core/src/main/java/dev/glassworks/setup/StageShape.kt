@@ -59,6 +59,10 @@ class StageShape private constructor(private val on: Laid, val width: Float, val
     val words = box(on.words)
     val wordsHeld: Box = box(on.wordsHeld ?: on.words)
 
+    /** On a square screen, a step whose choices fill it has the stack small at the top, no devices around it, and the words right under it. */
+    val small: Spot? = on.small?.let(::spot)
+    val wordsFull: Box = box(on.wordsFull ?: on.words)
+
     /** Everything on a large screen is a little larger. */
     val scale: Float = on.scale
 
@@ -66,6 +70,7 @@ class StageShape private constructor(private val on: Laid, val width: Float, val
     val lamp = lamp(on.lamp)
     val lampHeld = lamp(on.lampHeld ?: on.lamp)
     val lampEnd = lamp(on.lampEnd)
+    val lampSmall = lamp(on.lampSmall ?: on.lamp)
 
     /** How thick its line is: a large screen is looked at from further away. */
     val lampThick: Float = 3.5f * if (width > 1000f || height > 1000f) 1.4f else if (over && width < 500f) .86f else 1f
@@ -102,6 +107,7 @@ class StageShape private constructor(private val on: Laid, val width: Float, val
         val lampHeld: Lamp? = null, val wordsHeld: Box? = null, val scale: Float = 1f, val over: Boolean = false,
         /** The devices stand in a flat fan. */
         val fan: Boolean = false,
+        val small: Spot? = null, val lampSmall: Lamp? = null, val wordsFull: Box? = null,
     )
 
     companion object {
@@ -152,6 +158,7 @@ class StageShape private constructor(private val on: Laid, val width: Float, val
             480f, 480f, Spot(240f, 78f, .8f), Spot(240f, 77f, .92f), null, Point(122f, 240f), 190f, Point(136f, 243f), Point(190f, 190f),
             Box(28f, 154f, 424f, 314f), Spot(240f, 166f, 1.7f), 312f, 38f, Lamp(240f, 137f, 112f), Lamp(240f, 286f, 150f),
             Lamp(122f, 376f, 128f), Box(238f, 16f, 218f, 448f), .92f, over = true, fan = true,
+            small = Spot(240f, 39f, .46f), lampSmall = Lamp(240f, 70f, 76f), wordsFull = Box(28f, 84f, 424f, 386f),
         )
         private val WIDE = Laid(
             1280f, 800f, Spot(316f, 400f, 2.9f), Spot(316f, 400f, 3.3f), Spot(316f, 664f, 1.6f), Point(316f, 316f), 350f, Point(230f, 411f), Point(528f, 330f),

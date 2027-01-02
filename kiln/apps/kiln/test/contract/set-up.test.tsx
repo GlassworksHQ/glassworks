@@ -265,8 +265,8 @@ describe.each(ENGINE)('set-up on %s', (id) => {
     const st = now();
     expect(st.phase).toBe('panes');
     expect(st.phase === 'panes' && st.panes.map((c) => c.id)).toEqual(CARDS.map((c) => c.id));
-    await s.applyPanes(['sendspin']);
-    expect(panel.sent.filter((m) => m.op === 'panes.set')).toEqual([expect.objectContaining({ op: 'panes.set', on: 'sendspin' })]);
+    await s.applyPanes({ sendspin: true });
+    expect(panel.sent.filter((m) => m.op === 'panes.change')).toEqual([expect.objectContaining({ op: 'panes.change', on: 'sendspin' })]);
     expect(ends).toEqual({ done: true, error: undefined }); // no radio on this app: on to Done
     s.close();
   });
@@ -276,7 +276,7 @@ describe.each(ENGINE)('set-up on %s', (id) => {
     const panel = withAppStreams(p, { online: true, radio: false, panes: { cards: CARDS, refuse: 'Music: the player didn\'t start' } });
     const { s, ends, now } = setUpOn(id, panel, false);
     await s.panes();
-    await s.applyPanes(['assist', 'sendspin']);
+    await s.applyPanes({ assist: true, sendspin: true });
     expect(now()).toMatchObject({ phase: 'panes', busy: false, error: 'Music: the player didn\'t start' });
     expect(ends.done).toBe(false);
     s.close();
@@ -288,7 +288,7 @@ describe.each(ENGINE)('set-up on %s', (id) => {
     const { s, shown, ends } = setUpOn(id, panel, false);
     await s.panes();
     expect(shown.some((x) => x.phase === 'panes')).toBe(false);
-    expect(panel.sent.some((m) => m.op === 'panes.set')).toBe(false);
+    expect(panel.sent.some((m) => m.op === 'panes.change')).toBe(false);
     expect(ends.done).toBe(true);
     s.close();
   });

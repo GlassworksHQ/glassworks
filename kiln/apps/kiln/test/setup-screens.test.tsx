@@ -69,20 +69,20 @@ describe('the set-up forms', () => {
     s.close();
   });
 
-  it('Radio: Finish (and Skip on error) are off while a radio change runs', async () => {
+  it('Radio: Finish is off while a radio change runs, and Turn off is gone', async () => {
     const s = demoSession(s1Demo, 'radio');
     render(<Wizard session={s} frame={s1PlusUi} base="/aqara-s1-plus" />);
     await act(() => s.route('radio'));
     const finish = () => screen.getByRole('button', { name: 'Finish' }) as HTMLButtonElement;
     expect(finish().disabled).toBe(false);
-    expect(screen.queryByRole('button', { name: 'Skip for now' })).toBeNull();
     const setup = s.store.state.setup;
-    act(() => { s.store.dispatch({ type: 'setup', setup: { ...setup, error: 'Radio failed.' } as typeof setup }); });
-    const skip = () => screen.getByRole('button', { name: 'Skip for now' }) as HTMLButtonElement;
-    expect(skip().disabled).toBe(false);
-    act(() => { s.store.dispatch({ type: 'setup', setup: { ...setup, error: 'Radio failed.', busy: true } as typeof setup }); }); // what applyRadio shows while the panel switches
+    act(() => { s.store.dispatch({ type: 'setup', setup: { ...setup, error: 'Radio failed.', failed: 'thread' } as typeof setup }); });
+    const turnOff = () => screen.queryByRole('button', { name: 'Turn off' }) as HTMLButtonElement | null;
+    expect(turnOff()?.disabled).toBe(false);
+    expect(screen.getByRole('button', { name: 'Try again' })).toBeTruthy();
+    act(() => { s.store.dispatch({ type: 'setup', setup: { ...setup, error: 'Radio failed.', failed: 'thread', busy: true } as typeof setup }); }); // what applyRadio shows while the panel switches
     expect(s.store.state.busy).toBeUndefined(); // the step's own busy, not a click in flight
-    expect(skip().disabled).toBe(true);
+    expect(turnOff()).toBeNull();
     expect(finish().disabled).toBe(true);
     s.close();
   });
