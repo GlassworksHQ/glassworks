@@ -1177,14 +1177,14 @@ class IslandSessionsTest {
         awaitMain("ready") { readyCount() == 1 && islandPages().size == 1 }
         val first = islandPages().single()
         val view = vitroView(p)
-        view.setLocale(dev.glassworks.engine.vitro.data.FrontendLocale(language = "de"), "UTC", HaText.version)
+        view.setLocale(dev.glassworks.engine.vitro.data.FrontendLocale(language = "de"), "UTC", HaText.wording)
         idle()
         assertEquals(1, view.localeRebuilds)
         assertTrue("the old page goes", first.closed)
         assertEquals("one new page for the island", 2, islandPages().size)
         assertOnePagePerIsland(p)
         // The same locale again (a reconnect, a repeated report) changes nothing.
-        view.setLocale(dev.glassworks.engine.vitro.data.FrontendLocale(language = "de"), "UTC", HaText.version)
+        view.setLocale(dev.glassworks.engine.vitro.data.FrontendLocale(language = "de"), "UTC", HaText.wording)
         idle()
         assertEquals(1, view.localeRebuilds)
         assertEquals(2, islandPages().size)

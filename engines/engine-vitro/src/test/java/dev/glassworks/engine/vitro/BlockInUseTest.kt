@@ -317,7 +317,7 @@ class BlockInUseTest {
         main.setUserTheme("default", false)
         awaitCondition("drawn again", tick = { later(50) }) { drawn !== before }
         val dark = drawn
-        main.setLocale(HaLocale.current, "Asia/Tokyo", HaText.version)
+        main.setLocale(HaLocale.current, "Asia/Tokyo", HaText.wording)
         awaitCondition("and again", tick = { later(50) }) { drawn !== dark }
         // A theme that nothing on the dashboard uses: the view here may.
         val tokyo = drawn

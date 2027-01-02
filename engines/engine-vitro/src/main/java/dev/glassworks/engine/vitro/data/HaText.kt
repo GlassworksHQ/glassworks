@@ -4,6 +4,7 @@
 
 package dev.glassworks.engine.vitro.data
 
+import java.util.concurrent.ConcurrentHashMap
 
 /**
  * HA's frontend UI strings (`hass.localize` for `ui.*`, `state.default.*`, `state_badge.*`), in the user's language
@@ -68,28 +69,76 @@ object HaText {
     @Volatile var language: String? = null
         private set
 
-    /** Counts installs: a view drawn with an older version draws again. */
+    /** Counts installs. */
     @Volatile var version: Long = 0
         private set
 
+    /**
+     * Counts the installs that changed a word somebody was given: a view drawn with an older one draws again. A start draws with
+     * the words Vitro has, and Home Assistant's come a moment later, mostly the very same ones.
+     */
+    @Volatile var wording: Long = 0
+        private set
+
+    /** The words given out, as they are now, by key; empty for one there was no word for. */
+    private val given = ConcurrentHashMap<String, String>()
+
+    /** A web island's page has all of them. */
+    @Volatile private var gaveAll = false
+
     /** HA's strings for [language] ([HaFrontend], or a test's). */
     fun install(language: String, strings: Map<String, String>) {
-        this.strings = strings
-        this.language = language
+        change(strings, language)
+    }
+
+    @Synchronized private fun change(next: Map<String, String>, nextLanguage: String?) {
+        val other = (language ?: "en") != (nextLanguage ?: "en") || gaveAll && next != strings
+        strings = next
+        language = nextLanguage
+        // Before the look at what was given: who reads a word meanwhile sees the count change, and reads it again ([word]).
         version++
+        var changed = other
+        for ((key, had) in given) {
+            val now = find(key)
+            if (now != had) { changed = true; given[key] = now }
+        }
+        if (changed) wording++
+    }
+
+    private fun find(key: String): String =
+        strings[key] ?: (if (useClasspathEnglish) classpathEnglish[key] else null) ?: BUILT_IN[key] ?: ""
+
+    /** Tests: nobody has been given a word yet. */
+    internal fun nothingGiven() {
+        given.clear()
+        gaveAll = false
+    }
+
+    /** The string for [key] as it's written, its placeholders in it; null when there's none. */
+    fun word(key: String): String? {
+        while (true) {
+            val at = version
+            val now = find(key)
+            if (given[key] != now) given[key] = now
+            if (at == version) return now.ifEmpty { null }
+        }
     }
 
     /** Vitro's own English for [key] ([BUILT_IN]), or null: what a first start shows before HA's files are read. */
     internal fun builtIn(key: String): String? = BUILT_IN[key]
 
-    /** Every string installed now ([install]), keyed as HA's `localize` reads them: what a web island's page gets. */
+    /** Every string installed now ([install]), keyed as HA's `localize` reads them. */
     fun installed(): Map<String, String> = strings
+
+    /** [installed], for a web island's page. */
+    fun forAPage(): Map<String, String> {
+        gaveAll = true
+        return strings
+    }
 
     /** Forgets the installed strings (a new server, or tests). */
     fun reset() {
-        strings = emptyMap()
-        language = null
-        version++
+        change(emptyMap(), null)
     }
 
     /** The string for [key] with [args] filled in: HA's installed strings, else [BUILT_IN], else empty. */
@@ -98,7 +147,7 @@ object HaText {
 
     /** [ui] with its placeholders' values as a map. */
     fun ui(key: String, args: Map<String, Any?>, language: String = HaLocale.current.language): String {
-        val raw = strings[key] ?: (if (useClasspathEnglish) classpathEnglish[key] else null) ?: BUILT_IN[key] ?: return ""
+        val raw = word(key) ?: return ""
         return if (args.isEmpty() && '{' !in raw) raw else format(raw, args, language)
     }
 
