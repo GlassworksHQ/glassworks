@@ -45,6 +45,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.util.IdentityHashMap
+import org.junit.Rule
 
 /**
  * With hardware drawing, Android rebuilds only the display list of a view that changed, straight from its parent's,
@@ -57,6 +58,7 @@ import java.util.IdentityHashMap
 @Config(sdk = [34], application = Application::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class HardwareRedrawTest {
+    @get:Rule val graphWork = GraphWorkDrainRule()
     private val activity: Activity by lazy { Robolectric.buildActivity(Activity::class.java).setup().get() }
     private val store = EntityStore()
     private val contained = java.util.concurrent.CopyOnWriteArrayList<Pair<String, String?>>()

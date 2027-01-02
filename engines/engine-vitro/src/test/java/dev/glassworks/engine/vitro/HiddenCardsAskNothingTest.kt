@@ -41,6 +41,7 @@ import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowLooper
 import java.io.File
 import java.util.concurrent.TimeUnit
+import org.junit.Rule
 
 /**
  * A card its `visibility` or a conditional's `conditions` hide asks Home Assistant for nothing (#3834): HA takes such a
@@ -50,6 +51,7 @@ import java.util.concurrent.TimeUnit
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = Application::class, qualifiers = "w960dp-h1600dp")
 class HiddenCardsAskNothingTest {
+    @get:Rule val graphWork = GraphWorkDrainRule()
     private val activity: Activity by lazy { Robolectric.buildActivity(Activity::class.java).setup().get() }
     private val store = EntityStore()
     private var now = 1_795_543_680_000L

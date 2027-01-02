@@ -52,6 +52,8 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import org.junit.Rule
+import dev.glassworks.ui.LightInPlace
 
 /**
  * Assist and notifications where there's little room: a square panel, the largest text, long words. Illustrative words. Skipped unless asked:
@@ -61,6 +63,7 @@ import org.robolectric.annotation.GraphicsMode
 @Config(sdk = [34], application = Application::class, qualifiers = "w480dp-h480dp-mdpi")
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class AssistAndNotesMockups {
+    @get:Rule val light = LightInPlace()
     private val app = RuntimeEnvironment.getApplication()
 
     @Before fun setUp() {

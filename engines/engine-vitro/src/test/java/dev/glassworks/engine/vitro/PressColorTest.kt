@@ -8,6 +8,7 @@ import android.app.Activity
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.drawable.ColorDrawable
 import android.os.Looper
 import android.view.View
 import android.view.ViewGroup
@@ -22,6 +23,7 @@ import dev.glassworks.engine.vitro.ui.VitroView
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
@@ -38,6 +40,24 @@ import java.time.Duration
 class PressColorTest {
     private val activity: Activity by lazy { Robolectric.buildActivity(Activity::class.java).setup().get() }
     private val store = EntityStore()
+
+    @Test @Config(sdk = [26, 34])
+    fun detachingAViewFinishesItsRippleWithoutCreatingOne() {
+        val view = View(activity)
+        activity.setContentView(view)
+        val wrapper = HaRipple(0f, false)
+        view.foreground = wrapper
+        view.jumpDrawablesToCurrentState()
+        assertNull(wrapper.drawable)
+
+        val wave = object : ColorDrawable() {
+            var finished = false
+            override fun jumpToCurrentState() { finished = true }
+        }
+        wrapper.drawable = wave
+        activity.setContentView(View(activity))
+        assertTrue("the detached foreground must stop its animation", wave.finished)
+    }
 
     private fun light(state: String, vararg rgb: Int) = store.putLocal(EntityState("light.a", state,
         if (rgb.isEmpty()) mapOf("friendly_name" to "Lamp") else mapOf("friendly_name" to "Lamp", "rgb_color" to rgb.toList())))

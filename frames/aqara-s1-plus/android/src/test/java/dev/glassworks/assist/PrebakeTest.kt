@@ -23,11 +23,14 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import java.time.Duration
+import org.junit.Rule
+import dev.glassworks.ui.LightInPlace
 
 /** Full-screen overlays make their views and bake their light on demand. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [23, 34], application = Application::class, qualifiers = "w960dp-h480dp-land-hdpi")
 class PrebakeTest {
+    @get:Rule val light = LightInPlace()
     private val root = Mockup.show(FrameLayout(Mockup.activity()))
 
     @After fun tearDown() = Bakery.forget()

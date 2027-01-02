@@ -35,12 +35,14 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import org.robolectric.shadows.ShadowLooper
+import org.junit.Rule
 
 /** Whole cards in layout-card's columns: put back as they were, and one right under the other. */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [23, 34], application = Application::class, qualifiers = "w960dp-h600dp-mdpi")
 class LayoutCardPutBackTest {
+    @get:Rule val graphWork = GraphWorkDrainRule()
     private val activity: Activity by lazy { Robolectric.buildActivity(Activity::class.java).setup().get() }
     private val store = EntityStore().apply {
         putLocal(EntityState("light.a", "on", mapOf("friendly_name" to "Attic", "supported_color_modes" to listOf("onoff"))))

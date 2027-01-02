@@ -43,6 +43,8 @@ import dev.glassworks.s1.frame.AqaraS1Plus
 import dev.glassworks.s1.manage.S1Manage
 import dev.glassworks.ui.Mockup
 import java.io.File
+import org.junit.Rule
+import dev.glassworks.ui.LightInPlace
 
 /**
  * The Screen page on each frame (#471), on the panel and on the Manage page, from the real settings model:
@@ -57,6 +59,7 @@ import java.io.File
 @Config(sdk = [34], application = Application::class, qualifiers = "w960dp-h480dp-land-hdpi")
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class ScreenByFrameMockups {
+    @get:Rule val light = LightInPlace()
     private val app = RuntimeEnvironment.getApplication()
 
     @Before fun fonts() {

@@ -19,11 +19,18 @@ import dev.glassworks.KioskPrefs
 import dev.glassworks.MainActivity
 import dev.glassworks.glassworks
 import dev.glassworks.auth.HaAuth
+import dev.glassworks.auth.HttpPoster
 import dev.glassworks.auth.StoredAuth
+import dev.glassworks.auth.UrlConnectionPoster
 import dev.glassworks.dashboard.Dashboards
+import dev.glassworks.manage.WhoIs
 import dev.glassworks.provisioning.ImprovController
 import dev.glassworks.ui.Uplight
+import dev.glassworks.web.HaPageData
+import java.net.URI
 import java.time.Duration
+import java.util.concurrent.ExecutorService
+import java.util.concurrent.TimeUnit
 
 /**
  * Runs the real MainActivity on GeckoShadows. Tests see only what the app asks of GeckoView (the
@@ -42,19 +49,48 @@ class GeckoPinHarness(
     val controller: ActivityController<out MainActivity>
 
     /** The light is baked in place: on a thread of its own it now and then ended the test run, in Robolectric's native code. */
-    private val bakeOn = Uplight.bakeOn.also { Uplight.bakeOn = { it.run() } }
+    private val bakeOn = Uplight.bakeOn
+
+    /**
+     * HaAuth is process-wide: another class in the same JVM can leave it bound to an earlier test's
+     * KioskPrefs (e.g. Pocket mode with a homeId), with denial/backoff state, or with a request to an
+     * RFC 5737 address hanging the single `ha-auth` thread for 10 s on networks that drop it silently.
+     * Isolate HaAuth's prefs, worker thread, and non-loopback network calls for the duration of this harness.
+     */
+    private val savedHaAuth = HA_AUTH_FIELDS.associateWith { haAuthField(it).get(HaAuth) }
+
+    private val space = HaPageData.space
+    private val restart = ImprovController::class.java.getDeclaredField("settleUntil").apply { isAccessible = true }
+    private val settleUntil = restart.getLong(ImprovController)
+    private var closed = false
 
     init {
-        GeckoShadows.reset()
-        shadows()
-        Dashboards::class.java.getDeclaredField("latest").apply { isAccessible = true }.set(null, null)
-        haAuthPrefs()?.auth = null
-        holdRestarts()
-        prefs(KioskPrefs(app))
-        ShadowLog.clear()
-        controller = (if (startIntent == null) Robolectric.buildActivity(main)
-            else Robolectric.buildActivity(main, startIntent)).setup()
-        idle()
+        var isolated = false
+        try {
+            Uplight.bakeOn = { it.run() }
+            GeckoShadows.reset()
+            shadows()
+            Dashboards::class.java.getDeclaredField("latest").apply { isAccessible = true }.set(null, null)
+            finishAuthWork()
+            isolated = true
+            isolateHaAuth(app)
+            // Defer a restart instead of letting it exit the test JVM.
+            restart.setLong(ImprovController, Long.MAX_VALUE)
+            prefs(KioskPrefs(app))
+            ShadowLog.clear()
+            controller = (if (startIntent == null) Robolectric.buildActivity(main)
+                else Robolectric.buildActivity(main, startIntent)).setup()
+            idle()
+        } catch (failure: Throwable) {
+            try {
+                if (isolated) finishAuthWork()
+            } catch (cleanup: Throwable) {
+                failure.addSuppressed(cleanup)
+            } finally {
+                restore()
+            }
+            throw failure
+        }
     }
 
     val activity: MainActivity get() = controller.get()
@@ -182,9 +218,27 @@ class GeckoPinHarness(
     }
 
     override fun close() {
-        haAuthPrefs()?.auth = null
-        controller.pause().stop().destroy()
-        if (haAuthPrefs() != null) HaAuth.signInStored("test over") // read again, as gone: what Home Assistant said of it isn't the next test's
+        if (closed) return
+        closed = true
+        try {
+            if (!activity.isDestroyed) controller.pause().stop().destroy()
+        } finally {
+            try {
+                finishAuthWork()
+                haAuthPrefs()?.let {
+                    it.auth = null
+                    HaAuth.signInStored("test over")
+                }
+            } finally {
+                restore()
+            }
+        }
+    }
+
+    private fun restore() {
+        savedHaAuth.forEach { (name, prev) -> haAuthField(name).set(HaAuth, prev) }
+        HaPageData::class.java.getDeclaredField("space").apply { isAccessible = true }.set(HaPageData, space)
+        restart.setLong(ImprovController, settleUntil)
         Uplight.bakeOn = bakeOn
         forgetRestart()
     }
@@ -197,19 +251,43 @@ class GeckoPinHarness(
     }
 
     companion object {
+        private val HA_AUTH_FIELDS = listOf("http", "dashboardClient", "personClient", "homeFactsClient", "homeProofClient", "prefs", "app")
+        private fun haAuthField(name: String) = HaAuth::class.java.getDeclaredField(name).apply { isAccessible = true }
+
         /** HaAuth's own prefs (process-wide, bound to the first context that initialised it). */
-        fun haAuthPrefs(): KioskPrefs? {
-            val f = HaAuth::class.java.getDeclaredField("prefs").apply { isAccessible = true }
-            return f.get(HaAuth) as KioskPrefs?
+        fun haAuthPrefs(): KioskPrefs? = haAuthField("prefs").get(HaAuth) as KioskPrefs?
+
+        /** Let queued callbacks finish with their own settings and clients. They also take homeLock. */
+        internal fun finishAuthWork() {
+            val field = haAuthField("exec")
+            val previous = synchronized(haAuthField("homeLock").get(HaAuth)!!) {
+                val worker = field.get(HaAuth) as ExecutorService
+                val fresh = HaAuth::class.java.getDeclaredMethod("authThread").apply { isAccessible = true }
+                field.set(HaAuth, fresh.invoke(HaAuth))
+                worker.shutdown()
+                worker
+            }
+            check(previous.awaitTermination(15, TimeUnit.SECONDS)) { "HaAuth worker still busy after 15 seconds" }
         }
 
-        /**
-         * A restart would end the JVM (exitProcess). Holding Improv "busy" makes MainActivity log
-         * `restart deferred` instead, which a test can see.
-         */
-        private fun holdRestarts() {
-            val f = ImprovController::class.java.getDeclaredField("settleUntil").apply { isAccessible = true }
-            f.setLong(ImprovController, Long.MAX_VALUE)
+        private fun isolateHaAuth(app: Application) {
+            val real = UrlConnectionPoster()
+            fun loopback(url: String) = runCatching { URI(url).host }.getOrNull().let { it == "127.0.0.1" || it == "localhost" }
+            haAuthField("http").set(HaAuth, object : HttpPoster {
+                override fun postForm(url: String, body: String) = if (loopback(url)) real.postForm(url, body) else -1 to ""
+                override fun get(url: String, maxBytes: Int) = if (loopback(url)) real.get(url, maxBytes) else -1 to ""
+            })
+            for (name in listOf("dashboardClient", "homeFactsClient", "homeProofClient")) {
+                haAuthField(name).set(HaAuth, { _: String, _: String -> null })
+            }
+            haAuthField("personClient").set(HaAuth, { _: String, _: String -> WhoIs.NoAnswer })
+            haAuthField("prefs").set(HaAuth, KioskPrefs(app))
+            HaAuth.init(app)
+            HaAuth.signInStored("test start")
+            // Only the reset needs a context. MainActivity must bind the real settings on startup.
+            haAuthField("prefs").set(HaAuth, null)
+            haAuthField("app").set(HaAuth, null)
+            HaPageData::class.java.getDeclaredField("space").apply { isAccessible = true }.set(HaPageData, "")
         }
     }
 }

@@ -90,6 +90,12 @@ internal class HaRipple(
         if (corners != null) drawable = null
     }
 
+    // View asks on detach. DrawableWrapper doesn't forward this, leaving Android 8's focus fade
+    // posting frames forever if its weak target is collected before the fade ends.
+    override fun jumpToCurrentState() {
+        drawable?.jumpToCurrentState()
+    }
+
     /** Stops an in-flight ripple behind a newly opened modal overlay so it stops invalidating the shell layer. */
     internal fun cancelAnimation() {
         drawable?.let {

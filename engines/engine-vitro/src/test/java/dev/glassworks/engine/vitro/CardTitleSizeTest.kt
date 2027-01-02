@@ -40,12 +40,14 @@ import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import org.junit.Rule
 
 /** A card's title in the size and color a theme gives it (#4480: `--ha-card-header-font-size`, `--ha-card-header-color`), and what's under it. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = Application::class, qualifiers = "mdpi")
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class CardTitleSizeTest {
+    @get:Rule val graphWork = GraphWorkDrainRule()
     private val activity: Activity = Robolectric.buildActivity(Activity::class.java).setup().get()
     private val store = EntityStore().apply { putLocal(EntityState("light.a", "on", mapOf("friendly_name" to "Lamp"))) }
 

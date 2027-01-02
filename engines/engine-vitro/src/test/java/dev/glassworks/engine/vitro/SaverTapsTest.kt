@@ -38,6 +38,7 @@ import java.time.Duration
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = Application::class, qualifiers = "w960dp-h480dp-land-mdpi")
 class SaverTapsTest {
+    @get:Rule val graphWork = GraphWorkDrainRule()
     @get:Rule val mainThread = MainThreadChecks()
     @get:Rule val noFrontendFetch = NoHaFrontendFetch()
 

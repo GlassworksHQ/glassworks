@@ -44,12 +44,14 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import org.junit.Rule
 
 /** What the logbook card shows as its stream loads, fails, grows and ages (`ha-logbook`, frontend 20261125.5), #3708 to #3710. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = Application::class, qualifiers = "w800dp-h800dp-hdpi")
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class LogbookCardFeedTest {
+    @get:Rule val graphWork = GraphWorkDrainRule()
     private class Sub(val msg: JSONObject, val event: (JSONObject, Boolean) -> Unit, val error: (JSONObject?) -> Unit)
 
     private val activity: Activity by lazy { Robolectric.buildActivity(Activity::class.java).setup().get() }

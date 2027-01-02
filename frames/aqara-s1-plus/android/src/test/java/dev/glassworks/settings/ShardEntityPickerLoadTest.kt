@@ -30,6 +30,8 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import java.nio.file.Files
+import org.junit.Rule
+import dev.glassworks.ui.LightInPlace
 
 /**
  * An entity picker whose first read of Home Assistant's entities is slow (#2491, Codacy on #2558): both surfaces say it's
@@ -40,6 +42,7 @@ import java.nio.file.Files
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = Application::class)
 class ShardEntityPickerLoadTest {
+    @get:Rule val light = LightInPlace()
     private val app = RuntimeEnvironment.getApplication()
     private val queued = ArrayList<Runnable>()
     private val slow = ShardEntityList({ listOf("light.porch" to "Porch", "light.hallway" to "Hallway") }, inBackground = { queued += it })

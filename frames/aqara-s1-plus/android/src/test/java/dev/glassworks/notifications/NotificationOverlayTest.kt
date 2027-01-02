@@ -51,11 +51,13 @@ import dev.glassworks.ui.OverlayStage
 import org.junit.Rule
 import java.time.Duration
 import java.util.concurrent.CompletableFuture
+import dev.glassworks.ui.LightInPlace
 
 /** The overlay sends taps back to the hub, opens and closes full-screen views, and handles Back. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = Application::class, qualifiers = "w960dp-h480dp-land-hdpi")
 class NotificationOverlayTest {
+    @get:Rule val lightInPlace = LightInPlace()
     @get:Rule val screens = EndsScreens()
     @get:Rule val frames = FreshFrames()
     private val hub = NotificationsHub()

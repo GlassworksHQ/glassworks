@@ -16,6 +16,8 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.junit.Rule
+import dev.glassworks.ui.LightInPlace
 
 /**
  * #691: the voice overlay follows a theme picked while it is attached, also after a garbage collection. Its listener
@@ -24,6 +26,7 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = Application::class, qualifiers = "w960dp-h480dp-land-hdpi")
 class VoiceThemeFollowTest {
+    @get:Rule val light = LightInPlace()
 
     private fun palette(v: VoiceOverlay): Themes.Palette =
         VoiceOverlay::class.java.getDeclaredField("palette").apply { isAccessible = true }.get(v) as Themes.Palette

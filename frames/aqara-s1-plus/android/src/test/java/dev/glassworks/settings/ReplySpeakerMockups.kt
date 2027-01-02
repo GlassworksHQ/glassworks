@@ -29,6 +29,8 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.io.File
+import org.junit.Rule
+import dev.glassworks.ui.LightInPlace
 
 /**
  * **Replies** on the Assist page (#5423), on the panel and as the Manage page's HTML, in a home with many players: no speaker, a Sonos,
@@ -40,6 +42,7 @@ import java.io.File
 @Config(sdk = [34], application = Application::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class ReplySpeakerMockups {
+    @get:Rule val light = LightInPlace()
     private val app = RuntimeEnvironment.getApplication()
     private val panes = PaneFixtures(app)
     private val started = ArrayList<AssistPane>()

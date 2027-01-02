@@ -34,24 +34,47 @@ import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.HaFieldFocus
 import dev.glassworks.engine.vitro.ui.VitroView
+import dev.glassworks.testing.FreshFrames
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
-import org.robolectric.shadows.ShadowLooper
-import java.util.concurrent.TimeUnit
+import org.robolectric.shadows.ShadowChoreographer
+import java.time.Duration
 
 /** A tap next to the field somebody types in leaves it, as in a browser: its text goes out once, and the keyboard goes. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [26, 34], application = Application::class)
 class TapElsewhereTest {
-    private val activity: Activity by lazy { Robolectric.buildActivity(Activity::class.java).setup().windowFocusChanged(true).get() }
+    @get:Rule val frames = FreshFrames()
+
+    private lateinit var activity: Activity
+
+    @Before fun controlFrames() {
+        // Robolectric needs the first traversal to attach the window before it can give it focus.
+        activity = Robolectric.buildActivity(Activity::class.java).setup().windowFocusChanged(true).get()
+        ShadowChoreographer.setPaused(true)
+        ShadowChoreographer.setFrameDelay(Duration.ofMillis(16))
+    }
+
+    private fun advance(ms: Long = 16) {
+        val deadline = System.nanoTime() + java.util.concurrent.TimeUnit.SECONDS.toNanos(10)
+        var left = ms
+        while (left > 0) {
+            val step = minOf(left, 16L)
+            idleMainFor(step, deadline)
+            left -= step
+        }
+    }
+
     private val store = EntityStore()
     private val calls = ArrayList<String>()
     private lateinit var frame: TouchedFrame
@@ -84,11 +107,11 @@ class TapElsewhereTest {
 
     private fun settle() {
         repeat(3) {
-            ShadowLooper.idleMainLooper()
+            advance()
             frame.measure(View.MeasureSpec.makeMeasureSpec(1440, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(900, View.MeasureSpec.EXACTLY))
             frame.layout(0, 0, 1440, 900)
         }
-        ShadowLooper.idleMainLooper()
+        advance()
     }
 
     private fun all(from: View): List<View> = listOf(from) + ((from as? ViewGroup)?.let { g -> (0 until g.childCount).flatMap { all(g.getChildAt(it)) } } ?: emptyList())
@@ -114,7 +137,7 @@ class TapElsewhereTest {
         val down = SystemClock.uptimeMillis()
         send(frame, MotionEvent.ACTION_DOWN, x, y, down)
         send(frame, MotionEvent.ACTION_UP, x, y, down)
-        ShadowLooper.idleMainLooper()
+        advance()
     }
 
     private fun drag(x: Float, y: Float) {
@@ -122,7 +145,7 @@ class TapElsewhereTest {
         send(frame, MotionEvent.ACTION_DOWN, x, y, down)
         for (i in 1..6) send(frame, MotionEvent.ACTION_MOVE, x, y - 20f * i, down)
         send(frame, MotionEvent.ACTION_UP, x, y - 120f, down)
-        ShadowLooper.idleMainLooper()
+        advance()
     }
 
     /** Somebody types [text] with the keyboard open. */
@@ -130,7 +153,7 @@ class TapElsewhereTest {
         assertTrue(requestFocus())
         keyboard.showSoftInput(this, 0)
         setText(text)
-        ShadowLooper.idleMainLooper()
+        advance()
         assertTrue(shadowOf(keyboard).isSoftInputVisible)
     }
 
@@ -181,7 +204,7 @@ class TapElsewhereTest {
         val vv = page(row("input_datetime.alarm"))
         vv.fields[0].types("07")
         vv.fields[1].let { tap(it); it.requestFocus() }
-        ShadowLooper.idleMainLooper()
+        advance()
         assertEquals("$calls", 1, calls.size)
         assertTrue("the keyboard stays for the next field", shadowOf(keyboard).isSoftInputVisible)
     }
@@ -219,7 +242,7 @@ class TapElsewhereTest {
         val vv = page(row("input_text.note"))
         vv.fields.single().types("new")
         vv.fields.single().onEditorAction(EditorInfo.IME_ACTION_DONE)
-        ShadowLooper.idleMainLooper()
+        advance()
         tapNothing()
         assertEquals("$calls", 1, calls.size)
     }
@@ -236,7 +259,7 @@ class TapElsewhereTest {
         val down = SystemClock.uptimeMillis()
         send(frame, MotionEvent.ACTION_DOWN, 1430f, 890f, down)
         send(frame, MotionEvent.ACTION_CANCEL, 1430f, 890f, down)
-        ShadowLooper.idleMainLooper()
+        advance()
         assertTrue(field.isFocused)
         assertTrue(shadowOf(keyboard).isSoftInputVisible)
         assertEquals(emptyList<String>(), calls)
@@ -251,11 +274,11 @@ class TapElsewhereTest {
         assertLeft(field)
         assertEquals(emptyList<String>(), calls)
         state("input_text.pin", "9999", "min" to 0, "max" to 100, "mode" to "password")
-        ShadowLooper.idleMainLooper()
+        advance()
         assertEquals("it waits in its field", "5678", field.text.toString())
         field.requestFocus()
         field.onEditorAction(EditorInfo.IME_ACTION_DONE)
-        ShadowLooper.idleMainLooper()
+        advance()
         assertEquals("$calls", 1, calls.size)
         assertTrue("$calls", "5678" in calls.single())
     }
@@ -299,7 +322,7 @@ class TapElsewhereTest {
         val window = dialog.window!!
         window.asksForInput(activity)
         dialog.show()
-        ShadowLooper.idleMainLooper()
+        advance()
         field.editor.types("Milk")
         val down = SystemClock.uptimeMillis()
         val (x, y) = root.width - 5f to root.height - 5f
@@ -308,7 +331,7 @@ class TapElsewhereTest {
             window.callback.dispatchTouchEvent(e)
             e.recycle()
         }
-        ShadowLooper.idleMainLooper()
+        advance()
         assertEquals(listOf("Milk"), sent)
         assertFalse(field.editor.isFocused)
         dialog.dismiss()
@@ -324,7 +347,7 @@ class TapElsewhereTest {
     private fun VitroView.typesAndScrollsAway(text: String): Int {
         fields.first().types(text)
         currentScroll()!!.scrollTo(0, 100_000)
-        ShadowLooper.idleMainLooper()
+        advance()
         return currentScroll()!!.scrollY.also { assertTrue("the page scrolls", it > 300) }
     }
 
@@ -342,7 +365,7 @@ class TapElsewhereTest {
             tap(last)
             assertEquals("$entity: the page stays", before, vv.currentScroll()!!.scrollY)
             vv.currentScroll()!!.requestLayout()
-            ShadowLooper.idleMainLooper()
+            advance()
             assertEquals("$entity: after the next layout too", before, vv.currentScroll()!!.scrollY)
             assertEquals("$entity: $touched", listOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_UP), touched.map { it.first })
             assertEquals("$entity: both where the finger was", touched[0].second, touched[1].second, 0f)
@@ -361,12 +384,12 @@ class TapElsewhereTest {
                 state("light.lamp", "on", "brightness" to 77, "supported_color_modes" to listOf("brightness"), "color_mode" to "brightness")
                 val vv = page(stack(row("input_number.level"), filler, card))
                 if (typing) vv.typesAndScrollsAway("7") else vv.currentScroll()!!.scrollTo(0, 100_000)
-                ShadowLooper.idleMainLooper()
+                advance()
                 val v = vv.shown().first { it.javaClass.simpleName == slider }
                 calls.clear()
                 val (x, y) = middle(v)
                 tap(x + v.width * 0.25f, y - v.height * 0.25f)
-                ShadowLooper.idleMainLooper(3, TimeUnit.SECONDS)
+                advance(3_000)
                 return calls.filter { "light" in it }
             }
             val plain = sent(typing = false)
@@ -477,7 +500,7 @@ class TapElsewhereTest {
         vv.fields.single().types("new")
         val tab = vv.tab("Other")
         assertTrue(tab.requestFocusFromTouch())
-        ShadowLooper.idleMainLooper()
+        advance()
         for (action in listOf(KeyEvent.ACTION_DOWN, KeyEvent.ACTION_UP)) tab.dispatchKeyEvent(KeyEvent(action, KeyEvent.KEYCODE_ENTER))
         settle()
         assertEquals(1, vv.currentViewIndex)
@@ -502,7 +525,7 @@ class TapElsewhereTest {
         val at = IntArray(2).also(frame::getLocationInWindow)
         val under = frame.rootView.height - at[1] - frame.height
         frame.dispatchApplyWindowInsets(WindowInsets.Builder().setInsets(WindowInsets.Type.ime(), Insets.of(0, 0, 0, px + under)).build())
-        ShadowLooper.idleMainLooper()
+        advance()
     }
 
     /** Passwords and codes go out on Done or their own button alone, whichever way their field is left. */
@@ -513,7 +536,7 @@ class TapElsewhereTest {
             "a tap" to { tapNothing() },
             "a web card" to { tap(webCard()) },
             "TalkBack on a tab" to { it.tab("Other").talkBackClicks() },
-            "a keyboard" to { vv -> vv.tab("Other").let { it.requestFocusFromTouch(); ShadowLooper.idleMainLooper(); it.performClick() } },
+            "a keyboard" to { vv -> vv.tab("Other").let { it.requestFocusFromTouch(); advance(); it.performClick() } },
             "Back" to { HaFieldFocus.leaveIn(frame) },
             "the panel itself" to { it.navigateToView("other") },
             "a turn" to { frame.measure(exactly(900), exactly(1440)); frame.layout(0, 0, 900, 1440) },
@@ -524,7 +547,7 @@ class TapElsewhereTest {
             vv.fields.first().types("5678")
             leave(vv)
             settle()
-            ShadowLooper.idleMainLooper(5, TimeUnit.SECONDS)
+            advance(5_000)
             assertEquals("$name, $card", emptyList<String>(), calls)
         }
     }

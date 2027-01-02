@@ -32,6 +32,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowLooper
+import org.junit.Rule
 
 /**
  * A YAML key left empty (`color:`) arrives as JSON `null`, which Android's org.json reads as the text "null" (#1659).
@@ -42,6 +43,7 @@ import org.robolectric.shadows.ShadowLooper
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = Application::class, qualifiers = "w800dp-h600dp-land-mdpi")
 class NullConfigKeysTest : NullConfigFixture() {
+    @get:Rule val graphWork = GraphWorkDrainRule()
     /** What a card shows: its texts, and its icons with their colors. */
     private fun drawn(v: View): List<String> = all(v).mapNotNull {
         when {

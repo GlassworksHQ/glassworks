@@ -24,11 +24,13 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import java.time.Duration
+import dev.glassworks.ui.LightInPlace
 
 /** The real music halo layer: it shows only when asked, lets the dashboard have every touch around its tab, and closes. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = Application::class, qualifiers = "w960dp-h480dp-land-hdpi")
 class MusicOverlayTest {
+    @get:Rule val light = LightInPlace()
     @get:Rule val screens = EndsScreens()
     @get:Rule val frames = FreshFrames()
 

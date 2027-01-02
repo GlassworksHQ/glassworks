@@ -47,6 +47,8 @@ import android.os.Looper
 import java.io.File
 import java.nio.file.Files
 import java.util.concurrent.TimeUnit
+import org.junit.Rule
+import dev.glassworks.engine.vitro.GraphWorkDrainRule
 
 /**
  * Unit and synthetic report tests for action dialogs on the device runner (#2212):
@@ -57,6 +59,7 @@ import java.util.concurrent.TimeUnit
 @Config(sdk = [34], application = Application::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class DeviceActionDialogReportTest {
+    @get:Rule val graphWork = GraphWorkDrainRule()
 
     @After
     fun cleanup() {

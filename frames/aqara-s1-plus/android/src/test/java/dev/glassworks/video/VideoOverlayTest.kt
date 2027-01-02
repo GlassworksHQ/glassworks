@@ -36,11 +36,13 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import dev.glassworks.ui.LightInPlace
 
 /** The real overlay through a whole item: it draws each state, takes taps, and never re-enters itself (a stack overflow on a panel once). */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = Application::class, qualifiers = "w960dp-h480dp-land-hdpi")
 class VideoOverlayTest {
+    @get:Rule val light = LightInPlace()
     @get:Rule val screens = EndsScreens()
     private class Controls : VideoControls {
         var closed = 0; var toggled = 0; var retried = 0

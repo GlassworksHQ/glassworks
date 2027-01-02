@@ -22,6 +22,8 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import dev.glassworks.s1.PanePrefs
+import org.junit.Rule
+import dev.glassworks.ui.LightInPlace
 
 /**
  * The generic app's Diagnostics page in portrait at 1080x1920 (the lululemon Mirror's glass, a tablet stood up), on
@@ -33,6 +35,7 @@ import dev.glassworks.s1.PanePrefs
 @Config(sdk = [34], application = Application::class, qualifiers = "w540dp-h960dp-port-xhdpi")
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class DiagnosticsMockups {
+    @get:Rule val light = LightInPlace()
     private val app = RuntimeEnvironment.getApplication()
     private val panes = PaneFixtures(app)
 

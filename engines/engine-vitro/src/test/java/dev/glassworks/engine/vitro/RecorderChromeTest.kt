@@ -39,12 +39,14 @@ import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import org.junit.Rule
 
 /** Shared Activity and History chrome against the 1.5x GeckoView crops in #2285. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = Application::class, qualifiers = "w1080dp-h720dp-hdpi")
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class RecorderChromeTest {
+    @get:Rule val graphWork = GraphWorkDrainRule()
     private val activity by lazy { Robolectric.buildActivity(Activity::class.java).setup().get() }
 
     private fun panel(dark: Boolean = false, vars: Map<String, String> = emptyMap(), path: String = "/logbook"): LogbookPanelView {

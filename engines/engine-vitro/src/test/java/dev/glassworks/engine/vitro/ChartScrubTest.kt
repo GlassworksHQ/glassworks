@@ -43,12 +43,14 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import org.junit.Rule
 
 /** What's kept while a finger goes along a history chart: the chart under the line as one layer, and what the box says. */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [34], application = Application::class, qualifiers = "w1000dp-h700dp-mdpi")
 class ChartScrubTest {
+    @get:Rule val graphWork = GraphWorkDrainRule()
     private val now = 1_765_382_400_000L
     private val hour = 3_600_000L
     private val activity = Robolectric.buildActivity(Activity::class.java).setup().get()

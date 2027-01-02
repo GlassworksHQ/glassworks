@@ -14,12 +14,15 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import dev.glassworks.ui.Mockup
+import org.junit.Rule
+import dev.glassworks.ui.LightInPlace
 
 /** A pane's page in the approved layout (2026-11-15), at the S1's size: cards of rows, values on the right. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = Application::class, qualifiers = "w960dp-h480dp-land-hdpi")
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class PanePageLayoutTest {
+    @get:Rule val light = LightInPlace()
     @Before fun interFromSources() = Mockup.interFromSources()
 
     private val page = SettingsSection("assist", "Voice", listOf(

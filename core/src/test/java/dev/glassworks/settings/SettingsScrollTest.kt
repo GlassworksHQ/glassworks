@@ -14,9 +14,12 @@ import android.widget.FrameLayout
 import android.widget.ImageView
 import dev.glassworks.pane.SettingsItem
 import dev.glassworks.pane.SettingsSection
+import dev.glassworks.ui.Uplight
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
@@ -31,6 +34,9 @@ import java.io.ByteArrayOutputStream
 @Config(sdk = [34], qualifiers = "w960dp-h480dp-land-hdpi")
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class SettingsScrollTest {
+    private val bakeOn = Uplight.bakeOn
+    @Before fun lightInPlace() { Uplight.bakeOn = { it.run() } }
+    @After fun lightAsItWas() { Uplight.bakeOn = bakeOn }
 
     private fun views(root: View): Sequence<View> = generateSequence(listOf(root)) { level ->
         level.flatMap { v ->

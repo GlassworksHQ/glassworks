@@ -68,6 +68,7 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.util.Date
 import java.util.TimeZone
+import org.junit.Rule
 
 /**
  * The built-in cards and `entities` rows Vitro draws natively since they stopped sending their view to HA's frontend
@@ -76,6 +77,7 @@ import java.util.TimeZone
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = Application::class)
 class NativeCardsAndRowsTest {
+    @get:Rule val graphWork = GraphWorkDrainRule()
     /** The picture loads a test starts are all back before the next test: one in flight lands in its looper (D28). */
     private val pendingImagesBefore = dev.glassworks.engine.vitro.ui.VitroCardContext.pendingImageLoads.get()
 

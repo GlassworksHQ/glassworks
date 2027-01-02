@@ -41,12 +41,14 @@ import org.robolectric.annotation.GraphicsMode
 import java.util.Calendar
 import java.util.Locale
 import java.util.TimeZone
+import org.junit.Rule
 
 /** `statistics-graph` `period: month` axis interval and month-label formatting (#3358). */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = Application::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class StatisticsGraphMonthPeriodTest {
+    @get:Rule val graphWork = GraphWorkDrainRule()
     private val prevTz = TimeZone.getDefault()
     private val prevLocale = Locale.getDefault()
 

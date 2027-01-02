@@ -34,6 +34,8 @@ import dev.glassworks.settings.S1Settings
 import dev.glassworks.ui.Mockup
 import java.net.URLEncoder
 import dev.glassworks.s1.manage.S1Manage
+import org.junit.Rule
+import dev.glassworks.ui.LightInPlace
 
 /**
  * #242: the panel and the Manage page show the same settings, editable on both, from one model. Walks every
@@ -44,6 +46,7 @@ import dev.glassworks.s1.manage.S1Manage
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = Application::class, qualifiers = "w960dp-h480dp-land-hdpi")
 class PanelManageParityTest {
+    @get:Rule val light = LightInPlace()
     private val app = RuntimeEnvironment.getApplication()
     private val panes = PaneFixtures(app)
 
