@@ -93,7 +93,7 @@
     },
     "recoveryNote": {
       "title": "Kiln może nie działać z niektórymi chińskimi panelami S1 Plus",
-      "body": "Niektóre chińskie panele S1 Plus (JYMKP01LM) nie pojawiają się przez USB w trybie odzyskiwania, więc Kiln nie może na nich przeprowadzić instalacji. Jak dotąd zgłoszono to dla 1223, 1623 i 2523 — sprawdź cztery cyfry obok NPD0222WSK01 na płytce. Na panelu, który się nie pojawia, nic się nie zmienia.",
+      "body": "Niektóre chińskie panele S1 Plus (JYMKP01LM) nie pojawiają się przez USB w trybie odzyskiwania, więc Kiln nie może na nich przeprowadzić instalacji. Jak dotąd zgłoszono to dla 1223, 1623 i 2523. Sprawdź cztery cyfry obok NPD0222WSK01 na płytce. Na panelu, który się nie pojawia, nic się nie zmienia.",
       "link": {
         "text": "Śledź zgłoszenie #971"
       }

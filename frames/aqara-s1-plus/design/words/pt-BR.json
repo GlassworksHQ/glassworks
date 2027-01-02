@@ -92,7 +92,7 @@
     },
     "recoveryNote": {
       "title": "O Kiln pode não funcionar com alguns painéis S1 Plus chineses",
-      "body": "Alguns painéis S1 Plus chineses (JYMKP01LM) não aparecem por USB no modo de recuperação, então o Kiln não consegue fazer a instalação neles. Até agora isso foi relatado com 1223, 1623 e 2523 — veja os quatro dígitos ao lado de NPD0222WSK01 na placa. Nada é alterado em um painel que não aparece.",
+      "body": "Alguns painéis S1 Plus chineses (JYMKP01LM) não aparecem por USB no modo de recuperação, então o Kiln não consegue fazer a instalação neles. Até agora isso foi relatado com 1223, 1623 e 2523. Veja os quatro dígitos ao lado de NPD0222WSK01 na placa. Nada é alterado em um painel que não aparece.",
       "link": {
         "text": "Acompanhar a issue #971"
       }

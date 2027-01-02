@@ -86,7 +86,7 @@
     },
     "recoveryNote": {
       "title": "Kiln werkt mogelijk niet met sommige Chinese S1 Plus-panelen",
-      "body": "Sommige Chinese S1 Plus-panelen (JYMKP01LM) verschijnen in herstelmodus niet via USB, waardoor Kiln er niet op kan installeren. Tot nu toe is dit gemeld bij 1223, 1623 en 2523 — kijk naar de vier cijfers naast NPD0222WSK01 op de printplaat. Op een paneel dat niet verschijnt wordt niets gewijzigd.",
+      "body": "Sommige Chinese S1 Plus-panelen (JYMKP01LM) verschijnen in herstelmodus niet via USB, waardoor Kiln er niet op kan installeren. Tot nu toe is dit gemeld bij 1223, 1623 en 2523. Kijk naar de vier cijfers naast NPD0222WSK01 op de printplaat. Op een paneel dat niet verschijnt wordt niets gewijzigd.",
       "link": {
         "text": "Volg issue #971"
       }

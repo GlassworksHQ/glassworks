@@ -90,7 +90,7 @@
     },
     "recoveryNote": {
       "title": "Puede que Kiln no funcione con algunos paneles chinos S1 Plus",
-      "body": "Algunos paneles chinos S1 Plus (JYMKP01LM) no aparecen por USB en modo de recuperación, así que Kiln no puede hacer la instalación en ellos. Hasta ahora se ha notificado con 1223, 1623 y 2523 — mira las cuatro cifras junto a NPD0222WSK01 en la placa. No se cambia nada en un panel que no aparece.",
+      "body": "Algunos paneles chinos S1 Plus (JYMKP01LM) no aparecen por USB en modo de recuperación, así que Kiln no puede hacer la instalación en ellos. Hasta ahora se ha notificado con 1223, 1623 y 2523. Mira las cuatro cifras junto a NPD0222WSK01 en la placa. No se cambia nada en un panel que no aparece.",
       "link": {
         "text": "Seguir el tema #971"
       }

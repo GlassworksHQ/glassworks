@@ -52,7 +52,7 @@
     },
     "recoveryNote": {
       "title": "Kiln may not work with some Chinese S1 Plus panels",
-      "body": "Some Chinese S1 Plus panels (JYMKP01LM) don’t show up over USB in recovery mode, so Kiln can’t install on them. So far this has been reported with 1223, 1623, and 2523 — look at the four digits next to NPD0222WSK01 on the board. Nothing is changed on a panel that doesn’t show up.",
+      "body": "Some Chinese S1 Plus panels (JYMKP01LM) don’t show up over USB in recovery mode, so Kiln can’t install on them. So far this has been reported with 1223, 1623, and 2523. Look at the four digits next to NPD0222WSK01 on the board. Nothing is changed on a panel that doesn’t show up.",
       "scope": "recovery",
       "link": { "text": "Follow issue #971", "href": "https://github.com/GlassworksHQ/glassworks/issues/971" }
     },
