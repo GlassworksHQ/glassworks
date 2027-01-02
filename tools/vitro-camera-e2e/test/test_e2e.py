@@ -8,11 +8,13 @@ import http.client
 import json
 import os
 import socket
+import subprocess
 import sys
 import tempfile
 import threading
 import time
 import unittest
+from unittest import mock
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 TOOL = os.path.dirname(HERE)
@@ -412,6 +414,78 @@ class Silent(unittest.TestCase):
         """A reconnect: the session that asked for sound is gone, and the one after it didn't ask."""
         with self.assertRaisesRegex(e2e.Fail, "asked for its sound"):
             self.check(name="webrtc", sound=0, ever=12)
+
+
+class SteadyNetwork(unittest.TestCase):
+    """Wi-Fi goes off before the first camera, and the test waits until it has."""
+
+    def device(self, wifi_on, addresses, qemu="1\n\n"):
+        dev, asked, left = e2e.Device("adb"), [], list(addresses)
+
+        def shell(cmd, **_):
+            asked.append(cmd)
+            if cmd.startswith("getprop"):
+                return qemu
+            if cmd.startswith("settings get"):
+                return wifi_on + "\n"
+            return left.pop(0) if cmd.startswith("ip ") and left else ""
+
+        dev.shell = shell
+        return dev, asked
+
+    def test_wifi_goes_off_and_is_remembered(self):
+        for value, was in (("1", True), ("2", True), ("0", False), ("null", False)):
+            dev, asked = self.device(value, [])
+            self.assertEqual(dev.steady_network(), was)
+            self.assertIn("svc wifi disable", asked)
+
+    def test_a_real_panels_wifi_is_left_alone(self):
+        """Over network adb it's the only way in."""
+        for qemu in ("\n\n", "0\n0\n", ""):
+            dev, asked = self.device("1", [], qemu)
+            with mock.patch.object(e2e, "log") as said:
+                self.assertFalse(dev.steady_network())
+            self.assertEqual([c for c in asked if not c.startswith("getprop")], [])
+            self.assertIn("would look like a leak", said.call_args.args[0])
+
+    def test_it_waits_until_wifi_is_gone(self):
+        dev, asked = self.device("1", ["21: wlan0    inet 192.0.2.7/24"] * 2)
+        with mock.patch.object(e2e.time, "sleep"):
+            dev.steady_network()
+        self.assertEqual(len([c for c in asked if c.startswith("ip ")]), 3)
+
+    def test_wifi_that_stays_fails(self):
+        dev, asked = self.device("1", ["21: wlan0    inet 192.0.2.7/24"] * 2)
+        with self.assertRaisesRegex(RuntimeError, "still connected"):
+            dev.steady_network(timeout=-1)
+        dev.wifi_back()
+        self.assertEqual(asked[-1], "svc wifi enable")
+
+    def test_wifi_comes_back_when_adb_fails(self):
+        """Once while it waits for Wi-Fi to go, once while it stops the app."""
+        for broken in ("ip ", "am force-stop"):
+            dev, asked = self.device("1", [])
+            plain = dev.shell
+
+            def shell(cmd, plain=plain, broken=broken, **kw):
+                if cmd.startswith(broken):
+                    raise subprocess.TimeoutExpired(cmd, 60)
+                return plain(cmd, **kw)
+
+            dev.shell, dev.api = shell, lambda: 29
+            with tempfile.TemporaryDirectory() as out, mock.patch.object(e2e, "Device", return_value=dev), \
+                    mock.patch.object(e2e, "run_one", return_value=True), \
+                    mock.patch.object(sys, "argv", ["e2e.py", "--transports", "hls", "--out", out]):
+                with self.assertRaises(subprocess.TimeoutExpired):
+                    e2e.main()
+                self.assertEqual(os.listdir(out), ["results-api29.json"])
+            self.assertEqual(asked[-1], "svc wifi enable")
+
+    def test_the_default_network(self):
+        dev = e2e.Device("adb")
+        for text, want in (("x\nActive default network: 101\n", "101"), ("Active default network: none\n", None)):
+            dev.shell = lambda cmd, text=text, **_: text
+            self.assertEqual(dev.default_network(), want)
 
 
 class Threads(unittest.TestCase):

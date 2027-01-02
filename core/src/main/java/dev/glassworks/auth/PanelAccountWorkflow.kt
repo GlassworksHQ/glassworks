@@ -155,7 +155,7 @@ class PanelAccountWorkflow(
             if (createdUser.id in knownIds) {
                 log("panel account createUser returned existing user id")
                 store.writeRecovery(null)
-                return@synchronized Outcome.FailedLeftover(displayName, createdUser.id)
+                return@synchronized Outcome.FailedLeftover(displayName, null)
             }
             if (createdUser.isAdmin || createdUser.isOwner || createdUser.groupIds != listOf(PanelAccountClient.GROUP_USERS)) {
                 log("panel account createUser returned unexpected groups")

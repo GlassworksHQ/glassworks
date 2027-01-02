@@ -340,7 +340,10 @@
   "onboarding.account.failed.title": "To się nie udało",
   "onboarding.account.failed.body": "Konto nie zostało skonfigurowane i nic po nim nie zostało. Panel nadal używa twojego.",
   "onboarding.account.failed.leftover": "Panel nadal używa twojego konta, a w Home Assistant mógł zostać niedokończony użytkownik „{name}”. Możesz go usunąć w Ustawienia → Osoby → Użytkownicy.",
+  "onboarding.account.failed.leftover_uncertain": "Panel nadal używa twojego konta. W Home Assistant mógł zostać użytkownik „{name}”. Jeśli żaden inny panel go nie używa, możesz go usunąć.",
   "onboarding.account.not_ended.title": "Została jeszcze jedna rzecz",
   "onboarding.account.not_ended.body": "Panel używa już własnego konta, ale Home Assistant nie potwierdził zakończenia twojego logowania. Zakończ je w swoim profilu Home Assistant w sekcji Bezpieczeństwo.",
-  "onboarding.account.failed.superseded_leftover": "Logowanie panelu zmieniło się przed zakończeniem konfiguracji i Home Assistant nie mógł potwierdzić usunięcia użytkownika „{name}”. Sprawdź sekcję Osoby w Home Assistant."
+  "onboarding.account.not_ended.uncertain": "Panel nie może jeszcze sprawdzić, czy przełączenie na własne konto się zakończyło. Spróbuj za chwilę ponownie lub kontynuuj teraz.",
+  "onboarding.account.failed.superseded_leftover": "Logowanie panelu zmieniło się przed zakończeniem konfiguracji i Home Assistant nie mógł potwierdzić usunięcia użytkownika „{name}”. Sprawdź sekcję Osoby w Home Assistant.",
+  "onboarding.account.failed.superseded_leftover_uncertain": "Logowanie panelu zmieniło się przed zakończeniem konfiguracji. W Home Assistant mógł zostać użytkownik „{name}”. Jeśli żaden inny panel go nie używa, możesz go usunąć."
 }

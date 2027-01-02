@@ -79,7 +79,9 @@ WEBRTC_LINGER_S = 30
 # - "OkHttp Connecti" and "Okio Watchdog": Android's own HttpURLConnection. A process has one pool, which keeps an idle
 #   connection for the next request for 5 minutes ("OkHttp ConnectionPool" waits for that), and one watchdog for every
 #   timeout. Whatever reads over HTTP first starts them: HA's start page on a cold start, the camera's still on a warm one,
-#   which takes HA's words from its cache and has read nothing by the baseline. A second pool is a client of somebody's own.
+#   which takes HA's words from its cache and has read nothing by the baseline. Android starts another pool when the
+#   default network changes, and the old one goes once its connections are 5 minutes idle: so the network stays the same
+#   while this test runs (steady_network), and a second pool is a client of somebody's own.
 SHARED_THREADS = re.compile(r"^(vitro-img|ExoPlayer:Backg|HwBinder[:_]|Binder[:_]|ConnectivityMan|ConnectivityThr)")
 SINGLE_SHARED_THREADS = frozenset({"vitro-snapshot-", "OkHttp Connecti", "Okio Watchdog"})
 
@@ -98,6 +100,7 @@ class Device:
         # the variables WSLENV names to Windows programs), and would take whichever device it finds.
         # ADB is one executable, never split: its path may have spaces (/mnt/c/Program Files/...).
         self.adb = [adb] + (["-s", serial] if serial else [])
+        self.wifi_was_on = False
 
     def run(self, *args, check=True, timeout=60, binary=False):
         # No stdin: adb (adb.exe from WSL above all) reads it, and would eat a calling script's input.
@@ -125,6 +128,39 @@ class Device:
             if cols and cols[-1] == PKG:
                 return cols[1]
         return None
+
+    def default_network(self):
+        """The id of Android's default network, None without one."""
+        m = re.search(r"Active default network: (\d+)", self.shell("dumpsys connectivity", check=False))
+        return m.group(1) if m else None
+
+    def wifi(self, on):
+        self.shell(f"svc wifi {'enable' if on else 'disable'}", check=False)
+
+    def wifi_connected(self):
+        return bool(self.shell("ip -o -4 addr show wlan0 2>/dev/null", check=False).strip())
+
+    def steady_network(self, timeout=30):
+        """Turns Wi-Fi off, and returns whether it was on. An emulator's joins about 20 s after its start and takes over from
+        mobile data, in the middle of the first camera. The fake is reached over adb either way. Only ever on an emulator:
+        Wi-Fi may be the only way to a real panel."""
+        if not self.is_emulator():
+            log("not an emulator: its Wi-Fi is left alone, and a change of network during the test would look like a leak")
+            return False
+        was = self.shell("settings get global wifi_on", check=False).strip() not in ("", "0", "null")
+        self.wifi_was_on = was
+        self.wifi(False)
+        end = time.monotonic() + timeout
+        while self.wifi_connected():
+            if time.monotonic() > end:
+                raise RuntimeError(f"Wi-Fi is still connected {timeout} s after it was turned off")
+            time.sleep(0.5)
+        return was
+
+    def wifi_back(self):
+        """Turns Wi-Fi on again if [steady_network] found it on, however far that got."""
+        if self.wifi_was_on:
+            self.wifi(True)
 
     def threads(self):
         """The app's thread names. Fails rather than return none: an empty list would pass every leak check."""
@@ -363,6 +399,8 @@ def run_transport(dev, fake, probe, name, base_url, budget_ms, out, seam_require
     if busy:
         raise Fail(f"the fake already serves {busy}: another device or app is playing its cameras; stop it first")
 
+    network = dev.default_network()
+
     # 2. The camera's view: its stream's first frame.
     t0 = time.monotonic()
     dev.open(f"{url}/{name}")
@@ -498,7 +536,9 @@ def run_transport(dev, fake, probe, name, base_url, budget_ms, out, seam_require
         time.sleep(2.0)
     r["threads_left"] = leaked
     if leaked:
-        raise Fail(f"{name}: the stream's threads outlived it: {leaked}")
+        now = dev.default_network()
+        moved = f" (the default network changed from {network} to {now} meanwhile)" if now != network else ""
+        raise Fail(f"{name}: the stream's threads outlived it: {leaked}{moved}")
     dev.png(os.path.join(out, f"{name}-removed.png"))
     fake.get("/vitro-camera-e2e/restore")
     fake.lovelace_updated()
@@ -642,12 +682,16 @@ def main():
     log(f"device API {api}; fake {a.fake}; transports {a.transports}")
     results, failed = [], False
     try:
+        dev.steady_network()
         for name in [t.strip() for t in a.transports.split(",") if t.strip()]:
             failed |= not run_one(dev, fake, probe, name, a, api, results)
     finally:
-        dev.shell(f"am force-stop {PKG}", check=False)
         with open(os.path.join(a.out, f"results-api{api}.json"), "w") as f:
             json.dump(results, f, indent=1)
+        try:
+            dev.shell(f"am force-stop {PKG}", check=False)
+        finally:
+            dev.wifi_back()
     print(json.dumps([{k: r.get(k) for k in ("transport", "api", "ok", "first_frame_ms", "first_frame_since_open_ms", "first_motion_ms",
                                               "resume_first_frame_ms", "resume_first_motion_ms", "error", "seam")}
                       for r in results], indent=1))

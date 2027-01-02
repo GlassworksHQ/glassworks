@@ -1436,7 +1436,8 @@ class SetupOverlay(
         back.contentDescription = T("onboarding.back")
         // Not while the step does what its button asked for: it goes on by itself, and would take whoever left it along.
         val works = (primary in used && primary.waits) ||
-            (m.step == SetupFlow.ACCOUNT && m.account is dev.glassworks.auth.PanelAccountCoordinator.UiState.Working)
+            (m.step == SetupFlow.ACCOUNT && (m.account is dev.glassworks.auth.PanelAccountCoordinator.UiState.Working ||
+                (m.account as? dev.glassworks.auth.PanelAccountCoordinator.UiState.RevokeUnconfirmed)?.busy == true))
         showArrow(input == Input.TOUCH && moment != Moment.HELLO && moment != Moment.ADDED && !covered && m.step != SetupFlow.DONE && !works && (wifiBack || searchBack || inStep != null || previous() != null))
         bindStage(m)
     }

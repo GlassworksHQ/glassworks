@@ -340,7 +340,10 @@
   "onboarding.account.failed.title": "Det gick inte",
   "onboarding.account.failed.body": "Kontot konfigurerades inte och inget finns kvar av det. Panelen använder fortfarande ditt.",
   "onboarding.account.failed.leftover": "Panelen använder fortfarande ditt konto, och Home Assistant kan fortfarande ha kvar den ofärdiga användaren ”{name}”. Du kan ta bort den under Inställningar → Personer → Användare.",
+  "onboarding.account.failed.leftover_uncertain": "Panelen använder fortfarande ditt konto. En användare ”{name}” kan ha blivit kvar i Home Assistant. Om ingen annan panel använder den kan du ta bort den.",
   "onboarding.account.not_ended.title": "En sak återstår",
   "onboarding.account.not_ended.body": "Panelen använder sitt eget konto nu, men Home Assistant bekräftade inte att din inloggning avslutades. Avsluta den i din Home Assistant-profil under Säkerhet.",
-  "onboarding.account.failed.superseded_leftover": "Panelens inloggning ändrades innan konfigurationen blev klar, och Home Assistant kunde inte bekräfta att användaren ”{name}” togs bort. Kontrollera Personer i Home Assistant."
+  "onboarding.account.not_ended.uncertain": "Panelen kan inte kontrollera ännu om bytet till det egna kontot är klart. Försök igen om en stund eller fortsätt så länge.",
+  "onboarding.account.failed.superseded_leftover": "Panelens inloggning ändrades innan konfigurationen blev klar, och Home Assistant kunde inte bekräfta att användaren ”{name}” togs bort. Kontrollera Personer i Home Assistant.",
+  "onboarding.account.failed.superseded_leftover_uncertain": "Panelens inloggning ändrades innan konfigurationen blev klar. En användare ”{name}” kan ha blivit kvar i Home Assistant. Om ingen annan panel använder den kan du ta bort den."
 }

@@ -340,7 +340,10 @@
   "onboarding.account.failed.title": "Cela n’a pas fonctionné",
   "onboarding.account.failed.body": "Le compte n’a pas été configuré et rien n’en reste. Le panneau utilise toujours le tien.",
   "onboarding.account.failed.leftover": "Le panneau utilise toujours le tien, et Home Assistant contient peut-être encore l’utilisateur incomplet « {name} ». Tu peux le supprimer dans Paramètres → Personnes → Utilisateurs.",
+  "onboarding.account.failed.leftover_uncertain": "Le panneau utilise toujours le tien. Un utilisateur « {name} » est peut-être resté dans Home Assistant. Si aucun autre panneau ne l’utilise, supprime-le.",
   "onboarding.account.not_ended.title": "Il reste une chose à faire",
   "onboarding.account.not_ended.body": "Le panneau utilise maintenant son propre compte, mais Home Assistant n’a pas confirmé la fin de ta connexion. Termine-la dans ton profil Home Assistant, sous Sécurité.",
-  "onboarding.account.failed.superseded_leftover": "La connexion du panneau a changé avant la fin de la configuration, et Home Assistant n’a pas pu confirmer la suppression de l’utilisateur « {name} ». Vérifie Personnes dans Home Assistant."
+  "onboarding.account.not_ended.uncertain": "Le panneau ne peut pas encore vérifier si le passage à son propre compte est terminé. Réessaie dans un instant ou continue pour l’instant.",
+  "onboarding.account.failed.superseded_leftover": "La connexion du panneau a changé avant la fin de la configuration, et Home Assistant n’a pas pu confirmer la suppression de l’utilisateur « {name} ». Vérifie Personnes dans Home Assistant.",
+  "onboarding.account.failed.superseded_leftover_uncertain": "La connexion du panneau a changé avant la fin. Un utilisateur « {name} » est peut-être resté dans Home Assistant. Si aucun autre panneau ne l’utilise, tu peux le supprimer."
 }

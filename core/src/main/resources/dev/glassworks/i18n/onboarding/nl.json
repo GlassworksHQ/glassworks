@@ -340,7 +340,10 @@
   "onboarding.account.failed.title": "Dat is niet gelukt",
   "onboarding.account.failed.body": "Het account is niet ingesteld en er is niets van achtergebleven. Het paneel gebruikt nog dat van jou.",
   "onboarding.account.failed.leftover": "Het paneel gebruikt nog dat van jou, en mogelijk staat de onafgemaakte gebruiker “{name}” nog in Home Assistant. Je kunt die verwijderen onder Instellingen → Personen → Gebruikers.",
+  "onboarding.account.failed.leftover_uncertain": "Het paneel gebruikt nog dat van jou. Mogelijk is een gebruiker “{name}” achtergebleven in Home Assistant. Als geen ander paneel die gebruikt, kun je die verwijderen.",
   "onboarding.account.not_ended.title": "Nog één ding te doen",
   "onboarding.account.not_ended.body": "Het paneel gebruikt nu zijn eigen account, maar Home Assistant bevestigde niet dat jouw aanmelding is beëindigd. Beëindig die in je Home Assistant-profiel onder Beveiliging.",
-  "onboarding.account.failed.superseded_leftover": "De aanmelding van het paneel is gewijzigd voordat de configuratie klaar was, en Home Assistant kon niet bevestigen dat de gebruiker “{name}” is verwijderd. Controleer Personen in Home Assistant."
+  "onboarding.account.not_ended.uncertain": "Het paneel kan nog niet controleren of de overstap naar het eigen account klaar is. Probeer het zo opnieuw of ga voorlopig verder.",
+  "onboarding.account.failed.superseded_leftover": "De aanmelding van het paneel is gewijzigd voordat de configuratie klaar was, en Home Assistant kon niet bevestigen dat de gebruiker “{name}” is verwijderd. Controleer Personen in Home Assistant.",
+  "onboarding.account.failed.superseded_leftover_uncertain": "De aanmelding van het paneel veranderde vóór het einde. Mogelijk is een gebruiker “{name}” achtergebleven in Home Assistant. Als geen ander paneel die gebruikt, kun je die verwijderen."
 }

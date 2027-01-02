@@ -340,7 +340,10 @@
   "onboarding.account.failed.title": "That didn't work",
   "onboarding.account.failed.body": "The account wasn't set up, and nothing is left of it. The panel still uses yours.",
   "onboarding.account.failed.leftover": "The panel still uses yours, and Home Assistant may still have the unfinished user “{name}”. You can delete it under Settings → People → Users.",
+  "onboarding.account.failed.leftover_uncertain": "The panel still uses yours. There may be a user “{name}” left over in Home Assistant. If no other panel uses it, you can delete it.",
   "onboarding.account.not_ended.title": "One thing is left to do",
   "onboarding.account.not_ended.body": "The panel uses its own account now, but Home Assistant didn't confirm that your sign-in ended. End it in your Home Assistant profile, under Security.",
-  "onboarding.account.failed.superseded_leftover": "The panel's sign-in changed before setup finished, and Home Assistant couldn't confirm that the user “{name}” was removed. Check People in Home Assistant."
+  "onboarding.account.not_ended.uncertain": "The panel can't check yet whether the switch to its own account finished. Try again in a moment, or continue setup for now.",
+  "onboarding.account.failed.superseded_leftover": "The panel's sign-in changed before setup finished, and Home Assistant couldn't confirm that the user “{name}” was removed. Check People in Home Assistant.",
+  "onboarding.account.failed.superseded_leftover_uncertain": "The panel's sign-in changed before setup finished. There may be a user “{name}” left over in Home Assistant. If no other panel uses it, you can delete it."
 }
