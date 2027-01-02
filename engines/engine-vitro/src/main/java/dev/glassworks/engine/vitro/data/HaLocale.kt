@@ -86,11 +86,23 @@ object HaLocale {
 
     /**
      * The device's zone changed (`ACTION_TIMEZONE_CHANGED`, its new zone's [id] when the broadcast names it): the zone
-     * kept is that one, or the device's default read afresh at the next use.
+     * kept is that one, or the device's default read afresh at the next use. Notifies listeners when the effective zone
+     * changed (i.e. `time_zone` is `local` or HA's server zone is unknown).
      */
     fun deviceZoneChanged(id: String?) {
-        val zone = id?.takeIf { it.isNotBlank() }?.let { TimeZone.getTimeZone(it) }
-        zoneLock.locked { deviceZone = zone }
+        val next = id?.takeIf { it.isNotBlank() }?.let { TimeZone.getTimeZone(it) }
+        val changed = zoneLock.locked {
+            val prev = deviceZone?.id
+            deviceZone = next
+            val after = (next ?: TimeZone.getDefault()).id
+            if (prev != null) prev != after else next != null
+        }
+        if (!changed) return
+        val notify = lock.locked {
+            version++
+            current.timeZone == "local" || serverTimeZone == null
+        }
+        if (notify) notifyListeners()
     }
 
     /** The application the zone receiver is registered with ([watchDeviceZone]). */

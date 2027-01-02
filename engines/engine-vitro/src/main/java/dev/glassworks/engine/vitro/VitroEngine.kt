@@ -815,6 +815,7 @@ class VitroEngine(
             stopPageCallbacks = VitroPageCallbacks.register(
                 activity, { vitroView.activityShown = it; if (!it) cameraTalk.hide() },
                 { cameraTalk.setResumed(it); assist.setResumed(it) }, ::close, vitroView.keptViews,
+                onLocaleChanged = { main.post { if (!disposed) vitroView.setLocale(HaLocale.current, HaLocale.timeZone().id, HaText.version) } },
             )
             vitroView.keptViews.home = { viewOf(start.native(), displayedDashboard, vitroView.dashboard, currentUserId()) }
             networkWake.start()

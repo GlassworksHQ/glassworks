@@ -1026,6 +1026,50 @@ class WeatherCardTest {
         assertTrue("is_daytime: false renders night icon", icons[3].isNight)
     }
 
+    @Test
+    fun weatherCardRefreshesExtremaAcrossMidnightAndWhenUnpausedAfterMidnight() {
+        val savedZone = HaLocale.deviceTimeZone
+        HaLocale.deviceTimeZone = { java.util.TimeZone.getTimeZone("UTC") }
+        try {
+            // 2026-11-12T23:59:00Z -> 60 s before midnight UTC.
+            var now = WeatherForecastHelpers.parseIsoMs("2026-11-12T23:59:00Z")!!
+            val config = AndroidJson("""{"type":"weather-forecast","entity":"weather.home","forecast_type":"daily"}""")
+            val (card, sub) = cardWithSub(config, now = { now })
+            val host = android.widget.FrameLayout(activity).apply { addView(card) }
+            activity.setContentView(host)
+            sub.second!!(listOf(
+                parseFc("2026-11-12T12:00:00Z", "sunny", 15.0, 8.0),
+                parseFc("2026-11-13T12:00:00Z", "rainy", 11.0, 4.0),
+                parseFc("2026-11-14T12:00:00Z", "cloudy", 19.0, 9.0),
+            ))
+            ShadowLooper.idleMainLooper()
+            assertTrue("shows Nov 12 extrema before midnight: ${texts(card)}", texts(card).any { "15" in it && "8" in it })
+
+            // Cross midnight into Nov 13 while visible: midnight timer fires and drops stale Nov 12 extrema for humidity.
+            now += 61_000L
+            org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(61))
+            assertTrue("drops stale Nov 12 extrema after midnight: ${texts(card)}", "82%" in texts(card) && texts(card).none { " / " in it })
+
+            // Deliver forecast starting on Nov 14 while still Nov 13, then pause across Nov 14 midnight.
+            sub.second!!(listOf(
+                parseFc("2026-11-14T12:00:00Z", "cloudy", 19.0, 9.0),
+                parseFc("2026-11-15T12:00:00Z", "sunny", 20.0, 10.0),
+                parseFc("2026-11-16T12:00:00Z", "rainy", 17.0, 7.0),
+            ))
+            ShadowLooper.idleMainLooper()
+            assertTrue("still humidity on Nov 13", "82%" in texts(card))
+            card.setViewHidden(true)
+            now = WeatherForecastHelpers.parseIsoMs("2026-11-14T00:05:00Z")!!
+            org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idleFor(java.time.Duration.ofHours(25))
+            assertTrue("did not update while paused", "82%" in texts(card))
+
+            card.setViewHidden(false)
+            assertTrue("catches up immediately to Nov 14 extrema on unpause: ${texts(card)}", texts(card).any { "19" in it && "9" in it })
+        } finally {
+            HaLocale.deviceTimeZone = savedZone
+        }
+    }
+
     private companion object {
         // 2026-11-12 10:08 local-ish fixed instant.
         const val FIXED_NOW = 1_794_499_680_000L
