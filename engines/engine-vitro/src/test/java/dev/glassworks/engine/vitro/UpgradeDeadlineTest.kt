@@ -11,13 +11,13 @@ import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.IOException
-import java.net.Socket
 import java.net.SocketTimeoutException
+import javax.net.SocketFactory
 
 /** The WebSocket's connection has one time limit, however it's made: waiting for the early one and a second try are in it. */
 class UpgradeDeadlineTest {
     private var now = 0L
-    private val early = EarlySocket.Open(Socket(), null)
+    private val early = EarlySocket.Open(SocketFactory.getDefault().createSocket(), null)
     private val given = ArrayList<Pair<String, Int>>()
 
     private fun connect(claimMs: Long, upgrade: (EarlySocket.Open?) -> String) = HaWsTransport.inOneDeadline(
@@ -38,10 +38,11 @@ class UpgradeDeadlineTest {
     @Test fun withNothingLeftThereIsNoSecondTry() {
         assertThrows(SocketTimeoutException::class.java) { connect(claimMs = 100) { now += 200; throw IOException("closed by the peer") } }
         assertEquals(listOf("claim" to 300, "early" to 200), given)
-        now = 0
-        given.clear()
+    }
+
+    @Test fun anEarlyOneThatComesTooLateIsClosed() {
         assertThrows(SocketTimeoutException::class.java) { connect(claimMs = 300) { "too late" } }
         assertEquals(listOf("claim" to 300), given)
-        assertTrue("and the early one is closed", early.plain.isClosed)
+        assertTrue("the early one is closed", early.plain.isClosed)
     }
 }

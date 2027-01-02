@@ -27,6 +27,7 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 import javax.net.ServerSocketFactory
+import javax.net.SocketFactory
 
 /**
  * Verifies parallel WebSocket TCP pre-connection on [HomeConnection]: opens TCP without sending any bytes before auth,
@@ -142,7 +143,7 @@ class ParallelSocketPreconnectTest {
     @Test
     fun oneStillOnItsWayClosesOnceItsThere() {
         val go = CountDownLatch(1)
-        val made = java.net.Socket()
+        val made = SocketFactory.getDefault().createSocket()
         val socket = EarlySocket("homeassistant.local", 8123, secure = false, keepMs = 60_000) { go.await(); made }
         socket.start(1_000)
         assertNull("not waited for any longer", socket.take(50))
