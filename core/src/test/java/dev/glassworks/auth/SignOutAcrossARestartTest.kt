@@ -10,6 +10,7 @@ import android.content.SharedPreferences
 import dev.glassworks.KioskPrefs
 import dev.glassworks.manage.WhoIs
 import dev.glassworks.pocket.HomesMove
+import dev.glassworks.testing.AuthThread
 import dev.glassworks.testing.FakeAndroidKeyStore
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.CopyOnWriteArrayList
@@ -55,6 +56,7 @@ class SignOutAcrossARestartTest {
     private fun field(name: String) = HaAuth::class.java.getDeclaredField(name).apply { isAccessible = true }
 
     @Before fun setUp() {
+        AuthThread.renew()
         FakeAndroidKeyStore.install()
         for (f in listOf("kiosk", "auth", "homes")) app.getSharedPreferences(f, Context.MODE_PRIVATE).edit().clear().commit()
         HaAuth.init(app)
@@ -236,6 +238,51 @@ class SignOutAcrossARestartTest {
             HaAuth.forgetSignOuts()
             assertEquals(emptyList<String>(), ending())
         }
+    }
+
+    /** Another one is at the address already, and the panel knows it. A sign-in made there since is that one's. */
+    @Test fun oneThatIsKnownToBeThereHearsOnlyOfItsOwn() {
+        for ((id, since) in listOf("id-home" to false, null to false, "id-home" to true)) {
+            tearDown(); setUp()
+            prefs.setHaUrl(HOME, "mdns", id)
+            prefs.apiEncryption = true
+            signIn()
+            val moves = dev.glassworks.discovery.HomeMoves(prefs)
+            assertTrue(prefs.setHaUrl(HOME, "mdns", "id-other", also = moves.sameAddress("id-other", others = true)))
+            assertEquals(true, prefs.leftHome?.here)
+            if (since) { signIn("made-up-2"); idle() } // a sign-in that replaces another ends that one, which isn't this test's
+            revoked.clear()
+            HaAuth.signOut("test")
+            until("through") { (field("inHand").get(HaAuth) as Set<*>).isEmpty() }
+            assertEquals("$id $since", if (since) listOf("$HOME/auth/revoke made-up-2") else emptyList(), revoked.toList())
+        }
+    }
+
+    @Test fun aFactoryResetForgetsWhatIsLeft() {
+        cutWhileWaiting()
+        status = -1
+        HaAuth.finishSignOuts()
+        until("looked") { (field("inHand").get(HaAuth) as Set<*>).isEmpty() }
+        assertTrue(HaAuth.signOutUnfinished)
+        assertTrue(dev.glassworks.settings.S1Settings.clearSettings(prefs, app))
+        assertEquals(emptyList<String>(), ending())
+        assertFalse("nor does the next owner read of it", HaAuth.signOutUnfinished)
+    }
+
+    /** The home in Pocket waits for no Home Assistant. */
+    @Test fun afterARestartTheHomeInPocketGoesFirst() {
+        signIn()
+        assertTrue(HomesMove.toPocket(prefs) && HomesMove.toPanel(prefs))
+        val auth = prefs.auth!!
+        prefs.storeAuth(null, retire = true, ending = auth) // and the app ended here
+        starts()
+        gate = CountDownLatch(1)
+        revoked.clear()
+        HaAuth.finishSignOuts()
+        until("asked") { revoked.size == 1 }
+        assertNull(prefs.homesFile.lent!!.let { prefs.homesFile.signIn(it.id) })
+        gate.countDown()
+        until("done") { ending().isEmpty() }
     }
 
     private fun cutWhileWaiting() {

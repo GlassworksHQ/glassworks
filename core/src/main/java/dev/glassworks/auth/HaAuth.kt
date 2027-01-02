@@ -1923,10 +1923,10 @@ object HaAuth {
         unfinished = true
         val last = ++finishTries >= FINISH_TRIES
         apart {
+            synchronized(homeLock) { left.forEach(::endLentLocked) } // first: that one waits for nobody
             val confirmed = left.filter { runCatching { end(it, "app-restarted") }.getOrDefault(false) }
             synchronized(homeLock) {
                 for (auth in left) {
-                    endLentLocked(auth)
                     if (auth in confirmed || last) settleLocked(auth) else inHand -= auth.refreshToken
                 }
                 if (confirmed.size == left.size) unfinished = false
@@ -1934,8 +1934,8 @@ object HaAuth {
         }
     }
 
-    /** The panel has another Home Assistant: what the one before was to be told stays untold. */
-    fun forgetSignOuts() { if (::prefs.isInitialized) synchronized(homeLock) { prefs.forgetEnding { true } } }
+    /** The panel has another Home Assistant, or starts over: what the one before was to be told stays untold. */
+    fun forgetSignOuts() { if (::prefs.isInitialized) synchronized(homeLock) { prefs.forgetEnding { true }; unfinished = false } }
 
     /** What was there when someone signed out of a home. Another thread may change any of it before their sign-out gets its turn. */
     private class SignOutAsk(val epoch: Long, val token: String?, val context: String?)

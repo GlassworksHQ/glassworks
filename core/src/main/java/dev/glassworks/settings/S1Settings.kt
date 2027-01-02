@@ -178,11 +178,12 @@ object S1Settings {
         var left = false
         if (HaAuth.signedInBase != null) signInLeftAt = -1 // somebody is signed in, by whatever way: what was left was the last one's
         signingOuts.incrementAndGet()
+        val before = HaAuth.signIns
         HaAuth.signOut("panel-settings", leftThere = { left = true }) { ok ->
             signingOuts.decrementAndGet()
             if (ok && left) signInLeftAt = HaAuth.signIns
             val toDo = ok && (signInLeftAt == HaAuth.signIns || HaAuth.signOutUnfinished) // also from the press before this one
-            done(if (!ok) authText("auth.store.cant_remove") else if (toDo && signedOut != null) authText("auth.sign_out.left") else null)
+            done(if (!ok) authText("auth.store.cant_remove").takeIf { HaAuth.signIns == before } /* else somebody has signed in since */ else if (toDo && signedOut != null) authText("auth.sign_out.left") else null)
             if (ok && !toDo && signedOut != null) Handler(Looper.getMainLooper()).post(signedOut)
         }
     }
@@ -218,6 +219,7 @@ object S1Settings {
      */
     fun clearSettings(prefs: KioskPrefs, context: Context, holder: dev.glassworks.discovery.LeftHome? = null): Boolean {
         val app = context.applicationContext
+        HaAuth.forgetSignOuts()
         return (if (holder != null) prefs.resetSettings(holder) else prefs.resetSettings()) && SetupPrefs(app).reset() && HaAuth.forgetPendingSignIns(app) &&
             dev.glassworks.web.HaPageData.forget(app) && ResetFiles.clear(app)
     }

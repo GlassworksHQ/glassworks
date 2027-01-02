@@ -13,6 +13,9 @@ internal class EndingSignIn(val auth: StoredAuth, val haId: String?) {
         /** More than these, and the oldest go: each is a sign-out that Home Assistant never confirmed. */
         private const val MOST = 5
 
+        /** For an id: another one is there now, and nobody knew the one before. No Home Assistant has it. */
+        const val NOBODY_KNOWN = "?"
+
         fun write(all: List<EndingSignIn>): String = JSONArray(all.takeLast(MOST).map { e ->
             JSONObject().put("ha_base", e.auth.haBase).put("client_id", e.auth.clientId).put("refresh_token", e.auth.refreshToken).putOpt("ha_id", e.haId)
         }).toString()

@@ -736,7 +736,7 @@ class KioskPrefs(
         // Even a failed commit publishes the edit in memory. Preserve the sealed bytes as stored.
         val before = authSp.raw.all
         // One that ended goes for good, also while the key store can't open it.
-        val e = if (v == null && signInEnded) authSp.raw.edit() else authSp.edit()
+        val e = if (v == null && ending == null && signInEnded) authSp.raw.edit() else authSp.edit()
         val reset = if (retire) {
             // A panel can borrow any Pocket home's space, including one at another home's host.
             val lent = homesFile.lent
@@ -746,7 +746,7 @@ class KioskPrefs(
         reset?.save(e)
         if (v == null) e.remove("refresh_token").remove("ha_base").remove("client_id")
         else e.putString("refresh_token", v.refreshToken).putString("ha_base", v.haBase).putString("client_id", v.clientId)
-        if (ending != null) e.putString(KEY_ENDING, EndingSignIn.write(endingSignIns().orEmpty() + EndingSignIn(ending, haUrlId)))
+        if (ending != null) e.putString(KEY_ENDING, EndingSignIn.write(endingSignIns().orEmpty() + EndingSignIn(ending, signInsHome())))
         if (!e.commit()) {
             val back = authSp.raw.edit()
             for (key in listOf("refresh_token", "ha_base", "client_id", KEY_ENDING)) back.putString(key, before[key] as String?)
@@ -759,6 +759,9 @@ class KioskPrefs(
         if (v != null && leftHome != null) sp.edit().putBoolean(NEW_SIGN_IN, true).commit()
         forgetNameInHome()
     }
+
+    /** Whose the stored sign-in is, by the id its Home Assistant announces: the earlier one's while another is at the same address, unless it was made since. */
+    private fun signInsHome(): String? = leftHome?.takeIf { it.here && !sp.getBoolean(NEW_SIGN_IN, false) }?.let { it.id ?: EndingSignIn.NOBODY_KNOWN } ?: haUrlId
 
     /**
      * The sign-ins somebody signed out of on this wall panel that aren't ended in Home Assistant yet, sealed. Nobody is signed in

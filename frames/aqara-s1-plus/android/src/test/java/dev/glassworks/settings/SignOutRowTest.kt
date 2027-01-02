@@ -268,6 +268,23 @@ class SignOutRowTest {
         assertTrue(open("one").isEnabled)
     }
 
+    /** Somebody signs in again before Home Assistant has answered: the one before did go, and nothing is wrong. */
+    @Test fun aSignInMeanwhileIsNoProblemOfTheSignOut() {
+        signIn()
+        val gate = java.util.concurrent.CountDownLatch(1)
+        ha.removeContext("/auth/revoke")
+        ha.createContext("/auth/revoke") { x -> gate.await(8, java.util.concurrent.TimeUnit.SECONDS); x.sendResponseHeaders(200, -1); x.close() }
+        val said = CopyOnWriteArrayList<String>()
+        try {
+            (row() as SettingsItem.Action).run { said += it.toString() }
+            prefs.auth = StoredAuth(base, "http://192.0.2.10:8099/", "made-up-next-token")
+            HaAuth.signInStored("Signed in again")
+        } finally { gate.countDown() }
+        until("answered") { said.isNotEmpty() }
+        assertEquals(listOf("null"), said.toList())
+        assertEquals("made-up-next-token", prefs.auth?.refreshToken)
+    }
+
     /** The app ended before Home Assistant had answered: the page says what's left to do there, as it would have without that. */
     @Test fun afterARestartTheRowSaysWhatIsLeftToDoToo() {
         signIn()
