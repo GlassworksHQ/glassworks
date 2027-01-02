@@ -133,6 +133,7 @@ class ShardHost(
         }
         val ids = store.ids()
         if (ids.isEmpty()) return emptyList()
+        store.sweepOrphans()
         sentinel.recoverOnce(ids) { store.setEnabled(it, true) }
         val enabled = store.enabledIds()
         if (enabled.isEmpty()) return emptyList()

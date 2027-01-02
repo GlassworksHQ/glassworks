@@ -88,16 +88,10 @@ class CatalogInstaller(
                 EspHomeLog.w("Catalog shard ${entry.id} ${entry.version} is ${m.id} ${m.version}: not installed")
                 return T("shards.add.mismatch")
             }
-            val installed = synchronized(store) {
-                if (entry.id in store.removing()) {
-                    store.discard(staged)
-                    return T("shards.add.restartFirst")
-                }
-                if ((entry.id in store.ids()) != update) {
-                    store.discard(staged)
-                    return T("shards.add.unavailable")
-                }
-                store.install(staged, enableNew = !update)
+            val installed = try {
+                store.install(staged, enableNew = !update, requireExisting = update)
+            } catch (_: ShardStore.StateChanged) {
+                return T("shards.add.unavailable")
             }
             EspHomeLog.i("Installed catalog shard ${m.id} ${m.version}")
             if (installed.enabled) restart()

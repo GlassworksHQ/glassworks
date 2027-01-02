@@ -350,6 +350,84 @@ class ShardStoreTest {
         assertTrue("the old one's settings and secrets went first", "hello" in deleted)
     }
 
+    @Test fun `install extracts outside the store lock so readers never block`() {
+        val inExtract = java.util.concurrent.CountDownLatch(1)
+        val release = java.util.concurrent.CountDownLatch(1)
+        val s = ShardStore(
+            root, app.getSharedPreferences("shards-lock-test", Context.MODE_PRIVATE), panel, { true },
+        ).apply {
+            extract = { pkg, copy, part ->
+                inExtract.countDown()
+                assertTrue("test timed out waiting to release extract", release.await(5, java.util.concurrent.TimeUnit.SECONDS))
+                pkg.extract(copy, part)
+            }
+        }
+        val staged = s.stage(gwp("1.0.0").inputStream())
+        val err = java.util.concurrent.atomic.AtomicReference<Throwable>()
+        val installer = Thread { runCatching { s.install(staged) }.onFailure(err::set) }.apply { start() }
+        try {
+            assertTrue("reached extract", inExtract.await(5, java.util.concurrent.TimeUnit.SECONDS))
+            val readDone = java.util.concurrent.CountDownLatch(1)
+            val reader = Thread {
+                s.ids()
+                s.installed("hello")
+                readDone.countDown()
+            }.apply { start() }
+            assertTrue("readers must not block while install extracts", readDone.await(2, java.util.concurrent.TimeUnit.SECONDS))
+            reader.join(2_000)
+        } finally {
+            release.countDown()
+        }
+        installer.join(5_000)
+        assertNull(err.get())
+        assertEquals("1.0.0", s.installed("hello")!!.manifest.version)
+    }
+
+    @Test fun `a crash during remove of a disabled shard still leaves it marked for removal`() {
+        var crashOnce = false
+        val s = ShardStore(root, app.getSharedPreferences("shards-remove-crash", Context.MODE_PRIVATE), panel, {
+            if (crashOnce) {
+                crashOnce = false
+                throw RuntimeException("simulated power cut after deleting files")
+            }
+            true
+        })
+        val installed = s.install(gwp("1.0.0").inputStream())
+        assertFalse(installed.enabled)
+        crashOnce = true
+        try {
+            s.remove("hello")
+            fail("expected simulated crash")
+        } catch (_: RuntimeException) {
+        }
+        assertFalse("files already deleted", installed.dir.exists())
+        assertEquals("hidden from ids", emptySet<String>(), s.ids())
+        assertEquals("still marked for removal so next start unpins key", setOf("hello"), s.removing())
+        assertTrue("next start finishes removal", s.remove("hello"))
+        assertEquals(emptySet<String>(), s.removing())
+        // Key was unpinned: another publisher can install now.
+        assertNotNull(s.install(gwp("0.1.0", key = OTHER).inputStream()))
+    }
+
+    @Test fun `sweepOrphans removes unreferenced directories without touching current, previous, or data`() {
+        val s = store()
+        val v1 = s.install(gwp("1.0.0").inputStream()).dir
+        s.markStarted("hello")
+        val v2 = s.install(gwp("1.1.0").inputStream()).dir
+        val shardDir = File(root, "hello")
+        val dataFile = File(shardDir, "data/state.json").apply { parentFile.mkdirs(); writeText("{}") }
+        val orphanPart = File(shardDir, "1.2.0-deadbe.part").apply { mkdirs(); File(this, "x").writeText("1") }
+        val orphanDir = File(shardDir, "1.2.0-deadbe").apply { mkdirs(); File(this, "x").writeText("1") }
+        val incomingPart = File(root, ".incoming/hello-1.2.0-beef01.part").apply { mkdirs(); File(this, "x").writeText("1") }
+        s.sweepOrphans()
+        assertTrue("current version kept", v2.isDirectory)
+        assertTrue("previous version kept", v1.isDirectory)
+        assertTrue("shard data kept", dataFile.isFile)
+        assertFalse("orphan .part removed", orphanPart.exists())
+        assertFalse("orphan folder removed", orphanDir.exists())
+        assertFalse("incoming .part removed", incomingPart.exists())
+    }
+
     private companion object {
         val KEY: ShardSigningKey by lazy { ShardSigningKey.generate() }
         val OTHER: ShardSigningKey by lazy { ShardSigningKey.generate() }

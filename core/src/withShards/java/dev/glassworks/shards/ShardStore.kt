@@ -45,11 +45,16 @@ class ShardStore(
     /** Whether shard [id]'s code is loaded in this process (its class loader exists): then it's removed only at a start. */
     private val isLoaded: (id: String) -> Boolean = { false },
 ) {
+    /** Extracts a verified package copy into a staging folder; tests inject a pause to verify locking. */
+    @Volatile internal var extract: (ShardPackage, File, File) -> Unit = { pkg, copy, part -> pkg.extract(copy, part) }
     /**
      * Shard [id] is waiting to be removed ([removeAtNextStart]) and its code is still loaded: it can't be installed again
      * until the app restarts and the removal is done.
      */
     class RemovalPending(val id: String) : IOException("$id is still being removed: restart the app first")
+
+    /** Whether [id] was installed changed while a catalog install was extracting ([CatalogInstaller]). */
+    internal class StateChanged(val id: String) : IOException(id)
 
     /** One installed shard: its [manifest] and the [dir] its current version is extracted in. */
     class Installed(val manifest: ShardManifest, val dir: File, val enabled: Boolean, val publisher: ShardKey)
@@ -169,68 +174,94 @@ class ShardStore(
     fun install(source: InputStream): Installed = install(stage(source))
 
     /**
-     * Installs [staged], or updates the shard it is, from the copy [stage] verified: checked again first, since another
-     * install may have come between. Only an explicit catalog install sets [enableNew]. Updates keep their state. [link]:
-     * where it came from, to check for updates; null keeps the one the shard has. Returns the installed shard. Throws
-     * [ShardRefusal] or [IOException]. The copy is gone after, either way.
+     * Installs [staged], or updates the shard it is, from the copy [stage] verified: checked before and after extraction,
+     * since another install or removal may have run meanwhile. Extraction and dex chmod happen outside the store's lock
+     * so main-thread readers ([ids], [installed]) never block on slow flash I/O. Only an explicit catalog install sets
+     * [enableNew]. Updates keep their state. [link]: where it came from, to check for updates; null keeps the one the
+     * shard has. [requireExisting]: when non-null, requires `(id in ids()) == requireExisting` and rejects pending
+     * removal atomically at commit time. Returns the installed shard. Throws [ShardRefusal] or [IOException]. The copy
+     * is gone after, either way.
      */
-    @Synchronized fun install(staged: Staged, link: String? = null, enableNew: Boolean = false): Installed {
+    fun install(staged: Staged, link: String? = null, enableNew: Boolean = false, requireExisting: Boolean? = null): Installed {
         val copy = staged.file
+        var part: File? = null
         try {
-            if (!copy.isFile) throw IOException("the package's copy is gone")
             val pkg = staged.pkg
             val id = pkg.manifest.id
-            // Checked first: it may finish a removal that was waiting, and with it the pinned key.
-            check(pkg)
-            val pinned = state.getString("$id.$KEY", null)?.let(ShardKey::parse)
-            // A first install starts clean: no settings or secrets an earlier install, maybe under another key, left.
-            if (pinned == null && !deletePrefs(id)) throw IOException("cannot clear what an earlier $id left")
-
-            val shardDir = File(root, id).apply { mkdirsPrivate(this) }
+            val incoming = synchronized(this) {
+                if (!copy.isFile) throw IOException("the package's copy is gone")
+                if (requireExisting != null) {
+                    if (state.getBoolean("$id.$REMOVING", false)) throw RemovalPending(id)
+                    if ((id in ids()) != requireExisting) throw StateChanged(id)
+                }
+                check(pkg)
+                File(root, INCOMING).apply { mkdirsPrivate(this) }
+            }
+            // Extract, verify every file's SHA-256, fsync, and chmod dex files outside the store's lock.
             val folder = "${pkg.manifest.version}-${token()}"
-            val part = File(shardDir, "$folder.part")
-            part.deleteRecursively()
-            pkg.extract(copy, part)
+            val extracting = File(incoming, "$folder.part").also { part = it }
+            extracting.deleteRecursively()
+            extract(pkg, copy, extracting)
             // Android 14 refuses to load a dex file the app can write.
-            part.listFiles { f -> f.name.endsWith(".dex") }.orEmpty().forEach { dex ->
+            extracting.listFiles { f -> f.name.endsWith(".dex") }.orEmpty().forEach { dex ->
                 if (!dex.setWritable(false, false) || dex.canWrite()) throw IOException("cannot make ${dex.name} read-only")
             }
-            val final = File(shardDir, folder)
-            if (!part.renameTo(final)) { part.deleteRecursively(); throw IOException("cannot move ${id}'s files into place") }
 
-            val previous = state.getString("$id.$CURRENT", null)
-            val older = state.getString("$id.$PREVIOUS", null)
-            val before = snapshot(id)
-            val e = state.edit()
-            e.putStringSet(INSTALLED, allIds() + id)
-            e.remove("$id.$REMOVING")
-            e.putString("$id.$CURRENT", folder)
-            e.putBoolean("$id.$STARTED", false)
-            if (previous != null && state.getBoolean("$id.$STARTED", false)) {
-                // The version that ran stays until this one has started once.
-                e.putString("$id.$PREVIOUS", previous)
-            } else if (previous == null) {
-                e.remove("$id.$PREVIOUS")
+            return synchronized(this) {
+                if (!copy.isFile) throw IOException("the package's copy is gone")
+                if (requireExisting != null) {
+                    if (state.getBoolean("$id.$REMOVING", false)) throw RemovalPending(id)
+                    if ((id in ids()) != requireExisting) throw StateChanged(id)
+                }
+                // Checked again under the lock: another install or removal may have run while extracting.
+                check(pkg)
+                val pinned = state.getString("$id.$KEY", null)?.let(ShardKey::parse)
+                // A first install starts clean: no settings or secrets an earlier install, maybe under another key, left.
+                if (pinned == null && !deletePrefs(id)) throw IOException("cannot clear what an earlier $id left")
+
+                val shardDir = File(root, id).apply { mkdirsPrivate(this) }
+                val final = File(shardDir, folder)
+                if (!extracting.renameTo(final)) {
+                    extracting.deleteRecursively()
+                    throw IOException("cannot move ${id}'s files into place")
+                }
+                part = null
+
+                val previous = state.getString("$id.$CURRENT", null)
+                val older = state.getString("$id.$PREVIOUS", null)
+                val before = snapshot(id)
+                val e = state.edit()
+                e.putStringSet(INSTALLED, allIds() + id)
+                e.remove("$id.$REMOVING")
+                e.putString("$id.$CURRENT", folder)
+                e.putBoolean("$id.$STARTED", false)
+                if (previous != null && state.getBoolean("$id.$STARTED", false)) {
+                    // The version that ran stays until this one has started once.
+                    e.putString("$id.$PREVIOUS", previous)
+                } else if (previous == null) {
+                    e.remove("$id.$PREVIOUS")
+                }
+                // A replacement from the pinned publisher keeps the switch even if the old manifest was unreadable.
+                if (pinned == null) {
+                    e.putString("$id.$KEY", pkg.publisher.toString())
+                    e.putBoolean("$id.$ENABLED", enableNew)
+                }
+                if (link != null) e.putString("$id.$LINK", link)
+                if (!e.commit()) {
+                    // SharedPreferences changed in memory even though the disk write failed: put it back before the new
+                    // files go, so the state never names a folder that's gone, and the version that ran stays the one kept.
+                    restore(id, before)
+                    final.deleteRecursively()
+                    throw IOException("cannot record ${id}'s install")
+                }
+                // What's no longer the current or kept version goes: a version that never started, an older kept one.
+                val keep = setOfNotNull(folder, state.getString("$id.$PREVIOUS", null))
+                if (older != null && older !in keep) File(shardDir, older).deleteRecursively()
+                if (previous != null && previous !in keep) File(shardDir, previous).deleteRecursively()
+                (installed(id) ?: throw IOException("$id's files are gone")).also { onChanged() }
             }
-            // A replacement from the pinned publisher keeps the switch even if the old manifest was unreadable.
-            if (pinned == null) {
-                e.putString("$id.$KEY", pkg.publisher.toString())
-                e.putBoolean("$id.$ENABLED", enableNew)
-            }
-            if (link != null) e.putString("$id.$LINK", link)
-            if (!e.commit()) {
-                // SharedPreferences changed in memory even though the disk write failed: put it back before the new
-                // files go, so the state never names a folder that's gone, and the version that ran stays the one kept.
-                restore(id, before)
-                final.deleteRecursively()
-                throw IOException("cannot record ${id}'s install")
-            }
-            // What's no longer the current or kept version goes: a version that never started, an older kept one.
-            val keep = setOfNotNull(folder, state.getString("$id.$PREVIOUS", null))
-            if (older != null && older !in keep) File(shardDir, older).deleteRecursively()
-            if (previous != null && previous !in keep) File(shardDir, previous).deleteRecursively()
-            return (installed(id) ?: throw IOException("$id's files are gone")).also { onChanged() }
         } finally {
+            part?.deleteRecursively()
             copy.delete()
         }
     }
@@ -275,12 +306,15 @@ class ShardStore(
     }
 
     /**
-     * Removes shard [id]: its files, its preferences and secrets, then its pinned key and everything [state] knows of it.
-     * The state forgets the shard last, once nothing of it is left: when a file won't go, the shard stays listed, off and
-     * marked for removal, so the next start tries again ([removing]) and no secrets file outlives the shard's record.
-     * Returns whether it's all gone. Never called for a shard whose code is loaded ([isLoaded]).
+     * Removes shard [id]: marks it off and removing first (so a power cut mid-deletion is still finished on the next
+     * start), then deletes its files, its preferences and secrets, and finally its pinned key and everything [state]
+     * knows of it. Returns whether it's all gone. Never called for a shard whose code is loaded ([isLoaded]).
      */
     @Synchronized fun remove(id: String): Boolean {
+        val had = id in allIds()
+        if (had && !state.getBoolean("$id.$REMOVING", false)) {
+            if (!commitOrRestore(id) { it.putBoolean("$id.$ENABLED", false).putBoolean("$id.$REMOVING", true) }) return false
+        }
         val dir = File(root, id)
         val filesGone = dir.deleteRecursively() || !dir.exists()
         val prefsGone = deletePrefs(id)
@@ -289,8 +323,29 @@ class ShardStore(
                 for (k in listOf(CURRENT, PREVIOUS, STARTED, ENABLED, KEY, LINK, REMOVING)) e.remove("$id.$k")
                 e
             }) return true.also { onChanged() }
-        if (id in allIds()) commitOrRestore(id) { it.putBoolean("$id.$ENABLED", false).putBoolean("$id.$REMOVING", true) }.also { if (it) onChanged() }
+        if (had) onChanged()
         return false
+    }
+
+    /**
+     * Deletes orphaned directories left inside installed shard folders (or `.part` folders in `.incoming`) by an
+     * interrupted install. Keeps every folder named by [state] (`current` and `previous`) and never touches [DATA].
+     */
+    @Synchronized fun sweepOrphans() {
+        for (id in ids()) {
+            val shardDir = File(root, id)
+            if (!shardDir.isDirectory) continue
+            val keep = setOfNotNull(
+                DATA,
+                state.getString("$id.$CURRENT", null),
+                state.getString("$id.$PREVIOUS", null),
+            )
+            shardDir.listFiles { f -> f.isDirectory && f.name !in keep }.orEmpty().forEach { it.deleteRecursively() }
+        }
+        val incoming = File(root, INCOMING)
+        if (incoming.isDirectory) {
+            incoming.listFiles { f -> f.isDirectory && f.name.endsWith(".part") }.orEmpty().forEach { it.deleteRecursively() }
+        }
     }
 
     /**
@@ -359,6 +414,7 @@ class ShardStore(
 
         private val random = SecureRandom()
         private const val INCOMING = ".incoming"
+        private const val DATA = "data"
         private const val INSTALLED = "installed"
         private const val CURRENT = "current"
         private const val PREVIOUS = "previous"
