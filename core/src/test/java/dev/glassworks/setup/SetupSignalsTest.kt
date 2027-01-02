@@ -18,6 +18,7 @@ import dev.glassworks.frame.GenericAndroid
 import java.time.Duration
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -80,6 +81,8 @@ class SetupSignalsTest {
             screen.render(m)
             assertTrue(shown("Brightside can't use it anymore").isNotEmpty())
             assertTrue(shown("Settings").isEmpty())
+            assertTrue("the big button ends nothing", shown("It's the same one").single() is SetupGo)
+            assertFalse(shown("It's another one").single() is SetupGo)
             assertTrue(shown("It's the same one").single().performClick())
             assertTrue(shown("It's another one").single().performClick())
             assertEquals(listOf(false, true), answers)

@@ -1841,8 +1841,9 @@ class SetupOverlay(
             cardTitle.put(T("onboarding.ha.left.title"))
             cardBody.put(T("onboarding.ha.left.body", "home" to left))
             status.visibility = View.GONE
-            primary.shows(T("onboarding.ha.left.another")) { onLeftHome?.invoke(true) }
-            plainLeft.shows(T("onboarding.ha.left.same")) { onLeftHome?.invoke(false) }
+            // The big one ends nothing: a tap in a hurry does no harm.
+            primary.shows(T("onboarding.ha.left.same")) { onLeftHome?.invoke(false) }
+            plainLeft.shows(T("onboarding.ha.left.another")) { onLeftHome?.invoke(true) }
             return null
         }
         plainLeft.shows(T("onboarding.skip")) { onSkipHa?.invoke() }
