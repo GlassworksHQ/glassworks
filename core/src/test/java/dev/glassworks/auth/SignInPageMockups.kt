@@ -27,6 +27,8 @@ class SignInPageMockups {
         assumeTrue("set -Ps1MockupDir=<dir> to write the mock-ups", System.getProperty("s1.mockupDir") != null)
         val server = SignInServer(0, { ha }, HaTokenClient(UrlConnectionPoster()), { _, _ -> })
         save("01-sign-in", server.handle(SignInServer.Request("GET", "/signin", emptyMap(), emptyMap())))
+        save("01-first-sign-in", SignInServer(0, { ha }, HaTokenClient(UrlConnectionPoster()), { _, _ -> }, firstSignIn = { true })
+            .handle(SignInServer.Request("GET", "/signin", emptyMap(), emptyMap())))
         save("02-signed-in", SignInServer.signedInPage(ha))
         for ((device, name) in listOf("s1" to "Aqara S1 Plus", "tablet" to "Pixel Tablet")) {
             for (state in PanelPage.State.entries) {

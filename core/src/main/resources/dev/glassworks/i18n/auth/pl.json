@@ -17,6 +17,7 @@
   "auth.page.landing.title": "Zaloguj się na tym panelu",
   "auth.page.landing.body": "Dzięki temu panel pokaże twój dashboard Home Assistant.",
   "auth.page.landing.foot": "Logujesz się bezpośrednio w Home Assistant. Panel nigdy nie widzi twojego hasła.",
+  "auth.signin.tip": "Wskazówka: Utwórz dla panelu osobnego użytkownika Home Assistant, nie administratora.",
   "auth.page.continue": "Przejdź do Home Assistant",
   "auth.page.redirecting": "Przekierowywanie do Home Assistant",
   "auth.page.already.title": "Już zalogowano",

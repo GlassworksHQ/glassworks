@@ -17,6 +17,7 @@
   "auth.page.landing.title": "Faça login neste painel",
   "auth.page.landing.body": "Assim, o painel pode exibir seu dashboard do Home Assistant.",
   "auth.page.landing.foot": "Você faz login diretamente no Home Assistant. O painel nunca vê sua senha.",
+  "auth.signin.tip": "Dica: Dê ao painel um usuário próprio do Home Assistant, que não seja administrador.",
   "auth.page.continue": "Continuar para o Home Assistant",
   "auth.page.redirecting": "Redirecionando para o Home Assistant",
   "auth.page.already.title": "Já está conectado",

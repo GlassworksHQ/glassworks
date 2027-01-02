@@ -17,6 +17,7 @@
   "auth.page.landing.title": "Meld dit paneel aan",
   "auth.page.landing.body": "Zo kan het paneel je Home Assistant-dashboard tonen.",
   "auth.page.landing.foot": "Je meldt je rechtstreeks aan bij Home Assistant. Het paneel ziet je wachtwoord nooit.",
+  "auth.signin.tip": "Tip: Geef het paneel een eigen Home Assistant-gebruiker, geen beheerder.",
   "auth.page.continue": "Verder naar Home Assistant",
   "auth.page.redirecting": "Doorsturen naar Home Assistant",
   "auth.page.already.title": "Al aangemeld",

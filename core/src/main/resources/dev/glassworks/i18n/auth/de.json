@@ -17,6 +17,7 @@
   "auth.page.landing.title": "Bei diesem Panel anmelden",
   "auth.page.landing.body": "Damit kann das Panel dein Home-Assistant-Dashboard anzeigen.",
   "auth.page.landing.foot": "Du meldest dich direkt bei Home Assistant an. Das Panel sieht dein Passwort nie.",
+  "auth.signin.tip": "Tipp: Gib dem Panel einen eigenen Benutzer in Home Assistant, keinen Administrator.",
   "auth.page.continue": "Weiter zu Home Assistant",
   "auth.page.redirecting": "Weiterleitung zu Home Assistant",
   "auth.page.already.title": "Schon angemeldet",
