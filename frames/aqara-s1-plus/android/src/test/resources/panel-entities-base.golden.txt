@@ -3,7 +3,7 @@ airplay|987442373|SwitchEntity|AirPlay|mdi:cast-audio||CONFIG|authOnly=true|opti
 airplay_status|505476592|TextSensorEntity|AirPlay status|mdi:cast-audio||DIAGNOSTIC|authOnly=false|options=|eventTypes=|disabledByDefault
 app_cpu_usage|-323630847|SensorEntity|App CPU usage|mdi:cpu-32-bit||DIAGNOSTIC|authOnly=false|options=|eventTypes=|disabledByDefault
 app_memory|-1252406334|SensorEntity|App RAM|mdi:memory|data_size|DIAGNOSTIC|authOnly=false|options=|eventTypes=|disabledByDefault
-app_update|1516384904|UpdateEntity|App update|mdi:cellphone-arrow-down|firmware|CONFIG|authOnly=true|options=|eventTypes=
+app_update|1516384904|UpdateEntity|App update|mdi:cellphone-arrow-down|firmware|CONFIG|authOnly=false|options=|eventTypes=
 app_uptime|651136557|SensorEntity|App uptime||timestamp|DIAGNOSTIC|authOnly=false|options=|eventTypes=|disabledByDefault
 app_version|1945808083|TextSensorEntity|App version|mdi:new-box||DIAGNOSTIC|authOnly=false|options=|eventTypes=|disabledByDefault
 aqara_cloud|1186447373|TextSensorEntity|Aqara cloud daemon|mdi:cloud-outline||DIAGNOSTIC|authOnly=false|options=|eventTypes=|disabledByDefault
@@ -29,7 +29,7 @@ diagnostics|-377449481|SwitchEntity|Diagnostics|mdi:stethoscope||CONFIG|authOnly
 dim_to|-484921145|NumberEntity|Dim to|mdi:brightness-4||CONFIG|authOnly=false|options=|eventTypes=|disabledByDefault
 dismiss_timer|1144266805|ApiAction|dismiss_timer|||NONE|authOnly=true|options=|eventTypes=
 do_not_disturb|-1712049842|SwitchEntity|Do not disturb|mdi:bell-off-outline||CONFIG|authOnly=false|options=|eventTypes=
-frame_update|-1294359206|UpdateEntity|Frame update|mdi:package-up|firmware|CONFIG|authOnly=true|options=|eventTypes=
+frame_update|-1294359206|UpdateEntity|Frame update|mdi:package-up|firmware|CONFIG|authOnly=false|options=|eventTypes=
 hide_ha_header|208075011|SwitchEntity|Hide HA header|mdi:page-layout-header||CONFIG|authOnly=false|options=|eventTypes=|disabledByDefault
 home_assistant_url|-1466418685|TextSensorEntity|Home Assistant URL|mdi:home-assistant||DIAGNOSTIC|authOnly=false|options=|eventTypes=|disabledByDefault
 idle_timeout|681270463|NumberEntity|Idle timeout|mdi:timer-outline|duration|CONFIG|authOnly=false|options=|eventTypes=
@@ -37,7 +37,7 @@ illuminance|-1763685258|SensorEntity|Illuminance||illuminance|NONE|authOnly=fals
 improv_ble|874008966|ButtonEntity|Start Wi-Fi setup (Bluetooth)|mdi:bluetooth-settings||CONFIG|authOnly=true|options=|eventTypes=|disabledByDefault
 ip_address|339278791|TextSensorEntity|IP address|mdi:ip-network||DIAGNOSTIC|authOnly=false|options=|eventTypes=
 keep_time_zone|-552930949|SwitchEntity|Keep time zone|mdi:map-clock-outline||CONFIG|authOnly=true|options=|eventTypes=|disabledByDefault
-lan_setup|332459742|ButtonEntity|Allow setup over the network|mdi:lan-connect||CONFIG|authOnly=true|options=|eventTypes=
+lan_setup|332459742|ButtonEntity|Allow setup over the network|mdi:lan-connect||CONFIG|authOnly=false|options=|eventTypes=
 last_restart_reason|8212602|TextSensorEntity|Last restart reason|mdi:restart-alert||DIAGNOSTIC|authOnly=false|options=|eventTypes=|disabledByDefault
 max_brightness|487734873|NumberEntity|Max auto brightness|mdi:brightness-percent||CONFIG|authOnly=false|options=|eventTypes=
 memory_available|-647501798|SensorEntity|RAM available|mdi:memory|data_size|DIAGNOSTIC|authOnly=false|options=|eventTypes=|disabledByDefault
@@ -109,7 +109,7 @@ airplay|987442373|SwitchEntity|AirPlay|mdi:cast-audio||CONFIG|authOnly=true|opti
 airplay_status|505476592|TextSensorEntity|AirPlay status|mdi:cast-audio||DIAGNOSTIC|authOnly=false|options=|eventTypes=|disabledByDefault
 app_cpu_usage|-323630847|SensorEntity|App CPU usage|mdi:cpu-32-bit||DIAGNOSTIC|authOnly=false|options=|eventTypes=|disabledByDefault
 app_memory|-1252406334|SensorEntity|App RAM|mdi:memory|data_size|DIAGNOSTIC|authOnly=false|options=|eventTypes=|disabledByDefault
-app_update|1516384904|UpdateEntity|App update|mdi:cellphone-arrow-down|firmware|CONFIG|authOnly=true|options=|eventTypes=
+app_update|1516384904|UpdateEntity|App update|mdi:cellphone-arrow-down|firmware|CONFIG|authOnly=false|options=|eventTypes=
 app_uptime|651136557|SensorEntity|App uptime||timestamp|DIAGNOSTIC|authOnly=false|options=|eventTypes=|disabledByDefault
 app_version|1945808083|TextSensorEntity|App version|mdi:new-box||DIAGNOSTIC|authOnly=false|options=|eventTypes=|disabledByDefault
 aqara_cloud|1186447373|TextSensorEntity|Aqara cloud daemon|mdi:cloud-outline||DIAGNOSTIC|authOnly=false|options=|eventTypes=|disabledByDefault
@@ -138,7 +138,7 @@ diagnostics|-377449481|SwitchEntity|Diagnostics|mdi:stethoscope||CONFIG|authOnly
 dim_to|-484921145|NumberEntity|Dim to|mdi:brightness-4||CONFIG|authOnly=false|options=|eventTypes=|disabledByDefault
 dismiss_timer|1144266805|ApiAction|dismiss_timer|||NONE|authOnly=true|options=|eventTypes=
 do_not_disturb|-1712049842|SwitchEntity|Do not disturb|mdi:bell-off-outline||CONFIG|authOnly=false|options=|eventTypes=
-frame_update|-1294359206|UpdateEntity|Frame update|mdi:package-up|firmware|CONFIG|authOnly=true|options=|eventTypes=
+frame_update|-1294359206|UpdateEntity|Frame update|mdi:package-up|firmware|CONFIG|authOnly=false|options=|eventTypes=
 hide_ha_header|208075011|SwitchEntity|Hide HA header|mdi:page-layout-header||CONFIG|authOnly=false|options=|eventTypes=|disabledByDefault
 home_assistant_url|-1466418685|TextSensorEntity|Home Assistant URL|mdi:home-assistant||DIAGNOSTIC|authOnly=false|options=|eventTypes=|disabledByDefault
 idle_timeout|681270463|NumberEntity|Idle timeout|mdi:timer-outline|duration|CONFIG|authOnly=false|options=|eventTypes=
@@ -146,7 +146,7 @@ illuminance|-1763685258|SensorEntity|Illuminance||illuminance|NONE|authOnly=fals
 improv_ble|874008966|ButtonEntity|Start Wi-Fi setup (Bluetooth)|mdi:bluetooth-settings||CONFIG|authOnly=true|options=|eventTypes=|disabledByDefault
 ip_address|339278791|TextSensorEntity|IP address|mdi:ip-network||DIAGNOSTIC|authOnly=false|options=|eventTypes=
 keep_time_zone|-552930949|SwitchEntity|Keep time zone|mdi:map-clock-outline||CONFIG|authOnly=true|options=|eventTypes=|disabledByDefault
-lan_setup|332459742|ButtonEntity|Allow setup over the network|mdi:lan-connect||CONFIG|authOnly=true|options=|eventTypes=
+lan_setup|332459742|ButtonEntity|Allow setup over the network|mdi:lan-connect||CONFIG|authOnly=false|options=|eventTypes=
 last_restart_reason|8212602|TextSensorEntity|Last restart reason|mdi:restart-alert||DIAGNOSTIC|authOnly=false|options=|eventTypes=|disabledByDefault
 max_brightness|487734873|NumberEntity|Max auto brightness|mdi:brightness-percent||CONFIG|authOnly=false|options=|eventTypes=
 memory_available|-647501798|SensorEntity|RAM available|mdi:memory|data_size|DIAGNOSTIC|authOnly=false|options=|eventTypes=|disabledByDefault
@@ -218,7 +218,7 @@ airplay|987442373|SwitchEntity|AirPlay|mdi:cast-audio||CONFIG|authOnly=true|opti
 airplay_status|505476592|TextSensorEntity|AirPlay status|mdi:cast-audio||DIAGNOSTIC|authOnly=false|options=|eventTypes=|disabledByDefault
 app_cpu_usage|-323630847|SensorEntity|App CPU usage|mdi:cpu-32-bit||DIAGNOSTIC|authOnly=false|options=|eventTypes=|disabledByDefault
 app_memory|-1252406334|SensorEntity|App RAM|mdi:memory|data_size|DIAGNOSTIC|authOnly=false|options=|eventTypes=|disabledByDefault
-app_update|1516384904|UpdateEntity|App update|mdi:cellphone-arrow-down|firmware|CONFIG|authOnly=true|options=|eventTypes=
+app_update|1516384904|UpdateEntity|App update|mdi:cellphone-arrow-down|firmware|CONFIG|authOnly=false|options=|eventTypes=
 app_uptime|651136557|SensorEntity|App uptime||timestamp|DIAGNOSTIC|authOnly=false|options=|eventTypes=|disabledByDefault
 app_version|1945808083|TextSensorEntity|App version|mdi:new-box||DIAGNOSTIC|authOnly=false|options=|eventTypes=|disabledByDefault
 aqara_cloud|1186447373|TextSensorEntity|Aqara cloud daemon|mdi:cloud-outline||DIAGNOSTIC|authOnly=false|options=|eventTypes=|disabledByDefault
@@ -250,7 +250,7 @@ diagnostics|-377449481|SwitchEntity|Diagnostics|mdi:stethoscope||CONFIG|authOnly
 dim_to|-484921145|NumberEntity|Dim to|mdi:brightness-4||CONFIG|authOnly=false|options=|eventTypes=|disabledByDefault
 dismiss_timer|1144266805|ApiAction|dismiss_timer|||NONE|authOnly=true|options=|eventTypes=
 do_not_disturb|-1712049842|SwitchEntity|Do not disturb|mdi:bell-off-outline||CONFIG|authOnly=false|options=|eventTypes=
-frame_update|-1294359206|UpdateEntity|Frame update|mdi:package-up|firmware|CONFIG|authOnly=true|options=|eventTypes=
+frame_update|-1294359206|UpdateEntity|Frame update|mdi:package-up|firmware|CONFIG|authOnly=false|options=|eventTypes=
 hide_ha_header|208075011|SwitchEntity|Hide HA header|mdi:page-layout-header||CONFIG|authOnly=false|options=|eventTypes=|disabledByDefault
 home_assistant_url|-1466418685|TextSensorEntity|Home Assistant URL|mdi:home-assistant||DIAGNOSTIC|authOnly=false|options=|eventTypes=|disabledByDefault
 idle_timeout|681270463|NumberEntity|Idle timeout|mdi:timer-outline|duration|CONFIG|authOnly=false|options=|eventTypes=
@@ -258,7 +258,7 @@ illuminance|-1763685258|SensorEntity|Illuminance||illuminance|NONE|authOnly=fals
 improv_ble|874008966|ButtonEntity|Start Wi-Fi setup (Bluetooth)|mdi:bluetooth-settings||CONFIG|authOnly=true|options=|eventTypes=|disabledByDefault
 ip_address|339278791|TextSensorEntity|IP address|mdi:ip-network||DIAGNOSTIC|authOnly=false|options=|eventTypes=
 keep_time_zone|-552930949|SwitchEntity|Keep time zone|mdi:map-clock-outline||CONFIG|authOnly=true|options=|eventTypes=|disabledByDefault
-lan_setup|332459742|ButtonEntity|Allow setup over the network|mdi:lan-connect||CONFIG|authOnly=true|options=|eventTypes=
+lan_setup|332459742|ButtonEntity|Allow setup over the network|mdi:lan-connect||CONFIG|authOnly=false|options=|eventTypes=
 last_restart_reason|8212602|TextSensorEntity|Last restart reason|mdi:restart-alert||DIAGNOSTIC|authOnly=false|options=|eventTypes=|disabledByDefault
 max_brightness|487734873|NumberEntity|Max auto brightness|mdi:brightness-percent||CONFIG|authOnly=false|options=|eventTypes=
 memory_available|-647501798|SensorEntity|RAM available|mdi:memory|data_size|DIAGNOSTIC|authOnly=false|options=|eventTypes=|disabledByDefault
@@ -330,7 +330,7 @@ airplay|987442373|SwitchEntity|AirPlay|mdi:cast-audio||CONFIG|authOnly=true|opti
 airplay_status|505476592|TextSensorEntity|AirPlay status|mdi:cast-audio||DIAGNOSTIC|authOnly=false|options=|eventTypes=|disabledByDefault
 app_cpu_usage|-323630847|SensorEntity|App CPU usage|mdi:cpu-32-bit||DIAGNOSTIC|authOnly=false|options=|eventTypes=|disabledByDefault
 app_memory|-1252406334|SensorEntity|App RAM|mdi:memory|data_size|DIAGNOSTIC|authOnly=false|options=|eventTypes=|disabledByDefault
-app_update|1516384904|UpdateEntity|App update|mdi:cellphone-arrow-down|firmware|CONFIG|authOnly=true|options=|eventTypes=
+app_update|1516384904|UpdateEntity|App update|mdi:cellphone-arrow-down|firmware|CONFIG|authOnly=false|options=|eventTypes=
 app_uptime|651136557|SensorEntity|App uptime||timestamp|DIAGNOSTIC|authOnly=false|options=|eventTypes=|disabledByDefault
 app_version|1945808083|TextSensorEntity|App version|mdi:new-box||DIAGNOSTIC|authOnly=false|options=|eventTypes=|disabledByDefault
 aqara_cloud|1186447373|TextSensorEntity|Aqara cloud daemon|mdi:cloud-outline||DIAGNOSTIC|authOnly=false|options=|eventTypes=|disabledByDefault
@@ -350,7 +350,7 @@ diagnostics|-377449481|SwitchEntity|Diagnostics|mdi:stethoscope||CONFIG|authOnly
 dim_to|-484921145|NumberEntity|Dim to|mdi:brightness-4||CONFIG|authOnly=false|options=|eventTypes=|disabledByDefault
 dismiss_timer|1144266805|ApiAction|dismiss_timer|||NONE|authOnly=true|options=|eventTypes=
 do_not_disturb|-1712049842|SwitchEntity|Do not disturb|mdi:bell-off-outline||CONFIG|authOnly=false|options=|eventTypes=
-frame_update|-1294359206|UpdateEntity|Frame update|mdi:package-up|firmware|CONFIG|authOnly=true|options=|eventTypes=
+frame_update|-1294359206|UpdateEntity|Frame update|mdi:package-up|firmware|CONFIG|authOnly=false|options=|eventTypes=
 hide_ha_header|208075011|SwitchEntity|Hide HA header|mdi:page-layout-header||CONFIG|authOnly=false|options=|eventTypes=|disabledByDefault
 home_assistant_url|-1466418685|TextSensorEntity|Home Assistant URL|mdi:home-assistant||DIAGNOSTIC|authOnly=false|options=|eventTypes=|disabledByDefault
 idle_timeout|681270463|NumberEntity|Idle timeout|mdi:timer-outline|duration|CONFIG|authOnly=false|options=|eventTypes=
@@ -358,7 +358,7 @@ illuminance|-1763685258|SensorEntity|Illuminance||illuminance|NONE|authOnly=fals
 improv_ble|874008966|ButtonEntity|Start Wi-Fi setup (Bluetooth)|mdi:bluetooth-settings||CONFIG|authOnly=true|options=|eventTypes=|disabledByDefault
 ip_address|339278791|TextSensorEntity|IP address|mdi:ip-network||DIAGNOSTIC|authOnly=false|options=|eventTypes=
 keep_time_zone|-552930949|SwitchEntity|Keep time zone|mdi:map-clock-outline||CONFIG|authOnly=true|options=|eventTypes=|disabledByDefault
-lan_setup|332459742|ButtonEntity|Allow setup over the network|mdi:lan-connect||CONFIG|authOnly=true|options=|eventTypes=
+lan_setup|332459742|ButtonEntity|Allow setup over the network|mdi:lan-connect||CONFIG|authOnly=false|options=|eventTypes=
 last_restart_reason|8212602|TextSensorEntity|Last restart reason|mdi:restart-alert||DIAGNOSTIC|authOnly=false|options=|eventTypes=|disabledByDefault
 max_brightness|487734873|NumberEntity|Max auto brightness|mdi:brightness-percent||CONFIG|authOnly=false|options=|eventTypes=
 memory_available|-647501798|SensorEntity|RAM available|mdi:memory|data_size|DIAGNOSTIC|authOnly=false|options=|eventTypes=|disabledByDefault
@@ -430,7 +430,7 @@ airplay|987442373|SwitchEntity|AirPlay|mdi:cast-audio||CONFIG|authOnly=true|opti
 airplay_status|505476592|TextSensorEntity|AirPlay status|mdi:cast-audio||DIAGNOSTIC|authOnly=false|options=|eventTypes=|disabledByDefault
 app_cpu_usage|-323630847|SensorEntity|App CPU usage|mdi:cpu-32-bit||DIAGNOSTIC|authOnly=false|options=|eventTypes=|disabledByDefault
 app_memory|-1252406334|SensorEntity|App RAM|mdi:memory|data_size|DIAGNOSTIC|authOnly=false|options=|eventTypes=|disabledByDefault
-app_update|1516384904|UpdateEntity|App update|mdi:cellphone-arrow-down|firmware|CONFIG|authOnly=true|options=|eventTypes=
+app_update|1516384904|UpdateEntity|App update|mdi:cellphone-arrow-down|firmware|CONFIG|authOnly=false|options=|eventTypes=
 app_uptime|651136557|SensorEntity|App uptime||timestamp|DIAGNOSTIC|authOnly=false|options=|eventTypes=|disabledByDefault
 app_version|1945808083|TextSensorEntity|App version|mdi:new-box||DIAGNOSTIC|authOnly=false|options=|eventTypes=|disabledByDefault
 aqara_cloud|1186447373|TextSensorEntity|Aqara cloud daemon|mdi:cloud-outline||DIAGNOSTIC|authOnly=false|options=|eventTypes=|disabledByDefault
@@ -450,7 +450,7 @@ diagnostics|-377449481|SwitchEntity|Diagnostics|mdi:stethoscope||CONFIG|authOnly
 dim_to|-484921145|NumberEntity|Dim to|mdi:brightness-4||CONFIG|authOnly=false|options=|eventTypes=|disabledByDefault
 dismiss_timer|1144266805|ApiAction|dismiss_timer|||NONE|authOnly=true|options=|eventTypes=
 do_not_disturb|-1712049842|SwitchEntity|Do not disturb|mdi:bell-off-outline||CONFIG|authOnly=false|options=|eventTypes=
-frame_update|-1294359206|UpdateEntity|Frame update|mdi:package-up|firmware|CONFIG|authOnly=true|options=|eventTypes=
+frame_update|-1294359206|UpdateEntity|Frame update|mdi:package-up|firmware|CONFIG|authOnly=false|options=|eventTypes=
 hide_ha_header|208075011|SwitchEntity|Hide HA header|mdi:page-layout-header||CONFIG|authOnly=false|options=|eventTypes=|disabledByDefault
 home_assistant_url|-1466418685|TextSensorEntity|Home Assistant URL|mdi:home-assistant||DIAGNOSTIC|authOnly=false|options=|eventTypes=|disabledByDefault
 idle_timeout|681270463|NumberEntity|Idle timeout|mdi:timer-outline|duration|CONFIG|authOnly=false|options=|eventTypes=
@@ -458,7 +458,7 @@ illuminance|-1763685258|SensorEntity|Illuminance||illuminance|NONE|authOnly=fals
 improv_ble|874008966|ButtonEntity|Start Wi-Fi setup (Bluetooth)|mdi:bluetooth-settings||CONFIG|authOnly=true|options=|eventTypes=|disabledByDefault
 ip_address|339278791|TextSensorEntity|IP address|mdi:ip-network||DIAGNOSTIC|authOnly=false|options=|eventTypes=
 keep_time_zone|-552930949|SwitchEntity|Keep time zone|mdi:map-clock-outline||CONFIG|authOnly=true|options=|eventTypes=|disabledByDefault
-lan_setup|332459742|ButtonEntity|Allow setup over the network|mdi:lan-connect||CONFIG|authOnly=true|options=|eventTypes=
+lan_setup|332459742|ButtonEntity|Allow setup over the network|mdi:lan-connect||CONFIG|authOnly=false|options=|eventTypes=
 last_restart_reason|8212602|TextSensorEntity|Last restart reason|mdi:restart-alert||DIAGNOSTIC|authOnly=false|options=|eventTypes=|disabledByDefault
 max_brightness|487734873|NumberEntity|Max auto brightness|mdi:brightness-percent||CONFIG|authOnly=false|options=|eventTypes=
 memory_available|-647501798|SensorEntity|RAM available|mdi:memory|data_size|DIAGNOSTIC|authOnly=false|options=|eventTypes=|disabledByDefault

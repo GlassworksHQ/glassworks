@@ -276,12 +276,13 @@ class DeviceHostTest {
         fun send(w: ProtoWriter) = player.command(ProtoMessage(w.toByteArray()))
         // A server that takes the connection and never answers: it stays an announcement until the stop.
         java.net.ServerSocket(0, 1, InetAddress.getLoopbackAddress()).use { silent ->
+            fun announcing(): Boolean { exec.runDue(); return org.robolectric.util.ReflectionHelpers.getField(device, "announcing") }
             send(ProtoWriter().bool(6, true).string(7, "http://127.0.0.1:${silent.localPort}/a.mp3").bool(8, true).bool(9, true))
-            assertTrue(host!!.announcing)
+            assertTrue(announcing())
             send(ProtoWriter().bool(2, true).uint32(3, MediaCommand.STOP))
             val end = System.currentTimeMillis() + 10_000
-            while (host!!.announcing && System.currentTimeMillis() < end) Thread.sleep(10)
-            assertFalse(host!!.announcing)
+            while (announcing() && System.currentTimeMillis() < end) Thread.sleep(10)
+            assertFalse(announcing())
         }
     }
 

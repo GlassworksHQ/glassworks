@@ -2,6 +2,8 @@ package dev.glassworks.device
 
 import android.app.Application
 import android.content.Context
+import android.net.ConnectivityManager
+import android.net.LinkProperties
 import android.content.ContextWrapper
 import android.content.SharedPreferences
 import android.net.wifi.WifiManager
@@ -20,6 +22,7 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowLooper
+import org.robolectric.shadows.ShadowNetwork
 import org.robolectric.shadows.ShadowPowerManager
 import dev.glassworks.esphome.EspHomeLog
 import dev.glassworks.GlassworksRuntime
@@ -168,36 +171,37 @@ class PanelDeviceRacesTest {
         assertEquals(listOf("start", "stop", "start"), mdns.calls)
     }
 
-    @Test fun networkUpAndAddressChangeReadvertiseMdnsWithPauseAndNoPolling() {
+    /** Driven by what Android tells the callback the device left with it. */
+    @Test fun aNewAddressReadvertisesAndStopTakesTheNetworkCallbackBack() {
         var ip: String? = null
+        val networks = shadowOf(app.getSystemService(ConnectivityManager::class.java))
+        val before = networks.networkCallbacks.toSet()
         device = newDevice(app)
         PanelDevice::class.java.getDeclaredField("readIp").apply { isAccessible = true }.set(device, { ip })
-        val onNetworkChanged = PanelDevice::class.java.declaredMethods.single { it.name.startsWith("onNetworkChanged") }.apply { isAccessible = true }
         startup()
-        assertEquals("initial start before Wi-Fi is up", 1, mdns.starts.size)
+        val callback = (networks.networkCallbacks - before).single { it.javaClass.name.startsWith(PanelDevice::class.java.name) }
+        val network = ShadowNetwork.newInstance(1)
+        assertEquals("before Wi-Fi is up", 1, mdns.starts.size)
         assertEquals("no polling timer added for mDNS", 3, exec.periodic)
 
-        // Wi-Fi comes up with an address: stops old registration and schedules re-register after 1.5 s.
-        ip = "192.0.2.10"
-        onNetworkChanged.invoke(device)
-        assertFalse(mdns.registered)
-        assertTrue(1500L in exec.pendingDelays())
-        exec.advance(1500)
-        assertTrue(mdns.registered)
-        assertEquals(2, mdns.starts.size)
+        fun address(now: String?, starts: Int, tell: () -> Unit) {
+            ip = now
+            tell()
+            exec.runDue()
+            exec.advance(1500)
+            assertTrue(mdns.registered)
+            assertEquals("$now", starts, mdns.starts.size)
+        }
+        address("192.0.2.10", 2) { callback.onAvailable(network) }
+        address("192.0.2.10", 2) { callback.onLinkPropertiesChanged(network, LinkProperties()) }
+        address("192.0.2.20", 3) { callback.onLinkPropertiesChanged(network, LinkProperties()) }
+        // Another network goes, as Android 6 tells too, and then the panel's own. Back with the same address, it's announced again.
+        address("192.0.2.20", 3) { callback.onLost(network); exec.runDue(); callback.onAvailable(network) }
+        address("192.0.2.20", 4) { ip = null; callback.onLost(network); exec.runDue(); ip = "192.0.2.20"; callback.onAvailable(network) }
 
-        // Unchanged address does not re-advertise.
-        onNetworkChanged.invoke(device)
-        assertTrue(mdns.registered)
-        assertEquals(2, mdns.starts.size)
-
-        // New DHCP address re-advertises after the pause.
-        ip = "192.0.2.20"
-        onNetworkChanged.invoke(device)
-        assertFalse(mdns.registered)
-        exec.advance(1500)
-        assertTrue(mdns.registered)
-        assertEquals(3, mdns.starts.size)
+        device.stop()
+        assertFalse("taken back", callback in networks.networkCallbacks)
+        callback.onAvailable(network) // one that was already on its way
     }
 
     @Test fun callbacksAfterStopDoNotThrowRejectedExecution() {

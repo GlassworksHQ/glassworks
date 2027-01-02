@@ -44,12 +44,6 @@ class AssistCameraTalkTest {
             override fun play(urls: List<String>, onDone: (Boolean) -> Unit) {}
             override fun stop() {}
         },
-        speaker = object : SpeakerMedia {
-            override val playing = false
-            override val announcing = false
-            override fun pause() {}
-            override fun resume() {}
-        },
         resolveUrl = { it }, wakeChime = { chime() }, onVoiceEvent = {},
         createInput = { _, _, _ ->
             object : VoiceInput.Releasable {

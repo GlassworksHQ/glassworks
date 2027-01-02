@@ -33,7 +33,7 @@ See [onboarding.md](onboarding.md#2-adoption--encryption-esphome-dynamic-keys-) 
 
 ### What works without encryption
 
-Until Home Assistant gives the panel its key, anyone on your network can talk to the panel's ESPHome API, not only Home Assistant. That covers a panel you haven't added yet, and one that a Home Assistant older than 2026.11 added without a key. The panel keeps the everyday controls working in that case. Anything that changes which page the panel shows or who it's signed in as waits for an encrypted connection, and so do notifications, the pane switches, the camera's pictures, stream and privacy switch, and every control that changes the radio.
+Until Home Assistant gives the panel its key, anyone on your network can talk to the panel's ESPHome API, not only Home Assistant. That covers a panel you haven't added yet, and one that a Home Assistant older than 2026.11 added without a key. The panel keeps the everyday controls working in that case. Anything that changes which page the panel shows or who it's signed in as waits for an encrypted connection, and so do the addresses the assistant loads something from, the speaker that says its replies, notifications, the pane switches, the camera's pictures, stream and privacy switch, and every control that changes the radio.
 
 | Works without encryption | Needs an encrypted connection with the panel's key |
 |---|---|
@@ -41,7 +41,8 @@ Until Home Assistant gives the panel its key, anyone on your network can talk to
 | **Speaker**: playback, volume, TTS and announcements | **Sign out** (`sign_out`) |
 | **Reload dashboard**, **Restart app** | **Start Wi-Fi setup (Bluetooth)** (`improv_ble`) and **Open device settings** (`open_settings`) |
 | **Allow setup over the network**: pairing still needs the code shown on the panel's screen | The `notify` action ([Notifications](notifications.md)) |
-| App and frame updates, voice, **Do not disturb** and the camera's motion sensitivity | Pane switches, the time zone, the Bluetooth proxy, and the camera's snapshots, **Camera use**, **ONVIF stream** and **Camera privacy** |
+| App and frame updates, voice, **Do not disturb** and the camera's motion sensitivity | **Custom wake word URL**, **Wake sound URL**, **Timer sound URL** and **Play replies on** |
+| | Pane switches, the time zone, the Bluetooth proxy, and the camera's snapshots, **Camera use**, **ONVIF stream** and **Camera privacy** |
 | | Every radio control: **Radio mode**, **Radio allowed clients**, **Zigbee stack**, **Join Zigbee network** and **Leave Zigbee network**, **Radio firmware image** and **Flash radio firmware**, **Join Home Assistant's Thread network**, **Leave Thread network** and **Thread dataset** |
 
 Snapshots reach Home Assistant only over the encrypted connection, and turning on the **ONVIF stream** needs it too. Once the stream is on, though, it's read with its own sign-in (see [Camera entities](#camera-entities)), not with the ESPHome key.

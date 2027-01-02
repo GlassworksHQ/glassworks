@@ -51,9 +51,8 @@ class PlaintextControlsTest {
     @Test fun theControlsOnlyHomeAssistantWithTheKeyMayUse() = withEntities { entities ->
         val byId = entities.associateBy { it.objectId }
         val keyed = listOf(
-            "dashboard_url", "sign_out", "improv_ble", "open_settings", "lan_setup",
-            "app_update", "frame_update", "custom_wake_word_url", "wake_sound_url",
-            "timer_sound_url", "reply_speaker",
+            "dashboard_url", "sign_out", "improv_ble", "open_settings",
+            "custom_wake_word_url", "wake_sound_url", "timer_sound_url", "reply_speaker",
         )
         assertEquals(
             "need the key",
@@ -62,8 +61,8 @@ class PlaintextControlsTest {
         )
         assertEquals(
             "work without encryption",
-            listOf(false, false, false),
-            listOf("speaker", "reload_dashboard", "restart_app").map { byId.getValue(it).authOnly },
+            List(6) { false },
+            listOf("speaker", "reload_dashboard", "restart_app", "lan_setup", "app_update", "frame_update").map { byId.getValue(it).authOnly },
         )
     }
 

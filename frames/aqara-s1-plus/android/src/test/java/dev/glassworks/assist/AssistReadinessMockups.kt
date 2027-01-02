@@ -68,7 +68,6 @@ class AssistReadinessMockups {
                 build = AppBuild("1.0.0", 10000, debug = false),
             ),
             player = object : UrlPlayer { override fun play(urls: List<String>, onDone: (Boolean) -> Unit) {}; override fun stop() {} },
-            speaker = object : SpeakerMedia { override val playing = false; override val announcing = false; override fun pause() {}; override fun resume() {} },
             resolveUrl = { it }, wakeChime = {}, onVoiceEvent = {}, createInput = { _, _, _ -> Fixed(r) },
         ).also { it.clock = { now }; it.start() }
     }

@@ -35,7 +35,6 @@ import dev.glassworks.speaker.AirPlaySpeaker
 import dev.glassworks.device.HomeAssistantLink
 import dev.glassworks.device.UrlPlayer
 import dev.glassworks.assist.AssistPane
-import dev.glassworks.assist.SpeakerMedia
 import dev.glassworks.voice.VoiceInput
 import java.util.TimeZone
 import dev.glassworks.radio.FixedReadout
@@ -184,7 +183,6 @@ class PaneFixtures(private val app: Application) {
         val p = AssistPane(
             ctx,
             player = object : UrlPlayer { override fun play(urls: List<String>, onDone: (Boolean) -> Unit) {}; override fun stop() {} },
-            speaker = object : SpeakerMedia { override val playing = false; override val announcing = false; override fun pause() {}; override fun resume() {} },
             resolveUrl = { it }, wakeChime = {}, onVoiceEvent = {}, createInput = { _, _, _ -> input() },
             maxWakeWords = maxWakeWords, homeAssistant = homeAssistant,
         )

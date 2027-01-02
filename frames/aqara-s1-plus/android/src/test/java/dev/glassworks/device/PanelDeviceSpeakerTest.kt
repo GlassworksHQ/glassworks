@@ -80,6 +80,13 @@ class PanelDeviceSpeakerTest {
         assertTrue(done.await(10, TimeUnit.SECONDS))
     }
 
+    /** What the players were asked, what they say about it on esphome-main, and what comes of that. */
+    private fun settle() {
+        drain(voicePlayer())
+        exec.runDue()
+        drain(mediaPlayer())
+    }
+
     private fun finishVoice(ok: Boolean) {
         val vp = voicePlayer()
         val h = ReflectionHelpers.getField<Handler>(vp, "handler")
@@ -91,6 +98,7 @@ class PanelDeviceSpeakerTest {
             done.countDown()
         }
         assertTrue(done.await(10, TimeUnit.SECONDS))
+        exec.runDue()
     }
 
     private fun sendMedia(url: String, announce: Boolean) {
@@ -98,11 +106,20 @@ class PanelDeviceSpeakerTest {
         val w = ProtoWriter().fixed32(1, s.key, true).bool(6, true).string(7, url)
         if (announce) w.bool(8, true).bool(9, true)
         s.command(ProtoMessage(w.toByteArray()))
+        exec.runDue()
     }
 
     private fun sendCmd(cmd: Int) {
         val s = speaker()
         s.command(ProtoMessage(ProtoWriter().fixed32(1, s.key, true).bool(2, true).uint32(3, cmd).toByteArray()))
+        exec.runDue()
+    }
+
+    /** A pane takes the speaker, or lets go of it. */
+    private fun claim(owner: String, on: Boolean) {
+        PanelDevice::class.java.getDeclaredMethod("emit", PanelEvent::class.java).apply { isAccessible = true }.invoke(device, PanelEvent.SpeakerClaimed(on, owner))
+        exec.runDue()
+        drain(mediaPlayer())
     }
 
     @Test fun overlappingAnnouncementsCountAsOneAndResumeConnectingMusicOnce() {
@@ -117,8 +134,7 @@ class PanelDeviceSpeakerTest {
 
         // A second announcement overlaps: the first's onDone(false) must not release the speaker or resume music.
         sendMedia("http://192.0.2.1:1/ann2.mp3", announce = true)
-        drain(voicePlayer())
-        drain(mediaPlayer())
+        settle()
         assertTrue("still announcing for the second announcement", announcing())
         assertTrue("music remains paused during second announcement", mediaPlayer().isPaused)
         assertFalse(mediaPlayer().isActive)
@@ -143,13 +159,11 @@ class PanelDeviceSpeakerTest {
         sendMedia("http://192.0.2.1:1/music.mp3", announce = false)
         sendMedia("http://192.0.2.1:1/ann1.mp3", announce = true)
         sendMedia("http://192.0.2.1:1/ann2.mp3", announce = true)
-        drain(voicePlayer())
-        drain(mediaPlayer())
+        settle()
         assertTrue(announcing())
 
         sendCmd(MediaCommand.STOP)
-        drain(voicePlayer())
-        drain(mediaPlayer())
+        settle()
 
         assertFalse("second announcement stopped", announcing())
         assertFalse("music stayed stopped", mediaPlayer().isActive)
@@ -180,5 +194,48 @@ class PanelDeviceSpeakerTest {
             ),
             claims,
         )
+    }
+
+    /** The announcement ends while the assistant still talks, or a notification sounds in between: the music waits for the last of them. */
+    @Test fun theMusicGoesOnAfterTheLastWhoHoldsTheSpeaker() {
+        sendMedia("http://192.0.2.1:1/music.mp3", announce = false)
+        sendMedia("http://192.0.2.1:1/ann1.mp3", announce = true)
+        claim("assist", true)
+        finishVoice(true)
+        settle()
+        assertFalse(announcing())
+        assertTrue("the assistant still has the speaker", mediaPlayer().isPaused)
+        claim("notifications", true)
+        claim("assist", false)
+        assertTrue("and now the notification", mediaPlayer().isPaused)
+        claim("notifications", false)
+        assertTrue(mediaPlayer().isActive && !mediaPlayer().isPaused)
+        claim("notifications", false) // nobody left to go
+        assertTrue(mediaPlayer().isActive)
+    }
+
+    /** What a person does with the music during a reply stands after it. */
+    @Test fun aPersonsPauseStopAndOtherMusicStandAfterAReply() {
+        sendMedia("http://192.0.2.1:1/music.mp3", announce = false)
+        claim("assist", true)
+        sendCmd(MediaCommand.PAUSE)
+        claim("assist", false)
+        assertTrue("paused stays paused", mediaPlayer().isPaused && !mediaPlayer().isActive)
+
+        sendCmd(MediaCommand.PLAY)
+        claim("assist", true)
+        sendCmd(MediaCommand.STOP)
+        claim("assist", false)
+        assertFalse("stopped stays stopped", mediaPlayer().isPaused || mediaPlayer().isActive)
+
+        // "Play some jazz": it starts while the assistant works on it, waits for the spoken reply, and goes on.
+        claim("assist", true)
+        sendMedia("http://192.0.2.1:1/jazz.mp3", announce = false)
+        drain(mediaPlayer())
+        assertTrue(mediaPlayer().isActive)
+        claim("assist", true)
+        assertTrue(mediaPlayer().isPaused)
+        claim("assist", false)
+        assertTrue(mediaPlayer().isActive)
     }
 }

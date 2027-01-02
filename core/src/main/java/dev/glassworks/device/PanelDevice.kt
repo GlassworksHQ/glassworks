@@ -114,6 +114,8 @@ class PanelDevice(
         const val SPEAKER_PLAYER = "speaker"
         /** Owner name on [PanelEvent.SpeakerClaimed] while a `media_player` announcement plays. */
         const val ANNOUNCE_OWNER = "announce"
+        /** What a person does with the music ([SpeakerTurns.byHand]). */
+        private val MUSIC_COMMANDS = setOf(MediaCommand.PLAY, MediaCommand.PAUSE, MediaCommand.STOP, MediaCommand.CLEAR_PLAYLIST, MediaCommand.TOGGLE)
 
         /**
          * The MAC for a chip [serial]. The salt is the device's identity, not branding: a new one gives every panel a new
@@ -269,9 +271,9 @@ class PanelDevice(
      * the update thread may still report while [stop] has already shut [exec] down.
      */
     private val updates = UpdateManager(ctx, runtime, channel = { prefs.updateChannel }, onListed = { shardUpdates?.listed(it) }, onChange = { post { server?.publishStates() } })
-    private val announceLock = Any()
+    private val speakerTurns = SpeakerTurns({ mediaPlayer.isActive }, mediaPlayer::pause, mediaPlayer::resume)
+    /** The latest announcement. esphome-main. */
     private var announceGen = 0
-    private var resumeAfterAnnounce = false
     @Volatile private var announcing = false
     private var wakeLock: PowerManager.WakeLock? = null
     private var wifiLock: WifiManager.WifiLock? = null
@@ -639,7 +641,8 @@ class PanelDevice(
         val cb = object : ConnectivityManager.NetworkCallback() {
             override fun onAvailable(network: Network) = post { onNetworkChanged() }
             override fun onLinkPropertiesChanged(network: Network, linkProperties: LinkProperties) = post { onNetworkChanged() }
-            override fun onLost(network: Network) = post { advertisedIp = null }
+            // Below Android 7 it hears of every network: one the panel doesn't use changes nothing.
+            override fun onLost(network: Network) = post { if (ipAddress() == null) advertisedIp = null }
         }
         if (runCatching { Platform.registerDefaultNetworkCallback(cm, cb) }.isSuccess) netCallback = cb
     }
@@ -679,6 +682,7 @@ class PanelDevice(
     }
 
     private fun emit(event: PanelEvent) {
+        if (event is PanelEvent.SpeakerClaimed) post { speakerTurns.claimed(event.owner, event.claimed) }
         panes.forEachPane("onEvent") { it.onEvent(event) }
         shards.forEachPane("onEvent") { it.onEvent(event) }
     }
@@ -756,7 +760,6 @@ class PanelDevice(
         override val voicePlayer get() = this@PanelDevice.voicePlayer
         override val mediaPlayer get() = this@PanelDevice.mediaPlayer
         override val homeAssistant = this@PanelDevice.homeAssistant.reader()
-        override val announcing get() = this@PanelDevice.announcing
         override fun chimes() = this@PanelDevice.chimes()
         override fun silenceChimes() { synchronized(this@PanelDevice) { chimePlayer }?.cancel() }
         override fun resolveUrl(url: String) = this@PanelDevice.resolveUrl(url)
@@ -913,7 +916,7 @@ class PanelDevice(
         ButtonEntity(
             "lan_setup", "Allow setup over the network", "mdi:lan-connect", EntityCategory.CONFIG,
             press = { prefs.armLanSetup(); EspHomeLog.i("Pairing over the network re-armed from Home Assistant") },
-        ).apply { authOnly = true },
+        ),
         SwitchEntity(
             "hide_ha_header", "Hide HA header", "mdi:page-layout-header", EntityCategory.CONFIG,
             disabledByDefault = true, get = { prefs.hideHeader },
@@ -941,7 +944,7 @@ class PanelDevice(
                     muted = volume.muted,
                 )
             },
-            handle = ::onMediaCommand,
+            handle = { c -> post { onMediaCommand(c) } },
         ),
         // --- diagnostics
         TextSensorEntity("ip_address", "IP address", "mdi:ip-network", EntityCategory.DIAGNOSTIC, get = ::ipAddress),
@@ -953,11 +956,10 @@ class PanelDevice(
         UpdateEntity(
             "app_update", "App update", "mdi:cellphone-arrow-down",
             get = { updates.model.view() }, onCommand = updates::onCommand,
-        ).apply { authOnly = true },
+        ),
         // The frame's own parts (#139): only on a frame with releases of its own, the S1 and the Mirror.
         *listOfNotNull(updates.frame?.let { f ->
             UpdateEntity("frame_update", "Frame update", "mdi:package-up", get = f::entityState, onCommand = updates::onFrameCommand)
-                .apply { authOnly = true }
         }).toTypedArray(),
         TextSensorEntity(
             "update_status", "Update status", "mdi:update", EntityCategory.DIAGNOSTIC,
@@ -1013,6 +1015,7 @@ class PanelDevice(
         }
     }
 
+    /** esphome-main. */
     private fun onMediaCommand(c: MediaPlayerCommandData) {
         c.volume?.let { volume.set(it) }
         c.mediaUrl?.takeIf { it.isNotEmpty() }?.let { raw ->
@@ -1021,38 +1024,19 @@ class PanelDevice(
                 c.announcement -> announce(url)
                 c.command == MediaCommand.ENQUEUE -> mediaPlayer.enqueue(url)
                 else -> {
-                    synchronized(announceLock) { resumeAfterAnnounce = false }
+                    speakerTurns.byHand()
                     mediaPlayer.play(listOf(url)) { post { server?.publishStates() } }
                 }
             }
             return
         }
+        if (c.command in MUSIC_COMMANDS) speakerTurns.byHand()
         when (c.command) {
-            MediaCommand.PLAY -> {
-                synchronized(announceLock) { resumeAfterAnnounce = false }
-                mediaPlayer.resume()
-            }
-            MediaCommand.PAUSE -> {
-                synchronized(announceLock) { resumeAfterAnnounce = false }
-                mediaPlayer.pause()
-            }
-            // The music first: an announcement that ends would go on with it.
-            MediaCommand.STOP -> {
-                synchronized(announceLock) { resumeAfterAnnounce = false }
-                mediaPlayer.stop()
-                if (announcing) voicePlayer.stop()
-            }
-            MediaCommand.CLEAR_PLAYLIST -> {
-                synchronized(announceLock) { resumeAfterAnnounce = false }
-                mediaPlayer.stop()
-            }
-            MediaCommand.TOGGLE -> if (mediaPlayer.isActive) {
-                synchronized(announceLock) { resumeAfterAnnounce = false }
-                mediaPlayer.pause()
-            } else {
-                synchronized(announceLock) { resumeAfterAnnounce = false }
-                mediaPlayer.resume()
-            }
+            MediaCommand.PLAY -> mediaPlayer.resume()
+            MediaCommand.PAUSE -> mediaPlayer.pause()
+            MediaCommand.STOP -> { mediaPlayer.stop(); if (announcing) voicePlayer.stop() }
+            MediaCommand.CLEAR_PLAYLIST -> mediaPlayer.stop()
+            MediaCommand.TOGGLE -> if (mediaPlayer.isActive) mediaPlayer.pause() else mediaPlayer.resume()
             MediaCommand.MUTE -> volume.mute(true)
             MediaCommand.UNMUTE -> volume.mute(false)
             MediaCommand.VOLUME_UP -> volume.step(up = true)
@@ -1060,32 +1044,21 @@ class PanelDevice(
         }
     }
 
-    /** media_player announce: pause music, play on the voice channel, resume. */
+    /** media_player announce: holds the speaker and plays on the voice channel. One that cuts off another takes over its hold. esphome-main. */
     private fun announce(url: String) {
-        val gen: Int
-        val shouldClaim: Boolean
-        val shouldPause: Boolean
-        synchronized(announceLock) {
-            gen = ++announceGen
-            val active = mediaPlayer.isActive
-            shouldPause = active
-            if (active) resumeAfterAnnounce = true
-            shouldClaim = !announcing
+        val gen = ++announceGen
+        speakerTurns.claimed(ANNOUNCE_OWNER, true)
+        if (!announcing) {
             announcing = true
+            emit(PanelEvent.SpeakerClaimed(true, ANNOUNCE_OWNER))
         }
-        if (shouldPause) mediaPlayer.pause()
-        if (shouldClaim) emit(PanelEvent.SpeakerClaimed(true, ANNOUNCE_OWNER))
         voicePlayer.play(listOf(url)) {
-            val resume: Boolean
-            synchronized(announceLock) {
-                if (gen != announceGen) return@play
+            post {
+                if (gen != announceGen) return@post
                 announcing = false
-                resume = resumeAfterAnnounce
-                resumeAfterAnnounce = false
+                emit(PanelEvent.SpeakerClaimed(false, ANNOUNCE_OWNER))
+                server?.publishStates()
             }
-            emit(PanelEvent.SpeakerClaimed(false, ANNOUNCE_OWNER))
-            if (resume) mediaPlayer.resume()
-            post { server?.publishStates() }
         }
     }
 
