@@ -67,20 +67,20 @@ internal class HandPace(private val page: VitroView) {
             graphHasFrame = true
             return 0L
         }
-        val scroll = page.currentScroll() ?: return STEP_MS
-        val ahead = ahead(b, scroll)
-        val busy = frameMs >= BUSY_MS
-        val big = ahead > scroll.height / NEAR_PART && b.steps.firstOrNull()?.big == true && !smallOneFirst(b)
-        val wait = when {
-            ahead <= scroll.height / NEAR_PART -> false
-            (big || busy && ahead >= scroll.height * READY_SCREENS) && waited < WAIT_MAX -> {
-                waited++
-                true
-            }
-            else -> busy && skipped < SKIPS_MAX
-        }
+        val wait = page.currentScroll()?.let { leavesOut(b, it.height, ahead(b, it), busy = frameMs >= BUSY_MS) } == true
         skipped = if (wait) skipped + 1 else 0
         return if (wait) 0L else STEP_MS
+    }
+
+    /** Whether this frame goes without a step, with [ahead] px of finished cards below the [height] that's seen. */
+    private fun leavesOut(b: SlicedBuild, height: Int, ahead: Int, busy: Boolean): Boolean {
+        if (ahead <= height / NEAR_PART) return false
+        val big = b.steps.firstOrNull()?.big == true && !smallOneFirst(b)
+        if (waited < WAIT_MAX && (big || busy && ahead >= height * READY_SCREENS)) {
+            waited++
+            return true
+        }
+        return busy && skipped < SKIPS_MAX
     }
 
     private val CardStep.big: Boolean get() = !card.needsParts() && BuildScheduler.isHeavyCard(card)
