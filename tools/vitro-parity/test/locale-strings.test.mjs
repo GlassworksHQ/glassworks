@@ -63,20 +63,40 @@ test('an older word is exactly what its own release says', () => {
   });
 });
 
-test('missingKeys lists exactly what a cached release lacks and catches stale entries when uncached', () => {
+test('missingKeys checks exact cached partition and rejects unclassified, overlapping, or stale keys when uncached', () => {
   const keys = ['ui.a.kept', 'ui.a.new', 'ui.a.only_old'];
   const says = { '2026.11': { 'ui.a.kept': 'Kept', 'ui.a.only_old': 'Old' } };
-  assert.deepEqual(missingKeys({ '2026.11': ['ui.a.new'] }, keys, (r) => says[r] ?? null), {
-    expected: { '2026.11': ['ui.a.new'] },
+  const exact = { '2026.11': { missing: ['ui.a.new'], present: ['ui.a.kept', 'ui.a.only_old'] } };
+  assert.deepEqual(missingKeys(exact, keys, (r) => says[r] ?? null), {
+    expected: exact,
     problems: [],
     unread: [],
   });
-  const diff = missingKeys({ '2026.11': ['ui.a.kept'], '2026.10': ['ui.a.gone'] }, keys, (r) => says[r] ?? null);
-  assert.deepEqual(diff.expected, { '2026.10': ['ui.a.gone'], '2026.11': ['ui.a.new'] });
-  assert.deepEqual(diff.unread, ['2026.10']);
+  // Uncached: complete, sorted, disjoint partition passes.
+  assert.deepEqual(missingKeys(exact, keys, () => null), {
+    expected: exact,
+    problems: [],
+    unread: ['2026.11'],
+  });
+  // Uncached: a new key in neither list fails with the exact refresh command; overlap and stale keys also fail.
+  const bad = missingKeys(
+    { '2026.11': { missing: ['ui.a.kept'], present: ['ui.a.kept', 'ui.a.gone'] } },
+    keys,
+    () => null,
+  );
+  assert.deepEqual(bad.unread, ['2026.11']);
+  assert.ok(bad.problems.some((p) => p.includes('both missing and present') && p.includes('ui.a.kept')), bad.problems.join('\n'));
+  assert.ok(bad.problems.some((p) => p.includes('keys nothing uses') && p.includes('ui.a.gone')), bad.problems.join('\n'));
+  assert.ok(
+    bad.problems.some((p) => p.includes('GW_VITRO_PARITY_HA=2026.11') && p.includes('ui.a.new') && p.includes('ui.a.only_old')),
+    bad.problems.join('\n'),
+  );
+  // Cached: diffs against the real release frontend.
+  const diff = missingKeys({ '2026.11': { missing: ['ui.a.kept'], present: ['ui.a.new', 'ui.a.only_old'] } }, keys, (r) => says[r] ?? null);
+  assert.deepEqual(diff.expected, exact);
   assert.equal(diff.problems.length, 2);
-  assert.ok(diff.problems[0].includes('ui.a.gone'), diff.problems[0]);
-  assert.ok(diff.problems[1].includes('+ ui.a.new') && diff.problems[1].includes('- ui.a.kept'), diff.problems[1]);
+  assert.ok(diff.problems[0].includes('+ ui.a.new') && diff.problems[0].includes('- ui.a.kept'), diff.problems[0]);
+  assert.ok(diff.problems[1].includes('+ ui.a.kept') && diff.problems[1].includes('- ui.a.new'), diff.problems[1]);
 });
 
 test('the keys are sorted and each once', () => {

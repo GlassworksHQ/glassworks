@@ -105,10 +105,10 @@ function englishOf(release, keys) {
   return dir ? JSON.parse(testStrings(dir, keys).files['strings-en.json']) : null;
 }
 
-/** `missing-en.json`: per supported older release, the sorted list of Vitro keys that release's frontend lacks. */
+/** `missing-en.json`: per supported older release, every Vitro key partitioned into `missing` vs `present`. */
 function readMissing() {
   try { return JSON.parse(readFileSync(within(TEST_OUT, 'missing-en.json'), 'utf8')); }
-  catch { return { '2026.11': [] }; }
+  catch { return { '2026.11': { missing: [], present: [] } }; }
 }
 
 const CHECK = process.argv.includes('--check');

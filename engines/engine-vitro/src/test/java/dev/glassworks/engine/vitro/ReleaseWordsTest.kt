@@ -9,6 +9,7 @@ import dev.glassworks.engine.vitro.cards.todoCompletedLabel
 import dev.glassworks.engine.vitro.data.HaChange
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.i18n.Catalog
+import dev.glassworks.i18n.Language
 import dev.glassworks.testing.RepoFiles
 import org.json.JSONObject
 import org.junit.After
@@ -34,6 +35,7 @@ class ReleaseWordsTest {
     @After fun restoreStrings() {
         HaText.useClasspathEnglish = true
         HaText.reset()
+        Language.reset()
     }
 
     private fun readJson(resource: String): JSONObject =
@@ -42,11 +44,18 @@ class ReleaseWordsTest {
     private fun mapOf(json: JSONObject): Map<String, String> =
         json.keys().asSequence().associateWith { json.getString(it) }
 
-    private fun missingByRelease(): Map<String, List<String>> {
+    private data class ReleasePartition(val missing: List<String>, val present: List<String>)
+
+    private fun partitionsByRelease(): Map<String, ReleasePartition> {
         val obj = readJson("missing-en.json")
         return obj.keys().asSequence().associateWith { release ->
-            val arr = obj.getJSONArray(release)
-            List(arr.length()) { arr.getString(it) }
+            val entry = obj.getJSONObject(release)
+            val missing = entry.getJSONArray("missing")
+            val present = entry.getJSONArray("present")
+            ReleasePartition(
+                missing = List(missing.length()) { missing.getString(it) },
+                present = List(present.length()) { present.getString(it) },
+            )
         }
     }
 
@@ -63,18 +72,32 @@ class ReleaseWordsTest {
         val english202612 = mapOf(readJson("strings-en.json")).keys
         val newer20271 = newerWords().getJSONObject("2027.1").keys().asSequence().toSet()
         val older202611 = olderWords().getJSONObject("2026.11").keys().asSequence().toSet()
-        val missing = missingByRelease()
-        val missing202611 = missing["2026.11"].orEmpty()
+        val partitions = partitionsByRelease()
+        val part202611 = requireNotNull(partitions["2026.11"]) { "missing-en.json must classify 2026.11" }
+        val missing202611 = part202611.missing
+        val present202611 = part202611.present
         assertTrue("missing-en.json must list 2026.11's absent keys", missing202611.isNotEmpty())
-        assertEquals("missing-en.json 2026.11 must be sorted and unique", missing202611.distinct().sorted(), missing202611)
+        assertTrue("missing-en.json must list 2026.11's present keys", present202611.isNotEmpty())
+        assertEquals("missing-en.json 2026.11.missing must be sorted and unique", missing202611.distinct().sorted(), missing202611)
+        assertEquals("missing-en.json 2026.11.present must be sorted and unique", present202611.distinct().sorted(), present202611)
+
+        val missingSet = missing202611.toSet()
+        val presentSet = present202611.toSet()
+        assertEquals("missing-en.json 2026.11 keys in both missing and present", emptySet<String>(), missingSet intersect presentSet)
 
         val allKeys = english202612 + newer20271 + older202611
-        assertEquals("missing-en.json keys not used by Vitro", emptySet<String>(), missing202611.toSet() - allKeys)
+        val classified = missingSet + presentSet
+        assertEquals("missing-en.json 2026.11 keys nothing uses", emptySet<String>(), classified - allKeys)
+        val unclassified = (allKeys - classified).sorted()
+        assertTrue(
+            "Keys not classified in missing-en.json for 2026.11 (run GW_VITRO_PARITY_HA=2026.11 python3 tools/vitro-parity/frontend_pin.py && node tools/vitro-parity/locale-data.mjs --strings):\n${unclassified.joinToString("\n")}",
+            unclassified.isEmpty(),
+        )
 
         val supported = linkedMapOf(
-            Release(2026, 11) to (allKeys - missing202611.toSet()),
+            Release(2026, 11) to presentSet,
             Release(2026, 12) to english202612,
-            Release(2027, 1) to ((english202612 + newer20271) - older202611 - missing["2027.1"].orEmpty().toSet()),
+            Release(2027, 1) to ((english202612 + newer20271) - older202611 - partitions["2027.1"]?.missing.orEmpty().toSet()),
         )
 
         val sources = mainSources()
@@ -114,12 +137,19 @@ class ReleaseWordsTest {
         )
     }
 
-    @Test fun every2026_11FallbackResolvesToNonEmptyTextInEnglishAndGerman() {
-        val missing202611 = missingByRelease().getValue("2026.11").toSet()
+    @Test fun every2026_11FallbackResolvesToNonEmptyTextInEnglishGermanFrenchAndPolish() {
+        val missing202611 = partitionsByRelease().getValue("2026.11").missing.toSet()
         val catalog = Catalog("vitro")
-        for (lang in listOf("en", "de")) {
+        val expectedPartlySelected = mapOf(
+            "en" to "Partly selected",
+            "de" to "Teilweise ausgewählt",
+            "fr" to "Partiellement sélectionné",
+            "pl" to "Częściowo zaznaczone",
+        )
+        for (lang in listOf("en", "de", "fr", "pl")) {
             val full = mapOf(readJson("strings-$lang.json"))
             val strings202611 = full.filterKeys { it !in missing202611 }
+            Language.setProfile(lang)
             HaText.useClasspathEnglish = false
             HaText.install(lang, strings202611)
 
@@ -143,7 +173,7 @@ class ReleaseWordsTest {
                 "mediaVolumeLabel" to mediaVolumeLabel(),
                 "todoCompletedLabel" to todoCompletedLabel(),
                 "partlySelected" to HaText.ui("ui.components.list-item-option.partly_selected").ifEmpty { catalog("vitro.filter.partly_selected") },
-                "cameraMute" to HaText.ui("ui.components.camera-player.mute").ifEmpty { HaText.ui("ui.card.media_player.volume_mute") },
+                "cameraMute" to HaText.ui("ui.components.camera-player.mute").ifEmpty { HaText.ui("ui.card.media_player.media_volume_mute") },
                 "cameraUnmute" to HaText.ui("ui.components.camera-player.unmute").ifEmpty { HaText.ui("ui.card.media_player.media_volume_unmute") },
                 "cameraFullscreen" to HaText.ui("ui.components.camera-player.fullscreen").ifEmpty { HaText.ui("ui.components.yaml-editor.enter_fullscreen") },
                 "cameraExitFullscreen" to HaText.ui("ui.components.camera-player.exit_fullscreen").ifEmpty { HaText.ui("ui.components.yaml-editor.exit_fullscreen") },
@@ -153,6 +183,7 @@ class ReleaseWordsTest {
             for ((name, value) in checks) {
                 assertFalse("$lang fallback $name must not be empty", value.isBlank())
             }
+            assertEquals("$lang partlySelected", expectedPartlySelected.getValue(lang), checks.getValue("partlySelected"))
         }
     }
 
