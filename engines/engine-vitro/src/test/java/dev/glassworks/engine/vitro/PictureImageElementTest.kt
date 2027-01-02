@@ -667,6 +667,49 @@ class PictureImageElementTest {
         }
     }
 
+    /**
+     * More animated pictures on screen than play at a time, and the memory runs low or another person signs in: [VitroImageCache]
+     * holds its lock then, and the loader's own comes before it. A load begun in there waits for ever for a download that's ending.
+     */
+    @Test
+    fun noPictureIsLoadedWhileTheCacheLetsGoOfThem() {
+        val bytes = Base64.decode(loop.substringAfter(','), Base64.NO_WRAP)
+        val main = Handler(Looper.getMainLooper())
+        for ((again, letGo) in listOf<Pair<Boolean, () -> Unit>>(
+            true to { VitroImageCache.trim(ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW) }, false to { VitroImageCache.clear() },
+        )) {
+            var inside = false
+            var inLock = 0
+            var loaded = 0
+            val players = List(20) {
+                val first = Bitmap.createBitmap(4, 4, Bitmap.Config.ARGB_8888)
+                AnimatedWebp.remember(first, bytes, bytes.size, 4, 4)
+                AnimatedWebp.forImage(ImageView(activity).apply { setImageBitmap(first) }, first, main) { if (inside) inLock++ else loaded++ }!!
+            }
+            try {
+                players.forEach { it.show(true) }
+                inside = true
+                letGo()
+                inside = false
+                assertEquals("begun under the cache's lock", 0, inLock)
+                idleMainLooper()
+                assertEquals("not right after it either", 0, loaded)
+                org.robolectric.shadows.ShadowLooper.idleMainLooper(AnimatedWebp.RELOAD_MS, java.util.concurrent.TimeUnit.MILLISECONDS)
+                assertEquals("each one once, if it's to come back", if (again) 20 else 0, loaded)
+                // Shown again without its bytes, it asks by itself: after the call, and no second time.
+                inside = true
+                players.forEach { it.show(true) }
+                inside = false
+                assertEquals(0, inLock)
+                idleMainLooper()
+                assertEquals(20, loaded)
+            } finally {
+                players.forEach { it.show(false) }
+                VitroImageCache.clear()
+            }
+        }
+    }
+
     @Test
     fun failedStateImageLoadClearsPreviousPicture() {
         val green = pngDataUri(16, 16, Color.GREEN)

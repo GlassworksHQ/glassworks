@@ -35,7 +35,12 @@ internal class AnimatedWebp private constructor(
     private var failed = false
     private var finished = false
     private var evictedNotified = false
-    private val reload = Runnable(::askForSource)
+    private val reload = Runnable {
+        if (!evictedNotified) {
+            evictedNotified = true
+            onEvicted()
+        }
+    }
 
     val lostSource: Boolean get() = sources.get(first) == null
     // Each drawable is used once. An end callback posted before stop must neither keep the card
@@ -53,12 +58,13 @@ internal class AnimatedWebp private constructor(
         }
     }
 
-    /** Its bytes are gone: its element loads the picture again, once. */
-    private fun askForSource() {
+    /**
+     * Its bytes are gone: its element loads the picture again, once, unless it's hidden first. Always posted: a caller may hold
+     * [VitroImageCache]'s lock, and the loader takes its own before that one.
+     */
+    private fun askForSource(afterMs: Long = 0L) {
         main.removeCallbacks(reload)
-        if (evictedNotified) return
-        evictedNotified = true
-        onEvicted()
+        if (!evictedNotified) main.postDelayed(reload, afterMs)
     }
 
     /** Main thread. A late decode must never put an animation over a different entity state. */
@@ -186,9 +192,12 @@ internal class AnimatedWebp private constructor(
             sources.evictAll()
             // A token change can originate on a loader thread. Leave any new arrivals alone.
             fun release() {
-                for (player in shown.toList()) if (sources.get(player.first) == null) {
+                // All of them at once: a place that one of them frees is for a picture that still has its bytes.
+                val lost = shown.filter { sources.get(it.first) == null }
+                shown.removeAll(lost.toSet())
+                for (player in lost) {
                     player.show(false)
-                    if (again) player.main.postDelayed(player.reload, RELOAD_MS)
+                    if (again) player.askForSource(RELOAD_MS)
                 }
             }
             if (Looper.myLooper() == Looper.getMainLooper()) release() else Handler(Looper.getMainLooper()).post { release() }
