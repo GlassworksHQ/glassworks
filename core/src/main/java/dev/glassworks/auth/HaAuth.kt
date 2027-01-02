@@ -367,6 +367,10 @@ object HaAuth {
     fun removePersonListener(l: () -> Unit) { personListeners -= l }
     private fun personLeft() = personListeners.forEach { runCatching { it() } }
 
+    /** How often somebody has signed in on this wall panel since the app started: what was about the last sign-in is over then. */
+    @Volatile var signIns = 0
+        private set
+
     /** A new sign-in, [since] when, and who had the panel [before] it: whether somebody left isn't known yet. */
     private class PersonCheck(val before: String?, val since: Long) {
         /** Home Assistant turned the token away: asking again changes nothing, and each try counts toward its IP ban (#4789). */
@@ -377,6 +381,7 @@ object HaAuth {
     /** Somebody signed in; in the same step as the sign-in is stored, so no token comes in between. Who, Home Assistant says with the first token the page gets ([askPerson]): this asks for none of its own. */
     private fun signedInAnew() {
         if (home() != null) return
+        signIns++
         synchronized(homeLock) {
             if (stored == null) return
             personCheck = PersonCheck(personCheck.let { if (it != null) it.before else prefs.signedInPerson }, clock())

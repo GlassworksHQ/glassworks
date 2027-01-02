@@ -202,6 +202,49 @@ class SignOutRowTest {
         assertNull("until somebody signs in, also when nobody looked at the page meanwhile", row())
     }
 
+    /** The first press has something left to do there: the menu stays for it, whoever signs out after that. */
+    @Test fun twiceWithHomeAssistantOffKeepsWhatIsLeftToDo() {
+        signIn()
+        ha.stop(0)
+        val row = row() as SettingsItem.Action
+        val said = CopyOnWriteArrayList<String>()
+        repeat(2) { row.run { said += it.toString() } }
+        until("both answered") { said.size == 2 }
+        repeat(20) { Mockup.idle(); Thread.sleep(5) }
+        assertEquals("$said", 0, closed)
+        assertTrue("$said", said.all { "Refresh tokens" in it })
+        val other = AtomicInteger()
+        HaAuth.signOut("Home Assistant button") { other.incrementAndGet() }
+        until("another sign-out") { other.get() == 1 }
+        assertTrue("it's still to do", "Refresh tokens" in (row() as SettingsItem.Info).detail())
+        signIn()
+        HaAuth.signInStored("Signed in again")
+        HaAuth.signOut("Home Assistant button") { other.incrementAndGet() }
+        until("and out") { other.get() == 2 }
+        assertNull("somebody had signed in", row())
+    }
+
+    /** The page is drawn again while Home Assistant takes its time: no second press until it has answered. */
+    @Test fun theButtonIsOffAsLongAsItWaits() {
+        signIn()
+        val gate = java.util.concurrent.CountDownLatch(1)
+        ha.removeContext("/auth/revoke")
+        ha.createContext("/auth/revoke") { x -> gate.await(8, java.util.concurrent.TimeUnit.SECONDS); x.sendResponseHeaders(503, -1); x.close() }
+        val o = menu()
+        try {
+            answer(o, "Sign out")
+            assertFalse(button(o, "Sign out").single().isEnabled)
+            o.previewSection("screen"); Mockup.idle()
+            o.previewSection("dashboard"); Mockup.idle(); Mockup.layout(o)
+            assertFalse("drawn again", button(o, "Sign out").single().isEnabled)
+        } finally { gate.countDown(); until("out") { !HaAuth.signedIn } }
+        // One that couldn't be done can be pressed again.
+        signIn()
+        HaAuth.signInStored("Signed in again")
+        o.show(model()); o.previewSection("dashboard"); Mockup.idle(); Mockup.layout(o)
+        assertTrue(button(o, "Sign out").single().isEnabled)
+    }
+
     /** Manage's own page says it in the row: for the browser the sign-out worked. */
     @Test fun onManageASignOutThatHomeAssistantDidntConfirmIsStillDone() {
         signIn()
