@@ -19,14 +19,16 @@ import java.security.SecureRandom
  *    exchange; the adder checks the signature and pins it too. Decline, a timeout or a bad signature pin nothing.
  *
  * At most one pairing is under way, and the other panel takes 3 requests a minute and 10 an hour from an address,
- * from local addresses only. Requests and codes expire after [EXPIRES_MS]. All on the intercom's thread.
+ * from local addresses only. A request nobody answers is over after [REPLY_MS], and codes expire after [EXPIRES_MS]. The
+ * adder can [cancel], and the other panel hears it. All on the intercom's thread.
  */
 class Pairing(
     private val me: PanelIdentity,
     private val myName: () -> String,
     private val myPort: Int,
     private val now: () -> Long,
-    private val send: (address: String, port: Int, body: String) -> Unit,
+    /** Sends a message: 0, or an errno when it couldn't even leave. */
+    private val send: (address: String, port: Int, body: String) -> Int,
     private val ui: Ui,
     /** Keeps a paired panel; false if it couldn't be saved, and then the pairing failed. */
     private val pin: (PanelDirectory.Paired) -> Boolean,
@@ -37,15 +39,27 @@ class Pairing(
 ) {
     /** What the person sees. */
     interface Ui {
+        /** On the adder: nothing has answered at [address] yet. */
+        fun contacting(address: String) {}
         /** On the adder: compare [code] with the other panel's, and confirm there. */
         fun confirmThere(name: String, code: String)
         /** On the other panel: [name] wants to pair; the person's yes or no comes back through [Pairing.answer]. A card that never rings. */
         fun askHere(name: String, code: String)
-        /** It's over: [paired] with [name], or why not ([Outcome]). */
+        /** It's over: [paired] with [name], or why not ([Outcome]). [name] is the address for [Outcome.NO_ANSWER]. */
         fun done(name: String?, outcome: Outcome)
     }
 
-    enum class Outcome { PAIRED, DECLINED, EXPIRED, FAILED, BUSY }
+    enum class Outcome {
+        PAIRED, DECLINED, EXPIRED, FAILED,
+        /** This panel has another pairing under way, which goes on. */
+        BUSY,
+        /** Nothing answered at the address. */
+        NO_ANSWER,
+        /** The other panel has another pairing under way. */
+        OTHER_BUSY,
+        /** The person who started it stopped it. */
+        CANCELLED,
+    }
 
     private class Session(
         val adder: Boolean,
@@ -64,14 +78,33 @@ class Pairing(
     private var session: Session? = null
     private val requests = HashMap<String, ArrayDeque<Long>>()
 
-    /** The adder: starts pairing with the panel at [address]:[port]. */
+    /** The adder: starts pairing with the panel at [address]:[port], instead of one that hasn't answered yet. */
     fun start(address: String, port: Int) {
         expire()
-        if (session != null) return ui.done(null, Outcome.BUSY)
+        session?.let { s ->
+            if (!s.adder || s.otherId != null) return ui.done(null, Outcome.BUSY)
+            drop(s)
+        }
         val nonce = nonce()
         session = Session(adder = true, address = address, port = port, started = now(), myNonce = nonce)
-        send(address, port, body("pair-request").put("name", myName()).put("pk", Identity.b64(me.publicKey))
+        val err = send(address, port, body("pair-request").put("name", myName()).put("pk", Identity.b64(me.publicKey))
             .put("port", myPort).put("c", Identity.b64(sha256(nonce))).toString())
+        // An answer can already have come, with both panels in one test.
+        val s = session?.takeIf { it.myNonce === nonce && it.otherId == null } ?: return
+        if (err == 0) ui.contacting(s.address) else end(Outcome.NO_ANSWER)
+    }
+
+    /** The adder's person stopped it, at any point before the other panel confirmed. */
+    fun cancel() {
+        val s = session?.takeIf { it.adder } ?: return
+        drop(s)
+        ui.done(s.otherName, Outcome.CANCELLED)
+    }
+
+    /** Forgets [s], and tells the other panel, which may be asking its person already. */
+    private fun drop(s: Session) {
+        session = null
+        send(s.address, s.port, body("pair-decline").toString())
     }
 
     /** A pairing message from [address] (the SIP MESSAGE's source). */
@@ -86,7 +119,10 @@ class Pairing(
             "pair-reply" -> reply(address, id, m)
             "pair-reveal" -> reveal(address, id, m)
             "pair-confirm" -> confirm(address, id, m)
-            "pair-decline" -> session?.takeIf { PanelDirectory.same(it.address, address) && it.otherId == id }?.let { end(Outcome.DECLINED) }
+            "pair-decline" -> session?.takeIf { PanelDirectory.same(it.address, address) }?.let {
+                // Before its answer it's a panel that has another pairing under way.
+                if (it.otherId == id) end(Outcome.DECLINED) else if (it.adder && it.otherId == null) end(Outcome.OTHER_BUSY)
+            }
         }
     }
 
@@ -109,7 +145,17 @@ class Pairing(
     /** Called every few seconds: a pairing past its time ends. */
     fun expire() {
         val s = session ?: return
-        if (now() - s.started > EXPIRES_MS) end(Outcome.EXPIRED)
+        val age = now() - s.started
+        when {
+            age > EXPIRES_MS -> end(Outcome.EXPIRED)
+            s.code != null || age <= REPLY_MS -> {}
+            s.adder -> {
+                drop(s)
+                ui.done(s.address, Outcome.NO_ANSWER)
+            }
+            // The adder went away before there was a code. Nobody here has seen anything of it.
+            else -> session = null
+        }
     }
 
     private fun request(address: String, id: String, m: JSONObject) {
@@ -176,7 +222,7 @@ class Pairing(
     private data class Sextet(val a: String, val b: ByteArray, val c: ByteArray, val d: String, val e: ByteArray, val f: ByteArray)
 
     private fun end(outcome: Outcome) {
-        val name = session?.otherName
+        val name = session?.let { it.otherName ?: it.address.takeIf { _ -> outcome == Outcome.NO_ANSWER } }
         session = null
         ui.done(name, outcome)
     }
@@ -200,6 +246,8 @@ class Pairing(
         /** The first line of what the other panel signs on Confirm. */
         private const val TRANSCRIPT = "glassworks-pair/v1"
         const val EXPIRES_MS = 120_000L
+        /** How long the other panel has to answer a request. It does that itself, so a moment is enough. */
+        const val REPLY_MS = 10_000L
         const val PER_MINUTE = 3
         const val PER_HOUR = 10
         const val NONCE = 16

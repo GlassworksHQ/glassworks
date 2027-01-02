@@ -28,8 +28,11 @@ interface CallScreen {
     /** The panel's volume is now [level], 0 to 1: the card reads it out. */
     fun volume(level: Float) {}
 
-    /** A call this panel made to another panel didn't go through: [message] says why, for a moment. */
+    /** A call didn't go through, or broke off: [message] says why, for a moment. */
     fun failed(name: String, message: String) {}
+
+    /** The other side hung up: [message] says so, for a moment. */
+    fun ended(name: String, message: String) {}
 
     /** No call: take it down. */
     fun dismiss()
@@ -98,6 +101,10 @@ class Calls(
     private val onDiagnostics: (VideoDiagnostics) -> Unit = {},
     /** Runs something after so many milliseconds, on any thread; never once the shard stops. */
     private val later: (Long, () -> Unit) -> Unit = { _, _ -> },
+    /** Why a call is over, in the panel's language, with the other side's name. Null: nothing is said. */
+    private val why: (CallEnd, String) -> String? = { _, _ -> null },
+    /** A try of the ring ([tryRing]) started (true) or is over (false), with why it couldn't ring. */
+    private val tried: (ringing: Boolean, problem: Problem?) -> Unit = { _, _ -> },
 ) {
     /**
      * Redacted, machine-readable diagnostics for the active or most recent call (#4812).
@@ -173,6 +180,9 @@ class Calls(
 
     private var action: CallAction? = null
 
+    /** Someone here, or Home Assistant, ended this call: its end needs no explaining. */
+    private var endedHere = false
+
     init {
         sip.listener = { e -> post { on(e) } }
     }
@@ -214,14 +224,31 @@ class Calls(
             is SipEvent.Secure -> if (idOf(s) == e.id) log("call media encrypted")
             is SipEvent.Message -> gate?.message(e.source, e.body)
             is SipEvent.Closed -> if (idOf(s) == e.id) {
-                // A call to another panel that never got on: the card says why, usefully, not just "failed".
-                if (s is State.Calling && s.panel != null && e.reason.isNotBlank()) screen.failed(s.target, gate?.failed(s.target, e.reason) ?: e.reason)
+                if (!endedHere) explain(s, e.reason)
                 ended(e.reason)
             }
             is SipEvent.AudioError -> log("audio error: ${e.text}")
             is SipEvent.Registered -> registration(true, e.text)
             is SipEvent.RegisterFailed -> registration(false, e.text)
             is SipEvent.Ringing -> {}
+        }
+    }
+
+    /** The card says why the call is over, when nobody here ended it. A caller who gave up before an answer is no news. */
+    private fun explain(s: State, reason: String) {
+        when (s) {
+            is State.Calling -> {
+                if (reason.isBlank()) return
+                val name = if (s.panel != null) s.target else shown(s.target)
+                val text = if (s.panel != null) gate?.failed(name, reason) else why(CallEnd.ofCall(reason), name)
+                if (text != null) screen.failed(name, text)
+            }
+            is State.InCall -> {
+                val end = CallEnd.ofTalk(reason) ?: return
+                val text = why(end, s.peer) ?: return
+                if (end == CallEnd.HUNG_UP) screen.ended(s.peer, text) else screen.failed(s.peer, text)
+            }
+            else -> {}
         }
     }
 
@@ -267,6 +294,7 @@ class Calls(
         // A display name can be anything. Match the SIP user, only on the accepted incoming server call.
         action = if (e.panel == null) actionFor(e.peer) else null
         // A ring being tried out becomes the call's, with the speaker it holds.
+        if (trying != 0) tried(false, null)
         trying = 0
         ringer.start()
         screen.incoming(caller, seen, visibleAction())
@@ -397,6 +425,7 @@ class Calls(
     /** The call ended: its audio first, then the claims, so voice gets a microphone nobody holds. */
     private fun ended(reason: String) {
         action = null
+        endedHere = false
         stopFilming()
         offered = false
         ringer.stop()
@@ -483,6 +512,7 @@ class Calls(
             microphone.release()
             speaker.release()
             state = State.Idle
+            log("couldn't place the call ($err)")
             return@await Problem(CANT_CALL, err)
         }
         screen.calling(shown(uri), offered)
@@ -510,6 +540,7 @@ class Calls(
             microphone.release()
             speaker.release()
             state = State.Idle
+            log("couldn't place the call ($err)")
             return@await Problem(CANT_CALL, err)
         }
         screen.calling(name, offered)
@@ -528,7 +559,13 @@ class Calls(
         ringer.stop()
         val header = s.panel?.let { gate?.answerHeader(s.id, it) }
         val err = if (s.panel != null && header != null) sip.answer(s.id, header, offered) else sip.answer(s.id, offered)
-        if (err != 0) { ended(""); Problem(CANT_ANSWER, err) } else null
+        if (err != 0) {
+            log("couldn't answer ($err)")
+            // Home Assistant hears it from its action. Someone at the panel tapped Answer, and the card would only go.
+            if (here) why(CallEnd.CANT_ANSWER, s.caller)?.let { screen.failed(s.caller, it) }
+            ended("")
+            Problem(CANT_ANSWER, err)
+        } else null
     }
 
     /** Declines a ringing call, or hangs up the one that's on. */
@@ -542,7 +579,10 @@ class Calls(
     fun mute(muted: Boolean): Problem? = await {
         val s = state as? State.InCall ?: return@await NO_CALL
         val err = sip.mute(s.id, muted)
-        if (err != 0) return@await Problem(CANT_MUTE, err)
+        if (err != 0) {
+            log("couldn't mute ($err)")
+            return@await Problem(CANT_MUTE, err)
+        }
         show(s.copy(muted = muted))
         null
     }
@@ -555,7 +595,11 @@ class Calls(
         if (!on) stopFilming()
         show(s.copy(camera = CameraButton(on)))
         val err = sip.camera(s.id, on)
-        if (err != 0) { cameraLost(s.id); return@await Problem(CANT_CAMERA, err) }
+        if (err != 0) {
+            log("couldn't change the video ($err)")
+            cameraLost(s.id)
+            return@await Problem(CANT_CAMERA, err)
+        }
         null
     }
 
@@ -569,6 +613,7 @@ class Calls(
 
     private fun hangUpNow() {
         action = null
+        endedHere = true
         when (val s = state) {
             is State.Ringing -> if (sip.decline(s.id) != 0) ended("")
             is State.InCall -> if (sip.hangUp(s.id) != 0) ended("")
@@ -587,15 +632,16 @@ class Calls(
 
     /** Rings for a few seconds with no call, so the owner hears the ringtone and its volume; or stops that. */
     fun tryRing() = post {
-        if (state != State.Idle) return@post
+        if (state != State.Idle) return@post tried(false, BUSY)
         if (tryOver()) {
             speaker.release()
             return@post
         }
-        if (!speaker.take()) return@post
+        if (!speaker.take()) return@post tried(false, SPEAKER_BUSY)
         val mine = ++tries
         trying = mine
         ringer.start()
+        tried(true, null)
         later(TRY_MS) { post { if (trying == mine && tryOver()) speaker.release() } }
     }
 
@@ -607,6 +653,7 @@ class Calls(
         if (trying == 0) return false
         trying = 0
         ringer.stop()
+        tried(false, null)
         return true
     }
 

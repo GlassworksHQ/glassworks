@@ -31,7 +31,7 @@ class Panels(
 
     val pairing = Pairing(
         identity, myName, PORT, nowMs,
-        send = { address, port, body -> sip()?.message(uri(address, port), body) },
+        send = { address, port, body -> sip()?.message(uri(address, port), body) ?: NOT_RUNNING },
         ui = ui,
         isLocal = { directory.local(it) },
         pin = { p ->
@@ -126,11 +126,14 @@ class Panels(
             why == CallSignature.Verdict.CLOCKS_DISAGREE || r.contains("clocks") -> w("intercom.panel.clocks", "name" to name)
             why != null -> w("intercom.panel.unverified", "name" to name)
             r.contains("403") || r.contains("forbidden") -> w("intercom.panel.refused", "name" to name)
+            // There's no server between two panels: a 408 is this panel's own, and the other never heard it.
+            r.contains("408") -> w("intercom.panel.unreachable", "name" to name)
             // Declined on the other panel, or it's on a call already: baresip says 486 Busy Here (603 from others).
-            r.contains("486") || r.contains("603") || r.contains("busy") || r.contains("decline") -> w("intercom.panel.declined", "name" to name)
-            r.contains("timeout") || r.contains("timed") || r.contains("408") || r.contains("unreachable") ->
-                w("intercom.panel.unreachable", "name" to name, "port" to PORT)
-            else -> w("intercom.panel.failed", "name" to name, "why" to reason.take(60))
+            else -> when (val end = CallEnd.ofCall(reason)) {
+                CallEnd.UNREACHABLE -> w("intercom.panel.unreachable", "name" to name)
+                CallEnd.DECLINED, CallEnd.NO_ANSWER -> w(end.key, "name" to name)
+                else -> w("intercom.panel.failed", "name" to name)
+            }
         }
     }
 
@@ -138,10 +141,13 @@ class Panels(
 
     /**
      * The Panels rows: this panel, every other with Call, Remove for the paired ones, and Add a panel. [pairing] is
-     * where a pairing stands, said under Add a panel, with Confirm and Decline when [askingHere]: a card can't show
-     * above the settings, so the person who added a panel from them still sees how it went.
+     * where a pairing stands, said under Add a panel, with Confirm and Decline when [askingHere] and Cancel when
+     * [canCancel]: a card can't show above the settings, so the person who added a panel from them still sees how it went.
+     *
+     * [removing] is the panel whose Remove was tapped: its row asks first. Keep stands where Remove was, so a second tap
+     * in the same place removes nothing.
      */
-    fun rows(pairing: String? = null, askingHere: Boolean = false): List<Setting> {
+    fun rows(pairing: String? = null, askingHere: Boolean = false, canCancel: Boolean = false, removing: String? = null): List<Setting> {
         val w = words()
         val here = PeerRecord.publishable(addresses).firstOrNull()?.let { "$it:$PORT" } ?: w("intercom.panels.no_address")
         val items = ArrayList<Setting>()
@@ -155,7 +161,11 @@ class Panels(
                 else -> w("intercom.panels.via_network")
             }
             items += Setting.Button(CALL + key(e.id), e.name, via, w("intercom.panels.call"))
-            if (PanelDirectory.Via.PAIRED in e.via) {
+            if (PanelDirectory.Via.PAIRED in e.via && e.id == removing) {
+                items += Setting.Button(KEEP + key(e.id), w("intercom.panels.remove_ask", "name" to e.name),
+                    w("intercom.panels.remove_detail"), w("intercom.panels.keep"))
+                items += Setting.Button(REMOVE_NOW + key(e.id), w("intercom.panels.remove_title", "name" to e.name), "", w("intercom.panels.remove"))
+            } else if (PanelDirectory.Via.PAIRED in e.via) {
                 items += Setting.Button(REMOVE + key(e.id), w("intercom.panels.remove_title", "name" to e.name),
                     w("intercom.panels.remove_detail"), w("intercom.panels.remove"))
             }
@@ -166,16 +176,13 @@ class Panels(
             items += Setting.Button(PAIR_YES, w("intercom.pair.confirm"), "", w("intercom.pair.confirm"))
             items += Setting.Button(PAIR_NO, w("intercom.pair.decline"), "", w("intercom.pair.decline"))
         }
+        if (pairing != null && canCancel) items += Setting.Button(PAIR_CANCEL, w("intercom.pair.cancel_title"), "", w("intercom.pair.cancel"))
         return items
     }
 
-    /** Which panel a row's button is for: [CALL] or [REMOVE] and the panel, or null for another key. */
+    /** Which panel a row's button is for: [CALL], [REMOVE], [REMOVE_NOW] or [KEEP] and the panel, or null for another key. */
     fun button(key: String): Pair<String, PanelDirectory.Entry?>? {
-        val kind = when {
-            key.startsWith(CALL) -> CALL
-            key.startsWith(REMOVE) -> REMOVE
-            else -> return null
-        }
+        val kind = listOf(CALL, REMOVE, REMOVE_NOW, KEEP).firstOrNull { key.startsWith(it) } ?: return null
         val short = key.removePrefix(kind)
         val entry = directory.entries().firstOrNull { key(it.id) == short }
             ?: loadPaired().firstOrNull { key(it.id) == short }?.let { PanelDirectory.Entry(it.id, it.name, it.addresses, it.port, it.fp, setOf(PanelDirectory.Via.PAIRED)) }
@@ -235,9 +242,13 @@ class Panels(
         const val PORT = SipConfig.SIP_PORT
         const val CALL = "call_"
         const val REMOVE = "remove_"
+        const val REMOVE_NOW = "forget_"
+        const val KEEP = "keep_"
         const val ADD = "add_panel"
         const val PAIR_YES = "pair_confirm"
         const val PAIR_NO = "pair_decline"
+        const val PAIR_CANCEL = "pair_cancel"
+        private const val NOT_RUNNING = 2 // ENOENT, as the bridge says it
         private const val PAIRED = "paired_panels"
         private const val REVOKED = "removed_panels"
 

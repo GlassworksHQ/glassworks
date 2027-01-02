@@ -66,9 +66,14 @@ class IntercomShard(
     /** Calls between panels; null until baresip runs, or if this panel's key couldn't be made. */
     @Volatile private var panels: Panels? = null
     private var networkPanels: NetworkPanels? = null
-    /** Where a pairing stands, for the settings, and whether this panel's person is asked to confirm. */
-    private class PairingLine(val text: String, val askingHere: Boolean)
+    /** Where a pairing stands, for the settings, and whether this panel's person is asked to confirm, or can stop it. */
+    private class PairingLine(val text: String, val askingHere: Boolean = false, val canCancel: Boolean = false)
     @Volatile private var pairingLine: PairingLine? = null
+    /** The paired panel whose Remove asks now, and which time of asking it is; on [thread]. */
+    @Volatile private var removing: String? = null
+    private var asks = 0
+    /** The ring plays for the owner to hear ([Calls.tryRing]). */
+    @Volatile private var tryingRing = false
     /** When Home Assistant was last asked for the other panels ([nowMs]); on [thread]. */
     private var askedHa = 0L
     @Volatile private var screen: OverlayCallScreen? = null
@@ -174,6 +179,14 @@ class IntercomShard(
             later = { ms, action ->
                 try { thread.schedule({ action() }, ms, TimeUnit.MILLISECONDS) } catch (e: RejectedExecutionException) { /* stopping */ }
             },
+            why = { end, name -> shard.words(end.key, "name" to name) },
+            tried = { ringing, problem ->
+                if (problem != null) shard.settings.finished(RingSettings.TRY, problem(problem), ok = false)
+                if (tryingRing != ringing) {
+                    tryingRing = ringing
+                    showSettings()
+                }
+            },
         )
         network = makeNetwork(shard.appContext)
         network.start({ ips ->
@@ -215,8 +228,12 @@ class IntercomShard(
         // The cards, and the same in the settings: a card stays below them while they're open.
         val w = shard.words
         val ui = object : Pairing.Ui {
+            override fun contacting(address: String) {
+                pairing(PairingLine(w("intercom.pair.contacting", "address" to address), canCancel = true))
+                cards.contacting(address)
+            }
             override fun confirmThere(name: String, code: String) {
-                pairing(PairingLine(w("intercom.pair.there", "name" to name, "code" to PairingCards.spaced(code)), askingHere = false))
+                pairing(PairingLine(w("intercom.pair.there", "name" to name, "code" to PairingCards.spaced(code)), canCancel = true))
                 cards.confirmThere(name, code)
             }
             override fun askHere(name: String, code: String) {
@@ -224,7 +241,10 @@ class IntercomShard(
                 cards.askHere(name, code)
             }
             override fun done(name: String?, outcome: Pairing.Outcome) {
-                pairing(PairingLine(PairingCards.doneText(w, name, outcome), askingHere = false))
+                val text = PairingCards.doneText(w, name, outcome)
+                // The one under way goes on, and keeps its buttons and its card.
+                if (outcome == Pairing.Outcome.BUSY) return besides(text)
+                pairing(PairingLine(text))
                 cards.done(name, outcome)
             }
         }
@@ -255,6 +275,12 @@ class IntercomShard(
     private fun pairing(line: PairingLine) {
         pairingLine = line
         showSettings()
+    }
+
+    /** On [thread]: says [text] where a panel is added, above the pairing that's under way, if there is one. */
+    private fun besides(text: String) {
+        val now = pairingLine?.takeIf { it.askingHere || it.canCancel }
+        pairing(if (now == null) PairingLine(text) else PairingLine(text + "\n" + now.text.substringAfterLast('\n'), now.askingHere, now.canCancel))
     }
 
     /** On [thread]: this panel's person confirmed or declined, on the card or in the settings. */
@@ -430,28 +456,50 @@ class IntercomShard(
     /** A Panels row's button: Call runs off [thread] (it waits for the call to be placed), Remove on it. */
     private fun pressed(key: String) {
         if (key == Panels.PAIR_YES || key == Panels.PAIR_NO) return post { answerPairing(key == Panels.PAIR_YES) }
+        if (key == Panels.PAIR_CANCEL) return post { panels?.pairing?.cancel() }
         if (key == RingSettings.TRY) return calls?.tryRing() ?: Unit
         val p = panels ?: return
         val (kind, entry) = p.button(key) ?: return
         entry ?: return
         when (kind) {
             Panels.CALL -> try {
-                // While a call is on (BUSY), the card up is that call's: a card about this tap would replace it.
-                commands.execute { callPanel(entry)?.let { if (calls?.state == Calls.State.Idle) screen?.failed(entry.name, problem(it)) } }
+                // On the row that was tapped: a card would be under the settings. Once the call is placed, its card closes them.
+                commands.execute { callPanel(entry)?.let { shard.settings.finished(key, problem(it), ok = false) } }
             } catch (e: RejectedExecutionException) { /* stopping */ }
-            Panels.REMOVE -> post { p.remove(entry.id); pairingLine = null; showSettings() }
+            Panels.REMOVE -> post { askToRemove(entry.id) }
+            Panels.KEEP -> post { removing = null; showSettings() }
+            // Only after the question: a key from a page drawn before it does nothing.
+            Panels.REMOVE_NOW -> post {
+                if (removing != entry.id) return@post
+                removing = null
+                p.remove(entry.id)
+                pairingLine = null
+                showSettings()
+            }
         }
     }
 
-    /** On [thread]: "Add a panel" was saved. Pairing starts, and the field empties for the next one. */
+    /** On [thread]: Remove was tapped. The question goes by itself, so it isn't still there the next time. */
+    private fun askToRemove(id: String) {
+        removing = id
+        val mine = ++asks
+        showSettings()
+        try {
+            thread.schedule({ if (asks == mine && removing != null) { removing = null; showSettings() } }, ASK_S, TimeUnit.SECONDS)
+        } catch (e: RejectedExecutionException) { /* stopping */ }
+    }
+
+    /** On [thread]: "Add a panel" was saved. Pairing starts, or the line under the field says why not. The field empties. */
     private fun addPanel() {
         val p = panels ?: return
         val text = shard.prefs.getString(Panels.ADD, "").orEmpty()
         if (text.isBlank()) return
         shard.prefs.edit().remove(Panels.ADD).apply()
-        if (!p.add(text) && calls?.state == Calls.State.Idle) {
-            screen?.failed(shard.words("intercom.panels.add_title"), shard.words("intercom.panels.add_invalid"))
-        }
+        if (!p.add(text)) return besides(shard.words("intercom.panels.add_invalid"))
+        // On time, and not only at the next look.
+        try {
+            thread.schedule({ panels?.pairing?.expire() }, Pairing.REPLY_MS + 100, TimeUnit.MILLISECONDS)
+        } catch (e: RejectedExecutionException) { /* stopping */ }
         showSettings()
     }
 
@@ -512,9 +560,9 @@ class IntercomShard(
         shard.status.show(line, state)
         publishDiagnostics()
         val pairingNow = pairingLine
-        shard.settings.show(p?.rows(pairingNow?.text, pairingNow?.askingHere == true).orEmpty() + listOfNotNull(
+        shard.settings.show(p?.rows(pairingNow?.text, pairingNow?.askingHere == true, pairingNow?.canCancel == true, removing).orEmpty() + listOfNotNull(
             cameraSetting(),
-        ) + ringSettings.settings() + listOf(
+        ) + ringSettings.settings(tryingRing) + listOf(
             Setting.Note(w("intercom.server.heading")),
             Setting.Note(line),
             Setting.Text(SERVER, w("intercom.server.title"), w("intercom.server.detail"), "", SettingEntity.DISABLED_BY_DEFAULT),
@@ -627,6 +675,8 @@ class IntercomShard(
         const val HA_EVERY_S = 60L
         const val HA_MIN_MS = 10_000L
         const val EXPIRE_EVERY_S = 5L
+        /** How long Remove's question stands. */
+        const val ASK_S = 30L
         const val BIND_MAX_S = 60L
         const val DIAGNOSTICS_SCHEMA = 1
         val SIP_URI = Regex("(?i)\\bsips?:[^\\s;>]+")

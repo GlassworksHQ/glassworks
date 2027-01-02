@@ -562,7 +562,20 @@ class IntercomShardTest {
         settle()
         waitFor("Kitchen paired") { sections.last().any { it is Setting.Button && it.key.startsWith("remove_") } }
         val remove = sections.last().filterIsInstance<Setting.Button>().single { it.key.startsWith("remove_") }
+        fun button(key: String) = sections.last().filterIsInstance<Setting.Button>().singleOrNull { it.key.startsWith(key) }
+        val at = sections.last().indexOf(remove)
+        shard.onEvent(ShardEvent.ButtonPressed(remove.key.replace("remove_", "forget_")))
         shard.onEvent(ShardEvent.ButtonPressed(remove.key))
+        waitFor("the question") { button("keep_") != null }
+        assertTrue("one tap removed nothing", "b000000000000002" in prefs.values["paired_panels"].toString())
+        assertNull(button("remove_"))
+        assertEquals("Keep is where Remove was: a second tap there removes nothing", at, sections.last().indexOf(button("keep_")!!))
+        shard.onEvent(ShardEvent.ButtonPressed(button("keep_")!!.key))
+        waitFor("kept") { button("remove_") != null }
+        assertNull(button("forget_"))
+        shard.onEvent(ShardEvent.ButtonPressed(remove.key))
+        waitFor("the question again") { button("forget_") != null }
+        shard.onEvent(ShardEvent.ButtonPressed(button("forget_")!!.key))
         waitFor("Kitchen removed") { sections.last().none { it is Setting.Button && it.key != "ring_try" } }
         assertEquals("[]", prefs.values["paired_panels"])
         val proof = CallSignature.header(kitchen, me.id, "in1", clock / 1000, "sha-256 DD")
@@ -615,6 +628,67 @@ class IntercomShardTest {
         shard.stop()
     }
 
+    private fun note(text: String) = sections.last().any { it is Setting.Note && text in it.text }
+    private fun hasButton(key: String) = sections.last().any { it is Setting.Button && it.key == key }
+    private fun add(address: String) {
+        prefs.values["add_panel"] = address
+        shard.onEvent(ShardEvent.SettingChanged("add_panel"))
+    }
+
+    @Test fun `what's wrong with an added address is said under its field, at once, and never only on a card`() {
+        shard.start(context)
+        settle()
+        add("not-an-ip")
+        waitFor("why not") { note("intercom.panels.add_invalid") }
+        val field = sections.last().indexOfFirst { it is Setting.Text && it.key == "add_panel" }
+        assertTrue("right under it", (sections.last()[field + 1] as Setting.Note).text.startsWith("intercom.panels.add_invalid"))
+        assertFalse(hasButton("pair_cancel"))
+
+        add("10.0.0.99")
+        waitFor("that it's trying") { note("intercom.pair.contacting(address=10.0.0.99)") && hasButton("pair_cancel") }
+        // A wrong word meanwhile takes neither the line nor Cancel away.
+        add("nope")
+        waitFor("both") { note("intercom.panels.add_invalid") && note("intercom.pair.contacting") && hasButton("pair_cancel") }
+        shard.onEvent(ShardEvent.ButtonPressed("pair_cancel"))
+        waitFor("stopped") { note("intercom.pair.cancelled") && !hasButton("pair_cancel") }
+
+        // The next address goes at once, and nobody there is said in seconds.
+        add("10.0.0.98")
+        waitFor("the next one") { note("intercom.pair.contacting(address=10.0.0.98)") }
+        clock += Pairing.REPLY_MS + 1
+        waitFor("nobody there") { note("intercom.pair.no_answer(address=10.0.0.98)") && !hasButton("pair_cancel") }
+        assertTrue("no card under the settings", context.overlays.shown.isEmpty())
+        shard.stop()
+    }
+
+    @Test fun `a call that can't start says so on the row that was tapped`() {
+        haPeers += kitchenRecord.format()
+        shard.start(context)
+        settle()
+        waitFor("Kitchen found") { sections.last().any { it is Setting.Button && it.title == "Kitchen" } }
+        context.microphone.available = false
+        val key = "call_${kitchen.id.take(12)}"
+        shard.onEvent(ShardEvent.ButtonPressed(key))
+        waitFor("why, on its row") { context.settings.lines[key]?.result?.startsWith("intercom.problem.microphone_busy") == true }
+        assertFalse(context.settings.lines[key]!!.ok)
+        shard.stop()
+    }
+
+    @Test fun `the ring's button says Stop while it plays, and a busy speaker says so there`() {
+        shard.start(context)
+        settle()
+        fun label() = sections.last().filterIsInstance<Setting.Button>().single { it.key == "ring_try" }.label
+        assertEquals("intercom.ring.play", label())
+        shard.onEvent(ShardEvent.ButtonPressed("ring_try"))
+        waitFor("Stop") { label() == "intercom.ring.stop" }
+        shard.onEvent(ShardEvent.ButtonPressed("ring_try"))
+        waitFor("Play again") { label() == "intercom.ring.play" }
+        context.speaker.available = false
+        shard.onEvent(ShardEvent.ButtonPressed("ring_try"))
+        waitFor("busy") { context.settings.lines["ring_try"]?.ok == false }
+        shard.stop()
+    }
+
     @Test fun `a pairing request shows in the settings too, and Confirm there pairs both panels`() {
         shard.start(context)
         settle()
@@ -626,7 +700,7 @@ class IntercomShardTest {
             override fun done(name: String?, outcome: Pairing.Outcome) {}
         }
         val kitchenPairing = Pairing(kitchen, { "Kitchen" }, 5060, { clock },
-            send = { _, _, body -> sip.listener(SipEvent.Message("10.0.0.40", body)) }, ui = kitchenUi, pin = { kitchenPinned += it; true })
+            send = { _, _, body -> sip.listener(SipEvent.Message("10.0.0.40", body)); 0 }, ui = kitchenUi, pin = { kitchenPinned += it; true })
         sip.messages = { _, body -> synchronized(kitchenPairing) { kitchenPairing.received("10.0.0.30", body) } }
         synchronized(kitchenPairing) { kitchenPairing.start("10.0.0.30", 5060) }
 

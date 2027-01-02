@@ -37,6 +37,9 @@ class PairingCards(
 
     override fun done(name: String?, outcome: Pairing.Outcome) = main.post {
         card?.dismiss()
+        card = null
+        // Whoever cancelled, or typed an address nobody answered at, is in the settings, which say it.
+        if (outcome == Pairing.Outcome.CANCELLED || outcome == Pairing.Outcome.NO_ANSWER) return@post
         card = shard.overlays.showText(words("intercom.pair.title"), doneText(words, name, outcome), OverlayOptions(timeoutMs = DONE_MS))
     }.let {}
 
@@ -52,12 +55,8 @@ class PairingCards(
                 breakStrategy = android.text.Layout.BREAK_STRATEGY_BALANCED
                 setPadding(0, px(8f), 0, 0)
             }, -1, -2)
-            if (buttons != null) addView(LinearLayout(ctx).apply {
-                orientation = LinearLayout.HORIZONTAL
-                setPadding(0, px(16f), 0, 0)
-                for ((word, yes) in buttons) addView(button(word, yes), LinearLayout.LayoutParams(0, -2, 1f).apply {
-                    marginStart = px(6f); marginEnd = px(6f)
-                })
+            if (buttons != null) addView(CallButtons(ctx, buttons.map { (word, yes) -> button(word, yes) }, px(44f), px(12f), air = 0).apply {
+                setPadding(px(6f), px(16f), px(6f), 0)
             }, -1, -2)
         }
         // Not urgent: Do not disturb holds it, and it never wakes the screen. Gone after the pairing's own time. Core's
@@ -91,6 +90,9 @@ class PairingCards(
                 Pairing.Outcome.EXPIRED -> words("intercom.pair.expired")
                 Pairing.Outcome.BUSY -> words("intercom.pair.busy")
                 Pairing.Outcome.FAILED -> words("intercom.pair.failed")
+                Pairing.Outcome.NO_ANSWER -> words("intercom.pair.no_answer", "address" to n)
+                Pairing.Outcome.OTHER_BUSY -> words("intercom.pair.other_busy")
+                Pairing.Outcome.CANCELLED -> words("intercom.pair.cancelled")
             }
         }
     }

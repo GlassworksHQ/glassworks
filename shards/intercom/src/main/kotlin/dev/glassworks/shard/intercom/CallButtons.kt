@@ -9,20 +9,32 @@ import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.PixelFormat
 import android.graphics.drawable.Drawable
+import android.text.Layout
 import android.view.View
 import android.view.ViewGroup
 import android.widget.TextView
+import kotlin.math.ceil
 
 /**
- * The in-call card's buttons, side by side at one width. When a label wouldn't fit its share (a narrow card, a long
- * language), the last one, Hang up, takes a row of its own, and then each does: "Stop video" must never read "Stop".
- * Decided at each measure, as Start and Stop video change a label during the call.
+ * A card's buttons, side by side at one width, or under one another when a label wouldn't fit its share (a narrow card, a
+ * long language, large text): "Stop video" must never read "Stop". Decided at each measure, as Start and Stop video
+ * change a label during the call. [air]: room around a label that takes more than [rowHeight].
  */
-internal class CallButtons(ctx: Context, buttons: List<View>, private val rowHeight: Int, private val gap: Int) : ViewGroup(ctx) {
+internal class CallButtons(
+    ctx: Context, buttons: List<View>, private val rowHeight: Int, private val gap: Int, private val air: Int = gap,
+) : ViewGroup(ctx) {
     private var rows = listOf(buttons)
 
-    private val views = buttons
+    val views = buttons
     private val heights = IntArray(buttons.size)
+
+    /** Free places at the end of the row, for the buttons [CallLayout] puts beside these. */
+    var beside = 0
+        set(value) { if (field != value) { field = value; forceLayout() } }
+
+    /** Every row's height, as a part of its usual one: less when large text leaves no other room ([CallLayout]). */
+    var squeeze = 1f
+        set(value) { if (field != value) { field = value; forceLayout() } }
 
     init {
         val inset = (context.resources.displayMetrics.density * 12).toInt()
@@ -34,19 +46,29 @@ internal class CallButtons(ctx: Context, buttons: List<View>, private val rowHei
 
     private fun share(width: Int, count: Int) = (width - gap * (count - 1)) / count
 
+    /** Each button's width when [more] stand beside these in one row [width] wide; null when a label wouldn't fit. */
+    fun inOneRow(width: Int, more: List<View>): Int? {
+        val each = share(width, views.size + more.size)
+        return each.takeIf { (views + more).all { wanted(it) <= each } }
+    }
+
+    /** The width a button's label takes on one line. */
+    private fun wanted(button: View): Int = if (button !is TextView) 0 else
+        maxOf(button.minimumWidth, ceil(Layout.getDesiredWidth(button.text, button.paint)).toInt() + button.compoundPaddingLeft + button.compoundPaddingRight)
+
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         val width = MeasureSpec.getSize(widthMeasureSpec)
         val free = MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED)
         val room = width - paddingLeft - paddingRight
-        views.forEach { it.measure(free, free) }
-        rows = buttonRows(views.map { it to it.measuredWidth }) { share(room, it) }
+        rows = if (beside > 0) listOf(views) else buttonRows(views.map { it to wanted(it) }) { share(room, it) }
+        val usual = minOf(rowHeight, maxOf((rowHeight * squeeze).toInt(), (LEAST_DP * resources.displayMetrics.density).toInt()))
         var height = paddingTop + paddingBottom
         rows.forEachIndexed { i, row ->
-            val each = MeasureSpec.makeMeasureSpec(share(room, row.size).coerceAtLeast(1), MeasureSpec.EXACTLY)
-            var tall = rowHeight
+            val each = MeasureSpec.makeMeasureSpec(share(room, row.size + beside).coerceAtLeast(1), MeasureSpec.EXACTLY)
+            var tall = usual
             for (button in row) {
                 button.measure(each, free)
-                tall = maxOf(tall, button.measuredHeight + gap)
+                tall = maxOf(tall, button.measuredHeight + (air * squeeze).toInt())
             }
             heights[i] = tall
             height += tall
@@ -60,6 +82,8 @@ internal class CallButtons(ctx: Context, buttons: List<View>, private val rowHei
         var y = paddingTop
         rows.forEachIndexed { i, row ->
             var x = paddingLeft
+            // The free places are at the row's end: on the left from right to left.
+            if (rtl) x += beside * ((row.firstOrNull()?.measuredWidth ?: 0) + gap)
             for (button in if (rtl) row.reversed() else row) {
                 button.layout(x, y, x + button.measuredWidth, y + heights[i])
                 x += button.measuredWidth + gap
@@ -67,13 +91,16 @@ internal class CallButtons(ctx: Context, buttons: List<View>, private val rowHei
             y += heights[i] + gap
         }
     }
+
+    private companion object {
+        /** The least a button may be high. */
+        const val LEAST_DP = 40
+    }
 }
 
 /** [buttons], each with the width its label needs, in the fewest rows they fit. [share]: a button's width with so many in a row. */
 internal fun <B> buttonRows(buttons: List<Pair<B, Int>>, share: (Int) -> Int): List<List<B>> {
-    // Two buttons stay side by side, as the ringing card's always have.
-    val ways = if (buttons.size <= 2) listOf(listOf(buttons)) else
-        listOf(listOf(buttons), listOf(buttons.dropLast(1), buttons.takeLast(1)), buttons.map(::listOf))
+    val ways = listOf(listOf(buttons), listOf(buttons.dropLast(1), buttons.takeLast(1)), buttons.map(::listOf)).filter { way -> way.all { it.isNotEmpty() } }
     val way = ways.firstOrNull { rows -> rows.all { row -> row.all { (_, wanted) -> wanted <= share(row.size) } } } ?: ways.last()
     return way.map { row -> row.map { it.first } }
 }

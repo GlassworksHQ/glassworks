@@ -415,6 +415,53 @@ class IntercomMockups {
     @Test @Config(qualifiers = "w960dp-h480dp-land-hdpi")
     fun callS1() = calls(1440, 720)
 
+    /** Android's largest text: a video call with a button for the door, sound alone, and pairing. */
+    private fun large(w: Int, h: Int) {
+        assumeTrue("set -Ps1MockupDir=<dir> to write the mock-ups", dir != null)
+        RuntimeEnvironment.setFontScale(2f)
+        KioskPrefs(app).haColors = Themes.Palette(0xff03a9f4.toInt(), 0xff966cff.toInt(), 0xff13151a.toInt())
+        val p = Panel()
+        val start = System.currentTimeMillis() - 42_000
+        val door = CallAction(CallAction.Config(words("intercom.action.default")), android.os.SystemClock::elapsedRealtime) {}
+        p.screen.inCall("Front door", start, muted = false, video = CallVideo {}, camera = CameraButton(on = true), action = door)
+        p.screen.selfView(photo("driveway.jpg", 320, 180))
+        idle()
+        checkNotNull(p.layer.picture()).apply {
+            removeViewAt(0)
+            addView(ImageView(app).apply {
+                scaleType = ImageView.ScaleType.CENTER_CROP
+                setImageBitmap(BitmapFactory.decodeFile(File(repo, "tools/showcase/photos/front-garden.jpg").path))
+            }, 0, FrameLayout.LayoutParams(-1, -1))
+        }
+        save("large-video-$w", p.layer, w, h)
+        for (label in listOf("intercom.hang_up", "intercom.action.default")) {
+            val button = checkNotNull(p.layer.findText(words(label)))
+            val at = Rect(0, 0, button.width, button.height).also { p.layer.offsetDescendantRectToMyCoords(button, it) }
+            check(Rect(0, 0, w, h).contains(at)) { "$label at $at" }
+        }
+        p.screen.dismiss()
+        idle()
+        p.screen.inCall("Front door", start, muted = false)
+        idle()
+        save("large-audio-$w", p.layer, w, h)
+        p.screen.failed("Kitchen", words("intercom.ended.no_answer", "name" to "Kitchen"))
+        idle()
+        save("large-no-answer-$w", p.layer, w, h)
+        p.pairing.askHere("Hallway", "482915")
+        idle()
+        save("large-pair-$w", p.layer, w, h)
+        p.overlays.detach(p.layer)
+    }
+
+    @Test @Config(qualifiers = "w480dp-h480dp-mdpi")
+    fun large480() = large(480, 480)
+
+    @Test @Config(qualifiers = "w960dp-h480dp-land-hdpi")
+    fun largeS1() = large(1440, 720)
+
+    @Test @Config(qualifiers = "w360dp-h800dp-port-mdpi")
+    fun largePhone() = large(360, 800)
+
     /** The S1 Plus: 1440x720 px at hdpi. */
     @Test @Config(qualifiers = "w960dp-h480dp-land-hdpi")
     fun panel() = states("panel", 1440, 720)

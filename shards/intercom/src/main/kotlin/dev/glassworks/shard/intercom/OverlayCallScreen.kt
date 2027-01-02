@@ -18,6 +18,8 @@ import dev.glassworks.shard.Overlay
 import dev.glassworks.shard.OverlayOptions
 import dev.glassworks.shard.ShardContext
 import java.util.concurrent.atomic.AtomicReference
+import kotlin.math.abs
+import kotlin.math.ceil
 
 /**
  * The call as an overlay over the dashboard, in the panel's frame and its theme ([ShardContext.theme]). Every card has
@@ -111,7 +113,7 @@ class OverlayCallScreen(
         val mute = shard.theme.button(ctx, "", ButtonKind.QUIET)
         val film = if (camera) shard.theme.button(ctx, "", ButtonKind.QUIET) else null
         val picture = if (video != null || camera) CallPicture(ctx, shard.theme, video) else null
-        present(words("intercom.in_call"), peer, listOfNotNull(mute, film, hangUp()), line, picture = picture, action = action)
+        present(words("intercom.in_call"), peer, listOf(hangUp()), line, loose = listOfNotNull(mute, film), picture = picture, action = action)
         val elapsedAtStart = System.currentTimeMillis() - sinceMs
         val startedAt = SystemClock.elapsedRealtime() - elapsedAtStart
         val tick = object : Runnable {
@@ -136,16 +138,33 @@ class OverlayCallScreen(
         o.dismiss()
     }.let {}
 
-    /**
-     * The call card goes, and a plain one says why for a moment: the person who tapped Call sees it, so it wakes the
-     * screen like the call card did, but it has nothing to answer.
-     */
-    override fun failed(name: String, message: String) = main.post {
+    /** The call card goes, and a plain one says why for a moment. It has nothing to answer, and wakes no screen. */
+    override fun failed(name: String, message: String) = main.post { explain(name, message, FAILED_MS, ROOM_FOR_A_CALL) }.let {}
+
+    override fun ended(name: String, message: String) = main.post { explain(name, message, ENDED_MS, ROOM_FOR_MANY) }.let {}
+
+    /** On the main thread. Nothing is said once [most] cards came in the last minute: the next may be a call's. */
+    private fun explain(name: String, message: String, ms: Long, most: Int) {
         stopTimer()
         overlay?.let { cards.dismissedByUs(); it.dismiss() }
         overlay = null
-        shard.overlays.showText(name, message, OverlayOptions(timeoutMs = FAILED_MS))
-    }.let {}
+        if (lately() >= most) return
+        counted { shard.overlays.showText(name, message, OverlayOptions(timeoutMs = ms)) }
+    }
+
+    /** When this screen's last cards came up: the panel takes six a minute from a shard, its calls' among them. */
+    private val shown = ArrayDeque<Long>()
+
+    private fun lately(): Int {
+        val now = SystemClock.elapsedRealtime()
+        while (shown.isNotEmpty() && now - shown.first() >= MINUTE_MS) shown.removeFirst()
+        return shown.size
+    }
+
+    private fun <T> counted(show: () -> T): T {
+        shown.addLast(SystemClock.elapsedRealtime())
+        return show()
+    }
 
     private fun stopTimer() {
         levelView = null
@@ -157,9 +176,12 @@ class OverlayCallScreen(
 
     private fun hangUp() = button(words("intercom.hang_up"), ButtonKind.NEGATIVE) { calls().hangUp() }
 
-    /** On the main thread: shows the call, or updates the overlay already up. */
+    /**
+     * On the main thread: shows the call, or updates the overlay already up. [buttons] stay on the screen whatever its
+     * size and the text's, and so does the action's; [loose] may scroll ([CallLayout]).
+     */
     private fun present(
-        status: String, peer: String, buttons: List<TextView>, elapsed: TextView? = null,
+        status: String, peer: String, buttons: List<TextView>, elapsed: TextView? = null, loose: List<TextView> = emptyList(),
         picture: CallPicture? = null, note: String? = null,
         action: CallAction? = null,
     ) {
@@ -184,6 +206,10 @@ class OverlayCallScreen(
             typeface = theme.bold
             importantForAccessibility = TextView.IMPORTANT_FOR_ACCESSIBILITY_NO
         }
+        val rowHeight = maxOf(theme.buttonHeightPx, px(if (elapsed == null) 56f else 48f))
+        val above = px(if (elapsed == null) 22f else 12f)
+        val rest = if (loose.isEmpty()) null else CallButtons(ctx, loose, rowHeight, px(10f)).apply { setPadding(0, above, 0, 0) }
+        val pinned = CallButtons(ctx, buttons, rowHeight, px(10f)).apply { if (rest == null) setPadding(0, above, 0, 0) }
         val column = LinearLayout(ctx).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_HORIZONTAL
@@ -196,15 +222,9 @@ class OverlayCallScreen(
                 addView(elapsed, -1, -2)
                 addView(VolumeRow().also { levelView = it }, -2, -2)
             }
-            val rowHeight = maxOf(theme.buttonHeightPx, px(if (elapsed == null) 56f else 48f))
-            addView(CallButtons(ctx, buttons, rowHeight, px(10f)).apply {
-                setPadding(0, px(if (elapsed == null) 22f else 12f), 0, 0)
-            }, -1, -2)
-            if (action != null) addView(actionButton(action), LinearLayout.LayoutParams(-1, -2).apply {
-                topMargin = px(10f)
-            })
+            if (rest != null) addView(rest, -1, -2)
         }
-        val view = CallLayout(ctx, picture, column, name)
+        val view = CallLayout(ctx, picture, column, name, pinned, rest, action?.let(::actionButton), px(10f))
         val o = overlay
         val updating = o != null && o.isShowing
         val n = if (updating) card else cards.shown().also { card = it }
@@ -216,7 +236,7 @@ class OverlayCallScreen(
                 onClosed()
             }
         })
-        if (updating) o.update(view, options) else overlay = shard.overlays.show(view, options)
+        if (updating) o.update(view, options) else overlay = counted { shard.overlays.show(view, options) }
     }
 
     /** A separate row keeps the action away from Answer and Hang up. Only its text changes during the pause. */
@@ -239,7 +259,13 @@ class OverlayCallScreen(
 
     /** − , the level, + : the panel's volume, for everyone (it's the master, so the Sound page moves too). */
     private inner class VolumeRow : LinearLayout(ctx) {
-        private val level = body("").apply { textSize = 15f }
+        private val level = body("").apply {
+            textSize = 15f
+            maxLines = 1
+            accessibilityLiveRegion = ACCESSIBILITY_LIVE_REGION_POLITE
+        }
+        private val levelPx = level.textSize
+        private val stepPx = maxOf(px(48f), shard.theme.buttonHeightPx)
         private val bar = ProgressBar(ctx, null, android.R.attr.progressBarStyleHorizontal).apply {
             id = android.R.id.progress
             isIndeterminate = false
@@ -251,20 +277,24 @@ class OverlayCallScreen(
         init {
             gravity = Gravity.CENTER
             setPadding(0, px(8f), 0, 0)
-            val h = maxOf(px(48f), shard.theme.buttonHeightPx)
-            addView(step("−", words("intercom.volume_down"), false), h, h)
+            addView(step("−", words("intercom.volume_down"), false), stepPx, stepPx)
             addView(LinearLayout(ctx).apply {
                 orientation = VERTICAL
                 setPadding(px(8f), 0, px(8f), 0)
                 addView(level, -1, -2)
                 addView(bar, LayoutParams(-1, px(6f)).apply { topMargin = px(6f) })
             }, LayoutParams(0, -2, 1f))
-            addView(step("+", words("intercom.volume_up"), true), h, h)
+            addView(step("+", words("intercom.volume_up"), true), stepPx, stepPx)
             refresh()
         }
 
         override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
-            val width = minOf(px(268f), MeasureSpec.getSize(widthMeasureSpec))
+            // As wide as large text needs, and where even that isn't there, the text is a little smaller: never broken.
+            val around = 2 * stepPx + 2 * px(8f)
+            val label = level.paint.measureText(level.text.toString()) * levelPx / level.textSize + 2
+            val width = minOf(maxOf(px(268f), around + ceil(label).toInt()), MeasureSpec.getSize(widthMeasureSpec))
+            val size = levelPx * minOf(1f, (width - around).coerceAtLeast(1) / label)
+            if (abs(level.textSize - size) > 0.5f) level.setTextSize(TypedValue.COMPLEX_UNIT_PX, size)
             super.onMeasure(MeasureSpec.makeMeasureSpec(width, MeasureSpec.EXACTLY), heightMeasureSpec)
         }
 
@@ -297,7 +327,12 @@ class OverlayCallScreen(
     private fun px(dp: Float) = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, dp, ctx.resources.displayMetrics).toInt()
 
     companion object {
-        /** How long a panel call that didn't go through says why. */
+        /** How long a call that didn't go through says why, and one the other side ended says that. */
         private const val FAILED_MS = 8_000L
+        private const val ENDED_MS = 4_000L
+        private const val MINUTE_MS = 60_000L
+        /** How many cards a minute may have had for one more that isn't a call's: news nobody asked for waits sooner. */
+        private const val ROOM_FOR_A_CALL = 5
+        private const val ROOM_FOR_MANY = 2
     }
 }

@@ -22,18 +22,23 @@ class PairingTest {
         val outcomes = ArrayList<Outcome>()
         /** Whether saving a paired panel works. */
         var keeps = true
+        /** What sending gives back: an errno without a network. */
+        var sends = 0
+        var contacting: String? = null
+        val names = ArrayList<String?>()
+        override fun contacting(address: String) { contacting = address }
         lateinit var pairing: Pairing
         var deliver: (String, String) -> Unit = { _, _ -> }
         override fun confirmThere(name: String, code: String) { shownCode = code }
         override fun askHere(name: String, code: String) { askedCode = code }
-        override fun done(name: String?, outcome: Outcome) { outcomes += outcome }
+        override fun done(name: String?, outcome: Outcome) { outcomes += outcome; names += name }
     }
 
     private fun panels(): Pair<Panel, Panel> {
         val a = Panel("Hall", "10.9.0.11")
         val b = Panel("Kitchen", "10.8.0.21")
-        a.pairing = Pairing(a.identity, { a.name }, 5060, { now }, { _, _, body -> a.deliver(a.address, body) }, a, { a.pinned += it; a.keeps })
-        b.pairing = Pairing(b.identity, { b.name }, 5060, { now }, { _, _, body -> b.deliver(b.address, body) }, b, { b.pinned += it; b.keeps })
+        a.pairing = Pairing(a.identity, { a.name }, 5060, { now }, { _, _, body -> a.deliver(a.address, body); a.sends }, a, { a.pinned += it; a.keeps })
+        b.pairing = Pairing(b.identity, { b.name }, 5060, { now }, { _, _, body -> b.deliver(b.address, body); b.sends }, b, { b.pinned += it; b.keeps })
         a.deliver = { from, body -> b.pairing.received(from, body) }
         b.deliver = { from, body -> a.pairing.received(from, body) }
         return a to b
@@ -141,6 +146,87 @@ class PairingTest {
             b.pairing.received("10.9.0.77", JSONObject().put("v", 1).put("t", "pair-decline").put("id", id).toString())
         }
         assertEquals(3, replies.count { it == "pair-reply" })
+    }
+
+    @Test fun `an address nobody answers at is over in seconds, and says which`() {
+        val (a, b) = panels()
+        a.deliver = { _, _ -> }
+        a.pairing.start("10.8.0.99", 5060)
+        assertEquals("10.8.0.99", a.contacting)
+        now += Pairing.REPLY_MS
+        a.pairing.expire()
+        assertTrue("it has its time", a.outcomes.isEmpty())
+        now += 1
+        a.pairing.expire()
+        assertEquals(listOf(Outcome.NO_ANSWER), a.outcomes)
+        assertEquals("10.8.0.99", a.names.single())
+        // And nothing is in the way of the right one.
+        a.deliver = { from, body -> b.pairing.received(from, body) }
+        a.pairing.start(b.address, 5060)
+        assertEquals(a.shownCode, b.askedCode)
+        b.pairing.answer(true)
+        assertEquals(Outcome.PAIRED, a.outcomes.last())
+    }
+
+    @Test fun `the right address right after a wrong one doesn't wait for it`() {
+        val (a, b) = panels()
+        val deliver = a.deliver
+        a.deliver = { _, _ -> }
+        a.pairing.start("10.8.0.99", 5060)
+        a.deliver = deliver
+        a.pairing.start(b.address, 5060)
+        assertTrue(a.outcomes.isEmpty())
+        assertEquals(a.shownCode, b.askedCode)
+    }
+
+    @Test fun `without a network it's over at once`() {
+        val (a, _) = panels()
+        a.deliver = { _, _ -> }
+        a.sends = 101
+        a.pairing.start("10.8.0.99", 5060)
+        assertEquals(listOf(Outcome.NO_ANSWER), a.outcomes)
+        assertNull(a.contacting)
+    }
+
+    @Test fun `cancelling ends it on both panels, and the next can start`() {
+        val (a, b) = panels()
+        a.pairing.start(b.address, 5060)
+        assertTrue(b.askedCode != null)
+        a.pairing.cancel()
+        assertEquals(listOf(Outcome.CANCELLED), a.outcomes)
+        assertEquals(listOf(Outcome.DECLINED), b.outcomes)
+        b.pairing.answer(true)
+        assertTrue("too late", a.pinned.isEmpty() && b.pinned.isEmpty())
+        a.pairing.start(b.address, 5060)
+        b.pairing.answer(true)
+        assertEquals(Outcome.PAIRED, a.outcomes.last())
+        // Only what this panel started.
+        b.pairing.cancel()
+        assertEquals(Outcome.PAIRED, b.outcomes.last())
+    }
+
+    @Test fun `a panel busy with another pairing says so at once`() {
+        val (a, b) = panels()
+        a.pairing.start(b.address, 5060)
+        val c = Panel("Attic", "10.9.0.12")
+        c.pairing = Pairing(c.identity, { c.name }, 5060, { now }, { _, _, body -> b.pairing.received(c.address, body); 0 }, c, { true })
+        b.deliver = { from, body -> c.pairing.received(from, body) }
+        c.pairing.start(b.address, 5060)
+        assertEquals(listOf(Outcome.OTHER_BUSY), c.outcomes)
+        assertEquals("the first goes on", a.shownCode, b.askedCode)
+        assertTrue(a.outcomes.isEmpty())
+    }
+
+    @Test fun `a request whose sender went away doesn't block the next, and shows nothing`() {
+        val (a, b) = panels()
+        b.deliver = { _, _ -> }
+        a.pairing.start(b.address, 5060)
+        now += Pairing.REPLY_MS + 1
+        b.pairing.expire()
+        assertTrue(b.outcomes.isEmpty())
+        b.deliver = { from, body -> a.pairing.received(from, body) }
+        a.pairing.start(b.address, 5060)
+        assertEquals(a.shownCode, b.askedCode)
     }
 
     @Test fun `messages from the internet, or from this panel, are ignored`() {
