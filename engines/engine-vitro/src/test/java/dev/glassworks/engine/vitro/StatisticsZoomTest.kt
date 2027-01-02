@@ -193,16 +193,22 @@ class StatisticsZoomTest {
     private val now = start + 48 * hour
     private val store = EntityStore()
     private var answer = JSONObject()
+    private var answers = 0
     private var version = "2026.12.1"
     private val activity by lazy { Robolectric.buildActivity(Activity::class.java).setup().get() }
     private val ctx by lazy {
         testContext(activity, store, session = testSession(store = store, now = { now }, haConfig = { JSONObject().put("version", version) },
-            callWs = { msg, done -> if (msg.optString("type") == "recorder/statistics_during_period") done(true, answer, null) else done(false, null, null) }), viewIndex = -1)
+            callWs = { msg, done ->
+                if (msg.optString("type") == "recorder/statistics_during_period") {
+                    answers++
+                    done(true, answer, null)
+                } else done(false, null, null)
+            }), viewIndex = -1)
     }
 
     private fun all(v: View): List<View> = listOf(v) + ((v as? ViewGroup)?.let { g -> (0 until g.childCount).flatMap { all(g.getChildAt(it)) } } ?: emptyList())
     private fun host(card: View) = all(card).filterIsInstance<ZoomableChart>().single()
-    private fun settle(what: () -> Boolean = { true }) {
+    private fun settle(what: () -> Boolean) {
         val until = System.nanoTime() + java.util.concurrent.TimeUnit.SECONDS.toNanos(10)
         while (true) {
             awaitGraphWork(graphWork.before)
@@ -211,6 +217,16 @@ class StatisticsZoomTest {
             if (what()) return
             if (System.nanoTime() > until) error("never came")
             Thread.sleep(5)
+        }
+    }
+
+    /** A zoom or a legend change can leave the same height and labels. Wait for the replacement scene. */
+    private fun redraw(card: View, change: () -> Unit) {
+        val before = host(card).chart.builtScene
+        change()
+        settle {
+            val scene = host(card).chart.builtScene
+            scene !== before && scene?.plot != null && !card.isLayoutRequested
         }
     }
 
@@ -227,8 +243,14 @@ class StatisticsZoomTest {
     private fun again(card: StatisticsGraphCardView) {
         card.visibility = View.GONE
         shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(dev.glassworks.engine.vitro.ui.CardGate.KEEP_MS + 1))
+        val before = answers
+        val previous = host(card).chart.builtScene
         card.visibility = View.VISIBLE
-        settle()
+        settle {
+            val chart = host(card).chart
+            if (answers == before) return@settle false
+            if (answer.length() == 0) !chart.isShown else chart.isShown && chart.builtScene !== previous && chart.builtScene?.plot != null
+        }
     }
 
     @Test fun bothKindsZoomAndKeepTheirHeight() {
@@ -238,8 +260,7 @@ class StatisticsZoomTest {
             val chart = host(card)
             val plot = chart.chart.builtScene!!.plot!!.bottom
             assertTrue(type, all(card).none { it is ChartZoomSlider })
-            chart.show(40.0, 60.0)
-            settle()
+            redraw(card) { chart.show(40.0, 60.0) }
             assertEquals(type, tall, card.height)
             assertEquals("$type: the slider's room", 36f, plot - chart.chart.builtScene!!.plot!!.bottom, 0.01f)
             assertNotNull(type, all(card).singleOrNull { it is ChartZoomSlider && it.isShown })
@@ -296,8 +317,7 @@ class StatisticsZoomTest {
             val card = card(type)
             val chart = host(card)
             // From its middle out to both ends.
-            chart.show(42.0, 58.0)
-            settle()
+            redraw(card) { chart.show(42.0, 58.0) }
             val fingers = ChartPinches(card, chart, type) { shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(20)) }
             var drawings = 0
             var compared = 0
@@ -328,8 +348,7 @@ class StatisticsZoomTest {
         for (type in listOf("line", "bar")) {
             val card = card(type)
             val chart = host(card)
-            chart.show(40.0, 60.0)
-            settle()
+            redraw(card) { chart.show(40.0, 60.0) }
             answer = JSONObject().put("sensor.t", rows(48) { mapOf("mean" to 50.0 + it, "min" to 40.0, "max" to 99.0) })
             again(card)
             assertSame("$type: a finger on it stays", chart, host(card))
@@ -349,8 +368,7 @@ class StatisticsZoomTest {
     @Test fun inAFixedSlotTheCardKeepsItsHeight() {
         val card = card("bar", height = 400, more = JSONObject().put("grid_options", JSONObject().put("rows", 6)))
         val before = host(card).height
-        host(card).show(40.0, 60.0)
-        settle()
+        redraw(card) { host(card).show(40.0, 60.0) }
         assertEquals(400 to before, card.height to host(card).height)
     }
 
@@ -410,16 +428,17 @@ class StatisticsZoomTest {
             fun labels() = host(card).chart.builtScene!!.texts.mapNotNull { it.text.toDoubleOrNull() }
             fun entry(of: String) = all(card).filterIsInstance<android.widget.TextView>().single { it.text.toString() == "T (${StatisticsGraphCardView.typeName(of)})" }.parent as View
             val top = labels().max()
-            for (t in listOf("max", "mean")) { entry(t).performClick(); settle() }
+            for (t in listOf("max", "mean")) { redraw(card) { entry(t).performClick() } }
             assertTrue("$type: only the lowest are left: ${labels()} of $top", labels().max() <= 50 && top > 50)
             again(card)
             assertTrue("$type: with new statistics too: ${labels()}", labels().max() <= 50)
             val s = host(card).chart
-            s.performClick(); settle()
+            s.performClick()
+            settle { ChartTips.showing != null }
             val said = ChartTips.showing!!.words
             assertTrue(said, StatisticsGraphCardView.typeName("min") in said && StatisticsGraphCardView.typeName("max") !in said)
             ChartTips.close()
-            for (t in listOf("max", "mean")) { entry(t).performClick(); settle() }
+            for (t in listOf("max", "mean")) { redraw(card) { entry(t).performClick() } }
             assertEquals(type, top, labels().max(), 0.0)
         }
     }
@@ -435,7 +454,7 @@ class StatisticsZoomTest {
             val (tall, before) = card.height to labels()
             fun times() = scene().let { s -> listOf(s.plot!!.left, s.plot!!.right).map { s.timeAt(it) / 60_000.0 } }
             val (from, to) = times()
-            for (t in listOf("min", "mean", "max")) { entry(t).performClick(); settle() }
+            for (t in listOf("min", "mean", "max")) { redraw(card) { entry(t).performClick() } }
             assertTrue("$type: nothing is drawn", scene().fills.isEmpty() && scene().strokes.none { it.clip != null && !it.path.isEmpty })
             assertTrue("$type: ${labels()}", if (fixed) labels().isNotEmpty() else labels().isEmpty())
             // Without a bar there's no half a place's room at the ends either (`axisBand.ts`).
@@ -443,16 +462,17 @@ class StatisticsZoomTest {
             assertEquals("$type: from the same minute", from + room, times()[0], 1.0)
             assertEquals("$type: to the same minute", to - room, times()[1], 1.0)
             assertEquals(tall, card.height)
-            host(card).show(40.0, 60.0); settle()
+            redraw(card) { host(card).show(40.0, 60.0) }
             assertTrue("$type: zoomed as well", scene().fills.isEmpty())
-            host(card).show(0.0, 100.0); settle()
-            host(card).chart.performClick(); settle()
+            redraw(card) { host(card).show(0.0, 100.0) }
+            host(card).chart.performClick()
+            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(160))
             assertEquals("$type: a tap has nothing to say", null, ChartTips.showing)
             again(card)
             assertTrue("$type: with new statistics too", scene().fills.isEmpty())
-            entry("max").performClick(); settle()
+            redraw(card) { entry("max").performClick() }
             assertTrue("$type: ${labels()}", labels().isNotEmpty())
-            for (t in listOf("min", "mean")) { entry(t).performClick(); settle() }
+            for (t in listOf("min", "mean")) { redraw(card) { entry(t).performClick() } }
             assertEquals(type, before, labels())
         }
     }
