@@ -41,6 +41,9 @@ class DashboardStep(
     private val choices: (Int?) -> DashboardChoices?,
     private val answered: () -> Boolean,
     private val markAnswered: () -> Unit,
+    /** The first question's answer, kept until the second has one: a restart between them goes on with the second. */
+    private val display: () -> String? = { null },
+    private val keepDisplay: (String?) -> Unit = {},
     private val save: (dashboard: String, engine: String) -> String?,
 ) : SetupStep {
     override val id = "dashboard"
@@ -111,7 +114,7 @@ class DashboardStep(
         /** From the list back to the question before it. */
         override val canGoBack get() = picking
 
-        override fun back() { picking = false; problem = null; host.redraw() }
+        override fun back() { if (!host.preview) keepDisplay(null); picking = false; problem = null; host.redraw() }
 
         override fun letGo() = sketch.letGo()
 
@@ -129,9 +132,9 @@ class DashboardStep(
             }
             if (entered || last == null || preview != host.preview) {
                 preview = host.preview
-                engine = null
+                engine = display().takeIf { !preview }
                 dashboard = null
-                picking = false
+                picking = engine != null
                 problem = null
             }
             last = options
@@ -166,6 +169,8 @@ class DashboardStep(
                 vitro.on = mode == DisplayEngine.VITRO.wire
                 card.content(modes)
                 card.primary(T("onboarding.continue")) {
+                    engine = mode
+                    if (!host.preview) keepDisplay(mode)
                     picking = true
                     host.redraw()
                 }

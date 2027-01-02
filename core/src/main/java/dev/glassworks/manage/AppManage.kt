@@ -272,6 +272,8 @@ open class AppManage(
         installs = shards?.actions?.isNotEmpty() == true, reboot = actions.canReboot,
     )
 
+    override fun homeChanged(endAt: String?, sameAddress: Boolean) = server.homeChanged(endAt, sameAddress)
+
     override fun signOutAll(): Boolean = server.signOutAll()
 
     override fun startLog() {
@@ -463,7 +465,7 @@ open class AppManage(
             // What each button does now, without its links (they carry the Home Assistant address).
             is SettingsItem.Blueprints -> listOf("${dev.glassworks.pane.BLUEPRINTS}:") + runCatching { i.card(dev.glassworks.pane.BlueprintSurface.PANEL) }.getOrNull()
                 ?.let { c -> listOfNotNull(c.note?.let { "  $it" }) + c.rows.map { (bp, a) -> "  ${bp.name}: ${a::class.simpleName}" } }.orEmpty()
-            is SettingsItem.Action -> listOf(if (i.copyKey == CoreSettings.OTHER_HOME) i.title else "${i.title}: ${v(i.detail)}")
+            is SettingsItem.Action -> listOf(if (i.copyKey == CoreSettings.LEFT_HOME) CoreSettings.LEFT_HOME else if (i.copyKey in CoreSettings.HOMES) i.title else "${i.title}: ${v(i.detail)}")
             // Never a network's name (#460): whether a change is under way, and whether the last one didn't work.
             is SettingsItem.Wifi -> listOf("${i.title}: " + listOfNotNull(if (runCatching { i.open() }.getOrDefault(true)) "idle" else "changing",
                 "failed".takeIf { runCatching { i.problem() }.getOrDefault(false) }).joinToString())

@@ -30,6 +30,8 @@ import dev.glassworks.auth.OAuth
 import dev.glassworks.auth.SignInServer
 import dev.glassworks.dashboard.DashboardOptions
 import dev.glassworks.discovery.HaDiscovery
+import dev.glassworks.discovery.HomeHost
+import dev.glassworks.discovery.LeftHome
 import dev.glassworks.frame.Frame
 import dev.glassworks.frame.Input
 import dev.glassworks.frame.friendlyName
@@ -146,6 +148,8 @@ class SetupOverlay(
         val signinCode: String = "",
         val adding: Boolean = false,
         val differentEntry: String? = null,
+        /** Who added the panel at an address it had before: Add it asks whether the one now is another ([dev.glassworks.KioskPrefs.leftHome]). */
+        val leftHome: LeftHome? = null,
         /** Somebody sets the panel up from somewhere else (Kiln, the setup page): it doesn't wait for a tap here. */
         val helped: Boolean = false,
         /** Opened on demand from Settings while offline on a PIN-locked panel: show a Close button to re-lock it. */
@@ -159,6 +163,9 @@ class SetupOverlay(
     var onChoosingNetwork: (() -> Unit)? = null
     var onTurnOnWifi: (() -> Unit)? = null
     var onSkipHa: (() -> Unit)? = null
+
+    /** Whether the panel is with another Home Assistant than [Model.leftHome]. */
+    var onLeftHome: ((another: Boolean) -> Unit)? = null
     /** "Sign in on this panel instead". */
     var onUsePanel: (() -> Unit)? = null
     /** An address was typed for Home Assistant; call [manualResult] with the outcome. */
@@ -1837,6 +1844,15 @@ class SetupOverlay(
             cardBody.put(T("onboarding.ha.added.body"))
             continueButton()
             byHand(m, again = false)
+            return null
+        }
+        m.leftHome?.let { left ->
+            cardTitle.put(T("onboarding.ha.left.title"))
+            cardBody.put(T("onboarding.ha.left.body", "home" to left.label(m.haUrl), "now" to HomeHost.of(m.haUrl.orEmpty(), left.url), "name" to left.name.ifEmpty { left.label() }))
+            status.visibility = View.GONE
+            // The big one ends nothing: a tap in a hurry does no harm.
+            primary.shows(T("onboarding.ha.left.same")) { onLeftHome?.invoke(false) }
+            plainLeft.shows(T("onboarding.ha.left.another")) { onLeftHome?.invoke(true) }
             return null
         }
         plainLeft.shows(T("onboarding.skip")) { onSkipHa?.invoke() }

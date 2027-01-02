@@ -162,7 +162,7 @@ object S1Settings {
             signOut = { done -> HaAuth.init(app); HaAuth.signOut("factory reset", done) },
             // A sign-in started before the reset doesn't finish after it, nor after the restart (they are saved, StateStore).
             // Shards too, with their files and settings (#940): a reset panel runs only what it shipped with.
-            clearSettings = { clearSettings(prefs, app) && runtime.extensions?.clear(app) != false },
+            clearSettings = { clearSettings(prefs, app, runtime.discovery?.moves?.holder()) && runtime.extensions?.clear(app) != false },
             signOutBrowsers = { HaAuth.manage?.signOutAll() },
             restart = { restartLater(runtime, app) },
             onMain = { main.post(it) },
@@ -184,9 +184,9 @@ object S1Settings {
      * The factory reset's settings step: `kiosk.xml` but what it keeps, setup's answers, sign-ins started before the
      * reset, and what the app keeps from Home Assistant's pages for Vitro ([HaPageData]), on or off now.
      */
-    fun clearSettings(prefs: KioskPrefs, context: Context): Boolean {
+    fun clearSettings(prefs: KioskPrefs, context: Context, holder: dev.glassworks.discovery.LeftHome? = null): Boolean {
         val app = context.applicationContext
-        return prefs.resetSettings() && SetupPrefs(app).reset() && HaAuth.forgetPendingSignIns(app) &&
+        return (if (holder != null) prefs.resetSettings(holder) else prefs.resetSettings()) && SetupPrefs(app).reset() && HaAuth.forgetPendingSignIns(app) &&
             dev.glassworks.web.HaPageData.forget(app) && ResetFiles.clear(app)
     }
 

@@ -51,6 +51,8 @@ internal class SetupDashboard(
         choices = { choices(check = true, firstDashboard = it) },
         answered = { setup.dashboardAnswered },
         markAnswered = { if (!setup.dashboardAnswered) setup.dashboardAnswered = true },
+        display = { setup.displayChosen },
+        keepDisplay = { setup.displayChosen = it },
         save = { label, mode ->
             val result = save(label, DisplayEngine.entries.single { it.wire == mode })
             // What draws the dashboard is the process's from its start: one restart, at setup's very end.
@@ -76,7 +78,7 @@ internal class SetupDashboard(
         if (url == null && label != current && !(engine == null && label == DashboardOptions.CUSTOM)) {
             return Result(error = T("onboarding.dashboard.select"))
         }
-        if (url != null) prefs.urlSetting = url
+        if (url != null) prefs.pickDashboard(url)
         val changed = engine != null && (engine == DisplayEngine.VITRO) != prefs.vitroEnabled
         if (changed) prefs.vitroEnabled = engine == DisplayEngine.VITRO
         if (!setup.dashboardAnswered) setup.dashboardAnswered = true

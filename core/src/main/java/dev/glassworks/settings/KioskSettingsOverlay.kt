@@ -455,8 +455,11 @@ class KioskSettingsOverlay(context: Context) : FrameLayout(context) {
         syncScreenShape(bindRail = false, forcePlace = opens)
         sheet.close()
         if (opens) built = null
+        if (opens) opened()
         build()
     }
+
+    private fun opened() { model?.let { section(it, current) }?.let { s -> runCatching { s.opened() } } }
 
     /**
      * The panel's language changed (dev.glassworks.i18n.Language): while open, the menu is made again from a new model
@@ -678,6 +681,7 @@ class KioskSettingsOverlay(context: Context) : FrameLayout(context) {
         sheet.close(); hideKeyboard(); current = id
         // What the page before changed can show on this one (a screensaver's page says whether it's in use).
         if (!masterBusy) reload?.invoke()?.let { if (id == SettingsNav.OVERVIEW || section(it, id) != null) model = it }
+        opened()
         build()
     }
 
@@ -1912,7 +1916,21 @@ class KioskSettingsOverlay(context: Context) : FrameLayout(context) {
                 SettingsItem.TextKind.COLOR -> InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
             }
             // Checked as the Manage page checks it (#242): one path for a typed value.
-            onSave = { commit(i.takeIf { it.restartsApp }, after) { done -> SettingsChange.change(i, field.text?.toString().orEmpty(), done) } }
+            onSave = {
+                val typed = field.text?.toString().orEmpty()
+                val change = { done: (String?) -> Unit -> SettingsChange.change(i, typed, done) }
+                val ask = runCatching { i.confirm(typed) }.getOrNull()
+                if (ask == null) commit(i.takeIf { it.restartsApp }, after, change)
+                // The question takes the sheet's place, and an answer that couldn't be saved is said on the page.
+                else confirm(ask) {
+                    val was = i.value()
+                    save(change) { why ->
+                        if (why == null && i.restartsApp) { waits(keyOf(i), was, i.value()); banner.bind() }
+                        after()
+                        if (why != null) showProblem(why)
+                    }
+                }
+            }
             colour?.release(); colour = null
             // The decimal keyboard, and both signs for the point: Android's own would drop a comma without a word, and 1,25 was 125.
             if (i.kind == SettingsItem.TextKind.DECIMAL) { field.keyListener = DigitsKeyListener.getInstance("0123456789.,"); field.setRawInputType(InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL) }

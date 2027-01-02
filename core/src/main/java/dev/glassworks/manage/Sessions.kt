@@ -117,6 +117,19 @@ class SessionStore(
         return sessions.values.filter { now < it.expiresMs }.sortedByDescending { it.lastUsedMs }
     }
 
+    /**
+     * The panel has another Home Assistant, at [haBase]: ends every session made for another address, or [all] of them, on
+     * disk too. Gives the ids of those with a sign-in of their own ([seal]), which only their browser could open.
+     */
+    @Synchronized
+    fun endFor(haBase: String?, all: Boolean): Set<String> {
+        val gone = sessions.values.filter { all || it.haBase != haBase }
+        if (gone.isEmpty()) return emptySet()
+        sessions.values.removeAll(gone.toSet())
+        saveOrDelete()
+        return gone.filter { it.sealed != null }.mapTo(HashSet()) { it.id }
+    }
+
     /** The ids of the sessions not run out, for every HA address, ending none: the sweep reads, it doesn't prune. */
     @Synchronized
     fun liveIds(): Set<String> {

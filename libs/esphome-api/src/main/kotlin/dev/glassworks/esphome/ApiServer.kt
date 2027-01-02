@@ -676,6 +676,9 @@ public class ApiServer(
         }
     }
 
+    /** Ends every connection open now, whatever it signed in with. A client may connect again. */
+    public fun closeConnections(): Unit = retireAll()
+
     private fun retireAll() {
         for (c in connections) c.retire()
     }

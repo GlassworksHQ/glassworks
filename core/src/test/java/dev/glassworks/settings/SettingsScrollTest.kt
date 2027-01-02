@@ -14,6 +14,7 @@ import android.widget.FrameLayout
 import android.widget.ImageView
 import dev.glassworks.pane.SettingsItem
 import dev.glassworks.pane.SettingsSection
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -97,6 +98,27 @@ class SettingsScrollTest {
             "bottom fade ends at scaled length (20px from bottom): green=${Color.green(botAboveHalf)}",
             Color.green(botAboveHalf) > 245,
         )
+    }
+
+    @Test
+    fun aPageHearsThatItWasOpenedAndNotThatItWasDrawnAgain() {
+        val opened = ArrayList<String>()
+        val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
+        fun model() = KioskSettingsOverlay.Model(listOf("one", "two").map { id ->
+            SettingsSection(id, "Page $id", listOf(SettingsItem.Note { "On $id" }), opened = { opened += id })
+        }, "0.4.3", emptySet())
+        val overlay = KioskSettingsOverlay(activity).apply { reload = ::model }
+        activity.setContentView(overlay, ViewGroup.LayoutParams(-1, -1))
+        overlay.show(model())
+        ShadowLooper.idleMainLooper()
+        assertEquals("the menu opens on it", listOf("one"), opened)
+        overlay.refresh()
+        assertEquals(listOf("one"), opened)
+        // The innermost: what's around the sidebar takes taps too.
+        views(overlay).last { v -> v.isClickable && views(v).any { (it as? android.widget.TextView)?.text?.toString() == "Page two" } }.performClick()
+        ShadowLooper.idleMainLooper()
+        overlay.refresh()
+        assertEquals(listOf("one", "two"), opened)
     }
 
     @Test

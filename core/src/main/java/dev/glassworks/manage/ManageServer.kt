@@ -500,7 +500,7 @@ class ManageServer(
      */
     private fun moved(k: HaSignIn.Kept) = k.haBase != haBase()?.trim()?.trimEnd('/')
 
-    private fun leftAtOldAddress() = event("Home Assistant's address changed, so a Manage sign-in wasn't revoked at the old one. It stays under that person's profile in Home Assistant (Security, Refresh tokens) until removed there.")
+    private fun leftAtOldAddress() = event("Home Assistant's address changed, or another one is there now, so a Manage sign-in wasn't revoked at the old one. It stays under that person's profile in Home Assistant (Security, Refresh tokens) until removed there.")
 
     private val sweeper = if (sweepMs > 0) java.util.concurrent.Executors.newSingleThreadScheduledExecutor { r -> Thread(r, "gw-manage-sweep").apply { isDaemon = true } }
         .also { it.scheduleWithFixedDelay({ runCatching { sweep() } }, sweepMs, sweepMs, java.util.concurrent.TimeUnit.MILLISECONDS) }
@@ -579,6 +579,39 @@ class ManageServer(
     }
 
 
+
+    /**
+     * The panel has another Home Assistant, which somebody chose. What the one before let in goes at once: its browsers, with
+     * the sign-ins kept for them and its last yes about their people, and its apps. The sign-ins are ended at [endAt], where
+     * that very Home Assistant was heard; with null, or for one from elsewhere, the token goes nowhere, as in [moved].
+     * With [sameAddress], the address doesn't tell what's from which one: everything goes, and no token goes anywhere.
+     */
+    fun homeChanged(endAt: String?, sameAddress: Boolean = false) {
+        // On disk too, and with them their last yes. A remembered browser's sign-in may be there alone, since a restart.
+        val stored = sessions.endFor(haBase(), all = sameAddress)
+        val live = sessions.liveIds()
+        val old = endAt?.trim()?.trimEnd('/')
+        val gone = ArrayList<Pair<String, HaSignIn.Kept>>()
+        synchronized(grants) {
+            for (from in listOf(kept, unrevoked)) for ((id, k) in from.entries.map { it.key to it.value }) if ((sameAddress || moved(k)) && from.remove(id, k)) {
+                retryOrder.remove(id)
+                outgoing.remove(id)
+                ending.add(id) // a restart asked for meanwhile waits for them
+                gone += id to k
+            }
+        }
+        for (id in gone.map { it.first } + confirmed.keys.toCollection(ArrayList()) + asked.values.map { it.session } + leftFor + had) if (id !in live) endSession(id)
+        if (sameAddress) { clients.revokeAll(); idempotency.clear() } else clients.syncHaBase(haBase())
+        tokens.forget()
+        pendingEnrollments.clear()
+        oauth.clear()
+        repeat((stored - gone.mapTo(HashSet()) { it.first }).size) { leftAtOldAddress() }
+        if (gone.isNotEmpty()) background {
+            for ((id, k) in gone) try {
+                if (!sameAddress && k.haBase == old && runCatching { signIn.end(k) }.getOrDefault(false)) logEnded(k, Ended.DONE) else leftAtOldAddress()
+            } finally { ending.remove(id) }
+        }
+    }
 
     /**
      * A factory reset (#33): signs every browser out, the one that asked for it too, and ends in Home Assistant the
@@ -1345,6 +1378,7 @@ class ManageServer(
             path == "/confirm/reboot" -> html(200, rebootDialog(status, viewer, null))
             else -> {
                 val edit = req.query["edit"]?.let { ManagePages.Dialog.Edit(it) }
+                if (ManagePages.LIVE_PARAM !in req.query) status.sections.firstOrNull { it.id == path.removePrefix("/") }?.let { runCatching { it.opened() } }
                 settingsPage(status, viewer, path.removePrefix("/"), dialog = edit, problem = flash?.problem, done = req.query["done"], newToken = flash?.token,
                     paused = req.query[ManagePages.LIVE_PARAM] == "off", mine = s.id, query = req.query)
                     ?: html(404, pages.notFound(status, viewer))

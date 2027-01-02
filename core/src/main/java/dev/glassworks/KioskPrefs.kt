@@ -7,7 +7,9 @@ package dev.glassworks
 import android.content.Context
 import android.content.SharedPreferences
 import android.net.Uri
+import android.os.SystemClock
 import android.util.Base64
+import dev.glassworks.discovery.LeftHome
 import dev.glassworks.i18n.Catalog
 import dev.glassworks.screen.ScreenPolicy
 import dev.glassworks.screen.ScreenSettings
@@ -115,6 +117,9 @@ class KioskPrefs(
         return if (host.isNotEmpty() && host == Uri.parse(r.url).host) r.name else host
     }
 
+    /** As [shownHost], but the open home's name in Pocket, once it has one: two homes are often both `homeassistant.local`. */
+    fun shownHome(url: String?): String = homes?.current?.name?.takeIf { it.isNotBlank() } ?: shownHost(url)
+
     /**
      * The dashboard loads through the address discovery found, or waits for one: a load error may mean that address
      * changed, or that discovery hasn't found it yet.
@@ -142,6 +147,83 @@ class KioskPrefs(
         homes?.run { changeCurrent(start = true) { it.copy(address = HomeAddress(url, source, id, chosen)) } }
             ?: sp.edit().putString("ha_url", url).putString("ha_url_source", source).putString("ha_url_id", id).putBoolean("ha_url_chosen", chosen).also(also).commit()
 
+    // ---- the Home Assistant that has this panel, when the address changes ([dev.glassworks.discovery.HomeMove])
+
+    /** As [urlSetting], on a wall panel, with [also] saved in the same step or not at all. */
+    fun setUrlSetting(url: String, also: (SharedPreferences.Editor) -> Unit): Boolean {
+        if (homes != null) { urlSetting = url; return true }
+        return sp.edit().putString(KEY_URL, url.trim().ifEmpty { AUTO }).also(also).commit()
+    }
+
+    /** A Home Assistant has this panel: added with its key, or without one, and not removed there since. */
+    val hasPlace: Boolean get() = haHasIt || apiEncryption
+
+    /**
+     * The panel's ESPHome key, that it has been added, and what hangs on those, as before the first Home Assistant: the panel
+     * starts afresh for another one. Only with a person's choice of that ([dev.glassworks.discovery.HomeMoves]): an update, a
+     * start or an address that discovery follows never changes who has the panel. [sameAddress]: the next one is at the very
+     * address it had.
+     */
+    fun endPlace(e: SharedPreferences.Editor, sameAddress: Boolean = leftHome?.here == true) {
+        e.remove("api_key").putBoolean("api_encryption", false).putBoolean(KEY_PLACE_ENDED, true).putBoolean("place_ended_here", sameAddress).remove("place_followed")
+        if (leftHome == null) movedAt = SystemClock.elapsedRealtime()
+        for (k in listOf("dashboards", KEY_HA_SEEN, KEY_HA_REMOVED, KEY_HA_SKIPPED, KEY_NAME_IN_HOME, KEY_NAME_HOME, "lan_setup_until", "lan_setup_settings_until") + LEFT_HOME) e.remove(k)
+    }
+
+    /** What runs still has to let go of the Home Assistant whose place ended ([dev.glassworks.device.PanelDevice]). */
+    var placeEnded: Boolean
+        get() = sp.getBoolean(KEY_PLACE_ENDED, false)
+        set(v) { sp.edit().run { if (v) putBoolean(KEY_PLACE_ENDED, true) else remove(KEY_PLACE_ENDED).remove("place_ended_here").remove("place_followed") }.commit() }
+
+    /** With [placeEnded]: the next Home Assistant is at the same address, so an address tells nothing of whose something is. */
+    val placeEndedHere: Boolean get() = sp.getBoolean("place_ended_here", false)
+
+    /** With [placeEnded]: the panel's own part is done, and only Manage's is left. */
+    var placeFollowed: Boolean
+        get() = sp.getBoolean("place_followed", false)
+        set(v) { sp.edit().putBoolean("place_followed", v).commit() }
+
+    /** The panel goes to another address, and nobody has said whether that's another Home Assistant than [left]: [leftHome] asks. */
+    fun leave(left: LeftHome, e: SharedPreferences.Editor, waits: Boolean = false) {
+        if (waits) leftSince = SystemClock.elapsedRealtime()
+        if (leftHome == null) movedAt = SystemClock.elapsedRealtime()
+        e.putString(KEY_LEFT_HOME, left.url).putString("left_home_name", left.name).putString("left_home_id", left.id).putBoolean("left_home_waits", waits).putBoolean("left_home_here", left.here)
+    }
+
+    /**
+     * [leftHome], once it's time to ask somebody. Where nobody chose the address, the one that has the key first gets [PROOF_MS]
+     * to show that it's the same ([dev.glassworks.discovery.HomeMoves.heldBy]): Home Assistant tries a panel it lost again within
+     * a minute or so. Counted from the app's start at the earliest, and not by the clock, which is wrong after a power cut.
+     */
+    fun leftHomeToAsk(now: Long = SystemClock.elapsedRealtime()): LeftHome? =
+        leftHome?.takeIf { haBase != null && (!sp.getBoolean("left_home_waits", false) || now - maxOf(leftSince, Platform.processStartElapsedMs() ?: 0) >= PROOF_MS) }
+
+    /** Nothing is in question: the panel stays with, or is back at, the one that has it. */
+    fun settle(e: SharedPreferences.Editor) = LEFT_HOME.forEach { e.remove(it) }
+
+    /** The one whose place is in question, or null. Gone by itself once the panel is back at its address. */
+    val leftHome: LeftHome?
+        get() {
+            val url = sp.getString(KEY_LEFT_HOME, null) ?: return null
+            val here = sp.getBoolean("left_home_here", false)
+            val id = sp.getString("left_home_id", null)
+            val same = haBase?.let { dev.glassworks.auth.FrontendUrls.sameOrigin(it, url) } == true
+            // [LeftHome.here] as things are now: the panel may have gone elsewhere since that was saved.
+            return if (!hasPlace || same && (!here || id == haUrlId)) null else LeftHome(url, sp.getString("left_home_name", null).orEmpty(), id, here = same)
+        }
+
+    /**
+     * Who the panel's sign-in is, by Home Assistant's id for them; kept when it runs out, to tell whether the next is the same
+     * person. "" for nobody, or for one nobody could name. Null on a panel that hasn't learned it yet: one from before this was
+     * kept, where nothing is cleared for not knowing.
+     */
+    var signedInPerson: String?
+        get() = sp.getString("signed_in_person", null)
+        set(v) = sp.edit().putString("signed_in_person", v).apply()
+
+    /** Somebody said what [leftHome] is: [another] Home Assistant, or the same one. False when it couldn't be saved. */
+    fun answerLeftHome(another: Boolean): Boolean = sp.edit().also { if (another) endPlace(it) else settle(it) }.commit()
+
     /**
      * The Home Assistant the panel talks to (sign-in, relative media URLs): the origin of the
      * configured dashboard [url], else the discovered [haUrl]. Null if neither is known.
@@ -167,6 +249,24 @@ class KioskPrefs(
      * typed `.local` name whose port is another one's, since a found address only stands in for the name.
      */
     fun wouldUse(url: String): Boolean = dev.glassworks.auth.FrontendUrls.sameOrigin(baseOf(urlSetting, url), url)
+
+    /**
+     * Saves [url] for a dashboard somebody picked from Home Assistant's list. Its address is the one discovery found, unless
+     * somebody had typed one: that stays theirs, whichever dashboard of it opens.
+     */
+    fun pickDashboard(url: String) {
+        if (homes == null) sp.edit().putString(KEY_PICKED, url.takeIf { isAutoUrl || picksAtFound }).commit()
+        urlSetting = url
+    }
+
+    /** The dashboard set was picked from the list of the Home Assistant that discovery found ([pickDashboard]). */
+    private val picksAtFound: Boolean get() = !isAutoUrl && sp.getString(KEY_PICKED, null) == urlSetting && haUrlSource == dev.glassworks.discovery.HaDiscovery.SOURCE_MDNS && dev.glassworks.auth.FrontendUrls.sameOrigin(urlSetting, haUrl)
+
+    /** Whether another Home Assistant at [url] is one to offer: the panel would use it, or has only picked a dashboard of the one it found. */
+    fun mayOffer(url: String): Boolean = !dev.glassworks.auth.FrontendUrls.sameOrigin(haBase, url) && (picksAtFound || wouldUse(url))
+
+    /** What goes into the save of another Home Assistant's found address: a dashboard picked at the one before isn't there. */
+    fun withoutPicked(): (SharedPreferences.Editor) -> Unit = if (picksAtFound) { e -> e.putString(KEY_URL, AUTO) } else { _ -> }
 
     /**
      * The address to ask whether Home Assistant is in reach, for a Wi-Fi change (#660): as [haBase], but a set address
@@ -1039,11 +1139,17 @@ class KioskPrefs(
      * and the panes', except what [keptByReset] keeps. A secret that can't be opened now goes too. False when the file
      * couldn't be written, and then nothing changed. The homes Pocket knew go first, when there are any.
      */
-    fun resetSettings(): Boolean {
+    fun resetSettings(): Boolean = resetSettings(leftHome ?: haBase?.let { LeftHome(it, dev.glassworks.discovery.HomeHost.of(it), haUrlId.takeIf { _ -> dev.glassworks.auth.FrontendUrls.sameOrigin(haUrl, it) }) })
+
+    /** As above, with who has the panel as discovery knows it ([dev.glassworks.discovery.HomeMoves.holder]). */
+    fun resetSettings(holder: LeftHome?): Boolean {
         if (homesFile.started && !homesFile.clear()) return false
         val keys = sp.all.keys + SecretFiles.SECRETS.getValue("kiosk")
         val e = sp.edit()
+        // The key stays, so whoever has it is remembered with it: the next Home Assistant may be another one.
+        val keeps = holder?.takeIf { apiEncryption }
         for (k in keys) if (!keptByReset(k)) e.remove(k)
+        keeps?.let { leave(it.copy(here = false), e) }
         return e.commit().also { ok ->
             if (ok) dev.glassworks.screen.ScreenRotation.writeForBoot(appContext, dev.glassworks.screen.ScreenRotation.DEFAULT)
         }
@@ -1091,7 +1197,7 @@ class KioskPrefs(
         /** The settings the overlays' theme reads ([overlayPick]): a change to one of them, and they take the theme again. */
         val THEME_KEYS = setOf("overlay_theme", "overlay_custom", KEY_FOLLOW_HA_DARK, KEY_HA_DARK, KEY_HA_COLORS, KEY_HA_ACCENT_CHOSEN)
 
-        val RESET_KEEPS = setOf("api_key", "api_encryption", "device_mac", "setup_device_steps_migrated", MANUAL_BRIGHTNESS_MIGRATED)
+        val RESET_KEEPS = setOf("api_key", "api_encryption", "device_mac", "place_ended", "place_ended_here", "place_followed", "setup_device_steps_migrated", MANUAL_BRIGHTNESS_MIGRATED)
         private val RESET_KEEPS_PREFIXES = listOf("radio_", "setup_radio_")
 
         /** Whether a factory reset keeps the `kiosk.xml` setting [key] ([RESET_KEEPS]). */
@@ -1129,6 +1235,16 @@ class KioskPrefs(
         const val KEY_UPDATE_CHANNEL = "update_channel"
         const val KEY_SCREEN_ROTATION = "screen_rotation"
         const val KEY_HA_SEEN = "ha_seen"
+        const val KEY_LEFT_HOME = "left_home"
+        private const val KEY_PICKED = "dashboard_picked"
+        const val KEY_PLACE_ENDED = "place_ended"
+        private val LEFT_HOME = listOf(KEY_LEFT_HOME, "left_home_name", "left_home_id", "left_home_waits", "left_home_here")
+        /** When an address was last followed without knowing whose it is, in this process. */
+        @Volatile private var leftSince = 0L
+        /** When the panel's address last left the Home Assistant that had it, in this process; 0 before. On the clock since the device started. */
+        @Volatile var movedAt = 0L
+            private set
+        const val PROOF_MS = 10 * 60_000L
         private const val KEY_HA_REMOVED = "ha_removed"
         private const val KEY_HA_SKIPPED = "setup_ha_skipped"
         const val KEY_WIFI_SEEN = "wifi_seen"
