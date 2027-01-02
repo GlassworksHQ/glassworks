@@ -271,7 +271,7 @@ internal fun VitroView.buildView(
     }
     if (foreground) attach() else trackOffscreenFontAsks(index) { attach() }
     val unfinished = if (deferred.isNotEmpty() || prep.isNotEmpty()) {
-        UnfinishedBuild(viewCfg, ArrayDeque(deferred), layers, guessed, prep, refreshScreen = refresh).also { viewCache.unfinished[index] = it }
+        UnfinishedBuild(viewCfg, ArrayDeque(deferred), layers, guessed, prep, refreshScreen = refresh, tag = cardCtx.scope.build).also { viewCache.unfinished[index] = it }
     } else null
     if (unfinished != null && prep.isEmpty()) viewCache.preparedNative[index]?.partial?.begin(unfinished)
     if (foreground) {
@@ -755,7 +755,7 @@ internal fun VitroView.wrapViewInScroller(view: ViewConfig, ctx: VitroCardContex
     scroll.setOnScrollChangeListener { _, _, _, _, _ ->
         cull?.onScrolled()
         sectionsView?.updateStickyFooter()
-        if (scroll === currentScroll()) idlePreparer.onUserActivity()
+        if (scroll === currentScroll()) { scheduler.hand.moved(); idlePreparer.onUserActivity() }
     }
     if (cull != null || sectionsView?.footer != null) {
         scroll.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->

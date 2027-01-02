@@ -690,8 +690,8 @@ class VitroView(
      * The user's language or formats changed ([HaLocale]): every text, number, date and time was written with the
      * old ones, so the view is built again, as a theme change does. Each island's page loads again too: its `hass.locale`
      * and `<html lang>` are written into the page when it loads, and its bridge carries no locale, so a kept page would
-     * stay in the old language. A language change is rare; a reconnect never gets here, as strings installed again
-     * unchanged keep [HaText.version] as it was ([HaFrontend]).
+     * stay in the old language. A language change is rare; a start or a reconnect never gets here unless a word that
+     * was drawn is another one now ([HaText.wording]).
      */
     fun setLocale(locale: FrontendLocale, timeZone: String, strings: Long) {
         val next = Triple(locale, timeZone, strings)
@@ -719,7 +719,7 @@ class VitroView(
     internal fun resetDashboardHeader(config: DashboardConfig) {
         moreInfoRequest++
         drawnConfig = session?.haConfig?.invoke()
-        drawnLocale = Triple(HaLocale.current, HaLocale.timeZone().id, HaText.version)
+        drawnLocale = Triple(HaLocale.current, HaLocale.timeZone().id, HaText.wording)
         scheduler.forgetWaits()
         islands.forgetVerdicts()
         if (dashboard !== config) {
@@ -785,7 +785,7 @@ class VitroView(
     override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
         if (ev.actionMasked == MotionEvent.ACTION_DOWN) Attention.touched()
         session?.stateDraws?.touched(ev.actionMasked != MotionEvent.ACTION_UP && ev.actionMasked != MotionEvent.ACTION_CANCEL)
-        idlePreparer.onTouch(ev)
+        idlePreparer.onTouch(ev); scheduler.hand.onTouch(ev)
         popUps.onTouch(ev)
         dev.glassworks.engine.vitro.cards.MiniGraphTouch.onTouch(ev)
         return super.dispatchTouchEvent(ev).also { bottomCover.onTouch(ev, it); clarity?.touched(ev) }

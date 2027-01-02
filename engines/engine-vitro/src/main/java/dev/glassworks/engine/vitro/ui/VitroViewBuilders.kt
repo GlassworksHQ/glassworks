@@ -495,7 +495,7 @@ internal fun VitroView.buildSection(
             grid.addView(v, at)
             // It hid itself as it was built: the section and the view's columns check again.
             if (v.visibility != was) grid.childVisibilityChanged()
-        }, joinsNext = if (later) slices.joinsNext[k] else false, firstScreen = !later)
+        }, joinsNext = if (later) slices.joinsNext[k] else false, firstScreen = !later, slot = held)
     }
     return grid
 }
@@ -696,7 +696,7 @@ internal fun VitroView.buildMasonryLayout(cards: List<CardConfig>, ctx: VitroCar
                     if (slot is MasonryGap) column.restoreAfter(slot, at + 1)
                     column.removeViewAt(at)
                     column.addView(v, at, cardMarginParams(ctx))
-                }, firstScreen = onFirst)
+                }, firstScreen = onFirst, slot = slot)
             }
         }
     }
@@ -783,7 +783,7 @@ internal fun VitroView.buildSidebarLayout(cards: List<CardConfig>, ctx: VitroCar
             val at = column.indexOfChild(slot)
             column.removeViewAt(at)
             column.addView(v, at, cardMarginParams(ctx))
-        }, firstScreen = true)
+        }, firstScreen = true, slot = slot)
     }
     if (!split) {
         return SidebarStackLayout(context).apply {

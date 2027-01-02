@@ -31,6 +31,8 @@ internal class CardStep(
     val place: (card: View) -> Unit,
     val joinsNext: Boolean = false,
     val firstScreen: Boolean = false,
+    /** What holds its place until it comes ([HandPace]). */
+    val slot: View? = null,
 ) {
     /** Its place among the page's steps ([PreparedPartial]). */
     var order = 0
@@ -187,4 +189,10 @@ internal class OffscreenFramePace(private val scheduler: BuildScheduler) {
         const val MOTION_WAIT_MAX_MS = 3_000L
         const val MOTION_CALM_MS = 2_000L
     }
+}
+
+/** Runs [task] once a frame has been drawn: the first callback comes before the next one is, the second after it. */
+internal fun afterAFrame(task: () -> Unit) {
+    val frames = android.view.Choreographer.getInstance()
+    frames.postFrameCallback { frames.postFrameCallback { task() } }
 }

@@ -448,7 +448,7 @@ internal class BuildScheduler(private val view: VitroView) {
         val choreographer = android.view.Choreographer.getInstance()
         val second = android.view.Choreographer.FrameCallback {
             // An animation callback runs before the frame's layout and draw: what follows, up to the chunk, is them.
-            frameWorkStartedAt = sliceClock()
+            frameWorkStartedAt = sliceClock(); hand.frameBegins()
             send()
         }
         val first = android.view.Choreographer.FrameCallback { postFrame(second) }
@@ -467,6 +467,7 @@ internal class BuildScheduler(private val view: VitroView) {
      */
     var frameWorkStartedAt = -1L
     internal val offscreenPace = OffscreenFramePace(this)
+    val hand = HandPace(view)
 
     /** The message a chunk runs in: an ordinary one, which a pending frame's barrier holds back ([postSlice]). */
     fun chunkMessage(task: Runnable): android.os.Message = android.os.Message.obtain(view.mainHandler, task)
@@ -556,9 +557,11 @@ internal class BuildScheduler(private val view: VitroView) {
         if (!b.foreground && offscreenPace.shouldYield(frameSpent)) { b.schedule(); return }
         val offscreenBudgetMs = offscreenPace.budgetFor(frameSpent)
         if (!b.foreground && runOffscreenPhase(b, offscreenBudgetMs)) return
+        // Somebody moves the page: what it may take of this frame ([HandPace]).
+        val share = if (b.foreground && start == null) hand.share(b) else null
         val budgetMs = when {
             !b.foreground -> offscreenBudgetMs
-            start == null -> b.restBudget()
+            start == null -> share ?: b.restBudget()
             else -> SLICE_BUDGET_MS
         }
         // Every chunk after the build's own first one runs once the first screen has been drawn ([postSlice]).
@@ -566,6 +569,7 @@ internal class BuildScheduler(private val view: VitroView) {
             b.firstScreenTold = true
             view.onFirstScreenDrawn?.invoke(b.index)
         }
+        if (share == 0L) { frameWorkStartedAt = -1L; b.schedule(); return }
         chunksRun++
         val offscreenTiming = if (!b.foreground) view.idlePreparer.onTiming else null
         val sliceStartNs = if (offscreenTiming != null) System.nanoTime() else 0L
@@ -585,15 +589,16 @@ internal class BuildScheduler(private val view: VitroView) {
             // A card whose build ends this one (a re-entrant render or drop) leaves the rest unmade.
             // The card somebody types in comes without a frame between, or the keyboard would close.
             var typing = b.foreground && view.typedFields.awaits(b.steps.map { it.card })
+            val small = !b.foreground || share != null && !typing
             while (building === b && b.steps.isNotEmpty()) {
                 if (b.needsOffscreenLayout(made.size)) break
                 val counted = !typing && (made.isNotEmpty() || from != began)
                 if (made.lastOrNull()?.first?.joinsNext != true) {
                     val spent = if (counted) sliceClock() - from else 0L
-                    if (if (b.foreground) spent > budgetMs else spent >= budgetMs) break
-                    val twoThirdsSpent = !b.foreground || spent * 3 >= budgetMs * 2
+                    if (if (small) spent >= budgetMs else spent > budgetMs) break
+                    val twoThirdsSpent = small || spent * 3 >= budgetMs * 2
                     val nextCard = b.steps.first().card
-                    if (!typing && made.isNotEmpty() && (isHeavyCard(nextCard, twoThirdsSpent) || (!b.foreground && nextCard.needsParts()))) break
+                    if (!typing && made.isNotEmpty() && (isHeavyCard(nextCard, twoThirdsSpent) || (small && (b.foreground || nextCard.needsParts())))) break
                 } else if (counted && sliceClock() - from > budgetMs * JOINED_OVERRUN) {
                     // A card that shares a grid row with the one before it comes with it, past the budget, up to
                     // [JOINED_OVERRUN] budgets: a section of staggered multi-row cards is one long chain of shared rows,
@@ -601,11 +606,13 @@ internal class BuildScheduler(private val view: VitroView) {
                     // next chunk stretches the cards of the row it splits once more.
                     break
                 }
-                val step = if (b.foreground) b.steps.removeFirst() else b.steps.first()
-                val card = if (b.foreground) step.finishCard() else view.trackOffscreenFontAsks(b.index) {
-                    view.prepareCard(b, step, from, budgetMs)
+                val step = if (small) b.steps.first() else b.steps.removeFirst()
+                val card = when {
+                    !small -> step.finishCard()
+                    b.foreground -> view.prepareInHand(b, step, from, budgetMs)
+                    else -> view.trackOffscreenFontAsks(b.index) { view.prepareCard(b, step, from, budgetMs) }
                 } ?: break
-                if (!b.foreground && building === b) b.steps.removeFirst()
+                if (small && building === b) b.steps.removeFirst()
                 made += step to card
                 if (typing && view.typedFields.isAwaited(made.last().second)) typing = false
             }
@@ -790,10 +797,4 @@ internal class BuildScheduler(private val view: VitroView) {
         fun isHeavyCard(card: CardConfig, twoThirdsSpent: Boolean = false): Boolean =
             CardSpecs[card.type]?.heavy?.invoke(card, twoThirdsSpent) ?: card.childCards.any { isHeavyCard(it, twoThirdsSpent) }
     }
-}
-
-/** Runs [task] once a frame has been drawn: the first callback comes before the next one is, the second after it. */
-internal fun afterAFrame(task: () -> Unit) {
-    val frames = android.view.Choreographer.getInstance()
-    frames.postFrameCallback { frames.postFrameCallback { task() } }
 }

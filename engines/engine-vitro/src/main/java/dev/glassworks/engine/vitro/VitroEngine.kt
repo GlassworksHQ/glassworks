@@ -83,6 +83,7 @@ import dev.glassworks.engine.vitro.ui.matchedNeedFrontend
 import dev.glassworks.engine.vitro.ui.retryIslandGiveUps
 import dev.glassworks.engine.vitro.ui.svgNeedsFrontend
 import dev.glassworks.engine.vitro.ui.onSubview
+import dev.glassworks.engine.vitro.ui.onceStill
 import dev.glassworks.engine.vitro.ui.subviewBack
 import dev.glassworks.engine.vitro.ui.touchScreen
 import dev.glassworks.i18n.Catalog
@@ -1652,7 +1653,7 @@ class VitroEngine(
             }
 
             override fun onLocaleChanged() {
-                post { vitroView.setLocale(HaLocale.current, HaLocale.timeZone().id, HaText.version) }
+                post { vitroView.onceStill { vitroView.setLocale(HaLocale.current, HaLocale.timeZone().id, HaText.wording) } }
             }
 
             override fun onDashboardConfig(urlPath: String?, config: DashboardConfig) {
