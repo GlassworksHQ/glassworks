@@ -11,6 +11,29 @@ import java.security.MessageDigest
 import java.security.SecureRandom
 import java.util.Base64
 
+/**
+ * Writes [bytes] to [file] so that a power cut leaves the old file or the new one, never half of one: another file first, on the
+ * flash before it takes [file]'s name. False, with the old one still there, when that didn't work. Not for the main thread while
+ * the app starts: it waits for the flash.
+ */
+internal fun writeSynced(file: File, bytes: ByteArray): Boolean {
+    val tmp = File(file.parentFile, file.name + ".tmp")
+    val done = runCatching {
+        file.parentFile?.mkdirs()
+        tmp.outputStream().use { out ->
+            out.write(bytes)
+            out.fd.sync()
+        }
+        tmp.renameTo(file)
+    }.getOrDefault(false)
+    if (!done) runCatching { if (tmp.isFile) tmp.delete() } else runCatching {
+        // The new name too, where Android lets an app do that for its folder.
+        val folder = android.system.Os.open(file.parentFile!!.path, android.system.OsConstants.O_RDONLY, 0)
+        try { android.system.Os.fsync(folder) } finally { android.system.Os.close(folder) }
+    }
+    return done
+}
+
 /** Who is signed in to the Manage page, in the files folder. It is there only once somebody has been. */
 internal const val SESSIONS_FILE = "manage/sessions.json"
 
@@ -160,11 +183,16 @@ class SessionStore(
     @Synchronized
     fun find(id: String): Session? = sessions.values.firstOrNull { it.id == id && clock() < it.expiresMs }
 
+    /** Sessions that had run out when the file was read are still in it: [dropExpired] takes them out, off the main thread. */
+    private var expiredOnDisk = false
+
     /** Removes the sessions that ran out, on disk too, with what 1.3.0-beta.2 left there for them. */
     @Synchronized
     fun dropExpired() {
         val now = clock()
-        if (sessions.values.removeAll { now >= it.expiresMs }) saveOrDelete()
+        if (!sessions.values.removeAll { now >= it.expiresMs } && !expiredOnDisk) return
+        expiredOnDisk = false
+        saveOrDelete()
     }
 
     private fun gave(s: Session, pin: String?) = pin == null || s.with != SignedInWith.PANEL_CODE || s.pin == pin
@@ -234,7 +262,8 @@ class SessionStore(
                 )
                 sessions[s.key] = s
             }
-            dropExpired()
+            val now = clock()
+            expiredOnDisk = sessions.values.removeAll { now >= it.expiresMs }
         } catch (_: Exception) {
             // A damaged file signs everyone out; that is safe. It goes from the disk too, with what 1.3.0-beta.2 kept in it.
             sessions.clear()
@@ -254,14 +283,7 @@ class SessionStore(
                 .also { o -> s.sealed?.let { o.put("sealed", it) } }
                 .also { o -> s.yes?.let { o.put("yes", it.atMs).put("boot", it.boot) } },
         )
-        return try {
-            f.parentFile?.mkdirs()
-            val tmp = tmp(f)
-            tmp.writeText(arr.toString())
-            tmp.renameTo(f) || (f.delete() && tmp.renameTo(f))
-        } catch (_: Exception) {
-            false
-        }
+        return writeSynced(f, arr.toString().toByteArray())
     }
 
     private fun tmp(f: File) = File(f.parentFile, f.name + ".tmp")

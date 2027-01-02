@@ -197,7 +197,7 @@ open class AppManage(
         usb = computers?.let { ManageUsbDebugging(it, ManagePages()::time, ::adbEvent, panelAddress = { PanelAddress.now(app) }) },
         shards = shards,
         pin = runtime.pinLock(app),
-        clients = ClientStore(File(dir, "clients.json")),
+        clients = ClientStore(File(dir, "clients.json"), mono = SystemClock::elapsedRealtime),
         idempotency = ApiIdempotency(File(dir, "api-idempotency.json")),
         oauthKey = OAuthKey(File(dir, "oauth.key")),
         // Goes on while a tablet sleeps, so nothing lasts longer than it says, and through an app restart.

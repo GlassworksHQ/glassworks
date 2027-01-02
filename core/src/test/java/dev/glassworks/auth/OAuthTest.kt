@@ -116,6 +116,24 @@ class OAuthTest {
         assertEquals(3, s.size())
     }
 
+    /** The date is put right while somebody signs in: their sign-in goes on, and runs out after the time it really had. */
+    @Test
+    fun aSignInRunsOutByTheTimeThatPassedNotByTheDate() {
+        for (jump in listOf(1_780_000_000_000L, -3_600_000L)) {
+            var wall = 100_000_000L
+            var mono = 5_000L
+            val s = StateStore(ttlMs = 600_000, clock = { wall }, mono = { mono })
+            val quick = s.create("cid", "redir", "http://ha").state
+            val slow = s.create("cid", "redir", "http://ha").state
+            wall += jump
+            mono += 5_000L
+            assertEquals("http://ha", s.consume(quick)?.haBase)
+            mono += 600_000L
+            assertNull("its time is up", s.consume(slow))
+            assertEquals(0, s.size())
+        }
+    }
+
     @Test
     fun savedSignInsCarryOverAndRunOutAsBefore() {
         var now = 1_000L
