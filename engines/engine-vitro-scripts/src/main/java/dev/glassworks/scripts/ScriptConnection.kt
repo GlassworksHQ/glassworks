@@ -50,9 +50,7 @@ class ScriptConnection(context: Context, private val service: Class<out ScriptSe
         // A name of its own each time: while another page keeps the service, Android gives the same intent its old binder again, whose engine is closed.
         val intent = Intent(app, service).setAction("engine ${made.incrementAndGet()}")
         // The main thread would only hear of it once the page is built.
-        val bound = runCatching {
-            if (Platform.hasBindServiceExecutor) app.bindService(intent, FLAGS, { it.run() }, mine) else app.bindService(intent, mine, FLAGS)
-        }.getOrDefault(false)
+        val bound = runCatching { Platform.bindService(app, intent, mine, FLAGS) }.getOrDefault(false)
         val inTime = !bound || mine.came.await(START_MS, TimeUnit.MILLISECONDS)
         mine.binder?.let { return it }
         close()

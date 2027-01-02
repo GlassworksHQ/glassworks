@@ -17,6 +17,7 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.content.ServiceConnection
 import android.content.pm.PackageManager
 import android.graphics.Color
 import android.graphics.ImageDecoder
@@ -687,6 +688,10 @@ open class PlatformApi(
     /** `Context.bindService` takes the thread its callbacks come on (Android 10). Below it they come on the main thread, which may be busy. */
     val hasBindServiceExecutor: Boolean get() = apiLevel >= 29
 
+    /** `Context.bindService`, with [connection] called off the main thread where Android can ([hasBindServiceExecutor]). */
+    fun bindService(context: Context, intent: Intent, connection: ServiceConnection, flags: Int): Boolean =
+        if (hasBindServiceExecutor) Api29.bindService(context, intent, connection, flags) else context.bindService(intent, connection, flags)
+
     /** `PowerManager.getCurrentThermalStatus`, Android's own throttling level (Android 10). Below it there is none. */
     val hasThermalStatus: Boolean get() = apiLevel >= 29
 
@@ -829,6 +834,9 @@ open class PlatformApi(
 
     private object Api29 {
         fun clearNavigationBar(window: Window) { if (Build.VERSION.SDK_INT >= 29) window.isNavigationBarContrastEnforced = false }
+
+        fun bindService(context: Context, intent: Intent, connection: ServiceConnection, flags: Int): Boolean =
+            if (Build.VERSION.SDK_INT >= 29) context.bindService(intent, flags, { it.run() }, connection) else context.bindService(intent, connection, flags)
     }
 
     private object Api30 {

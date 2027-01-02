@@ -6,10 +6,14 @@ package dev.glassworks.platform
 
 import android.app.Application
 import android.app.PendingIntent
+import android.content.ComponentName
 import android.content.Context
+import android.content.ContextWrapper
 import android.content.Intent
+import android.content.ServiceConnection
 import android.net.ConnectivityManager
 import android.os.Build
+import android.os.IBinder
 import android.text.StaticLayout
 import android.text.TextPaint
 import org.junit.Assert.assertEquals
@@ -20,6 +24,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import java.util.concurrent.Executor
 
 /**
  * The first API level each query is true on. These numbers are written out here on purpose: they
@@ -132,6 +137,26 @@ class PlatformTest {
     }
 }
 
+/** Which of Android's two `bindService` calls [platform] makes, given the same intent, connection and flags. */
+private fun boundWith(platform: PlatformApi): String? {
+    val asked = Intent("test.SERVICE")
+    val mine = object : ServiceConnection {
+        override fun onServiceConnected(name: ComponentName, service: IBinder) = Unit
+        override fun onServiceDisconnected(name: ComponentName) = Unit
+    }
+    var call: String? = null
+    val context = object : ContextWrapper(RuntimeEnvironment.getApplication()) {
+        override fun bindService(intent: Intent, connection: ServiceConnection, flags: Int) = noted("on the main thread", intent, connection, flags)
+        override fun bindService(intent: Intent, flags: Int, executor: Executor, connection: ServiceConnection) = noted("with a thread", intent, connection, flags)
+        private fun noted(which: String, intent: Intent, connection: ServiceConnection, flags: Int): Boolean {
+            if (intent === asked && connection === mine && flags == Context.BIND_AUTO_CREATE) call = which
+            return true
+        }
+    }
+    assertTrue(platform.bindService(context, asked, mine, Context.BIND_AUTO_CREATE))
+    return call
+}
+
 /** [Platform] reads the real `Build.VERSION`, and the Intent shim returns the extra. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = Application::class)
@@ -169,6 +194,12 @@ class PlatformOnDeviceTest {
     }
 
     @Test
+    fun `bindService names the thread for its callbacks from Android 10, and only there`() {
+        assertEquals("with a thread", boundWith(Platform))
+        assertEquals("on the main thread", boundWith(PlatformApi(28)))
+    }
+
+    @Test
     fun `noContentCapture excludes a ViewGroup's descendants and a single View on Android 11+`() {
         val app = RuntimeEnvironment.getApplication()
         val group = android.widget.FrameLayout(app)
@@ -199,6 +230,9 @@ class PlatformApi23Test {
         assertEquals("abc", layout.text.toString())
         assertEquals(1, layout.lineCount)
     }
+
+    @Test
+    fun `bindService takes the old call on Android 6`() = assertEquals("on the main thread", boundWith(Platform))
 
     @Test
     fun `lineBreaks need no android icu on Android 6`() {
