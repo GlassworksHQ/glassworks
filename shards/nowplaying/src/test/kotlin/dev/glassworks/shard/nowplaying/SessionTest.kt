@@ -92,6 +92,16 @@ class SessionTest {
         assertEquals("closing one doesn't close another's", office, at(20_000, office, playing()))
     }
 
+    @Test fun `one that stopped without a song to name keeps a screen but never gets one`() {
+        at(0, kitchen, playing())
+        at(1_000, office, playing())
+        at(2_000, office, MediaPlayerState(MediaPlayback.UNAVAILABLE))
+        assertEquals("the kitchen's last moment", kitchen, at(2_500, kitchen, idle))
+        session.dismiss()
+        assertNull("nothing to show of the office's", later(2_600))
+        assertEquals("until it plays", office, at(3_000, office, playing()))
+    }
+
     @Test fun `announcements, videos and players that weren't chosen don't open it`() {
         assertNull(at(0, kitchen, playing(title = null)))
         assertNull(at(0, kitchen, playing(title = " ")))

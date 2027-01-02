@@ -93,6 +93,18 @@ class PhotoSettingsTest {
         assertFalse(notes(rows).contains("photos.plainHttp"))
     }
 
+    @Test fun `connected without an album it isn't done, and the albums can be looked up again`() {
+        val trips = ImmichAlbum("9d3e7b51-2c4a-4f6e-8b1d-0a1b2c3d4e5f", "Trips", 2, null)
+        val connected = ImmichSource.Status.Connected(ImmichVersion(3, 4, 2), listOf(trips), plainHttp = false)
+        assertEquals("photos.chooseAlbum" to ShardStatus.State.PROBLEM, photoStatus(words, PhotoKeys.IMMICH, connected, album = false))
+        assertEquals("photos.connected(version=3.4.2)" to ShardStatus.State.OK, photoStatus(words, PhotoKeys.IMMICH, connected, album = true))
+        assertEquals("photos.noAlbums", photoStatus(words, PhotoKeys.IMMICH, ImmichSource.Status.Connected(ImmichVersion(3, 4, 2), emptyList(), false), album = false).first)
+        fun button(s: ImmichSource.Status?) = photoSettings(words, PhotoKeys.IMMICH, s).filterIsInstance<Setting.Button>().singleOrNull()?.label
+        assertEquals("photos.refreshNow", button(connected))
+        assertEquals("photos.retryNow", button(ImmichSource.Status.Failed(ImmichException.Reason.UNREACHABLE, null)))
+        assertEquals("nothing to connect to, or on its way", listOf(null, null), listOf(button(ImmichSource.Status.NotSet), button(null)))
+    }
+
     @Test fun `plain http says so, and no albums says so`() {
         val rows = photoSettings(words, PhotoKeys.IMMICH, ImmichSource.Status.Connected(ImmichVersion(2, 0, 0), emptyList(), plainHttp = true))
         assertTrue(notes(rows).contains("photos.plainHttp"))

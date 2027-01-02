@@ -9,6 +9,8 @@ import kotlin.math.min
 internal data class Box(val left: Int, val top: Int, val right: Int, val bottom: Int) {
     val width get() = right - left
     val height get() = bottom - top
+    /** Where it is on a screen [w] wide that runs from right to left. */
+    fun mirrored(w: Int) = Box(w - right, top, w - left, bottom)
     fun meets(o: Box) = left < o.right && o.left < right && top < o.bottom && o.top < bottom
 }
 
@@ -18,6 +20,8 @@ internal data class Box(val left: Int, val top: Int, val right: Int, val bottom:
  * - wide: the artwork beside the song and its controls, or with lyrics, all of that beside them;
  *   A screen too small for that goes without the lyrics;
  * - tall or square: the artwork over the song and its controls, or with lyrics, a small one in a header above them.
+ *
+ * Text follows Android's text size as far as all of it keeps its place, and from right to left the boxes change sides.
  */
 internal class Places(
     val art: Box, val song: Box, val progress: Box, val controls: Box, val lyrics: Box?, val close: Box,
@@ -26,13 +30,36 @@ internal class Places(
     /** Text sizes. */
     val titlePx: Float, val artistPx: Float, val smallPx: Float, val lyricPx: Float,
     val titleLines: Int,
+    /** How high the line with the times is, at the bottom of [progress]. */
+    val timeH: Int,
 ) {
     /** How large each of the three buttons is: they stand side by side on the narrowest screen too. */
     val button get() = min(controls.height, controls.width / 3)
 
+    /** Everything is on the screen, apart, with an artwork worth seeing and room for a line of [lyrics] above and below. */
+    private fun fits(w: Int, h: Int, lyrics: Boolean): Boolean {
+        val boxes = listOfNotNull(art, song, progress, controls, close, this.lyrics)
+        return boxes.all { it.left >= 0 && it.top >= 0 && it.right <= w && it.bottom <= h && it.width > 0 && it.height > 0 } &&
+            boxes.withIndex().none { (n, a) -> boxes.drop(n + 1).any(a::meets) } &&
+            art.width >= min(w, h) * 0.2f && song.width >= 5 * titlePx &&
+            (!lyrics || this.lyrics != null && this.lyrics.height >= 3 * lyricPx && this.lyrics.width >= 6 * lyricPx)
+    }
+
+    private fun mirrored(w: Int) = Places(art.mirrored(w), song.mirrored(w), progress.mirrored(w), controls.mirrored(w), lyrics?.mirrored(w),
+        close.mirrored(w), centered, titlePx, artistPx, smallPx, lyricPx, titleLines, timeH)
+
     companion object {
-        /** [dp]: pixels in one. */
-        fun of(w: Int, h: Int, dp: Float, lyrics: Boolean): Places {
+        /** [dp]: pixels in one. [text]: how much larger the owner wants text. [rtl]: the screen runs from right to left. */
+        fun of(w: Int, h: Int, dp: Float, lyrics: Boolean, text: Float = 1f, rtl: Boolean = false): Places {
+            var scale = text.coerceIn(1f, 2f)
+            while (true) {
+                val p = at(w, h, dp, lyrics, scale)
+                if (scale == 1f || p.fits(w, h, lyrics && at(w, h, dp, true, 1f).lyrics != null)) return if (rtl) p.mirrored(w) else p
+                scale = (scale - 0.1f).coerceAtLeast(1f)
+            }
+        }
+
+        private fun at(w: Int, h: Int, dp: Float, lyrics: Boolean, scale: Float): Places {
             val short = min(w, h)
             fun part(f: Float) = (short * f).toInt()
             fun atLeast(dps: Float, f: Float) = max((dps * dp).toInt(), part(f))
@@ -40,17 +67,19 @@ internal class Places(
             val gap = part(0.035f)
             val touch = atLeast(48f, 0.11f)
             val controlsH = atLeast(56f, 0.17f)
-            val progressH = atLeast(44f, 0.1f)
             val close = Box(w - pad / 2 - touch, pad / 2, w - pad / 2, pad / 2 + touch)
-            val title = max(18f * dp, short * 0.062f)
-            val artist = max(14f * dp, short * 0.044f)
-            val small = max(12f * dp, short * 0.034f)
-            val lyric = max(18f * dp, short * 0.06f)
+            val title = max(18f * dp, short * 0.062f) * scale
+            val artist = max(14f * dp, short * 0.044f) * scale
+            val small = max(12f * dp, short * 0.034f) * scale
+            val lyric = max(18f * dp, short * 0.06f) * scale
+            val usualH = atLeast(44f, 0.1f)
+            val timeH = max(usualH * 2 / 5, (small * 1.3f).toInt())
+            val progressH = usualH - usualH * 2 / 5 + timeH
             /** The player's name, the title's lines and the artist. */
             fun songH(lines: Int) = (small * 1.6f + title * 1.25f * lines + artist * 1.5f).toInt()
 
             fun places(art: Box, song: Box, progress: Box, controls: Box, words: Box?, centered: Boolean, lines: Int) =
-                Places(art, song, progress, controls, words, close, centered, title, artist, small, lyric, lines)
+                Places(art, song, progress, controls, words, close, centered, title, artist, small, lyric, lines, timeH)
 
             /** The song, the progress and the controls under one another, from [top]. */
             fun column(left: Int, right: Int, top: Int, lines: Int): Triple<Box, Box, Box> {

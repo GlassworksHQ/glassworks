@@ -6,15 +6,25 @@ import dev.glassworks.shard.HomeAssistantMedia
 import java.io.File
 
 internal object PhotoFiles {
-    /** Re-list so additions and removals take effect on the next slide. Never decode a partial file. */
-    fun <T> remote(media: HomeAssistantMedia, cache: File, folder: String, index: Int, decode: (File) -> T?): T? {
+    /**
+     * Re-list so additions and removals take effect on the next slide. Never decode a partial file. [missing] hears why
+     * there's nothing, and [count] how many photos there are to choose from.
+     */
+    fun <T> remote(
+        media: HomeAssistantMedia, cache: File, folder: String, index: Int, missing: (Missing) -> Unit = {}, count: (Int) -> Unit = {}, decode: (File) -> T?,
+    ): T? {
         val items = media.list(folder).sortedBy { it.title }
-        if (items.isEmpty()) return null
+        count(items.size)
+        if (items.isEmpty()) {
+            missing(Missing.NoneInFolder)
+            return null
+        }
         val photo = items[index % items.size]
         val file = File.createTempFile("photo", ".tmp", cache)
         try {
             val ok = file.outputStream().use { media.copy(photo.id, it) }
-            return if (ok) decode(file) else null
+            if (!ok) missing(Missing.NotFetched)
+            return if (ok) decode(file).also { if (it == null) missing(Missing.Broken) } else null
         } finally {
             file.delete()
         }

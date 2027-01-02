@@ -80,7 +80,8 @@ class RingSettings(
         if (max <= 0) FULL else (Math.round(raised.own * FULL / max / STEP) * STEP).coerceIn(0f, FULL)
     }
 
-    fun settings(): List<Setting> {
+    /** [trying]: the ring plays now, for the owner to hear, and the button stops it. */
+    fun settings(trying: Boolean = false): List<Setting> {
         val w = words()
         val now = choice
         val titles = tones.map { it.title }.toMutableList()
@@ -96,7 +97,7 @@ class RingSettings(
                 Setting.Text(OwnSound.ADDRESS, w("intercom.ringtone.address"), w("intercom.ringtone.address_detail"), "", SettingEntity.NONE),
                 Setting.Note(own.line(w)),
             )),
-            Setting.Button(TRY, w("intercom.ring.try"), w("intercom.ring.try_detail"), w("intercom.ring.play")),
+            Setting.Button(TRY, w("intercom.ring.try"), w("intercom.ring.try_detail"), w(if (trying) "intercom.ring.stop" else "intercom.ring.play")),
         )
     }
 

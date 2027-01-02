@@ -1,15 +1,14 @@
 {
   "mcp.port.title": "Port",
-  "mcp.port.detail": "Local HTTP port for the Streamable HTTP endpoint (/mcp). Port 8099 is reserved for Manage.",
-  "mcp.endpoint": "Endpoint: {url}",
-  "mcp.sessions": "{count, plural, =0 {No active MCP sessions} one {1 active MCP session} other {# active MCP sessions}}",
-  "mcp.disconnect.title": "Active sessions",
-  "mcp.disconnect.detail": "Drop all open MCP sessions immediately. Clients must re-initialize with a valid token.",
+  "mcp.port.detail": "The port AI apps connect to. Change it only if another app on this panel uses it. Port 8099 belongs to the Manage page.",
+  "mcp.endpoint": "Add this address to your AI app: {url}",
+  "mcp.sessions": "{count, plural, =0 {No AI app is connected} one {1 AI app is connected} other {# AI apps are connected}}",
+  "mcp.disconnect.title": "Connected apps",
+  "mcp.disconnect.detail": "Disconnects them now. An app you’ve allowed can connect again.",
   "mcp.disconnect.label": "Disconnect all",
-  "mcp.disconnect.done": "Disconnected all MCP sessions.",
-  "mcp.securityHint": "Apps sign in through your browser. See and revoke them in Manage → Security.",
-  "mcp.status.listening": "Listening on port {port}",
-  "mcp.status.listeningSessions": "{count, plural, one {Port {port} · 1 active session} other {Port {port} · # active sessions}}",
-  "mcp.status.portReserved": "Port 8099 is reserved for Manage. Choose another port.",
-  "mcp.status.bindFailed": "Couldn't listen on port {port}"
+  "mcp.securityHint": "Apps sign in through your browser. To see them or take their access away, open this panel’s Manage page in a browser and go to Security.",
+  "mcp.status.listening": "Ready for AI apps on port {port}",
+  "mcp.status.listeningSessions": "{count, plural, one {Port {port} · 1 app connected} other {Port {port} · # apps connected}}",
+  "mcp.status.portReserved": "Port 8099 belongs to the Manage page. Choose another port.",
+  "mcp.status.bindFailed": "Choose another port: something else on this panel uses {port}."
 }

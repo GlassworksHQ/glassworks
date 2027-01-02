@@ -58,8 +58,9 @@ It works with any media player in Home Assistant: a speaker, a receiver, Music A
 
 - It opens when a chosen player starts playing something with a title. Announcements have none, so they don't open it, and
   neither do movies and TV shows.
-- It stays during a pause of up to a minute, and through the short gap some players leave between two songs.
-- **To close it,** tap the arrow in the corner or go back. It stays closed until that music ends and something else starts.
+- It stays during a pause of up to a minute, and through the short gap some players leave between two songs. The last song
+  stays on the screen until it closes.
+- **To close it,** tap the arrow in the corner, swipe down or go back. It stays closed until that music ends and something else starts.
 - Voice, timers, notifications, calls and the panel's settings appear on top of it.
 - It never keeps the screen awake unless you turn that on. If your panel's screen turns off when idle, it still does.
 
@@ -83,6 +84,12 @@ Assistant and hands the shard only the picture, never its address.
 The background is a tiny blurred copy of the artwork, darkened until white text is easy to read on every part of it. While
 nothing plays, the shard does no work. While music plays, the view wakes once a second for the time and at each new line of
 the lyrics, and it stops while the screen is off.
+
+## Changes
+
+- **1.0.1:** Text follows Android's text size as far as it fits, and the screen changes sides where Android runs from right
+  to left. When the music stops, the last song stays until the screen closes. Swipe down to close it. The settings say how
+  many players it can follow.
 
 ## Build it
 

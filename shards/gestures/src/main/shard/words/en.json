@@ -36,9 +36,10 @@
   "gestures.name.bottom_right_triple_tap": "Tap bottom right three times",
   "gestures.name.bottom_right_hold": "Hold bottom right",
   "gestures.name.top_left_hold": "Hold top left",
+  "gestures.topLeft": "Top left has no taps to choose: five there open the panel’s settings.",
   "gestures.name.corner_sequence": "What the sequence does",
-  "gestures.noViews": "Add the views to flip through first.",
-  "gestures.noView": "Choose the view to show first.",
+  "gestures.noViews": "Add the views to flip through first, in this panel’s Gestures settings.",
+  "gestures.noView": "Choose the view to show first, in this panel’s Gestures settings.",
   "gestures.cantShow": "Couldn’t show {path}. Check the path.",
   "gestures.noAssist": "Couldn’t start Assist. Check that voice is on and not muted.",
   "gestures.notAwake": "Couldn’t keep the screen on. Try again."

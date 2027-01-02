@@ -81,8 +81,14 @@ class CallsTest {
             assertTrue(screenVideo === video)
             screenLog += "$width x $height"
         }
+        override fun failed(name: String, message: String) { said += "$name: $message" }
+        override fun ended(name: String, message: String) { said += "$name ended: $message" }
         override fun dismiss() { screenLog += "dismiss" }
     }
+    /** What the card said about the calls that are over. */
+    private val said = ArrayList<String>()
+    /** Each try of the ring, as the settings hear of it. */
+    private val tries = ArrayList<String>()
     private var screenAction: CallAction? = null
     private val ringer = object : Ringer {
         override fun start() { log += "ring" }
@@ -107,7 +113,8 @@ class CallsTest {
             changed = { published++; publishedCaller = calls.lastCaller },
             rang = { rings++; callerAtRing += publishedCaller }, log = {},
             audio = { open -> audio += if (open) "open, after ${log.lastOrNull()}" else "closed, after ${log.lastOrNull()}" },
-            clock = { 1_000L }, later = { ms, action -> assertEquals(6_000L, ms); waiting += action })
+            clock = { 1_000L }, later = { ms, action -> assertEquals(6_000L, ms); waiting += action },
+            why = { end, name -> "$end $name" }, tried = { on, problem -> tries += "$on ${problem?.key}" })
     }
 
     /** Waits for what's queued on the calls' thread. */
@@ -147,6 +154,103 @@ class CallsTest {
         waiting[2]()
         settle()
         assertEquals(listOf("ringer off", "release speaker"), log)
+    }
+
+    @Test fun `the settings hear when the ring plays, when it's over, and why it can't`() {
+        calls.tryRing()
+        calls.tryRing()
+        settle()
+        assertEquals(listOf("true null", "false null"), tries)
+        tries.clear()
+        speaker.allowed = false
+        calls.tryRing()
+        settle()
+        assertEquals(listOf("false speaker_busy"), tries)
+        tries.clear()
+        speaker.allowed = true
+        calls.tryRing()
+        settle()
+        sip.send(SipEvent.Incoming("a", "sip:door@192.0.2.10", null))
+        assertEquals("a call took the ring over", listOf("true null", "false null"), tries)
+        calls.tryRing()
+        settle()
+        assertEquals("false busy", tries.last())
+    }
+
+    /** Calls extension 101, which closes with [reason]. */
+    private fun unanswered(reason: String): String? {
+        said.clear()
+        assertNull(calls.dial("sip:101@192.0.2.10"))
+        sip.send(SipEvent.Outgoing("o", "sip:101@192.0.2.10"))
+        sip.send(SipEvent.Closed("o", reason))
+        assertEquals(Calls.State.Idle, calls.state)
+        return said.singleOrNull()
+    }
+
+    @Test fun `a call out that comes to nothing says why, never in SIP's words`() {
+        for ((reason, end) in listOf(
+            "480 Temporarily Unavailable" to "NO_ANSWER", "408 Request Timeout" to "NO_ANSWER", "487 Request Terminated" to "NO_ANSWER",
+            "486 Busy Here" to "DECLINED", "603 Decline" to "DECLINED", "404 Not Found" to "UNKNOWN_NUMBER", "403 Forbidden" to "REFUSED",
+            "503 Service Unavailable" to "FAILED", "Connection timed out [110]" to "UNREACHABLE", "No route to host [113]" to "UNREACHABLE",
+            "Connection refused [111]" to "UNREACHABLE", "mediaenc failed" to "FAILED",
+        )) assertEquals(reason, "101: $end 101", unanswered(reason))
+    }
+
+    /** Takes a call, which then closes with [reason]. */
+    private fun talked(reason: String, before: () -> Unit = {}): String? {
+        said.clear()
+        sip.send(SipEvent.Incoming("t", "sip:door@192.0.2.10", "Front door"))
+        assertNull(calls.answer(here = true))
+        sip.send(SipEvent.Established("t"))
+        before()
+        sip.send(SipEvent.Closed("t", reason))
+        assertEquals(Calls.State.Idle, calls.state)
+        return said.singleOrNull()
+    }
+
+    @Test fun `a call that was on says whether they hung up or it broke off`() {
+        // A BYE is ECONNRESET to re's sipsess: the other side's hang-up, not a lost connection.
+        assertEquals("Front door ended: HUNG_UP Front door", talked("Connection reset by peer [104]"))
+        for (lost in listOf("rtp stream error", "Abnormal end", "Connection timed out [110]", "Network is unreachable [101]", "500 Server Internal Error"))
+            assertEquals(lost, "Front door: LOST Front door", talked(lost))
+        for (quiet in listOf("", "Normal", "Call transfered", "User-Agent deleted")) assertNull(quiet, talked(quiet))
+    }
+
+    @Test fun `a call ended here says nothing, and the next one's end does`() {
+        assertNull(talked("Rejected by user") { assertNull(calls.hangUp()) })
+        assertNull(talked("Connection timed out [110]") { assertNull(calls.hangUp()) })
+        said.clear()
+        assertNull(calls.dial("sip:101@192.0.2.10"))
+        sip.send(SipEvent.Outgoing("o", "sip:101@192.0.2.10"))
+        assertNull(calls.hangUp())
+        sip.send(SipEvent.Closed("o", "487 Request Terminated"))
+        assertTrue(said.toString(), said.isEmpty())
+        assertEquals("101: DECLINED 101", unanswered("486 Busy Here"))
+    }
+
+    @Test fun `a panel that answers wrongly after the call was ended here says nothing`() {
+        for (ended in listOf(false, true)) {
+            said.clear()
+            val calls = panelCalls(Gate(trust = false))
+            assertNull(calls.dialPanel("Kitchen", "b000000000000002", "sip:gw-panel@10.0.0.40:5060") { _, _ -> "proof" })
+            sip.send(SipEvent.Outgoing("p", "sip:gw-panel@10.0.0.40:5060"))
+            if (ended) assertNull(calls.hangUp())
+            sip.send(SipEvent.Established("p", PanelCall("10.0.0.40", "forged", "sha-256 BB")))
+            assertEquals(if (ended) emptyList<String>() else listOf("Kitchen: couldn't verify Kitchen"), said)
+        }
+    }
+
+    @Test fun `a caller who gives up before an answer is no news, and an answer that fails is`() {
+        sip.send(SipEvent.Incoming("r", "sip:door@192.0.2.10", "Front door"))
+        sip.send(SipEvent.Closed("r", "Connection reset by peer [104]"))
+        assertTrue(said.toString(), said.isEmpty())
+        for (here in listOf(false, true)) {
+            sip.send(SipEvent.Incoming("r", "sip:door@192.0.2.10", "Front door"))
+            sip.result = 22
+            assertEquals(Calls.Problem(Calls.CANT_ANSWER, 22), calls.answer(here))
+            sip.result = 0
+        }
+        assertEquals("only the person who tapped", listOf("Front door: CANT_ANSWER Front door"), said)
     }
 
     @Test fun `another ringtone chosen while the ring is tried out plays at once, and never touches a call's`() {
@@ -581,7 +685,8 @@ class CallsTest {
         assertEquals(listOf(2, 1), rows(320, 101, 90, 90))
         assertEquals(listOf(2, 1), rows(320, 155, 155, 200))
         assertEquals(listOf(1, 1, 1), rows(320, 90, 156, 90))
-        assertEquals("two stay side by side", listOf(2), rows(100, 90, 90))
+        assertEquals("two, side by side where they fit", listOf(2), rows(190, 90, 90))
+        assertEquals(listOf(1, 1), rows(100, 90, 90))
     }
 
     @Test fun `turning the camera off for calls stops the one that's on`() {

@@ -59,6 +59,8 @@ dependencies {
 
     testImplementation("dev.glassworks:shard-sdk:0.1.0")
     testImplementation("junit:junit:4.13.2")
+    // CallScreenTest measures the real card.
+    testImplementation("org.robolectric:robolectric:4.17")
     // A FakeShardContext and the hosts, in memory, kept in step with the SDK (libs/shard-sdk-testing).
     testImplementation("dev.glassworks:shard-sdk-testing:0.1.0")
     // Android's org.json is stubbed in JVM tests: the real one for pairing's messages, as Core's tests use.
@@ -74,6 +76,8 @@ dependencies {
 
 // The package test reads the .gwp, so the package comes first.
 tasks.withType<Test>().configureEach {
+    systemProperty("robolectric.dependency.repo.url", "https://maven-central.storage-download.googleapis.com/maven2/")
+    testLogging.exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL
     dependsOn("packageShard")
     val gwp = layout.buildDirectory.file("outputs/shard/intercom-$shardVersion.gwp")
     inputs.file(gwp).withPropertyName("shardPackage").withPathSensitivity(PathSensitivity.NONE)
