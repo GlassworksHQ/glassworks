@@ -95,7 +95,6 @@ object HaText {
         val other = (language ?: "en") != (nextLanguage ?: "en") || gaveAll && next != strings
         strings = next
         language = nextLanguage
-        // Before the look at what was given: who reads a word meanwhile sees the count change, and reads it again ([word]).
         version++
         var changed = other
         for ((key, had) in given) {
@@ -116,12 +115,11 @@ object HaText {
 
     /** The string for [key] as it's written, its placeholders in it; null when there's none. */
     fun word(key: String): String? {
-        while (true) {
-            val at = version
-            val now = find(key)
-            if (given[key] != now) given[key] = now
-            if (at == version) return now.ifEmpty { null }
-        }
+        val now = find(key)
+        // One that's given already needs no lock: should it be another one just now, [change] finds it among those.
+        if (given[key] == now) return now.ifEmpty { null }
+        // Else it's noted in the lock [change] holds: in between, its look at what was given would take the new word for the old one.
+        return synchronized(this) { find(key).also { given[key] = it } }.ifEmpty { null }
     }
 
     /** Vitro's own English for [key] ([BUILT_IN]), or null: what a first start shows before HA's files are read. */
@@ -131,7 +129,7 @@ object HaText {
     fun installed(): Map<String, String> = strings
 
     /** [installed], for a web island's page. */
-    fun forAPage(): Map<String, String> {
+    @Synchronized fun forAPage(): Map<String, String> {
         gaveAll = true
         return strings
     }

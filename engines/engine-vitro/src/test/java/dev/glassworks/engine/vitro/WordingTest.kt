@@ -27,6 +27,9 @@ import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import kotlin.concurrent.thread
 
 /** Home Assistant's words come in while a page is drawn with the ones Vitro has: it's drawn again only for a word that's another one. */
 @RunWith(RobolectricTestRunner::class)
@@ -59,6 +62,30 @@ class WordingTest {
         assertNull(HaText.word("ui.new"))
         assertEquals(false, changes("en", "ui.newer" to "Newer"))
         assertEquals(true, changes("en", "ui.new" to "New"))
+    }
+
+    /** Somebody asks for a word while the new ones are just put in: whoever drew the old one still hears that it's another one. */
+    @Test fun aWordAskedForInBetweenIsNotTakenForTheOldOne() {
+        val old = listOf(open, "ui.card.cover.close_cover").associateWith { HaText.ui(it) }
+        val asked = CountDownLatch(1)
+        // The change itself is the first to look at the new words. That one is as it was, and the other is asked for before it's looked at.
+        val words = object : AbstractMap<String, String>() {
+            private var first: String? = null
+            override val entries = old.entries
+            override fun get(key: String): String? {
+                if (key !in old) return null
+                if (first == null) {
+                    first = key
+                    thread { HaText.word(old.keys.single { it != key }); asked.countDown() }
+                    asked.await(300, TimeUnit.MILLISECONDS)
+                }
+                return if (key == first) old[key] else "Another word"
+            }
+        }
+        val before = HaText.wording
+        HaText.install("en", words)
+        assertTrue("it was asked for", asked.await(5, TimeUnit.SECONDS))
+        assertEquals(before + 1, HaText.wording)
     }
 
     @Test fun anotherLanguageAndAWebPageAreAlwaysOne() {
