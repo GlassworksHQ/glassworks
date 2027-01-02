@@ -975,7 +975,7 @@ async function exact(part) {
   // One panel dims and the other can't: the sleep settings stay, and that row and each panel's own say why.
   await check('exact', "what can't be copied says why", async () => {
     await fresh('settings');
-    const mode = (value, ids) => ({ key: 'sleep_mode', title: 'Sleep mode', kind: 'choice', value, shown: { dim: 'Dim', off: 'Screen off' }[value], options: ids.map((i) => [i, i]) });
+    const mode = (value, ids) => ({ key: 'sleep_mode', path: 'Sleep mode', title: 'Sleep mode', kind: 'choice', value, shown: { dim: 'Dim', off: 'Screen off' }[value], options: ids.map((i) => [i, i]) });
     const at = (host) => panels[host].sections.find((s) => s.id === 'screen').items;
     at(K).unshift(mode('dim', ['off', 'dim', 'none']));
     at(B).unshift(mode('off', ['off', 'none']));
