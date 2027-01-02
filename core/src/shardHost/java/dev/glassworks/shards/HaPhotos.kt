@@ -99,12 +99,22 @@ internal class HaPhotos(
         const val MAX_BYTES = 20 * 1024 * 1024
         private val source = Regex("media-source://[a-z0-9_]+/.*")
 
-        private fun segment(s: String) = s.isNotBlank() && s != "." && s != ".." &&
-            s.none { it in "/\\%?#:=" || it.isISOControl() }
+        /** A query of an address, which can hold a key, and a dot or a slash in disguise. */
+        private val address = Regex("\\?.*=|%2e|%2f|%5c", RegexOption.IGNORE_CASE)
+
+        /** One folder's or file's name. A camera puts a time in it, and a person a "#": Home Assistant escapes them in what it serves. */
+        private fun segment(s: String) = s.isNotBlank() && s != "." && s != ".." && s.none { it in "/\\" || it.isISOControl() } &&
+            !address.containsMatchIn(s)
+
+        /** What a source calls a picture, when that's a name and not an address or a query. */
+        private fun label(s: String) = segment(s) && s.none { it in "%?#:=" }
 
         fun folderId(folder: String): String? {
-            if (folder.isEmpty()) return ROOT
-            val full = if (folder.startsWith("media-source://")) folder.trimEnd('/') else "$ROOT/$folder"
+            // As people type a folder: "/Trips", "Trips/", with a space after it.
+            val typed = folder.trim()
+            val plain = typed.trim('/')
+            if (plain.isEmpty()) return ROOT
+            val full = if (typed.startsWith("media-source://")) typed.trimEnd('/') else "$ROOT/$plain"
             if (!source.matches(full)) return null
             return full.takeIf { it.substringAfter("://").split('/').all(::segment) }
         }
@@ -119,7 +129,7 @@ internal class HaPhotos(
                 if (!segment(file)) return@mapNotNull null
                 val key = "$generation-${ids.size}"
                 ids[key] = id
-                HomeAssistantImage(key, label.takeIf { segment(it) } ?: file)
+                HomeAssistantImage(key, label.takeIf(::label) ?: file)
             }
             return photos to ids
         }

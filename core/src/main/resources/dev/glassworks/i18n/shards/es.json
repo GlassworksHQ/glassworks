@@ -23,6 +23,7 @@
   "shards.add.needsCamera": "Necesita una cámara, y este panel no tiene.",
   "shards.add.needsMicrophone": "Necesita un micrófono, y este panel no tiene.",
   "shards.add.needsSpeaker": "Necesita un altavoz, y este panel no tiene.",
+  "shards.add.needsTouch": "Necesita una pantalla táctil, y este panel no tiene.",
   "shards.add.newerAndroid": "Necesita una versión más reciente de Android.",
   "shards.add.newerApp": "Necesita una versión más reciente de Glassworks.",
   "shards.add.notNewer": "Esta versión ya está instalada.",

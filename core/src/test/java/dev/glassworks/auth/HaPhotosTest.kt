@@ -4,6 +4,7 @@
 
 package dev.glassworks.auth
 
+import dev.glassworks.shards.HaPhotos
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Test
@@ -42,5 +43,21 @@ class HaPhotosTest {
         assertEquals("media_source/resolve_media", calls.last().getString("type"))
         assertEquals("$folder/sunset.jpg", calls.last().getString("media_content_id"))
         assertEquals(null, resolve("video/mp4"))
+    }
+
+    /** As people type a folder, and as cameras and people name their files. */
+    @Test fun foldersAndFilesInTheWaysPeopleNameThem() {
+        val trips = HaPhotos.ROOT + "/Trips"
+        for (typed in listOf("Trips", "/Trips", "Trips/", "/Trips/", " Trips ", "$trips/")) assertEquals(typed, trips, HaPhotos.folderId(typed))
+        assertEquals("$trips/2026", HaPhotos.folderId("/Trips/2026/"))
+        assertEquals("$trips/50% off #1", HaPhotos.folderId("Trips/50% off #1"))
+        for (typed in listOf("", "/", " ")) assertEquals("\"$typed\"", HaPhotos.ROOT, HaPhotos.folderId(typed))
+        for (typed in listOf("../secret", "Trips/..", "Trips/./x", "Trips\\x", "Trips/\u0000", "Trips//2026", "http://192.0.2.10/x", "%2E%2e", "Trips%2f..", "x?token=made-up")) assertEquals(typed, null, HaPhotos.folderId(typed))
+        val files = listOf("2026-08-14 10:30.jpg", "Party #1.jpg", "50% off?.jpg", "a=b.jpg")
+        val (photos, ids) = HaPhotos.handles(trips, files.map { "$trips/$it" to it } + ("$trips/../x.jpg" to "x") + ("$trips/a/b.jpg" to "b"), 1)
+        assertEquals(files, photos.map { it.title })
+        assertEquals(files.map { "$trips/$it" }, ids.values.toList())
+        // A source's word for a picture is shown only when it's a name.
+        assertEquals("x.jpg", HaPhotos.handles(trips, listOf("$trips/x.jpg" to "http://192.0.2.10/x.jpg?token=made-up"), 1).first.single().title)
     }
 }

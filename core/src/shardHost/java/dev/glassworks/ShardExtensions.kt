@@ -174,6 +174,17 @@ internal abstract class ShardExtensions(protected val runtime: Glassworks) : Pan
         )
     }
 
+    private var tellRoom: ((android.util.Size?, Boolean) -> Unit)? = null
+    private var cardRoom: android.util.Size? = null
+
+    override fun onRoom(tell: ((card: android.util.Size?, corner: Boolean) -> Unit)?) {
+        tellRoom = tell
+        overlays.onRoom = { cardRoom = it; room() }
+        room()
+    }
+
+    private fun room() { tellRoom?.invoke(cardRoom, fullScreens.showing) }
+
     override fun keepClear(column: RectF?, dock: RectF?, live: RectF?) = overlays.keepClear(column, dock, live)
 
     override fun screensavers() = active.mapNotNull { it.screensaver?.let { host -> host.id to host.name } }
@@ -202,13 +213,14 @@ internal abstract class ShardExtensions(protected val runtime: Glassworks) : Pan
         }
 
         init {
-            elevation = 8f * resources.displayMetrics.density
+            elevation = ELEVATION_DP * resources.displayMetrics.density
             root.addView(this, LayoutParams(-1, -1))
             overlays.input = runtime.frame.input
             overlays.attach(this, {
                 ShardOverlays.androidQuiet(context) || runtime.panes.any { it is DoNotDisturb && it.doNotDisturb }
             }, { runtime.screen.wake(ScreenReason.SHARD) }, { hideMenu(); shardPanel.cameInFront() })
             overlays.onUrgent = { page?.setUrgent(it) }
+            overlays.onOverMenu = { elevation = (if (overlays.overMenu) OVER_MENU_DP else ELEVATION_DP) * resources.displayMetrics.density }
             shardPanel.page = page
             shardPanel.covered = covered
             fullScreens.attach(root) {
@@ -219,6 +231,7 @@ internal abstract class ShardExtensions(protected val runtime: Glassworks) : Pan
                     display?.resume()
                 }
                 cover()
+                room()
             }
         }
 
@@ -232,6 +245,9 @@ internal abstract class ShardExtensions(protected val runtime: Glassworks) : Pan
         override val screensaverShowing: Boolean get() = display?.showing == true
         override val coversScreen: Boolean get() = overlays.stageShowing || fullScreens.showing
         override val urgentShowing: Boolean get() = overlays.urgentShowing()
+        override val hidesBelow: Float? get() = if (overlays.stageShowing) z else if (fullScreens.showing) FullScreens.ELEVATION_DP * resources.displayMetrics.density else null
+        override val overMenu: Boolean get() = overlays.overMenu
+        override fun menuShowing(showing: Boolean) = overlays.menuShowing(showing)
         override fun takesTapOverIdle(x: Float, y: Float) = idleView?.takesTap(x, y) == true
 
         override fun bindIdle(prefs: KioskPrefs) {
@@ -278,5 +294,12 @@ internal abstract class ShardExtensions(protected val runtime: Glassworks) : Pan
                 shardPanel.covered = { true }
             }
         }
+    }
+
+    private companion object {
+        const val ELEVATION_DP = 8f
+
+        /** Over the settings menu (24 dp), under a critical alert (28 dp) and the camera's dot (30 dp). */
+        const val OVER_MENU_DP = 25f
     }
 }

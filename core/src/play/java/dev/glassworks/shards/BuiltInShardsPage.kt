@@ -13,6 +13,7 @@ import dev.glassworks.pane.keyed
 import dev.glassworks.settings.settingsText
 
 private val T = Catalog("play")
+private val shardsText = Catalog("shards")
 
 /**
  * The Google Play build's Shards page (#2483), the same on the panel and on Manage: the official shards that come with
@@ -26,6 +27,8 @@ class BuiltInShardsPage(
     private val sentinel: () -> ShardSentinel,
     /** A running shard's status line, by its id (#2492); none in a test that leaves it out. */
     private val status: (String) -> ShardStatusLine.Line? = { null },
+    /** Whether a shard has a settings page now. */
+    private val configurable: (String) -> Boolean = { false },
     /** Restarts the app once the answer has gone out. */
     private val restart: () -> Unit,
 ) {
@@ -56,6 +59,7 @@ class BuiltInShardsPage(
         val id = b.id
         return SettingsItem.Group(settingsText("settings.shards.nameVersion", "name" to b.name, "version" to b.version), listOfNotNull(
             ShardLines.status { status(id) },
+            if (state.on(id) && configurable(id)) SettingsItem.Link(shardsText("shards.add.configure", "name" to b.name), "", section = "shard_$id") else null,
             SettingsItem.Note { T("play.shards.description.${id}").takeUnless { it == "play.shards.description." + id }.orEmpty() },
             SettingsItem.Info(title = { settingsText("settings.shards.publisher") }, detail = { T("play.shards.from") }),
             SettingsItem.Info(title = { settingsText("settings.shards.uses") }, detail = { ShardLines.uses(b.uses) }),

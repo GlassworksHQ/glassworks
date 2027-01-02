@@ -372,7 +372,7 @@ class ShardPane(
         override val overlays = services.overlays.Host(loaded.id, loaded.name, microphone.takeIf { loaded.id == "intercom" }) {
             guard("onDismissed", it)
         }
-        override val fullScreen = services.fullScreens.Host(loaded.id) { guard("fullScreen", it) }
+        override val fullScreen = services.fullScreens.Host(loaded.id, loaded.name) { guard("fullScreen", it) }
         override val mediaPlayers = services.mediaPlayers.Host { guard("mediaPlayers", it) }
         override val apiVersion: Int get() = ShardSdk.API_VERSION
         override val id: String get() = loaded.id
@@ -439,8 +439,9 @@ class ShardPane(
         if (!running || refused != null || items.isEmpty()) return null
         return shardSection(id, loaded.name, items, prefs, secrets, current = { key ->
             if (running) settingItems.flat().firstOrNull { it.settingKey() == key } else null
-        }, pressed = { key -> buttonLines.remove(key); deliver(ShardEvent.ButtonPressed(key)) },
+        }, pressed = { key -> buttonLines.remove(key); services.overlays.asked(id); deliver(ShardEvent.ButtonPressed(key)) },
             entities = services.entities, buttonLine = { key -> buttonLines[key] }) { key ->
+            services.overlays.asked(id)
             deliver(ShardEvent.SettingChanged(key))
             services.publishStates()
         }

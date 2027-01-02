@@ -9,6 +9,7 @@ import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
 import android.widget.FrameLayout
+import dev.glassworks.platform.Platform
 import dev.glassworks.shard.FullScreen
 import dev.glassworks.shard.FullScreenHost
 
@@ -76,7 +77,10 @@ class FullScreens(private val now: () -> Long = SystemClock::elapsedRealtime) {
         // The shard may have closed it, or shown another, while it made the view.
         if (screen !== wanted || frame != null) return screen != null
         frame = layer
+        // Another screen now, for a screen reader: it says whose, and finds nothing of the dashboard ([ShardExtensions]).
+        Platform.paneTitle(layer, by.name)
         root.addView(layer, -1, -1)
+        if (!root.isInTouchMode) layer.requestFocus()
         changed()
         return true
     }
@@ -100,7 +104,7 @@ class FullScreens(private val now: () -> Long = SystemClock::elapsedRealtime) {
     private fun end() = remove(forGood = true)
 
     /** One shard's run. A late stop can't close a newer run's screen. */
-    inner class Host(private val id: String, val guard: (() -> Unit) -> Unit) : FullScreenHost {
+    inner class Host(private val id: String, val name: String = id, val guard: (() -> Unit) -> Unit) : FullScreenHost {
         @Volatile private var stopped = false
         override val isShowing: Boolean get() = owner === this
 

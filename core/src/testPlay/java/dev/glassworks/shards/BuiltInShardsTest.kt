@@ -109,4 +109,17 @@ class BuiltInShardsTest {
         assertEquals(1, restarts)
         assertTrue(section().items.filterIsInstance<SettingsItem.Group>().first().items.filterIsInstance<SettingsItem.Switch>().single().value())
     }
+
+    @Test fun `a shard that's on leads to its settings`() {
+        val b = BuiltInShards.ALL.first()
+        val state = BuiltInShardsPage.State(app.getSharedPreferences("test-builtin-link", Context.MODE_PRIVATE))
+        val sentinel = ShardSentinel(app.getSharedPreferences("test-sentinel-link", Context.MODE_PRIVATE), { state.set(it, false) },
+            { 0L }, { 0L }, { null }, { 1 }, { null }, { null }, { 0L })
+        fun links() = BuiltInShardsPage(state, { sentinel }, configurable = { it == b.id }) {}.section().items.filterIsInstance<SettingsItem.Group>()
+            .flatMap { it.items }.filterIsInstance<SettingsItem.Link>().map { it.title to it.section }
+        state.set(b.id, false)
+        assertEquals(emptyList<Pair<String, String?>>(), links())
+        state.set(b.id, true)
+        assertEquals(listOf("Configure ${b.name}" to "shard_${b.id}"), links())
+    }
 }

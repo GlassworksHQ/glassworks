@@ -17,6 +17,7 @@ import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
 import android.text.TextUtils
+import android.util.Size
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
@@ -62,6 +63,41 @@ class ShardOverlays(private val callVisible: (Boolean) -> Unit = {}) {
         this.dock = dock
         this.live = live
         active.values.forEach { it.reposition() }
+    }
+
+    /** The room a small card on the screen needs, for the notifications over it ([dev.glassworks.PanelExtensions.onRoom]); null for none. */
+    var onRoom: ((Size?) -> Unit)? = null
+    private var toldRoom: Size? = null
+    private val tellRoom = Runnable {
+        val now = active.values.mapNotNull { it.needs }.maxByOrNull { it.height }
+        if (now != toldRoom) { toldRoom = now; onRoom?.invoke(now) }
+    }
+
+    /** The notifications lay themselves out for it, which they can't from inside a layout. */
+    private fun roomChanged() {
+        main.removeCallbacks(tellRoom)
+        main.post(tellRoom)
+    }
+
+    private var menuOpen = false
+    private val asked = HashSet<String>()
+
+    /** What a shard shows now is about what somebody just tapped or typed on its page in the settings menu: they're there to see it. */
+    val overMenu: Boolean get() = menuOpen && active.values.any { it.isShowing && it.answersMenu }
+
+    /** [overMenu] may be another now. */
+    var onOverMenu: () -> Unit = {}
+
+    fun menuShowing(showing: Boolean) {
+        menuOpen = showing
+        asked.clear()
+        active.values.toList().forEach { it.menuChanged() }
+        onOverMenu()
+    }
+
+    /** Somebody pressed a button of shard [id]'s settings, or changed one, here or in Manage. Any thread. */
+    fun asked(id: String) {
+        if (Looper.myLooper() == main.looper) { if (menuOpen) asked += id } else main.post { if (menuOpen) asked += id }
     }
 
     internal fun guards(x: Float, y: Float) = layer != null && !urgentShowing() && motion.catches(x, y)
@@ -155,7 +191,9 @@ class ShardOverlays(private val callVisible: (Boolean) -> Unit = {}) {
         quiet = { false }
         wake = {}
         urgentShown = {}
+        onOverMenu = {}
         active.values.toList().forEach { it.dismiss() }
+        roomChanged()
         onUrgent = {}
     }
 
@@ -312,7 +350,7 @@ class ShardOverlays(private val callVisible: (Boolean) -> Unit = {}) {
                 }
                 val w = MeasureSpec.getSize(widthSpec)
                 val h = MeasureSpec.getSize(heightSpec)
-                corner.place(w, h, column, dock, live)
+                place(w, h)
                 setMeasuredDimension(w, h)
             }
         }.apply {
@@ -324,8 +362,28 @@ class ShardOverlays(private val callVisible: (Boolean) -> Unit = {}) {
         // Lay out at the destination once and glide there by translation.
         fun reposition() {
             if (stage != null || !attached) return
-            if (frame.isLaidOut) corner.reposition(frame.width, frame.height, column, dock, live)
-            else if (parent.isLaidOut) corner.place(parent.width, parent.height, column, dock, live)
+            if (!frame.isLaidOut) { if (parent.isLaidOut) place(parent.width, parent.height); return }
+            // Over the menu there's nothing to keep clear of.
+            if (answersMenu) corner.reposition(frame.width, frame.height, null, null, null)
+            else corner.reposition(frame.width, frame.height, column, dock, live)
+        }
+
+        private fun place(w: Int, h: Int) {
+            if (answersMenu) corner.place(w, h, null, null, null) else corner.place(w, h, column, dock, live)
+            roomChanged()
+        }
+
+        /** It's about a tap in the settings menu, which is still open. */
+        val answersMenu: Boolean get() = menuOpen && stage == null && !urgent && host.id in asked
+
+        /** What it asks the notifications for, as a small card. */
+        val needs: Size? get() = if (attached && stage == null && !answersMenu) corner.natural else null
+
+        /** The menu closed: a card about it goes back to its place among the others, or waits for Do not disturb's end. */
+        fun menuChanged() {
+            if (!::options.isInitialized) return
+            refresh()
+            reposition()
         }
 
         private lateinit var options: OverlayOptions
@@ -510,12 +568,12 @@ class ShardOverlays(private val callVisible: (Boolean) -> Unit = {}) {
             main.removeCallbacks(tick)
             val left = deadline - SystemClock.elapsedRealtime()
             if (left <= 0) return dismiss()
-            if (!options.urgent && quiet()) {
+            if (!options.urgent && quiet() && !answersMenu) { // whoever tapped is there
                 parent.removeView(frame)
             } else {
                 if (!attached) {
                     // Scanner checks isShowing before opening the camera, before the first layout.
-                    if (stage == null && parent.isLaidOut) corner.place(parent.width, parent.height, column, dock, live)
+                    if (stage == null && parent.isLaidOut) place(parent.width, parent.height)
                     parent.addView(frame, FrameLayout.LayoutParams(-1, -1))
                     if (stage == null) motion.enter(corner)
                 }
@@ -530,6 +588,8 @@ class ShardOverlays(private val callVisible: (Boolean) -> Unit = {}) {
             }
             host.followCall()
             tellUrgent()
+            roomChanged()
+            onOverMenu()
             if (deadline != Long.MAX_VALUE) main.postDelayed(tick, if (options.urgent) left else minOf(left, 1_000L))
         }
 
@@ -548,6 +608,8 @@ class ShardOverlays(private val callVisible: (Boolean) -> Unit = {}) {
             if (screen != null && layer === parent && frame.isAttachedToWindow) leave(screen)
             else finishClose()
             tellUrgent()
+            roomChanged()
+            onOverMenu()
             main.post { host.dismissed(options.onDismissed) }
         }
 
