@@ -471,7 +471,7 @@ object HaFrontend {
             // The older tables of these words served offline until now.
             if (store("$STRINGS-$file", JSONObject(out).toString())) {
                 OLDER_STRINGS.forEach { File(cacheDir, "$it-$file").delete() }
-                pruneCache(keep = setOf("$STRINGS-$file", "meta-${source.substringBefore('/')}.json"))
+                pruneCache(keep = setOf("$STRINGS-$file", metaFile(source.substringBefore('/'))))
             }
             partial = null
         }
@@ -536,21 +536,21 @@ object HaFrontend {
                 protected += f.name
                 cached(f.name)?.optString("app")?.takeIf { it.isNotEmpty() }?.let { app ->
                     activeApps += app
-                    protected += "meta-$app.json"
+                    protected += metaFile(app)
                 }
             }
         }
         appliedApp()?.let { app ->
             activeApps += app
-            protected += "meta-$app.json"
+            protected += metaFile(app)
         }
         for (app in activeApps) {
-            val translations = cached("meta-$app.json")?.optJSONObject("translations") ?: continue
+            val translations = cached(metaFile(app))?.optJSONObject("translations") ?: continue
             for (lang in translations.keys()) {
                 val hash = translations.optJSONObject(lang)?.optString("hash")?.takeIf { it.isNotEmpty() } ?: continue
-                protected += "$STRINGS-$lang-$hash.json"
+                protected += stringsFile(STRINGS, lang, hash)
                 // A language not read since an update of the app is served from these while offline.
-                OLDER_STRINGS.forEach { protected += "$it-$lang-$hash.json" }
+                OLDER_STRINGS.forEach { protected += stringsFile(it, lang, hash) }
             }
         }
         val candidates = files.filter { it.name !in protected }.sortedWith(compareBy<File>({ it.lastModified() }, { it.name }))
