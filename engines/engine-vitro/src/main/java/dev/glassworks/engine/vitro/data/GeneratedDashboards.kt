@@ -44,6 +44,7 @@ import org.json.JSONObject
  */
 internal class GeneratedDashboards(
     private val transport: HaWsTransport,
+    private val shared: SharedSubscriptions,
     /** The registry feed ([HaBootstrapMetadata.watchRegistries]): it calls back on every change. */
     private val watchRegistries: ((JSONObject) -> Unit) -> (() -> Unit),
     private val panelRequests: PanelRequests,
@@ -124,7 +125,7 @@ internal class GeneratedDashboards(
     /** The Home panel's dashboard this [start] delivered last, as JSON text: the same one again isn't delivered. */
     private var delivered: String? = null
     private val shownPanel = ShownStrategyPanel()
-    private val securityWatch = SecurityWatch(transport)
+    private val securityWatch = SecurityWatch(transport, shared)
     private var liveOriginalStates = false
     private var energy: HomeEnergy? = null
 
@@ -346,10 +347,12 @@ internal class GeneratedDashboards(
         old?.invoke()
         // The feed calls back at once when it has the registries, and again on every change: each is a generation.
         val feed = watchRegistries { reg -> registries = reg; run() }
-        val sub = if (!home) -1 else transport.subscribe(JSONObject().put("type", "frontend/subscribe_system_data").put("key", "security")) { ev ->
+        val stopSecurity = if (!home) null else shared.subscribeOnConnection(
+            transport.generation, JSONObject().put("type", "frontend/subscribe_system_data").put("key", "security"),
+        ) { ev ->
             if (securityChanged(mine, ev.opt("value"))) run()
         }
-        val stopSettings = preferences.subscribe(transport) { key, event ->
+        val stopSettings = preferences.subscribe(transport, shared) { key, event ->
             val changed = lock.locked {
                 if (mine != epoch) return@locked false
                 val next = preferences.update(key, event) ?: return@locked false
@@ -362,7 +365,7 @@ internal class GeneratedDashboards(
         val handle = {
             if (onConfigChange === run) onConfigChange = null
             feed()
-            if (sub >= 0) transport.unsubscribe(sub)
+            stopSecurity?.invoke()
             stopSettings()
             followAlerts(null, null)
             securityWatch.stop()

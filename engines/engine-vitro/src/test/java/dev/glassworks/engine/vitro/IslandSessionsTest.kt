@@ -20,6 +20,7 @@ import dev.glassworks.engine.vitro.cards.WebIslandCardView
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.data.HaDashboardClient
 import dev.glassworks.engine.vitro.data.HaFrontend
+import dev.glassworks.engine.vitro.data.HaLocale
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.data.HaToken
 import dev.glassworks.engine.vitro.island.VitroIslandServer
@@ -192,6 +193,43 @@ class IslandSessionsTest {
         assertEquals(listOf("theme", "trim", "auth", "viewport", "conn", "config", "popUpHashes", "snapshot"), sent.take(8).map { it.getString("type") })
         assertEquals(0.0, sent[1].getDouble("trim"), 0.0)
         assertOnePagePerIsland(p)
+    }
+
+    /** New words came during a swipe, so the view waits with them. Edits in that time build it again, and it's still not done with the words. */
+    @Test fun editsWhileNewWordsWaitLeaveThemForTheRebuildThatComes() {
+        fun edit(title: String, ready: Int) {
+            server.dashboardConfig = JSONObject(FakeHaServer.DASHBOARD_JSON.replace("\"title\": \"Living\"", "\"title\": \"$title\""))
+            lovelaceUpdated()
+            awaitMain("$title is built") { readyCount() >= ready }
+            idle()
+        }
+        try {
+            HaText.word("ui.card.cover.open_cover")
+            val p = page()
+            p.load("$base/wall-test/wall")
+            awaitMain("ready") { readyCount() == 1 && islandPages().size == 1 }
+            val first = islandPages().single()
+            edit("Kitchen", 2)
+            assertFalse("the same words: it keeps its page", first.closed)
+
+            HaText.install("en", mapOf("ui.card.cover.open_cover" to "Another word"))
+            edit("Garden", 3)
+            edit("Attic", 4)
+            var restyled = 0
+            vitroView(p).onRestyled = { restyled++ }
+            fun words() = vitroView(p).setLocale(HaLocale.current, HaLocale.timeZone().id, HaText.wording)
+            words() // the swipe is over ([onceStill])
+            idle()
+            assertTrue("the page with the old words is closed", first.closed)
+            assertEquals(2, islandPages().size)
+            assertOnePagePerIsland(p)
+            assertEquals("a view beside this one hears of them", 1, restyled)
+            words()
+            idle()
+            assertEquals("and that's it", 1, restyled)
+        } finally {
+            HaText.reset()
+        }
     }
 
     @Test fun anEditedIslandCardGetsANewPageAndTheOldOneClosesForGood() {
@@ -1177,14 +1215,14 @@ class IslandSessionsTest {
         awaitMain("ready") { readyCount() == 1 && islandPages().size == 1 }
         val first = islandPages().single()
         val view = vitroView(p)
-        view.setLocale(dev.glassworks.engine.vitro.data.FrontendLocale(language = "de"), "UTC", HaText.version)
+        view.setLocale(dev.glassworks.engine.vitro.data.FrontendLocale(language = "de"), "UTC", HaText.wording)
         idle()
         assertEquals(1, view.localeRebuilds)
         assertTrue("the old page goes", first.closed)
         assertEquals("one new page for the island", 2, islandPages().size)
         assertOnePagePerIsland(p)
         // The same locale again (a reconnect, a repeated report) changes nothing.
-        view.setLocale(dev.glassworks.engine.vitro.data.FrontendLocale(language = "de"), "UTC", HaText.version)
+        view.setLocale(dev.glassworks.engine.vitro.data.FrontendLocale(language = "de"), "UTC", HaText.wording)
         idle()
         assertEquals(1, view.localeRebuilds)
         assertEquals(2, islandPages().size)

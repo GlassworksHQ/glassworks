@@ -210,6 +210,19 @@ class HomesSignInTest {
         assertTrue(HaAuth.signedIn)
     }
 
+    /** The phone changes its network while a request is under way. Who asks after that has nothing to do with what's wrong on the old one. */
+    @Test fun nobodyJoinsARequestFromANetworkThePhoneHasLeft() {
+        HaAuth.openHome(homes.add(secure, "manual", signIn = secured("one"))!!.id)
+        x.slow = "x-one"
+        val before = ask()
+        assertTrue(x.waiting.await(10, TimeUnit.SECONDS))
+        net = away
+        val after = ask()
+        x.go.countDown()
+        assertEquals("not_at_home", (before.get() as HaAuth.Access.Failed).reason)
+        assertEquals("x for x-one", (after.get() as HaAuth.Access.Ok).accessToken)
+    }
+
     @Test fun aRefreshStillOnItsWayIsDroppedAndTheNextHomeDoesNotWaitForIt() {
         val (_, b) = two()
         x.slow = "x-one"
