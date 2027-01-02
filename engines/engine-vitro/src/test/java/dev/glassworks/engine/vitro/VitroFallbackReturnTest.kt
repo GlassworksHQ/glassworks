@@ -2056,6 +2056,38 @@ class VitroFallbackReturnTest {
         assertEquals(1, commands.count { it == "watchMoreInfo" })
     }
 
+    /** A dialog of Home Assistant's own page is said as Vitro's are, and goes with that page whatever it was doing. */
+    @Test fun aDialogOnHomeAssistantsPageIsSaidAndGoesWithThePage() {
+        val fb = RecordingEngine()
+        val page = readyPage(fb)
+        val said = ArrayList<Boolean>()
+        vitroView(page).cover.onDialog = { said += it }
+        page.load("$base/todo")
+        idle()
+        val fp = fb.fallbackPage()
+        val ha = fb.fallbackOpen().host
+        val doc = QuietDocument("$base/todo")
+        fun dialog(open: Boolean, from: PagePort = doc) = ha.onPortMessage(from, JSONObject().put("type", "dialog").put("open", open))
+        ha.onConnect(doc)
+        ha.onPortMessage(doc, JSONObject().put("type", "ready"))
+        assertFallback(page, fp)
+        dialog(true, QuietDocument("http://198.51.100.7/"))
+        assertEquals("another site's page says nothing here", emptyList<Boolean>(), said)
+        dialog(true)
+        dialog(false)
+        dialog(true)
+        assertEquals(listOf(true, false, true), said)
+        ha.onPageStart("$base/config/dashboard")
+        assertEquals("another page has none", listOf(true, false, true, false), said)
+        dialog(true)
+        page.goBack()
+        idle()
+        assertNative(page, fp)
+        assertEquals("nor has the dashboard it went back to", listOf(true, false, true, false, true, false), said)
+        dialog(true)
+        assertEquals("a late word from behind it", 6, said.size)
+    }
+
     @Test fun leavingAnOpeningDialogForAnotherFrontendPagePreservesThatPageOnBack() {
         val fb = RecordingEngine()
         val page = readyPage(fb)

@@ -13,6 +13,7 @@ import dev.glassworks.TimerBoard
 import dev.glassworks.TimerOverlay
 import dev.glassworks.VoiceOverlay
 import dev.glassworks.assist.VoiceUi
+import dev.glassworks.engine.PageHost
 import dev.glassworks.engine.gecko.GeckoPinHarness
 import dev.glassworks.engine.gecko.GeckoShadows
 import dev.glassworks.glassworks
@@ -168,16 +169,55 @@ class CornerHintTest {
         { photos = true; page.setCovered(true) } to { photos = false; page.setCovered(false) }
     }
 
-    /** What became of a shard picked in setup sits in the same corner: it waits for the same screens. */
-    @Test fun theNoteAboutAShardWaitsForAFinishedTimer() = harness(armed = false).use { h ->
-        h.signIn(HA)
-        h.dashboardDrawn()
+    /** What Vitro says of its More Info, its code keypad, a menu or the drawer. */
+    @Test fun itAndTheNoteWaitForADialog() = waitForDialogs { h, open ->
+        val host = MainActivity::class.java.declaredFields.single { PageHost::class.java.isAssignableFrom(it.type) }.apply { isAccessible = true }.get(h.activity) as PageHost
+        host.onDialog(open)
+    }
+
+    /** What content.js says of a dialog on Home Assistant's own page. */
+    @Test fun itAndTheNoteWaitForADialogOfThePage() = waitForDialogs { h, open -> h.says(open) }
+
+    @Test fun aPageThatGoesTakesItsDialogAlong() = waitForDialogs { h, open -> if (open) h.says(true) else h.progress.onPageStart(h.session, DASH) }
+
+    private fun GeckoPinHarness.says(open: Boolean) = send(connect(DASH), JSONObject().put("type", "dialog").put("open", open), replies = 0)
+
+    /** At once, both ways, as for a call. */
+    private fun waitForDialogs(dialog: (GeckoPinHarness, Boolean) -> Unit) {
+        for (note in listOf(false, true)) harness(armed = !note).use { h ->
+            h.signIn(HA)
+            h.dashboardDrawn()
+            if (note) h.shardsNote()
+            h.advance(2_500)
+            fun up() = if (note) h.noteUp() else h.hint()?.isShowing == true
+            assertTrue("note $note: on the open dashboard (${h.state()})", up())
+            dialog(h, true)
+            h.advance(50)
+            assertFalse("note $note: not over the dialog", up())
+            h.advance(5_000)
+            assertFalse("note $note: for as long as it's open", up())
+            dialog(h, false)
+            h.advance(50)
+            assertTrue("note $note: back at once", up())
+        }
+    }
+
+    private fun GeckoPinHarness.noteUp() = rootChildren().filterIsInstance<ShardsNote>().singleOrNull()?.isShowing == true
+
+    private fun GeckoPinHarness.shardsNote() {
         val offer = PanelExtensions.Offer("tides", "Tides", "When the water comes.", listOf("network"), "Harbour Labs")
         val shards = ShardsInSetup({ listOf(offer) }, { _, done -> done("It didn't download.") }, post = { it() })
         shards.pick(offer.id, on = true)
         shards.add {}
-        GlassworksRuntime::class.java.getDeclaredField("shardsInSetup").apply { isAccessible = true }.set(h.app.glassworksRuntime, shards)
-        fun note() = h.rootChildren().filterIsInstance<ShardsNote>().singleOrNull()?.isShowing == true
+        GlassworksRuntime::class.java.getDeclaredField("shardsInSetup").apply { isAccessible = true }.set(app.glassworksRuntime, shards)
+    }
+
+    /** What became of a shard picked in setup sits in the same corner: it waits for the same screens. */
+    @Test fun theNoteAboutAShardWaitsForAFinishedTimer() = harness(armed = false).use { h ->
+        h.signIn(HA)
+        h.dashboardDrawn()
+        h.shardsNote()
+        fun note() = h.noteUp()
         h.advance(2_500)
         assertTrue("on the open dashboard (${h.state()})", note())
         val timers = h.rootChildren().filterIsInstance<TimerOverlay>().single()

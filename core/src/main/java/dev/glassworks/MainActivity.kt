@@ -2433,12 +2433,13 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
         if (alone > 0L && !setupShowing) handler.postDelayed(dashboardSeen, alone)
         val taken = alone > 0L || setupShowing || loadingOverlay.isShowing || settingsShowing ||
             threadJoinOverlay.isShowing || offlineRelays.showing || glassworks.screen.testDashboard != null || screenTaken() != null
+        val dialog = dialogOpen || webDialogOpen
         // The notes also wait for what has only a part of the screen and can't wait: a small call, a notification's card.
-        if (touchScreen) notes.sync(covered = taken || setupCarried || extensionLayer?.urgentShowing == true ||
+        if (touchScreen) notes.sync(covered = taken || dialog || setupCarried || extensionLayer?.urgentShowing == true ||
             overlays.any { (it.view as? IdleInterruption)?.interruptsIdle == true }, drawn = pageShown && !(usePanelLogin && !HaAuth.signedIn) && !FrontendUrls.isAuthorizePage(currentUrl, prefs.haBase))
         val armed = touchScreen && prefs.cornerHintArmed
         if (!armed && !cornerHintAdded) return
-        val due = CornerHint.due(touch = touchScreen, armed = armed, covered = taken || notes.up || dialogOpen) // the notes have the same place
+        val due = CornerHint.due(touch = touchScreen, armed = armed, covered = taken || notes.up || dialog) // the notes have the same place
         if (due && !cornerHintAdded) { root.addView(cornerHint, android.widget.FrameLayout.LayoutParams(-1, -1)); cornerHintAdded = true }
         if (due != cornerHint.isShowing) Log.i(TAG, "Corner hint: ${if (due) "shown" else "hidden"}")
         cornerHint.light = setupOverlay?.leftIn ?: SetupLight.BRAND
@@ -2449,8 +2450,12 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
 
     private var cornerHintAdded = false
 
-    /** The page has a dialog open: the corner hint lies over its name and its close button, and waits. */
+    /** The page has a dialog open: the corner hint and setup's notes lie over its name and its close button, and wait. */
     private var dialogOpen = false
+
+    /** The same of Home Assistant's own page in a browser, until another page comes. */
+    private var webDialogOpen = false
+        set(v) { if (field != v) { field = v; syncCornerHint() } }
 
     private val notes by lazy {
         DashboardNotes(this, { root }, permissions, { glassworks.setupShards(this) }, glassworks.frame.wakeNeedsNotifications, ::restartProcess, ::syncCornerHint)
@@ -2858,6 +2863,7 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
         }
 
         override fun onContentGone(killed: Boolean) {
+            webDialogOpen = false
             notDrawnAfterAll()
             Log.e(TAG, "Content process ${if (killed) "killed" else "crashed"}; restarting session")
             handler.post {
@@ -2884,6 +2890,7 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
         override fun redirect(url: String): String? = pageAuth.redirect(url)
 
         override fun onPageStart(url: String) {
+            webDialogOpen = false
             if (deniedShown) return
             runtime.dashboardLoading = true
             notDrawnAfterAll()
@@ -2974,6 +2981,7 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
         }
 
         override fun ready(why: String, settleMs: Long, signInPage: Boolean) = onPageReady(why, settleMs, signInPage)
+        override fun dialog(open: Boolean) { webDialogOpen = open }
     }
 
     /** The page won't say that it's drawn: the connecting screen goes now, for [reason]. */
