@@ -12,8 +12,10 @@ import android.os.Build
 import android.os.Looper
 import android.os.SystemClock
 import android.provider.Settings
+import android.view.KeyEvent
 import android.view.View
 import android.view.ViewGroup
+import android.view.accessibility.AccessibilityNodeInfo
 import android.widget.FrameLayout
 import android.widget.TextView
 import dev.glassworks.VoiceOverlay
@@ -263,7 +265,7 @@ class VoiceOverlayTest {
         assertEquals(View.VISIBLE, field(voice, "errorDot").visibility)
         assertEquals("Can't reach Home Assistant", text(voice, "main"))
         assertEquals(View.VISIBLE, field(voice, "errorSub").visibility)
-        idle(3_000)
+        idle(6_000)
         idle(600)
         assertEquals(View.GONE, voice.visibility)
     }
@@ -623,7 +625,7 @@ class VoiceOverlayTest {
         idle(10_000)
         assertEquals("zero draws after DONE closes", 0, spy.draws)
 
-        // 2. Listening -> ERROR (500 ms ease, 2800 ms hold).
+        // 2. Listening -> ERROR (500 ms ease, 6000 ms hold).
         ui = ui.on(VoiceEvent.Listening)
         voice.update(ui, enabled = true)
         Mockup.layout(spy, 1440, 720)
@@ -637,7 +639,7 @@ class VoiceOverlayTest {
         val errNext = looper.nextScheduledTaskTime
         assertTrue("only the hold timer waits in ERROR (not a 16 ms frame): ${errNext.toMillis() - SystemClock.uptimeMillis()} ms",
             errNext == Duration.ZERO || errNext.toMillis() - SystemClock.uptimeMillis() >= 1000L)
-        idle(1_900) // 600..2500 ms: still visible, at rest
+        idle(5_100) // 600..5700 ms: still visible, at rest
         assertEquals(View.VISIBLE, voice.visibility)
         assertEquals("zero draws while ERROR rests", 0, spy.draws)
 
@@ -688,5 +690,64 @@ class VoiceOverlayTest {
             }
             println("LAMP_SIZE[$label 1440x720]: ${lamp.width}x${lamp.height} (stage ${voice.stage.width}x${voice.stage.height})")
         }
+    }
+
+    private fun VoiceOverlay.key(code: Int, vararg actions: Int = intArrayOf(KeyEvent.ACTION_DOWN, KeyEvent.ACTION_UP)) = actions.map { takesKey(KeyEvent(it, code)) }
+
+    private fun clickLabel(v: View) = v.createAccessibilityNodeInfo().actionList.single { it.id == AccessibilityNodeInfo.ACTION_CLICK }.label?.toString()
+
+    /** TalkBack, a keyboard and a remote can do what a tap does, and hear what that is. */
+    @Test fun withoutATouchItCancelsAnswersAndCloses() {
+        for (touch in listOf(true, false)) {
+            val (_, voice) = stage(touch = touch)
+            var cancelled = 0
+            var answered = 0
+            voice.onCancel = { cancelled++ }
+            voice.onAnswer = { answered++ }
+            assertEquals("nothing shows: the keys are the dashboard's", listOf(false, false), voice.key(KeyEvent.KEYCODE_ENTER))
+            voice.update(VoiceUi("listening", seq = 1), enabled = true)
+            idle(400)
+            assertTrue(voice.hidesBehind)
+            if (touch) assertEquals("Cancel", clickLabel(voice))
+            assertEquals("arrows move nothing under it", listOf(true, true), voice.key(KeyEvent.KEYCODE_DPAD_DOWN))
+            assertEquals("the volume goes on", listOf(false, false), voice.key(KeyEvent.KEYCODE_VOLUME_UP))
+            assertEquals("a press that began before it came", listOf(false), voice.key(KeyEvent.KEYCODE_ENTER, KeyEvent.ACTION_UP))
+            assertEquals(0, cancelled)
+            voice.key(KeyEvent.KEYCODE_DPAD_CENTER)
+            assertEquals(1, cancelled)
+            assertFalse(voice.coversScreen)
+            idle(400)
+            assertFalse(voice.hidesBehind)
+
+            voice.update(VoiceUi("question", reply = "For how long?", seq = 2), enabled = true)
+            voice.update(VoiceUi("idle", seq = 3), enabled = true)
+            voice.update(VoiceUi("listening", seq = 4), enabled = true)
+            voice.update(VoiceUi("question", reply = "For how long?", seq = 5), enabled = true)
+            idle(400)
+            if (touch) assertEquals("Answer", clickLabel(voice))
+            voice.key(KeyEvent.KEYCODE_ENTER)
+            assertEquals(1, answered)
+            assertTrue("it stays for the answer", voice.coversScreen)
+            if (touch) { assertTrue(voice.performAccessibilityAction(AccessibilityNodeInfo.ACTION_CLICK, null)); assertEquals(2, answered) }
+            voice.key(KeyEvent.KEYCODE_ESCAPE)
+            assertEquals("Esc closes it", 2, cancelled)
+            assertFalse(voice.coversScreen)
+        }
+    }
+
+    /** What to do depends on what went wrong, and there's time to read it. */
+    @Test fun anErrorSaysWhatHelps() {
+        fun after(state: String, local: Boolean): Pair<String, String> {
+            val (_, voice) = stage()
+            voice.update(VoiceUi("listening", seq = 1), enabled = true)
+            voice.update(VoiceUi("error: $state", errorLocal = local, seq = 2), enabled = true)
+            var stays = 0
+            while (voice.coversScreen && stays < 20_000) { idle(100); stays += 100 }
+            assertTrue("$state stays for $stays ms", stays in 5_900..6_600)
+            return (text(voice, "main") to text(voice, "errorSub"))
+        }
+        assertEquals("The microphone isn't working" to "Check the microphone in Settings → Assist.", after("Microphone read error -3", local = true))
+        assertEquals("Can't reach Home Assistant" to "Check that Home Assistant is running and this panel is online.", after("Home Assistant is not connected", local = false))
+        assertEquals("Try again, or say the wake word.", after("stt-no-text-recognized: none", local = false).second)
     }
 }

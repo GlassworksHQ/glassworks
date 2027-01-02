@@ -6,6 +6,7 @@ package dev.glassworks.s1
 
 import android.os.SystemClock
 import android.provider.Settings
+import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.SurfaceView
 import android.view.View
@@ -731,5 +732,20 @@ class WhoHasTheScreenTest {
                 assertTrue(TimerBoard.done.isEmpty())
             }
         }
+    }
+
+    private fun GeckoPinHarness.read(): List<View> = ArrayList<View>().also { (rootChildren().first().parent as FrameLayout).addChildrenForAccessibility(it) }
+
+    /** TalkBack finds Assist and nothing under it, and a keyboard's Enter is Assist's, not the dashboard's. */
+    @Test fun underAssistNothingIsReadOrPressedWithoutATouch() = run { h, _ ->
+        val page = h.rootChildren().first()
+        assertTrue(page in h.read())
+        val voice = h.listen()
+        assertEquals(listOf<View>(voice), h.read().filter { it === page || it === voice || it is TimerOverlay || it is NotificationOverlay })
+        val at = SystemClock.uptimeMillis()
+        for (action in listOf(KeyEvent.ACTION_DOWN, KeyEvent.ACTION_UP)) assertTrue(h.activity.dispatchKeyEvent(KeyEvent(at, at, action, KeyEvent.KEYCODE_ENTER, 0)))
+        assertFalse("Enter cancelled it", voice.coversScreen)
+        h.pass(500)
+        assertTrue("the dashboard is back", page in h.read())
     }
 }

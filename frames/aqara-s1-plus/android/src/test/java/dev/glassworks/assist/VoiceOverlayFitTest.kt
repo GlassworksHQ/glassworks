@@ -16,7 +16,9 @@ import dev.glassworks.i18n.Catalog
 import dev.glassworks.i18n.Language
 import dev.glassworks.ui.LightInPlace
 import dev.glassworks.ui.Mockup
+import dev.glassworks.ui.OverlayStage
 import org.junit.After
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
@@ -52,6 +54,9 @@ class VoiceOverlayFitTest {
     @After fun tearDown() {
         Language.reset()
     }
+
+    private val LONG_ANSWER = "Die Lichter im Wohnzimmer sind aus und die Haustür ist abgeschlossen. Der Thermostat steht auf 21 Grad, die Waschmaschine ist in " +
+        "25 Minuten fertig und morgen wird es sonnig bei 18 Grad."
 
     private fun idle(ms: Long) = shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(ms))
 
@@ -209,4 +214,35 @@ class VoiceOverlayFitTest {
                 "Tomorrow looks sunny, with a high of 18 degrees.",
         )
     }
+
+    private fun Stage.veil() = generateSequence(listOf<android.view.View>(voice)) { l -> l.flatMap { v -> (v as? ViewGroup)?.let { g -> (0 until g.childCount).map(g::getChildAt) }.orEmpty() }.ifEmpty { null } }
+        .flatten().filterIsInstance<OverlayStage>().single().veilKind
+
+    @Test fun aShortAnswerLeavesTheDashboardInView() {
+        val s = stage()
+        s.reply("What's going on at home?", LONG_ANSWER)
+        s.reply("Is the door locked?", "Yes.")
+        assertEquals(OverlayStage.Veil.ASSIST, s.veil())
+    }
+
+    /** At 200 % in the languages with the longest words: the whole hint, and no answer cut short while there's room for it. */
+    private fun atLargestText(whole: Boolean) {
+        for ((language, hint) in listOf("de" to "Zum Schließen auf den Bildschirm tippen", "pt-BR" to "Toque em qualquer lugar para fechar")) {
+            Language.setProfile(language)
+            val s = stage()
+            s.assertFits("Was ist gerade im Haus los und sind alle Fenster geschlossen?", LONG_ANSWER, hint)
+            val label = Mockup.label(s.root, hint)
+            assertEquals("$language: the hint is whole", 0, (0 until label.layout.lineCount).sumOf { label.layout.getEllipsisCount(it) })
+            assertEquals("$language: and not cut", label.layout.height, label.height)
+            val top = IntArray(2).also { Mockup.label(s.root, "Was ist gerade im Haus los und sind alle Fenster geschlossen?").getLocationInWindow(it) }[1]
+            assertEquals("$language: words at $top of ${s.h} px have the ground behind them", top < s.h * VoiceOverlay.VEIL_CLEAR, s.veil() == OverlayStage.Veil.FULL)
+            val answer = Mockup.label(s.root, LONG_ANSWER)
+            if (whole) assertEquals("$language: so is the answer", 0, (0 until answer.layout.lineCount).sumOf { answer.layout.getEllipsisCount(it) })
+        }
+    }
+
+    @Test @Config(qualifiers = "w480dp-h480dp-mdpi", fontScale = 2f) fun largestTextOnASquarePanel() = atLargestText(whole = false)
+    @Test @Config(qualifiers = "w960dp-h480dp-land-hdpi", fontScale = 2f) fun largestTextOnTheS1() = atLargestText(whole = false)
+    @Test @Config(qualifiers = "w360dp-h800dp-port-xhdpi", fontScale = 2f) fun largestTextOnAPhone() = atLargestText(whole = true)
+    @Test @Config(qualifiers = "w800dp-h1280dp-port-mdpi", fontScale = 2f) fun largestTextOnATablet() = atLargestText(whole = true)
 }
