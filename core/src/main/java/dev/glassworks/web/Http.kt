@@ -60,6 +60,17 @@ class HttpRequest(
         else HttpServer.parseQuery(String(body, Charsets.UTF_8))
     }
 
+    /**
+     * Reads what's left of [bodyStream] and drops it, for a body of up to [atMost] bytes: closing on unread bytes resets the
+     * connection, and the browser then shows that instead of the answer. A longer one isn't read.
+     */
+    fun dropBody(atMost: Long) {
+        val body = bodyStream ?: return
+        if (bodyLength > atMost) return
+        val buf = ByteArray(16 * 1024)
+        try { while (body.read(buf) >= 0) { /* dropped */ } } catch (_: IOException) { /* it's gone: nobody reads the answer */ }
+    }
+
     /** The path with the query, as the browser asked for it. */
     val target: String get() = if (query.isEmpty()) path else path + "?" + query.entries.joinToString("&") { (k, v) -> HttpServer.enc(k) + "=" + HttpServer.enc(v) }
 }

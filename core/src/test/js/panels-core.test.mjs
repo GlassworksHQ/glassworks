@@ -588,6 +588,16 @@ test("each panel's own Home Assistant address is never copied (2026-11-18 panel 
   assert.equal(plan(old, tab).rows[0].state, 'own');
 });
 
+test("what stays each panel's own says why, for that setting", () => {
+  const own = (key, kind) => ({ key, title: key, kind, value: 'a', shown: 'a', copy: false });
+  const from = panel('1', [sec('dashboard', 'Home Assistant & dashboard', [own('Home Assistant', 'text'), own('Dashboard', 'choice')]), sec('screen', 'Screen', [own('Rotation', 'choice')]),
+    sec('base', 'Wall base', [own('Relays and buttons/Relay 1', 'switch'), own('relay-names/relay-1', 'text')]), sec('assist', 'Voice', [own('replies/reply-speaker', 'choice'), own('replies/after-question', 'choice'), own('another', 'choice')])]);
+  const { rows } = plan(from, from);
+  assert.deepEqual(rows.map((r) => r.state), Array(8).fill('own'));
+  assert.deepEqual(rows.map((r) => r.why), [words.own, words.ownDashboard, words.ownRotation, words.ownRelay, words.ownRelay, words.ownSpeaker, words.ownSpeaker, words.ownOther]);
+  assert.equal(new Set([words.own, words.ownDashboard, words.ownRotation, words.ownRelay, words.ownSpeaker, words.ownOther, undefined]).size, 7, 'six different reasons');
+});
+
 test("All panels takes its token from the panel's kept sign-in, same origin, with the form token", async () => {
   const seen = [];
   const answer = (status, body) => async (url, init) => (seen.push([url, init.method, String(init.body), init.redirect]),

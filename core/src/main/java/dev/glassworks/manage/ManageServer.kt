@@ -310,6 +310,28 @@ class ManageServer(
     private val signedInDrafts = java.util.concurrent.ConcurrentHashMap<String, Draft>()
 
     /**
+     * What a form's answer has to say on the page it goes back to, once: why it didn't work, or a token just made. In memory
+     * only, for that browser's session, and never in an address. Loading the page again neither shows it nor sends the form again.
+     */
+    internal class Flash(val to: String, val problem: String? = null, val token: String? = null, val signIn: Boolean = false)
+
+    private class Waits(val flash: Flash, val untilMs: Long)
+
+    private val flashes = java.util.concurrent.ConcurrentHashMap<String, Waits>()
+
+    /** Back to [f]'s page, which shows it ([shownOnce]). */
+    internal fun backWith(s: Session, f: Flash): HttpResponse {
+        flashes[s.id] = Waits(f, monoMs() + FLASH_MS)
+        return HttpResponse.seeOther(f.to)
+    }
+
+    private fun shownOnce(req: HttpRequest, s: Session): Flash? {
+        val w = flashes[s.id] ?: return null
+        if (req.method != "GET" || w.flash.to.substringBefore('?') != req.path || !flashes.remove(s.id, w)) return null
+        return w.flash.takeIf { monoMs() < w.untilMs }
+    }
+
+    /**
      * A session that ended (signed out, run out): its questions go with it, and its kept sign-in is ended in HA. Off the
      * request's thread unless [now]: a sign-out doesn't wait for Home Assistant's answer. The sign-in is no longer
      * usable at once, and one HA doesn't take is tried again by the sweep (CodeRabbit on #534).
@@ -321,6 +343,7 @@ class ManageServer(
         confirmed.remove(session)
         drafts.remove(session)
         signedInDrafts.remove(session)
+        flashes.remove(session)
         if (now) {
             val k = kept[session] ?: unrevoked[session]
             val ended = endKept(session)
@@ -516,6 +539,7 @@ class ManageServer(
      */
     fun sweep() {
         remote.sweep()
+        monoMs().let { now -> flashes.values.removeIf { now >= it.untilMs } }
         sessions.dropExpired()
         dropEnded()
     }
@@ -658,6 +682,11 @@ class ManageServer(
         s?.let { x ->
             drafts.remove(x.id)
             Draft.of(req, page, x.user, monoMs() + DRAFT_MS)?.let { drafts[x.id] = it }
+            // An upload goes back to its page, which asks.
+            if (req.bodyStream != null) {
+                req.dropBody(MAX_DROP)
+                return backWith(x, Flash(page, signIn = true))
+            }
         }
         signInPage(req, page, manageText("manage.auth.reverify"), 403, remember = s?.remember != false)
     } catch (e: NotAdministrator) {
@@ -675,6 +704,7 @@ class ManageServer(
     /** The page whose form [req] is. */
     private fun cameFrom(req: HttpRequest): String = when {
         req.path.startsWith("/$SHARDS_PAGE/") -> "/$SHARDS_PAGE"
+        req.path == ManageBackup.UPLOAD -> ManageBackup.PATH
         req.form["from"] == "mcp" -> "/$MCP_PAGE"
         req.path.startsWith("/${ManagePages.SECURITY}/") -> "/${ManagePages.SECURITY}"
         req.path == "/action/optimize" -> "/about"
@@ -947,13 +977,13 @@ class ManageServer(
     }
 
     /** The Overview. Its script, for the live screen, is there only for someone who may watch: any other time the page has none. */
-    private fun overviewPage(status: PanelStatus, viewer: ManagePages.Viewer, req: HttpRequest): HttpResponse {
+    private fun overviewPage(status: PanelStatus, viewer: ManagePages.Viewer, req: HttpRequest, why: String?): HttpResponse {
         val screen = when {
             !viewer.homeAssistant || host.screen == null -> ManageOverview.Screen.DRAWN
             host.remoteControl.allowed -> ManageOverview.Screen.LIVE
             else -> ManageOverview.Screen.NOT_ALLOWED
         }
-        val body = pages.overview(status, viewer, host.actions, notice(req.query["done"]), host.update(), screen)
+        val body = pages.overview(status, viewer, host.actions, notice(req.query["done"], why), host.update(), screen)
         return if (screen == ManageOverview.Screen.LIVE) HttpResponse.html(200, body, PageShell.securityHeaders() + mapOf("Content-Security-Policy" to REMOTE_CSP)) else html(200, body)
     }
 
@@ -1286,19 +1316,21 @@ class ManageServer(
         signedInDrafts[s.id]?.takeIf { it.isFor(req) && signedInDrafts.remove(s.id, it) && monoMs() < it.untilMs }?.let { d -> again(req, s, viewer, d)?.let { return it } }
         val status = host.status()
         val path = req.path
+        val flash = shownOnce(req, s)
+        if (flash?.signIn == true) return signInPage(req, path, manageText("manage.auth.reverify"), 403, remember = s.remember)
         // Opening Manage checks the links of shards installed from one, in the background and at most hourly.
         if (path == "/" || path == "/$SHARDS_PAGE") shards?.checkUpdates()
         return when {
-            path == "/" -> overviewPage(status, viewer, req)
+            path == "/" -> overviewPage(status, viewer, req, flash?.problem)
             path == "/log" -> {
                 val level = when (req.query["level"]) { "warning" -> LogEntry.Level.WARNING; "error" -> LogEntry.Level.ERROR; else -> LogEntry.Level.INFO }
                 val q = req.query["q"].orEmpty().take(100)
                 html(200, pages.log(status, viewer, log.read(level, q), level, q))
             }
             path == "/log/diagnostics.txt" -> diagnostics()
-            path == "/security" && req.query["edit"] == null -> securityResponse(200, status, viewer, s.id, notice(req.query["done"]), req.query["usb"], req.query["net"])
+            path == "/security" && req.query["edit"] == null -> securityResponse(200, status, viewer, s.id, notice(req.query["done"]), req.query["usb"], req.query["net"], newToken = flash?.token)
             path == "/about" -> html(200, pages.about(status, viewer, host.optimization(), req.query[ManagePages.LIVE_PARAM] == "off"))
-            path == ManageBackup.PATH -> backup.page(req, s.id, viewer)
+            path == ManageBackup.PATH -> backup.page(req, s.id, viewer, flash?.problem)
             path == ManageBackup.DOWNLOAD -> backup.download(who(s))
             path == ManagePages.PANELS -> panels(status, viewer, s.id)
             path == ManageRemote.PATH -> remotePage(status, viewer, s)
@@ -1306,7 +1338,7 @@ class ManageServer(
             path == "/confirm/reboot" -> html(200, rebootDialog(status, viewer, null))
             else -> {
                 val edit = req.query["edit"]?.let { ManagePages.Dialog.Edit(it) }
-                settingsPage(status, viewer, path.removePrefix("/"), dialog = edit, done = req.query["done"],
+                settingsPage(status, viewer, path.removePrefix("/"), dialog = edit, problem = flash?.problem, done = req.query["done"], newToken = flash?.token,
                     paused = req.query[ManagePages.LIVE_PARAM] == "off", mine = s.id, query = req.query)
                     ?: html(404, pages.notFound(status, viewer))
             }
@@ -1349,14 +1381,15 @@ class ManageServer(
     /** The Security page: the signed-in browsers ([mine] is this one's), the core's Security section, and this frame's cards. */
     private fun securityResponse(code: Int, status: PanelStatus, viewer: ManagePages.Viewer, mine: String, notice: ManagePages.Notice?,
                                  usbQuery: String? = null, netQuery: String? = null, dialog: ManagePages.Dialog? = null,
-                                 problem: String? = null, newToken: String? = null, typed: Map<String, String> = emptyMap()): HttpResponse {
+                                 problem: String? = null, newToken: String? = null, typed: Map<String, String> = emptyMap(),
+                                 tokenProblem: String? = null): HttpResponse {
         val body = pages.security(
             status, viewer, sessions.list(haBase()), mine, notice,
             more = usb?.cards(viewer, usbQuery, netQuery).orEmpty(), dialog = dialog, problem = problem,
             clients = clients.list(haBase()),
-            pendingClients = pendingEnrollments.pending(), newToken = newToken, typed = typed,
+            pendingClients = pendingEnrollments.pending(), newToken = newToken, typed = typed, tokenProblem = tokenProblem,
         )
-        if (usb == null) return html(code, body)
+        if (usb == null && newToken == null) return html(code, body)
         return HttpResponse.html(code, body.inPanelLanguage(), PageShell.securityHeaders() + mapOf("Content-Security-Policy" to SECURITY_CSP))
     }
 
@@ -1367,7 +1400,7 @@ class ManageServer(
     private fun settingsPage(status: PanelStatus, viewer: ManagePages.Viewer, id: String, dialog: ManagePages.Dialog? = null,
                              problem: String? = null, done: String? = null, code: Int = 200, problemSee: String? = null, paused: Boolean = false,
                              mine: String = "", query: Map<String, String> = emptyMap(), newToken: String? = null,
-                             typed: Map<String, String> = emptyMap()): HttpResponse? {
+                             typed: Map<String, String> = emptyMap(), tokenProblem: String? = null): HttpResponse? {
         val pane = status.panes.firstOrNull { it.id == id }
         val section = status.sections.firstOrNull { it.id == (pane?.sectionId ?: id) }
         if (pane == null && section == null) return null
@@ -1376,13 +1409,15 @@ class ManageServer(
             val item = section?.let { ManageApi.find(it, d.key) }
             d is ManagePages.Dialog.Confirm || (item != null && item !is SettingsItem.Switch && item !is SettingsItem.Slider && item !is SettingsItem.Action)
         }
-        if (pane == null && id == ManagePages.SECURITY) return securityResponse(code, status, viewer, mine, sectionNotice(done), dialog = shown, problem = problem)
+        if (pane == null && id == ManagePages.SECURITY) return securityResponse(code, status, viewer, mine, sectionNotice(done), dialog = shown, problem = problem, newToken = newToken)
         // The Shards page: its install screen or Install a shard after the list, which the panel shows too.
         val shardsPage = id == SHARDS_PAGE && section != null
         val content = if (shardsPage) shards?.content(mine, viewer, query, typed) else null
-        val more = if (id == MCP_PAGE) addToHomeAssistant(viewer) + (if (viewer.homeAssistant) pages.createToken(viewer, newToken, mcpOnly = true, typed = typed) else "") else ""
-        return html(code, pages.section(status, viewer, "/$id", pane?.title ?: section!!.title, pane?.state, section, pane?.links.orEmpty(),
-            dialog = shown, problem = problem, restart = done == "restart", notice = sectionNotice(done), problemSee = problemSee, paused = paused, lead = content?.lead.orEmpty(), cards = content?.cards.orEmpty() + more))
+        val more = if (id == MCP_PAGE) addToHomeAssistant(viewer) + (if (viewer.homeAssistant) pages.createToken(viewer, mcpOnly = true, typed = typed, problem = tokenProblem) else "") else ""
+        val made = if (id == MCP_PAGE) newToken?.let(pages::madeToken).orEmpty() else ""
+        val body = pages.section(status, viewer, "/$id", pane?.title ?: section!!.title, pane?.state, section, pane?.links.orEmpty(),
+            dialog = shown, problem = problem, restart = done == "restart", notice = sectionNotice(done), problemSee = problemSee, paused = paused, lead = content?.lead.orEmpty() + made, cards = content?.cards.orEmpty() + more)
+        return if (made.isEmpty()) html(code, body) else html(code, body, extra = mapOf("Content-Security-Policy" to SECURITY_CSP))
     }
 
     /** What Home Assistant's own MCP integration asks for, under the MCP Server shard's settings. */
@@ -1408,12 +1443,19 @@ class ManageServer(
         return html(status, pages.oauth(name(), viewer, ask, problem, ticked))
     }
 
-    /** Create a token, on the MCP Server's page or on Security: the token is on this answer's page only, never in an address or the Log. */
+    /**
+     * Create a token, on the MCP Server's page or on Security, which then shows it once ([Flash]): it's never in an address or
+     * the Log. One that's refused keeps what was typed, and says why in its form.
+     */
     private fun createToken(req: HttpRequest, s: Session, viewer: ManagePages.Viewer): HttpResponse {
-        fun page(status: Int, problem: String? = null, token: String? = null) =
-            (if (req.form["from"] == "mcp") settingsPage(host.status(), viewer, MCP_PAGE, problem = problem, code = status, mine = s.id, newToken = token) else null)
-                ?: securityResponse(status, host.status(), viewer, s.id, null, problem = problem, newToken = token)
-        fun refused(status: Int, why: String) = page(status, problem = why)
+        val onMcp = req.form["from"] == "mcp" && host.status().let { st -> st.sections.any { it.id == MCP_PAGE } || st.panes.any { it.id == MCP_PAGE } }
+        fun refused(status: Int, why: String): HttpResponse {
+            // Without Home Assistant there's no form here to say it in.
+            val (top, inForm) = if (viewer.homeAssistant) null to why else why to null
+            val typed = req.form.filterKeys { it == "name" || it == "service" || it.startsWith("scope.") }
+            return (if (onMcp) settingsPage(host.status(), viewer, MCP_PAGE, problem = top, code = status, mine = s.id, typed = typed, tokenProblem = inForm) else null)
+                ?: securityResponse(status, host.status(), viewer, s.id, null, problem = top, typed = typed, tokenProblem = inForm)
+        }
         if (s.with != SignedInWith.HOME_ASSISTANT) return refused(403, manageText("manage.action.admin"))
         val name = ClientStore.sanitizeName(req.form["name"]) ?: return refused(422, manageText("manage.token.noName"))
         val scopes = ManageScope.entries.filter { req.form["scope." + it.wire] == "1" }.toSet()
@@ -1423,7 +1465,7 @@ class ManageServer(
         if (denied != null) return refused(403, denied)
         val (token, client) = clients.createOrNull(name, scopes, who(s), ha, service = service) ?: return refused(500, manageText("manage.auth.temporary"))
         logClients("${who(s)} created a token for ${client.name} (${client.id}, $service, scopes: ${scopes.map { it.wire }.sorted().joinToString(", ")})")
-        return page(200, token = token)
+        return backWith(s, Flash(if (onMcp) "/$MCP_PAGE" else "/${ManagePages.SECURITY}", token = token))
     }
 
     private fun oauthAnswer(req: HttpRequest, s: Session, viewer: ManagePages.Viewer): HttpResponse {
@@ -1704,7 +1746,7 @@ class ManageServer(
         fun run(name: String, what: String, f: () -> String?): HttpResponse {
             val problem = f()
             event(if (problem == null) "${who(s)}: $what" else "${who(s)}: $what failed: $problem")
-            return HttpResponse.seeOther(if (problem == null) "/?done=$name" else "/?done=failed")
+            return if (problem == null) HttpResponse.seeOther("/?done=$name") else backWith(s, Flash("/?done=failed", problem = problem))
         }
         fun runReboot(): HttpResponse = run("reboot", "reboot the panel", a::reboot)
         return when (req.path) {
@@ -1714,10 +1756,10 @@ class ManageServer(
             "/action/optimize" -> {
                 if (s.with == SignedInWith.HOME_ASSISTANT) {
                     stillAdministrator(s, CheckFor.ACTION)?.let { problem ->
-                        return html(403, pages.overview(host.status(), viewer, a, null, host.update(), problem = problem))
+                        return html(403, pages.about(host.status(), viewer, host.optimization(), problem = problem))
                     }
                 }
-                if (host.optimize()) event("${who(s)}: ${manageText("manage.about.optimize")}")
+                if (host.optimize()) logEvent("${who(s)}: optimize the app")
                 HttpResponse.seeOther("/about")
             }
             "/action/reboot" -> {
@@ -1823,7 +1865,7 @@ class ManageServer(
     /** A backup's upload, its body not yet read: only for a signed-in browser that sent this page's form. */
     private fun backupUpload(req: HttpRequest, s: Session?): HttpResponse {
         if (s == null || !uploadOk(req, s)) return HttpResponse.text(403, manageText("manage.error.expired"))
-        return backup.upload(req, s.id, ManagePages.Viewer(who(s), s.csrf, homeAssistant = s.with == SignedInWith.HOME_ASSISTANT))
+        return backup.upload(req, s.id) { why -> backWith(s, Flash(ManageBackup.PATH, problem = why)) }
     }
 
     /** An upload's form is this session's: its token is in the address, since the body comes last. */
@@ -1842,7 +1884,7 @@ class ManageServer(
         val viewer = ManagePages.Viewer(who(s), s.csrf, homeAssistant = s.with == SignedInWith.HOME_ASSISTANT, host = req.headers["host"].orEmpty())
         if (!viewer.homeAssistant) {
             logShards(ManageUsbDebugging.refusedWithoutHa(who(s), "upload a shard"))
-            return shardsPage(s, viewer, manageText("manage.action.admin"), 403)
+            return uploadRefused(req, s, manageText("manage.action.admin"))
         }
         return sh.post(this, req, s, viewer)
     }
@@ -1855,6 +1897,12 @@ class ManageServer(
             return shardsPage(s, viewer, manageText("manage.action.admin"), 403)
         }
         return sh.post(this, req, s, viewer)
+    }
+
+    /** A shard's upload didn't get in: its page says [why]. What's left of the file is read first, or the browser shows a lost connection. */
+    internal fun uploadRefused(req: HttpRequest, s: Session, why: String): HttpResponse {
+        req.dropBody(MAX_DROP)
+        return backWith(s, Flash("/$SHARDS_PAGE", problem = why))
     }
 
     internal fun shardsPage(s: Session, viewer: ManagePages.Viewer, problem: String?, status: Int): HttpResponse =
@@ -1914,7 +1962,8 @@ class ManageServer(
         ) + PageShell.securityHeaders(), Redact.text(text).toByteArray(Charsets.UTF_8))
     }
 
-    private fun notice(done: String?): ManagePages.Notice? = when (done) {
+    /** [why]: what the action that failed said itself. */
+    private fun notice(done: String?, why: String? = null): ManagePages.Notice? = when (done) {
         // The page doesn't notice when it's back, and says this again when it's loaded anew: the link is the way to the page without it.
         "reboot" -> ManagePages.Notice(manageText("manage.change.reboot"), ManagePages.Notice.Tone.WORKING, again = true)
         OverviewAction.RESTART.key -> ManagePages.Notice(OverviewAction.RESTART.started, ManagePages.Notice.Tone.WORKING, again = true)
@@ -1923,7 +1972,7 @@ class ManageServer(
         "clientapproved" -> ManagePages.Notice(manageText("manage.security.clientApproved"))
         "clientdenied" -> ManagePages.Notice(manageText("manage.security.clientDenied"))
         "clientrevoked" -> ManagePages.Notice(manageText("manage.security.clientRevoked"))
-        "failed" -> ManagePages.Notice(manageText("manage.change.failed"), ManagePages.Notice.Tone.FAILED)
+        "failed" -> ManagePages.Notice(why ?: manageText("manage.change.failed"), ManagePages.Notice.Tone.FAILED)
         "nocode" -> ManagePages.Notice(manageText("manage.code.rebootRequired"), ManagePages.Notice.Tone.FAILED)
         else -> OverviewAction.entries.firstOrNull { it.key == done }?.let { ManagePages.Notice(it.started) }
     }
@@ -2002,7 +2051,7 @@ class ManageServer(
 
         /** All panels' scripts, served from the panel's assets (`manage/`). */
         const val SCRIPTS = "/manage/js/"
-        val SCRIPT_FILES = setOf("panels.js", "panels-core.js", "panels-fleet.js", "panels-bits.js", "panels-cards.js", "panels-settings.js", "panels-scope.js", "panels-shards.js", "panels-boot.js", "remote.js", "remote-core.js", "overview.js", "overview-core.js", "security.js")
+        val SCRIPT_FILES = setOf("panels.js", "panels-core.js", "panels-fleet.js", "panels-bits.js", "panels-cards.js", "panels-settings.js", "panels-scope.js", "panels-shards.js", "panels-boot.js", "remote.js", "remote-core.js", "overview.js", "overview-core.js", "security.js", "copy.js")
 
         /** CSP for Manage → Security when ADB controls are present (permits same-origin [ManagePages.SECURITY_SCRIPT] only). */
         val SECURITY_CSP = scriptCsp("data:", "'none'")
@@ -2042,6 +2091,12 @@ class ManageServer(
 
         /** How long an app restart or a reboot waits for Home Assistant to end what's kept ([stopNow]), at most. */
         const val END_WAIT_MS = 2_000L
+
+        /** How long a form's answer waits for the page that shows it ([Flash]). */
+        private const val FLASH_MS = 60_000L
+
+        /** The most of a refused upload that's read before its answer: about three packages of the largest size (ShardPackage.MAX_ZIP). */
+        private const val MAX_DROP = 220L * 1024 * 1024
 
         /** How long a form waits for its browser to sign in: as long as the sign-in itself ([HaSignIn]). */
         private const val DRAFT_MS = 10 * 60_000L

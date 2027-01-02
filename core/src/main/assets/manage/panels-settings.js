@@ -7,7 +7,7 @@
 // logic is panels-fleet.js'; each change goes to each panel as its own page sends it, checked there like any other.
 
 import { THEME, WRITE_MS, backToTheme, copyKey, fill, themeOf, usable, words, writeSetting } from './panels-core.js';
-import { can, matrix, options, run, search, spread, takers } from './panels-fleet.js';
+import { can, matrix, options, run, search, sliding, spread, takers } from './panels-fleet.js';
 import { countText, grouped, h, listed, note, pressing, redraw } from './panels-bits.js';
 import { scope } from './panels-scope.js';
 
@@ -151,11 +151,12 @@ export function settings(ctx) {
       const most = (pick, key) => pick(...on.map((x) => Number(x.item[key])));
       const says = h('output', {}, mixed ? words.mixed : i.value === value ? i.shown || value : value);
       const start = mixed ? spread({ ...r, on })[0].value : value;
+      const as = sliding(on.map((x) => x.item));
       let keys = false;
       let wait = 0;
       const save = (e) => { clearTimeout(wait); wait = 0; take(e, e.value); };
       return h('div', { class: 'slr' }, h('input', { type: 'range', ...name, min: most(Math.min, 'min'), max: most(Math.max, 'max'), step: most(Math.min, 'step'), value: start,
-        oninput: (e) => { says.textContent = e.target.value; },
+        oninput: (e) => { says.textContent = as(e.target.value); },
         onpointerdown: () => { keys = false; },
         onkeydown: () => { keys = true; },
         // Every press of an arrow is a change: they save together, once the keys rest or the focus moves on.

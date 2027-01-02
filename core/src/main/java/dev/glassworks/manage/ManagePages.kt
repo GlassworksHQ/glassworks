@@ -119,7 +119,8 @@ class ManagePages(private val zone: TimeZone = TimeZone.getDefault(), private va
 
     // ------------------------------------------------------------------ the signed-in frame
 
-    private fun nav(s: PanelStatus, current: String, viewer: Viewer): String {
+    /** [brand]: the sidebar's head, which a phone's menu leaves out. */
+    private fun nav(s: PanelStatus, current: String, viewer: Viewer, brand: Boolean): String {
         fun item(path: String, title: String, chip: String = "", grey: Boolean = false) =
             """<a class="ni${if (path == current) " on" else ""}${if (grey) " grey" else ""}" href="${esc(path)}"${if (path == current) " aria-current=\"page\"" else ""}><span class="nt">${esc(title)}</span>$chip</a>"""
         fun pane(p: SettingsNav.Item) = item("/" + p.id, p.title, p.state?.let(::navDot).orEmpty(), grey = p.state?.kind == PaneState.Kind.CANT_RUN)
@@ -128,12 +129,14 @@ class ManagePages(private val zone: TimeZone = TimeZone.getDefault(), private va
         val n = settingsNav(s.sections, s.panes, OWN_PAGES)
         val panes = n.panes.joinToString("") { pane(it) } + if (n.off.isEmpty()) "" else
             """<details class="off"${if (n.off.any { "/" + it.id == current }) " open" else ""}><summary>${esc(manageText("manage.nav.off", "count" to n.off.size))}</summary>${n.off.joinToString("") { pane(it) }}</details>"""
-        return """<div class="brand">${PageShell.mark(Look.DONE, "bm")}<div><b>${esc(s.name)}</b><small>${esc(s.frame)}</small></div></div>
-<nav>${item("/", manageText("manage.nav.overview"))}${item(PANELS, manageText("manage.nav.panels"))}${item(ManageRemote.PATH, manageText("manage.nav.remote"))}""" +
-            (if (n.panel.isNotEmpty()) """<h3>${esc(manageText("manage.nav.panel"))}</h3>${n.panel.joinToString("") { item("/" + it.id, it.title) }}""" else "") +
-            (if (n.panes.isNotEmpty() || n.off.isNotEmpty()) "<h3>${esc(manageText("manage.nav.panes"))}</h3>$panes" else "") +
-            (if (n.shards.isNotEmpty()) """<h3>${esc(SettingsNav.shardsTitle)}</h3>${n.shards.joinToString("") { item("/" + it.id, it.title) }}""" else "") +
-            """<h3>${esc(manageText("manage.nav.system"))}</h3>${n.system.joinToString("") { item("/" + it.id, it.title) }}</nav>
+        val head = if (brand) """<div class="brand">${PageShell.mark(Look.DONE, "bm")}<div><b>${esc(s.name)}</b><small>${esc(s.frame)}</small></div></div>
+""" else ""
+        fun part(title: String) = SHEET.fill("part", "title" to title)
+        return """$head<nav aria-label="${esc(manageText("manage.nav.menu"))}">${item("/", manageText("manage.nav.overview"))}${item(PANELS, manageText("manage.nav.panels"))}${item(ManageRemote.PATH, manageText("manage.nav.remote"))}""" +
+            (if (n.panel.isNotEmpty()) """${part(manageText("manage.nav.panel"))}${n.panel.joinToString("") { item("/" + it.id, it.title) }}""" else "") +
+            (if (n.panes.isNotEmpty() || n.off.isNotEmpty()) part(manageText("manage.nav.panes")) + panes else "") +
+            (if (n.shards.isNotEmpty()) """${part(SettingsNav.shardsTitle)}${n.shards.joinToString("") { item("/" + it.id, it.title) }}""" else "") +
+            """${part(manageText("manage.nav.system"))}${n.system.joinToString("") { item("/" + it.id, it.title) }}</nav>
 ${foot(viewer)}"""
     }
 
@@ -156,16 +159,15 @@ ${foot(viewer)}"""
 
     /** The page: the nav, the phone's header, [main], and [overlay] over it all (a dialog). */
     private fun frame(s: PanelStatus, current: String, title: String, viewer: Viewer, main: String, notice: Notice? = null, overlay: String = "", head: String = "", css: String = ""): String {
-        val n = nav(s, current, viewer)
         val note = notice?.let {
             SHEET.fill("notice", "role" to if (it.tone == Notice.Tone.FAILED) "alert" else "status", "tone" to it.tone.dot, "text" to it.text,
                 "again_html" to if (it.again) SHEET.fill("again", "label" to manageText("manage.change.again")) else "")
         }.orEmpty()
         // Under a dialog the page is inert: Tab stays in the dialog, as in the panel's sheet.
         val inert = if (overlay.isEmpty()) "" else " inert"
-        val body = """<aside class="side"$inert>$n</aside>
-<header class="top"$inert>${PageShell.mark(Look.DONE, "m")}<span>${esc(if (current == "/") s.name else title)}</span><details class="menu"><summary aria-label="${esc(manageText("manage.nav.menu"))}"><span></span><span></span></summary><div class="drop">$n</div></details></header>
-<main class="main"$inert>$note$main</main>$overlay"""
+        val body = SHEET.fill("skip", "text" to manageText("manage.nav.skip"), "inert_html" to inert) + """<aside class="side"$inert>${nav(s, current, viewer, brand = true)}</aside>
+<header class="top"$inert>${PageShell.mark(Look.DONE, "m")}<span>${esc(if (current == "/") s.name else title)}</span><details class="menu"><summary aria-label="${esc(manageText("manage.nav.menu"))}"><span></span><span></span></summary><div class="drop">${nav(s, current, viewer, brand = false)}</div></details></header>
+<main class="main" id="main" tabindex="-1"$inert>$note$main</main>$overlay"""
         return PageShell.document(tab(s, title.takeIf { current != "/" }), ManageOverview.lights(s.theme) + MANAGE_CSS + LAMP_CSS + DIALOG_CSS + css, body, head = head).inPanelLanguage()
     }
 
@@ -657,15 +659,16 @@ ${foot(viewer)}"""
         pendingClients: List<PendingEnrollments.PublicRequest> = emptyList(),
         /** A token just created here, shown this once. */
         newToken: String? = null,
-        /** What was typed in its form before this browser had to sign in again. */
+        /** What was typed in its form, which was refused ([tokenProblem]) or had to wait for this browser to sign in again. */
         typed: Map<String, String> = emptyMap(),
+        tokenProblem: String? = null,
     ): String {
         val rows = sessions.joinToString("") { x ->
             val me = x.id == mine
             val detail = if (x.remember) manageText("manage.security.remembered", "date" to day(x.expiresMs)) else manageText("manage.security.last", "time" to ago(x.lastUsedMs))
             val who = when (x.with) { SignedInWith.HOME_ASSISTANT -> x.user?.let { " · $it" }.orEmpty(); SignedInWith.PANEL_CODE -> manageText("manage.security.code") }
-            """<div class="row static"><div><b>${esc(browserLabel(x.browser))}${if (me) """ · <span class="me">${esc(manageText("manage.security.current"))}</span>""" else ""}</b><span>${esc(detail + who)}</span></div>
-<form method="post" action="/security/signout">${csrf(v)}<input type="hidden" name="id" value="${esc(x.id)}"><button class="pill sm" type="submit">${esc(manageText("manage.nav.signOut"))}</button></form></div>"""
+            CLIENTS.fill("browser", "dom_id" to x.id.replace(DOM_ID_BAD, "_"), "name" to browserLabel(x.browser), "detail" to detail + who,
+                "mine_html" to if (me) CLIENTS.fill("mine", "text" to manageText("manage.security.current")) else "", "csrf" to v.csrf, "id" to x.id, "label" to manageText("manage.nav.signOut"))
         }
         val now = clock()
         val pendingCards = pendingClients.filter { it.expiresMs > now }.joinToString("") { req ->
@@ -713,9 +716,9 @@ ${foot(viewer)}"""
             }
             CLIENTS.fill("card", "title" to manageText("manage.security.clients"), "rows_html" to items)
         }
-        val tokenCard = if (v.homeAssistant) createToken(v, newToken, mcpOnly = false, typed = typed) else ""
+        val tokenCard = if (v.homeAssistant) createToken(v, mcpOnly = false, typed = typed, problem = tokenProblem) else ""
         val err = problem?.let { """<p class="err" role="alert">${esc(it)}</p>""" }.orEmpty()
-        val main = """<h1 class="ph">${esc(manageText("manage.nav.security"))}</h1><p class="sub">${esc(manageText("manage.security.intro"))}</p>$err$pendingCards
+        val main = """<h1 class="ph">${esc(manageText("manage.nav.security"))}</h1><p class="sub">${esc(manageText("manage.security.intro"))}</p>$err${newToken?.let(::madeToken).orEmpty()}$pendingCards
 <section class="card list"><div class="lh hd"><h2>${esc(manageText("manage.security.browsers"))}</h2></div>$rows</section>$clientsCard$tokenCard${ownCard(v, s, SECURITY)}$more"""
         val sec = s.sections.firstOrNull { it.id == SECURITY }
         val overlay = if (dialog != null && sec != null) dialog(v, "/$SECURITY", sec, dialog) else ""
@@ -810,19 +813,22 @@ ${foot(viewer)}"""
      * For an app that can't sign in by itself: a token to paste, on the MCP Server's page ([mcpOnly]) and on Security.
      * [made]: the one just created, shown this once. Only reading is ticked at first.
      */
-    fun createToken(v: Viewer, made: String?, mcpOnly: Boolean, typed: Map<String, String> = emptyMap()): String = made?.let {
-        CLIENTS.fill("token", "title" to manageText("manage.token.made"), "text" to manageText("manage.token.once"), "token" to it)
-    }.orEmpty() + CLIENTS.fill(
+    fun createToken(v: Viewer, mcpOnly: Boolean, typed: Map<String, String> = emptyMap(), problem: String? = null): String = CLIENTS.fill(
         "create", "csrf" to v.csrf, "title" to manageText("manage.token.title"), "text" to manageText("manage.token.text"),
         "name" to manageText("manage.token.name"), "typed" to typed["name"].orEmpty(), "open_html" to if (typed.isEmpty()) "" else " open",
         "service_html" to if (mcpOnly) CLIENTS.fill("mcp") else
             CLIENTS.fill("service", "use" to manageText("manage.token.for"), "mcp" to manageText("manage.token.mcp"), "api" to manageText("manage.token.api"),
                 "picked_html" to if (typed["service"] == ClientStore.DEFAULT_SERVICE) " selected" else ""),
-        "may" to manageText("manage.oauth.may"), "make" to manageText("manage.token.create"),
+        "may" to manageText("manage.oauth.may"), "make" to manageText("manage.token.create"), "close" to manageText("manage.panels.fold"),
+        "problem_html" to problem?.let { SHEET.fill("problem", "text" to it) }.orEmpty(),
         "scopes_html" to ManageScope.entries.joinToString("") { scope ->
             OAUTH.fill("scope", "name" to "scope." + scope.wire, "text" to manageText("manage.oauth.scope.${scope.wire}"), "checked_html" to ticked(scope, typed.keys.takeIf { it.isNotEmpty() }))
         },
     )
+
+    /** The token just made, at the top of its page, with a button that copies it. */
+    fun madeToken(token: String): String = CLIENTS.fill("token", "title" to manageText("manage.token.made"), "text" to manageText("manage.token.once"), "token" to token,
+        "copy" to manageText("manage.token.copy"), "copied" to manageText("manage.panels.copied"))
 
     /** A scope's box: as it was left ([ticked], the form's names), or how it starts. */
     private fun ticked(scope: ManageScope, ticked: Set<String>?) =
@@ -868,13 +874,13 @@ ${foot(viewer)}"""
         return externalLink("${CoreSettings.STAR_ADDRESS}/commit/$sha", title, short, tooltip = sha)
     }
 
-    fun about(s: PanelStatus, v: Viewer, status: OptimizationReport? = null, paused: Boolean = false): String {
+    fun about(s: PanelStatus, v: Viewer, status: OptimizationReport? = null, paused: Boolean = false, problem: String? = null): String {
         val live = status?.state?.refresh == true
         val line = if (live) liveLine("/about", manageText("manage.live.optimization"), paused) else ""
         val reload = if (live && !paused) liveReload("/about") else ""
         val own = ownCard(v, s, "about", status?.let { optimized(v, it) }.orEmpty())
         val rows = s.about.joinToString("") { (k, value) -> row(k, "", right = value) } + commitRow(s.gitCommit)
-        val main = """<h1 class="ph">${esc(manageText("manage.nav.about"))}</h1><p class="sub">${esc(manageText("manage.about.intro"))}</p>$line$own<section class="card list">$rows</section>"""
+        val main = """<h1 class="ph">${esc(manageText("manage.nav.about"))}</h1><p class="sub">${esc(manageText("manage.about.intro"))}</p>${problem?.let { SHEET.fill("problem", "text" to it) }.orEmpty()}$line$own<section class="card list">$rows</section>"""
         return frame(s, "/about", manageText("manage.nav.about"), v, main, head = reload)
     }
 
@@ -903,7 +909,7 @@ ${foot(viewer)}"""
     fun addToHomeAssistant(address: String, id: String, secret: String?): String {
         fun value(title: String, value: String) = OAUTH.fill("value", "title" to title, "value" to value)
         val rows = if (secret == null) OAUTH.fill("note", "text" to manageText("manage.oauth.ha.admin")) else
-            value(manageText("manage.oauth.ha.address"), address) + value(manageText("manage.oauth.ha.id"), id) + value(manageText("manage.oauth.ha.secret"), secret) +
+            value(manageText("manage.oauth.ha.address"), address) + value(manageText("manage.oauth.ha.id"), id) + OAUTH.fill("secret", "title" to manageText("manage.oauth.ha.secret"), "show" to manageText("manage.oauth.ha.show"), "value" to secret) +
                 OAUTH.fill("open", "to" to ADD_MCP, "text" to manageText("manage.oauth.ha.open"))
         return OAUTH.fill("card", "title" to manageText("manage.oauth.ha.title"), "text" to manageText("manage.oauth.ha.text"), "rows_html" to rows)
     }
@@ -1082,7 +1088,7 @@ ${if (ha == null) "" else """<script src="$PANELS_BOOT" async></script><script t
         const val ADD_MCP = "https://my.home-assistant.io/redirect/config_flow_start/?domain=mcp"
 
         private const val OAUTH_CSS = """
-.may{display:grid;gap:14px;margin:0 0 22px;padding:0;border:0}.may legend{color:var(--faint);font-size:13px;padding:0 0 12px}.may .sw{color:var(--fg)}
+.may{display:grid;gap:14px;margin:0 0 22px;padding:0;border:0}.may legend{color:var(--muted);font-size:13px;padding:0 0 12px}.may .sw{color:var(--fg)}
 .two{display:flex;gap:18px;align-items:center;flex-wrap:wrap}"""
 
         private const val SIGN_IN_CSS = """h1{font-size:30px}@media (min-width:720px){h1{font-size:52px;letter-spacing:-.03em}.copy p{font-size:18px}}
@@ -1098,19 +1104,20 @@ ${if (ha == null) "" else """<script src="$PANELS_BOOT" async></script><script t
             return """<span class="lg"><button class="chip" type="button" aria-describedby="lgtip">$name</button><span class="tip" id="lgtip" role="tooltip">$tip</span></span>"""
         }
 
-        val MANAGE_CSS = """:root{--faint:#7a7a84;--track:rgba(255,255,255,.17);--knob:#0a0b0f}@media (prefers-color-scheme:light){:root{--faint:#5f626d;--track:rgba(16,20,32,.18);--knob:#fff}}
-body{display:block;background:var(--bg);overflow-x:hidden}
+        val MANAGE_CSS = """:root{--faint:#7a7a84;--bad-ink:var(--rose);--track:rgba(255,255,255,.17);--knob:#0a0b0f}@media (prefers-color-scheme:light){:root{--faint:#5f626d;--bad-ink:#be123c;--track:rgba(16,20,32,.18);--knob:#fff}}
+body{display:block;background:var(--bg);overflow-x:hidden}.side,.main{--side:clamp(240px,15em,360px)}.main:focus{outline:none}
+.skip{position:fixed;left:12px;top:12px;z-index:20;padding:10px 18px;border-radius:999px;background:var(--btn);color:var(--btx);font-size:15px;font-weight:500;text-decoration:none}.skip:not(:focus){width:1px;height:1px;padding:0;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 .dot{display:inline-block;width:8px;height:8px;border-radius:50%;flex:none;background:var(--faint)}.dot.ok{background:var(--green)}.dot.work{background:var(--amber)}.dot.bad{background:var(--rose)}.dot.off{background:var(--faint)}
-.side{position:fixed;inset:0 auto 0 0;width:240px;padding:26px 14px 18px;border-right:1px solid var(--edge);background:var(--bg);z-index:3;display:flex;flex-direction:column;overflow:auto}
-.brand{display:flex;gap:12px;align-items:center;padding:0 12px 18px;line-height:1.25}.brand .bm{width:34px;height:34px;flex:none}.brand b{display:block;font-size:17px;font-weight:500}.brand small{color:var(--muted);font-size:13.5px}
-nav{display:flex;flex-direction:column;gap:1px;flex:1}nav h3{margin:18px 12px 4px;font-size:11.5px;letter-spacing:.14em;text-transform:uppercase;color:var(--faint);font-weight:500}
+.side{position:fixed;inset:0 auto 0 0;width:var(--side);padding:26px 14px 18px;border-right:1px solid var(--edge);background:var(--bg);z-index:3;display:flex;flex-direction:column;overflow:auto}
+.brand{display:flex;gap:12px;align-items:center;padding:0 12px 18px;line-height:1.25}.brand .bm{width:34px;height:34px;flex:none}.brand>div{min-width:0;overflow-wrap:anywhere}.brand b{display:block;font-size:17px;font-weight:500}.brand small{color:var(--muted);font-size:13.5px}
+nav{display:flex;flex-direction:column;gap:1px;flex:1}nav .nh{margin:18px 12px 4px;font-size:11.5px;letter-spacing:.14em;text-transform:uppercase;color:var(--faint);font-weight:500}
 .ni{display:flex;align-items:center;justify-content:space-between;padding:8px 12px;border-radius:12px;text-decoration:none;font-size:15.5px;color:var(--muted);border:1px solid transparent}
 .ni:hover{background:var(--hover);color:var(--fg)}.ni.on{color:var(--fg);background:var(--glass);border-color:var(--edge)}.ni.grey{color:var(--faint)}
 .who{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:4px 8px;border-top:1px solid var(--edge);margin-top:18px;padding:16px 12px 0;font-size:14px;color:var(--muted)}
 .who>span{display:flex;align-items:center;gap:8px;min-width:0}.who .nm{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .who button{background:none;border:0;color:var(--muted);font:inherit;cursor:pointer;padding:0;white-space:nowrap;flex:none}.who button:hover{color:var(--fg)}
 .top{display:none}
-.main{margin-left:240px;padding:34px 44px 64px;max-width:1240px}
+.main{margin-left:var(--side);padding:34px 44px 64px;max-width:1240px}
 .card{background:var(--glass);border:1px solid var(--edge);border-radius:22px;margin-bottom:18px}
 .pill{display:inline-block;padding:10px 18px;border-radius:999px;background:var(--glass);border:1px solid var(--edge);color:var(--fg);font:inherit;font-size:15px;font-weight:500;cursor:pointer;text-decoration:none}
 .pill:hover{background:var(--hover)}.pill.danger::before{content:"";display:inline-block;width:7px;height:7px;margin-right:9px;border-radius:50%;background:var(--rose);vertical-align:1.5px}.pill.primary.danger::before{background:#e11d48}.pill.primary{background:var(--btn);color:var(--btx);border-color:transparent}
@@ -1127,7 +1134,7 @@ nav{display:flex;flex-direction:column;gap:1px;flex:1}nav h3{margin:18px 12px 4p
 .lgm{position:relative}.lg{display:inline-flex;vertical-align:middle;margin-left:10px}.lg .chip{font-family:inherit;cursor:help}
 .lg .chip:focus-visible{outline:2px solid var(--ink-sky);outline-offset:3px}.lg:hover .tip,.lg:focus-within .tip{display:block}
 .lg .tip{display:none;position:absolute;left:0;top:calc(100% + 8px);z-index:4;max-width:420px;padding:12px 16px;border-radius:14px;border:1px solid var(--edge);background:var(--bg-2);color:var(--fg);font-size:14px;line-height:1.45;white-space:normal}
-.ni .nt{flex:1;min-width:0;line-height:1.25;overflow-wrap:anywhere}.ni .dot{margin-left:10px}
+.ni .nt{flex:1;min-width:0;line-height:1.25;overflow-wrap:anywhere;hyphens:auto}.ni .dot{margin-left:10px}
 details.off summary{list-style:none;cursor:pointer;display:flex;justify-content:space-between;align-items:center;padding:8px 12px;font-size:11.5px;letter-spacing:.12em;text-transform:uppercase;color:var(--faint);font-weight:500}
 details.off summary::-webkit-details-marker{display:none}details.off summary::after{content:"›";font-size:18px;letter-spacing:0;transition:transform .15s}details.off[open] summary::after{transform:rotate(90deg)}
 .phr{display:flex;align-items:center;gap:14px;margin:0 0 6px}.phr .ph{flex:1;min-width:0;margin:0;overflow-wrap:anywhere}
@@ -1160,7 +1167,7 @@ a.see{color:inherit;text-decoration:underline;text-underline-offset:3px}[id^="i-
 .foot{color:var(--faint);font-size:14px;margin-top:6px}
 .notice{display:flex;align-items:center;gap:12px;padding:14px 20px;border-radius:16px;background:var(--glass);border:1px solid var(--edge);max-width:860px;margin-bottom:18px;font-size:15px}
 .lt{display:flex;justify-content:space-between;align-items:flex-start;gap:20px}.dl{text-align:right;margin-top:10px}.dl small{display:block;color:var(--muted);font-size:14px;margin-top:8px}
-.filters{display:flex;gap:10px 16px;align-items:center;justify-content:space-between;margin:4px 0 14px;flex-wrap:wrap}.search{margin:0;flex:0 1 380px}
+.filters{display:flex;gap:10px 16px;align-items:center;justify-content:space-between;margin:4px 0 14px;flex-wrap:wrap}.search{margin:0;flex:0 1 max(380px,22em)}
 .search input{width:100%;height:44px;padding:0 20px;border-radius:999px;border:1px solid var(--edge);background:var(--glass);color:var(--fg);font:inherit;font-size:15px}.search input:focus-visible{outline:2px solid var(--ink-sky);outline-offset:2px}
 .logs{font:14px/1.45 ui-monospace,"SF Mono",Menlo,Consolas,monospace}.lr{display:grid;grid-template-columns:auto 150px minmax(0,1fr);gap:20px;padding:9px 0;border-bottom:1px solid var(--edge)}.lr:last-child{border-bottom:0}
 .lr time{color:var(--muted);white-space:nowrap}.lr b{position:relative;padding-left:18px;font-weight:400;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.lr .dot{position:absolute;left:0;top:.45em}.lr span{color:var(--muted);overflow-wrap:anywhere}
@@ -1171,16 +1178,16 @@ input[type=file]{max-width:100%;min-width:0;color:var(--muted);font:inherit;font
 .ask{max-width:860px;padding:26px 28px 24px;border-radius:22px;border:1px solid var(--edge);background:var(--glass);margin:0 0 18px}
 .ask+.list{margin-top:12px}
 .ask h2{margin:0 0 6px;font-size:24px;font-weight:400;letter-spacing:-.01em;line-height:1.25;overflow-wrap:anywhere}.ask h2 .nm{font-weight:500;unicode-bidi:isolate}
-.ask p{margin:0;color:var(--muted);font-size:15px}.ask .eye{display:block;font-size:12px;letter-spacing:.14em;text-transform:uppercase;color:var(--faint);font-weight:500;margin:0 0 10px}
+.ask p{margin:0;color:var(--muted);font-size:15px}.ask .eye{display:block;font-size:12px;letter-spacing:.14em;text-transform:uppercase;color:var(--muted);font-weight:500;margin:0 0 10px}
 .ask .grid{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:28px;align-items:start;margin:22px 0 24px}.ask .grid>div{min-width:0}
 .ask ul{list-style:none;margin:8px 0 0;padding:0;display:grid;gap:7px;font-size:15.5px}.ask li{display:flex;gap:11px;align-items:baseline;overflow-wrap:anywhere}.ask li::before{content:"";width:6px;height:6px;border-radius:50%;background:var(--fg);opacity:.55;flex:none;transform:translateY(-2px)}
 .ask .ameta{margin:12px 0 0;color:var(--muted);font-size:14px;overflow-wrap:anywhere}.ask .ameta+.ameta{margin-top:4px}.ask .ameta .nm{font-weight:500;unicode-bidi:isolate}
 .ask .lbl{margin:0;font-weight:400;color:var(--muted);font-size:14px}.ask .vcode{text-align:right}.ask .vcode code{display:block;margin-top:4px;font:500 30px/1.15 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;letter-spacing:.06em;user-select:all;-webkit-user-select:all;overflow-wrap:anywhere}
 .ask .two{display:flex;align-items:center;gap:10px;flex-wrap:wrap}.ask .two form{margin:0}.ask .two .no-ha{flex:1 1 100%;margin:0 0 4px}.ask .two .left{color:var(--muted);font-size:14px;margin-left:auto}.ask .pill{min-width:112px;text-align:center}
 @media (max-width:900px){.side{display:none}.main{margin:0;padding:18px 16px 40px}
-.top{display:flex;align-items:center;gap:12px;padding:16px 16px 10px;font-size:17px;font-weight:500;position:relative;z-index:5}.top .m{width:26px;height:26px}.top>span{flex:1}
+.top{display:flex;align-items:center;gap:12px;padding:16px 16px 10px;font-size:17px;font-weight:500;position:relative;z-index:5}.top .m{width:26px;height:26px;flex:none}.top>span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.menu{flex:none}
 .drop .ni,.drop details.off summary,.drop .who button{min-height:44px}.menu>summary{list-style:none;cursor:pointer;box-sizing:content-box;width:28px;height:22px;padding:11px 8px;margin:-11px -8px;display:flex;flex-direction:column;justify-content:center;gap:6px}.menu>summary::-webkit-details-marker{display:none}
-.drop .brand{display:none}.menu>summary>span{display:block;height:2px;border-radius:2px;background:var(--fg)}
+.menu>summary>span{display:block;height:2px;border-radius:2px;background:var(--fg)}
 .menu .drop{position:absolute;left:0;right:0;top:100%;z-index:5;background:var(--bg);border-bottom:1px solid var(--edge);padding:16px;max-height:80vh;overflow:auto;font-weight:400}
 .lg{display:flex;width:max-content;margin:6px 0 0}
 .ptl{grid-template-columns:repeat(2,minmax(0,1fr))}.banner{flex-wrap:wrap}
@@ -1198,11 +1205,11 @@ input[type=file]{max-width:100%;min-width:0;color:var(--muted);font:inherit;font
 .op input{appearance:none;-webkit-appearance:none;flex:none;width:20px;height:20px;margin:0;border:1.5px solid var(--faint);border-radius:50%;cursor:pointer}.op input:checked{border:6px solid var(--fg)}.op input:focus-visible{outline:2px solid var(--ink-sky);outline-offset:3px}
 .pc{padding:10px 17px;border-radius:999px;border:1px solid var(--edge);background:var(--glass);color:var(--muted);font:inherit;font-size:15.5px;font-weight:500;cursor:pointer}
 .pc:hover{background:var(--hover)}.pc.on{background:color-mix(in srgb,var(--fg) 14%,transparent);border-color:transparent;color:var(--fg)}
-.dflt{position:absolute;width:1px;height:1px;padding:0;border:0;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}.flds{display:flex;flex-direction:column;gap:12px}.fld{width:100%;padding:14px 18px;border-radius:16px;border:1px solid var(--edge);background:var(--field);color:var(--fg);font:inherit;font-size:17px}.fld:focus{outline:2px solid var(--ink-sky);outline-offset:1px}.cpk input{display:block;width:100%;height:64px;padding:6px;border-radius:16px;border:1px solid var(--edge);background:var(--field);cursor:pointer}.cpk input:focus-visible{outline:2px solid var(--ink-sky);outline-offset:3px}.ink{display:inline-block;width:13px;height:13px;border-radius:50%;margin-right:7px;vertical-align:-1px;border:1px solid var(--edge)}select.fld{cursor:pointer}select.fld option,select.fld optgroup{background:var(--bg);color:var(--fg)}.dlg>p.wcd{margin:22px 0 14px}.dlg>p.wpl{margin:14px 0 0;font-size:14px}
+.dflt{position:absolute;width:1px;height:1px;padding:0;border:0;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}.flds{display:flex;flex-direction:column;gap:12px}.fld{width:100%;padding:14px 18px;border-radius:16px;border:1px solid var(--edge);background:var(--field);color:var(--fg);font:inherit;font-size:17px}.fld:focus{outline:2px solid var(--ink-sky);outline-offset:1px}.cpk input{display:block;width:100%;height:64px;padding:6px;border-radius:16px;border:1px solid var(--edge);background:var(--field);cursor:pointer}.cpk input:focus-visible{outline:2px solid var(--ink-sky);outline-offset:3px}.ink{display:inline-block;width:13px;height:13px;border-radius:50%;margin-right:7px;vertical-align:-1px;border:1px solid var(--edge)}.mkt>summary{cursor:pointer;list-style:none}.mkt>summary::-webkit-details-marker,.mkt[open] .mk-o,.mkt:not([open]) .mk-c{display:none}.shw{margin-top:8px}.shw>summary{cursor:pointer;list-style:none}.shw>summary::-webkit-details-marker,.shw[open]>summary{display:none}.mk-token label:not(.sw){display:grid;gap:8px}select.fld{cursor:pointer}select.fld option,select.fld optgroup{background:var(--bg);color:var(--fg)}.dlg>p.wcd{margin:22px 0 14px}.dlg>p.wpl{margin:14px 0 0;font-size:14px}
 .sw{display:flex;justify-content:space-between;align-items:center;gap:12px;color:var(--fg);font-size:16.5px;cursor:pointer}
 .sw input{appearance:none;-webkit-appearance:none;margin:0;width:${Tokens.Toggle.W}px;height:${Tokens.Toggle.H}px;border-radius:999px;background:var(--field);border:1px solid var(--edge);position:relative;cursor:pointer;flex:none;order:2}
 .sw input::after{content:"";position:absolute;top:${Tokens.Toggle.KNOB_INSET - 1}px;left:${Tokens.Toggle.KNOB_INSET - 1}px;width:${Tokens.Toggle.H - 2 * Tokens.Toggle.KNOB_INSET}px;height:${Tokens.Toggle.H - 2 * Tokens.Toggle.KNOB_INSET}px;border-radius:50%;background:var(--muted)}
-.sw input:checked{background:linear-gradient(90deg,rgb(var(--a)),rgb(var(--b)));border-color:transparent}.sw input:checked::after{left:auto;right:${Tokens.Toggle.KNOB_INSET - 1}px;background:var(--knob)}
+.sw input:focus-visible{outline:2px solid var(--ink-sky);outline-offset:3px}.sw input:checked{background:linear-gradient(90deg,rgb(var(--a)),rgb(var(--b)));border-color:transparent}.sw input:checked::after{left:auto;right:${Tokens.Toggle.KNOB_INSET - 1}px;background:var(--knob)}
 .tms{display:flex;flex-direction:column;gap:10px;margin-top:16px}.tm{display:flex;align-items:center;gap:16px;color:var(--muted);font-size:16.5px}.tm span{flex:1}
 .tm input{padding:9px 14px;border-radius:12px;border:1px solid var(--edge);background:var(--field);color:var(--fg);font:inherit;font-size:20px}
 .dlg h2{font-size:27px;font-weight:300;letter-spacing:-.02em;line-height:1.15;margin:0 0 10px}.dlg>p{color:var(--muted);margin:0 0 20px;font-size:16px}

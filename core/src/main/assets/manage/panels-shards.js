@@ -72,7 +72,8 @@ export function shards(ctx) {
           draw();
         } }), h('div', {}, h('b', {}, x.panel.name), h('span', {}, text)));
     });
-    const word = send.some((x) => x.shard.can === 'install') ? words.installOn : words.updateOn;
+    const news = send.filter((x) => x.shard.can === 'install').length;
+    const word = !news ? words.updateOn : news === send.length ? words.installOn : words.putOn;
     return h('form', { class: 'gse', onsubmit: (e) => { e.preventDefault(); install(r, send); } },
       ...say(send.length ? send : r.on, 'uses'), ...lines, ...say(send, 'ask'),
       h('div', { class: 'cpf' }, h('span', {}), h('button', { class: 'pill primary', type: 'submit', 'data-f': 'shard-go', disabled: !send.length }, send.length ? countText(word, send.length) : words.nothingToSet)));

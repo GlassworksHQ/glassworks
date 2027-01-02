@@ -8,7 +8,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { words } from '../../main/assets/manage/panels-core.js';
-import { ASKS, backupOf, can, doneAfter, drawn, fileName, headline, identify, installShard, isOver, level, looksFirst, matrix, needs, options, picture, readHealth, run, same, search, shards, spread, takers, tally, verdict, versionOf, zip } from '../../main/assets/manage/panels-fleet.js';
+import { ASKS, backupOf, can, doneAfter, drawn, fileName, headline, identify, installShard, isOver, level, looksFirst, matrix, needs, options, picture, readHealth, run, same, search, shards, spread, takers, tally, verdict, versionOf, zip, sliding } from '../../main/assets/manage/panels-fleet.js';
 
 const english = JSON.parse(readFileSync(new URL('../../main/resources/dev/glassworks/i18n/manage/en.json', import.meta.url)));
 for (const [k, v] of Object.entries(english)) if (k.startsWith('manage.panels.')) words[k.slice('manage.panels.'.length)] = v;
@@ -39,6 +39,25 @@ test('the headline: what needs a look and what is still answering are apart; an 
   assert.deepEqual(tally([panel('A'), panel('B'), down, update, asking]), { look: [down], asking: 1, unknown: 0 });
   assert.equal(needs(update), false);
   assert.deepEqual(looksFirst([asking, panel('A'), update, down]).map((p) => p.name), ['C', undefined, 'A', 'D'], 'the ones to look at first, the rest as they came');
+});
+
+test('a panel on another network or busy for a moment is no trouble; one that does not answer is', () => {
+  const at = (state) => panel(state, [], { reach: { state, why: 'Why.' } });
+  assert.deepEqual([at('remote'), at('busy')].map((p) => [verdict(p).tone, verdict(p).notes, needs(p)]), [['off', [{ tone: 'off', text: 'Why.' }], false], ['work', [{ tone: 'work', text: 'Why.' }], false]]);
+  for (const state of ['down', 'refused', 'stranger', 'unchecked']) assert.equal(needs(at(state)), true, state);
+  assert.equal(headline([at('remote'), at('busy'), at('down')]), 'one');
+  assert.deepEqual(looksFirst([at('remote'), at('down')]).map((p) => p.name), ['down', 'remote']);
+});
+
+test('a slider says what it is dragged to in the words of its own value', () => {
+  const at = (value, shown, max = '10') => sliding([{ value, shown, max }]);
+  assert.equal(at('1.2', 'Up to 1.2 m')('1.7'), 'Up to 1.7 m');
+  assert.equal(at('1.2', 'Bis 1,2 m')('0.5'), 'Bis 0,5 m', 'with the language\'s comma');
+  assert.equal(at('0.4', '40 %', '1')('0.85'), '85 %', 'a share of one is shown as a percentage');
+  assert.equal(at('5', 'After 5 min', '60')('12'), 'After 12 min');
+  assert.equal(at('0', "Sensor's current setting")('1.7'), '1.7', 'no number in it: just the number');
+  assert.equal(at('1', 'Level 1 of 1')('3'), '3', 'which one it is isn\'t known');
+  assert.equal(sliding([{ value: '0', shown: 'Off', max: '10' }, { value: '2', shown: '2 m', max: '10' }])('3'), '3 m', 'another panel\'s says more');
 });
 
 test('a panel that has not said how it is doing yet is still being asked, and one that did not say is not fine', () => {

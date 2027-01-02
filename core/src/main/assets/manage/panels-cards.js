@@ -148,6 +148,21 @@ export function cards(ctx) {
 
   // ------------------------------------------------------------------ the cards
 
+  const menuOpen = () => ctx.card.querySelector('details.fmenu[open]');
+
+  /** Something was picked in the open menu, or a person is done with it. The keyboard goes back to what opened it. */
+  function shut() {
+    const m = menuOpen();
+    if (!m) return;
+    const inside = m.contains(document.activeElement);
+    opened = null;
+    m.open = false;
+    if (inside) m.firstChild.focus({ preventScroll: true });
+  }
+
+  addEventListener('click', (e) => { const m = menuOpen(); if (m && !m.contains(e.target) && e.target.isConnected) shut(); });
+  addEventListener('keydown', (e) => { if (e.key === 'Escape' && !big.open) shut(); });
+
   /** A button for [action] on [list]: one that costs the panel a moment turns into its question first, for just these panels. */
   function button(action, label, list, whose, cls = 'pill sm') {
     const f = whose + ':' + action;
@@ -168,6 +183,7 @@ export function cards(ctx) {
       // The second half of a double click isn't an answer: nobody has read the question yet.
       if (asked && performance.now() - asked.at < READ_MS) return;
       asking = null;
+      shut();
       act(list, action);
     } }, sure ? words.sure : label);
   }
@@ -190,11 +206,11 @@ export function cards(ctx) {
     const kids = ACTIONS.map(([a, w]) => [a, w, list.filter((p) => can(p, a))]).filter(([, , l]) => l.length)
       .map(([a, w, l]) => button(a, words[w], l, whose, 'fitem'));
     const seen = list.filter((p) => can(p, 'screen'));
-    if (seen.length) kids.unshift(h('button', { class: 'fitem', type: 'button', 'data-f': whose + ':identify', onclick: () => show(seen) }, words.identify));
-    if (seen.length && whose !== 'all') kids.unshift(h('button', { class: 'fitem', type: 'button', 'data-f': whose + ':screen', onclick: () => look(seen) }, words.look));
+    if (seen.length) kids.unshift(h('button', { class: 'fitem', type: 'button', 'data-f': whose + ':identify', onclick: () => { shut(); show(seen); } }, words.identify));
+    if (seen.length && whose !== 'all') kids.unshift(h('button', { class: 'fitem', type: 'button', 'data-f': whose + ':screen', onclick: () => { shut(); look(seen); } }, words.look));
     const save = list.filter((p) => can(p, 'backup'));
-    if (save.length && whose !== 'all') kids.push(h('button', { class: 'fitem', type: 'button', 'data-f': whose + ':backup', onclick: () => backUp(save) }, words.backUp));
-    if (whose !== 'all' && list.some((p) => can(p, 'screen'))) kids.push(h('button', { class: 'fitem', type: 'button', 'data-f': whose + ':control', onclick: () => ctx.open(list[0], '/remote') }, words.control));
+    if (save.length && whose !== 'all') kids.push(h('button', { class: 'fitem', type: 'button', 'data-f': whose + ':backup', onclick: () => { shut(); backUp(save); } }, words.backUp));
+    if (whose !== 'all' && list.some((p) => can(p, 'screen'))) kids.push(h('button', { class: 'fitem', type: 'button', 'data-f': whose + ':control', onclick: () => { shut(); ctx.open(list[0], '/remote'); } }, words.control));
     if (!kids.length) return null;
     return h('details', { class: 'fmenu', open: opened === whose || undefined, ontoggle: (e) => {
       if (!e.target.open) { if (opened === whose) opened = null; return; }

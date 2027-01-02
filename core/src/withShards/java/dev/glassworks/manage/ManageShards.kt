@@ -81,10 +81,10 @@ class ManageShards(
         }
         checkAdministrator(s)?.let { problem ->
             logShards("${who(s)} couldn't install or update a shard: $problem")
-            return shardsPage(s, viewer, problem, 403)
+            return if (req.path == ManageShards.UPLOAD) uploadRefused(req, s, problem) else shardsPage(s, viewer, problem, 403)
         }
         return when (req.path) {
-            ManageShards.UPLOAD -> staged(s, viewer, sh.upload(req, s.id), Got.UPLOAD)
+            ManageShards.UPLOAD -> staged(s, viewer, sh.upload(req, s.id), Got.UPLOAD) { why -> uploadRefused(req, s, why) }
             ManageShards.LINK -> staged(
                 s,
                 viewer,
@@ -159,7 +159,8 @@ class ManageShards(
     /** How a package came to the install screen, for the Log. */
     private enum class Got { UPLOAD, LINK, UPDATE }
 
-    private fun ManageServer.staged(s: Session, viewer: ManagePages.Viewer, r: ManageShards.Result, got: Got): HttpResponse = when (r) {
+    private fun ManageServer.staged(s: Session, viewer: ManagePages.Viewer, r: ManageShards.Result, got: Got,
+                                         refused: (String) -> HttpResponse = { shardsPage(s, viewer, it, 422) }): HttpResponse = when (r) {
         is ManageShards.Result.Staged -> {
             val m = r.pending.staged.manifest
             logShards("${who(s)} got shard ${m.id} ${m.version} from its ${got.name.lowercase()}, key ${r.pending.staged.publisher.fingerprint}: waiting on the install screen")
@@ -167,7 +168,7 @@ class ManageShards(
         }
         is ManageShards.Result.Refused -> {
             logShards("${who(s)} couldn't get a shard to install: ${r.why}")
-            shardsPage(s, viewer, r.why, 422)
+            refused(r.why)
         }
     }
 

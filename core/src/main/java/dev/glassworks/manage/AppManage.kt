@@ -244,13 +244,13 @@ open class AppManage(
      * Android's own log, which other tools and privileged apps read, doesn't get it.
      */
     private fun adbEvent(msg: String) {
-        runCatching { log.append(LogEntry(System.currentTimeMillis(), LogEntry.Level.INFO, "Manage", msg)) }
+        runCatching { log.append(LogEntry(System.currentTimeMillis(), LogEntry.Level.INFO, LogSource.MANAGE, msg)) }
     }
 
     /** A line for the Manage page's Log, and Android's. */
     private fun event(msg: String) {
         Log.i(TAG, msg)
-        runCatching { log.append(LogEntry(System.currentTimeMillis(), LogEntry.Level.INFO, "Manage", msg)) }
+        runCatching { log.append(LogEntry(System.currentTimeMillis(), LogEntry.Level.INFO, LogSource.MANAGE, msg)) }
     }
 
     override fun http(port: Int) = HttpServer(port, server::handle, log = { Log.d(TAG, it) }, streamed = server::streams)

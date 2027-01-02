@@ -73,9 +73,8 @@ class ManageBackup(
         ) + PageShell.securityHeaders(), backup.write().toByteArray(Charsets.UTF_8))
     }
 
-    /** The upload, its body not yet read ([HttpRequest.bodyStream]): kept for [session], or why not on the page. */
-    fun upload(req: HttpRequest, session: String, viewer: ManagePages.Viewer): HttpResponse {
-        fun refused(why: String) = html(422, page(host.status(), viewer, session, why))
+    /** The upload, its body not yet read ([HttpRequest.bodyStream]): kept for [session], or [refused] with why not. */
+    fun upload(req: HttpRequest, session: String, refused: (why: String) -> HttpResponse): HttpResponse {
         val bytes = try { file(req) } catch (_: IOException) { return refused(manageText("manage.backup.cut")) }
         if (bytes == null || bytes.size > SettingsBackup.MAX_BYTES) return refused(manageText("manage.backup.notOne"))
         return when (val r = SettingsBackup.read(bytes.toString(Charsets.UTF_8))) {
@@ -242,8 +241,8 @@ class ManageBackup(
 
     // ------------------------------------------------------------------ the page
 
-    fun page(req: HttpRequest, session: String, viewer: ManagePages.Viewer): HttpResponse =
-        html(200, page(host.status(), viewer, session, if (req.query["done"] == GONE) manageText("manage.backup.expired") else null))
+    fun page(req: HttpRequest, session: String, viewer: ManagePages.Viewer, problem: String? = null): HttpResponse =
+        html(200, page(host.status(), viewer, session, problem ?: if (req.query["done"] == GONE) manageText("manage.backup.expired") else null))
 
     private fun page(status: PanelStatus, viewer: ManagePages.Viewer, session: String, problem: String?): String {
         val w = waitingFor(session)

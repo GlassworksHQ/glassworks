@@ -474,9 +474,9 @@ async function fleet() {
   assert.equal(await js(of('Kitchen') + ".querySelector('.chip').textContent"), 'Up');
   assert.equal(await js(of('Bedroom') + ".querySelector('.chip').textContent"), 'Needs a look');
   assert.deepEqual(await js('[...' + of('Bedroom') + ".querySelectorAll('.fnotes li')].map((x) => x.textContent)"), ['Home Assistant: Not connected · homeassistant.local', 'Camera: Android refused the camera', 'Glassworks 0.9.2 is ready'], 'a lost connection in words');
-  assert.equal(await js("document.querySelector('h1').textContent"), '5 panels need a look');
+  assert.equal(await js("document.querySelector('h1').textContent"), '4 panels need a look');
   assert.equal(await js("document.querySelectorAll('#gw-list .pill.primary').length"), 1, 'one white button');
-  assert.equal(await js("[...document.querySelectorAll('#gw-list .fcard')].findIndex((r) => r.textContent.includes('Kitchen'))"), 5, 'the ones to look at come first');
+  assert.equal(await js("[...document.querySelectorAll('#gw-list .fcard')].findIndex((r) => r.textContent.includes('Kitchen'))"), 4, 'the ones to look at come first');
   // No picture until someone asks for one.
   assert.deepEqual(did, [], 'opening the page asks no panel to do anything');
   await shot('20-fleet');
@@ -604,10 +604,13 @@ async function fleet() {
   await js('window.gwMinute()');
   assert.equal(await js(of('Bedroom') + ".querySelector('.chip').textContent"), 'Needs a look', 'back, with its health');
   // A redraw leaves an open menu open, and waits for a press to end: the button under the finger is still the same.
+  await js("document.querySelector('[data-f=\"all:identify\"]').click()");
   await js(of('Kitchen') + ".querySelector('summary').click()");
   await until(of('Kitchen') + ".querySelector('details').open", 'the menu');
-  await js("document.querySelector('[data-f=\"all:identify\"]').click()");
-  await until("document.querySelectorAll('.fsaid').length === 2", 'a redraw');
+  // The cards are drawn anew as both answer, and a second later once the button can be pressed again.
+  await js('window.gwCard = ' + of('Kitchen'));
+  await until("document.querySelectorAll('.fsaid').length === 2 && !window.gwCard.isConnected", 'a redraw');
+  await sleep(1_100);
   assert.ok(await js(of('Kitchen') + ".querySelector('details').open"), 'still open after it');
   await js("{ const b = " + of('Bedroom') + ".querySelector('[data-f$=\":identify\"]'); window.gwButton = b; b.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true })); }");
   await js("document.querySelector('[data-f=\"all:screen\"]').click()");
@@ -650,6 +653,40 @@ async function fleet() {
   await look(390, 'light');
   await call('Page.navigate', { url: PAGE });
   await until(listed + " && document.querySelectorAll('button.fscreen').length === 2", 'the panels on a phone');
+  // The tabs by keyboard: the arrows go round, Home and End to the ends, and Tab reaches only the one that shows.
+  const press = async (k, code) => { for (const type of ['rawKeyDown', 'keyUp']) await call('Input.dispatchKeyEvent', { type, key: k, code: k, windowsVirtualKeyCode: code }); };
+  const onTab = () => js("document.activeElement.dataset.f + ' ' + document.getElementById('gw-panels').dataset.tab + ' ' + document.activeElement.getAttribute('aria-selected')");
+  const part = await js("document.getElementById('gw-panels').dataset.tab");
+  await js("document.querySelector('[role=tab][aria-selected=true]').focus()");
+  for (const [k, code, to] of [['Home', 36, 'panels'], ['ArrowRight', 39, 'settings'], ['End', 35, 'shards'], ['ArrowRight', 39, 'panels'], ['ArrowLeft', 37, 'shards']]) {
+    await press(k, code);
+    assert.equal(await onTab(), `tab:${to} ${to} true`, k);
+  }
+  assert.equal(await js("document.querySelectorAll('[role=tab][tabindex=\"0\"]').length"), 1);
+  assert.ok(await js("[...document.querySelectorAll('[role=tab]')].every((t) => document.getElementById(t.getAttribute('aria-controls')).getAttribute('aria-labelledby') === t.id)"), 'each names its part');
+  await tabTo(part);
+  // A panel's menu goes once something is picked in it, with Escape, and with a click elsewhere.
+  await tabTo('panels');
+  const more = "document.querySelector('[data-f$=\":menu:more\"]')";
+  const isOpen = () => js("!!document.querySelector('.fmenu[open]')");
+  const openIt = async () => { await js(more + '.focus(); ' + more + '.click()'); await until("document.querySelector('.fmenu[open]')", 'the menu'); };
+  await openIt();
+  await js("document.querySelector('.fmenu[open] [data-f$=\":identify\"]').click()");
+  assert.equal(await isOpen(), false, 'after a pick');
+  await until("document.querySelector('#gw-list .fsaid')", 'what it did');
+  assert.equal(await isOpen(), false, 'nor does a redraw bring it back');
+  await openIt();
+  await press('Escape', 27);
+  assert.equal(await isOpen(), false, 'after Escape');
+  assert.ok(await js("document.activeElement.dataset.f.endsWith(':menu:more')"), 'the keyboard is back on its button');
+  await openIt();
+  await js("document.querySelector('#gw-head h1').click()");
+  assert.equal(await isOpen(), false, 'after a click elsewhere');
+  await openIt();
+  await js("document.querySelector('.fmenu[open] [data-f$=\":restart\"]').click()");
+  assert.equal(await isOpen(), true, 'a question stays to be answered');
+  await js("document.querySelector('#gw-head h1').click()");
+  await tabTo(part);
   // The tab shown last is still the one, after a reload too. Each fits a phone.
   assert.equal(await js("document.getElementById('gw-panels').dataset.tab"), 'shards');
   for (const [id, name] of [['shards', null], ['settings', '27-settings-phone'], ['panels', '25-fleet-phone']]) {
@@ -727,6 +764,22 @@ async function severalSettings() {
   saveHeld[K].resolve();
   delete saveHeld[K];
   await until(rowOf('Wake word') + ".textContent.includes('Saved on 1 panel.')", 'how it went');
+
+  // Copying with nothing checked isn't offered, and after a copy there's a way to the next one.
+  await fresh();
+  const copy = "document.querySelector('#gw-copy .cpf button')";
+  await js("document.querySelector('#gw-copy [data-f=copy]').click()");
+  assert.equal(await js(copy + '.disabled'), false);
+  await js("for (const c of document.querySelectorAll('#gw-copy .cp input')) if (c.checked) c.click()");
+  assert.equal(await js(copy + '.disabled'), true, 'nothing checked');
+  await js("document.querySelector('#gw-copy .cp input').click()");
+  assert.equal(await js(copy + '.disabled'), false, 'one checked');
+  await js(copy + '.click()');
+  await until("document.getElementById('gw-copy').textContent.includes('Copied 1 setting')", 'the copy');
+  assert.equal(await js(copy + '.textContent'), 'Start again');
+  await js(copy + '.click()');
+  await until(copy + ".textContent.startsWith('Copy to ')", 'the form again');
+  assert.equal(await js("[...document.querySelectorAll('#gw-copy .cp input')].some((c) => c.disabled)"), false);
 
   // Different, then one panel only: its settings show, not an empty page.
   await scopeTo('scope:all');

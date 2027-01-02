@@ -141,8 +141,10 @@ class ManageFixture(
     @Volatile var duringRefresh: (() -> Unit)? = null
     var canReboot = true
     var canControlSetup = true
+    /** Why Reload dashboard fails, in the panel's words. */
+    var actionProblem: String? = null
     val actions = object : PanelActions {
-        override fun reloadDashboard(): String? { ran += "reload"; return null }
+        override fun reloadDashboard(): String? { ran += "reload"; return actionProblem }
         override fun restartApp(): String? { ran += "restart"; return null }
         override val canReboot get() = this@ManageFixture.canReboot
         override fun reboot(): String? { ran += "reboot"; return null }
@@ -383,6 +385,13 @@ class ManageFixture(
             val req = HttpRequest("POST", path, query, h, ByteArray(0), remote, null, stream, body.size.toLong())
             check(server.streams(req)) { "the server would read this body itself" }
             return server.handle(req)
+        }
+
+        /** The page a form's answer goes back to, loaded as the browser does. */
+        fun follow(r: HttpResponse): HttpResponse {
+            check(r.status == 303) { "not a way back: ${r.status}" }
+            val (path, query) = r.headers.getValue("Location").let { it.substringBefore('?') to it.substringAfter('?', "") }
+            return get(if (query.isEmpty()) path else "$path?$query")
         }
 
         fun csrf(): String = Regex("name=\"csrf\" value=\"([^\"]+)\"").find(get("/").text())!!.groupValues[1]
