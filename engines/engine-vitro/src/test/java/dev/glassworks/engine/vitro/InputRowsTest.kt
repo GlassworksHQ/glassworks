@@ -130,6 +130,24 @@ class InputRowsTest {
         assertEquals("", field.text)
     }
 
+    /** Turning to dots sets the field's text again: nobody typed that, so the value shows, and Done sends nothing. */
+    @Test fun aPasswordsValueIsThereAndOnlyWhatsTypedIsSent() {
+        put("input_text.pin", "4821", "min" to 0, "max" to 8, "mode" to "password")
+        val field = one<HaInputField>(card("input_text.pin"))
+        assertEquals("4821", field.text)
+        assertEquals("\u2022".repeat(4), PasswordDots.drawn(field.editor))
+        field.editor.onEditorAction(android.view.inputmethod.EditorInfo.IME_ACTION_DONE)
+        idle()
+        assertEquals(emptyList<String>(), calls)
+        put("input_text.pin", "9753", "min" to 0, "max" to 8, "mode" to "password")
+        assertEquals("a new one", "9753", field.text)
+        put("input_text.pin", "9753", "min" to 0, "max" to 8, "mode" to "text")
+        put("input_text.pin", "1357", "min" to 0, "max" to 8, "mode" to "password")
+        assertEquals("one that turns into a password", "1357", field.text)
+        field.type("2468")
+        assertEquals(listOf("input_text.set_value(value=2468)"), calls)
+    }
+
     /** A one-line `<input>` takes the line breaks out of what's pasted, and counts its limit after that (#3965). */
     @Test fun aPastedLineBreakIsntSent() {
         put("input_text.note", "", "min" to 0, "max" to 10)
