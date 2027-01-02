@@ -93,7 +93,7 @@ class ScreenByFrameMockups {
 
     private fun generic(): GenericAndroid = GenericAndroid(app, presence = ProximityPresence("test"), light = AmbientLight("test"))
 
-    private fun shoot(name: String, frame: Frame, w: Int, h: Int, did: List<Pair<Long, Pair<Did, ScreenReason>>> = emptyList()) {
+    private fun shoot(name: String, frame: Frame, w: Int, h: Int, did: List<Pair<Long, Pair<Did, ScreenReason>>> = emptyList(), at: String? = null) {
         settingsApp(frame)
         val runtime = KioskApp.runtime(frame, build = AppBuild("1.0.0", 10000, debug = false))
         val prefs = KioskPrefs(app)
@@ -111,6 +111,11 @@ class ScreenByFrameMockups {
         o.previewScrollTo(Mockup.label(o, BLUEPRINTS))
         Mockup.idle()
         Mockup.save("screen-$name-end", o, w, h)
+        if (at != null) {
+            o.previewScrollTo(Mockup.label(o, at), alignBottom = false)
+            Mockup.idle()
+            Mockup.save("screen-$name-at", o, w, h)
+        }
         val tokens = HaTokenClient(object : HttpPoster {
             override fun postForm(url: String, body: String) = 0 to ""
             override fun get(url: String, maxBytes: Int) = 0 to ""
@@ -202,6 +207,21 @@ class ScreenByFrameMockups {
         KioskPrefs(app).apply { screenMode = "presence"; idleOffSec = 120 }
         shoot("tablet-pin-timeout", generic(), 1280, 800)
     }
+
+    /** Auto brightness, with the most it may make of the screen under it: a small square and a tablet, on and off. */
+    private fun maxAuto(name: String, w: Int, h: Int) {
+        assumeTrue(Mockup.dir != null)
+        tablet("Tablet")
+        sensor(Sensor.TYPE_LIGHT, "Ambient Light")
+        val auto = CoreSettings.AUTO_BRIGHTNESS_TITLE
+        KioskPrefs(app).maxBrightness = 0.6f
+        shoot("max-auto-$name", generic(), w, h, at = auto)
+        KioskPrefs(app).autoBrightness = false
+        shoot("max-auto-$name-off", generic(), w, h, at = auto)
+    }
+
+    @Test @Config(qualifiers = "w480dp-h480dp-mdpi") fun maxAutoSquare() = maxAuto("square", 480, 480)
+    @Test @Config(qualifiers = "w1280dp-h800dp-land-mdpi") fun maxAutoTablet() = maxAuto("tablet", 1280, 800)
 
     @Test fun bareTablet() {
         assumeTrue(Mockup.dir != null)

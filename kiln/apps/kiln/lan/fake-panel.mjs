@@ -10,6 +10,9 @@
 // --closed: Home Assistant has adopted the panel, so pairing is off.
 // --offline: the panel is on no network, as on its setup hotspot (#197): the page starts with Wi-Fi, the scan
 // finds made-up networks, and a join drops the connection, as the hotspot closing does.
+// --dashboards: with --signed-in, or after the sign-in, a few dashboards to choose from. With --engine too, the app
+// offers Familiar or Faster for them, as one with Vitro does.
+// --silent: set_ha is never answered, as by a panel that lost its power.
 // --no-radio: a frame without a radio (the Mirror): the state has no `radio`, so setup has no radio step.
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
@@ -23,6 +26,10 @@ const offline = args.includes('--offline');
 const noRadio = args.includes('--no-radio');
 const withDashboards = args.includes('--dashboards');
 const preSignedIn = args.includes('--signed-in');
+const silent = args.includes('--silent');
+/** The app's engine choice: one dashboard of each kind, and one not looked at yet. */
+const ENGINE = args.includes('--engine') ? { engine: 'vitro', compatibility: { Default: 0, Tablet: 1, Energy: -1 } } : {};
+const DASHBOARDS = { dashboards: ['Default', 'Tablet', 'Energy', ...(args.includes('--engine') ? ['Cameras'] : [])], dashboard: 'Default', ...ENGINE };
 const NETWORKS = [
   { ssid: 'Example-Home', rssi: -48, secure: true },
   { ssid: 'Example-Upstairs', rssi: -63, secure: true },
@@ -52,7 +59,7 @@ const state = {
     url: preSignedIn ? 'http://homeassistant.local:8123' : '',
     signedIn: preSignedIn,
     signinUrl: `http://localhost:${port}/signin`,
-    ...(preSignedIn && withDashboards ? { dashboards: ['Default', 'Tablet', 'Energy'], dashboard: 'Default' } : {}),
+    ...(preSignedIn && withDashboards ? DASHBOARDS : {}),
   },
   radio: {
     mode: 'off', status: 'Off', helper: true, answered: false, allowed: '',
@@ -102,13 +109,13 @@ const server = createServer((req, res) => {
     }
     if (path === '/signin/continue' && new URLSearchParams(req.url.split('?')[1]).get('then') === 'setup') {
       state.ha.signedIn = true;
-      if (withDashboards) { state.ha.dashboards = ['Default', 'Tablet', 'Energy']; state.ha.dashboard = 'Default'; }
+      if (withDashboards) Object.assign(state.ha, DASHBOARDS);
       res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
       return res.end('<!doctype html><meta http-equiv="refresh" content="0;url=/setup#signed-in"><title>Signed in</title>');
     }
     if (path === '/signin') {
       state.ha.signedIn = true;
-      if (withDashboards) { state.ha.dashboards = ['Default', 'Tablet', 'Energy']; state.ha.dashboard = 'Default'; }
+      if (withDashboards) Object.assign(state.ha, DASHBOARDS);
       res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
       return res.end('<!doctype html><title>Signed in</title><p>The fake panel is signed in to Home Assistant. Close this tab: the setup page notices within 3 seconds.</p>');
     }
@@ -144,7 +151,8 @@ server.on('upgrade', (req, sock) => {
       for (const line of text.split('\n').filter(Boolean)) {
         const m = JSON.parse(line);
         if (m.op !== 'state' && !paired) { send({ id: m.id, ok: false, error: 'Pair with the panel first: enter the code it shows.' }); continue; }
-        if (m.op === 'set_ha' || m.op === 'ha.set_url') state.ha.url = m.url;
+        if (m.op === 'set_ha' && silent) continue;
+        if (m.op === 'set_ha' || m.op === 'ha.set_url') { state.ha.url = m.url; console.log(`the "panel" has the address ${m.url}`); }
         if (m.op === 'ha.set_dashboard' && m.dashboard) state.ha.dashboard = m.dashboard;
         if (m.op === 'set_radio' || m.op === 'radio.set_mode') Object.assign(state.radio, { mode: m.mode, answered: true, status: m.mode === 'off' ? 'Off' : 'Running' });
         if (m.op === 'wifi.scan') { setTimeout(() => send({ id: m.id, ok: true, state, networks: NETWORKS }), 1200); continue; }

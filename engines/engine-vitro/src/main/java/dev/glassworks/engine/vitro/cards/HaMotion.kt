@@ -9,7 +9,7 @@ import android.animation.AnimatorListenerAdapter
 import android.animation.ValueAnimator
 import android.view.View
 import android.view.animation.PathInterpolator
-import java.util.Collections
+import java.lang.ref.WeakReference
 import java.util.WeakHashMap
 import kotlin.math.roundToInt
 import dev.glassworks.engine.vitro.ui.VitroView
@@ -64,7 +64,7 @@ internal object HaMotion {
     fun run(view: View, durationMs: Long, onFrame: (Float) -> Unit): ValueAnimator? =
         run(view, durationMs, standard(), onFrame)
 
-    private val active: MutableSet<ValueAnimator> = Collections.newSetFromMap(WeakHashMap())
+    private val active = WeakHashMap<ValueAnimator, Pair<WeakReference<View>, () -> Unit>>()
 
     /** True while at least one foreground card transition animator is in flight. */
     internal val hasActive: Boolean get() = active.isNotEmpty()
@@ -79,17 +79,45 @@ internal object HaMotion {
             onFrame(1f)
             return null
         }
+        var snapped = false
         return ValueAnimator.ofFloat(0f, 1f).apply {
             duration = durationMs
             interpolator = easing
-            active.add(this)
+            val snap = {
+                if (!snapped) {
+                    snapped = true
+                    view.runGuarded("frame") { onFrame(1f) }
+                    cancel()
+                }
+            }
+            active[this] = WeakReference(view) to snap
             addListener(object : AnimatorListenerAdapter() {
                 override fun onAnimationEnd(animation: Animator) { active.remove(animation) }
                 override fun onAnimationCancel(animation: Animator) { active.remove(animation) }
             })
             // An animator's frame runs outside every card guard: a throw in [onFrame] goes to the card's ([runGuarded]).
-            addUpdateListener { a -> view.runGuarded("frame") { onFrame(a.animatedValue as Float) } }
+            addUpdateListener { a ->
+                if (!snapped && isUnderLayeredShell(view)) {
+                    snap()
+                    return@addUpdateListener
+                }
+                if (!snapped) view.runGuarded("frame") { onFrame(a.animatedValue as Float) }
+            }
             start()
+        }
+    }
+
+    /** Snaps any in-flight card transitions under [root] to their end value so a newly layered shell doesn't re-rasterize. */
+    internal fun settleUnder(root: View) {
+        for ((_, entry) in active.entries.toList()) {
+            var v: View? = entry.first.get()
+            while (v != null) {
+                if (v === root) {
+                    entry.second()
+                    break
+                }
+                v = v.parent as? View
+            }
         }
     }
 

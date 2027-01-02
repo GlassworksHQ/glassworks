@@ -34,6 +34,10 @@ let picture = null;
 let asleep = false;
 let control = false;
 let touchProblem = null;
+/** While a list, each picture waits in it until the test lets it go. */
+let held = null;
+/** The same for touches. */
+let touchHeld = null;
 const server = http.createServer(async (req, res) => {
   const path = new URL(req.url, 'http://x').pathname;
   const send = (status, body, type = 'application/json', more = {}) => { res.writeHead(status, { 'Content-Type': type, 'Cache-Control': 'no-store', ...more }); res.end(typeof body === 'string' || Buffer.isBuffer(body) ? body : JSON.stringify(body)); };
@@ -49,8 +53,10 @@ const server = http.createServer(async (req, res) => {
   got.push([what, f.get('g') ?? f.get('k') ?? f.get('live') ?? ''].join(' ').trim());
   if (what === 'start') { control = true; return send(200, { ok: true }); }
   if (what === 'stop') { control = false; return send(200, { ok: true }); }
+  if (what === 'picture' && held) await new Promise((ok) => held.push(ok));
   if (what === 'picture' && (!f.get('live') || control)) return send(200, picture, 'image/jpeg', { 'X-Glassworks-Asleep': asleep ? '1' : '0' });
   if (!control) return send(410, { problem: 'Remote control has ended. Take control again to go on.', ended: true });
+  if (what === 'touch' && touchHeld) await new Promise((ok) => touchHeld.push(ok));
   if (what === 'touch' && touchProblem) return send(409, { problem: touchProblem });
   return send(200, { ok: true });
 });
@@ -102,6 +108,8 @@ try {
   await call('Page.enable');
   await call('Log.enable');
   await call('Runtime.enable');
+  // The page's clock, which a test can put ahead: a picture grows old at once. Before the page's scripts, which keep the clock.
+  await call('Page.addScriptToEvaluateOnNewDocument', { source: '{ const now = Date.now; window.ahead = 0; Date.now = () => now() + window.ahead; }' });
   await look(1440, 'dark');
   // A made-up dashboard for the panel's screen, drawn by the browser.
   picture = Buffer.from((await js(`(() => { const c = document.createElement('canvas'); c.width = 1280; c.height = 640; const x = c.getContext('2d'); x.fillStyle = '#111318'; x.fillRect(0, 0, 1280, 640);
@@ -177,6 +185,111 @@ try {
   await until("document.querySelector('.rms').classList.contains('on')", 'control once more');
   await call('Page.navigate', { url: 'about:blank' });
   await until(() => !control, 'leaving the page stops it');
+  // The picture from before control stands there until the first live one: a tap on it goes nowhere, by finger or wheel.
+  const old = "document.querySelector('.rms').classList.contains('old')";
+  const tapAt = async () => { await mouse('mousePressed', 0.25, 0.25); await mouse('mouseReleased', 0.25, 0.25); await call('Input.dispatchMouseEvent', { type: 'mouseWheel', ...(await place(0.5, 0.5)), deltaX: 0, deltaY: 90 }); await sleep(250); };
+  const free = () => { const now = held; held = null; for (const go of now) go(); };
+  await call('Page.navigate', { url: PAGE });
+  await until("document.querySelectorAll('#gw-remote button').length > 2", 'the page before a slow start');
+  await click('Look now');
+  await until("document.querySelector('.rms img')?.naturalWidth === 1280", 'the picture from before');
+  held = [];
+  await click('Take control');
+  await until("document.querySelector('.rms').classList.contains('on')", 'control, no live picture yet');
+  const had = touches().length;
+  await until(() => held.length === 1, 'the first live picture asked for');
+  await tapAt();
+  assert.equal(touches().length, had, 'a tap on the old picture was sent');
+  assert.ok(await js(old), 'and it looks like one');
+  assert.equal(await status(), 'Getting the picture…');
+  await shot('05-not-live-yet');
+  // Ended and taken again meanwhile: the first control's late picture doesn't count for the second.
+  await click('Stop');
+  await until(() => !control, 'Stop before a picture came');
+  const late = held;
+  held = [];
+  await click('Take control');
+  await until(() => held.length === 1, 'the second control asks for its own');
+  for (const go of late) go();
+  await sleep(300);
+  assert.ok(await js(old), "the first control's picture is not live");
+  free();
+  await until('!' + old, 'the live picture');
+  await until("document.querySelector('.rmb p').textContent.startsWith(\"You're in control\")", 'in control');
+  await mouse('mousePressed', 0.25, 0.25);
+  await mouse('mouseReleased', 0.25, 0.25);
+  await until(() => touches().length === had + 1, 'a tap on the live picture');
+  // A tap waits for the one before it. By then the picture it was made on is long gone, though a newer one is live: it's dropped.
+  const later = (ms) => js('window.ahead += ' + ms);
+  const press = async () => { await mouse('mousePressed', 0.25, 0.25); await mouse('mouseReleased', 0.25, 0.25); };
+  touchHeld = [];
+  await press();
+  await until(() => touchHeld.length === 1, 'a tap the panel is slow to answer');
+  await press();
+  await later(9000);
+  await sleep(300);
+  await until('!' + old, 'a newer picture, live');
+  const sentBefore = touches().length;
+  const waiting = touchHeld;
+  touchHeld = null;
+  for (const go of waiting) go();
+  await sleep(400);
+  assert.equal(touches().length, sentBefore, 'the tap on the older picture was sent');
+  // The same for one that began on a picture that was nearly old, with a newer one there by the time it ended.
+  held = [];
+  await until(() => held.length === 1, 'a picture on its way');
+  await later(5000);
+  touchHeld = [];
+  await press();
+  await until(() => touchHeld.length === 1, 'a tap under way');
+  await mouse('mousePressed', 0.25, 0.25);
+  free();
+  await until(() => got.at(-1).startsWith('picture'), 'newer pictures');
+  await sleep(500);
+  await mouse('mouseReleased', 0.25, 0.25);
+  const begun = touches().length;
+  await later(4000);
+  const first = touchHeld;
+  touchHeld = null;
+  for (const go of first) go();
+  await sleep(400);
+  assert.equal(touches().length, begun, 'a tap that began on the older picture was sent');
+  await until('!' + old, 'live again');
+  // Each picture is old by the time it's here: the page says why nothing can be touched, and what still works.
+  held = [];
+  await until(() => held.length === 1, 'a picture on a slow network');
+  await later(9000);
+  const slowOne = held;
+  held = [];
+  for (const go of slowOne) go();
+  await until("document.querySelector('.rmb p').textContent.startsWith('The connection is too slow')", 'why there is no touch');
+  assert.ok(await js(old));
+  await shot('06-too-slow');
+  // The next one is a little faster, and no use either: the page goes on saying the same, and Back works.
+  await until(() => held.length === 1, 'the next picture');
+  await js("window.said = 0; new MutationObserver(() => window.said++).observe(document.querySelector('.rmb p'), { childList: true, characterData: true, subtree: true })");
+  await later(5000);
+  for (const go of held.splice(0)) go();
+  await until(() => held.length === 1, 'the one after');
+  assert.ok(await js(old));
+  const keys = () => got.filter((g) => g === 'key back').length;
+  const pressed = keys();
+  await click('Back');
+  await until(() => keys() === pressed + 1, 'Back on a slow connection');
+  assert.equal(await js('window.said'), 0, 'said once');
+  free();
+  await until('!' + old, 'fast enough again');
+  // Pictures stop coming: what stands there grows old, and takes no more touches.
+  held = [];
+  await until(() => held.length === 1, 'a picture that does not come');
+  for (let i = 0; i < 100 && !(await js(old)); i++) await sleep(100);
+  assert.ok(await js(old), 'old after a while');
+  await tapAt();
+  assert.equal(touches().length, begun, 'a tap while nothing comes was sent');
+  free();
+  await until('!' + old, 'live again once they come');
+  await click('Stop');
+  await until(() => !control, 'Stop');
   await look(390, 'light');
   await call('Page.navigate', { url: PAGE });
   await until("document.querySelectorAll('#gw-remote button').length > 2", 'the page on a phone');

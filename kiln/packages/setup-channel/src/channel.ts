@@ -43,6 +43,7 @@
 //   screen (POST /setup/pair); every other request gets NOT_PAIRED.
 import type { ByteStream } from '@glassworks/improv-serial';
 
+export { atHome, candidates, serverPart } from './address';
 export { LAN_CHANNEL_PATH, NOT_PAIRED, openWebSocketStream, type WebSocketStream } from './lan';
 
 export const SETUP_SOCKET = 'localabstract:s1kiosk_setup';

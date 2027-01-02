@@ -20,6 +20,7 @@ import dev.glassworks.engine.vitro.camera.CameraStreamFactory
 import dev.glassworks.engine.vitro.camera.CameraStreamKind
 import dev.glassworks.engine.vitro.cards.AreaCamera
 import dev.glassworks.engine.vitro.cards.AreaCardView
+import dev.glassworks.engine.vitro.cards.CameraFit
 import dev.glassworks.engine.vitro.cards.LiveCameraFeed
 import dev.glassworks.engine.vitro.cards.PictureCardView
 import dev.glassworks.engine.vitro.cards.PictureImageElement
@@ -293,7 +294,7 @@ class AreaCameraTest {
         var decodedHeight = 0
         val feed = LiveCameraFeed(
             cameraContext(), "camera.portrait", { "/api/camera_proxy/camera.portrait" },
-            stream = false, still = image, initialAspect = null, fitMode = "contain",
+            stream = false, still = image, initialAspect = null, fit = CameraFit("contain"),
         ) { decodedHeight = it.height }
         try {
             feed.start()

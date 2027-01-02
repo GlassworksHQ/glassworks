@@ -21,7 +21,7 @@ import { demoSession, enterDemo } from '../src/wizard/demo';
 import { registry } from '../src/wizard/registry';
 import { initial, reduce } from '../src/wizard/state';
 import { englishKilnT, failureAdvice } from '../src/wizard/truth';
-import { CheckDetails, StoppedInstall } from '../src/report/CheckDetails';
+import { ReportStop, StoppedAgain, StoppedInstall } from '../src/report/CheckDetails';
 import { shareInstalls } from '../src/report/installs';
 import { forgetTries, noteStop } from '../src/report/tries';
 import { UsbPanel, type LoaderFaults, type PluggedAs } from './usb-loader';
@@ -102,7 +102,7 @@ describe('Connect stops while it only reads the Loader', () => {
     expect(await b.connect()).toBe('stopped');
     expect(counted).toEqual([{ frame: 'shelly-wall-display-xl', result: 'failure', phase: 'boot', reason, last: 'connected', step: 'read', try: 1, system: 'other', detail: expect.stringContaining('USB 2207:') }]);
     render(<Wizard session={b.session} frame={kilnFrame} base="/shelly-wall-display-xl" />);
-    expect(screen.getByRole('heading', { level: 2 }).textContent).toBe('Unplug your panel, then start again');
+    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Unplug your panel, then start again');
     const steps = screen.getByRole('list', { name: 'Recovery mode steps' });
     expect([...steps.querySelectorAll('li')].map((li) => li.textContent)).toEqual([
       expect.stringContaining('Power the panel off'), expect.stringContaining('Hold the top end of the upper bezel button'),
@@ -121,7 +121,7 @@ describe('Connect stops while it only reads the Loader', () => {
     expect(await b.connect()).toBe('stopped');
     expect(counted).toEqual([{ frame: kilnFrame.id, result: 'failure', phase: 'boot', reason: 'maskromSilent', last: 'connected', step: 'read', try: 1, system: 'other', detail: expect.stringContaining('USB 2207:') }]);
     render(<Wizard session={b.session} frame={kilnFrame} base="/shelly-wall-display-xl" />);
-    expect(screen.getByRole('heading', { level: 2 }).textContent).toBe('Disconnect all power, including USB');
+    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Disconnect all power, including USB');
     const steps = screen.getByRole('list', { name: 'Recovery mode steps' });
     expect(steps.textContent).toMatch(/Power the panel off.*upper bezel button.*USB-C to USB-A.*2 seconds/);
     expect(document.body.textContent).toContain('powered 5 V / 3 A USB hub');
@@ -172,7 +172,7 @@ describe('Connect stops while it only reads the Loader', () => {
     expect(b.at.panel.transfers).toEqual([]);
     expect(counted).toEqual([{ frame: 'shelly-wall-display-xl', result: 'failure', phase: 'connect', reason: 'stillAndroid', last: 'connected', step: 'pick', try: 1, system: 'other', detail: expect.stringContaining('USB 2207:') }]);
     render(<Wizard session={b.session} frame={kilnFrame} base="/shelly-wall-display-xl" />);
-    expect(screen.getByRole('heading', { level: 2 }).textContent).toBe('Put your panel in recovery mode first');
+    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Put your panel in recovery mode first');
     expect(screen.getByRole('list', { name: 'Recovery mode steps' }).textContent).toContain('Hold the top end of the upper bezel button');
     expect(document.body.textContent).toContain('No command');
     b.plug();
@@ -298,18 +298,17 @@ describe('the private report after a second stop', () => {
     expect(await b.connect()).toBe('stopped');
     show(b);
     expect(card()).toBeNull();
-    expect(screen.getAllByRole('button', { name: 'Review for Gather' })).toHaveLength(1);
     expect(await b.connect()).toBe('stopped');
     show(b);
     expect(card()).not.toBeNull();
-    expect(screen.queryByRole('button', { name: 'Review for Gather' })).toBeNull(); // offered once, not twice
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'See the report' })); });
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Preview' })); });
     const dialog = screen.getByRole('dialog');
-    const about = screen.getByText(/^The report is in English so the maintainers can read it\./);
+    const about = screen.getByText(/^Kiln’s part of the report is in English so the maintainers can read it\./);
     expect(about.compareDocumentPosition(document.querySelector('.report-preview')!)).toBe(Node.DOCUMENT_POSITION_FOLLOWING); // said before the text
     for (const line of ['First read · No answer over USB', 'Try · 2 tries', 'Computer · Other system']) expect(dialog.textContent).toContain(line);
     expect(reports).toEqual([]);
-    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Send privately to Gather' })); for (const end = performance.now() + 10_000; !reports.length && performance.now() < end;) await new Promise((r) => { setImmediate(r); }); });
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Send private report' })); for (const end = performance.now() + 10_000; !reports.length && performance.now() < end;) await new Promise((r) => { setImmediate(r); }); });
     expect(reports[0]?.facts).toMatchObject({ frame: 'shelly-wall-display-xl', stop: { reason: 'usbSilent', step: 'read', try: 2, system: 'other' } });
     expect(reports[0]?.facts).not.toHaveProperty('contact');
   });
@@ -321,6 +320,7 @@ describe('the private report after a second stop', () => {
     await b.connect();
     show(b);
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'See the report' })); });
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Preview' })); });
     expect(screen.getByRole('dialog').textContent).toContain('First read · No answer over USB');
     expect(screen.getByRole('dialog').textContent).not.toContain('Try ·');
     expect(counted).toEqual([]);
@@ -332,19 +332,19 @@ describe('the private report after a second stop', () => {
     noteStop(kilnFrame.id);
     noteStop(kilnFrame.id);
     const failure = explain(new Error('x'), 3, 'none');
-    render(<><CheckDetails again session={b.session} failure={failure} flow="undo" /><CheckDetails session={b.session} failure={failure} flow="undo" /></>);
+    render(<><StoppedAgain session={b.session} failure={failure} flow="undo" /><ReportStop session={b.session} failure={failure} flow="undo" /></>);
     expect(card()).toBeNull();
-    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Review for Gather' })); });
-    expect(screen.getByRole('dialog').textContent).not.toMatch(/No answer over USB|Computer ·/);
-    expect(screen.queryByText(/^The report is in English/)).toBeNull(); // its report has no try, system or version
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Report a problem' })); });
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Preview' })); });
+    expect(document.querySelector('.report-preview')!.textContent).not.toMatch(/No answer over USB|Try ·/);
   });
 
-  it('on the pages without a wizard: a card above, or the link, never both', () => {
-    const page = () => { cleanup(); render(<><StoppedInstall again frame={kilnFrame.id} log={['a line']} /><StoppedInstall frame={kilnFrame.id} log={['a line']} /></>); };
+  it('on the pages without a wizard: a card from the second stop on', () => {
+    const page = () => { cleanup(); render(<StoppedInstall frame={kilnFrame.id} log={['a line']} />); };
     noteStop(kilnFrame.id);
     page();
     expect(card()).toBeNull();
-    expect(screen.getAllByRole('button')).toHaveLength(1);
+    expect(screen.queryAllByRole('button')).toEqual([]);
     noteStop(kilnFrame.id);
     page();
     expect(card()).not.toBeNull();

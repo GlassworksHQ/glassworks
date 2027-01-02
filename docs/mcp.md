@@ -28,7 +28,7 @@ Discovery is Home Assistant only (no separate mDNS/DNS-SD discovery beyond Home 
 
 1. Open **Manage → Shards** (or **Settings → Shards** on the panel).
 2. On Google Play builds, turn on **MCP Server**. On other shard-capable builds, install and enable it. Glassworks restarts when you turn it on.
-3. Open **MCP Server** settings to see the listening endpoint (`http://192.0.2.40:8100/mcp`), adjust the port if needed (port `8099` is reserved for Manage), and monitor or disconnect active sessions.
+3. Open **MCP Server** settings to see the listening endpoint (`http://192.0.2.40:8100/mcp`), type another port if needed (port `8099` is reserved for Manage), and monitor or disconnect active sessions.
 
 ### 3. Connect an app
 

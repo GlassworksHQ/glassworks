@@ -238,6 +238,18 @@ class CameraMockups {
         Mockup.assertFits("camera-sign-in", o)
     }
 
+    /** Sensitivity under the use, and gone under privacy: a small square and a tablet. */
+    private fun sensitivity(name: String, w: Int, h: Int) {
+        assumeTrue("set -Ps1MockupDir=<dir> to write the mock-ups", Mockup.dir != null)
+        size = w to h
+        shot("camera-sensitivity-$name", menu(Rig { it.sensitivity = 7 }.someoneWalksUp()))
+        shot("camera-sensitivity-$name-row", menu(Rig { it.sensitivity = 7 }.someoneWalksUp()), scrollTo = "Sensitivity", bottom = false)
+        shot("camera-sensitivity-$name-privacy", menu(Rig { it.privacy = true }))
+    }
+
+    @Test @Config(qualifiers = "w480dp-h480dp-mdpi") fun sensitivitySquare() = sensitivity("square", 480, 480)
+    @Test @Config(qualifiers = "w1280dp-h800dp-land-mdpi") fun sensitivityTablet() = sensitivity("tablet", 1280, 800)
+
     @Test
     fun mockups() {
         assumeTrue("set -Ps1MockupDir=<dir> to write the mock-ups", Mockup.dir != null)

@@ -247,6 +247,27 @@ test('an owner link from when agents could make one stops working, and nothing e
   }
 });
 
+test('an agent that looks at an unused session keeps it no longer, and gets no new invitation', limit, async () => {
+  const s = await start({ 'idle.mjs': [['guestMs = 7 * day', 'guestMs = 800']] });
+  try {
+    const key = await grant(s);
+    const headers = { Origin: s.origin, 'Content-Type': 'application/json' };
+    const { key: unused } = await (await fetch(s.origin + '/rooms', { method: 'POST', headers, body: '{}' })).json();
+    const end = async () => (await (await s.mf.dispatchFetch(s.origin + '/workspace')).json()).rooms.find((r) => r.key === unused).expires;
+    const before = await end();
+    await new Promise((resolve) => setTimeout(resolve, 1200));
+    const a = await raw(s.port, unused + ', delegate.' + key, { path: '/maintainer-events', origin: '' });
+    assert.equal((await a.until((d) => d.role === 'maintainer')).invite, undefined);
+    assert.equal(await end(), before);
+    // A person gets one, and with it the session its time.
+    const person = await raw(s.port, unused);
+    assert.equal(typeof (await person.until((d) => d.role === 'maintainer')).invite, 'string');
+    assert.ok((await end()) > before);
+  } finally {
+    await s.mf.dispose();
+  }
+});
+
 test('the owner is told that it was an agent who wants to keep their image', limit, async () => {
   const s = await start({
     // Stands in for an image the owner shared.

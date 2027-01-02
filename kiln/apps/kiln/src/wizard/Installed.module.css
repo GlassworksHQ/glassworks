@@ -25,4 +25,5 @@
   .item:not(.line) { grid-template-columns: 26px minmax(0, 1fr); }
   .act { grid-column: 2; margin-top: 8px; }
   .act > * { width: 100%; }
+  .more > :global(.btn) { width: 100%; }
 }

@@ -158,6 +158,8 @@
   "settings.rotation.portrait": "Portrait",
   "settings.rotation.portraitFlipped": "Portrait (retourné)",
   "settings.screen.auto": "Luminosité automatique",
+  "settings.screen.maxAuto": "Luminosité automatique maximale",
+  "settings.screen.maxAutoHint": "La luminosité maximale de l’écran quand il suit la lumière de la pièce",
   "settings.screen.brightness": "Luminosité",
   "settings.screen.byRoom": "Lumière ambiante",
   "settings.screen.enablePane": "Active le volet {title} pour l’utiliser",

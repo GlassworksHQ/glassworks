@@ -1001,7 +1001,7 @@ class ManageServer(
     }
 
     /** The Security page: the signed-in browsers ([mine] is this one's), the core's Security section, and this frame's cards. */
-    private fun securityResponse(code: Int, status: PanelStatus, viewer: ManagePages.Viewer, mine: String, notice: String?,
+    private fun securityResponse(code: Int, status: PanelStatus, viewer: ManagePages.Viewer, mine: String, notice: ManagePages.Notice?,
                                  usbQuery: String? = null, netQuery: String? = null, dialog: ManagePages.Dialog? = null,
                                  problem: String? = null, newToken: String? = null): HttpResponse {
         val body = pages.security(
@@ -1106,15 +1106,15 @@ class ManageServer(
         return if (checked == null || haBase()?.trim()?.trimEnd('/') != checked) null to manageText("manage.api.changed") else checked to null
     }
 
-    private fun sectionNotice(done: String?): String? = when (done) {
-        "gone" -> manageText("manage.change.gone")
-        "pending" -> manageText("manage.change.pending")
-        "installed" -> manageText("manage.shards.installed")
-        "updated" -> manageText("manage.shards.updated")
-        "catalogRefreshed" -> manageText("manage.shards.catalog.refreshed")
-        "catalogAdded" -> manageText("manage.shards.catalog.added")
-        "catalogRemoved" -> manageText("manage.shards.catalog.removed")
-        DONE_WIFI -> dev.glassworks.settings.WifiSettings.SWITCHING
+    private fun sectionNotice(done: String?): ManagePages.Notice? = when (done) {
+        "gone" -> ManagePages.Notice(manageText("manage.change.gone"), ManagePages.Notice.Tone.FAILED)
+        "pending" -> ManagePages.Notice(manageText("manage.change.pending"), ManagePages.Notice.Tone.WORKING)
+        "installed" -> ManagePages.Notice(manageText("manage.shards.installed"))
+        "updated" -> ManagePages.Notice(manageText("manage.shards.updated"))
+        "catalogRefreshed" -> ManagePages.Notice(manageText("manage.shards.catalog.refreshed"))
+        "catalogAdded" -> ManagePages.Notice(manageText("manage.shards.catalog.added"))
+        "catalogRemoved" -> ManagePages.Notice(manageText("manage.shards.catalog.removed"))
+        DONE_WIFI -> ManagePages.Notice(dev.glassworks.settings.WifiSettings.SWITCHING)
         else -> null
     }
 
@@ -1162,7 +1162,13 @@ class ManageServer(
         }
         // Then, for an offline code session on an action that needs someone at the panel, the code it shows.
         if (atPanel) codeGate(req, s, viewer, id, key, page, item as SettingsItem.Action, confirmed)?.let { return it }
-        val problem = apply(item, raw)
+        // − and + say which way, never a value: where that leads is read on the panel, where it's then set.
+        val step = req.form[ManageStage.STEP]?.takeIf { item is SettingsItem.Slider && "value" !in req.form }
+        val problem = if (step == null) apply(item, raw) else onMain { done ->
+            // On the panel's main thread: a value that can't be read is an answer, as a save that throws is.
+            val to = runCatching { ManageStage.stepped(item as SettingsItem.Slider, step) }.getOrNull()
+            if (to == null) done(SettingsChange.CANT_NOW) else SettingsChange.change(item, to, done)
+        }
         val did = if (item is SettingsItem.Action) "ran" else "changed"
         if (problem == PENDING) {
             event("${who(s)} $did $what (still applying)")
@@ -1397,7 +1403,7 @@ class ManageServer(
             "/settings" -> changeSetting(req, s, viewer)
             in ManageRemote.ACTIONS -> remoteAction(req, s)
             ManageBackup.RESTORE -> backup.restore(req, s.id, who(s))
-            ManageBackup.CANCEL -> backup.cancel(s.id)
+            ManageBackup.CANCEL -> backup.cancel(req, s.id)
             HA_ACCESS -> haAccess(s)
             HA_KEEP -> haKeep(req, s)
             HA_FORGET -> if (!haCalls.tryAcquire()) json(503, JSONObject().put("problem", BUSY))
@@ -1569,15 +1575,17 @@ class ManageServer(
         ) + PageShell.securityHeaders(), Redact.text(text).toByteArray(Charsets.UTF_8))
     }
 
-    private fun notice(done: String?): String? = OverviewAction.entries.firstOrNull { it.key == done }?.started ?: when (done) {
-        "reboot" -> manageText("manage.change.reboot")
-        "signedout" -> manageText("manage.change.logout")
-        "clientapproved" -> manageText("manage.security.clientApproved")
-        "clientdenied" -> manageText("manage.security.clientDenied")
-        "clientrevoked" -> manageText("manage.security.clientRevoked")
-        "failed" -> manageText("manage.change.failed")
-        "nocode" -> manageText("manage.code.rebootRequired")
-        else -> null
+    private fun notice(done: String?): ManagePages.Notice? = when (done) {
+        // The page doesn't notice when it's back, and says this again when it's loaded anew: the link is the way to the page without it.
+        "reboot" -> ManagePages.Notice(manageText("manage.change.reboot"), ManagePages.Notice.Tone.WORKING, again = true)
+        OverviewAction.RESTART.key -> ManagePages.Notice(OverviewAction.RESTART.started, ManagePages.Notice.Tone.WORKING, again = true)
+        "signedout" -> ManagePages.Notice(manageText("manage.change.logout"))
+        "clientapproved" -> ManagePages.Notice(manageText("manage.security.clientApproved"))
+        "clientdenied" -> ManagePages.Notice(manageText("manage.security.clientDenied"))
+        "clientrevoked" -> ManagePages.Notice(manageText("manage.security.clientRevoked"))
+        "failed" -> ManagePages.Notice(manageText("manage.change.failed"), ManagePages.Notice.Tone.FAILED)
+        "nocode" -> ManagePages.Notice(manageText("manage.code.rebootRequired"), ManagePages.Notice.Tone.FAILED)
+        else -> OverviewAction.entries.firstOrNull { it.key == done }?.let { ManagePages.Notice(it.started) }
     }
 
     // ------------------------------------------------------------------ checks and cookies

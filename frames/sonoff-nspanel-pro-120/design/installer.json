@@ -221,6 +221,7 @@
     }
   },
   "picker": {
+    "tell": "Tall, and the model name starts with NSPanel120.",
     "needs": [
       "A micro-USB to USB-A data cable (the only USB socket is inside the case)",
       "A small Phillips screwdriver and a plastic spudger for the back cover",

@@ -14,6 +14,29 @@ export function ReportPreview({ title, body }: Preview) {
   );
 }
 
+/** What is between backticks, as code. */
+const withCode = (text: string) => text.split('`').map((part, n) => (n % 2 ? <code key={n}>{part}</code> : part));
+
+/** The same for a text that GitHub shows as Markdown: its headings as headings, its code as code. Every word is as it will be posted. */
+export function IssuePreview({ title, body }: Preview) {
+  const t = useSetupT();
+  return (
+    <div className="report-preview" aria-label={t('report.previewLabel')}>
+      <b className="report-title">{title}</b>
+      {body.split('\n\n').map((part) => {
+        const [first = '', ...rest] = part.split('\n');
+        const heading = first.startsWith('### ');
+        return (
+          <div key={part}>
+            {heading && <h5>{first.slice(4)}</h5>}
+            <pre>{withCode((heading ? rest : [first, ...rest]).join('\n'))}</pre>
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
 export function CopyReport({ title, body, primary = false }: Preview & { primary?: boolean }) {
   const t = useSetupT();
   const [status, setStatus] = useState<'idle' | 'copied' | 'manual'>('idle');

@@ -91,6 +91,8 @@
   "camera.use.presence": "Alleen aanwezigheid",
   "camera.use.presenceDetail": "Wekt het scherm als iemand dichtbij komt. Er verlaat geen beeld het paneel.",
   "camera.use.title": "Cameragebruik",
+  "camera.sensitivity": "Gevoeligheid",
+  "camera.sensitivityDetail": "Verhoog deze als het paneel mensen mist. Verlaag deze als het wakker wordt terwijl er niemand is.",
   "camera.setup.use.presence": "Mensen opmerken",
   "camera.setup.use.presenceDetail": "Zet het scherm aan als je eraan komt. Er gaat geen beeld het paneel uit.",
   "camera.setup.use.camera": "Mensen opmerken en foto's maken",

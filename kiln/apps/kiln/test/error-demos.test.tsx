@@ -46,6 +46,8 @@ const TITLES: [Demo, string][] = [
   ['error-loader-copy', 'Kiln couldn’t save a copy of your panel’s startup software'],
   ['error-secure-boot', 'This panel only runs signed software'],
   ['error-not-this-panel', 'Kiln doesn\'t recognize this panel'],
+  ['error-wrong-chip', 'Check which panel you have'],
+  ['error-wrong-chip-known', 'Check which panel you have'],
   ['error-usb-unreliable', 'The two boot image reads didn’t match'],
   ['error-splash-logo', 'A startup logo is missing'],
   ['error-backup-verify', 'Kiln couldn’t verify the saved backup'],
@@ -76,7 +78,7 @@ describe('the error screen, one demo per failure', () => {
     render(<Wizard session={s} frame={s1PlusUi} base="/aqara-s1-plus" />);
     await act(() => enterDemo(s, s1Demo, which));
     expect(s.store.state.screen).toBe('error');
-    expect(document.querySelector('h2')?.textContent).toBe(title);
+    expect(document.querySelector('h1')?.textContent).toBe(title);
   }, 20_000);
 
   it('a failure after the new software is in place says so, as the session\'s own does (fail with installed)', async () => {

@@ -108,7 +108,7 @@ internal class AreaCamera(
             if (next != null) hasPicture = false
             feed = next?.let {
                 LiveCameraFeed(ctx, it, { ctx.store[it]?.entityPicture }, stream = live, host = host,
-                    fitMode = "cover", cardType = "area", still = still) { bitmap ->
+                    fit = CameraFit("cover"), cardType = "area", still = still) { bitmap ->
                     snapshotFailed = false
                     still.setImageBitmap(bitmap)
                     pictureReady()

@@ -323,10 +323,10 @@ export class AdbSetUp implements SetupSteps, WifiSteps {
   }
 
   async joinWifi(ssid: string, psk: string): Promise<void> {
+    if (!ssid) return; // the form asks for it (Wifi)
     const cur = this.d.phase();
     const base = cur.phase === 'wifi' ? cur : { phase: 'wifi' as const, status: '' };
     const step = (st: 'sent' | 'join' | 'ok' | 'err', error?: string) => this.d.show({ ...base, joining: { ssid, step: st, error } });
-    if (!ssid) { step('err', t('wifi.error.noNetwork')); return; }
     step('sent');
     const had = cur.phase === 'wifi' && !!cur.on || this.improv?.state === ImprovState.Provisioned;
     const succeeded = () => {

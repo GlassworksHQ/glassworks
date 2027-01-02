@@ -74,8 +74,7 @@
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
-.details summary,
-.optional summary {
+.details summary {
   cursor: pointer;
   font-size: 14px;
   width: fit-content;
@@ -83,17 +82,6 @@
   text-decoration: underline;
   text-underline-offset: 3px;
   text-decoration-color: var(--edge);
-}
-.optional label {
-  display: grid;
-  gap: 5px;
-  font-size: 14px;
-  margin: 7px 0;
-}
-.optional textarea {
-  min-height: 60px;
-  resize: vertical;
-  font: inherit;
 }
 .note {
   white-space: pre-wrap;
@@ -366,6 +354,28 @@
   margin: 0;
 }
 @media (max-width: 860px) {
+  .page :global(.link):not(p *) {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+  }
+  .page .brand,
+  .details summary {
+    min-height: 44px;
+  }
+  .details summary {
+    padding-block: 12px;
+  }
+  .consent {
+    padding-block: 12px;
+  }
+  .preference .consent {
+    padding-block: 0;
+  }
+  .logBox li {
+    align-items: center;
+    padding-block: 0;
+  }
   .preference .consent,
   .preference :global(.link) {
     min-height: 44px;

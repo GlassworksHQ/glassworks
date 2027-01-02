@@ -490,6 +490,45 @@ class SetupStateTest {
         assertEquals("cookie session", Triple(SetupFlow.HA, true, false), at(i.copy(onAuthPage = false, dashboardLoaded = true)))
     }
 
+    // ---- no network that Android knows, but Home Assistant still answers on the dashboard
+
+    private val stillAnswers = deskPanel(10 * min, haSeen = true, apiKey = true, hello = true)
+        .copy(online = false, offlineForMs = 5 * min, homeAnsweredAgoMs = 0)
+
+    @Test
+    fun aDashboardThatStillWorksIsNotCoveredByWifiSetup() {
+        assertTrue("as before without its answer", SetupState.decide(stillAnswers.copy(homeAnsweredAgoMs = null)).show)
+        val d = SetupState.decide(stillAnswers)
+        assertFalse(d.show)
+        assertTrue(d.homeAnswers)
+        // Wi-Fi setup that an earlier outage brought up goes, too.
+        assertFalse(SetupState.decide(stillAnswers.copy(showing = true)).show)
+        // Bluetooth setup that only started by itself doesn't bring it.
+        val improv = ImprovFacts(running = true, byItself = true, state = dev.glassworks.improv.ImprovState.AUTHORIZATION_REQUIRED)
+        assertFalse(SetupState.decide(stillAnswers.copy(improv = improv)).show)
+        assertTrue(SetupState.decide(stillAnswers.copy(improv = improv, homeAnsweredAgoMs = 1_000)).show)
+    }
+
+    @Test
+    fun theGraceStartsOnceThatConnectionIsLostToo() {
+        assertFalse(SetupState.decide(stillAnswers.copy(homeAnsweredAgoMs = 29_999)).show)
+        assertFalse("nothing answers now", SetupState.decide(stillAnswers.copy(homeAnsweredAgoMs = 29_999)).homeAnswers)
+        assertTrue(SetupState.decide(stillAnswers.copy(homeAnsweredAgoMs = 30_000)).show)
+        // Lost long before the network went: that one's grace counts.
+        assertFalse(SetupState.decide(stillAnswers.copy(offlineForMs = 10_000, homeAnsweredAgoMs = 5 * min)).show)
+    }
+
+    @Test
+    fun whoeverAsksForWifiSetupStillGetsIt() {
+        fun shows(i: SetupInputs) = SetupState.decide(i).let { it.show && it.step == SetupFlow.WIFI && !it.homeAnswers }
+        assertTrue("opened from Settings", shows(stillAnswers.copy(wifiSetupRequested = true)))
+        assertTrue("a join under way", shows(stillAnswers.copy(installer = InstallerWifi("Garden Shed", InstallerWifi.Phase.CONNECTING))))
+        assertTrue("Bluetooth setup somebody started", shows(stillAnswers.copy(improv = ImprovFacts(running = true, state = dev.glassworks.improv.ImprovState.AUTHORIZATION_REQUIRED))))
+        assertTrue("a fresh panel", shows(stillAnswers.copy(neverSetUp = true)))
+        assertTrue("no touch", shows(stillAnswers.copy(input = Input.NONE)))
+        assertFalse("behind the PIN, as ever", SetupState.decide(stillAnswers.copy(wifiSetupLocked = true, showing = true)).run { show || homeAnswers })
+    }
+
     // ---- Improv / installer Wi-Fi
 
     @Test

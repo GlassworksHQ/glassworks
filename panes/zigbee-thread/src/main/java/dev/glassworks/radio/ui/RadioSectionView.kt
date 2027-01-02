@@ -4,6 +4,7 @@
 
 package dev.glassworks.radio.ui
 
+import dev.glassworks.brand.Tokens
 import dev.glassworks.radio.radioText
 import dev.glassworks.ui.DetailRow
 import dev.glassworks.ui.Inter
@@ -777,35 +778,42 @@ private class Indeterminate(context: Context) : android.view.View(context) {
 
 /**
  * The centred confirmation dialog over the dimmed menu: the question, the consequence in plain words,
- * Cancel and the action, white (#63 D3: no icon row; a status colour is never a button).
+ * Cancel and the action, white (#63 D3: no icon row; a status colour is never a button). It looks as the settings'
+ * own sheet does (KioskSettingsOverlay's Sheet), which asks "Turn the radio off?" on the same page.
  */
 class RadioDialog(context: Context) : FrameLayout(context) {
-    private val s = SetupStyle(context)
+    private val g = Glass(context)
     private var answer: ((Boolean) -> Unit)? = null
     private var dismissed: (() -> Unit)? = null
-    private val title = s.text(23f, SetupStyle.TX, SetupStyle.MEDIUM)
-    private val body = s.text(16f, SetupStyle.MU, SetupStyle.REGULAR).apply { setLineSpacing(0f, 1.3f) }
-    private val yes = s.button("", accent = false).apply { setOnClickListener { close(true) } }
-    private val no = Glass(context).plain(radioText("radio.cancel")).apply { setOnClickListener { close(false) } }
+    private val title = g.heading(27f)
+    private val body = g.text(15f, Glass.MU).apply { setLineSpacing(0f, 1.2f) }
+    private val yes = pill(g.primary("")).apply { setOnClickListener { close(true) } }
+    private val no = pill(g.ghost("")).apply { setOnClickListener { close(false) } }
+    private val card = LinearLayout(context).apply {
+        orientation = LinearLayout.VERTICAL
+        background = g.surface(Tokens.R_DIALOG.toFloat(), SetupStyle.SHEET)
+        setPadding(g.px(26f), g.px(24f), g.px(26f), g.px(20f))
+        isClickable = true
+        addView(title)
+        addView(body, LinearLayout.LayoutParams(-1, -2).apply { topMargin = g.px(8f) })
+        addView(Wrap(context, g.px(10f), g.px(10f)).apply { addView(no); addView(yes) },
+            LinearLayout.LayoutParams(-2, -2).apply { topMargin = g.px(16f); gravity = Gravity.END })
+    }
 
     init {
-        setBackgroundColor(Color.argb(170, 0, 0, 0))
+        setBackgroundColor(Color.argb(148, 0, 0, 0))
         isClickable = true // nothing behind it reacts while it's up
         visibility = GONE
-        addView(LinearLayout(context).apply {
-            orientation = LinearLayout.VERTICAL
-            background = GradientDrawable().apply { cornerRadius = 24 * s.dp; setColor(SetupStyle.SHEET); setStroke(s.px(1f), SetupStyle.BD) }
-            setPadding(s.px(26f), s.px(24f), s.px(26f), s.px(22f))
-            isClickable = true
-            addView(title)
-            addView(body, LinearLayout.LayoutParams(-1, -2).apply { topMargin = s.px(8f) })
-            addView(LinearLayout(context).apply {
-                orientation = LinearLayout.HORIZONTAL
-                gravity = Gravity.END
-                addView(no, LinearLayout.LayoutParams(-2, -2).apply { marginEnd = s.px(10f) })
-                addView(yes)
-            }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = s.px(20f) })
-        }, LayoutParams(s.px(480f), -2, Gravity.CENTER))
+        addView(card, LayoutParams(g.px(WIDE_DP), -2, Gravity.CENTER).apply { topMargin = g.px(EDGE_DP); bottomMargin = g.px(EDGE_DP) })
+    }
+
+    private fun pill(b: TextView) = b.apply { setPadding(g.px(20f), g.px(14f), g.px(20f), g.px(14f)) }
+
+    /** As wide as the sheet, or the room less a margin on a narrow screen. */
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        if (MeasureSpec.getMode(widthMeasureSpec) != MeasureSpec.UNSPECIFIED)
+            card.layoutParams.width = minOf(g.px(WIDE_DP), MeasureSpec.getSize(widthMeasureSpec) - g.px(32f))
+        super.onMeasure(widthMeasureSpec, heightMeasureSpec)
     }
 
     val isOpen: Boolean get() = visibility == VISIBLE
@@ -822,9 +830,6 @@ class RadioDialog(context: Context) : FrameLayout(context) {
         title.text = a.title
         body.text = a.body
         yes.text = a.button
-        // One white button, also for Leave: the words say what it costs (#63 D3).
-        yes.setTextColor(SetupStyle.BG)
-        yes.background = GradientDrawable().apply { cornerRadius = 16 * s.dp; setColor(SetupStyle.TX) }
         visibility = VISIBLE
         bringToFront()
     }
@@ -842,6 +847,12 @@ class RadioDialog(context: Context) : FrameLayout(context) {
         visibility = GONE
         val a = answer; answer = null; dismissed = null
         a?.invoke(ok)
+    }
+
+    private companion object {
+        /** The settings sheet's width, and the room above and below. */
+        const val WIDE_DP = 560f
+        const val EDGE_DP = 24f
     }
 }
 

@@ -1,6 +1,7 @@
 // The Inbox tab: private Kiln reports, with the list beside the open one, and the shared install counts.
 import { part } from './uplight.mjs';
-import { digest, maxBoot, open as canWrite, optionsFor, reportId } from './kiln-report.mjs';
+import { repository } from './public-issue.mjs';
+import { atTime, digest, maxBoot, maxReports, open as canWrite, optionsFor, renews, reportId } from './kiln-report.mjs';
 import { installs } from './install-trends.mjs';
 
 const root = document.getElementById('inbox');
@@ -8,6 +9,13 @@ const view = document.getElementById('kilnView');
 const status = document.getElementById('kilnState');
 const box = document.getElementById('kilnList');
 const date = (at) => new Date(at).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
+const issueLink = (number) => {
+  const a = part('a', '#' + number + ' on GitHub ↗', 'link');
+  a.href = 'https://github.com/' + repository + '/issues/' + number;
+  a.target = '_blank';
+  a.rel = 'noreferrer';
+  return a;
+};
 const flags = { new: 'New', opened: 'Opened', waiting: 'Waiting', updated: 'Updated', replied: 'Replied' };
 const questions = {
   blocks: [
@@ -62,8 +70,18 @@ let generation = 0;
 // The report that was asked for last, and the generation it was asked in.
 let wanted = { id: '', turn: 0 };
 let listing = 0;
-let expireTimer;
-let listTimer;
+/** They stop the timer for the open report's end, and for the next end in the list. */
+let stopExpiry = () => {};
+/** The open report's end, while it waits for the one somebody is on the way to. */
+let overdue;
+/** Whether another report was asked for and isn't here yet. */
+const leaving = (id) => wanted.turn === generation && wanted.id !== id;
+let stopList = () => {};
+/**
+ * When to look again at something that ends then. Gather just gave it to us, so if that is over already, this computer's clock
+ * runs ahead. It would ask again and again at once.
+ */
+const notPast = (time) => (time > Date.now() ? time : Date.now() + 30_000);
 function button(label, fn, cls) {
   const b = part('button', label, cls);
   b.type = 'button';
@@ -87,13 +105,29 @@ function block(title) {
   return box;
 }
 
-/** While Gather can't read answers by email: since when, and how many were given up. */
+/** Why an answer by email was dropped (`dropped` in the Worker's inbox.mjs), after its number. */
+const reasons = {
+  sender: 'from an address other than the one we wrote to',
+  from: 'without one clear sender',
+  checks: 'didn’t pass the sender checks',
+  automatic: 'sent automatically',
+  own: 'from our own domain',
+};
+/** While Gather can't read answers by email: since when, and how many were given up. And how many it dropped. */
 let unread = null;
-function unreadNotice({ since, lost, last }) {
+function unreadNotice({ since, lost, last, above, aboveLast, dropped }) {
   const now = since ? `Gather can’t read answers by email since ${date(since)}: Resend refuses its key. Set a new RESEND_READ_KEY.` : '';
   const many = lost === 1 ? '1 answer by email wasn’t read' : `${lost} answers by email weren’t read`;
   const before = lost ? `${many}, the last one on ${date(last)}. Resend keeps them for 30 days: replay their events there, under Webhooks.` : '';
-  return part('p', [now, before].filter(Boolean).join(' '), 'unread');
+  const some = above === 1 ? '1 answer by email came' : `${above} answers by email came`;
+  const full = above
+    ? `${some} when Resend’s quota was used up, the last one on ${date(aboveLast)}, and Resend doesn’t let us read ${above === 1 ? 'it' : 'them'}. That may take a bigger plan. Then replay the events there, under Webhooks, within 30 days.`
+    : '';
+  const counts = Object.entries(dropped ?? {});
+  const total = counts.reduce((sum, [, n]) => sum + n, 0);
+  const why = counts.map(([name, n]) => `${n} ${reasons[name] ?? 'for another reason'}`).join(', ');
+  const gone = total ? `${total === 1 ? '1 answer by email was' : `${total} answers by email were`} dropped in the last 30 days: ${why}.` : '';
+  return part('p', [now, before, full, gone].filter(Boolean).join(' '), 'unread');
 }
 async function api(path, action, binary = false) {
   if (path !== '' && !/^\/[0-9a-f]{32}(?:\/boot)?$/.test(path)) throw Error('Invalid receipt reference');
@@ -108,11 +142,11 @@ async function api(path, action, binary = false) {
   });
   if (!r.ok) throw Object.assign(Error('Report not available'), { status: r.status });
   if (path === '' && !action) unread = JSON.parse(r.headers?.get('X-Unread-Answers') ?? 'null');
-  return binary ? r : r.json();
+  return binary || r.status === 204 ? r : r.json();
 }
 
 function close(stop = true) {
-  clearTimeout(expireTimer);
+  stopExpiry();
   if (stop) generation++;
   current = '';
   root.classList.remove('reading');
@@ -306,20 +340,25 @@ const unmailed = (r) =>
   `Your last message wasn’t emailed. A report gets five emails${r.answers ? ' until its owner answers by email' : ''}. They can still read it in Kiln.`;
 
 function display(r) {
-  clearTimeout(expireTimer);
+  stopExpiry();
+  overdue = undefined;
   current = shown = r.id;
   generation++;
   status.textContent = '';
   if (!canWrite(r)) drafts.delete(r.id);
   // An expired report leaves the page too, also while another tab is open.
-  expireTimer = setTimeout(
-    () => {
-      if (!trends) return failure({ status: 410 });
-      drafts.delete(r.id);
-      current = '';
-    },
-    Math.max(0, r.expires - Date.now()),
-  );
+  const ends = () => {
+    // Its owner may have used it meanwhile, and then it's still there.
+    if (renews(r)) {
+      if (leaving(r.id)) overdue = ends;
+      else if (!trends) void read(r.id);
+      return;
+    }
+    if (!trends) return failure({ status: 410 });
+    drafts.delete(r.id);
+    current = '';
+  };
+  stopExpiry = atTime(notPast(r.expires), ends);
   const columns = part('div', '', 'columns'),
     facts = part('div', '', 'stack'),
     aside = part('aside', '', 'stack');
@@ -350,14 +389,19 @@ function display(r) {
     facts.append(box);
   }
   if (canWrite(r)) facts.append(requestChoices(r));
+  if (r.issue) facts.append(publicIssue(r));
   const visibility = block('Access and expiry');
   visibility.append(
     part(
       'p',
       'Only the owner, signed-in maintainers and their authorized coding agents. Room invitations give no access.',
     ),
-    part('p', 'Deleted ' + date(r.expires) + '. Downloaded copies cannot be recalled.'),
+    part(
+      'p',
+      'Deleted ' + date(r.expires) + (renews(r) ? ', a month after the last activity. Reading it here doesn’t count.' : '.') + ' Downloaded copies cannot be recalled.',
+    ),
   );
+  visibility.append(removal(r));
   aside.append(...replyBox(r), visibility);
   columns.append(facts, aside);
   const back = part('button', '← All reports', 'link back');
@@ -369,8 +413,51 @@ function display(r) {
     drawList();
     box.querySelector('[data-id="' + id + '"]')?.focus();
   };
-  view.replaceChildren(back, part('h1', r.title), part('p', 'Received ' + date(r.created)), columns);
+  const received = ['Received ' + date(r.created), r.reference, r.unlisted && 'New device: it isn’t in our list yet'];
+  view.replaceChildren(back, part('h1', r.title), part('p', received.filter(Boolean).join(' · ')), columns);
   mark();
+}
+
+/** The public issue about a report whose owner saw what it says. Nothing of the report goes in it. */
+function publicIssue(r) {
+  const { state, number, down } = r.issue;
+  const box = block('Public issue');
+  const open = (label) => button(label, () => change(r, { op: 'issue' }));
+  if (number) {
+    const what = {
+      open: 'Open. It counts every report of this problem.',
+      completed: canWrite(r) ? 'Closed as fixed. Its owner wasn’t told yet: reply to them here.' : 'Closed as fixed.',
+      ended: 'Closed without a fix. There is no new one for this problem.',
+    };
+    box.append(part('p', what[state]), issueLink(number));
+  } else if (state === 'waits')
+    box.append(
+      part('p', down ? 'Not opened yet: GitHub didn’t answer. Gather tries again by itself.' : 'Not opened yet. It opens in a minute, or later if there were 3 new ones this hour or 10 today.'),
+      open(down ? 'Try again now' : 'Open it now'),
+    );
+  else box.append(part('p', 'This report has no known cause or is mostly about its owner’s own setup, so none opens by itself. It would say exactly this:'), part('pre', r.issueText.title + '\n\n' + r.issueText.body), open('Open a public issue'));
+  return box;
+}
+
+/** Deletes a report after one more press, for its owner too. */
+function removal(r) {
+  const box = part('div', '', 'removal');
+  const ask = button('Delete report', () => {
+    const now = button('Delete now', async () => {
+      await api('/' + r.id, { op: 'delete' });
+      drafts.delete(r.id);
+      if (current === r.id) {
+        forget();
+        if (!trends) status.textContent = 'The report is deleted.';
+      }
+      void list();
+    });
+    const keep = button('Keep it', () => box.replaceChildren(ask));
+    box.replaceChildren(part('p', 'Delete this report for its owner too? They aren’t told, and it can’t be undone.'), now, keep);
+    keep.focus();
+  });
+  box.append(ask);
+  return box;
 }
 
 function intro() {
@@ -385,7 +472,20 @@ function intro() {
 const mark = () => {
   for (const row of box.querySelectorAll('.row')) row.setAttribute('aria-current', String(row.dataset.id === current));
 };
+// For a long list, or a reference somebody mentions. It stays the same field, so a refresh doesn't take what's in it.
+const find = part('input', '', 'find');
+find.type = 'search';
+find.placeholder = 'Find a reference or device';
+find.setAttribute('aria-label', find.placeholder);
+find.oninput = () => {
+  const words = find.value.trim().toLowerCase();
+  for (const row of box.querySelectorAll('.row')) row.parentElement.hidden = !(row.textContent + ' ' + row.dataset.frame).toLowerCase().includes(words);
+};
+/** Its public issue in a few words. */
+const issueOf = ({ issue, status }) =>
+  issue?.state === 'waits' ? 'Issue not opened yet' : issue?.state === 'completed' && status !== 'replied' ? `#${issue.number} fixed, not told yet` : issue?.number && '#' + issue.number;
 function drawList() {
+  const finding = document.activeElement === find;
   const focused = box.contains(document.activeElement) && document.activeElement.dataset.id;
   box.replaceChildren(
     ...rows.map((row) => {
@@ -394,7 +494,10 @@ function drawList() {
       b.dataset.id = row.id;
       b.onclick = () => void read(row.id);
       const summary = part('span', '', 'summary');
-      summary.append(part('b', row.frame), part('small', row.subject));
+      const about = [row.reference, row.works && 'It works', row.unlisted && 'New device', issueOf(row)].filter(Boolean).join(' · ');
+      // Its id isn't shown, but somebody may look for it.
+      b.dataset.frame = row.frame;
+      summary.append(part('b', row.title ?? row.frame), part('small', row.subject), ...(about ? [part('small', about)] : []));
       b.append(part('span', flags[row.status], 'flag ' + row.status), part('time', date(row.created)), summary);
       const item = part('div');
       item.role = 'listitem';
@@ -402,8 +505,15 @@ function drawList() {
       return item;
     }),
   );
+  if (rows.length > 5 || find.value) {
+    box.prepend(find);
+    find.oninput();
+    if (finding) find.focus();
+  }
   if (!rows.length)
-    box.append(part('p', 'No active reports. An owner can send one from a stopped install in Kiln.'));
+    box.append(part('p', 'No active reports. An owner can send one from any step in Kiln.'));
+  if (rows.length > maxReports * 0.75)
+    box.prepend(part('p', `The inbox holds ${rows.length.toLocaleString()} of ${maxReports.toLocaleString()} reports. Once it’s full, it takes no new ones.`, 'unread'));
   if (unread) box.prepend(unreadNotice(unread));
   if (focused) box.querySelector('[data-id="' + focused + '"]')?.focus();
   mark();
@@ -422,12 +532,9 @@ async function list(quiet = false) {
     const gone = !!current && !rows.some((row) => row.id === current);
     if (gone) forget();
     drawList();
-    clearTimeout(listTimer);
+    stopList();
     if (rows.length)
-      listTimer = setTimeout(
-        () => void list(),
-        Math.max(100, Math.min(...rows.map((r) => r.expires)) - Date.now()),
-      );
+      stopList = atTime(notPast(rows.reduce((first, r) => Math.min(first, r.expires), Infinity)), () => void list());
     return !gone;
   } catch (e) {
     if (before === listing && !quiet) failure(e);
@@ -454,6 +561,10 @@ async function read(id) {
     if (before !== generation) return;
     wanted.id = current;
     failure(e, id);
+    // The one that is still open may have ended meanwhile.
+    const late = overdue;
+    overdue = undefined;
+    if (current) late?.();
   }
 }
 async function counts() {
@@ -511,12 +622,13 @@ export function update(page) {
 export function clear() {
   host = undefined;
   close();
-  clearTimeout(listTimer);
+  stopList();
   listing++;
   rows = [];
   shown = '';
   news = false;
   drafts.clear();
+  find.value = '';
   for (const part of [box, view, status]) part.replaceChildren();
 }
 document.getElementById('kilnRefresh').onclick = () =>

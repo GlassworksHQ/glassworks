@@ -29,6 +29,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
+import dev.glassworks.esphome.EspHomeLog
 import dev.glassworks.esphome.ApiServer
 import dev.glassworks.esphome.ActionCall
 import dev.glassworks.esphome.ApiAction
@@ -339,7 +340,19 @@ class AssistPaneTest {
             assertEquals(why, "1.0 s", wait.shownState())
         }
         p.playRepliesOn("")
-        nothingToSet("this panel")
+        val lines = java.util.Collections.synchronizedList(ArrayList<String>())
+        val sink = EspHomeLog.sink
+        EspHomeLog.sink = EspHomeLog.Sink { _, _, msg, _ -> lines += msg }
+        try {
+            nothingToSet("this panel")
+            p.entities().single { it.objectId == "reply_speaker" }.command(ProtoMessage(ProtoWriter().string(2, "kitchen_speaker").toByteArray()))
+        } finally {
+            EspHomeLog.sink = sink
+        }
+        assertEquals("not a media player", "", prefs.replySpeaker)
+        for (name in listOf("After a question", "Extra wait after a reply", "Play replies on")) {
+            assertTrue("$name: the Log says so: $lines", lines.any { it.startsWith("$name: ") && it.endsWith("Nothing changed") })
+        }
         speaker("media_player.den", PLAYS)
         nothingToSet("Home Assistant hasn't said what it is")
         link.players = listOf("tv" to "", "den" to "", "sonos" to "sonos").joinToString { (id, from) ->

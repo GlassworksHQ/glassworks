@@ -208,8 +208,9 @@ describe('Kiln\'s sign-in', () => {
     await k.steps.homeAssistant();
     k.steps.signIn('http://192.0.2.20:8123');
     expect(k.openTab).toHaveBeenCalledTimes(1); // before any await: inside the click
-    expect(k.phase()).toMatchObject({ phase: 'ha', signingIn: true, note: expect.stringMatching(/window that opened.*moves on by itself/) });
+    expect(k.phase()).toMatchObject({ phase: 'ha', signingIn: true, note: 'Sending the address to the panel…' });
     await vi.waitFor(() => expect(k.win.location.href).toBe('http://192.0.2.10:8099/signin/continue?then=kiln'));
+    expect(k.phase()).toMatchObject({ note: expect.stringMatching(/window that opened.*moves on by itself/) });
     expect(p.st.ha.url).toBe('http://192.0.2.20:8123');
     k.steps.close();
   });
