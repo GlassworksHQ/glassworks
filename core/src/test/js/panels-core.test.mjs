@@ -164,9 +164,28 @@ test("a panel's sleep mode goes along without the old rows it replaced", () => {
   assert.deepEqual(sent(sleeper('off', 300, 'off'), sleeper('none', 0, 'off')), [['sleep_mode', 'off'], [IDLE, '300']]);
   assert.deepEqual(sent(sleeper('off', 300, 'off'), sleeper('off', 300, 'on')), [], 'the old switch alone would keep the screen on');
   assert.deepEqual(sent(sleeper('none', 0, 'off'), sleeper('off', 300, 'on')), [['sleep_mode', 'none']]);
-  const { rows, same } = plan(sleeper('dim', 300, 'on', '0'), sleeper(null, 0, 'off'));
-  assert.deepEqual(rows.map((r) => [r.key, r.state]), [['sleep_mode', 'missing'], [IDLE, 'send'], [WAKE, 'send'], ['dim_brightness', 'missing']], 'a panel from before it still gets them');
-  assert.equal(same, 0);
+});
+
+test("a dimming panel's sleep settings stay off one that can't dim, and the page says so", () => {
+  const noDim = sleeper('off', 60, 'on');
+  noDim.sections[0].items[0].options = [['off', 'Off'], ['none', 'None']];
+  for (const to of [sleeper(null, 0, 'off'), sleeper(null, 120, 'on'), noDim]) {
+    const { rows } = plan(sleeper('dim', 300, 'on', '0'), to);
+    assert.deepEqual(rows.filter((r) => r.key !== 'dim_brightness').map((r) => [r.key, r.label, r.state]), [['sleep_mode', 'Screen › Sleep mode', 'cantDim']]);
+  }
+  assert.deepEqual(sent(sleeper('off', 300, 'on'), sleeper(null, 0, 'off')), [[IDLE, '300'], [WAKE, 'on']], 'one that turns off still brings them');
+});
+
+test("what a panel can't dim and what is each panel's own each say their own reason", () => {
+  const from = sleeper('dim', 300, 'on', '0'), to = sleeper(null, 120, 'on');
+  const turned = { ...choice('Rotation', 'left', ['left', 'right']), copy: false };
+  for (const p of [from, to]) p.sections[0].items.push({ ...turned });
+  const said = () => plan(from, to).rows.filter((r) => r.key !== 'dim_brightness').map((r) => [r.key, r.state, r.why]);
+  const both = [['sleep_mode', 'cantDim', undefined], ['Rotation', 'own', words.ownRotation]];
+  assert.deepEqual(said(), both);
+  from.sections[0].items.find((i) => i.key === 'sleep_mode').copy = false;
+  from.sections[0].items.find((i) => i.key === IDLE).copy = false;
+  assert.deepEqual(said(), both, "a sleep row says that it can't dim, whatever else holds it back");
 });
 
 test('a panel from before Sleep mode means Off when its screen turns off, None when it stays on', () => {
@@ -188,8 +207,8 @@ class Screen {
   }
   sleeps() { if (this.v < 1.3 || this.mode !== 'dim') this.mode = 'presence'; }
   set(key, value) {
-    if (key === IDLE) { this.idle = Number(value); if (this.idle > 0) this.sleeps(); }
-    else if (key === WAKE) { if (value === 'on') { this.sleeps(); this.wake = true; } else this.mode = 'always'; }
+    if (key === IDLE) { this.idle = Number(value); if (this.idle > 0) this.sleeps(); else if (this.v >= 1.3) this.mode = 'always'; }
+    else if (key === WAKE) { if (value === 'on') { if (this.v < 1.3 || this.idle > 0) this.sleeps(); this.wake = true; } else this.mode = 'always'; }
     else if (key === 'sleep_mode' && value === 'none') this.mode = 'always';
     else if (key === 'sleep_mode') { this.idle ||= 120; this.mode = value === 'dim' ? 'dim' : 'presence'; this.wake = true; }
   }
@@ -212,8 +231,8 @@ test("after a copy the other panel's screen does what this one's did", () => {
   for (const [f, from] of Object.entries(sources)) for (const [t, make] of Object.entries(targets)) {
     const to = make();
     for (const [key, value] of sent(from().rows, to.rows)) to.set(key, value);
-    // 1.2.0 can't dim: with nobody there it turns off, the nearest it has.
-    const want = from().does === 'dim' && to.v < 1.3 ? 'off' : from().does;
+    // 1.2.0 can't dim: it goes on as it did.
+    const want = from().does === 'dim' && to.v < 1.3 ? make().does : from().does;
     if (to.does !== want) wrong.push(`${f} onto ${t}: ${to.does}, not ${want}`);
   }
   assert.deepEqual(wrong, []);

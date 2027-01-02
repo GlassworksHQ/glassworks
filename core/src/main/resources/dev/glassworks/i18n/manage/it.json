@@ -342,6 +342,7 @@
   "manage.panels.busy": "Occupato",
   "manage.panels.canceled": "Accesso annullato.",
   "manage.panels.cant": "{name} non può assumere questo valore. Non viene inviato.",
+  "manage.panels.cantDim": "{name} non può attenuare lo schermo, quindi il suo comportamento quando è inattivo resta com’è.",
   "manage.panels.cantReach": "Impossibile raggiungere {name}.",
   "manage.panels.checking": "Il pannello sta verificando altri accessi con Home Assistant. Riprova tra un momento.",
   "manage.panels.confirm": "Modifica anche queste impostazioni",

@@ -2050,7 +2050,9 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
         if (fromNewIntent) applySetupPreview(intent)
         if (intent.hasExtra("zoom")) {
             val zoom = intent.getFloatExtra("zoom", 0f)
-            if (KioskPrefs.zoomFits(zoom)) {
+            if (zoom == prefs.zoom) {
+                // It's that already: several of the same can come while the app is on its way to restart for the first.
+            } else if (KioskPrefs.zoomFits(zoom)) {
                 prefs.zoom = zoom
                 needsRestart = true
             } else {
@@ -2770,7 +2772,10 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
         // A new grant can add a foreground type (microphone on Android 14+): KioskService takes it on start.
-        if (grantResults.any { it == PackageManager.PERMISSION_GRANTED }) KioskService.start(this)
+        if (grantResults.any { it == PackageManager.PERMISSION_GRANTED }) {
+            KioskService.start(this)
+            runtime.extensions?.permissionGranted()
+        }
         if (requestCode == REQ_HOTSPOT) {
             if (grantResults.isNotEmpty() && grantResults.all { it == PackageManager.PERMISSION_GRANTED } && !wifiSetupLocked()) glassworks.setupHotspot?.ask()
             refreshSetup()

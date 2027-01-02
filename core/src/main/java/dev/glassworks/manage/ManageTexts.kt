@@ -102,6 +102,7 @@ internal fun panelWords(): JSONObject {
         put("unsupported", manageText("manage.panels.unsupported"))
         put("withOthers", manageText("manage.backup.withOthers"))
         put("cant", manageText("manage.panels.cant"))
+        put("cantDim", manageText("manage.panels.cantDim"))
         put("restart", manageText("manage.panels.restart"))
         put("copyTo", manageText("manage.panels.copyTo"))
         put("questions", manageText("manage.panels.questions"))

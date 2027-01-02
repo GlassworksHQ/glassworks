@@ -342,6 +342,7 @@
   "manage.panels.busy": "Busy",
   "manage.panels.canceled": "Sign-in canceled.",
   "manage.panels.cant": "{name} can't take this value. It isn't sent.",
+  "manage.panels.cantDim": "{name} can't dim its screen, so what its screen does when idle stays as it is.",
   "manage.panels.cantReach": "Can't reach {name}.",
   "manage.panels.checking": "It is busy asking Home Assistant about other sign-ins. Try again in a moment.",
   "manage.panels.confirm": "Change them too",

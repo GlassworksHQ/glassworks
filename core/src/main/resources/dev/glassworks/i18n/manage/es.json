@@ -342,6 +342,7 @@
   "manage.panels.busy": "Ocupado",
   "manage.panels.canceled": "Inicio de sesión cancelado.",
   "manage.panels.cant": "{name} no admite este valor. No se enviará.",
+  "manage.panels.cantDim": "{name} no puede atenuar la pantalla, así que lo que hace en reposo se queda como está.",
   "manage.panels.cantReach": "No se puede conectar con {name}.",
   "manage.panels.checking": "El panel está consultando otros inicios de sesión con Home Assistant. Inténtalo de nuevo en un momento.",
   "manage.panels.confirm": "Cambiarlos también",

@@ -103,8 +103,12 @@ class ShardPane(
     /** The shard's id, from its manifest. */
     val shardId: String get() = loaded.id
 
-    /** Whether its manifest declares the camera: Android's permission is asked for while it's on. */
-    val usesCamera: Boolean get() = "camera" in loaded.uses
+    /** Whether it may use the camera: Android's permission is asked for while it's on. */
+    val usesCamera: Boolean get() = loaded.may("camera")
+    private val declaresCamera get() = "camera" in loaded.uses
+
+    /** Its switch for the camera says what stands in the way, Android's permission too: it looks again. */
+    fun permissionGranted() { loaded.switches["camera"]?.let { deliver(ShardEvent.SettingChanged(it)) } }
 
     /** The class loader its code runs in. */
     val classLoader: ClassLoader get() = loaded.loader
@@ -171,7 +175,7 @@ class ShardPane(
             Language.addListener(languageListener)
             services.microphone.addListener(microphoneListener)
             // Only a shard that declares the camera hears of it: one built before Claim.Kind.CAMERA never does.
-            if (usesCamera) services.camera.addListener(cameraListener)
+            if (declaresCamera) services.camera.addListener(cameraListener)
             services.started(loaded.id)
             EspHomeLog.i("Shard ${loaded.id} started")
             // It runs now: the current values of what it listened for during its start reach it.
@@ -179,7 +183,7 @@ class ShardPane(
             // What the panel already told the panes: someone else holding the speaker or the microphone, and the volume.
             if (synchronized(othersHolding) { othersHolding.isNotEmpty() }) deliver(ShardEvent.ClaimHeld(Claim.Kind.SPEAKER, true))
             microphoneChanged(services.microphone.holding)
-            if (usesCamera) cameraChanged(services.camera.holding)
+            if (declaresCamera) cameraChanged(services.camera.holding)
             lastGain?.let { deliver(ShardEvent.VolumeGain(it.gain, it.level)) }
         }
     }
@@ -366,9 +370,9 @@ class ShardPane(
     /** What this shard gets from the panel. */
     private inner class PanelContext : ShardContext {
         override val theme = PanelShardTheme(services.context.applicationContext)
-        override val screensaver = IdleHost(loaded.id, loaded.name, "network" in loaded.uses,
+        override val screensaver = IdleHost(loaded.id, loaded.name, loaded.may("network"),
             starting = { starting }, guard = { block -> guard("screensaver", block) })
-        override val microphone = services.microphone.Handle("microphone" in loaded.uses)
+        override val microphone = services.microphone.Handle(loaded.may("microphone"))
         override val overlays = services.overlays.Host(loaded.id, loaded.name, microphone.takeIf { loaded.id == "intercom" }) {
             guard("onDismissed", it)
         }
@@ -388,7 +392,7 @@ class ShardPane(
         override val peers: dev.glassworks.shard.PeerDirectory = services.peers(loaded.id)
         // Its analyzer is the shard's code, guarded like the rest; its frames stopping or coming back is a ClaimHeld to it.
         override val camera = services.camera.Handle(
-            loaded.id, "camera" in loaded.uses,
+            loaded.id, declaresCamera, allowed = { usesCamera },
             guard = { block -> guard("analyze") { block() } },
             selfLost = { lost -> main.post { deliver(ShardEvent.ClaimHeld(Claim.Kind.CAMERA, lost)) } },
         )

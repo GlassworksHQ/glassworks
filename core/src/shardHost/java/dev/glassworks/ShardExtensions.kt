@@ -94,6 +94,8 @@ internal abstract class ShardExtensions(protected val runtime: Glassworks) : Pan
             emptyList()
         }
 
+    override fun permissionGranted() = active.forEach { it.permissionGranted() }
+
     override fun voiceChanged(state: String) {
         panel?.voiceChanged(state)
     }

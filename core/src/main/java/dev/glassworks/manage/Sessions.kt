@@ -11,6 +11,9 @@ import java.security.MessageDigest
 import java.security.SecureRandom
 import java.util.Base64
 
+/** Who is signed in to the Manage page, in the files folder. It is there only once somebody has been. */
+internal const val SESSIONS_FILE = "manage/sessions.json"
+
 /** How a browser signed in to the Manage page. */
 enum class SignedInWith { HOME_ASSISTANT, PANEL_CODE }
 

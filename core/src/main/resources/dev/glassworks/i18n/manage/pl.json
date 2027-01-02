@@ -342,6 +342,7 @@
   "manage.panels.busy": "Zajęty",
   "manage.panels.canceled": "Logowanie anulowane.",
   "manage.panels.cant": "{name} nie przyjmie tej wartości. Nie została wysłana.",
+  "manage.panels.cantDim": "{name} nie może przyciemniać ekranu, więc jego zachowanie w czasie bezczynności zostaje bez zmian.",
   "manage.panels.cantReach": "Brak połączenia z {name}.",
   "manage.panels.checking": "Jest zajęty pytaniem Home Assistant o inne logowania. Spróbuj ponownie za chwilę.",
   "manage.panels.confirm": "Zmień je też",

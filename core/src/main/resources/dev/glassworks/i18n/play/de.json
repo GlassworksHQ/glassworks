@@ -1,9 +1,14 @@
 {
+  "play.shards.allow": "Erlauben",
+  "play.shards.allowAsk": "Darf {name} das nutzen: {uses}?",
+  "play.shards.allowDetail": "Glassworks startet neu, um das zu übernehmen.",
   "play.shards.description.gestures": "Touch-Gesten, die Home Assistant informieren, die Ansicht wechseln oder Assist starten.",
   "play.shards.description.intercom": "Sprach- und Videoanrufe zwischen Panels und eine optionale Taste für Home Assistant bei Anrufen der SIP-Türstation.",
   "play.shards.description.mcp": "Lokaler MCP-Server mit gezielten Zugriffsrechten für die Diagnose und Verwaltung des Panels über die Manage API von Core.",
   "play.shards.description.nowplaying": "Zeigt im Vollbild, was ein Mediaplayer spielt, mit Cover, Wiedergabetasten und Songtext.",
   "play.shards.description.photos": "Deine Fotos und Immich-Videos als Bildschirmschoner des Panels, mit Uhr und Nachtmodus, oder nur eine große Uhr.",
   "play.shards.from": "Von Glassworks · in diese App eingebaut",
-  "play.shards.intro": "Diese Shards sind in dieser Glassworks-Version aus Google Play enthalten und werden mit ihr aktualisiert. Schalte einen ein, um ihn zu starten."
+  "play.shards.intro": "Diese Shards sind in dieser Glassworks-Version aus Google Play enthalten und werden mit ihr aktualisiert. Schalte einen ein, um ihn zu starten.",
+  "play.shards.more": "Diese Version kann auch nutzen: {uses}",
+  "play.shards.moreDetail": "{name} funktioniert auch ohne. Zugriff gibt es erst, wenn du ihn hier erlaubst oder in den Einstellungen von {name} einschaltest."
 }

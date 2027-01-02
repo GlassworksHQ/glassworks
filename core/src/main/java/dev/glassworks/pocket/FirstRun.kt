@@ -184,7 +184,7 @@ object FirstRun {
     private fun offered(context: Context) = parts(context) != null
 
     private fun facts(context: Context) =
-        Facts(offered = true, touch = touch(context), wall = wall(), known = known(), prepared = prepared(context), setUp = setUp(KioskPrefs(context)))
+        Facts(offered = true, touch = touch(context), wall = wall(), known = known(), prepared = prepared(context), setUp = setUp(KioskPrefs(context)) || onManage(context))
 
     private fun log(f: Facts) { Log.i(TAG, "First run: touch=${f.touch} wall=${f.wall} known=${f.known} prepared=${f.prepared} setUp=${f.setUp}") }
 
@@ -194,7 +194,10 @@ object FirstRun {
      */
     private fun setUp(kiosk: KioskPrefs): Boolean =
         // [KioskPrefs.lanSetupOver]: Home Assistant has added it, or it has a PIN.
-        kiosk.hasAuth || showedDashboard(kiosk) || SetupState.setUpBefore(kiosk.haBase != null && !found(kiosk), kiosk.lanSetupOver, kiosk.apiEncryption, kiosk.haSetupSkipped)
+        kiosk.hasAuth || showedDashboard(kiosk) || kiosk.usedAsPanel || SetupState.setUpBefore(kiosk.haBase != null && !found(kiosk), kiosk.lanSetupOver, kiosk.apiEncryption, kiosk.haSetupSkipped)
+
+    /** Somebody has signed in to the panel's Manage page, with the code on its screen. */
+    private fun onManage(context: Context) = java.io.File(context.filesDir, dev.glassworks.manage.SESSIONS_FILE).exists()
 
     /**
      * Home Assistant's page has been up here, signed in. Someone may have done that in the page itself, or their network is

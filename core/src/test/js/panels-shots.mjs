@@ -972,6 +972,23 @@ async function exact(part) {
     assert.equal(item(B, 'assist', 'Wake word').value, 'hey_jarvis');
   });
 
+  // One panel dims and the other can't: the sleep settings stay, and that row and each panel's own say why.
+  await check('exact', "what can't be copied says why", async () => {
+    await fresh('settings');
+    const mode = (value, ids) => ({ key: 'sleep_mode', title: 'Sleep mode', kind: 'choice', value, shown: { dim: 'Dim', off: 'Screen off' }[value], options: ids.map((i) => [i, i]) });
+    const at = (host) => panels[host].sections.find((s) => s.id === 'screen').items;
+    at(K).unshift(mode('dim', ['off', 'dim', 'none']));
+    at(B).unshift(mode('off', ['off', 'none']));
+    await js('window.gwMinute()');
+    await js("document.querySelector('[data-f=copy]').click()");
+    const why = (name) => js(`[...document.querySelectorAll('#gw-copy .cp.static')].find((r) => r.querySelector('b').textContent.includes('${name}'))?.querySelector('span').textContent`);
+    assert.equal(await why('Sleep mode'), "Bedroom panel can't dim its screen, so what its screen does when idle stays as it is.");
+    assert.equal(await why('Home Assistant'), "Each panel keeps its own Home Assistant address. It isn't copied.");
+    assert.equal(await js("[...document.querySelectorAll('#gw-copy .cp')].some((r) => r.textContent.includes('Turn off when idle'))"), false, 'nor is its time offered');
+    assert.equal(await js("/undefined|null/.test(document.getElementById('gw-copy').textContent)"), false);
+    await shot('32-copy-cant-dim');
+  });
+
   // Nobody has seen the card while it's folded: opened the first time, every difference is checked. From then on it remembers.
   await check('exact', 'the first look at the copy card has everything checked', async () => {
     await fresh('settings');

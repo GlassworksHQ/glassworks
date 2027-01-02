@@ -342,6 +342,7 @@
   "manage.panels.busy": "Occupé",
   "manage.panels.canceled": "Connexion annulée.",
   "manage.panels.cant": "{name} ne peut pas prendre cette valeur. Elle n’est pas envoyée.",
+  "manage.panels.cantDim": "{name} ne peut pas atténuer son écran. Son comportement en veille reste donc inchangé.",
   "manage.panels.cantReach": "Impossible de joindre {name}.",
   "manage.panels.checking": "Le panneau vérifie d’autres connexions auprès de Home Assistant. Réessaie dans un instant.",
   "manage.panels.confirm": "Les modifier aussi",

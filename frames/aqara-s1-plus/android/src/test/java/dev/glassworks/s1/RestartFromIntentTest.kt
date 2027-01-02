@@ -95,6 +95,15 @@ class RestartFromIntentTest {
         assertEquals(listOf("RestartActivity"), h.reopenedBy())
     }
 
+    /** An automation sends its zoom every evening. */
+    @Test fun theZoomItHasAlreadyRestartsNothing() = harness { it.zoom = 0.5f }.use { h ->
+        h.deliver(Intent().putExtra("zoom", 0.5f))
+        h.advance(5_000)
+        assertEquals(0, exits)
+        h.deliver(Intent().putExtra("zoom", 0f))
+        assertEquals("automatic is another one", listOf("RestartActivity"), h.reopenedBy())
+    }
+
     /** Behind another app, or with the screen off, nothing of ours is there to start from. */
     @Test fun inTheBackgroundItStaysWithTheAlarm() = harness().use { h ->
         h.controller.pause().stop()

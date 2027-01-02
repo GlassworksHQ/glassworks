@@ -171,6 +171,7 @@ export function accepts(item, value) {
  * Where there's a sleep mode it says all that, so neither the old switch for waking nor Never goes along: they would change
  * it again. Elsewhere the old switch goes only where it says the same as the time: "off" kept the screen on whatever the
  * time, and "on" would let a screen turn off that stayed on by its time. A backup does the same (SettingsBackup.kt).
+ * From a panel that dims to one that can't ([cantDim]) none of it goes: its time alone would turn the other screen off.
  */
 function asleep(items, theirs) {
   const said = (key) => (items.find((i) => i.key === key) || {}).value;
@@ -184,6 +185,10 @@ function asleep(items, theirs) {
   const option = (theirs.options || []).find((o) => o[0] === mode);
   return own != null || !option ? left : [{ ...theirs, value: mode, shown: option[1] }, ...left];
 }
+
+const SLEEPS = new Set(['sleep_mode', 'Turn off when idle', "Wake when someone's near"]);
+/** [items] dim their screen with nobody there, and the other panel, whose sleep mode is [theirs], doesn't know how. */
+const cantDim = (items, theirs) => items.some((i) => i.key === 'sleep_mode' && i.value === 'dim') && !(theirs?.options || []).some((o) => o[0] === 'dim');
 
 /** Match the stable Assist key and its 1.3 beta spelling. Writes use the receiving panel's own key. */
 export function copyKey(section, key) {
@@ -231,6 +236,7 @@ export function ownReason(section, { key, kind }) {
  *   rows for the source it uses): picked along, [copyOver] sends it once it's there;
  * - `missing`: [to]'s version or hardware doesn't have it, so it is never sent;
  * - `cant`: [to] has it, but not that value (an option its version lacks), so it is never sent;
+ * - `cantDim`: [from] dims its screen with nobody there and [to] can't, so what [to]'s does stays as it is;
  * - `skip`: a sign-in, whose password never leaves a panel;
  * - `own`: that panel's own (`copy: false`), never copied, with why (`why`, [ownReason]).
  * [same] counts the ones that already match, and [kept] says which. The theme comes last in its section. Nothing on [to] that [from] lacks is touched, apart from [asleep]'s.
@@ -241,11 +247,13 @@ export function plan(from, to) {
   const rows = [];
   const kept = new Set();
   for (const s of from.sections) {
-    for (const i of s.id === 'screen' ? asleep(s.items, theirs.get('screen\nsleep_mode')) : s.items) {
+    const noDim = s.id === 'screen' && cantDim(s.items, theirs.get('screen\nsleep_mode'));
+    for (const i of s.id === 'screen' && !noDim ? asleep(s.items, theirs.get('screen\nsleep_mode')) : s.items) {
       const t = theirs.get(s.id + '\n' + copyKey(s.id, i.key));
       const row = { section: s.id, key: t?.key ?? i.key, kind: i.kind, label: label(s, i.path ?? i.key), from: i.shown ?? '' };
+      if (noDim && SLEEPS.has(i.key)) { if (i.key === 'sleep_mode') rows.push({ ...row, state: 'cantDim' }); }
       // Its Home Assistant address, for one: the 2026-11-18 panel run signed a dashboard out.
-      if (i.copy === false || (t && t.copy === false)) rows.push({ ...row, state: 'own', why: ownReason(s.id, t ?? i) });
+      else if (i.copy === false || (t && t.copy === false)) rows.push({ ...row, state: 'own', why: ownReason(s.id, t ?? i) });
       else if (i.kind === 'sign-in' && (!t ? !OWN_SECTIONS.has(s.id) : t.kind === i.kind)) rows.push({ ...row, state: 'skip' });
       else if (!t || t.kind !== i.kind) rows.push({ ...row, state: 'missing' });
       else if (t.value === i.value) kept.add(idOf(row));
