@@ -79,12 +79,16 @@ class MasterVolume(
         synchronized(lock) {
             if (started) return
             started = true
-            val old = store.takeOldVolume()
+            val old = store.takeOldVolume()?.takeIf { it.isFinite() }
+            if (!store.level.isFinite()) store.level = -1f
             when {
                 // The app stopped mid-alert: the stream is still at full.
-                store.raised -> settle()
+                store.raised -> {
+                    if (store.level < 0f) store.level = if (fixed()) 1f else streamLevel()
+                    settle()
+                }
                 // The old volume scaled voice and announcements on top of the stream: keep them as loud as they were.
-                old != null -> { store.level = if (fixed()) old else streamLevel() * old.coerceIn(0f, 1f); push() }
+                old != null -> { store.level = if (fixed()) old.coerceIn(0f, 1f) else streamLevel() * old.coerceIn(0f, 1f); push() }
                 // A first start: Android's level is the panel's. A mute saved before (Home Assistant's) still holds.
                 store.level < 0f -> { store.level = if (fixed()) 1f else streamLevel(); push() }
                 else -> { pull(); push() }
@@ -109,7 +113,10 @@ class MasterVolume(
      */
     val audible: Boolean get() = read { if (fixed()) raises > 0 || !store.muted && store.level >= AUDIBLE else streamLevel() >= AUDIBLE }
 
-    fun set(level: Float) = write { store.level = level.coerceIn(0f, 1f) }
+    fun set(level: Float) {
+        if (!level.isFinite()) return
+        write { store.level = level.coerceIn(0f, 1f) }
+    }
 
     fun mute(on: Boolean) = write { store.muted = on }
 
@@ -180,7 +187,8 @@ class MasterVolume(
 
     private fun fixed() = stream.fixed || stream.max <= 0
 
-    private fun index(level: Float) = (level * stream.max).roundToInt().coerceIn(0, stream.max)
+    private fun index(level: Float) =
+        if (!level.isFinite()) 0 else (level * stream.max).roundToInt().coerceIn(0, stream.max)
 
     private fun streamLevel() = (stream.index.toFloat() / stream.max).coerceIn(0f, 1f)
 

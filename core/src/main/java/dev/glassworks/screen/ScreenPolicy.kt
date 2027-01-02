@@ -413,6 +413,8 @@ class ScreenPolicy(
         if (prefs.screenOffByRequest) {
             if (pm.isInteractive && !blackout) prefs.screenOffByRequest = false else offByRequest = true
         }
+        // Heal a non-finite manual brightness saved by an older build so the slider and window recover.
+        if (!prefs.manualBrightness.isFinite()) prefs.manualBrightness = -1f
         watchSystemBrightness()
         // The light sensor reports only on change, so auto brightness off can't wait for a reading.
         updateBrightness()
@@ -1198,6 +1200,7 @@ class ScreenPolicy(
 
     /** Fixed brightness from Home Assistant or settings: turns auto brightness off (main thread). */
     fun setManualBrightness(b: Float) {
+        if (!b.isFinite()) return
         prefs.manualBrightness = b.coerceIn(0.01f, 1f)
         prefs.autoBrightness = false
         refreshBrightness()
@@ -1209,7 +1212,7 @@ class ScreenPolicy(
      * reading rather than falling back to 100%). Only the fallback applies [visibleFloor]. Safe from any thread.
      */
     fun currentBrightness(savedManual: Float = -1f): Float {
-        val manual = (if (::prefs.isInitialized) prefs.manualBrightness else savedManual).takeIf { it > 0f }
+        val manual = (if (::prefs.isInitialized) prefs.manualBrightness else savedManual).takeIf { it.isFinite() && it > 0f }
         val sys = systemBrightness()
         val effective = when {
             manual != null -> manual
@@ -1232,7 +1235,7 @@ class ScreenPolicy(
     private fun updateBrightness(immediate: Boolean = false, stepping: Boolean = false) {
         if (!prefs.autoBrightness || lux.isNaN()) {
             stopEasing()
-            val manual = if (prefs.autoBrightness) -1f else prefs.manualBrightness.let { if (it > 0f) it else -1f }
+            val manual = if (prefs.autoBrightness) -1f else prefs.manualBrightness.let { if (it.isFinite() && it > 0f) it else -1f }
             if (brightness != manual) {
                 brightness = manual
                 sendBrightness()

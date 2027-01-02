@@ -109,6 +109,18 @@ class ActionsCameraWireTest {
     }
 
     @Test
+    fun nonFiniteFloatActionArgumentsAreRefused() {
+        val single = ApiAction("f", args = listOf(ActionArg("x", ActionArgType.FLOAT))) { null }
+        val array = ApiAction("fa", args = listOf(ActionArg("xs", ActionArgType.FLOAT_ARRAY))) { null }
+        for (bad in listOf(Float.NaN, Float.POSITIVE_INFINITY, Float.NEGATIVE_INFINITY)) {
+            val singleMsg = ProtoMessage(ProtoWriter().message(2, ProtoWriter().float(3, bad)).toByteArray())
+            assertTrue("single $bad refused", runCatching { single.decode(singleMsg) }.exceptionOrNull() is IllegalArgumentException)
+            val arrayMsg = ProtoMessage(ProtoWriter().message(2, ProtoWriter().fixed32(8, bad.toRawBits(), force = true)).toByteArray())
+            assertTrue("array $bad refused", runCatching { array.decode(arrayMsg) }.exceptionOrNull() is IllegalArgumentException)
+        }
+    }
+
+    @Test
     fun responsesCarryTheJsonOnlyWhenAskedFor() {
         val wanted = ActionCall(allTypes, emptyMap(), returnResponse = true)
         assertEquals("0807100122" + "0b" + """{"ok":true}""".toByteArray().hex(), allTypes.execute(wanted, 7).toByteArray().hex())
