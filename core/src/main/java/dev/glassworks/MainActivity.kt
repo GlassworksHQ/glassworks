@@ -756,34 +756,12 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
         lastScreenOn = glassworks.screen.screenOn
         // A start in the dark gets no screen-off broadcast.
         setupOverlay?.screenChanged(glassworks.screen.screenOn)
-        glassworks.screen.onKeepScreenOn = { on ->
-            if (on) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-            else window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-        }
-        glassworks.screen.onBrightness = { b ->
-            window.attributes = window.attributes.apply {
-                screenBrightness = if (b < 0f) WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE else b
-            }
-        }
-        glassworks.screen.onStateChanged = {
-            pushState()
-            val wasScreenOn = lastScreenOn
-            lastScreenOn = glassworks.screen.screenOn
-            if (!wasScreenOn && lastScreenOn && deniedShown) {
-                HaAuth.lookAgain()
-                probeDenied()
-            }
-            if (!glassworks.screen.screenOn) {
-                settingsOverlay?.screenOff()
-                if (wifiSetupUnlocked && wifiSetupPinLocked()) closeWifiSetup(instant = true)
-                cancelAccountSwitch()
-            }
-            setupOverlay?.screenChanged(glassworks.screen.screenOn)
-            overlays.forEach { it.screenChanged() }
-        }
-        glassworks.screen.onTestDashboard = { onTestDashboard() }
-        glassworks.screen.onIdleTimeout = ::returnAfterIdle
-        glassworks.screen.onBlackout = { on -> if (on) root.hideKeyboard(); blackout.show(on, root) }
+        glassworks.screen.onKeepScreenOn = screenKeepOn
+        glassworks.screen.onBrightness = screenBrightness
+        glassworks.screen.onStateChanged = screenStateChanged
+        glassworks.screen.onTestDashboard = screenTestDashboard
+        glassworks.screen.onIdleTimeout = screenIdleTimeout
+        glassworks.screen.onBlackout = screenBlackout
         glassworks.screen.onDarkPage = showDarkPage
         glassworks.commandSink = commandSink
         runtime.panelScreen.picture = pictureOfThis
@@ -2651,7 +2629,8 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
             openWifiSetup = ::openWifiSetup, toPocket = toPocket, signedOut = ::hideSettings, context = this, commit = settingsCommit)
 
     /** The panes' Blueprints cards: the list, and what the panel's sign-in may do with them (checked off the main thread). */
-    private val blueprints by lazy { PanelBlueprints.forPanel(this, glassworks, prefs) }
+    private val blueprintsLazy = lazy { PanelBlueprints.forPanel(this, glassworks, prefs) }
+    private val blueprints by blueprintsLazy
 
     /**
      * A Blueprints card's button: Home Assistant's own page (its import dialog, filled in, or its blueprint
@@ -3104,6 +3083,35 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
         if (settleMs > 0L) handler.postDelayed(drawn, settleMs.coerceAtMost(SETTLE_MAX_MS)) else handler.post(drawn)
     }
 
+    private val screenKeepOn: (Boolean) -> Unit = { on ->
+        if (on) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        else window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+    }
+    private val screenBrightness: (Float) -> Unit = { b ->
+        window.attributes = window.attributes.apply {
+            screenBrightness = if (b < 0f) WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE else b
+        }
+    }
+    private val screenStateChanged: () -> Unit = {
+        pushState()
+        val wasScreenOn = lastScreenOn
+        lastScreenOn = glassworks.screen.screenOn
+        if (!wasScreenOn && lastScreenOn && deniedShown) {
+            HaAuth.lookAgain()
+            probeDenied()
+        }
+        if (!glassworks.screen.screenOn) {
+            settingsOverlay?.screenOff()
+            if (wifiSetupUnlocked && wifiSetupPinLocked()) closeWifiSetup(instant = true)
+            cancelAccountSwitch()
+        }
+        setupOverlay?.screenChanged(glassworks.screen.screenOn)
+        overlays.forEach { it.screenChanged() }
+    }
+    private val screenTestDashboard: (String?) -> Unit = { onTestDashboard() }
+    private val screenIdleTimeout: () -> Unit = ::returnAfterIdle
+    private val screenBlackout: (Boolean) -> Unit = { on -> if (on) root.hideKeyboard(); blackout.show(on, root) }
+
     override fun onDestroy() {
         SetupSignals.screen(setupWindow, ApprovalStep.END)
         if (handedOver) return super.onDestroy()
@@ -3125,15 +3133,20 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
             // Its unlocked Wi-Fi setup goes with it: neither the overlay nor the next activity offers it without the PIN.
             if (wifiSetupUnlocked && wifiSetupPinLocked()) { wifiSetupUnlocked = false; holdWifiSetupLock() }
         }
-        glassworks.screen.onKeepScreenOn = null
-        glassworks.screen.onBrightness = null
-        glassworks.screen.onStateChanged = null
-        glassworks.screen.onTestDashboard = null
-        glassworks.screen.onIdleTimeout = null
-        glassworks.screen.onBlackout = null
-        glassworks.screen.stayOn(ScreenReason.NOT_READY, false)
-        glassworks.screen.stayReadable(ScreenReason.SETUP_NO_TOUCH, false)
-        glassworks.screen.stayOn(ScreenReason.SETUP_HOTSPOT, false)
+        // Only clear screen callbacks and holds if a recreated activity hasn't already claimed them.
+        if (glassworks.screen.onKeepScreenOn === screenKeepOn) glassworks.screen.onKeepScreenOn = null
+        if (glassworks.screen.onBrightness === screenBrightness) glassworks.screen.onBrightness = null
+        val ownsScreen = glassworks.screen.onStateChanged === screenStateChanged
+        if (ownsScreen) glassworks.screen.onStateChanged = null
+        if (glassworks.screen.onTestDashboard === screenTestDashboard) glassworks.screen.onTestDashboard = null
+        if (glassworks.screen.onIdleTimeout === screenIdleTimeout) glassworks.screen.onIdleTimeout = null
+        if (glassworks.screen.onBlackout === screenBlackout) glassworks.screen.onBlackout = null
+        if (ownsScreen) {
+            glassworks.screen.stayOn(ScreenReason.NOT_READY, false)
+            glassworks.screen.stayReadable(ScreenReason.SETUP_NO_TOUCH, false)
+            glassworks.screen.stayOn(ScreenReason.SETUP_HOTSPOT, false)
+        }
+        if (blueprintsLazy.isInitialized()) blueprintsLazy.value.close()
         // Only this activity's own: a recreated one may have given its already.
         if (glassworks.commandSink === commandSink) glassworks.commandSink = null
         runtime.restarts.leave(carryOutRestart)

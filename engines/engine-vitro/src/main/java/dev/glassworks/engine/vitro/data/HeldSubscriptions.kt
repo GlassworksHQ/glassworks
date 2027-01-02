@@ -20,8 +20,7 @@ internal class HeldSubscriptions(
     private val transport: HaWsTransport,
     private val closed: AtomicBoolean,
     private val shared: SharedSubscriptions,
-    /** Home Assistant is still starting ([HaCoreConfig]). */
-    private val starting: () -> Boolean,
+    private val core: HaCoreConfig,
 ) {
     /**
      * [wireId] and [gen] are its id on the connection ([HaWsTransport.generation]) it was last sent on; -1 while it waits for one,
@@ -37,6 +36,9 @@ internal class HeldSubscriptions(
         var wireId = -1
         var gen = -1
         var ended = false
+
+        /** [HaCoreConfig.starts] when it was sent: another one since means Home Assistant was still starting then. */
+        var starts = 0
 
         /** The entity it's about, whose state comes once its integration is set up, or its command's integration. */
         var needs = ""
@@ -81,6 +83,7 @@ internal class HeldSubscriptions(
             val msg = now ?: runCatching { h.message() }.getOrElse { return }
             val need = msg.optString("entity_id").ifEmpty { msg.optString("type").substringBefore('/') }
             val seen = store.deliveredVersion(need)
+            val starts = core.starts
             val first = AtomicBoolean(true)
             // Sent only on connection [gen], checked under the lock a dropped connection takes to end (expectedGen):
             // [h] is on the connection it names, or on none.
@@ -91,6 +94,7 @@ internal class HeldSubscriptions(
                 // Refused again on this connection, it waits until Home Assistant runs.
                 h.needs = if (h.gen == gen) "" else need
                 h.seen = seen
+                h.starts = starts
                 h.wireId = id
                 h.gen = gen
             }
@@ -98,20 +102,22 @@ internal class HeldSubscriptions(
     }
 
     /**
-     * Home Assistant turned [h] down: it ends, and its owner hears it once. A lost connection only sends it again. So does
-     * one refused as [NOT_THERE_YET] while Home Assistant starts: its integration may not be loaded yet, or its entity not set
-     * up. It goes out again once what it [Held.needs] is there ([resendWaiting]), and at the latest when Home Assistant runs.
+     * Home Assistant turned [h] down: it ends, and its owner hears it once. A lost connection only sends it again. So does a
+     * refusal while Home Assistant starts, whatever its reason: an integration may not be loaded yet, an entity not set up, or
+     * the recorder not ready. It goes out again once what it [Held.needs] is there ([resendWaiting]), and at the latest when
+     * Home Assistant runs, whose answer then counts.
      */
     private fun failed(h: Held, error: JSONObject?) {
         val code = error?.optString("code")
         if (code in LOST) return
-        h.monitor.locked {
+        val waits = h.monitor.locked {
             if (h.ended) return
-            if (code in NOT_THERE_YET && starting()) {
-                h.wireId = -1
-                return
-            }
-            h.ended = true
+            (core.starting || h.starts != core.starts).also { if (it) h.wireId = -1 else h.ended = true }
+        }
+        if (waits) {
+            // Sent while it started, answered only after [resend] had passed it by.
+            if (!core.starting) send(h)
+            return
         }
         held -= h
         h.onError(error)
@@ -134,7 +140,7 @@ internal class HeldSubscriptions(
      * [there] gets what it needs, and that entity's newest state as it was sent.
      */
     fun resendWaiting(there: (needs: String, seen: Long) -> Boolean) {
-        if (!starting()) return
+        if (!core.starting) return
         for (h in ArrayList(held)) if (h.monitor.locked { h.wireId < 0 && h.needs.isNotEmpty() && there(h.needs, h.seen) }) send(h)
     }
 
@@ -149,9 +155,6 @@ internal class HeldSubscriptions(
     fun clear() = held.clear()
 
     companion object {
-        /** What a command is refused with before its integration is loaded, and then before its entity is set up (forecasts, to-do lists). */
-        val NOT_THERE_YET = setOf("unknown_command", "invalid_entity_id")
-
         /** The client's own words for a lost connection: it goes out again on the next. */
         val LOST = setOf(HaDashboardClient.DISCONNECTED, HaDashboardClient.SEND_FAILED)
     }

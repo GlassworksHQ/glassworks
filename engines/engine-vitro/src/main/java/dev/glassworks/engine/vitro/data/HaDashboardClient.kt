@@ -202,7 +202,7 @@ class HaDashboardClient(
     private val core: HaCoreConfig = HaCoreConfig(onRunning = { held.resend() }, onLoaded = { component -> held.resendFor(component) })
 
     private val deferral = StartupDeferral(deferUntilFirstPaint)
-    private val shared = SharedSubscriptions(transport, closed) { core.starting }
+    private val shared = SharedSubscriptions(transport, closed, core)
 
     /**
      * What HA tells once per connection and on change ([HaBootstrapMetadata]): its version and config, the user and
@@ -546,7 +546,7 @@ class HaDashboardClient(
         onError: (JSONObject?) -> Unit,
     ): () -> Unit = hold(message, onEvent, onError)
 
-    private val held: HeldSubscriptions = HeldSubscriptions(store, transport, closed, shared) { core.starting }
+    private val held: HeldSubscriptions = HeldSubscriptions(store, transport, closed, shared, core)
 
     private fun hold(message: () -> JSONObject, onEvent: (JSONObject, Boolean) -> Unit, onError: (JSONObject?) -> Unit): () -> Unit =
         held.hold(message, onEvent, onError)

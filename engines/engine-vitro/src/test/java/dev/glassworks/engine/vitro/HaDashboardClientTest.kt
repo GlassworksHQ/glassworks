@@ -6494,19 +6494,52 @@ class HaDashboardClientTest {
         assertEquals("read once more", 2, server.commands("get_states").size)
     }
 
-    /** Any other refusal is an answer, while it starts too. */
-    @Test
-    fun aHeldSubscriptionRefusedForAnotherReasonWhileHomeAssistantStartsIsFinal() {
+    /** Whatever the reason: only a running Home Assistant's refusal is an answer, and it's asked for that once. */
+    private fun refusedWhileItStarts(mistake: Boolean) {
         haStarts("NOT_RUNNING")
         val c = connected()
         server.failTemplate = true
+        val before = server.commands("render_template").size
+        val rendered = CopyOnWriteArrayList<String>()
         val errors = CopyOnWriteArrayList<String?>()
-        c.subscribeTemplate("{{ nope( }}", {}, { errors += it?.optString("code") })
-        awaitCondition("refused") { errors.isNotEmpty() }
+        c.subscribeTemplate("{{ states('sensor.slow') | float }}", { rendered += it }, { errors += it?.optString("code") })
+        c.roundTrip()
+        c.configUpdated()
+        assertEquals("still starting", before + 1, server.commands("render_template").size)
+        assertEquals(emptyList<String?>(), errors.toList())
+        server.failTemplate = mistake
         haStarts("RUNNING")
         c.configUpdated()
+        awaitCondition("its answer") { rendered.isNotEmpty() || errors.isNotEmpty() }
+        c.configUpdated()
+        assertEquals(if (mistake) listOf<String?>("template_error") else emptyList(), errors.toList())
+        assertEquals(before + 2, server.commands("render_template").size)
+        assertEquals(if (mistake) 0 else 1, c.heldCount())
+        c.close()
+    }
+
+    @Test fun aHeldSubscriptionRefusedForAnyReasonWhileHomeAssistantStartsIsAskedOnceMoreWhenItRuns() = refusedWhileItStarts(mistake = false)
+    @Test fun aMistakeRefusedWhileHomeAssistantStartsIsReportedOnceItRuns() = refusedWhileItStarts(mistake = true)
+
+    /** Home Assistant says it runs before it has answered what was asked while it started. */
+    @Test
+    fun aRefusalFromTheStartThatComesOnceHomeAssistantRunsIsntFinal() {
+        haStarts("NOT_RUNNING")
+        val c = connected()
+        server.failTemplate = true
+        server.holdTypes += "render_template"
+        val errors = CopyOnWriteArrayList<String?>()
+        c.subscribeTemplate("{{ states('sensor.slow') | float }}", {}, { errors += it?.optString("code") })
+        c.roundTrip()
+        haStarts("RUNNING")
+        c.configUpdated()
+        assertEquals("it's on its way", 1, server.commands("render_template").size)
+        server.release("render_template")
+        awaitCondition("the running one's answer") { errors.isNotEmpty() }
+        c.configUpdated()
         assertEquals(listOf<String?>("template_error"), errors.toList())
-        assertEquals(1, server.commands("render_template").size)
+        assertEquals("asked once more", 2, server.commands("render_template").size)
+        assertEquals(0, c.heldCount())
     }
 
     /** The Energy page is open, and Home Assistant restarts: it's back with nothing of Energy loaded yet. */

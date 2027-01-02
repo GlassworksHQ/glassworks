@@ -110,6 +110,7 @@ class WeatherCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(c
      */
     private var firstRead = false
     private var request: ForecastRequest? = null
+    private val day = DayTurn(ctx) { if (failure == null) guarded("midnight") { refreshForecast() } }
     internal val standIn: View get() = forecastScroll
     internal override val room = WaitingRoom(this) { forecastScroll }
 
@@ -370,6 +371,11 @@ class WeatherCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(c
             follows()
         }
     }
+
+    override fun onAttachedToWindow() { super.onAttachedToWindow(); day.start(paused) }
+    override fun onDetachedFromWindow() { day.stop(); super.onDetachedFromWindow() }
+    override fun onCardFailed() { day.stop(); super.onCardFailed() }
+    override fun onPausedChanged(paused: Boolean) { super.onPausedChanged(paused); day.setPaused(paused) }
 
     /** Re-resolves the displayed forecast from socket/legacy data, toggles `.content` / `.forecast`, and re-renders. */
     private fun refreshForecast() {
