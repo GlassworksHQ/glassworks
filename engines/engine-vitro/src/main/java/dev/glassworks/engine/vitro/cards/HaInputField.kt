@@ -316,8 +316,13 @@ internal class HaInputField(
         applyRules()
     }
 
+    /** A password's dots, and a field that loses them, set its text again: that isn't somebody typing. */
     private fun applyRules() {
-        val t = typed ?: return
+        settingText = true
+        try { typed?.let(::applyRules) } finally { settingText = false }
+    }
+
+    private fun applyRules(t: EditText) {
         val flags = when {
             rules.password -> InputType.TYPE_TEXT_VARIATION_PASSWORD
             multiline -> InputType.TYPE_TEXT_FLAG_MULTI_LINE or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
