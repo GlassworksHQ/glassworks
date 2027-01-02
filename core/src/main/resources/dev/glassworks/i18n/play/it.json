@@ -1,6 +1,7 @@
 {
   "play.shards.allow": "Consenti",
   "play.shards.allowAsk": "Consentire a {name} di usare: {uses}?",
+  "play.shards.allowDetail": "Glassworks si riavvia per applicare la modifica.",
   "play.shards.description.gestures": "Gesti sul touchscreen che avvisano Home Assistant, cambiano vista o avviano Assist.",
   "play.shards.description.intercom": "Chiamate vocali e video tra pannelli, con un pulsante opzionale di Home Assistant per le chiamate del citofono SIP.",
   "play.shards.description.mcp": "Server MCP locale per la diagnostica e la gestione del pannello tramite l’API Manage di Core, nei limiti dei permessi concessi.",

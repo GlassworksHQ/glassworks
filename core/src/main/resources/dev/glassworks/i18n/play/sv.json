@@ -1,6 +1,7 @@
 {
   "play.shards.allow": "Tillåt",
   "play.shards.allowAsk": "Får {name} använda: {uses}?",
+  "play.shards.allowDetail": "Glassworks startar om för att tillämpa detta.",
   "play.shards.description.gestures": "Pekgester som meddelar Home Assistant, byter vy eller startar Assist.",
   "play.shards.description.intercom": "Röst- och videosamtal mellan paneler och en valfri Home Assistant-knapp vid samtal från SIP-porttelefonen.",
   "play.shards.description.mcp": "Lokal MCP-server med begränsade behörigheter för diagnostik och hantering av panelen via Manage API i Core.",

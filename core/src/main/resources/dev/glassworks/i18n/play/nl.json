@@ -1,6 +1,7 @@
 {
   "play.shards.allow": "Toestaan",
   "play.shards.allowAsk": "Mag {name} dit gebruiken: {uses}?",
+  "play.shards.allowDetail": "Glassworks herstart om dit toe te passen.",
   "play.shards.description.gestures": "Aanraakgebaren die Home Assistant informeren, van weergave wisselen of Assist starten.",
   "play.shards.description.intercom": "Bel of videobel met andere panelen en kies of je bij oproepen van je SIP-deurbel een Home Assistant-knop wilt zien.",
   "play.shards.description.mcp": "Lokale MCP-server voor diagnose en beheer van het paneel via de Manage API van Core, binnen de verleende rechten.",
@@ -9,5 +10,5 @@
   "play.shards.from": "Van Glassworks · ingebouwd in deze app",
   "play.shards.intro": "Deze shards zitten in deze versie van Glassworks uit Google Play en worden ermee bijgewerkt. Zet er een aan om hem te starten.",
   "play.shards.more": "Deze versie kan ook gebruiken: {uses}",
-  "play.shards.moreDetail": "{name} werkt ook zonder. Toegang komt er pas als je die hier toestaat of in de instellingen van {name} aanzet."
+  "play.shards.moreDetail": "{name} werkt ook zonder. Het krijgt pas toegang als je dat hier toestaat of het in de instellingen van {name} aanzet."
 }

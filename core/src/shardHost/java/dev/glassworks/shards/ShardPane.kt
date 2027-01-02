@@ -107,6 +107,9 @@ class ShardPane(
     val usesCamera: Boolean get() = loaded.may("camera")
     private val declaresCamera get() = "camera" in loaded.uses
 
+    /** Its switch for the camera says what stands in the way, Android's permission too: it looks again. */
+    fun permissionGranted() { loaded.switches["camera"]?.let { deliver(ShardEvent.SettingChanged(it)) } }
+
     /** The class loader its code runs in. */
     val classLoader: ClassLoader get() = loaded.loader
 
@@ -367,7 +370,7 @@ class ShardPane(
     /** What this shard gets from the panel. */
     private inner class PanelContext : ShardContext {
         override val theme = PanelShardTheme(services.context.applicationContext)
-        override val screensaver = IdleHost(loaded.id, loaded.name, "network" in loaded.uses,
+        override val screensaver = IdleHost(loaded.id, loaded.name, loaded.may("network"),
             starting = { starting }, guard = { block -> guard("screensaver", block) })
         override val microphone = services.microphone.Handle(loaded.may("microphone"))
         override val overlays = services.overlays.Host(loaded.id, loaded.name, microphone.takeIf { loaded.id == "intercom" }) {

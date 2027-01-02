@@ -108,6 +108,7 @@ class BuiltInShardsTest {
         val ask = group().items.filterIsInstance<SettingsItem.Action>().single()
         assertEquals("This version can also use: Camera", ask.title)
         assertEquals("Let Intercom use: Camera?", ask.confirm!!.title)
+        assertEquals("it runs already", "Glassworks restarts to apply this.", ask.confirm!!.detail)
         ask.run { assertNull(it) }
         assertEquals(1, restarts)
         assertTrue(pane())
@@ -132,6 +133,36 @@ class BuiltInShardsTest {
         state.forget("intercom")
         assertFalse(state.on("intercom"))
         assertTrue("a reset leaves nothing", prefs.all.isEmpty())
+    }
+
+    /** "Camera on calls" said that Glassworks may not use the camera, and went on saying it once Android allowed that. */
+    @Test fun aShardsSwitchLooksAgainOnceAndroidAllowsTheCamera() {
+        val heard = ArrayList<String>()
+        val shard = object : dev.glassworks.shard.Shard {
+            override fun start(context: dev.glassworks.shard.ShardContext) {}
+            override fun onEvent(event: dev.glassworks.shard.ShardEvent) { if (event is dev.glassworks.shard.ShardEvent.SettingChanged) heard += event.key }
+            override fun stop() {}
+        }
+        fun pane(switches: Map<String, String>): ShardPane {
+            val identity = dev.glassworks.esphome.DeviceIdentity("panel", "Panel", "02:00:00:00:00:01", "2026.10.2", "test", "Example", "Test", 0)
+            return ShardPane(
+                RunningShard("intercom", shard, javaClass.classLoader!!, null, "Intercom", intercom.uses, switches = switches), ShardCatalog.resources(intercom.id, intercom.words),
+                app.getSharedPreferences("test-switch", Context.MODE_PRIVATE), java.io.File(app.filesDir, "test-switch"),
+                ShardSecrets("intercom", app.getSharedPreferences("test-switch-secrets", Context.MODE_PRIVATE), dev.glassworks.secrets.SecretStore { error("none") }),
+                ShardServices(app, { identity }, {}, {}, { _, _ -> }, {}, {}),
+            )
+        }
+        for ((switches, says) in listOf(intercom.switches to listOf("camera"), emptyMap<String, String>() to emptyList())) {
+            heard.clear()
+            val p = pane(switches)
+            p.permissionGranted()
+            assertEquals("not before it runs", emptyList<String>(), heard)
+            p.start()
+            org.robolectric.Shadows.shadowOf(app.mainLooper).idle()
+            p.permissionGranted()
+            assertEquals(says, heard)
+            p.stop()
+        }
     }
 
     /** Its own switch is the one the shard has: a renamed key would leave the camera off for good. */

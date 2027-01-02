@@ -227,14 +227,16 @@ class PanelDeviceScreenNumbersTest {
     }
 
     @Test fun zoomOutsideItsLimitsIsNotSent() = withDevice { set, state ->
-        // Its number goes from 0, for automatic, to 3, in steps: one from 0 or from 0.5 leads over what's between them.
+        // Its number goes from 0, for automatic, to 3: what's between 0 and 0.5 is the nearer one.
         fun refused(z: Float) = logged { set("zoom", z) }.any { it.startsWith("Zoom from Home Assistant not taken") }
         assertEquals(listOf(false, false, false), listOf(0.3f, 1.5f, 0f).map(::refused))
-        fun step(from: Float, sent: Float) = KioskPrefs.zoomFrom(sent, from)
-        assertEquals("up from automatic", 0.5f, step(0f, 0.05f))
-        assertEquals("down from the smallest", 0f, step(0.5f, 0.45f))
-        assertEquals("down from there on, or typed", listOf(0.5f, 0.5f), listOf(step(0.55f, 0.45f), step(1.5f, 0.1f)))
-        assertEquals("the rest as sent", listOf(0f, 0.5f, 3f, null, null), listOf(0f, 0.5f, 3f, 3.5f, Float.NaN).map { step(1f, it) })
+        assertEquals(listOf(0f, 0f, 0.5f, 0.5f), listOf(0.05f, 0.24f, 0.25f, 0.45f).map(KioskPrefs::zoomFrom))
+        assertEquals("the rest as sent", listOf(0f, 0.5f, 3f, null, null), listOf(0f, 0.5f, 3f, 3.5f, Float.NaN).map(KioskPrefs::zoomFrom))
+        // What an automation sends each evening, and a slider on its way, as the panel takes them one after the other.
+        fun taken(from: Float, sent: List<Float>) = sent.runningFold(from) { _, z -> KioskPrefs.zoomFrom(z)!! }.drop(1)
+        assertEquals("the same again changes nothing", listOf(0.5f, 0.5f, 0.5f), taken(1f, listOf(0.4f, 0.4f, 0.4f)))
+        assertEquals("dragged up", listOf(0f, 0f, 0f, 0.5f, 0.5f), taken(0f, listOf(0.05f, 0.1f, 0.2f, 0.3f, 0.45f)))
+        assertEquals("dragged down", listOf(0.5f, 0.5f, 0.5f, 0f, 0f), taken(0.5f, listOf(0.45f, 0.4f, 0.3f, 0.2f, 0f)))
         val row = S1Settings.model(runtime, prefs, emptyList(), deviceSettings = false, fullScreen = {}, context = app)
             .sections.single { it.id == "dashboard" }.items.filterIsInstance<SettingsItem.Text>().single { it.title == "Zoom" }
         for ((typed, why) in listOf("50" to "Pick from 0.5 to 3.", "0.01" to "Pick from 0.5 to 3.", "1.25" to null, "" to null)) {

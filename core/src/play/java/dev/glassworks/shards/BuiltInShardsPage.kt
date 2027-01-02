@@ -121,7 +121,7 @@ class BuiltInShardsPage(
     private fun more(b: BuiltInShards.BuiltIn, uses: String) = SettingsItem.Action(
         T("play.shards.more", "uses" to uses), { T("play.shards.moreDetail", "name" to b.name) }, T("play.shards.allow"),
         confirm = SettingsItem.Confirm(
-            T("play.shards.allowAsk", "name" to b.name, "uses" to uses), settingsText("settings.shards.turnOnDetail"), T("play.shards.allow"),
+            T("play.shards.allowAsk", "name" to b.name, "uses" to uses), T("play.shards.allowDetail"), T("play.shards.allow"),
         ),
     ) { done ->
         if (!state.agree(b)) return@Action done(SettingsChange.CANT_NOW)

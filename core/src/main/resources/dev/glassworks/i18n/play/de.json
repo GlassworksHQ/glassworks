@@ -1,6 +1,7 @@
 {
   "play.shards.allow": "Erlauben",
   "play.shards.allowAsk": "Darf {name} das nutzen: {uses}?",
+  "play.shards.allowDetail": "Glassworks startet neu, um das zu übernehmen.",
   "play.shards.description.gestures": "Touch-Gesten, die Home Assistant informieren, die Ansicht wechseln oder Assist starten.",
   "play.shards.description.intercom": "Sprach- und Videoanrufe zwischen Panels und eine optionale Taste für Home Assistant bei Anrufen der SIP-Türstation.",
   "play.shards.description.mcp": "Lokaler MCP-Server mit gezielten Zugriffsrechten für die Diagnose und Verwaltung des Panels über die Manage API von Core.",

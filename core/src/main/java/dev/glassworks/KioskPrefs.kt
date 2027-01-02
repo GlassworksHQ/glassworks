@@ -1066,12 +1066,12 @@ class KioskPrefs(
         fun zoomFits(zoom: Float) = zoom == 0f || zoom in ZOOM
 
         /**
-         * What Home Assistant's number means between 0 and [ZOOM], which it can't leave out: a step up from automatic is the
-         * smallest zoom, a step down from that is automatic, and anything else there is the smallest. Null: it's none at all.
+         * What Home Assistant's number means between 0 and [ZOOM], which it can't leave out: the nearer of the two, whatever
+         * the zoom is now, so the same number always does the same. Null: it's none at all.
          */
-        fun zoomFrom(sent: Float, now: Float): Float? = when {
+        fun zoomFrom(sent: Float): Float? = when {
             zoomFits(sent) -> sent
-            sent > 0f && sent < ZOOM.start -> if (now in ZOOM && now - ZOOM.start < 0.001f) 0f else ZOOM.start
+            sent > 0f && sent < ZOOM.start -> if (sent < ZOOM.start / 2) 0f else ZOOM.start
             else -> null
         }
 

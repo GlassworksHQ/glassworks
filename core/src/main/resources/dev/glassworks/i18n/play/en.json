@@ -1,6 +1,7 @@
 {
   "play.shards.allow": "Allow",
   "play.shards.allowAsk": "Let {name} use: {uses}?",
+  "play.shards.allowDetail": "Glassworks restarts to apply this.",
   "play.shards.description.gestures": "Touch gestures that tell Home Assistant, change the view or start Assist.",
   "play.shards.description.intercom": "Voice and video calls between panels, with an optional Home Assistant button on SIP door calls.",
   "play.shards.description.mcp": "Local MCP server for scoped panel diagnostics and management through Core's Manage API.",

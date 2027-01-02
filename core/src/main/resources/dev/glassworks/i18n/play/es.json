@@ -1,6 +1,7 @@
 {
   "play.shards.allow": "Permitir",
   "play.shards.allowAsk": "¿Permitir que {name} use: {uses}?",
+  "play.shards.allowDetail": "Glassworks se reinicia para aplicarlo.",
   "play.shards.description.gestures": "Gestos táctiles que avisan a Home Assistant, cambian de vista o inician Assist.",
   "play.shards.description.intercom": "Llamadas de voz y vídeo entre paneles y un botón opcional de Home Assistant en las llamadas del portero SIP.",
   "play.shards.description.mcp": "Servidor MCP local para diagnosticar y gestionar el panel mediante la API Manage de Core, según los permisos concedidos.",

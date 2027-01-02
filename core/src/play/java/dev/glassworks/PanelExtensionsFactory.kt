@@ -75,7 +75,7 @@ private class BuiltIns(runtime: Glassworks) : ShardExtensions(runtime) {
             sentinel.trackPackage(b.packagePrefix, id)
             try {
                 ShardPane(
-                    RunningShard(id, b.make(), BuiltIns::class.java.classLoader!!, null, b.name, b.uses, ShardAssetFiles.Resources(b.assets)) { state(app).agreed(b, it) },
+                    RunningShard(id, b.make(), BuiltIns::class.java.classLoader!!, null, b.name, b.uses, ShardAssetFiles.Resources(b.assets), b.switches) { state(app).agreed(b, it) },
                     ShardCatalog.resources(id, b.words),
                     ShardFiles.open(app, ShardFiles.prefsName(id)),
                     dataDir(app, id),
