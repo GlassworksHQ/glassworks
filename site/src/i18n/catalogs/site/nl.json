@@ -681,7 +681,7 @@
   "vitro.grades.title": "Hoe scoort jouw apparaat?",
   "vitro.grades.lede": "Op de {frame} ging de Clarity-score van {web} naar {vitro}. Kies een apparaat voor alle resultaten van tikken, scrollen, camera's en geheugen.",
   "vitro.try.title": "Probeer Vitro Bèta.",
-  "vitro.try.lede": "Wandpanelen starten met Browser en Glassworks Pocket met Vitro. Je dashboard blijft in Home Assistant, dus je kunt altijd wisselen.",
+  "vitro.try.lede": "De meeste wandpanelen starten met Browser. Het Shelly Wall Display X1i en Glassworks Pocket starten met Vitro. Je dashboard blijft in Home Assistant, dus je kunt altijd wisselen.",
   "vitro.try.guide": "Installatiehandleiding →",
   "vitro.try.install": "Installeren op Android",
   "vitro.try.1": "Check je kaarten",

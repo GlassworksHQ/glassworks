@@ -1,5 +1,5 @@
 {
-  "name": "Camera",
+  "name": "Cámara",
   "does": "Activa la pantalla al detectar movimiento e ignora los cambios de iluminación. Si lo permites, ofrece capturas y una transmisión ONVIF.",
   "blueprints": [
     {

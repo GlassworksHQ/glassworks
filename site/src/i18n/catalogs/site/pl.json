@@ -681,7 +681,7 @@
   "vitro.grades.title": "Jak wypada twoje urządzenie?",
   "vitro.grades.lede": "Na urządzeniu {frame} ocena Clarity zmieniła się z {web} na {vitro}. Wybierz urządzenie, aby zobaczyć pełne wyniki dla dotyku, przewijania, kamer i pamięci.",
   "vitro.try.title": "Wypróbuj Vitro Beta.",
-  "vitro.try.lede": "Panele ścienne uruchamiają się z przeglądarką, a Glassworks Pocket z Vitro. Dashboard zostaje w Home Assistant, więc w każdej chwili możesz się między nimi przełączać.",
+  "vitro.try.lede": "Większość paneli ściennych uruchamia się z przeglądarką. Shelly Wall Display X1i i Glassworks Pocket uruchamiają się z Vitro. Dashboard zostaje w Home Assistant, więc w każdej chwili możesz się między nimi przełączać.",
   "vitro.try.guide": "Instrukcja konfiguracji →",
   "vitro.try.install": "Zainstaluj na Androidzie",
   "vitro.try.1": "Sprawdź swoje karty",

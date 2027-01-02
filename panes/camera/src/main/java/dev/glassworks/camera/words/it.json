@@ -1,5 +1,5 @@
 {
-  "name": "Camera",
+  "name": "Fotocamera",
   "does": "Riattiva lo schermo quando rileva un movimento, ignorando le variazioni di luce. Se lo consenti, offre anche istantanee e un flusso ONVIF.",
   "blueprints": [
     {

@@ -121,6 +121,10 @@
   overflow-wrap: anywhere;
 }
 
+.md :is(td, th) code {
+  font-size: 0.82em;
+}
+
 .md :is(td, th) > code:not(.md-code-long) {
   overflow-wrap: normal;
   white-space: nowrap;
@@ -174,15 +178,42 @@
 }
 
 .md .md-tbl {
+  --md-tbl-bg: color-mix(in srgb, white 66%, var(--bg));
+  --md-tbl-shadow: rgba(16, 20, 32, 0.14);
   overflow-x: auto;
+  scrollbar-width: thin;
   border: 1px solid var(--edge);
   border-radius: 16px;
+  background:
+    linear-gradient(to right, var(--md-tbl-bg) 45%, transparent) left center / 36px 100%,
+    linear-gradient(to left, var(--md-tbl-bg) 45%, transparent) right center / 36px 100%,
+    radial-gradient(farthest-side at 0 50%, var(--md-tbl-shadow), transparent) left center / 14px 100%,
+    radial-gradient(farthest-side at 100% 50%, var(--md-tbl-shadow), transparent) right center / 14px 100%,
+    var(--md-tbl-bg);
+  background-repeat: no-repeat;
+  background-attachment: local, local, scroll, scroll, scroll;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .md .md-tbl {
+    --md-tbl-bg: color-mix(in srgb, white 4.5%, var(--bg));
+    --md-tbl-shadow: rgba(0, 0, 0, 0.5);
+  }
+}
+
+:root[data-theme="dark"] .md .md-tbl {
+  --md-tbl-bg: color-mix(in srgb, white 4.5%, var(--bg));
+  --md-tbl-shadow: rgba(0, 0, 0, 0.5);
+}
+
+.md .md-tbl-media {
+  background: none;
 }
 
 .md table {
   border-collapse: collapse;
   width: 100%;
-  font-size: 14.5px;
+  font-size: 13.5px;
   line-height: 1.5;
 }
 
@@ -193,24 +224,24 @@
   letter-spacing: 0.08em;
   text-transform: uppercase;
   color: var(--faint);
-  padding: 12px 16px;
+  padding: 10px;
   border-bottom: 1px solid var(--edge);
 }
 
 .md td {
-  padding: 12px 16px;
+  padding: 10px;
   border-bottom: 1px solid var(--edge);
   vertical-align: top;
   color: color-mix(in srgb, var(--fg) 88%, var(--muted));
 }
 
-/* a cell of text keeps a readable width beside code on one line: the table scrolls sideways instead (render.ts) */
+/* text cells keep a modest floor beside nowrap code, while still fitting 2-3 columns on desktop (render.ts) */
 .md .md-cell-text {
-  min-width: 12em;
+  min-width: 7em;
 }
 
 .md .md-cell-long {
-  min-width: 20em;
+  min-width: 11em;
 }
 
 .md tr:last-child td {
@@ -220,6 +251,63 @@
 .md img {
   max-width: 100%;
   height: auto;
+}
+
+/* wide diagram/catalog SVGs stay legible on phones by scrolling inside a frame */
+.md a:has(> .md-wide-img) {
+  display: block;
+  max-width: 100%;
+}
+
+.md .md-wide-img {
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  overflow-x: auto;
+  scrollbar-width: thin;
+  border: 1px solid var(--edge);
+  border-radius: 14px;
+}
+
+.md .md-wide-img img {
+  min-width: 640px;
+  width: 100%;
+  max-width: none;
+}
+
+.md .md-wide-img .md-on-light {
+  display: block;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .md .md-wide-img .md-on-dark {
+    display: block;
+  }
+
+  :root:not([data-theme="light"]) .md .md-wide-img .md-on-light {
+    display: none;
+  }
+}
+
+:root[data-theme="dark"] .md .md-wide-img .md-on-dark {
+  display: block;
+}
+
+:root[data-theme="dark"] .md .md-wide-img .md-on-light {
+  display: none;
+}
+
+@media print {
+  .md .md-tbl,
+  .md .md-wide-img {
+    overflow: visible;
+    background: none;
+  }
+
+  .md .md-wide-img img {
+    min-width: 0;
+    max-width: 100%;
+  }
 }
 
 .md p > img:only-child,

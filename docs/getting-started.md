@@ -36,7 +36,7 @@ Open [glassworks.dev/frames](https://www.glassworks.dev/frames) to find your dev
 
 ## 1. Install Glassworks with Kiln
 
-**[Kiln](https://kiln.glassworks.dev)** guides you through installation in your browser. If Kiln saves a backup there, download a copy before clearing browser data. Device reports are optional. Review yours before sending it because it will be public on GitHub.
+**[Kiln](https://kiln.glassworks.dev)** guides you through installation in your browser. If Kiln saves a backup there, download a copy before clearing browser data. Device reports are optional. They are private to the maintainers and the coding agents that help them, and you see everything before you send it.
 
 1. For a USB install, open [Kiln on your computer](https://kiln.glassworks.dev) and choose your device. For a direct download, open [Kiln on your tablet or phone](https://kiln.glassworks.dev/android/tablet).
 2. Follow the on-screen instructions for your hardware:
