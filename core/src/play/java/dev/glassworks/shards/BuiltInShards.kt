@@ -46,7 +46,7 @@ object BuiltInShards {
         BuiltIn(
             id = "photos",
             name = "Photos",
-            version = "1.2.0",
+            version = "1.2.1",
             uses = listOf("network"),
             packagePrefix = "dev.glassworks.shard.photos.",
             libraries = emptyList(),
@@ -62,7 +62,7 @@ object BuiltInShards {
         BuiltIn(
             id = "gestures",
             name = "Gestures",
-            version = "1.0.0",
+            version = "1.0.1",
             uses = emptyList(),
             packagePrefix = "dev.glassworks.shard.gestures.",
             libraries = emptyList(),
@@ -70,7 +70,7 @@ object BuiltInShards {
         BuiltIn(
             id = "nowplaying",
             name = "Now Playing",
-            version = "1.0.0",
+            version = "1.0.1",
             uses = listOf("network"),
             packagePrefix = "dev.glassworks.shard.nowplaying.",
             libraries = emptyList(),
@@ -78,7 +78,7 @@ object BuiltInShards {
         BuiltIn(
             id = "mcp",
             name = "MCP Server",
-            version = "1.1.0",
+            version = "1.1.1",
             uses = listOf("network"),
             packagePrefix = "dev.glassworks.shard.mcp.",
             libraries = emptyList(),
