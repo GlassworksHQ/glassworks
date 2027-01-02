@@ -133,8 +133,11 @@ internal class PocketUpdateCard(context: Context, private val look: OverlayLook,
     private fun TextView.fit(sp: Float, room: Int) {
         textSize = sp
         val words = text.split(' ', '-', '\n')
+        val floor = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, MIN_SP, resources.displayMetrics)
         // Glyphs don't shrink exactly as the size does: a little more until the longest one is in.
-        while (textSize > 12f && words.maxOf { paint.measureText(it) } > room - 2) setTextSize(TypedValue.COMPLEX_UNIT_PX, textSize - 1)
+        while (textSize > floor && words.maxOf { paint.measureText(it) } > room - 2) {
+            setTextSize(TypedValue.COMPLEX_UNIT_PX, (textSize - 1).coerceAtLeast(floor))
+        }
     }
 
     /** Side by side where both fit in one line each, else the one that goes on on top. */
@@ -183,5 +186,10 @@ internal class PocketUpdateCard(context: Context, private val look: OverlayLook,
             val from = if (layoutDirection == LAYOUT_DIRECTION_RTL) width - length else 0f
             canvas.drawRoundRect(from, 0f, from + length, height.toFloat(), r, r, paint)
         }
+    }
+
+    private companion object {
+        /** Smallest text size [fit] shrinks to, in sp so large text still scales with font size without breaking words. */
+        const val MIN_SP = 9f
     }
 }

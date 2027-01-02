@@ -31,7 +31,10 @@ import java.io.File
 class PocketUpdateMockups {
     private val dir = System.getProperty("s1.mockupDir")
 
-    @After fun reset() = Language.reset()
+    @After fun reset() {
+        Language.reset()
+        RuntimeEnvironment.setFontScale(1f)
+    }
 
     private val looks = mapOf(
         "light" to OverlayLook(Themes.haPalette(Themes.Palette(0xff009ac7.toInt(), 0xffff9800.toInt(), 0xfffafafa.toInt()), accentChosen = false)),
@@ -80,6 +83,16 @@ class PocketUpdateMockups {
         for (name in listOf("available", "permission", "failed-release")) save("de-$name", looks.getValue("light"), UpdateStates.updates(UpdateStates.all.getValue(name)))
         RuntimeEnvironment.setFontScale(2f)
         for (name in listOf("available", "permission", "failed-release")) save("de-200-$name", looks.getValue("dark"), UpdateStates.updates(UpdateStates.all.getValue(name)))
+    }
+
+    @Test @Config(qualifiers = "w360dp-h780dp-xxhdpi")
+    fun germanAtThreeXAndLargeText() {
+        assumeTrue(dir != null)
+        Language.setProfile("de")
+        RuntimeEnvironment.setFontScale(2f)
+        for (name in listOf("available", "permission", "failed-network", "failed-release", "downloading")) {
+            save("de-3x-200-$name", looks.getValue("dark"), UpdateStates.updates(UpdateStates.all.getValue(name)))
+        }
     }
 
     private companion object {

@@ -86,7 +86,10 @@ internal object UpdateStates {
 class PocketUpdateCardTest {
     private val look = OverlayLook(Themes.DEFAULT.palette)
 
-    @After fun reset() = Language.reset()
+    @After fun reset() {
+        Language.reset()
+        RuntimeEnvironment.setFontScale(1f)
+    }
 
     private fun draw(state: PocketUpdates.State, widthDp: Int = 228): PocketUpdateCard = PocketUpdateCard(RuntimeEnvironment.getApplication(), look, UpdateStates.updates(state)).apply {
         val w = (widthDp * resources.displayMetrics.density).toInt()
@@ -184,5 +187,18 @@ class PocketUpdateCardTest {
         assertEquals(Triple("Allow updates", "Version 1.3.1", null), said("permission"))
         assertEquals(Triple("Install the update", "Version 1.3.1", null), said("ready"))
         assertNotNull(said("failed-network"))
+    }
+
+    @Test @Config(qualifiers = "w320dp-h568dp-xxhdpi")
+    fun fittingNeverShrinksBelowMinimumSpAtHighDensityAndLargeText() {
+        RuntimeEnvironment.setFontScale(2f)
+        Language.setProfile("de")
+        val card = draw(UpdateStates.all.getValue("failed-network"), widthDp = 96)
+        val dm = card.resources.displayMetrics
+        assertEquals(3f, dm.density, 0.01f)
+        val floorPx = android.util.TypedValue.applyDimension(android.util.TypedValue.COMPLEX_UNIT_SP, 9f, dm)
+        for (t in UpdateStates.texts(card)) {
+            assertTrue("${t.text}: ${t.textSize}px < ${floorPx}px", t.textSize >= floorPx - 0.5f)
+        }
     }
 }
