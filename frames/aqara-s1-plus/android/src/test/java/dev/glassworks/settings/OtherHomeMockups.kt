@@ -96,7 +96,7 @@ class OtherHomeMockups {
         Mockup.save("other-04-setup-asks", setup)
         prefs.setUrlSetting("http://192.0.2.99:8123", d.moves.changed("http://192.0.2.99:8123"))
         panel("other-05-settings-ask")
-        panel("other-06-another") { o -> button(o, "End it")!!.performClick() }
+        panel("other-06-another") { o -> button(o, "Remove access")!!.performClick() }
         File(out, "other-05-settings-ask.html").writeBytes(f.Browser().also { it.signInWithHa() }.get("/dashboard").body)
         d.stop()
     }

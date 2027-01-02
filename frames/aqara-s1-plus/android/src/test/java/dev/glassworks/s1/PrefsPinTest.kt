@@ -121,6 +121,22 @@ class PrefsPinTest {
         kiosk.route("http://homeassistant.local:8123/") // a sign-in's exchange, routed as the dashboard is
         kiosk.baseOf("http://homeassistant.local:8123/") // a new Home Assistant address, looked at before a PIN moves to it
         kiosk.wouldUse("http://192.0.2.66:8123") // another Home Assistant, before the panel offers it
+        kiosk.mayOffer("http://192.0.2.66:8123")
+        kiosk.shownHome("http://192.0.2.10:8123/")
+        // Whose the panel is: another address whose home nobody knows, both answers, and a dashboard picked there.
+        val left = dev.glassworks.discovery.LeftHome("http://192.0.2.10:8123", "Pin home", "pin-id")
+        kiosk.apiEncryption = true
+        for (another in listOf(false, true)) {
+            kiosk.setUrlSetting("http://192.0.2.66:8123") { kiosk.leave(left, it) }
+            kiosk.leftHomeToAsk()
+            kiosk.answerLeftHome(another)
+            kiosk.apiEncryption = true
+        }
+        kiosk.setUrlSetting("auto", kiosk::settle)
+        kiosk.setUrlSetting("auto", kiosk::endPlace)
+        kiosk.pickDashboard("http://192.0.2.10:8123/pin-board")
+        kiosk.mayOffer("http://192.0.2.66:8123")
+        kiosk.urlSetting = "auto"
         kiosk.auth = StoredAuth("http://192.0.2.10:8123", "http://192.0.2.20/", "pin-token")
         kiosk.auth
         kiosk.heardNameInHome("Pin panel", "http://192.0.2.10:8123") // what Home Assistant calls the panel (#5463)
@@ -185,6 +201,7 @@ class PrefsPinTest {
         ss.putRecord(SsPairingRecord("pin-server", ByteArray(32), 1L), emptySet())
         ss.touchRecord("pin-server", 2L)
         ss.removeRecord("pin-server")
+        kiosk.resetSettings(left)
     }
 
     /**
@@ -311,7 +328,7 @@ class PrefsPinTest {
 
         /** Methods with arguments that [exerciseComposite] calls by hand, by class suffix and name. */
         val COMPOSITE = setOf(
-            "KioskPrefs.setHaUrl", "KioskPrefs.setUpdateChannel", "KioskPrefs.setScreenRotation", "KioskPrefs.setSaverViewAt", "KioskPrefs.setSaverViewWidth", "KioskPrefs.shownHost", "KioskPrefs.route", "KioskPrefs.baseOf", "KioskPrefs.wouldUse", "KioskPrefs.heardNameInHome", "KioskPrefs.setAuth", "KioskPrefs.storeAuth", "KioskPrefs.remoteDebugging", "PanePrefs.paneFile", "KioskPrefs.registerListener", "KioskPrefs.unregisterListener",
+            "KioskPrefs.setHaUrl", "KioskPrefs.setUpdateChannel", "KioskPrefs.setScreenRotation", "KioskPrefs.setSaverViewAt", "KioskPrefs.setSaverViewWidth", "KioskPrefs.shownHost", "KioskPrefs.route", "KioskPrefs.baseOf", "KioskPrefs.wouldUse", "KioskPrefs.mayOffer", "KioskPrefs.shownHome", "KioskPrefs.setUrlSetting", "KioskPrefs.leave", "KioskPrefs.leftHomeToAsk", "KioskPrefs.answerLeftHome", "KioskPrefs.settle", "KioskPrefs.endPlace", "KioskPrefs.pickDashboard", "KioskPrefs.resetSettings", "KioskPrefs.heardNameInHome", "KioskPrefs.setAuth", "KioskPrefs.storeAuth", "KioskPrefs.remoteDebugging", "PanePrefs.paneFile", "KioskPrefs.registerListener", "KioskPrefs.unregisterListener",
             ".save", "PrefsSsStore.putRecord", "PrefsSsStore.touchRecord", "PrefsSsStore.removeRecord",
             "CameraPrefs.setUse", "CameraPrefs.setSignIn", "CameraPrefs.onPrivacyChanged", "KioskPrefs.carryOverRefreshToken", "KioskPrefs.carryOverApiKey", "KioskPrefs.markSetupUpAtRestart", "SetupPrefs.markOpening", "SetupPrefs.setRefusedPermissions", "SetupPrefs.setLaterPermissions",
             "KioskPrefs.checkCornerHint", "KioskPrefs.setClockSeenAt",

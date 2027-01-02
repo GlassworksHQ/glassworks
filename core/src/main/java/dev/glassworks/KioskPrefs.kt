@@ -1124,7 +1124,10 @@ class KioskPrefs(
      * and the panes', except what [keptByReset] keeps. A secret that can't be opened now goes too. False when the file
      * couldn't be written, and then nothing changed. The homes Pocket knew go first, when there are any.
      */
-    fun resetSettings(holder: LeftHome? = leftHome ?: haBase?.let { LeftHome(it, dev.glassworks.discovery.HomeHost.of(it), haUrlId.takeIf { _ -> dev.glassworks.auth.FrontendUrls.sameOrigin(haUrl, it) }) }): Boolean {
+    fun resetSettings(): Boolean = resetSettings(leftHome ?: haBase?.let { LeftHome(it, dev.glassworks.discovery.HomeHost.of(it), haUrlId.takeIf { _ -> dev.glassworks.auth.FrontendUrls.sameOrigin(haUrl, it) }) })
+
+    /** As above, with who has the panel as discovery knows it ([dev.glassworks.discovery.HomeMoves.holder]). */
+    fun resetSettings(holder: LeftHome?): Boolean {
         if (homesFile.started && !homesFile.clear()) return false
         val keys = sp.all.keys + SecretFiles.SECRETS.getValue("kiosk")
         val e = sp.edit()
