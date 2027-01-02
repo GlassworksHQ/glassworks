@@ -116,29 +116,88 @@ class NowPlayingShardTest {
         assertTrue(context.fullScreen.isShowing)
     }
 
-    @Test fun `when the music stops the last song stays until the screen goes, never an empty one`() = run {
+    /** [end], as Core gives it: Home Assistant lists what the player can do at all, whether it plays or not. */
+    private fun ended(end: MediaPlayback, title: String? = null) =
+        MediaPlayerState(end, "Kitchen speaker", title, commands = MediaCommand.entries.toSet(), canSeek = true)
+
+    private val controls = listOf("nowplaying.play", "nowplaying.next", "nowplaying.previous")
+
+    @Test fun `when the music stops the last song stays until the screen goes, with its buttons off`() = run {
         val png = ByteArrayOutputStream().also { Bitmap.createBitmap(64, 64, Bitmap.Config.ARGB_8888).compress(Bitmap.CompressFormat.PNG, 100, it) }.toByteArray()
-        context.mediaPlayers.artwork["1"] = png
-        play(song(artwork = "1"))
+        fun artwork() = (context.fullScreen.view as NowPlayingView).artwork
         for (end in listOf(MediaPlayback.IDLE, MediaPlayback.OFF, MediaPlayback.UNAVAILABLE)) {
+            context.mediaPlayers.artwork["1"] = png
             play(song(artwork = "1"))
             val before = texts()
-            val artwork = context.mediaPlayers.player(kitchen)
-            play(MediaPlayerState(end))
-            assertTrue(context.fullScreen.isShowing)
-            assertEquals("$end: the same song, place and length", before, texts())
-            assertNotNull("$end: it reads as paused", button("nowplaying.play"))
-            assertFalse("and can't be played from here", button("nowplaying.play")!!.isEnabled)
-            assertEquals("the artwork too: nothing new was loaded for $end", artwork, context.mediaPlayers.player(kitchen))
+            val shown = artwork()
+            assertNotNull(shown)
+            for (name in listOf("nowplaying.pause", "nowplaying.next", "nowplaying.previous")) assertTrue(name, button(name)!!.isEnabled && button(name)!!.alpha == 1f)
+            // It couldn't be loaded again.
+            context.mediaPlayers.artwork.clear()
             // And again, as Home Assistant repeats itself.
-            play(MediaPlayerState(end))
-            assertEquals(before, texts())
+            repeat(2) {
+                play(ended(end))
+                assertTrue(context.fullScreen.isShowing)
+                assertEquals("$end: the same song, place and length", before, texts())
+                assertTrue("$end: its artwork", shown === artwork())
+                for (name in controls) {
+                    assertFalse("$end: $name is off", button(name)!!.isEnabled)
+                    assertTrue("$end: $name looks off", button(name)!!.alpha < 0.5f)
+                }
+                assertFalse("$end: nor its place", button("nowplaying.position")!!.isEnabled)
+            }
         }
         pass(Session.STOPPED_MS)
         assertFalse(context.fullScreen.isShowing)
         play(song(title = "Second Song"))
         assertTrue("Second Song" in texts())
         assertFalse("nothing of the last", "Paper Lanterns" in texts())
+        assertTrue(button("nowplaying.next")!!.isEnabled)
+    }
+
+    @Test fun `a player that stopped and still names its song has its buttons off too, and a paused one has them on`() = run {
+        play()
+        play(ended(MediaPlayback.IDLE, "Paper Lanterns"))
+        for (name in controls) assertFalse(name, button(name)!!.isEnabled)
+        play(ended(MediaPlayback.PAUSED, "Paper Lanterns"))
+        for (name in controls) assertTrue(name, button(name)!!.isEnabled)
+    }
+
+    @Test fun `something without a name in the middle of the music can be paused, and the song's place stands still`() = run {
+        play()
+        play(ended(MediaPlayback.PLAYING))
+        assertTrue("Paper Lanterns" in texts())
+        assertNotNull(button("nowplaying.pause"))
+        val before = texts()
+        pass(3_000)
+        assertEquals(before, texts())
+    }
+
+    @Test fun `two players Home Assistant says nothing of, which have the very same state, are still two`() {
+        val nothing = MediaPlayerState(MediaPlayback.UNAVAILABLE)
+        val office = "media_player.office"
+        val (one, two) = listOf(kitchen, office).map { context.mediaPlayers.follow(it) {} }
+        val screen = NowPlayingScreen(context, LyricsSource { "" }, { Worker() }, { 0L }, object : NowPlayingScreen.Control {
+            override fun hidden(screen: NowPlayingScreen) {}
+            override fun dismissed() {}
+        })
+        context.mediaPlayers.set(kitchen, song())
+        screen.show(one)
+        val view = screen.create(activity)
+        context.mediaPlayers.set(kitchen, nothing)
+        screen.show(one)
+        assertTrue("its last song", "Paper Lanterns" in texts(view))
+        context.mediaPlayers.set(office, nothing)
+        screen.show(two)
+        assertFalse("not under the other's buttons", "Paper Lanterns" in texts(view))
+        context.mediaPlayers.set(office, song(title = "Office Song"))
+        screen.show(two)
+        assertTrue("Office Song" in texts(view))
+        button("nowplaying.pause", view)!!.performClick()
+        assertEquals(listOf("PAUSE"), context.mediaPlayers.player(office).sent)
+        assertEquals(emptyList<String>(), context.mediaPlayers.player(kitchen).sent)
+        screen.onHidden()
+        assertEquals(0, open)
     }
 
     @Test fun `a swipe down closes it, but not along the song's position, or sideways`() = run {

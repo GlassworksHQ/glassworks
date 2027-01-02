@@ -63,6 +63,8 @@ internal class NowPlayingView(
     private val main = Handler(Looper.getMainLooper())
 
     private val art = ArtView(context)
+    /** The artwork on the screen. */
+    internal val artwork: Bitmap? get() = art.bitmap
     private val source = text(theme.medium).apply { setTextColor(DIM) }
     private val title = text(theme.bold)
     private val artist = text(theme.regular).apply { setTextColor(SOFT) }
