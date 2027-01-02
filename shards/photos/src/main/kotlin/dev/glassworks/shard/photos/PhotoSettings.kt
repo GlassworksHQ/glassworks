@@ -21,6 +21,8 @@ internal object PhotoKeys {
     const val VIDEOS = "videos"
     const val NIGHT = "night"
     const val NIGHT_AUTO = "night_auto"
+    /** The button that connects to Immich again. */
+    const val REFRESH = "immich_refresh"
 
     const val HA = "ha"
     const val IMMICH = "immich"
@@ -73,20 +75,24 @@ private fun night(words: Words, lightSensor: Boolean): List<Setting> = listOfNot
 
 /**
  * The shard's status line on the Shards page (#2492): where its photos come from, and for Immich, what the connection
- * says, in the same words as the settings.
+ * says, in the same words as the settings. Without an [album] chosen there's nothing to show yet, connected or not.
  */
-internal fun photoStatus(words: Words, source: String, immich: ImmichSource.Status?): Pair<String, ShardStatus.State> =
+internal fun photoStatus(words: Words, source: String, immich: ImmichSource.Status?, album: Boolean = true): Pair<String, ShardStatus.State> =
     if (source == PhotoKeys.NONE) words("photos.statusNone") to ShardStatus.State.OK
     else if (source != PhotoKeys.IMMICH) words("photos.statusHa") to ShardStatus.State.OK
     else when (immich) {
         null -> words("photos.connecting") to ShardStatus.State.WORKING
-        is ImmichSource.Status.Connected -> words("photos.connected", "version" to immich.version.toString()) to ShardStatus.State.OK
+        is ImmichSource.Status.Connected -> when {
+            album -> words("photos.connected", "version" to immich.version.toString()) to ShardStatus.State.OK
+            immich.albums.isEmpty() -> words("photos.noAlbums") to ShardStatus.State.PROBLEM
+            else -> words("photos.chooseAlbum") to ShardStatus.State.PROBLEM
+        }
         ImmichSource.Status.NotSet -> words("photos.connectFirst") to ShardStatus.State.PROBLEM
         else -> immichProblem(words, immich) to ShardStatus.State.PROBLEM
     }
 
 /** Why Immich can't be used, for a status that isn't connected or connecting. */
-private fun immichProblem(words: Words, status: ImmichSource.Status): String = when (status) {
+internal fun immichProblem(words: Words, status: ImmichSource.Status): String = when (status) {
     ImmichSource.Status.NotSet -> words("photos.connectFirst")
     ImmichSource.Status.BadAddress -> words("photos.errAddress")
     is ImmichSource.Status.Failed -> when (status.reason) {
@@ -105,7 +111,9 @@ private fun immichProblem(words: Words, status: ImmichSource.Status): String = w
 /** What the connection says, and the album choice once there's one. */
 private fun immichStatus(words: Words, status: ImmichSource.Status?): List<Setting> = when (status) {
     null -> listOf(Setting.Note(words("photos.connecting")))
-    ImmichSource.Status.NotSet, ImmichSource.Status.BadAddress, is ImmichSource.Status.Failed -> listOf(Setting.Note(immichProblem(words, status)))
+    ImmichSource.Status.NotSet, ImmichSource.Status.BadAddress -> listOf(Setting.Note(immichProblem(words, status)))
+    is ImmichSource.Status.Failed -> listOf(Setting.Note(immichProblem(words, status)),
+        Setting.Button(PhotoKeys.REFRESH, words("photos.retry"), words("photos.retryHint"), words("photos.retryNow")))
     is ImmichSource.Status.Connected -> buildList {
         add(Setting.Note(words("photos.connected", "version" to status.version.toString())))
         if (status.plainHttp) add(Setting.Note(words("photos.plainHttp")))
@@ -113,5 +121,6 @@ private fun immichStatus(words: Words, status: ImmichSource.Status?): List<Setti
         else add(Setting.Choice(PhotoKeys.IMMICH_ALBUM, words("photos.album"), "",
             listOf(Setting.Option("", words("photos.chooseAlbum"))) + status.albums.map { Setting.Option(it.id, it.name.ifBlank { it.id }) },
             "", SettingEntity.NONE))
+        add(Setting.Button(PhotoKeys.REFRESH, words("photos.refresh"), words("photos.refreshHint"), words("photos.refreshNow")))
     }
 }

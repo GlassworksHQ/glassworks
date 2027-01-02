@@ -28,10 +28,11 @@ class OwnSoundTest {
     private val asked = ArrayList<String>()
     private val logged = ArrayList<String>()
     private var playable = true
+    private var closing: (URL) -> Unit = {}
 
     private inner class Connection(url: URL) : HttpURLConnection(url) {
         override fun connect() {}
-        override fun disconnect() {}
+        override fun disconnect() = closing(url)
         override fun usingProxy() = false
         override fun getResponseCode() = status
         override fun getInputStream() = answer(url)
@@ -113,6 +114,24 @@ class OwnSoundTest {
         assertEquals("http://192.0.2.5/new.mp3", prefs.values["ringtone_kept"])
         assertEquals("intercom.ringtone.ready", line())
         onlyFiles("ringtone")
+    }
+
+    /** The settings are made on the main thread too, and say how the download is going. */
+    @Test fun `the settings never wait for a connection that takes its time to close`() {
+        val going = CountDownLatch(1)
+        val closes = CountDownLatch(1)
+        val go = CountDownLatch(1)
+        answer = { u -> if (u.path == "/slow.mp3") { going.countDown(); go.await(5, TimeUnit.SECONDS) }; ByteArrayInputStream("x".toByteArray()) }
+        closing = { u -> if (u.path == "/slow.mp3" && go.count > 0) { closes.countDown(); go.await(5, TimeUnit.SECONDS) } }
+        set("http://192.0.2.5/slow.mp3")
+        assertTrue(going.await(5, TimeUnit.SECONDS))
+        val stops = Thread { sound.stop() }.apply { start() }
+        assertTrue(closes.await(5, TimeUnit.SECONDS))
+        val from = System.nanoTime()
+        line()
+        assertTrue("it waited", System.nanoTime() - from < 1_000_000_000)
+        go.countDown()
+        stops.join(5_000)
     }
 
     @Test fun `a start tries again what never finished, and leaves alone what did`() {

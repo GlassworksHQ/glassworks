@@ -38,13 +38,22 @@ class ExoAudioPlayer(context: Context, name: String, private val usage: Int) : U
     private val playerOnce: Lazy<ExoPlayer> = lazy(LazyThreadSafetyMode.NONE) { build() }
     private val player: ExoPlayer by playerOnce
     private var onDone: ((Boolean) -> Unit)? = null
+    /** [finish] stops what plays: what the player says meanwhile is neither paused nor over. */
+    private var finishing = false
     /** Set by [release]: a task queued behind it still runs ([HandlerThread.quitSafely]), and must not build a player. */
     private var released = false
     /** While something is loaded: an idle player holds no decoder. */
     private var open: AutoCloseable? = null
 
+    private val stateLock = Any()
+    private var stateGen = 0
+    /** Generation of the playback currently active on the player thread. */
+    private var playerGen = 0
+
     @Volatile var isPlaying = false; private set
     @Volatile var isPaused = false; private set
+    /** Playing, or connecting/buffering with [Player.getPlayWhenReady] true. */
+    @Volatile var isActive = false; private set
     @Volatile private var volume = 1f
 
     /** Fired (on the player thread) whenever playing/paused changes. */
@@ -69,12 +78,18 @@ class ExoAudioPlayer(context: Context, name: String, private val usage: Int) : U
         player.volume = volume
         player.addListener(object : Player.Listener {
             override fun onIsPlayingChanged(playing: Boolean) {
-                val paused = !playing && player.playbackState == Player.STATE_READY && !player.playWhenReady
-                setState(playing, paused)
+                if (finishing) return
+                val state = player.playbackState
+                val loaded = state != Player.STATE_IDLE && state != Player.STATE_ENDED
+                val paused = !playing && loaded && !player.playWhenReady
+                setState(playing, paused, active = loaded && player.playWhenReady)
             }
 
             override fun onPlaybackStateChanged(state: Int) {
                 if (state == Player.STATE_ENDED) finish(true)
+                else if (state == Player.STATE_READY && !player.playWhenReady) {
+                    setState(playing = false, paused = true, active = false)
+                }
             }
 
             override fun onPlayerError(error: PlaybackException) {
@@ -92,41 +107,91 @@ class ExoAudioPlayer(context: Context, name: String, private val usage: Int) : U
     }
 
     override fun play(urls: List<String>, onDone: (Boolean) -> Unit) {
+        val gen = synchronized(stateLock) {
+            isActive = urls.isNotEmpty()
+            ++stateGen
+        }
         handler.post {
-            if (released) { onDone(false); return@post }
-            finish(false)
-            if (urls.isEmpty()) { onDone(true); return@post }
+            playerGen = gen
+            if (released) { clearActiveIfCurrent(gen); onDone(false); return@post }
+            finish(false, clearActive = urls.isEmpty())
+            if (urls.isEmpty()) { clearActiveIfCurrent(gen); onDone(true); return@post }
             this.onDone = onDone
             player.setMediaItems(urls.map { MediaItem.fromUri(it) })
             opens()
             player.prepare()
             player.playWhenReady = true
+            setState(playing = false, paused = false, active = true)
         }
     }
 
     /** Appends to the queue (starts playing if idle). */
     fun enqueue(url: String) {
+        val gen = synchronized(stateLock) {
+            if (!isPaused) isActive = true
+            ++stateGen
+        }
         handler.post {
-            if (released) return@post
+            playerGen = gen
+            if (released) { clearActiveIfCurrent(gen); return@post }
             player.addMediaItem(MediaItem.fromUri(url))
             if (player.playbackState == Player.STATE_IDLE || player.playbackState == Player.STATE_ENDED) {
                 opens()
                 player.prepare()
                 player.playWhenReady = true
+                setState(playing = false, paused = false, active = true)
+            } else {
+                synchronized(stateLock) { if (playerGen == stateGen) isActive = player.playWhenReady }
             }
         }
     }
 
     override fun stop() {
-        handler.post { finish(false) }
+        val gen = synchronized(stateLock) {
+            isActive = false
+            ++stateGen
+        }
+        handler.post {
+            playerGen = gen
+            finish(false)
+        }
     }
 
     fun pause() {
-        handler.post { if (built && player.isPlaying) { player.playWhenReady = false; setState(playing = false, paused = true) } }
+        val gen = synchronized(stateLock) {
+            isActive = false
+            ++stateGen
+        }
+        handler.post {
+            playerGen = gen
+            if (built && player.playWhenReady && player.playbackState != Player.STATE_IDLE && player.playbackState != Player.STATE_ENDED) {
+                player.playWhenReady = false
+                setState(playing = false, paused = true, active = false)
+            } else {
+                clearActiveIfCurrent(gen)
+            }
+        }
     }
 
     fun resume() {
-        handler.post { if (isPaused) { player.playWhenReady = true } }
+        val gen = synchronized(stateLock) {
+            if (isPaused) isActive = true
+            ++stateGen
+        }
+        handler.post {
+            playerGen = gen
+            if (built && isPaused && player.playbackState != Player.STATE_IDLE && player.playbackState != Player.STATE_ENDED) {
+                player.playWhenReady = true
+                setState(playing = player.isPlaying, paused = false, active = true)
+            } else {
+                synchronized(stateLock) {
+                    if (playerGen == stateGen) {
+                        isActive = built && player.playWhenReady &&
+                            player.playbackState != Player.STATE_IDLE && player.playbackState != Player.STATE_ENDED
+                    }
+                }
+            }
+        }
     }
 
     /** 0..1, applied immediately. */
@@ -152,21 +217,35 @@ class ExoAudioPlayer(context: Context, name: String, private val usage: Int) : U
         was?.close()
     }
 
-    private fun setState(playing: Boolean, paused: Boolean) {
+    private fun clearActiveIfCurrent(gen: Int) {
+        synchronized(stateLock) { if (gen == stateGen) isActive = false }
+    }
+
+    private fun setState(playing: Boolean, paused: Boolean, active: Boolean) {
+        synchronized(stateLock) { if (playerGen == stateGen) isActive = active }
         if (playing == isPlaying && paused == isPaused) return
         isPlaying = playing
         isPaused = paused
         try { onStateChanged?.invoke() } catch (_: Exception) {}
     }
 
-    private fun finish(ok: Boolean) {
+    private fun finish(ok: Boolean, clearActive: Boolean = true) {
         if (built && (player.mediaItemCount > 0 || player.playbackState != Player.STATE_IDLE)) {
             val was = open
             open = null
+            finishing = true
+            player.playWhenReady = false
             player.freeDecoders { was?.close() } // stops it
             player.clearMediaItems()
+            finishing = false
         }
-        setState(playing = false, paused = false)
+        if (clearActive) {
+            setState(playing = false, paused = false, active = false)
+        } else if (isPlaying || isPaused) {
+            isPlaying = false
+            isPaused = false
+            try { onStateChanged?.invoke() } catch (_: Exception) {}
+        }
         val cb = onDone
         onDone = null
         try { cb?.invoke(ok) } catch (e: Exception) {

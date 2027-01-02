@@ -8,7 +8,10 @@ see the [Glassworks brand guide](https://www.glassworks.dev/brand).
 | What | Where |
 |---|---|
 | Mark, colour, type, motion, and all downloads | [glassworks.dev/brand](https://www.glassworks.dev/brand) |
+| Uplight surfaces, the lamp, and when to use each | [glassworks.dev/brand#uplight](https://www.glassworks.dev/brand#uplight) |
+| Shared web tokens and Uplight CSS (`@glassworks/brand`) | [`kiln/packages/brand/README.md`](../kiln/packages/brand/README.md) |
 | Built on Glassworks badge and its rules | [glassworks.dev/brand#badge](https://www.glassworks.dev/brand#badge) |
+| Renders natively with Vitro badge for dashboard READMEs | [glassworks.dev/brand#vitro-native](https://www.glassworks.dev/brand#vitro-native) |
 | Core, pane and Kiln badges | [glassworks.dev/brand#parts](https://www.glassworks.dev/brand#parts) |
 | Licence, status and roadmap badges (instead of shields.io) | [glassworks.dev/brand#info](https://www.glassworks.dev/brand#info) |
 | README banners (core, Kiln, libraries, frames) | [glassworks.dev/brand#banners](https://www.glassworks.dev/brand#banners) |

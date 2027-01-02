@@ -1,5 +1,7 @@
 <!-- The Manage page's dialogs (ManagePages, #4449): a question, an item's edit, and the panel's code; and a choice on its page with a line for each option. Each fragment starts at its
      @name line; {{key}} takes an escaped value, {{key_html}} markup. No words here: every text comes from the catalogs. -->
+<!--@skip--><a class="skip" href="#main"{{inert_html}}>{{text}}</a>
+<!--@part--><p class="nh">{{title}}</p>
 <!--@sheet--><div class="scrim{{low}}"><form class="dlg" method="post" action="/settings" role="dialog" aria-modal="true" aria-labelledby="dlg-t">{{fields_html}}{{enter_html}}<h2 id="dlg-t">{{title}}</h2>{{hint_html}}{{body_html}}{{problem_html}}<div class="dbtns"><a class="pill" href="{{back}}">{{cancel}}</a>{{more_html}}<button class="pill primary" type="submit">{{action}}</button></div></form></div>
 <!--@enter--><button class="dflt" type="submit" tabindex="-1" aria-hidden="true">{{action}}</button>
 <!--@hint--><p>{{text}}</p>

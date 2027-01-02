@@ -151,9 +151,22 @@ class PhotoViewTest {
             clock(view).draw(java.util.Calendar.getInstance().apply { clear(); set(2026, java.util.Calendar.SEPTEMBER, 23, 22, 47) }.time)
             lay(view, 480, 480)
             for (text in texts(view)) {
-                val room = text.width.toFloat()
+                // Inside its margins, as it moves there.
+                val room = (text.width - text.compoundPaddingLeft - text.compoundPaddingRight).toFloat()
+                assertEquals("$language: ${text.text}", 1, text.layout.lineCount)
                 assertTrue("$language: ${text.text}", text.paint.measureText(text.text.toString()) <= room)
             }
+        }
+    }
+
+    @Test fun `the small clock gets smaller rather than wider than a narrow screen`() {
+        val view = show(PhotoKeys.HA, 480, 480, hours = "12")
+        // Twelve hours with the widest words for them there are: a made-up screen half as wide as it's high.
+        clock(view).show(true, false, 250, 480)
+        for (language in listOf("en", "de", "es", "pt-BR", "ar")) {
+            context.words.language = language
+            clock(view).draw(java.util.Calendar.getInstance().apply { clear(); set(2026, java.util.Calendar.SEPTEMBER, 23, 22, 48) }.time)
+            for (text in texts(view)) assertTrue("$language: ${text.text}", text.paint.measureText(text.text.toString()) <= 250 - 2 * (250 / 14) + 1)
         }
     }
 
@@ -170,6 +183,150 @@ class PhotoViewTest {
             assertEquals("still the same minute", now, clock.translationX to clock.translationY)
         }
         assertEquals(9, places.size)
+    }
+
+    private val english = org.json.JSONObject(File("src/main/shard/words/en.json").readText())
+
+    /** What the screen says, once it says something. */
+    private fun says(view: View): String {
+        val until = System.nanoTime() + 10_000_000_000L
+        while (message(view).text.isEmpty() && System.nanoTime() < until) { main.idle(); Thread.sleep(20) }
+        return message(view).text.toString()
+    }
+
+    @Test fun `each reason for no photos has its own line, and each line its words`() {
+        fun line(online: Boolean = true): String {
+            val v = PhotoView(app, context, media, ImmichSource(resolve = { emptyList() }), RoomLight(app) {}, online = { online })
+            lay(v); main.idle()
+            return says(v).also { v.close() }
+        }
+        val said = ArrayList<String>()
+        said += line()
+        assertEquals("photos.missingFolder", said.last())
+        said += line(online = false)
+        assertEquals("photos.missingNetwork", said.last())
+        context.peers.reachable = false
+        said += line()
+        assertEquals("photos.missingHa", said.last())
+        context.peers.reachable = true
+        context.prefs.edit().putString(PhotoKeys.SOURCE, PhotoKeys.IMMICH).commit()
+        said += line()
+        assertEquals("photos.missingSetup", said.last())
+        context.prefs.edit().putString(PhotoKeys.IMMICH_URL, "https://photos.example.com").commit()
+        context.secrets.values[PhotoKeys.IMMICH_KEY] = "k3y"
+        said += line()
+        assertEquals("photos.missingAlbum", said.last())
+        context.prefs.edit().putString(PhotoKeys.IMMICH_URL, "http://photos.example.com").putString(PhotoKeys.IMMICH_ALBUM, "a").commit()
+        said += line()
+        assertEquals("photos.errAddress", said.last())
+        assertEquals("all different", said.size, said.toSet().size)
+        for (key in said) assertTrue(key, english.has(key))
+    }
+
+    @Test fun `a picture that can't be opened is passed over at once, and the next one shows`() {
+        media.add("", "A broken one", "not a picture".toByteArray())
+        photo()
+        val view = show(PhotoKeys.HA)
+        loaded(view)
+        assertEquals("", message(view).text.toString())
+        assertEquals("each asked for once", 2, media.calls.count { it.startsWith("copy") })
+    }
+
+    @Test fun `a picture that doesn't come because nothing does isn't called broken`() {
+        /** Lists its pictures, and then the Wi-Fi drops. */
+        val dropping = object : dev.glassworks.shard.HomeAssistantMedia by media {
+            override fun copy(id: String, destination: java.io.OutputStream) = false
+        }
+        photo()
+        fun line(online: Boolean): String {
+            val v = PhotoView(app, context, dropping, ImmichSource(), RoomLight(app) {}, online = { online })
+            lay(v); main.idle()
+            return says(v).also { v.close() }
+        }
+        assertEquals("photos.missingNetwork", line(online = false))
+        context.peers.reachable = false
+        assertEquals("photos.missingHa", line(online = true))
+        context.peers.reachable = true
+        assertEquals("Home Assistant is there, and doesn't give it as a picture", "photos.broken", line(online = true))
+    }
+
+    @Test fun `no interface at all is no network`() {
+        assertFalse(PhotoView.hasAddress(null))
+        assertFalse(PhotoView.hasAddress(java.util.Collections.emptyEnumeration()))
+    }
+
+    @Test fun `with nothing to show it asks no more often than the panel allows`() {
+        context.prefs.edit().putFloat(PhotoKeys.INTERVAL, 10f).commit()
+        repeat(9) { media.add("", "Broken $it", "not a picture".toByteArray()) }
+        val view = show(PhotoKeys.HA)
+        says(view)
+        main.idleFor(Duration.ofSeconds(50))
+        Thread.sleep(200)
+        main.idle()
+        assertTrue("${media.calls.size} in a minute", media.calls.size <= 12)
+    }
+
+    @Test fun `an Immich that's gone is asked once a minute at most, with a photo still up`() {
+        var gone = false
+        val asked = java.util.concurrent.atomic.AtomicInteger()
+        val white = java.io.ByteArrayOutputStream().also {
+            Bitmap.createBitmap(144, 72, Bitmap.Config.ARGB_8888).apply { eraseColor(Color.WHITE) }.compress(Bitmap.CompressFormat.PNG, 100, it)
+        }.toByteArray()
+        fun body(b: ByteArray) = dev.glassworks.immich.ImmichHttp.Response(200, emptyMap(), java.io.ByteArrayInputStream(b))
+        val source = ImmichSource(http = { dev.glassworks.immich.ImmichHttp { r ->
+            asked.incrementAndGet()
+            // As when its name can't be looked up.
+            if (gone) throw java.net.UnknownHostException("photos.example.com")
+            if ("/search/metadata" in r.url) body("""{"assets":{"items":[{"id":"8b3e4c1a-5d0f-4e3a-9c99-3d4e5f607182","type":"IMAGE"}],"nextPage":null}}""".toByteArray()) else body(white)
+        } })
+        context.prefs.edit().putString(PhotoKeys.SOURCE, PhotoKeys.IMMICH).putString(PhotoKeys.IMMICH_URL, "https://photos.example.com")
+            .putString(PhotoKeys.IMMICH_ALBUM, "9d3e7b51-2c4a-4f6e-8b1d-0a1b2c3d4e5f").putFloat(PhotoKeys.INTERVAL, 10f).commit()
+        context.secrets.values[PhotoKeys.IMMICH_KEY] = "k3y"
+        val view = PhotoView(app, context, media, source, RoomLight(app) {}, online = { true })
+        lay(view)
+        loaded(view)
+        gone = true
+        asked.set(0)
+        fun pass(seconds: Long) { repeat((seconds / 5).toInt()) { main.idleFor(Duration.ofSeconds(5)); Thread.sleep(30) }; main.idle() }
+        pass(15)
+        assertEquals("the next slide finds it gone", 1, asked.get())
+        pass(50)
+        assertEquals("and leaves it alone for a minute", 1, asked.get())
+        pass(15)
+        assertEquals(2, asked.get())
+        assertEquals("the photo stays, and nothing is said over it", "", message(view).text.toString())
+        assertEquals(Color.WHITE, draw(view).getPixel(720, 5))
+        view.close()
+    }
+
+    @Test fun `an album where nothing opens says so, and isn't read over and over`() {
+        repeat(9) { media.add("", "Broken $it", "not a picture".toByteArray()) }
+        val view = show(PhotoKeys.HA)
+        assertEquals("photos.broken", says(view))
+        main.idle()
+        Thread.sleep(200)
+        main.idle()
+        assertEquals("a few, and then it waits its time", 4, media.calls.count { it.startsWith("copy") })
+    }
+
+    @Test fun `what it says grows with Android's text, and stays off the clock on the smallest screen`() {
+        for (scale in listOf(1f, 2f)) for (language in listOf("en", "de", "fr", "pl")) {
+            RuntimeEnvironment.setFontScale(scale)
+            val words = org.json.JSONObject(File("src/main/shard/words/$language.json").readText())
+            for (key in words.keys()) context.words.messages[key] = words.getString(key)
+            val view = PhotoView(app, context, media, ImmichSource(), RoomLight(app) {})
+            lay(view, 480, 480)
+            assertEquals(words.getString("photos.missingFolder"), says(view))
+            // Its lines are made as it's drawn.
+            draw(view)
+            val text = message(view)
+            if (scale == 1f) assertEquals(480 * 0.046f, text.textSize, 0.5f)
+            else assertTrue("$language: larger, ${text.textSize}", text.textSize >= 480 * 0.046f * 1.4f)
+            assertTrue("$language at $scale: more than a line", text.layout.lineCount > 1)
+            assertTrue("$language at $scale: all of it shows", text.layout.height <= text.height - text.paddingTop - text.paddingBottom)
+            assertTrue("$language at $scale: over the clock at ${clock(view).top}", text.top + text.height - text.paddingBottom <= clock(view).top + clock(view).paddingTop)
+            view.close()
+        }
     }
 
     private fun night(on: Boolean) {
@@ -250,6 +407,22 @@ class PhotoViewTest {
             view.updateNight()
             context.prefs.edit().putBoolean(PhotoKeys.NIGHT, false).commit()
             File(dir, "clock-$w-$hours-night.png").outputStream().use { draw(view).compress(Bitmap.CompressFormat.PNG, 100, it) }
+            view.close()
+        }
+    }
+
+    /** What the screen says without a photo, with and without large text. */
+    @Test fun picturesWithoutPhotos() {
+        val dir = File(System.getProperty("photos.pictures") ?: return).apply { mkdirs() }
+        for ((language, scale) in listOf("en" to 1f, "de" to 2f)) {
+            RuntimeEnvironment.setFontScale(scale)
+            val words = org.json.JSONObject(File("src/main/shard/words/$language.json").readText())
+            context.words.language = language
+            for (key in words.keys()) context.words.messages[key] = words.getString(key)
+            val view = PhotoView(app, context, media, ImmichSource(), RoomLight(app) {})
+            lay(view, 480, 480)
+            says(view)
+            File(dir, "none-480-$language-$scale.png").outputStream().use { draw(view).compress(Bitmap.CompressFormat.PNG, 100, it) }
             view.close()
         }
     }

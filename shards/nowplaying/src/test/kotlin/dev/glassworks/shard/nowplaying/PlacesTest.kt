@@ -15,9 +15,9 @@ class PlacesTest {
     )
 
     @Test fun `everything has its own place on the screen`() {
-        for ((w, h, dp) in screens) for (lyrics in listOf(false, true)) {
-            val p = Places.of(w, h, dp, lyrics)
-            val name = "${w}x$h at $dp, lyrics $lyrics"
+        for ((w, h, dp) in screens) for (lyrics in listOf(false, true)) for (text in listOf(1f, 1.3f, 2f)) for (rtl in listOf(false, true)) {
+            val p = Places.of(w, h, dp, lyrics, text, rtl)
+            val name = "${w}x$h at $dp, lyrics $lyrics, text $text, rtl $rtl"
             val boxes = listOfNotNull("art" to p.art, "song" to p.song, "progress" to p.progress, "controls" to p.controls, "close" to p.close,
                 p.lyrics?.let { "lyrics" to it })
             for ((what, b) in boxes) {
@@ -30,7 +30,32 @@ class PlacesTest {
             assertTrue("$name: three buttons side by side", p.controls.width >= 3 * p.button)
             assertTrue("$name: 48 dp to touch, ${p.button}", minOf(p.button, p.close.height) >= 48 * dp)
             p.lyrics?.let { assertTrue("$name: room for a line above and below, ${it.height}", it.height >= 3 * p.lyricPx) }
+            assertTrue("$name: the times fit their line", p.timeH >= p.smallPx)
             if (lyrics && w > 640) assertTrue("$name: lyrics", p.lyrics != null)
+        }
+    }
+
+    @Test fun `text grows with Android's, on every screen, and never for nothing`() {
+        for ((w, h, dp) in screens) for (lyrics in listOf(false, true)) {
+            val usual = Places.of(w, h, dp, lyrics)
+            val large = Places.of(w, h, dp, lyrics, 2f)
+            val by = large.titlePx / usual.titlePx
+            assertTrue("${w}x$h at $dp, lyrics $lyrics: $by", by > 1.19f)
+            assertEquals("all of it alike", by, large.lyricPx / usual.lyricPx, 0.01f)
+            assertEquals("smaller text than usual isn't", usual.titlePx, Places.of(w, h, dp, lyrics, 0.85f).titlePx, 0f)
+        }
+    }
+
+    @Test fun `from right to left everything changes sides`() {
+        for ((w, h, dp) in screens) for (lyrics in listOf(false, true)) {
+            val p = Places.of(w, h, dp, lyrics)
+            val r = Places.of(w, h, dp, lyrics, rtl = true)
+            assertTrue("Close on the left", r.close.right < w / 2)
+            for ((a, b) in listOf(p.art to r.art, p.song to r.song, p.close to r.close, p.controls to r.controls) + listOfNotNull(p.lyrics?.to(r.lyrics!!))) {
+                assertEquals(w - a.right, b.left)
+                assertEquals(a.width, b.width)
+                assertEquals(a.top, b.top)
+            }
         }
     }
 }

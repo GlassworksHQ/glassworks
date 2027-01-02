@@ -16,7 +16,7 @@
     "photoAlt": "Närbild av kretskortet i lululemon Studio Mirror 1.1 med 1,8 V-kontakten A53_UART bredvid M4_UART, med GND, RX, TX och den oanvända fyrkantiga 1,8 V-kontakten markerade.",
     "asks": {
       "fastboot": {
-        "title": "Välj Mirrorns USB-enhet",
+        "title": "Välj Mirrors USB-enhet",
         "body": "Välj först USB download gadget för att starta Kilns tillfälliga hjälpare i minnet, och välj sedan Mirror v1.1 när den har startat färdigt (~50 sekunder)."
       },
       "adb": {
@@ -35,10 +35,10 @@
       "body": "A53_UART-kontakten på NXP i.MX8M Mini-kortet använder strikt 1,8 V-logik. Anslut TX, RX och GND med en 1,8 V USB-TTL-adapter, plus en USB-datakabel till den här datorn."
     },
     "recoverySteps": [
-      "**Stäng av Mirrorn och öppna bakstycket.** Anslut en **1,8 V USB-TTL-adapter** till `A53_UART`: adapterns RX till kortets TX, TX till RX och GND till GND. Låt den fyrkantiga kontakten vara ledig.",
-      "**Anslut USB-datakabeln** från Mirrorns USB-port till den här datorn.",
+      "**Stäng av Mirror och öppna bakstycket.** Anslut en **1,8 V USB-TTL-adapter** till `A53_UART`: adapterns RX till kortets TX, TX till RX och GND till GND. Låt den fyrkantiga kontakten vara ledig.",
+      "**Anslut USB-datakabeln** från Mirrors USB-port till den här datorn.",
       "**Klicka på Anslut** och välj din seriella USB-TTL-port, inte en Bluetooth-port.",
-      "**Slå på Mirrorn när Kiln säger till.** Kiln stoppar den när den startar. Om den startar utan att stanna, stäng av den, vänta 5 sekunder och slå på den igen."
+      "**Slå på Mirror när Kiln säger till.** Kiln stoppar den när den startar. Om den startar utan att stanna, stäng av den, vänta 5 sekunder och slå på den igen."
     ],
     "drivers": {
       "win": "Om USB download gadget inte dyker upp eller inte går att öppna när Fastboot ansluter, använd Zadig för att ge den WinUSB-drivrutinen en gång. ADB använder Androids vanliga WinUSB-drivrutin.",
@@ -46,12 +46,12 @@
     },
     "undo": {
       "factory": {
-        "title": "Återställ Mirrorns ursprungliga start",
+        "title": "Återställ Mirrors ursprungliga start",
         "detail": "Tar bort Glassworks med alla inställningar, raderar Mirrors applagring med allt som finns i den och lägger tillbaka startprogramvaran från din säkerhetskopia. Mirrors egna appar börjar sedan om från början, utan ditt wifi. Varje gång du kör Ångra raderas lagringen igen.",
         "restored": "Din Mirror startar om i sitt eget system. Applagringen är raderad, så apparna börjar om från början. Om den inte startar om drar du ur kontakten och sätter i den igen."
       },
       "keep": {
-        "title": "Återställ Mirrorns ursprungliga start",
+        "title": "Återställ Mirrors ursprungliga start",
         "detail": "Tar bort Glassworks med alla inställningar, raderar Mirrors applagring med allt som finns i den och lägger tillbaka startprogramvaran från din säkerhetskopia. Mirrors egna appar börjar sedan om från början, utan ditt wifi. Varje gång du kör Ångra raderas lagringen igen.",
         "restored": "Din Mirror startar om i sitt eget system. Applagringen är raderad, så apparna börjar om från början. Om den inte startar om drar du ur kontakten och sätter i den igen."
       },

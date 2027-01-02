@@ -19,7 +19,7 @@
       "a": "ao Mirror",
       "por": "pelo Mirror"
     },
-    "photoAlt": "Close-up da placa do lululemon Studio Mirror 1.1 mostrando o conector A53_UART de 1,8 V ao lado de M4_UART, com GND, RX, TX e o pad quadrado de 1,8 V não utilizado identificados.",
+    "photoAlt": "Detalhe da placa do lululemon Studio Mirror 1.1 mostrando o conector A53_UART de 1,8 V ao lado de M4_UART, com GND, RX, TX e o contato quadrado de 1,8 V não utilizado identificados.",
     "asks": {
       "fastboot": {
         "title": "Escolha o dispositivo USB do Mirror",

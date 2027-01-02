@@ -9,6 +9,8 @@ import android.os.Handler
 import android.os.Looper
 import dev.glassworks.esphome.ApiEntity
 import dev.glassworks.esphome.EventEntity
+import dev.glassworks.shard.Overlay
+import dev.glassworks.shard.OverlayOptions
 import dev.glassworks.shard.PanelEventKind
 import dev.glassworks.shard.ScreenCorner
 import dev.glassworks.shard.Setting
@@ -50,6 +52,7 @@ class GesturesShard : Shard {
     override fun stop() {
         stopped = true
         main.removeCallbacksAndMessages(null)
+        card?.dismiss()
     }
 
     override fun entities(): List<ApiEntity> = if (offered.isEmpty()) emptyList() else listOf(event)
@@ -79,9 +82,30 @@ class GesturesShard : Shard {
             Does.ASSIST -> if (shard.panel.startVoiceTurn()) null else shard.words("gestures.noAssist")
             Does.AWAKE -> if (shard.panel.wakeScreen()) null else shard.words("gestures.notAwake")
         }
-        // The owner sees on the Shards page why nothing happened, until a gesture works.
-        if (problem == null) shard.status.clear() else shard.status.show(problem, ShardStatus.State.PROBLEM)
+        // Whoever made the gesture sees at once why nothing happened. The owner also finds it on the Shards page and on
+        // top of this page, until a gesture works.
+        if (problem == null) settled() else {
+            shard.status.show(problem, ShardStatus.State.PROBLEM)
+            card = shard.overlays.showText(shard.words("gestures.name.$id"), problem, OverlayOptions(timeoutMs = PROBLEM_MS))
+        }
+        if (problem != lastProblem) {
+            lastProblem = problem
+            settings()
+        }
     }
+
+    /** Nothing is wrong any more: the card and the status say so at once, too. */
+    private fun settled() {
+        card?.dismiss()
+        card = null
+        shard.status.clear()
+    }
+
+    /** Says why the last gesture did nothing, for a moment. */
+    private var card: Overlay? = null
+
+    /** What went wrong with the last gesture, in words, or null. */
+    private var lastProblem: String? = null
 
     /** Shows [path]; what went wrong, or null. [missing] says there is none. */
     private fun show(path: String?, missing: String): String? = when {
@@ -120,6 +144,9 @@ class GesturesShard : Shard {
             else -> setOf(PanelEventKind.GESTURES)
         }
         if (PanelEventKind.VIEW !in kinds) { view = null; asked.clear() }
+        // Said about the settings as they were, and in another language maybe.
+        if (lastProblem != null) settled()
+        lastProblem = null
         shard.panel.listen(kinds)
         settings()
     }
@@ -133,7 +160,9 @@ class GesturesShard : Shard {
         if (offered.isEmpty()) return shard.settings.show(listOf(Setting.Note(words("gestures.noTouch"))))
         shard.settings.show(buildList {
             add(Setting.Note(words("gestures.intro")))
-            if (flips()) add(Setting.TextList(Choices.VIEWS, words("gestures.views"), words("gestures.viewsHint"), emptyList(), MAX_VIEWS))
+            lastProblem?.let { add(Setting.Note(it)) }
+            // Where the owner just chose it: on top of this long page nobody would see it come.
+            var views = flips()
             if (usesViews()) view?.let { add(Setting.Note(words("gestures.now", "path" to it))) }
             for (id in offered) {
                 if (id == Gestures.SEQUENCE) {
@@ -146,6 +175,12 @@ class GesturesShard : Shard {
                 if (choices.does(id) == Does.VIEW) {
                     add(Setting.Text(Choices.viewKey(id), words("gestures.view"), words("gestures.viewHint"), "", SettingEntity.NONE))
                 }
+                if (views && (choices.does(id) == Does.NEXT || choices.does(id) == Does.PREVIOUS)) {
+                    views = false
+                    add(Setting.TextList(Choices.VIEWS, words("gestures.views"), words("gestures.viewsHint"), emptyList(), MAX_VIEWS))
+                }
+                // After the gesture's own fields, which belong right under it.
+                if (id == "top_left_hold") add(Setting.Note(words("gestures.topLeft")))
             }
         })
     }
@@ -157,6 +192,7 @@ class GesturesShard : Shard {
 
     internal companion object {
         const val MAX_VIEWS = 20
+        private const val PROBLEM_MS = 6_000L
         private const val NO_VIEWS = "gestures.noViews"
 
         /** How many fingers the touchscreen follows at once, up to three, as Android says; 0 without a touchscreen. */

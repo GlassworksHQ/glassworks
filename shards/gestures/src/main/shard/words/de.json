@@ -36,9 +36,10 @@
   "gestures.name.bottom_right_triple_tap": "Dreimal unten rechts tippen",
   "gestures.name.bottom_right_hold": "Finger unten rechts halten",
   "gestures.name.top_left_hold": "Finger oben links halten",
+  "gestures.topLeft": "Oben links gibt es kein Tippen zur Auswahl: Fünfmal dort öffnet die Einstellungen des Panels.",
   "gestures.name.corner_sequence": "Was die Folge auslöst",
-  "gestures.noViews": "Füge zuerst Ansichten zum Durchblättern hinzu.",
-  "gestures.noView": "Wähle zuerst die Ansicht.",
+  "gestures.noViews": "Füge zuerst in den Gestures-Einstellungen dieses Panels Ansichten zum Durchblättern hinzu.",
+  "gestures.noView": "Wähle zuerst in den Gestures-Einstellungen dieses Panels die Ansicht.",
   "gestures.cantShow": "{path} lässt sich nicht zeigen. Prüfe den Pfad.",
   "gestures.noAssist": "Assist startet nicht. Ist Sprache an und das Mikrofon nicht stumm?",
   "gestures.notAwake": "Der Bildschirm lässt sich nicht anlassen. Versuche es noch einmal."

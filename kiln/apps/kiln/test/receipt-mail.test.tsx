@@ -13,7 +13,7 @@ import { ReportProblem } from '../src/report/ReportButtons';
 import en from '../src/i18n/catalogs/kiln/en.json';
 import { describeReport } from '../../../../gather/worker/public/kiln-report.mjs';
 import privacy from '../../../../site/src/app/(site)/privacy/page.tsx?raw';
-import { dropped, kept, readOffers, remember, submit, type Receipt, type ReportFacts, type Ticket } from '../src/report/handoff';
+import { dropped, kept, openLink, readOffers, readShared, remember, submit, type MailLink, type Receipt, type ReportFacts, type Ticket } from '../src/report/handoff';
 
 const created = Date.parse('2026-12-29T12:00:00Z'), day = 24 * 3600_000;
 const ticket: Ticket = { id: 'a'.repeat(32), key: 'b'.repeat(64), frame: 'aqara-s1-plus', expires: created + 7 * day, last: created + 14 * day };
@@ -53,7 +53,7 @@ beforeEach(() => {
   vi.spyOn(history, 'replaceState').mockImplementation((_state, _title, url) => { const to = String(url); location.hash = to.includes('#') ? to.slice(to.indexOf('#')) : ''; });
 });
 afterEach(() => { drafts.clear(); kept.clear(); dropped.clear(); });
-afterEach(() => { cleanup(); localStorage.clear(); vi.unstubAllGlobals(); vi.restoreAllMocks(); vi.useRealTimers(); });
+afterEach(() => { cleanup(); localStorage.clear(); sessionStorage.clear(); vi.unstubAllGlobals(); vi.restoreAllMocks(); vi.useRealTimers(); });
 
 describe('before sending', () => {
   it('says who sees an address, and that we mail to it, only for a whole address', () => {
@@ -574,12 +574,226 @@ describe('the button in a mail', () => {
     expect(calls.every((c) => c.path === 'mine')).toBe(true);
   });
 
+  it('stays open after a reload in this tab via sessionStorage without #shared=, and only until the link ends', async () => {
+    const ends = Date.now() + 40 * 60_000; // before the tab's own hour is over
+    const shortShared = { ...shared, expires: ends };
+    const replaceSpy = vi.spyOn(history, 'replaceState');
+    answer = () => Response.json(shortShared);
+    await visit();
+    expect(location.hash).toBe('');
+    await press('Open the report');
+    const key = calls.at(0)?.key;
+    expect(key).toBeTruthy();
+    expect(screen.getByText(reply.text)).toBeTruthy();
+    // No #shared= or token in the address, history, localStorage or sessionStorage.
+    expect(location.hash).toBe('');
+    for (const [, , url] of replaceSpy.mock.calls) {
+      expect(String(url ?? '')).not.toContain(token.slice(32));
+      expect(String(url ?? '')).not.toContain('#shared=');
+    }
+    for (const value of [...Object.values({ ...localStorage }), ...Object.values({ ...sessionStorage })]) {
+      expect(value).not.toContain(token.slice(32));
+    }
+    // Reload the same tab: sessionStorage keeps the id and reader key.
+    cleanup();
+    calls = [];
+    render(<Reports />);
+    await settle();
+    expect(calls).toMatchObject([{ path: 'link', method: 'GET', key }]);
+    expect(screen.getByText(reply.text)).toBeTruthy();
+    // Another tab has no sessionStorage and sees no list of opened replies and no "ended" button.
+    const tabSaved = sessionStorage.getItem('kiln:shared-reply:tab') ?? '';
+    sessionStorage.clear();
+    cleanup();
+    calls = [];
+    render(<Reports />);
+    await settle();
+    expect(calls).toEqual([]);
+    expect(screen.queryByText(reply.text)).toBeNull();
+    expect(screen.queryByRole('link', { name: /Aqara S1 Plus/i })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Email me a new link' })).toBeNull();
+    expect(screen.getByText(/There are no active reports in this browser/)).toBeTruthy();
+    // Back in the original tab: still works right before the link's own expiry, and clears right after without showing "ended".
+    sessionStorage.setItem('kiln:shared-reply:tab', tabSaved);
+    cleanup();
+    calls = [];
+    vi.setSystemTime(ends - 60_000);
+    render(<Reports />);
+    await settle();
+    expect(calls).toMatchObject([{ path: 'link', method: 'GET', key }]);
+    expect(screen.getByText(reply.text)).toBeTruthy();
+    cleanup();
+    calls = [];
+    vi.setSystemTime(ends + 1);
+    render(<Reports />);
+    await settle();
+    expect(calls).toEqual([]);
+    expect(sessionStorage.getItem('kiln:shared-reply:tab')).toBeNull();
+    expect(localStorage.getItem('kiln:shared-reply:' + ticket.id)).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Email me a new link' })).toBeNull();
+    expect(screen.getByText(/There are no active reports in this browser/)).toBeTruthy();
+  });
+
+  it('a reload shows the reply for an hour after it was last read, then the normal page', async () => {
+    const minute = 60_000;
+    answer = () => Response.json(shared);
+    await visit();
+    await press('Open the report');
+    const reload = async (at: number) => {
+      cleanup();
+      calls = [];
+      vi.setSystemTime(at);
+      render(<Reports />);
+      await settle();
+    };
+    const opened = Date.now();
+    await reload(opened + 59 * minute);
+    expect(calls).toMatchObject([{ path: 'link', method: 'GET' }]);
+    expect(screen.getByText(reply.text)).toBeTruthy();
+    // That reading counts anew.
+    await reload(opened + (59 + 59) * minute);
+    expect(screen.getByText(reply.text)).toBeTruthy();
+    await reload(opened + (59 + 59 + 61) * minute);
+    expect(calls).toEqual([]);
+    expect(screen.queryByText(reply.text)).toBeNull();
+    expect(screen.queryByText(/This link has ended/)).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Email me a new link' })).toBeNull();
+    expect(screen.getByText(/There are no active reports in this browser/)).toBeTruthy();
+    expect(sessionStorage.getItem('kiln:shared-reply:tab')).toBeNull();
+  });
+
+  it('reading a reply doesn’t bring back a key that was forgotten in another tab', async () => {
+    answer = () => Response.json(shared);
+    await visit();
+    await press('Open the report');
+    const saved = 'kiln:shared-reply:' + ticket.id;
+    const { key } = JSON.parse(localStorage.getItem(saved) ?? '{}') as { key?: string };
+    expect(key).toBeTruthy();
+    await readShared({ id: ticket.id, token, key }, new AbortController().signal);
+    expect(localStorage.getItem(saved)).toContain(key);
+    // "Forget all" in the other tab.
+    localStorage.removeItem(saved);
+    await readShared({ id: ticket.id, token, key }, new AbortController().signal);
+    expect(localStorage.getItem(saved)).toBeNull();
+  });
+
+  it('a wrong or expired key on reload shows ended once, then returns to no link on the next reload', async () => {
+    answer = () => Response.json(shared);
+    await visit();
+    await press('Open the report');
+    // Gather turns the browser's key away (410): drops it from both storages and shows the ended state.
+    cleanup();
+    calls = [];
+    answer = () => new Response('{}', { status: 410 });
+    render(<Reports />);
+    await settle();
+    expect(calls).toMatchObject([{ path: 'link', method: 'GET' }]);
+    expect(localStorage.getItem('kiln:shared-reply:' + ticket.id)).toBeNull();
+    expect(sessionStorage.getItem('kiln:shared-reply:tab')).toBeNull();
+    expect(screen.getByText(/This link has ended/)).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Email me a new link' })).toBeTruthy();
+    // Reloading again after the key is gone shows the normal no-link page, never "ended" with a mail button.
+    cleanup();
+    calls = [];
+    render(<Reports />);
+    await settle();
+    expect(calls).toEqual([]);
+    expect(screen.queryByRole('button', { name: 'Email me a new link' })).toBeNull();
+    expect(screen.getByText(/There are no active reports in this browser/)).toBeTruthy();
+  });
+
+  it('keeps the latest of two links opened in the same tab, and Forget all clears it too', async () => {
+    const secondId = 'e'.repeat(32);
+    const secondToken = secondId + 'f'.repeat(48);
+    const secondShared = { id: secondId, frame: 'sonoff-nspanel-pro-120', title: 'Kiln · sonoff-nspanel-pro-120', stopped: 'Kiln stopped.', created, expires: ticket.expires, reply: { text: 'Second reply text.', at: created + 2 } };
+    const byKey = new Map<string, typeof shared>();
+    answer = ({ method, body, key }) => {
+      if (method === 'POST') {
+        const next = body?.token === token ? shared : secondShared;
+        byKey.set(key ?? '', next);
+        return Response.json(next);
+      }
+      const found = byKey.get(key ?? '');
+      return found ? Response.json(found) : new Response('{}', { status: 410 });
+    };
+    await visit();
+    await press('Open the report');
+    expect(screen.getByText(reply.text)).toBeTruthy();
+    cleanup();
+    location.hash = '#open=' + secondToken;
+    render(<Reports />);
+    await settle();
+    await press('Open the report');
+    expect(screen.getByText('Second reply text.')).toBeTruthy();
+    // Reloading keeps the second one open, with no #shared= in the address.
+    cleanup();
+    render(<Reports />);
+    await settle();
+    expect(location.hash).toBe('');
+    expect(screen.getByText('Second reply text.')).toBeTruthy();
+    // With an own report saved, "Forget all" clears both localStorage shared keys and the tab's sessionStorage key.
+    const ownTicket: Ticket = { id: '9'.repeat(32), key: '8'.repeat(64), frame: 'aqara-s1-plus', expires: created + 7 * day };
+    remember(ownTicket);
+    cleanup();
+    location.hash = '#' + ownTicket.id;
+    answer = () => Response.json({ ...base, id: ownTicket.id });
+    render(<Reports />);
+    await settle();
+    fireEvent.click(screen.getByRole('link', { name: 'All reports in this browser' }));
+    location.hash = '';
+    cleanup();
+    sessionStorage.setItem('kiln:shared-reply:tab', JSON.stringify({ id: secondId, key: '7'.repeat(64), until: ticket.expires }));
+    // Navigate via All reports link from the shared view so the tab returns to the own list, then Forget all.
+    answer = () => Response.json(secondShared);
+    render(<Reports />);
+    await settle();
+    fireEvent.click(screen.getByRole('link', { name: 'All reports in this browser' }));
+    await settle();
+    // Put a tab key back to prove Forget all itself clears sessionStorage as well as localStorage.
+    sessionStorage.setItem('kiln:shared-reply:tab', JSON.stringify({ id: secondId, key: '7'.repeat(64), until: ticket.expires }));
+    await press('Forget all on this computer');
+    await press('Forget all on this computer');
+    expect(sessionStorage.getItem('kiln:shared-reply:tab')).toBeNull();
+    expect(Object.keys({ ...localStorage }).filter((name) => name.startsWith('kiln:shared-reply:'))).toEqual([]);
+  });
+
+  it('stores nothing when an open or read is aborted in flight', async () => {
+    let finish!: () => void;
+    const origFetch = fetch;
+    vi.stubGlobal('fetch', vi.fn((url: string, init: RequestInit) => {
+      if (!String(url).endsWith('/link')) return origFetch(url, init);
+      return new Promise<Response>((resolve) => {
+        finish = () => { resolve(Response.json(shared)); };
+      });
+    }));
+    const openAc = new AbortController();
+    const link: MailLink = { id: ticket.id, token };
+    const p1 = openLink(link, openAc.signal);
+    openAc.abort();
+    finish();
+    await p1;
+    expect(sessionStorage.getItem('kiln:shared-reply:tab')).toBeNull();
+    expect(localStorage.getItem('kiln:shared-reply:' + ticket.id)).toBeNull();
+    expect(location.hash).toBe('');
+
+    const readAc = new AbortController();
+    const link2: MailLink = { id: ticket.id, key: 'b'.repeat(64) };
+    const p2 = readShared(link2, readAc.signal);
+    readAc.abort();
+    finish();
+    await p2;
+    expect(sessionStorage.getItem('kiln:shared-reply:tab')).toBeNull();
+    expect(localStorage.getItem('kiln:shared-reply:' + ticket.id)).toBeNull();
+    expect(location.hash).toBe('');
+  });
+
   it('takes nothing else for a link', async () => {
-    for (const hash of ['#open=' + token.slice(1), '#open=' + token + '0', '#open=', '#' + ticket.id]) {
+    for (const hash of ['#open=' + token.slice(1), '#open=' + token + '0', '#open=', '#shared=', '#shared=' + ticket.id, '#shared=' + ticket.id.slice(1), '#shared=' + token, '#' + ticket.id]) {
       location.hash = hash;
       render(<Reports />);
       await settle();
       expect(screen.queryByRole('button', { name: 'Open the report' })).toBeNull();
+      expect(screen.queryByRole('button', { name: 'Email me a new link' })).toBeNull();
       cleanup();
     }
   });

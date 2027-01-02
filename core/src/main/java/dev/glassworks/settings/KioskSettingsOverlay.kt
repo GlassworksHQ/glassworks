@@ -361,6 +361,7 @@ class KioskSettingsOverlay(context: Context) : FrameLayout(context) {
         val opens = !isShowing
         unlocks = null
         if (opens) {
+            running.clear()
             locked = lock?.isSet == true
             touchedAt = SystemClock.elapsedRealtime()
             lights.open = true
@@ -455,8 +456,11 @@ class KioskSettingsOverlay(context: Context) : FrameLayout(context) {
         syncScreenShape(bindRail = false, forcePlace = opens)
         sheet.close()
         if (opens) built = null
+        if (opens) opened()
         build()
     }
+
+    private fun opened() { model?.let { section(it, current) }?.let { s -> runCatching { s.opened() } } }
 
     /**
      * The panel's language changed (dev.glassworks.i18n.Language): while open, the menu is made again from a new model
@@ -678,6 +682,7 @@ class KioskSettingsOverlay(context: Context) : FrameLayout(context) {
         sheet.close(); hideKeyboard(); current = id
         // What the page before changed can show on this one (a screensaver's page says whether it's in use).
         if (!masterBusy) reload?.invoke()?.let { if (id == SettingsNav.OVERVIEW || section(it, id) != null) model = it }
+        opened()
         build()
     }
 
@@ -1075,7 +1080,7 @@ class KioskSettingsOverlay(context: Context) : FrameLayout(context) {
             items.urgent?.let { addBlock(between(it)) }
             addBlock(g.text(15f, MU).apply { text = items.intro.text() })
             addBlock(shardGrid(g, items.cards, live) { action, prefix ->
-                actionButton(action) { now(prefix + action.title) as? SettingsItem.Action ?: action }
+                actionButton(action, prefix + action.title) { now(prefix + action.title) as? SettingsItem.Action ?: action }
             })
             layOut(items.remaining)
             return
@@ -1508,14 +1513,21 @@ class KioskSettingsOverlay(context: Context) : FrameLayout(context) {
      * run (Home Assistant's zone changed; CodeRabbit on #331). Done, the page is drawn again from the model:
      * what the action changed shows at once.
      */
-    private fun actionButton(i: SettingsItem.Action, current: () -> SettingsItem.Action): TextView {
+    private fun actionButton(i: SettingsItem.Action, key: String, current: () -> SettingsItem.Action): TextView {
         val button = g.ghost(i.label).apply { setPadding(px(18f), px(8f), px(18f), px(8f)) }
+        val at = "${this.current}:$key"
+        fun bind() { button.isEnabled = at !in running }
+        bind()
+        live += ::bind
         fun run(a: SettingsItem.Action) {
-            button.isEnabled = false
+            val mine = Any()
+            running[at] = mine
+            bind()
             save({ done -> a.run(done) }) { why ->
-                button.isEnabled = true
+                if (running[at] === mine) running -= at
+                bind()
                 if (!isShowing || locked) return@save
-                if (why != null) showProblem(why)
+                if (why != null) { showProblem(why); refresh() }
                 else {
                     problem.visibility = View.GONE
                     reload?.invoke()?.let { model = it }
@@ -1527,9 +1539,15 @@ class KioskSettingsOverlay(context: Context) : FrameLayout(context) {
         return button
     }
 
+    /**
+     * The actions whose answer is still to come, by page and row: their buttons are off, also on a page that's drawn again
+     * meanwhile. Until the menu opens anew, as an answer can get lost: the radio's, or one whose worker has stopped.
+     */
+    private val running = HashMap<String, Any>()
+
     private fun actionRow(i: SettingsItem.Action, prefix: String): View {
         fun current() = now(prefix + i.title) as? SettingsItem.Action ?: i
-        val button = actionButton(i, ::current)
+        val button = actionButton(i, prefix + i.title, ::current)
         return follow(LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -1800,6 +1818,9 @@ class KioskSettingsOverlay(context: Context) : FrameLayout(context) {
         private var covered = 0
         private var typing = false
 
+        /** Its text field looks through a long list ([OptionSearch]), which takes all the room there is. */
+        private var searching = false
+
         /** Two fields filled in together (a name and its password): [field] or what holds it, then [passwordRow]. */
         private var pair: LinearLayout? = null
 
@@ -1820,7 +1841,11 @@ class KioskSettingsOverlay(context: Context) : FrameLayout(context) {
             hint.visibility = if (short || hint.text.isEmpty()) View.GONE else View.VISIBLE
             card.setPadding(px(SIDE_DP), px(if (short) 14f else 24f), px(SIDE_DP), px(if (short) 12f else 20f))
             (body.layoutParams as LinearLayout.LayoutParams).topMargin = if (short) 0 else px(18f)
-            (card.layoutParams as LayoutParams).topMargin = px(if (!typing) EDGE_DP else if (short) 8f else TOP_DP)
+            (card.layoutParams as LayoutParams).topMargin = px(if (!typing || searching && !short) EDGE_DP else if (short) 8f else TOP_DP)
+            if (searching) {
+                (card.layoutParams as LayoutParams).bottomMargin = if (up) covered + px(8f) else px(EDGE_DP)
+                buttons.visibility = if (short) View.GONE else View.VISIBLE // they're back with the keyboard gone, as it is once one is picked
+            } else buttons.visibility = View.VISIBLE
             pair?.let { p ->
                 val beside = short && card.width >= px(BESIDE_DP)
                 p.orientation = if (beside) LinearLayout.HORIZONTAL else LinearLayout.VERTICAL
@@ -1838,7 +1863,8 @@ class KioskSettingsOverlay(context: Context) : FrameLayout(context) {
         private fun open(title: String, hintText: String, content: View?, action: String?, typing: Boolean = false) {
             this.typing = typing
             pair = null
-            widest = if (content is OptionList) LIST_DP else WIDE_DP
+            searching = content is OptionSearch
+            widest = if (content is OptionList || searching) LIST_DP else WIDE_DP
             cancel.text = settingsText("settings.edit.cancel")
             clearButton.text = settingsText("settings.edit.clear")
             val lp = card.layoutParams as LayoutParams
@@ -1904,7 +1930,21 @@ class KioskSettingsOverlay(context: Context) : FrameLayout(context) {
                 SettingsItem.TextKind.COLOR -> InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
             }
             // Checked as the Manage page checks it (#242): one path for a typed value.
-            onSave = { commit(i.takeIf { it.restartsApp }, after) { done -> SettingsChange.change(i, field.text?.toString().orEmpty(), done) } }
+            onSave = {
+                val typed = field.text?.toString().orEmpty()
+                val change = { done: (String?) -> Unit -> SettingsChange.change(i, typed, done) }
+                val ask = runCatching { i.confirm(typed) }.getOrNull()
+                if (ask == null) commit(i.takeIf { it.restartsApp }, after, change)
+                // The question takes the sheet's place, and an answer that couldn't be saved is said on the page.
+                else confirm(ask) {
+                    val was = i.value()
+                    save(change) { why ->
+                        if (why == null && i.restartsApp) { waits(keyOf(i), was, i.value()); banner.bind() }
+                        after()
+                        if (why != null) showProblem(why)
+                    }
+                }
+            }
             colour?.release(); colour = null
             // The decimal keyboard, and both signs for the point: Android's own would drop a comma without a word, and 1,25 was 125.
             if (i.kind == SettingsItem.TextKind.DECIMAL) { field.keyListener = DigitsKeyListener.getInstance("0123456789.,"); field.setRawInputType(InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL) }
@@ -1995,7 +2035,8 @@ class KioskSettingsOverlay(context: Context) : FrameLayout(context) {
         /** [options] in a list with [now] marked; Save hands over another one, and closes the sheet when it's still the same. */
         private fun list(title: String, options: List<Pair<String, String>>, now: String, ids: Boolean = false, pick: (String) -> Unit) {
             val list = OptionList(context, g, options, now, ids)
-            open(title, "", list, settingsText("settings.edit.save"))
+            val search = list.long
+            open(title, "", if (search) OptionSearch(context, g, edit(), list) else list, settingsText("settings.edit.save"), typing = search)
             onSave = { list.picked.let { if (it == now) close() else pick(it) } }
         }
 

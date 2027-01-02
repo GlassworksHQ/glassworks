@@ -31,7 +31,7 @@ const nextConfig: NextConfig = {
   // trace missed the @shikijs/* packages it imports, so on Vercel every page rendered on demand failed
   // with a 500. Bundled, nothing of it has to be found at run time. `npm run check:trace` loads every
   // remaining external module from each route's bundle alone.
-  transpilePackages: ["@glassworks/frame-card", "@glassworks/i18n", "shiki"],
+  transpilePackages: ["@glassworks/brand", "@glassworks/frame-card", "@glassworks/i18n", "shiki"],
   // The site reads frames/*/design, frames/*/clarity/clarity.json and the Markdown the docs and blog
   // publish (src/lib/docs/sources.ts, src/lib/blog/posts.ts), with the images beside it. A function
   // may render a doc again on revalidation, so those go into the server bundles; nothing else from the

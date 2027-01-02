@@ -1,4 +1,5 @@
 {
+  "wifi.show": "Pokaż Wi-Fi dla gości",
   "wifi.title": "Wi-Fi dla gości",
   "wifi.scan": "Zeskanuj kod aparatem telefonu, aby się połączyć",
   "wifi.none": "Najpierw wpisz nazwę sieci w ustawieniach tego shardu.",

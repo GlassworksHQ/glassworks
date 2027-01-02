@@ -20,6 +20,9 @@ import dev.glassworks.dashboard.Dashboard
 import dev.glassworks.dashboard.DashboardOptions
 import dev.glassworks.discovery.HaDiscovery
 import dev.glassworks.discovery.HaUrls
+import dev.glassworks.discovery.HomeHost
+import dev.glassworks.discovery.HomeMoves
+import dev.glassworks.discovery.LeftHome
 import java.util.Locale
 import kotlin.math.roundToInt
 
@@ -113,6 +116,12 @@ class CoreSettings(
         val theme: () -> Unit = {},
         /** A factory reset ([FactoryReset.run]); null leaves the row out. */
         val factoryReset: ((done: (String?) -> Unit) -> Unit)? = null,
+        /** Signs the panel out of its Home Assistant; null leaves only who it is. */
+        val signOut: ((done: (String?) -> Unit) -> Unit)? = null,
+        /** While that's under way: what the row says in place of who it is. */
+        val signingOut: () -> String? = { null },
+        /** After that: what Home Assistant didn't confirm, and somebody has to do there. Null for nothing, and once somebody signs in again. */
+        val signInLeft: () -> String? = { null },
         /** The app becomes Glassworks Pocket; null leaves the row out. */
         val pocket: dev.glassworks.pocket.PocketMode.Offer? = null,
     )
@@ -125,19 +134,19 @@ class CoreSettings(
                 shown = { it.ifBlank { found() } }, restartsApp = true,
                 // The panel's own connection: copying another panel's would sign this one's dashboard out (#466 panel run).
                 perPanel = true,
-            ) { raw, done ->
-                val v = raw.trim()
-                if (v.isEmpty() || v.equals(KioskPrefs.AUTO, ignoreCase = true)) {
-                    pinned(KioskPrefs.AUTO, done)
-                } else {
-                    val normalized = HaUrls.normalizeDashboardUrl(v)
-                    if (normalized == null) done(HA_ADDRESS_ERROR)
-                    else pinned(normalized, done)
-                }
-            },
+                confirm = { raw ->
+                    addressSetting(raw)?.let(prefs::baseOf)?.let { to ->
+                        moves().asks(to)?.let { ends ->
+                            SettingsItem.Confirm(settingsText("settings.dashboard.otherAsk", "host" to hostOf(to, beside = prefs.haBase)), otherDetail(to, ends), settingsText("settings.dashboard.otherSwitch"))
+                        }
+                    }
+                },
+            ) { raw, done -> addressSetting(raw)?.let { pinned(it, done) } ?: done(HA_ADDRESS_ERROR) },
             otherHome(),
+            leftHome(),
+            sameHome(),
             dashboard(),
-            account()?.let { SettingsItem.Info(title = { ACCOUNT_TITLE }, detail = { account().orEmpty() }) },
+            (live.signingOut() ?: account())?.let { signedIn() } ?: live.signInLeft()?.let { left -> SettingsItem.Info(title = { ACCOUNT_TITLE }, detail = { left }).keyed(ACCOUNT) },
             vitroTurnedOff(),
             vitro(),
             cardScripts(),
@@ -158,7 +167,7 @@ class CoreSettings(
                 problem = { v -> if (TrustedHosts.parse(v) == null) settingsText("settings.dashboard.hostsInvalid") else null },
                 saves = { v -> TrustedHosts.parse(v).orEmpty().joinToString(", ") },
             ) { v, done -> prefs.extraSecureHosts = v; done(null) },
-        )),
+        ), opened = { discovery()?.findAgain() }), // another one may have come since the app's own look
         SettingsPlace.SCREEN to SettingsSection(SCREEN, settingsText("settings.screen.title"), screen()),
         SettingsPlace.SOUND to SettingsSection(SOUND, SOUND_TITLE, volume?.let(::sound).orEmpty()),
         // The panel's own screens over the dashboard (#691): voice, timers, notifications and setup.
@@ -293,7 +302,17 @@ class CoreSettings(
             DIM -> if (dimsToBlack()) settingsText("settings.sleep.blackLine") else settingsText("settings.sleep.dimLine")
             else -> settingsText("settings.sleep.noneLine")
         }
-        return SettingsItem.Choice(settingsText("settings.sleep.title"), value = ::sleepMode, options = { options }, cards = ::line) { id, done ->
+        fun confirm(id: String): SettingsItem.Confirm? {
+            if (id != OFF) return null
+            val action = settingsText("settings.sleep.off")
+            return when {
+                wakeBlocked() -> SettingsItem.Confirm(WAKE_BLOCKED_TITLE, wakeBlockedDetail(product), action)
+                screenLock() -> SettingsItem.Confirm(LOCK_TITLE, LOCK_TURNS_OFF, action)
+                !hardware.touch && !sensesApproach() -> SettingsItem.Confirm(WAKE_BLOCKED_TITLE, line(OFF), action)
+                else -> null
+            }
+        }
+        return SettingsItem.Choice(settingsText("settings.sleep.title"), value = ::sleepMode, options = { options }, cards = ::line, confirm = ::confirm) { id, done ->
             if (options.none { it.first == id }) return@Choice done(SettingsChange.PICK)
             if (id == NONE) {
                 prefs.screenMode = "always"
@@ -440,12 +459,13 @@ class CoreSettings(
             takes = IDLE_TAKES, // Home Assistant's Idle timeout, and the Panel night mode blueprint's 20 s
         ) { v, done ->
             prefs.idleOffSec = v
-            // Never leaves the mode as it is, so an "always" screen stays on.
-            if (v > 0) follow() else live.screenAwake()
+            // Never is None, for Home Assistant's Screen mode too.
+            if (v > 0) follow() else stayOn()
             done(null)
         }.keyed(IDLE_KEY),
         if (!hardware.sensesPresence) null else switch(WAKE_TITLE, "", { prefs.approachWakes }) {
-            if (it) { follow(); prefs.wakeOnApproach = true } else { prefs.screenMode = "always"; live.screenAwake() }
+            // A panel from before the sleep mode sends on with Never too: after that it doesn't take the screen out of None again.
+            if (it) { if (prefs.idleOffSec > 0) follow(); prefs.wakeOnApproach = true } else stayOn()
         }.keyed(WAKE_KEY),
         returnToDashboard(),
         dimTo(),
@@ -453,6 +473,8 @@ class CoreSettings(
         if (hasSavers() && hardware.sensesPresence) approach() else null,
         if (hasSavers()) SaverViewRows(prefs, dashboards, drawing).all() else null,
     )
+
+    private fun stayOn() { prefs.screenMode = "always"; live.screenAwake() }
 
     private fun follow() { if (prefs.screenMode != "dim") prefs.screenMode = "presence" }
 
@@ -568,18 +590,68 @@ class CoreSettings(
      */
     private fun pinned(setting: String, done: (String?) -> Unit) {
         if (pin?.isSet != true) {
-            prefs.urlSetting = setting
-            return done(null)
+            return done(saved(prefs.setUrlSetting(setting, moves().chosen(prefs.baseOf(setting)))))
         }
         Thread({
             val base = prefs.baseOf(setting)
-            val problem = homeProblem(base)
+            var problem = homeProblem(base)
             if (problem == null) {
-                prefs.urlSetting = setting
-                pin.trustHome(base)
+                val leaves = moves().chosen(base)
+                problem = saved(prefs.setUrlSetting(setting) { leaves(it); if (base != null) pin.homeEntry(base)(it) else pin.trustHome(null) })
             }
             done(problem)
         }, "gw-pin-home").start()
+    }
+
+    /** Who the dashboard is signed in as, and the way out. The menu is behind the settings PIN, if there is one, so this is too. */
+    private fun signedIn(): SettingsItem {
+        val out = live.signOut ?: return SettingsItem.Info(title = { ACCOUNT_TITLE }, detail = { account().orEmpty() })
+        return SettingsItem.Action(
+            title = ACCOUNT_TITLE,
+            detail = { (live.signingOut() ?: account()).orEmpty() },
+            label = settingsText("settings.dashboard.signOut"),
+            confirm = SettingsItem.Confirm(settingsText("settings.dashboard.signOutAsk"), settingsText("settings.dashboard.signOutDetail"), settingsText("settings.dashboard.signOut")),
+            run = out,
+        ).keyed(ACCOUNT)
+    }
+
+    /** What's typed for Home Assistant's address as the setting for it, or null when it isn't one. */
+    private fun addressSetting(raw: String): String? =
+        raw.trim().let { if (it.isEmpty() || it.equals(KioskPrefs.AUTO, ignoreCase = true)) KioskPrefs.AUTO else HaUrls.normalizeDashboardUrl(it) }
+
+    /** Null, or that it couldn't be saved. */
+    private fun saved(ok: Boolean): String? = if (ok) null else settingsText("settings.pin.notSaved")
+
+    private fun moves() = discovery()?.moves ?: HomeMoves(prefs)
+
+    /** What switching to [to] means, and that [ends], if known to be another one, loses the panel. */
+    private fun otherDetail(to: String, ends: LeftHome?) = listOfNotNull(
+        settingsText("settings.dashboard.otherDetail", "current" to hostOf(prefs.haBase.orEmpty(), beside = to)),
+        ends?.let { settingsText("settings.dashboard.otherEnds", "home" to it.name) },
+    ).joinToString(" ")
+
+    /** The panel has another address than the Home Assistant that added it, and only a person knows whether that's another one. */
+    private fun leftHome(): SettingsItem? = prefs.leftHomeToAsk()?.let { left ->
+        SettingsItem.Action(
+            // At the same address both would have the same name there.
+            title = if (left.here) settingsText("settings.dashboard.leftHere") else settingsText("settings.dashboard.left", "home" to left.label(prefs.haBase)),
+            detail = { settingsText("settings.dashboard.leftHint") },
+            label = settingsText("settings.dashboard.leftEnd"),
+            confirm = SettingsItem.Confirm(
+                if (left.here) settingsText("settings.dashboard.leftHereAsk") else settingsText("settings.dashboard.leftAsk", "home" to left.name),
+                if (left.here) settingsText("settings.dashboard.leftHereDetail") else settingsText("settings.dashboard.leftDetail", "home" to left.name),
+                settingsText("settings.dashboard.leftEnd"),
+            ),
+        ) { done -> done(saved(prefs.answerLeftHome(another = true))) }.keyed(LEFT_HOME)
+    }
+
+    /** The other answer to [leftHome]. */
+    private fun sameHome(): SettingsItem? = prefs.leftHomeToAsk()?.let { left ->
+        SettingsItem.Action(
+            title = settingsText("settings.dashboard.leftSame"),
+            detail = { if (left.here) settingsText("settings.dashboard.leftHereSame") else settingsText("settings.dashboard.leftSameHint") },
+            label = settingsText("settings.dashboard.leftKeep"),
+        ) { done -> done(saved(prefs.answerLeftHome(another = false))) }.keyed(SAME_HOME)
     }
 
     /**
@@ -588,32 +660,22 @@ class CoreSettings(
      */
     private fun otherHome(): SettingsItem? {
         val d = discovery() ?: return null
-        val o = d.other?.takeIf { prefs.wouldUse(it.url) } ?: return null
+        val o = d.other?.takeIf { prefs.mayOffer(it.url) } ?: return null
         val host = hostOf(o.url, beside = prefs.haUrl)
         return SettingsItem.Action(
             title = settingsText("settings.dashboard.other"),
             detail = { if (o.name.isEmpty()) host else "${o.name} · $host" },
             label = settingsText("settings.dashboard.otherUse"),
             confirm = SettingsItem.Confirm(settingsText("settings.dashboard.otherAsk", "host" to host),
-                settingsText("settings.dashboard.otherDetail", "current" to hostOf(prefs.haUrl, beside = o.url)), settingsText("settings.dashboard.otherSwitch")),
+                otherDetail(o.url, moves().asks(o.url, o.service.id)), settingsText("settings.dashboard.otherSwitch")),
         ) { done ->
             // With a PIN, as [pinned]: only one its administrators can sign in through, which it then counts for.
             d.useOther(o, allowed = { url -> if (pin?.isSet == true) homeProblem(url) else null }, also = { url -> pin?.homeEntry(url) ?: {} },
-                gone = { settingsText("settings.dashboard.otherGone") }, done = done)
+                gone = { settingsText("settings.dashboard.otherGone") }, notSaved = { saved(false).orEmpty() }, done = done)
         }.keyed(OTHER_HOME)
     }
 
-    /** [url]'s host, with its port when that isn't Home Assistant's usual one, or when it is what tells it from [beside]. */
-    private fun hostOf(url: String, beside: String? = null): String {
-        fun split(u: String): Pair<String, String> {
-            val a = u.substringAfter("://").substringBefore('/')
-            val host = if (a.startsWith("[")) a.substringBefore(']') + "]" else a.substringBefore(':')
-            return host to a.removePrefix(host).removePrefix(":").ifEmpty { if (u.startsWith("https:")) "443" else "80" }
-        }
-        val (host, port) = split(url)
-        val written = url.substringAfter("://").removePrefix(host).startsWith(":")
-        return if (written && port != "${HaUrls.DEFAULT_PORT}" || beside != null && split(beside).first == host) "$host:$port" else host
-    }
+    private fun hostOf(url: String, beside: String? = null): String = HomeHost.of(url, beside)
 
     /**
      * "Allow setup over the network" (#34): pairing for the setup page at `/setup` is open until Home Assistant
@@ -732,7 +794,7 @@ class CoreSettings(
             if (option == DashboardOptions.CUSTOM || option == cur) return@Choice done(null)
             val url = DashboardOptions.urlFor(option, prefs.urlSetting, prefs.settingBase, prefs.haUrl, list)
                 ?: return@Choice done(settingsText("settings.dashboard.unknown"))
-            prefs.urlSetting = url
+            prefs.pickDashboard(url)
             live.dashboard(url)
             done(null)
         }
@@ -827,8 +889,14 @@ class CoreSettings(
         /** The dashboard's page: where Home Assistant is and how its dashboard shows. */
         val DASHBOARD_TITLE: String get() = settingsText("settings.dashboard.title")
         val DASHBOARD_ROW_TITLE: String get() = settingsText("settings.dashboard.picker")
-        /** The key of the row for another Home Assistant ([otherHome]): the diagnostics leave its address out. */
+        /** The key of the row for another Home Assistant ([otherHome]). */
         const val OTHER_HOME = "other_home"
+        const val LEFT_HOME = "left_home"
+        /** Who the panel is signed in as. */
+        const val ACCOUNT = "account"
+        const val SAME_HOME = "same_home"
+        /** The rows that name a home, where it is, or who is signed in: the diagnostics leave that out. */
+        val HOMES = setOf(ACCOUNT, OTHER_HOME, LEFT_HOME, SAME_HOME)
         val HA_ADDRESS_HINT: String get() = settingsText("settings.dashboard.addressHint")
         val HA_ADDRESS_ERROR: String get() = settingsText("settings.dashboard.invalid")
         /** The Screen page's id, and its blueprints' `pane` in the app's blueprint list (core/src/main/java/dev/glassworks/screen/page.json). */

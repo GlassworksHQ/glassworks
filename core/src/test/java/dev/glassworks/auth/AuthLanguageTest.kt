@@ -19,8 +19,9 @@ import java.util.Locale
  */
 class AuthLanguageTest {
     private val server = SignInServer(0, { "http://homeassistant.local:8123/" }, HaTokenClient(UrlConnectionPoster()),
-        { _, _ -> }, bindAddress = InetAddress.getLoopbackAddress())
+        { _, _ -> }, bindAddress = InetAddress.getLoopbackAddress(), firstSignIn = { first })
 
+    private var first = false
     private fun landing() = String(server.handle(SignInServer.Request("GET", "/", emptyMap(), emptyMap())).body, Charsets.UTF_8)
 
     @Before fun setUp() {
@@ -47,5 +48,20 @@ class AuthLanguageTest {
         assertTrue(en, "<html lang=\"en\">" in en)
         assertTrue(en, "Sign in to this panel" in en && "You sign in directly on Home Assistant. The panel never sees your password." in en)
         assertEquals("Signed in", DashboardAccount.SIGNED_IN)
+    }
+
+    /** People type on their phone, so it has the tip as well: once, and only for the panel's first sign-in. */
+    @Test
+    fun theFirstSignInHasATipAboutThePanelsOwnUser() {
+        val tip = "Tip: Give the panel its own Home Assistant user, not an administrator."
+        val foot = "You sign in directly on Home Assistant. The panel never sees your password."
+        val later = landing()
+        assertTrue(later, "Tip:" !in later && foot in later)
+        first = true
+        val page = landing()
+        assertEquals(page, 2, page.split(tip).size)
+        assertTrue("under the button, over the line there was", page.indexOf("Continue to Home Assistant") < page.indexOf(tip) && page.indexOf(tip) < page.indexOf(foot))
+        Language.setProfile("de")
+        assertTrue("Tipp: Gib dem Panel einen eigenen Benutzer in Home Assistant, keinen Administrator." in landing())
     }
 }

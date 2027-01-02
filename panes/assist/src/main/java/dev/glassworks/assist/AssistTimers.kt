@@ -67,6 +67,14 @@ internal class AssistTimers(
         update(now, restoring = true)
     }
 
+    /** The Home Assistant they were started in isn't the panel's any more. */
+    @Synchronized fun clear() {
+        timers.clear()
+        alarm?.cancel(false)
+        saveLater()
+        if (!stopped) publish(clock())
+    }
+
     @Synchronized fun stop() {
         stopped = true
         alarm?.cancel(false)

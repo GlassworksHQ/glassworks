@@ -124,7 +124,8 @@ class ManagePageMockups {
         val csrf = b.csrf()
         save("20-mcp-page", b.get("/shard_mcp"))
         val form = mapOf("csrf" to csrf, "from" to "mcp", "service" to "mcp", "name" to "Backup script", "scope.diagnostics" to "1")
-        save("21-mcp-token", b.post("/security/clients/create", form))
+        save("21b-mcp-token-refused", b.post("/security/clients/create", form - "scope.diagnostics"))
+        save("21-mcp-token", b.follow(b.post("/security/clients/create", form)))
         val app = org.json.JSONObject(b.postJson(ManageOAuth.REGISTER, """{"client_name":"T3 Code","redirect_uris":["http://127.0.0.1:41000/callback"]}""").text())
         fun ask() = b.get(ManageOAuth.AUTHORIZE + "?response_type=code&code_challenge_method=S256&code_challenge=" + HaSignIn.challenge("v".repeat(50)) +
             "&scope=diagnostics%20settings%20actions%20screen&redirect_uri=http%3A%2F%2F127.0.0.1%3A41000%2Fcallback&client_id=" + app.getString("client_id")).headers["Location"]!!

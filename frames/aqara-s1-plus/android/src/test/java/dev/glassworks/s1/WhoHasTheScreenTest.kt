@@ -6,6 +6,7 @@ package dev.glassworks.s1
 
 import android.os.SystemClock
 import android.provider.Settings
+import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.SurfaceView
 import android.view.View
@@ -13,11 +14,13 @@ import android.view.ViewGroup
 import android.widget.FrameLayout
 import android.widget.TextView
 import dev.glassworks.GlassworksRuntime
+import dev.glassworks.MainActivity
 import dev.glassworks.PanelExtensions
 import dev.glassworks.TimerBoard
 import dev.glassworks.TimerOverlay
 import dev.glassworks.VoiceOverlay
 import dev.glassworks.assist.VoiceUi
+import dev.glassworks.auth.HaAuth
 import dev.glassworks.engine.gecko.GeckoPinHarness
 import dev.glassworks.engine.gecko.GeckoShadows
 import dev.glassworks.glassworks
@@ -28,6 +31,7 @@ import dev.glassworks.notifications.NotificationOverlay
 import dev.glassworks.notifications.NotificationStore
 import dev.glassworks.notifications.Sound
 import dev.glassworks.pane.PanelEvent
+import dev.glassworks.setup.LoadingOverlay
 import dev.glassworks.setup.ShardsInSetup
 import dev.glassworks.setup.ShardsNote
 import dev.glassworks.shard.Claim
@@ -670,6 +674,27 @@ class WhoHasTheScreenTest {
         }
     }
 
+    /** The settings opened over that list have the keys, and the list under them doesn't. */
+    @Test fun aMenuOverTheListOfNotificationsHasTheKeys() = run { h, _ ->
+        h.notifications { center ->
+            val notes = h.layer<NotificationOverlay>()
+            center.handle("The laundry is done", "Washer", "{}")
+            h.pass(300)
+            notes.openList()
+            h.pass(500)
+            MainActivity::class.java.getDeclaredMethod("showSettings").apply { isAccessible = true }.invoke(h.activity)
+            h.pass(500)
+            h.layout()
+            assertTrue("the list is still there", notes.listOpen && notes.hidesBehind)
+            h.activity.currentFocus?.clearFocus()
+            notes.requestFocus()
+            SystemClock.uptimeMillis().let { at -> for (a in listOf(KeyEvent.ACTION_DOWN, KeyEvent.ACTION_UP)) h.activity.dispatchKeyEvent(KeyEvent(at, at, a, KeyEvent.KEYCODE_DPAD_DOWN, 0)) }
+            val menu = h.rootChildren().filterIsInstance<dev.glassworks.settings.KioskSettingsOverlay>().single()
+            assertTrue("the focus is on ${h.activity.currentFocus}", menu.hasFocus())
+            assertTrue("the list isn't read under it", notes !in h.read() && menu in h.read())
+        }
+    }
+
     /** Everything at once: a video, a timer over it, the doorbell's view over that, and a call. Each comes back in its turn. */
     @Test fun aCallOverAViewOverATimerOverAVideo() = run { h, dashboard ->
         h.notifications { center ->
@@ -730,6 +755,105 @@ class WhoHasTheScreenTest {
                 h.pass(500)
                 assertTrue(TimerBoard.done.isEmpty())
             }
+        }
+    }
+
+    private fun GeckoPinHarness.read(): List<View> = ArrayList<View>().also { (rootChildren().first().parent as FrameLayout).addChildrenForAccessibility(it) }
+
+    /** TalkBack finds Assist and nothing under it, and a keyboard's Enter is Assist's, not the dashboard's. */
+    @Test fun underAssistNothingIsReadOrPressedWithoutATouch() = run { h, _ ->
+        val page = h.rootChildren().first()
+        assertTrue(page in h.read())
+        val voice = h.listen()
+        assertEquals(listOf<View>(voice), h.read().filter { it === page || it === voice || it is TimerOverlay || it is NotificationOverlay })
+        val at = SystemClock.uptimeMillis()
+        for (action in listOf(KeyEvent.ACTION_DOWN, KeyEvent.ACTION_UP)) assertTrue(h.activity.dispatchKeyEvent(KeyEvent(at, at, action, KeyEvent.KEYCODE_ENTER, 0)))
+        assertFalse("Enter cancelled it", voice.coversScreen)
+        h.pass(500)
+        assertTrue("the dashboard is back", page in h.read())
+        // Esc closes it, and neither its release nor a key while it fades is the dashboard's.
+        val heard = ArrayList<Int>()
+        page.setOnKeyListener { _, code, _ -> heard += code; true }
+        page.requestFocus()
+        fun key(action: Int, code: Int) { val now = SystemClock.uptimeMillis(); h.activity.dispatchKeyEvent(KeyEvent(now, now, action, code, 0)) }
+        voice.update(VoiceUi("listening", seq = 2), enabled = true)
+        h.pass(500)
+        assertTrue(voice.coversScreen)
+        key(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_ESCAPE)
+        assertFalse(voice.coversScreen)
+        key(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_ESCAPE)
+        key(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_ENTER)
+        h.pass(500)
+        key(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_ENTER)
+        assertEquals(emptyList<Int>(), heard)
+        key(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_ENTER)
+        assertEquals(listOf(KeyEvent.KEYCODE_ENTER), heard)
+    }
+
+    /** Home Assistant refuses the account now: its screen is up, and [tried] counts "Try again". */
+    private fun GeckoPinHarness.refuse(tried: () -> Unit): TextView {
+        HaAuth::class.java.getDeclaredField("accessDenied").apply { isAccessible = true }.set(HaAuth, "User is not active")
+        (MainActivity::class.java.getDeclaredField("deniedListener").apply { isAccessible = true }.get(activity) as (String?) -> Unit)("User is not active")
+        pass(1_500)
+        layout()
+        pass(100)
+        val loading = layer<LoadingOverlay>()
+        loading.onRefusedRetry = tried
+        fun views(v: View): List<View> = listOf(v) + if (v is ViewGroup) (0 until v.childCount).flatMap { views(v.getChildAt(it)) } else emptyList()
+        return views(loading).filterIsInstance<TextView>().single { it.isShown && it.text.toString() == HaAuth.deniedRetry() }
+    }
+
+    /** What lies over "Not allowed" has the keys: Enter is for that, and not for "Try again" under it, which has the focus again after. */
+    @Test fun whatLiesOverARefusedAccountHasTheKeysAndGivesThemBack() = run { h, _ ->
+        var tries = 0
+        try {
+            val retry = h.refuse { tries++ }
+            fun enter() {
+                for (action in listOf(KeyEvent.ACTION_DOWN, KeyEvent.ACTION_UP)) SystemClock.uptimeMillis().let { h.activity.dispatchKeyEvent(KeyEvent(it, it, action, KeyEvent.KEYCODE_ENTER, 0)) }
+                h.pass(50)
+            }
+            fun isBack(after: String) {
+                h.pass(1_000)
+                h.layout()
+                h.pass(50)
+                assertTrue("after $after the focus is on ${h.activity.currentFocus}", retry.isFocused)
+                val before = tries
+                enter()
+                assertEquals("after $after Enter is its again", before + 1, tries)
+            }
+            isBack("the refusal")
+
+            val voice = h.listen()
+            assertFalse("only Assist is read", h.layer<LoadingOverlay>() in h.read())
+            enter()
+            assertFalse("Enter cancelled Assist", voice.coversScreen)
+            assertEquals(1, tries)
+            isBack("Assist")
+
+            val call = Call(h)
+            h.layout()
+            assertFalse("only the call is read", h.layer<LoadingOverlay>() in h.read())
+            repeat(2) { enter() } // the first one moves the focus there
+            assertEquals(1, call.answered)
+            assertEquals(2, tries)
+            call.end()
+            isBack("a call")
+
+            h.notifications { center ->
+                val notes = h.layer<NotificationOverlay>()
+                notes.dispatchWindowVisibilityChanged(View.VISIBLE)
+                center.handle("Water in the cellar", "Alarm", """{"priority":"critical"}""")
+                h.pass(500)
+                h.layout()
+                assertTrue("the alert has the screen", notes.hidesBehind)
+                repeat(2) { enter() }
+                h.pass(500)
+                assertFalse("Enter dismissed it", notes.hidesBehind)
+                assertEquals(3, tries)
+                isBack("an alert")
+            }
+        } finally {
+            HaAuth::class.java.getDeclaredField("accessDenied").apply { isAccessible = true }.set(HaAuth, null)
         }
     }
 }

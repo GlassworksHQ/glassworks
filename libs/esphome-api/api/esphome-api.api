@@ -96,6 +96,7 @@ public final class dev/glassworks/esphome/ApiServer {
 	public synthetic fun <init> (ILkotlin/jvm/functions/Function0;Ljava/util/List;Ldev/glassworks/esphome/NoiseKeys;Ljava/net/InetAddress;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public fun <init> (ILkotlin/jvm/functions/Function0;Ljava/util/List;[B)V
 	public final fun callHomeAssistant (Ldev/glassworks/esphome/HomeAssistantAction;Lkotlin/jvm/functions/Function1;)Z
+	public final fun closeConnections ()V
 	public final fun followHomeAssistantStates (Ljava/util/Set;)V
 	public final fun getBluetooth ()Ldev/glassworks/esphome/BluetoothProxyHandler;
 	public final fun getBluetoothConnections ()Ldev/glassworks/esphome/BluetoothConnectionHandler;

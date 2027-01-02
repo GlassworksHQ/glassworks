@@ -35,11 +35,15 @@ interface HttpPoster {
  * name that also resolves to an IPv6 address the panel can't reach still connects over IPv4 at once.
  * [timeoutMs] bounds the connect and each read.
  */
-class UrlConnectionPoster(private val timeoutMs: Int = 10_000, connector: SocketConnector = HappyEyeballs()) : HttpPoster {
+class UrlConnectionPoster(
+    private val timeoutMs: Int = 10_000,
+    connector: SocketConnector = HappyEyeballs(),
+    private val readTimeoutMs: Int = timeoutMs,
+) : HttpPoster {
     private val connection = connector as? HomeConnection
-    private val http = HttpClient(connector, timeoutMs, timeoutMs)
+    private val http = HttpClient(connector, timeoutMs, readTimeoutMs)
 
-    override fun on(connection: HomeConnection) = UrlConnectionPoster(timeoutMs, connection)
+    override fun on(connection: HomeConnection) = UrlConnectionPoster(timeoutMs, connection, readTimeoutMs)
 
     override fun postForm(url: String, body: String): Pair<Int, String> = call {
         http.request("POST", url, mapOf("Content-Type" to "application/x-www-form-urlencoded", "Accept" to "application/json"),
@@ -91,4 +95,16 @@ class HaTokenClient(private val http: HttpPoster) {
      */
     fun revoke(auth: StoredAuth): Boolean =
         http.postForm(OAuth.trimBase(auth.haBase) + "/auth/revoke", OAuth.form("token" to auth.refreshToken)).first in 200..299
+
+    /**
+     * Whether Home Assistant answers at [haBase], within [ANSWER_MS]: the list its login page starts with, which it gives
+     * without a token. A 5xx is a proxy in front of one that's down, or one that's still starting.
+     */
+    fun answers(haBase: String): Boolean =
+        http.getWithin(OAuth.trimBase(haBase) + "/auth/providers", maxBytes = 64 * 1024, withinMs = ANSWER_MS).first in 1..499
+
+    private companion object {
+        /** Someone waits for the page while it's asked. */
+        const val ANSWER_MS = 4_000
+    }
 }

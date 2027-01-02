@@ -672,7 +672,7 @@ class ShardPaneTest {
         assertEquals("Hallo", text.title)
         val status = PanelStatus("Panel", "Android", "1.2", 0L, null, emptyList(), emptyList(), listOf(section), emptyList())
         val html = ManagePages().section(status, ManagePages.Viewer("Alex", ""), "/shard_hello", section.title, null, section)
-        assertTrue(html.contains("<h3>Shards</h3>"))
+        assertTrue(html.contains("<p class=\"nh\">Shards</p>"))
         assertTrue(html.contains("""href="/shard_hello""""))
         assertTrue(html.contains("Hallo"))
         assertTrue(html.contains("/shard_hello?edit=greeting"))

@@ -125,6 +125,13 @@ class LanSetup(
         onDone()
     }
 
+    /** As [close], for the browsers that haven't changed anything for [ms]: the panel has gone to another Home Assistant since. */
+    fun closeUnused(ms: Long) {
+        val ended = sessions.endUnused(ms + SLACK_MS)
+        if (ended.isEmpty()) return
+        held.get()?.takeIf { SessionStore.hash(it.token) in ended }?.ws?.abort()
+    }
+
     /** `POST` [PAIR]: show a code on the panel, or check the one typed. */
     private fun pair(req: HttpRequest): HttpResponse {
         // Taken before the checks: a close() while this pairs makes the session below refused, not created after it.
@@ -258,6 +265,10 @@ class LanSetup(
         @Synchronized
         fun endAll(): Int = byKey.size.also { byKey.clear(); closes++ }
 
+        /** Ends the sessions not used for [ms]; their keys. */
+        @Synchronized
+        fun endUnused(ms: Long): Set<String> = monoMs().let { now -> byKey.filterValues { now - it.usedMs > ms }.keys.toSet().onEach { byKey.remove(it) } }
+
         @Synchronized
         /** Ends [token]'s session when [remote] is the address that paired it. */
         fun end(token: String?, remote: String?): Boolean {
@@ -293,6 +304,8 @@ class LanSetup(
     )
 
     companion object {
+        /** How long before the panel's address changed the browser that changed it may have said so. */
+        private const val SLACK_MS = 10_000L
         const val PAGE = "/setup"
         const val PAIR = "/setup/pair"
         const val DONE = "/setup/done"

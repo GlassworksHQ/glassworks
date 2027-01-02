@@ -5,6 +5,7 @@
 package dev.glassworks.engine.vitro.ui
 
 import android.view.View
+import dev.glassworks.engine.vitro.cards.CardSpecs
 import dev.glassworks.engine.vitro.cards.HaMotion
 import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.model.ViewConfig
@@ -31,6 +32,8 @@ internal class CardStep(
     val place: (card: View) -> Unit,
     val joinsNext: Boolean = false,
     val firstScreen: Boolean = false,
+    /** What holds its place until it comes ([HandPace]). */
+    val slot: View? = null,
 ) {
     /** Its place among the page's steps ([PreparedPartial]). */
     var order = 0
@@ -188,3 +191,11 @@ internal class OffscreenFramePace(private val scheduler: BuildScheduler) {
         const val MOTION_CALM_MS = 2_000L
     }
 }
+
+/**
+ * A card that takes long to make, so a chunk starts with it ([BuildScheduler.runSlice]): a graph, a map, a logbook, a calendar
+ * or a forecast, an entities card of many rows (a 20-row one took 54-91 ms on the S1), or a stack or grid
+ * holding one: each type's spec says which (CardSpec.heavy). It reads nothing of the view.
+ */
+internal fun CardConfig.isHeavy(twoThirdsSpent: Boolean = false): Boolean =
+    CardSpecs[type]?.heavy?.invoke(this, twoThirdsSpent) ?: childCards.any { it.isHeavy(twoThirdsSpent) }

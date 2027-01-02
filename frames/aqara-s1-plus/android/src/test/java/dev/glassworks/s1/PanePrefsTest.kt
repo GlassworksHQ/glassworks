@@ -48,7 +48,6 @@ import dev.glassworks.speaker.SendspinPane
 import dev.glassworks.speaker.SendspinPrefs
 import dev.glassworks.timers.TimersPane
 import dev.glassworks.assist.AssistPane
-import dev.glassworks.assist.SpeakerMedia
 import dev.glassworks.assist.VoicePrefs
 import dev.glassworks.glassworks
 
@@ -150,12 +149,6 @@ class PanePrefsTest {
         player = object : UrlPlayer {
             override fun play(urls: List<String>, onDone: (Boolean) -> Unit) {}
             override fun stop() {}
-        },
-        speaker = object : SpeakerMedia {
-            override val playing = false
-            override val announcing = false
-            override fun pause() {}
-            override fun resume() {}
         },
         resolveUrl = { it }, wakeChime = {}, onVoiceEvent = {},
         createInput = { _, _, _ -> error("not started here") },

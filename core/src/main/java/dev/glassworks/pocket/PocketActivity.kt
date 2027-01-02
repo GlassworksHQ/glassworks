@@ -206,7 +206,6 @@ class PocketActivity : Activity() {
             finish()
             return
         }
-        up = WeakReference(this)
         prefs = KioskPrefs(this)
         HaAuth.init(this)
         Language.refresh()
@@ -218,7 +217,6 @@ class PocketActivity : Activity() {
         bar = LoadingBar(this)
         root = InsetFrame(this).apply { setBackgroundColor(BACKGROUND) }
         menu = PocketMenu(this, ::cssPx, ::resumeLostCheck)
-        newPage()
         root.addView(menu, FrameLayout.LayoutParams(-1, -1))
         root.addView(backToQuestion, FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL).apply { bottomMargin = (QUESTION_BOTTOM_DP * resources.displayMetrics.density).toInt() })
         root.addView(bar, FrameLayout.LayoutParams(-1, barHeight, Gravity.TOP))
@@ -230,6 +228,9 @@ class PocketActivity : Activity() {
         loading.startFrom(this, splash = lastNonConfigurationInstance == null && picture == null)
         picture?.let { drawCurtain(it) }
         showConnecting(prefs.url)
+        if (there != null && otherEngine(runtime, prefs)) { handedOver = true; handler.post(::restart); return } // the home that's near is drawn by the other engine
+        up = WeakReference(this)
+        newPage()
         HaAuth.addListener(authListener)
         HaAuth.addRefusedListener(refusedListener)
         HaAuth.addDeniedListener(deniedListener)
@@ -238,7 +239,6 @@ class PocketActivity : Activity() {
         HaAuth.mayBeHere = ::mayBeHere
         left = updates?.takePage(prefs.homeId) // it was updated from there
         network.start() // as long as there's a page, also behind other apps
-        if (there != null && otherEngine(runtime, prefs)) { handler.post(::restart); return } // the home that's near is drawn by the other engine
         // Android keeps the first start's intent: restored later, it has been applied and may be out of date.
         if (savedInstanceState != null || !applyIntent(intent)) withItsAddresses(::open) // a home may have come or gone since the browser started
     }
@@ -325,6 +325,8 @@ class PocketActivity : Activity() {
     }
 
     private var deniedShown = false
+    /** What its buttons go by: for a moment the account is allowed again and this screen has yet to hear of it. */
+    private val stillDenied get() = deniedShown && !isDestroyed && HaAuth.accessDenied != null
     private var stopped = false
     private val deniedRetry = Runnable { probeDenied() }
     private val switchIdle = Runnable { cancelAccountSwitch() }
@@ -423,7 +425,7 @@ class PocketActivity : Activity() {
             secondAct = HaAuth.deniedSwitchAccount(),
             secondThen = ::switchAccount,
         ) {
-            if (HaAuth.retryNow()) probeDenied()
+            if (stillDenied && HaAuth.retryNow()) probeDenied()
         }
         showWayOut()
         scheduleDeniedRetry()
@@ -451,6 +453,7 @@ class PocketActivity : Activity() {
 
     /** Opens HA's login page without clearing the kept sign-in; only a successful new sign-in replaces it (#4789). */
     private fun switchAccount() {
+        if (!stillDenied) return // allowed again, or a second tap: another login page would end the first one's
         dropHold()
         if (auth.loginBase == null) return
         deniedShown = false
@@ -826,7 +829,7 @@ class PocketActivity : Activity() {
         showWayOut()
     }
 
-    private fun sayUnreachable() = loading.unreachable(prefs.shownHost(currentUrl ?: prefs.url), retryAt, if (asksHere) prefs.homes?.current?.let { T("pocket.reach.unsure", "home" to it.title) } else null)
+    private fun sayUnreachable() = loading.unreachable(prefs.shownHome(currentUrl ?: prefs.url), retryAt, if (asksHere) prefs.homes?.current?.let { T("pocket.reach.unsure", "home" to it.title) } else null)
 
     // ---- the home the phone is at ([HomeNear])
 
@@ -1030,9 +1033,11 @@ class PocketActivity : Activity() {
     override fun onResume() {
         super.onResume()
         resumed = true
-        if (!handedOver) updates?.resumed(updateFront)
+        if (!handedOver) {
+            updates?.resumed(updateFront)
+            VitroSentinel.checkStable()
+        }
         resumeLostCheck() // a pause can cancel a capture without stopping the activity
-        VitroSentinel.checkStable()
     }
 
     override fun onPause() {
@@ -1058,13 +1063,15 @@ class PocketActivity : Activity() {
     }
 
     override fun onDestroy() {
-        if (!handedOver) { updates?.paused(updateFront); end() }
+        if (!handedOver) { updates?.paused(updateFront); end() } else handler.removeCallbacksAndMessages(null)
         super.onDestroy()
     }
 
     private fun end() {
         dropHold()
         stopChecks()
+        stopListening()
+        outings.over()
         addressing = null
         if (up?.get() === this) up = null
         HaAuth.removeListener(authListener)
@@ -1517,7 +1524,7 @@ class PocketActivity : Activity() {
     }
     private var currentUrl: String? = null
 
-    private fun showConnecting(url: String) = cover { loading.connecting(prefs.shownHost(url)) }
+    private fun showConnecting(url: String) = cover { loading.connecting(prefs.shownHome(url)) }
 
     private fun cover(show: () -> Unit) {
         menu.finish()

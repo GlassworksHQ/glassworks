@@ -1,4 +1,7 @@
 {
+  "scanner.scan": "Scanner un code",
+  "scanner.code": "Dernier code",
+  "scanner.scanned": "Code scanné",
   "scanner.opening": "Ouverture de la caméra…",
   "scanner.hold": "Présente un code-barres ou un code QR devant le panneau",
   "scanner.nocamera": "Caméra indisponible. L’interrupteur de confidentialité est-il activé ?",

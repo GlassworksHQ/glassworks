@@ -25,7 +25,14 @@ class RunningShard(
     val uses: List<String> = emptyList(),
     /** The files it ships: its package's extracted `assets/`, or a built-in's resources ([ShardAssetFiles]). */
     val assets: dev.glassworks.shard.ShardAssets = ShardAssetFiles.NONE,
-)
+    /** The shard's own settings that turn one of [uses] on, by what they turn on. Known for the ones built into the app. */
+    val switches: Map<String, String> = emptyMap(),
+    /** Whether the owner agreed to one of [uses], asked each time. A package was only installed with a yes to all of them. */
+    private val agreed: (String) -> Boolean = { true },
+) {
+    /** It says it uses [use], and may. */
+    fun may(use: String): Boolean = use in uses && agreed(use)
+}
 
 /** Names the host and the store share: where shards live, and their preferences files. */
 object ShardFiles {

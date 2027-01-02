@@ -50,13 +50,14 @@ internal data class HomePanelSettings(
             return ready
         }
 
-        fun subscribe(transport: HaWsTransport, changed: (String, JSONObject?) -> Unit): () -> Unit {
-            val ids = keys.map { key ->
+        fun subscribe(transport: HaWsTransport, shared: SharedSubscriptions, changed: (String, JSONObject?) -> Unit): () -> Unit {
+            val gen = transport.generation
+            val stops = keys.mapNotNull { key ->
                 val msg = JSONObject().put("type", "frontend/subscribe_system_data").put("key", key)
-                transport.subscribeWithId(msg, onError = { changed(key, refusal(it)) }) { _, event -> changed(key, event) }
-                    .also { if (it < 0) changed(key, null) }
+                shared.subscribeOnConnection(gen, msg, onError = { changed(key, refusal(it)) }) { event -> changed(key, event) }
+                    .also { if (it == null) changed(key, null) }
             }
-            return { for (id in ids) if (id >= 0) transport.unsubscribe(id) }
+            return { for (stop in stops) stop() }
         }
 
         companion object {

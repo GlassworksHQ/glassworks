@@ -151,6 +151,7 @@ class TwoWakeWordsTest {
         val phrase = say(id to 0.99f).request().string(5)
         panel.controller.cancel()
         ha.client.received()
+        ha.client.event(VoiceEventType.RUN_END)
         return ha.assistant(phrase)
     }
 
@@ -191,6 +192,7 @@ class TwoWakeWordsTest {
         }
         panel.controller.cancel()
         ha.client.received()
+        ha.client.event(VoiceEventType.RUN_END)
         // A tap has no word, so neither has its follow-up: the first assistant, also right after the second one's.
         panel.controller.startListening()
         assertEquals("", ha.client.received().request().string(5))
@@ -261,6 +263,7 @@ class TwoWakeWordsTest {
         assertEquals("Hey Computer", say("custom_hey_computer" to 0.61f).request().string(5))
         panel.controller.cancel()
         ha.client.received()
+        ha.client.event(VoiceEventType.RUN_END)
         assertEquals("the first word keeps the person's", emptyList<HaClient.Frame>(), say("okay_nabu" to 0.96f))
         assertEquals(2, assistantFor("custom_hey_computer"))
         pick(1, "Hey Computer")
@@ -277,6 +280,7 @@ class TwoWakeWordsTest {
         assertEquals("openWakeWord's 0.5, and the name as the select has it", "Hey Mycroft (openWakeWord)", say("hey_mycroft_v0.1" to 0.5f).request().string(5))
         panel.controller.cancel()
         ha.client.received()
+        ha.client.event(VoiceEventType.RUN_END)
         assertEquals(2, assistantFor("hey_mycroft_v0.1"))
     }
 
@@ -315,6 +319,7 @@ class TwoWakeWordsTest {
         assertEquals("the other says it a frame later: a run is on", 0, say("okay_nabu" to 0.99f).count { it.type == Msg.VOICE_ASSISTANT_REQUEST })
         panel.controller.cancel()
         ha.client.received()
+        ha.client.event(VoiceEventType.RUN_END)
         assertEquals("a tie is the first's", "Okay Nabu", say("okay_nabu" to 0.98f, "hey_jarvis" to 0.98f).request().string(5))
     }
 

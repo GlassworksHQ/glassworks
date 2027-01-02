@@ -13,6 +13,7 @@ import android.view.ViewGroup
 import android.widget.FrameLayout
 import android.widget.TextView
 import dev.glassworks.frame.Input
+import dev.glassworks.i18n.Language
 import dev.glassworks.shard.OverlayOptions
 import dev.glassworks.shard.Shard
 import dev.glassworks.shard.ShardContext
@@ -42,6 +43,7 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import org.robolectric.Shadows.shadowOf
 import dev.glassworks.KioskPrefs
+import dev.glassworks.testing.EndsScreens
 import dev.glassworks.theme.Themes
 import dev.glassworks.testing.FreshFrames
 import dev.glassworks.ui.Mockup
@@ -54,6 +56,7 @@ import java.util.concurrent.CompletableFuture
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = Application::class, qualifiers = "w960dp-h480dp-land-hdpi")
 class NotificationOverlayTest {
+    @get:Rule val screens = EndsScreens()
     @get:Rule val frames = FreshFrames()
     private val hub = NotificationsHub()
     private val reports = mutableListOf<ActionReport>()
@@ -68,6 +71,8 @@ class NotificationOverlayTest {
         },
         { reports += it }, { false }, { "http://homeassistant.local:8123" }, { 0L }, { _, _ -> CompletableFuture<Unit>() },
     ).also { hub.attach(it) }
+
+    @org.junit.After fun tearDown() = Language.reset()
 
     /** The overlay's clock. The store's stays at 0, so a view with a timeout of 90 s ends at 90 000. */
     private var t = 0L
@@ -94,6 +99,26 @@ class NotificationOverlayTest {
         Mockup.layout(overlay.rootView)
         views(overlay).filterIsInstance<TextView>().first { it.text.toString() == text && it.isShown }.performClick()
         Mockup.idle()
+    }
+
+    /** "Show all" had the focus as the alert came over it: Enter is for the alert's own button then. */
+    @Test
+    fun aKeyboardIsAtTheAlertsButtonAndNotBehindIt() {
+        center.handle("One", "First", "{}")
+        center.handle("Two", "Second", "{}")
+        Mockup.layout(overlay.rootView)
+        fun label(text: String) = views(overlay).filterIsInstance<TextView>().first { it.isShown && it.text.toString().trim(' ', '·') == text }
+        val showAll = generateSequence(label("Show all") as View) { it.parent as? View }.first { it.isFocusable }
+        assertTrue(showAll.requestFocus())
+        center.handle("Water in the cellar", "Alarm", """{"priority":"critical"}""")
+        Mockup.layout(overlay.rootView)
+        Mockup.idle()
+        overlay.requestFocus()
+        assertTrue("the focus is on ${overlay.findFocus()}", label("Dismiss").isFocused)
+        val stops = ArrayList<View>().also { overlay.addFocusables(it, View.FOCUS_FORWARD) }
+        assertEquals("nothing else can be reached", listOf<View>(label("Dismiss")), stops)
+        click("Dismiss")
+        assertTrue("the cards are back in reach", ArrayList<View>().also { overlay.addFocusables(it, View.FOCUS_FORWARD) }.contains(showAll))
     }
 
     @Test
@@ -857,7 +882,7 @@ class NotificationOverlayTest {
         val root = Mockup.show(FrameLayout(Mockup.activity()))
         val o = NotificationOverlay(root.context, hub, images = dev.glassworks.notifications.NotificationImages {
             release.await(5, java.util.concurrent.TimeUnit.SECONDS)
-            dev.glassworks.notifications.ImageFetch.Failed("late")
+            dev.glassworks.notifications.ImageFetch.Failed(HaImages.SLOW)
         }, now = { 0L })
         root.addView(o, FrameLayout.LayoutParams(-1, -1))
         hub.addListener { s -> o.update(s) }
@@ -1653,5 +1678,180 @@ class NotificationOverlayTest {
         root.addView(next, FrameLayout.LayoutParams(-1, -1))
         shadowOf(Looper.getMainLooper()).idle()
         assertTrue(views(next).any { it.contentDescription == "Washer" })
+    }
+
+    private fun cut(v: TextView) = (0 until v.layout.lineCount).sumOf { v.layout.getEllipsisCount(it) }
+
+    /** The half view's bar is 240 dp wide on a square panel: its title, the time and the whole button are on the screen. */
+    private fun halfBarFits(w: Int, h: Int, language: String, close: String, closes: String) {
+        Language.setProfile(language)
+        val events = halfHooks()
+        center.handle("m", "Türklingel am Seiteneingang", """{"url":"/dashboard-door/0","timeout":90,"size":"half"}""")
+        repeat(2) { Mockup.layout(overlay.rootView, w, h); shadowOf(Looper.getMainLooper()).idle() }
+        Mockup.layout(overlay.rootView, w, h)
+        val button = bounds(shown(close))
+        val time = bounds(shown(closes))
+        val title = bounds(shown("Türklingel am Seiteneingang"))
+        val where = "$w x $h, $language: title $title, time $time, button $button"
+        for (r in listOf(button, time, title)) assertTrue(where, r.left >= w / 2 && r.right <= w && r.bottom <= overlay.height)
+        assertTrue("$where: words to read", title.width() >= w / 2 * 2 / 5 - 20)
+        assertEquals("$where: the whole time", 0, cut(shown(closes) as TextView))
+        assertFalse(where, android.graphics.Rect.intersects(button, time) || android.graphics.Rect.intersects(button, title))
+        val page = Regex("area Rect\\(\\d+, 0 - \\d+, (\\d+)\\)").findAll(events.joinToString()).last().groupValues[1].toInt()
+        assertTrue("$where: the page ends at $page, over the bar", page <= minOf(title.top, button.top) && page >= overlay.height / 2)
+    }
+
+    @Test @Config(qualifiers = "w480dp-h480dp-mdpi") @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun aHalfViewsBarFitsASquarePanel() = halfBarFits(480, 480, "de", "Schließen", "Schließt in 1:30")
+
+    @Test @Config(qualifiers = "w480dp-h480dp-mdpi", fontScale = 2f) @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun aHalfViewsBarFitsASquarePanelWithLargeText() = halfBarFits(480, 480, "de", "Schließen", "Schließt in 1:30")
+
+    @Test @Config(qualifiers = "w480dp-h480dp-hdpi", fontScale = 2f) @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun aHalfViewsBarFitsADenserSquarePanelWithLargeText() = halfBarFits(720, 720, "pt-BR", "Fechar", "Fecha em 1:30")
+
+    /** At 200 % on a square panel the heading stays whole and the list has most of the sheet. */
+    @Test @Config(qualifiers = "w480dp-h480dp-mdpi", fontScale = 2f) @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun theListHasRoomWithLargeText() {
+        Language.setProfile("de")
+        for (title in listOf("Paket an der Haustür", "Garage offen", "Fenster offen")) center.handle("Seit 20 Minuten.", title, "")
+        overlay.openList()
+        Mockup.layout(overlay.rootView, 480, 480)
+        val heading = views(overlay).filterIsInstance<TextView>().first { it.text.toString() == "Mitteilungen" }
+        assertEquals("in one piece", 1, heading.lineCount)
+        val list = views(overlay).filterIsInstance<android.widget.ScrollView>().first { it.isShown && it.width > 300 }
+        assertTrue("the list has ${list.height} px", list.height >= 240)
+        val clear = bounds(shown("Alle löschen"))
+        assertFalse("$clear", android.graphics.Rect.intersects(clear, bounds(heading)))
+        assertTrue(views(list).any { (it as? TextView)?.text?.toString() == NotificationsDefinition.KEPT })
+    }
+
+    /** A card can stay for hours: it says how old it is, and a screen reader doesn't hear each minute. */
+    @Test
+    fun aCardGetsOlderOnTheScreen() {
+        center.handle("m", "Washer", """{"priority":"high"}""")
+        layout()
+        assertTrue("${shownText()}", "Important · now" in shownText())
+        fun says() = views(overlay).single { it.javaClass.simpleName == "NotificationCard" }.accessibilityLiveRegion
+        for (v in listOf(View.GONE, View.VISIBLE)) overlay.dispatchWindowVisibilityChanged(v)
+        assertEquals("a card that turned the screen on is still read out", View.ACCESSIBILITY_LIVE_REGION_POLITE, says())
+        t = 125_000
+        org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(61))
+        assertTrue("${shownText()}", "Important · 2 min ago" in shownText())
+        assertEquals(View.ACCESSIBILITY_LIVE_REGION_NONE, says())
+        // Under the list nobody sees it: it counts on once it's back.
+        fun line() = views(overlay).filterIsInstance<TextView>().single { it.text.startsWith("Important · ") }.text.toString()
+        overlay.openList()
+        t = 300_000
+        org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idleFor(java.time.Duration.ofMinutes(3))
+        assertEquals("Important · 2 min ago", line())
+        overlay.closeList()
+        assertEquals("Important · 5 min ago", line())
+    }
+
+    /** A shard's pairing code under a card that takes the screen, and a shard's own screen with its close button in the corner. */
+    @Test @Config(qualifiers = "w480dp-h480dp-mdpi") @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun theCardLeavesRoomForAShard() {
+        center.handle((1..30).joinToString(" ") { "A long message that fills the card." }, "Washer", "")
+        fun card(): android.graphics.Rect { Mockup.layout(overlay.rootView, 480, 480); return bounds(views(overlay).single { it.javaClass.simpleName == "NotificationCard" }) }
+        val alone = card()
+        assertTrue("$alone", alone.bottom > 300)
+        overlay.room(android.util.Size(468, 300), false)
+        assertTrue("${card()}", card().bottom <= 240 && shown("×").isShown)
+        overlay.room(null, true)
+        assertTrue("${card()}", card().top >= 12 + 56)
+        overlay.room(null, false)
+        assertEquals(alone, card())
+    }
+
+    /** Both layers as on a panel: the notification gives way, and another panel's code comes to rest whole under it. */
+    @Test @Config(qualifiers = "w480dp-h536dp-mdpi", fontScale = 2f) @GraphicsMode(GraphicsMode.Mode.NATIVE) // 480 under Robolectric's title bar
+    fun aPairingCodeIsWholeUnderANotification() {
+        val layer = FrameLayout(overlay.context)
+        (overlay.parent as ViewGroup).addView(layer, 0, FrameLayout.LayoutParams(-1, -1))
+        val shards = dev.glassworks.shards.ShardOverlays().apply { attach(layer, { false }, {}) }
+        overlay.onOccupied = { column, dock, live -> shards.keepClear(column, dock, live) }
+        shards.onRoom = { overlay.room(it, false) }
+        center.handle("It has been open for 20 minutes. Rain is expected within the hour, so close it before you leave the house.", "The garage door is open",
+            """{"actions":[{"action":"a","title":"Close it"}]}""")
+        fun pass(ms: Long) { Mockup.layout(overlay.rootView, 480, 536); shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(ms)) }
+        pass(500)
+        fun card(of: View, name: String) = views(of).single { it.javaClass.simpleName == name }.let { v ->
+            android.graphics.Rect(0, 0, v.width, v.height).also { (of as ViewGroup).offsetDescendantRectToMyCoords(v, it); it.offset(v.translationX.toInt(), v.translationY.toInt()) }
+        }
+        val alone = card(overlay, "NotificationCard")
+        // Core keeps a shard's side of it to itself.
+        val told: (() -> Unit) -> Unit = { it() }
+        val intercom = Class.forName("dev.glassworks.shards.ShardOverlays\$Host").constructors.single { it.parameterCount == 5 }
+            .newInstance(shards, "intercom", "Intercom", null, told) as dev.glassworks.shard.OverlayHost
+        // A little taller than what the notification leaves of its own accord, whatever the font.
+        intercom.show(View(overlay.context).apply { minimumHeight = 150 }, dev.glassworks.shard.OverlayOptions(60_000))
+        val seen = (1..8).map { pass(100); card(overlay, "NotificationCard") to card(layer, "ShardCard") }
+        val (note, code) = seen.last()
+        assertEquals("$seen", 12 to 468, note.left to note.right)
+        assertTrue("the notification gives way: $alone, $seen", note.bottom < alone.bottom)
+        assertTrue("$seen", code.top >= note.bottom && code.bottom <= 468)
+        assertTrue("$seen", views(layer).filterIsInstance<android.widget.ScrollView>().none { it.canScrollVertically(1) })
+        assertEquals("$seen", seen.last(), seen[5])
+        shards.detach(layer)
+    }
+
+    /** A line of its own size, not the picture's empty frame, and words a person can use. */
+    @Test @Config(qualifiers = "w480dp-h480dp-mdpi")
+    fun aPictureThatCantBeShownTakesALineAndSaysWhatToDo() {
+        for ((problem, says) in listOf(
+            java.net.SocketTimeoutException("timeout") to "No picture: Home Assistant took too long to send it",
+            java.net.ConnectException("refused") to "No picture: check that Home Assistant is running and this panel is online",
+        )) {
+            val images = HaImages({ "http://homeassistant.local:8123" }, { "made-up" }, { _, _, _ -> throw problem })
+            val held = java.util.concurrent.CountDownLatch(1)
+            val root = Mockup.show(FrameLayout(Mockup.activity()))
+            val o = NotificationOverlay(root.context, hub, { url -> held.await(); images.fetch(url) }, { 0L })
+            root.addView(o, FrameLayout.LayoutParams(-1, -1))
+            o.dispatchWindowVisibilityChanged(View.VISIBLE)
+            center.handle("On the porch", "Parcel", """{"image":"/api/camera_proxy/camera.porch"}""")
+            o.update(hub.state)
+            fun says() = views(o).filterIsInstance<TextView>().filter { it.isShown }.map { it.text.toString() }.toList()
+            assertFalse("${says()}", "Loading" in says())
+            org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(500))
+            assertTrue("${says()}", "Loading" in says())
+            held.countDown()
+            val end = System.currentTimeMillis() + 5_000
+            while (says !in says() && System.currentTimeMillis() < end) { Thread.sleep(10); Mockup.idle() }
+            assertTrue("${says()}", says in says())
+            Mockup.layout(o.rootView, 480, 480)
+            val line = views(o).filterIsInstance<TextView>().single { it.text.toString() == says }
+            assertTrue("${line.height} px", line.height < 100)
+            hub.clearAll()
+        }
+    }
+
+    /** "+2" is drawn: Android scrolls a single centered line to its words right before the first frame, which a picture taken without one doesn't show. */
+    @Test @Config(qualifiers = "w480dp-h480dp-mdpi", fontScale = 2f) @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun theNumberOfMoreBadgesIsDrawn() {
+        for (n in 1..4) center.handle("", "A washing machine with a long name $n", """{"live_update":true,"tag":"t$n","critical_text":"32:0$n"}""")
+        Mockup.layout(overlay.rootView, 480, 480)
+        val more = views(overlay).filterIsInstance<TextView>().single { it.isShown && it.text.startsWith("+") }
+        more.forceLayout()
+        more.measure(View.MeasureSpec.makeMeasureSpec(more.width, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(more.height, View.MeasureSpec.EXACTLY))
+        more.viewTreeObserver.dispatchOnPreDraw()
+        val b = Bitmap.createBitmap(more.width, more.height, Bitmap.Config.ARGB_8888)
+        more.draw(android.graphics.Canvas(b).apply { translate(-more.scrollX.toFloat(), 0f) })
+        val light = (0 until b.width).sumOf { x -> (0 until b.height).count { y -> android.graphics.Color.red(b.getPixel(x, y)) > 200 } }
+        assertTrue("$light light pixels, scrolled to ${more.scrollX} of ${more.layout.width}, ${more.text}", light > 20)
+    }
+
+    /** A keyboard or a remote shows where it is, and a finger never sees that. */
+    @Test @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun theButtonWithTheFocusHasALineAroundIt() {
+        center.handle("m", "Door", """{"actions":[{"action":"lock","title":"Lock"}]}""")
+        layout()
+        for (v in listOf(shown("Lock"), shown("Dismiss"))) {
+            fun picture() = Bitmap.createBitmap(v.width, v.height, Bitmap.Config.ARGB_8888).also { v.draw(android.graphics.Canvas(it)) }
+            val without = picture()
+            assertTrue(v.requestFocusFromTouch())
+            assertFalse(without.sameAs(picture()))
+            v.clearFocus()
+        }
     }
 }

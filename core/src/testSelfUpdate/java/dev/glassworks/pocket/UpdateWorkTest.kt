@@ -77,6 +77,15 @@ class UpdateWorkTest {
         assertFalse("no such session", work.installing(12345))
     }
 
+    @Test fun tidyWithKeepDropsLeftoverPartButKeepsPendingApk() {
+        kept.parentFile?.mkdirs()
+        kept.writeBytes(ByteArray(1_000))
+        val part = File(kept.parentFile, "download.part").apply { writeBytes(ByteArray(500)) }
+        work.tidy(keep = true, committed = -1)
+        assertFalse("stale download.part goes even while the offer stays", part.exists())
+        assertTrue("finished pending.apk stays for the person to install", kept.isFile)
+    }
+
     /** One that was half written as the app was ended stays active for Android, with nobody left to finish it. */
     @Test fun onlyTheCommittedSessionStaysWhileAndroidIsAtIt() {
         val installer = app.packageManager.packageInstaller

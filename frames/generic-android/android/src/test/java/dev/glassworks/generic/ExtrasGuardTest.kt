@@ -30,6 +30,7 @@ import dev.glassworks.MainActivity
 import dev.glassworks.engine.gecko.GeckoPinHarness
 import dev.glassworks.engine.gecko.GeckoShadows
 import dev.glassworks.glassworksRuntime
+import dev.glassworks.provisioning.ImprovController
 import dev.glassworks.screen.ScreenReason
 
 /**
@@ -148,12 +149,19 @@ class ExtrasGuardTest {
         assertEquals(null, runtime.commandSink)
     }
 
-    @Test fun aManageRestartStartsThePanelWithoutRestartingItAgain() {
+    /** The panel's activity is gone and its process isn't: the restart brings the panel up and restarts it, once. */
+    @Test fun aManageRestartStartsThePanelAndRestartsItOnce() {
         val tokens = HaTokenClient(object : HttpPoster {
             override fun postForm(url: String, body: String) = 0 to ""
             override fun get(url: String, maxBytes: Int) = 0 to ""
         })
         val manage = AppManage(app, app.glassworksRuntime, SignInServer(0, { null }, tokens, { _, _ -> }), tokens, KioskPrefs(app))
+        val exit = RestartActivity::class.java.getDeclaredField("exit").apply { isAccessible = true }
+        val original = exit.get(null)
+        var exits = 0
+        exit.set(null, { exits++; Unit })
+        val held = ImprovController::class.java.getDeclaredField("settleUntil").apply { isAccessible = true }
+        held.setLong(ImprovController, 0) // an earlier test's harness held restarts back for the whole process
         try {
             manage.actions.restartApp()
             shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(AppManage.ACTION_DELAY_MS))
@@ -163,11 +171,18 @@ class ExtrasGuardTest {
             assertEquals(null, shadowOf(app).nextStartedActivity)
             GeckoPinHarness(home, prefs = { it.urlSetting = before }).use { h ->
                 assertTrue(h.events.any { ".load $before" in it })
+                fun restarts() = h.logs("Glassworks").count { it.startsWith("restart deferred") } // the harness holds it back
+                assertEquals(1, restarts())
                 h.controller.recreate()
                 h.idle()
-                assertFalse(h.logs("Glassworks").any { it.startsWith("restart deferred") })
+                assertEquals(1, restarts())
+                assertEquals(0, exits)
+                held.setLong(ImprovController, 0)
+                h.advance(60_000)
+                assertEquals("asked for and sent along as a command, it's one restart", 1, exits)
             }
         } finally {
+            exit.set(null, original)
             manage.stop()
         }
     }

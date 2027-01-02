@@ -6,6 +6,7 @@ package dev.glassworks.pocket
 
 import android.app.Activity
 import android.app.Application
+import android.graphics.Rect
 import android.os.Looper
 import android.os.SystemClock
 import android.view.MotionEvent
@@ -90,11 +91,10 @@ class PocketLoadingLowWindowTest {
     }
 
     private fun allOfItIsThere(shown: List<TextView>) {
-        val high = (loading.getChildAt(0) as? ScrollView)?.getChildAt(0)?.height ?: loading.height
-        for (v in shown) assertTrue("${v.text}: ${v.top}..${v.bottom} of $high", v.top >= 0 && v.bottom <= high)
-        for ((n, a) in shown.withIndex()) for (b in shown.drop(n + 1)) {
-            assertFalse("${a.text} over ${b.text}", a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom)
-        }
+        val page = generateSequence(shown[0].parent) { it.parent }.filterIsInstance<ScrollView>().first().getChildAt(0) as ViewGroup
+        val at = shown.map { v -> Rect(0, 0, v.width, v.height).also { page.offsetDescendantRectToMyCoords(v, it) } }
+        for ((v, r) in shown.zip(at)) assertTrue("${v.text}: $r of ${page.height}", r.top >= 0 && r.bottom <= page.height)
+        for ((n, a) in at.withIndex()) for ((m, b) in at.withIndex().drop(n + 1)) assertFalse("${shown[n].text} over ${shown[m].text}", Rect.intersects(a, b))
         for (v in shown) for (i in 0 until v.lineCount) assertEquals("${v.text}: cut", 0, v.layout.getEllipsisCount(i))
     }
 
@@ -140,21 +140,65 @@ class PocketLoadingLowWindowTest {
         assertTrue("under the buttons: $last of ${loading.height}", last <= loading.height - 48 * dp)
     }
 
+    private fun isRefused(largeText: Float): List<TextView> {
+        RuntimeEnvironment.setFontScale(largeText)
+        shown()
+        pass(4_000)
+        loading.stuck(HaAuth.deniedTitle(), HaAuth.deniedMessage("User is not active"), HaAuth.deniedRetry(), 1L, HaAuth.deniedSwitchAccount(), {}) { tries++ }
+        loading.elsewhere(t("pocket.homes.others"), true)
+        pass(1_500)
+        return texts().filter { it.isShown && it.alpha > 0.9f }
+    }
+
+    /** Where [v] is in the window, scrolled as it is. */
+    private fun inWindow(v: View) = Rect(0, 0, v.width, v.height).also { loading.offsetDescendantRectToMyCoords(v, it) }
+
     @Test @Config(qualifiers = "w360dp-h330dp-xhdpi") fun aRefusalTooLongForTheWindowScrollsInGerman() {
         try {
             Language.setProfile("de")
-            RuntimeEnvironment.setFontScale(2f)
-            shown()
-            pass(4_000)
-            loading.stuck(HaAuth.deniedTitle(), HaAuth.deniedMessage("User is not active"), HaAuth.deniedRetry(), 1L, HaAuth.deniedSwitchAccount(), {}) {}
-            loading.elsewhere(t("pocket.homes.others"), true)
-            pass(1_500)
-            val shown = texts().filter { it.isShown && it.alpha > 0.9f }
-            assertEquals(6, shown.size)
+            val shown = isRefused(2f)
+            assertEquals(5, shown.size)
             allOfItIsThere(shown)
+            assertTrue("from its first word", inWindow(shown[0]).top in 0..loading.height / 4)
+            assertEquals("the picture makes way", 0f, pictures[0].alpha, 0f)
+            assertTrue("its last button is further down", inWindow(shown.last()).bottom > loading.height)
+            repeat(3) { drag(loading.height * 0.9f, loading.height * 0.1f) }
+            assertTrue("and can be reached", inWindow(shown.last()).bottom <= loading.height)
+            shown[2].performClick()
+            assertEquals(1, tries)
+            loading.hide()
+            pass(1_500)
+            assertEquals(View.GONE, loading.visibility)
         } finally {
             Language.reset()
         }
+    }
+
+    /** In a low window and in a whole one. */
+    @Test @Config(qualifiers = "w360dp-h330dp-xhdpi") fun aRefusalIsClearOfAndroidsBarsInALowWindow() = refusalClearOfBars(2f)
+    @Test @Config(qualifiers = "w360dp-h480dp-xhdpi") fun aRefusalIsClearOfAndroidsBars() = refusalClearOfBars(1f)
+
+    private fun refusalClearOfBars(largeText: Float) {
+        val shown = isRefused(largeText)
+        val dp = loading.resources.displayMetrics.density
+        loading.dispatchApplyWindowInsets(android.view.WindowInsets.Builder()
+            .setInsets(android.view.WindowInsets.Type.systemBars(), android.graphics.Insets.of(0, (100 * dp).toInt(), 0, (80 * dp).toInt())).build())
+        pass(64)
+        allOfItIsThere(shown)
+        assertTrue("under the status bar: ${inWindow(shown[0])}", inWindow(shown[0]).top >= 100 * dp)
+        (1 until loading.childCount).map(loading::getChildAt).filterIsInstance<ScrollView>().single().scrollTo(0, 100_000)
+        assertTrue("under the buttons: ${inWindow(shown.last())} of ${loading.height}", inWindow(shown.last()).bottom <= loading.height - 80 * dp)
+    }
+
+    /** What the refusal took the place of is there again, and its words still scroll. */
+    @Test @Config(qualifiers = "w360dp-h330dp-xhdpi") fun aQuestionAfterARefusalScrollsToo() {
+        isRefused(2f)
+        loading.stuck(t("pocket.reach.new", "home" to "Harbour House"), t("pocket.reach.new.why"), t("pocket.reach.here"), 2L) { tries++ }
+        pass(1_500)
+        val shown = texts().filter { it.isShown && it.alpha > 0.9f }
+        assertEquals(listOf(name, "Are you at Harbour House?"), shown.take(2).map { it.text.toString() })
+        allOfItIsThere(shown)
+        assertTrue(scroll.canScrollVertically(1))
     }
 
     @Test @Config(qualifiers = "w740dp-h360dp-land-xhdpi") fun aQuestionInAFlatWindowIsAllThereToo() {

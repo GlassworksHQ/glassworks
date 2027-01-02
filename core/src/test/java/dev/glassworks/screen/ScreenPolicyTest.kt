@@ -2817,6 +2817,21 @@ class ScreenPolicyTest {
         } finally { screen.stop() }
     }
 
+    @Test fun nonFiniteManualBrightnessIsRefusedAndStoredNaNHealsOnStart() {
+        val settings = Settings(autoBrightness = true, manualBrightness = Float.NaN)
+        val screen = policy(settings = settings)
+        screen.start(context)
+        try {
+            assertEquals("stored NaN healed to system default", -1f, settings.manualBrightness, 0f)
+            assertTrue(settings.autoBrightness)
+            for (bad in listOf(Float.NaN, Float.POSITIVE_INFINITY, Float.NEGATIVE_INFINITY)) {
+                screen.setManualBrightness(bad)
+            }
+            assertTrue("auto brightness untouched", settings.autoBrightness)
+            assertEquals(-1f, settings.manualBrightness, 0f)
+        } finally { screen.stop() }
+    }
+
     private companion object {
         /** Clarity's fake Home Assistant, as run.sh shows it. */
         const val FAKE = "http://127.0.0.1:8089/clarity-ref/start"

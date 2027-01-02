@@ -56,9 +56,11 @@ class SendspinPane(ctx: PaneContext, haBase: () -> String?, private val hub: Mus
     /** What the halo showed last while something played, so it can linger after both stop. Under `speaker`. */
     private val lastPlayed = LastPlayed()
 
+    private val pairings = PrefsSsStore(ctx.context)
+
     /** The engine (libs/sendspin). Music Assistant shows the panel under its Home Assistant name. Public for tests. */
     val player: SendspinPlayer = SendspinPlayer(
-        ctx.context, PrefsSsStore(ctx.context),
+        ctx.context, pairings,
         SendspinPlayer.Identity(
             name = ctx.device.friendlyName, productName = ctx.device.model, manufacturer = ctx.device.manufacturer,
             softwareVersion = "${ctx.build.product} ${ctx.build.versionName}", macAddress = ctx.device.macAddress,
@@ -293,6 +295,8 @@ class SendspinPane(ctx: PaneContext, haBase: () -> String?, private val hub: Mus
                 SendspinPrefs.KEY_SENDSPIN, SendspinPrefs.KEY_AIRPLAY -> reconcile()
                 SendspinPrefs.KEY_CARD -> { hub.changed(); publishStates() }
             }
+            // Music Assistant was let in through the Home Assistant before: it pairs anew, with another key.
+            is PanelEvent.HomeLeft -> { pairings.forget(); player.restartSession() }
             // Sendspin keeps its timeline (the group plays on); the panel just goes quiet locally. So does AirPlay.
             is PanelEvent.SpeakerClaimed -> {
                 synchronized(speaker) {

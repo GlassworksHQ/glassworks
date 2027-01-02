@@ -9,7 +9,7 @@
 // Touches nothing else: no real panel or Home Assistant, a temporary Chrome profile. Illustrative values only.
 //
 //   ./gradlew :kiosk:testDebugUnitTest --tests '*ManagePageMockups*' -Ps1MockupDir=/tmp/shots
-//   node core/src/test/js/panels-shots.mjs /tmp/shots/manage/13-all-panels.html /tmp/shots/panels [fleet|settings|exact|follow|sign-in]
+//   node core/src/test/js/panels-shots.mjs /tmp/shots/manage/13-all-panels.html /tmp/shots/panels [fleet|settings|exact|follow|sign-in|restart|background]
 //
 // Chrome: CHROME=<path>, else Google Chrome's macOS path.
 
@@ -24,7 +24,8 @@ import { fileURLToPath } from 'node:url';
 
 // A third argument runs one part only, so they can run side by side: `fleet` (looking after several panels), `settings` (what
 // can go wrong while changing settings on several), `exact` (what a press does is what the page shows at that moment),
-// `follow` (the page follows what happens at the panels and to the sign-in) or `sign-in` (the sign-ins, the handoff and copying).
+// `follow` (the page follows what happens at the panels and to the sign-in), `sign-in` (the sign-ins, the handoff and copying),
+// `restart` (this page's own panel restarts its app under it) or `background` (it did while this page was in the background).
 const [pageFile, out, part = ''] = process.argv.slice(2);
 if (!pageFile || !out) throw new Error('usage: panels-shots.mjs <13-all-panels.html> <out dir>');
 const csp = readFileSync(pageFile.replace(/\.html$/, '.csp'), 'utf8').trim();
@@ -142,6 +143,29 @@ let staleCsrf = false;
 /** Whether this panel takes a tab's own sign-in to keep (`/manage/ha/keep`), and the forms it got. */
 let keepOk = false;
 const keeps = [];
+/** Home Assistant didn't confirm an end: the panel keeps that sign-in aside, to try it again. */
+let endPending = false;
+/** Names the start this panel's app is in, and the tokens the page brought back after another one. */
+let panelRun = 'run-1';
+const brought = [];
+/** Called after a setting saves on a fake panel, to reveal dependent settings or disturb a matching one. */
+let onSave = null;
+/** Optional extra confirmation question for a setting write: `(host, section, key, answer) => ask | null`. */
+let askFor = null;
+/** An install on this panel restarts its app: it's away for this long, and forgets the sign-in it kept. */
+let restartsFor = 0;
+let awayUntil = 0;
+/** While set, Bedroom is still at an install until then. */
+let bedroomAtItUntil = 0;
+/** While set, every panel refuses the page's token: 'gone', Home Assistant turned it away, or 'unsure', it didn't answer. */
+let tokenDead = '';
+const deadAsked = [];
+/** What the page let go of as it went (`away`), what it said it's open with (`here`), and who asked for a token, by page. */
+const lefts = [];
+const heres = [];
+const askedBy = [];
+/** What the page had the fake Home Assistant end over its websocket, and with which token. */
+const endedAtHa = [];
 /** While set, Porch holds its settings answers ({ waiting }) until the test answers them. */
 let porchHeld = null;
 /** Which script this panel stalls on, if any; the stalled answers ({ res, open }), to end later. */
@@ -166,7 +190,9 @@ async function handle(req, res) {
   contacted.add(u.host);
   requests.push(req.method + ' ' + u.host + u.pathname);
   if (/fake-access/.test(decodeURIComponent(u.search))) tokenInUrl = true;
+  if (u.host === 'kitchen-panel.local:8099' && Date.now() < awayUntil) return res.socket.destroy();
   if (u.host === HA) {
+    if (u.pathname === '/auth/providers') return send(res, 200, { providers: [] });
     if (u.pathname === '/auth/authorize') {
       assert.equal(u.searchParams.get('code_challenge_method'), 'S256');
       challenge = u.searchParams.get('code_challenge');
@@ -188,7 +214,8 @@ async function handle(req, res) {
   if (u.host === 'kitchen-panel.local:8099' && u.pathname === '/panels') {
     res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Content-Security-Policy': csp });
     // The page says whether this panel keeps a Home Assistant sign-in, as the real server does from the session.
-    return res.end(readFileSync(pageFile, 'utf8').replace(/data-ha-signin="[^"]*"/, 'data-ha-signin="' + (panelSignIn ? '1' : '') + '"'));
+    return res.end(readFileSync(pageFile, 'utf8').replace(/data-ha-signin="[^"]*"/, 'data-ha-signin="' + (panelSignIn ? '1' : '') + '"')
+      .replace(/data-run="[^"]*"/, 'data-run="' + panelRun + '"'));
   }
   if (u.pathname === '/manage/ha/token' && req.method === 'POST') {
     const f = await form(req);
@@ -200,16 +227,28 @@ async function handle(req, res) {
     const f = await form(req);
     if (staleCsrf || f.get('csrf') !== csrfOnPage) return send(res, 403, { problem: 'This form has expired.' });
     accessAsked++;
+    askedBy.push(f.get('page'));
     // The answer is settled when the panel takes the request (HA renewed it then); holding it is the network being slow.
     const keeps = panelKeeps;
     if (accessHeld) await accessHeld.promise;
-    if (!keeps) return send(res, 404, { problem: 'No Home Assistant sign-in is kept for this browser.' });
+    if (!keeps) return send(res, 404, { problem: 'No Home Assistant sign-in is kept for this browser.', run: panelRun });
     if (accessStatus === 503) return send(res, 503, { problem: "Can't reach Home Assistant. Try again in a moment." });
-    if (accessStatus === 401) return send(res, 401, { problem: 'Your sign-in to this Manage page has ended. Sign in again.' });
-    return send(res, 200, { access_token: 'fake-access-from-panel', expires_in: 1800 });
+    if (accessStatus === 401) return send(res, 401, { problem: 'Your sign-in to this Manage page has ended. Sign in again.', run: panelRun });
+    return send(res, 200, { access_token: 'fake-access-from-panel', expires_in: 1800, run: panelRun });
   }
   if (u.host === 'kitchen-panel.local:8099' && u.pathname === '/manage/ha/keep' && req.method === 'POST') {
     const f = await form(req);
+    if (f.get('away')) { lefts.push([f.get('away'), f.get('csrf') === csrfOnPage, f.get('page')]); return send(res, 200, { ok: true }); }
+    if (f.get('here')) { heres.push([f.get('here'), f.get('csrf') === csrfOnPage, f.get('page')]); return send(res, 200, { ok: true }); }
+    if (f.get('holds') || f.get('access')) {
+      if (accessStatus === 401) return send(res, 401, { problem: 'Your sign-in to this Manage page has ended. Sign in again.', run: panelRun });
+      if (f.get('csrf') !== csrfOnPage) return send(res, 403, { problem: 'This form has expired.' });
+      if (f.get('holds')) return send(res, 200, { kept: panelSignIn && panelKeeps, run: panelRun });
+      if (tokenDead === 'gone') { deadAsked.push(u.host); return send(res, 403, { problem: 'Home Assistant no longer accepts this sign-in.', refused: true }); }
+      brought.push({ access: f.get('access'), left: Number(f.get('left')) });
+      panelKeeps = true;
+      return send(res, 200, { ok: true });
+    }
     keeps.push({ csrf: f.get('csrf'), refresh: f.get('refresh') });
     if (!keepOk || f.get('csrf') !== csrfOnPage) return send(res, 404, { problem: 'Not kept.' });
     // Kept: from now on this panel gives All panels its token.
@@ -222,8 +261,10 @@ async function handle(req, res) {
     forgetCsrfs.push(f.get('csrf'));
     if (forgetHeld) await forgetHeld.promise;
     if (f.get('csrf') !== csrfOnPage) return send(res, 403, { problem: 'This form has expired.' });
+    if (!panelKeeps && !endPending) return send(res, 404, { problem: 'No Home Assistant sign-in is kept for this browser.', none: true, run: panelRun });
     panelKeeps = false;
-    return forgetOk ? send(res, 200, { ok: true }) : send(res, 502, { problem: "Home Assistant didn't confirm it ended the sign-in. Try again." });
+    endPending = !forgetOk;
+    return forgetOk ? send(res, 200, { ok: true, run: panelRun }) : send(res, 502, { problem: "Home Assistant didn't confirm it ended the sign-in. Try again." });
   }
   if (u.pathname === '/manage/api/hello' && hellos[u.host]) return send(res, 200, { api: 1, glassworks: true, model: hellos[u.host] });
   if (stallScript && u.pathname === '/manage/js/' + stallScript) {
@@ -240,13 +281,21 @@ async function handle(req, res) {
     if (porchHeld) return void porchHeld.waiting.push(answer);
     return setTimeout(answer, 1500);
   }
+  if (tokenDead && p && u.pathname.startsWith('/manage/api/')) { deadAsked.push(u.host); return send(res, 401, { problem: "Home Assistant didn't confirm this sign-in. Sign in again.", ...(tokenDead === 'gone' ? { refused: true } : {}) }); }
   if (p && u.pathname === '/manage/api/health') return olderBedroom && u.host.startsWith('bedroom') ? send(res, 404, { problem: 'Not found.' }) : send(res, 200, health[u.host]);
   if (p && u.pathname === '/manage/api/backup') return send(res, 200, { glassworks: 'settings-backup', format: 1, saved: '2026-12-24T09:30:00Z', panel: { name: 'Glassworks Panel', version: p.version }, settings: [] });
   if (p && req.method === 'POST' && ['/manage/api/screen', '/manage/api/identify', '/manage/api/action', '/manage/api/shards'].includes(u.pathname)) {
     const f = await form(req);
     did.push([u.host.split('-')[0], u.pathname.split('/').pop(), f.get('size') ?? f.get('name') ?? f.get('action') ?? f.get('offer')].join(' '));
     if (u.pathname.endsWith('/shards')) {
+      if (bedroomAtItUntil && u.host.startsWith('bedroom')) {
+        const mine = health[u.host].shards.find((x) => x.id === f.get('id'));
+        Object.assign(mine, { working: true });
+        setTimeout(() => Object.assign(mine, { working: false, can: '', offer: '', status: 'Installed · 1.1.0' }), bedroomAtItUntil - Date.now());
+        return send(res, 202, { pending: true });
+      }
       if (u.host.startsWith('bedroom')) return send(res, 409, { problem: 'The panel needs more free space for it.' });
+      if (restartsFor) setTimeout(() => { [awayUntil, panelRun, panelKeeps] = [Date.now() + restartsFor, 'run-2', false]; }, 500);
       Object.assign(health[u.host].shards.find((x) => x.id === f.get('id')), { can: '', offer: '', status: 'Installed · 1.1.0' });
       return send(res, 200, { ok: true });
     }
@@ -263,8 +312,14 @@ async function handle(req, res) {
     if (f.get('key') === 'Home Assistant') haAddressSent = true;
     const item = p.sections.find((s) => s.id === f.get('section'))?.items.find((i) => i.key === f.get('key'));
     if (!item) return send(res, 404, { problem: "This panel doesn't have that setting.", missing: true });
-    if (f.get('section') === 'radio' && f.get('answer') !== 'ask-1') return send(res, 409, { ask: { title: 'Turn the radio on?', detail: 'Zigbee devices on this panel join again.', action: 'Turn on', id: 'ask-1' } });
-    Object.assign(item, { value: f.get('value') }, item.kind === 'switch' ? { shown: f.get('value') === 'on' ? 'On' : 'Off' } : {});
+    if (f.get('section') === 'radio' && f.get('key') === 'on' && f.get('answer') !== 'ask-1') return send(res, 409, { ask: { title: 'Turn the radio on?', detail: 'Zigbee devices on this panel join again.', action: 'Turn on', id: 'ask-1' } });
+    const extraAsk = askFor?.(u.host, f.get('section'), f.get('key'), f.get('answer'));
+    if (extraAsk) return send(res, 409, { ask: extraAsk });
+    const value = f.get('value');
+    item.value = value;
+    if (item.kind === 'switch') item.shown = value === 'on' ? 'On' : 'Off';
+    if (item.kind === 'choice') item.shown = item.options?.find(([v]) => v === value)?.[1] ?? value;
+    onSave?.(u.host, f.get('section'), f.get('key'), f.get('value'));
     if (saveHeld[u.host]) await saveHeld[u.host].promise;
     return send(res, 200, { ok: true, restart: needsRestart.has(f.get('key')) });
   }
@@ -296,7 +351,9 @@ function websocket(req, socket) {
       buf = buf.subarray(at + 4 + len);
       if (m.type === 'auth') { wsTokens.push(m.access_token); frame({ type: 'auth_ok' }); continue; }
       const result = { 'auth/current_user': { id: 'u1', name: admin ? 'Alex' : 'Sam', is_admin: admin },
+        'auth/refresh_tokens': [{ id: 'other', is_current: false }, { id: 'this-one', is_current: true }], 'auth/delete_refresh_token': {},
         'config/device_registry/list': devices, 'config/area_registry/list': areas, 'config_entries/get': entries }[m.type];
+      if (m.type === 'auth/delete_refresh_token') endedAtHa.push([wsTokens.at(-1), m.refresh_token_id]);
       frame({ id: m.id, type: 'result', success: true, result });
     }
   });
@@ -390,6 +447,15 @@ try {
   await until("document.querySelector('#gw-list button')", 'the sign-in button');
   assert.equal(await js("getComputedStyle(document.querySelector('#gw-head [role=tablist]')).display"), 'none', 'one part only: nothing to choose');
   await shot('01-signed-out');
+  // On a phone with text twice as big, Continue is still inside the page.
+  await look(390, 'light');
+  await js("for (const [e, f] of [...document.querySelectorAll('body, body *')].map((e) => [e, parseFloat(getComputedStyle(e).fontSize)])) e.style.fontSize = f * 2 + 'px'");
+  assert.ok(await js("document.querySelector('#gw-list button').getBoundingClientRect().right <= 374 && document.documentElement.scrollWidth <= 390"), 'Continue fits a phone with text twice as big');
+  await shot('01b-signed-out-twice');
+  await look(1440, 'dark');
+  await call('Page.navigate', { url: PAGE });
+  await sleep(300);
+  await until("document.querySelector('#gw-list button')", 'the sign-in button again');
   await js("document.querySelector('#gw-list button').click()");
   await until(listed + " && !document.getElementById('gw-copy').hidden", 'the panels and the copy card');
   await shot('02-panels-and-copy');
@@ -400,6 +466,10 @@ try {
   if (!part || part === 'settings') await severalSettings();
   for (const x of ['exact', 'follow']) if (!part || part === x) await exact(x);
   if (!part || part === 'sign-in') await signInAndCopy();
+  if (!part || part === 'restart') await overARestart();
+  if (!part || part === 'background') await endedInTheBackground();
+  // Last: what it takes away is gone for every page after it.
+  if (!part || part === 'old-browser') await oldBrowser();
 } finally {
   cdp.close();
   // Its folder can go only once it has: on Windows a file in use can't be deleted.
@@ -425,9 +495,9 @@ async function fleet() {
   assert.equal(await js(of('Kitchen') + ".querySelector('.chip').textContent"), 'Up');
   assert.equal(await js(of('Bedroom') + ".querySelector('.chip').textContent"), 'Needs a look');
   assert.deepEqual(await js('[...' + of('Bedroom') + ".querySelectorAll('.fnotes li')].map((x) => x.textContent)"), ['Home Assistant: Not connected · homeassistant.local', 'Camera: Android refused the camera', 'Glassworks 0.9.2 is ready'], 'a lost connection in words');
-  assert.equal(await js("document.querySelector('h1').textContent"), '5 panels need a look');
+  assert.equal(await js("document.querySelector('h1').textContent"), '4 panels need a look');
   assert.equal(await js("document.querySelectorAll('#gw-list .pill.primary').length"), 1, 'one white button');
-  assert.equal(await js("[...document.querySelectorAll('#gw-list .fcard')].findIndex((r) => r.textContent.includes('Kitchen'))"), 5, 'the ones to look at come first');
+  assert.equal(await js("[...document.querySelectorAll('#gw-list .fcard')].findIndex((r) => r.textContent.includes('Kitchen'))"), 4, 'the ones to look at come first');
   // No picture until someone asks for one.
   assert.deepEqual(did, [], 'opening the page asks no panel to do anything');
   await shot('20-fleet');
@@ -555,10 +625,13 @@ async function fleet() {
   await js('window.gwMinute()');
   assert.equal(await js(of('Bedroom') + ".querySelector('.chip').textContent"), 'Needs a look', 'back, with its health');
   // A redraw leaves an open menu open, and waits for a press to end: the button under the finger is still the same.
+  await js("document.querySelector('[data-f=\"all:identify\"]').click()");
   await js(of('Kitchen') + ".querySelector('summary').click()");
   await until(of('Kitchen') + ".querySelector('details').open", 'the menu');
-  await js("document.querySelector('[data-f=\"all:identify\"]').click()");
-  await until("document.querySelectorAll('.fsaid').length === 2", 'a redraw');
+  // The cards are drawn anew as both answer, and a second later once the button can be pressed again.
+  await js('window.gwCard = ' + of('Kitchen'));
+  await until("document.querySelectorAll('.fsaid').length === 2 && !window.gwCard.isConnected", 'a redraw');
+  await sleep(1_100);
   assert.ok(await js(of('Kitchen') + ".querySelector('details').open"), 'still open after it');
   await js("{ const b = " + of('Bedroom') + ".querySelector('[data-f$=\":identify\"]'); window.gwButton = b; b.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true })); }");
   await js("document.querySelector('[data-f=\"all:screen\"]').click()");
@@ -601,6 +674,47 @@ async function fleet() {
   await look(390, 'light');
   await call('Page.navigate', { url: PAGE });
   await until(listed + " && document.querySelectorAll('button.fscreen').length === 2", 'the panels on a phone');
+  // The tabs by keyboard: the arrows go round, Home and End to the ends, and Tab reaches only the one that shows.
+  const press = async (k, code) => { for (const type of ['rawKeyDown', 'keyUp']) await call('Input.dispatchKeyEvent', { type, key: k, code: k, windowsVirtualKeyCode: code }); };
+  const onTab = () => js("document.activeElement.dataset.f + ' ' + document.getElementById('gw-panels').dataset.tab + ' ' + document.activeElement.getAttribute('aria-selected')");
+  const part = await js("document.getElementById('gw-panels').dataset.tab");
+  await js("document.querySelector('[role=tab][aria-selected=true]').focus()");
+  for (const [k, code, to] of [['Home', 36, 'panels'], ['ArrowRight', 39, 'settings'], ['End', 35, 'shards'], ['ArrowRight', 39, 'panels'], ['ArrowLeft', 37, 'shards']]) {
+    await press(k, code);
+    assert.equal(await onTab(), `tab:${to} ${to} true`, k);
+  }
+  assert.equal(await js("document.querySelectorAll('[role=tab][tabindex=\"0\"]').length"), 1);
+  assert.equal(await js("document.getElementById('gw-tab-settings').getAttribute('aria-controls')"), 'gw-settings gw-copy', 'the copy card is part of the settings');
+  assert.ok(await js("[...document.querySelectorAll('[role=tab]')].every((t) => t.getAttribute('aria-controls').split(' ').every((id) => document.getElementById(id).getAttribute('aria-labelledby') === t.id))"), 'each names its part');
+  await tabTo(part);
+  // A panel's menu goes once something is picked in it, with Escape, and with a click elsewhere.
+  await tabTo('panels');
+  const more = "document.querySelector('[data-f$=\":menu:more\"]')";
+  const isOpen = () => js("!!document.querySelector('.fmenu[open]')");
+  const openIt = async () => { await js(more + '.focus(); ' + more + '.click()'); await until("document.querySelector('.fmenu[open]')", 'the menu'); };
+  await openIt();
+  await js("document.querySelector('.fmenu[open] [data-f$=\":identify\"]').click()");
+  assert.equal(await isOpen(), false, 'after a pick');
+  await until("document.querySelector('#gw-list .fsaid')", 'what it did');
+  assert.equal(await isOpen(), false, 'nor does a redraw bring it back');
+  await openIt();
+  await press('Escape', 27);
+  assert.equal(await isOpen(), false, 'after Escape');
+  assert.ok(await js("document.activeElement.dataset.f.endsWith(':menu:more')"), 'the keyboard is back on its button');
+  await openIt();
+  await js("document.querySelector('#gw-head h1').click()");
+  assert.equal(await isOpen(), false, 'after a click elsewhere');
+  // Drawn twice in a row, as when two panels answer at once: the menu is still open after both.
+  await openIt();
+  await js("{ const box = () => document.querySelector('.fcard input[type=checkbox]'); for (let i = 0; i < 2; i++) box().dispatchEvent(new Event('change')); }");
+  await sleep(200);
+  assert.equal(await isOpen(), true, 'still open after two redraws');
+  await js("document.querySelector('#gw-head h1').click()");
+  await openIt();
+  await js("document.querySelector('.fmenu[open] [data-f$=\":restart\"]').click()");
+  assert.equal(await isOpen(), true, 'a question stays to be answered');
+  await js("document.querySelector('#gw-head h1').click()");
+  await tabTo(part);
   // The tab shown last is still the one, after a reload too. Each fits a phone.
   assert.equal(await js("document.getElementById('gw-panels').dataset.tab"), 'shards');
   for (const [id, name] of [['shards', null], ['settings', '27-settings-phone'], ['panels', '25-fleet-phone']]) {
@@ -678,6 +792,22 @@ async function severalSettings() {
   saveHeld[K].resolve();
   delete saveHeld[K];
   await until(rowOf('Wake word') + ".textContent.includes('Saved on 1 panel.')", 'how it went');
+
+  // Copying with nothing checked isn't offered, and after a copy there's a way to the next one.
+  await fresh();
+  const copy = "document.querySelector('#gw-copy .cpf button')";
+  await js("document.querySelector('#gw-copy [data-f=copy]').click()");
+  assert.equal(await js(copy + '.disabled'), false);
+  await js("for (const c of document.querySelectorAll('#gw-copy .cp input')) if (c.checked) c.click()");
+  assert.equal(await js(copy + '.disabled'), true, 'nothing checked');
+  await js("document.querySelector('#gw-copy .cp input').click()");
+  assert.equal(await js(copy + '.disabled'), false, 'one checked');
+  await js(copy + '.click()');
+  await until("document.getElementById('gw-copy').textContent.includes('Copied 1 setting')", 'the copy');
+  assert.equal(await js(copy + '.textContent'), 'Start again');
+  await js(copy + '.click()');
+  await until(copy + ".textContent.startsWith('Copy to ')", 'the form again');
+  assert.equal(await js("[...document.querySelectorAll('#gw-copy .cp input')].some((c) => c.disabled)"), false);
 
   // Different, then one panel only: its settings show, not an empty page.
   await scopeTo('scope:all');
@@ -852,6 +982,23 @@ async function exact(part) {
     assert.equal(item(B, 'assist', 'Wake word').value, 'hey_jarvis');
   });
 
+  // One panel dims and the other can't: the sleep settings stay, and that row and each panel's own say why.
+  await check('exact', "what can't be copied says why", async () => {
+    await fresh('settings');
+    const mode = (value, ids) => ({ key: 'sleep_mode', path: 'Sleep mode', title: 'Sleep mode', kind: 'choice', value, shown: { dim: 'Dim', off: 'Screen off' }[value], options: ids.map((i) => [i, i]) });
+    const at = (host) => panels[host].sections.find((s) => s.id === 'screen').items;
+    at(K).unshift(mode('dim', ['off', 'dim', 'none']));
+    at(B).unshift(mode('off', ['off', 'none']));
+    await js('window.gwMinute()');
+    await js("document.querySelector('[data-f=copy]').click()");
+    const why = (name) => js(`[...document.querySelectorAll('#gw-copy .cp.static')].find((r) => r.querySelector('b').textContent.includes('${name}'))?.querySelector('span').textContent`);
+    assert.equal(await why('Sleep mode'), "Bedroom panel can't dim its screen, so what its screen does when idle stays as it is.");
+    assert.equal(await why('Home Assistant'), "Each panel keeps its own Home Assistant address. It isn't copied.");
+    assert.equal(await js("[...document.querySelectorAll('#gw-copy .cp')].some((r) => r.textContent.includes('Turn off when idle'))"), false, 'nor is its time offered');
+    assert.equal(await js("/undefined|null/.test(document.getElementById('gw-copy').textContent)"), false);
+    await shot('32-copy-cant-dim');
+  });
+
   // Nobody has seen the card while it's folded: opened the first time, every difference is checked. From then on it remembers.
   await check('exact', 'the first look at the copy card has everything checked', async () => {
     await fresh('settings');
@@ -867,6 +1014,126 @@ async function exact(part) {
     await js(fold + '.click()');
     assert.equal(await js(copyBox('Full screen') + '.checked'), false, 'folded and back: still left out');
     assert.equal(await js(copyBox('Presence range') + '.checked'), false, 'changed since');
+  });
+
+  // Confirming a prompted setting keeps every row's explanation while the question is open, copies the ticked
+  // dependent settings that appear (and restores disturbed matching ones), leaves unticked ones alone, and marks
+  // only what the panel genuinely lacks as unsupported afterward.
+  await check('exact', 'confirm copies ticked dependent settings and keeps explanations while open', async () => {
+    await fresh('settings');
+    const role = (v) => ({ key: 'Role', title: 'Role', kind: 'choice', value: v, shown: { zigbee_router: 'Zigbee router', zigbee_tcp: 'Zigbee coordinator' }[v], options: [['zigbee_router', 'Zigbee router'], ['zigbee_tcp', 'Zigbee coordinator']] });
+    const channel = (v) => ({ key: 'Channel', title: 'Channel', kind: 'choice', value: v, shown: v, options: [['15', '15'], ['11', '11']] });
+    panels[K].sections.find((s) => s.id === 'radio').items.push(role('zigbee_router'), sw('Led', true), sw('Power', true), channel('15'));
+    panels[B].sections.find((s) => s.id === 'radio').items.push(channel('15'));
+    onSave = (host, section, key, value) => {
+      if (host !== B || section !== 'radio' || key !== 'on' || value !== 'on') return;
+      const items = panels[B].sections.find((s) => s.id === 'radio').items;
+      if (!items.some((i) => i.key === 'Role')) items.push(role('zigbee_tcp'), sw('Led', false));
+      const moved = items.find((i) => i.key === 'Channel');
+      moved.value = '11';
+      moved.shown = '11';
+    };
+    const rowText = (name) => `[...document.querySelectorAll('#gw-copy .cp')].find((r) => r.querySelector('b')?.textContent === '${name}')?.textContent ?? ''`;
+    try {
+      await js('window.gwMinute()');
+      await js("document.querySelector('[data-f=copy]').click()");
+      for (const name of ['Radio › Role', 'Radio › Led', 'Radio › Power'])
+        assert.ok((await js(rowText(name))).includes('if the changes above bring it up'), 'before copy: ' + name);
+      await js(copyBox('Radio › Led') + '.click()');
+      await js("document.querySelector('#gw-copy button[type=submit]').click()");
+      await until("document.querySelector('#gw-copy .cpa')", 'the confirmation prompt');
+      await shot('35-copy-confirm-open');
+      const openTexts = Object.fromEntries(await Promise.all(['Radio › Role', 'Radio › Led', 'Radio › Power'].map(async (n) => [n, await js(rowText(n))])));
+      const openChecked = await js("Object.fromEntries([...document.querySelectorAll('#gw-copy label.cp')].map((r) => [r.querySelector('b').textContent, r.querySelector('input').checked]))");
+      await js("document.querySelector('#gw-copy .cpa button').click()");
+      await until("!document.querySelector('#gw-copy .cpa') && document.querySelector('#gw-copy [data-f=copy-again]') && !document.querySelector('#gw-copy [data-f=copy-again]').disabled", 'confirmed copy finished');
+      await shot('36-copy-confirmed');
+      // While the question is open, no dependent row changes its explanation to unsupported.
+      for (const name of ['Radio › Role', 'Radio › Led', 'Radio › Power']) {
+        assert.ok(openTexts[name].includes('if the changes above bring it up'), 'while question is open: ' + name + ' -> ' + openTexts[name]);
+        assert.ok(!openTexts[name].includes("doesn't have this"), 'must not say unsupported while question is open: ' + name);
+      }
+      assert.equal(openChecked['Radio › Role'], true, 'ticked dependent row stays checked');
+      assert.equal(openChecked['Radio › Power'], true, 'ticked lacking row stays checked');
+      assert.equal(openChecked['Radio › Led'], false, 'unticked dependent row stays unchecked');
+      assert.equal(item(B, 'radio', 'on').value, 'on', 'confirmed switch copied');
+      assert.equal(item(B, 'radio', 'Role').value, 'zigbee_router', 'ticked dependent setting copied after Confirm');
+      assert.equal(item(B, 'radio', 'Channel').value, '15', 'disturbed matching setting restored after Confirm');
+      assert.equal(item(B, 'radio', 'Led').value, 'off', 'unticked dependent setting left alone');
+      assert.equal(item(B, 'radio', 'Power'), undefined, 'panel still lacks Power for real');
+      assert.ok((await js(rowText('Radio › Power'))).includes("Bedroom panel's version or hardware doesn't have this. It isn't sent."), 'lacking setting says unsupported after Confirm');
+      assert.ok((await js(rowText('Radio › Led'))).includes('Off → On'), 'unticked setting remains uncopied');
+    } finally {
+      onSave = null;
+    }
+  });
+
+  // Confirm re-reads the target first so settings changed on the target while the question was open are never put back,
+  // unticked settings that started matching during the first pass aren't kept, a second question on a dependent setting
+  // comes up with its own Confirm, and a dependent setting whose source value changed unseen isn't sent on Confirm.
+  await check('exact', 'confirm respects target edits, shows a second question, and checks source values', async () => {
+    await fresh('settings');
+    const role = (v) => ({ key: 'Role', title: 'Role', kind: 'choice', value: v, shown: { zigbee_router: 'Zigbee router', zigbee_tcp: 'Zigbee coordinator', thread: 'Thread' }[v], options: [['zigbee_router', 'Zigbee router'], ['zigbee_tcp', 'Zigbee coordinator'], ['thread', 'Thread']] });
+    const power = (v) => ({ key: 'Power', title: 'Power', kind: 'choice', value: v, shown: { high: 'High', medium: 'Medium', low: 'Low' }[v], options: [['high', 'High'], ['medium', 'Medium'], ['low', 'Low']] });
+    const channel = (v) => ({ key: 'Channel', title: 'Channel', kind: 'choice', value: v, shown: v, options: [['15', '15'], ['11', '11']] });
+    panels[K].sections.find((s) => s.id === 'radio').items.push(role('zigbee_router'), power('high'), channel('15'));
+    panels[B].sections.find((s) => s.id === 'radio').items.push(channel('15'));
+    askFor = (host, section, key, answer) => host === B && section === 'radio' && key === 'Role' && answer !== 'ask-2'
+      ? { title: 'Change the radio role?', detail: 'The radio restarts as a Zigbee router.', action: 'Change role', id: 'ask-2' } : null;
+    onSave = (host, section, key, value) => {
+      if (host !== B) return;
+      // During pass 1, the unticked Wake word starts matching on the target, to prove unticked rows don't enter keep.
+      if (section === 'dashboard' && key === 'Full screen') {
+        Object.assign(item(B, 'assist', 'Wake word'), { value: 'hey_jarvis', shown: 'Hey Jarvis' });
+        return;
+      }
+      const items = panels[B].sections.find((s) => s.id === 'radio').items;
+      if (section === 'radio' && key === 'on' && value === 'on') {
+        if (!items.some((i) => i.key === 'Role')) items.push(role('zigbee_tcp'));
+        // Turning on the radio disturbs Channel (still matching) and Wake word (which was left unticked).
+        const moved = items.find((i) => i.key === 'Channel');
+        moved.value = '11';
+        moved.shown = '11';
+        Object.assign(item(B, 'assist', 'Wake word'), { value: 'okay_nabu', shown: 'Okay Nabu' });
+      }
+      if (section === 'radio' && key === 'Role' && value === 'zigbee_router') {
+        if (!items.some((i) => i.key === 'Power')) items.push(power('low'));
+      }
+    };
+    try {
+      await js('window.gwMinute()');
+      await js("document.querySelector('[data-f=copy]').click()");
+      // Leave Wake word unticked.
+      await js(copyBox('Wake word') + '.click()');
+      await js("document.querySelector('#gw-copy button[type=submit]').click()");
+      await until("document.querySelector('#gw-copy .cpa')", 'first confirmation prompt');
+      // While the question is open, somebody changes a previously matching setting on Bedroom (Wakes when someone comes close)
+      // and edits Kitchen's Power value before the next question draws.
+      Object.assign(item(B, 'screen', 'Wakes when someone comes close'), { value: 'off', shown: 'Off' });
+      Object.assign(item(K, 'radio', 'Power'), { value: 'medium', shown: 'Medium' });
+      await js('window.gwMinute()');
+      // Confirm #1: re-reads Bedroom so edited Wakes stays off, restores still-matching Channel, leaves unticked Wake word alone,
+      // and brings up Role's own second question (with Power unchecked because Kitchen's Power changed unseen).
+      await js("document.querySelector('#gw-copy .cpa button').click()");
+      await until("document.querySelector('#gw-copy .cpa')?.textContent.includes('Change the radio role?')", 'second confirmation prompt');
+      await shot('37-copy-second-confirm');
+      assert.equal(await js(copyBox('Radio › Power') + '.checked'), false, 'dependent row whose source value changed unseen is unchecked');
+      assert.equal(item(B, 'radio', 'on').value, 'on', 'first question confirmed');
+      assert.equal(item(B, 'radio', 'Role').value, 'zigbee_tcp', 'second question not applied before second Confirm');
+      assert.equal(item(B, 'radio', 'Channel').value, '15', 'still-matching Channel restored');
+      assert.equal(item(B, 'screen', 'Wakes when someone comes close').value, 'off', 'target setting changed while question was open is not put back');
+      assert.equal(item(B, 'assist', 'Wake word').value, 'okay_nabu', 'unticked setting that matched after pass 1 is not put back');
+      // Confirm #2: applies Role with its own answer id and leaves source-edited Power alone.
+      await js("document.querySelector('#gw-copy .cpa button').click()");
+      await until("!document.querySelector('#gw-copy .cpa') && document.querySelector('#gw-copy [data-f=copy-again]') && !document.querySelector('#gw-copy [data-f=copy-again]').disabled", 'second confirm finished');
+      await shot('38-copy-second-confirmed');
+      assert.equal(item(B, 'radio', 'Role').value, 'zigbee_router', 'second question applied on second Confirm');
+      assert.equal(item(B, 'radio', 'Power').value, 'low', 'dependent setting whose source value changed unseen is not sent');
+      assert.equal(item(B, 'screen', 'Wakes when someone comes close').value, 'off', 'target edit still preserved after second Confirm');
+    } finally {
+      askFor = null;
+      onSave = null;
+    }
   });
 
   // Two panels called the same: their addresses say which is which.
@@ -1137,6 +1404,220 @@ async function exact(part) {
   await until(listed + " && !document.getElementById('gw-copy').hidden", 'the panels once more');
   assert.deepEqual(refused, [], 'the CSP blocked nothing the page did');
   console.log('ok: ' + part);
+}
+
+/**
+ * An install on several panels, the one this page is on among them: its app restarts under the page and forgets the sign-in it
+ * kept. The run finishes with the token the tab has, and the panel gets that back after.
+ */
+async function overARestart() {
+  await call('Page.addScriptToEvaluateOnNewDocument', { source: 'window.setInterval = (f) => { window.gwMinute = f; return 0; };' });
+  [panelSignIn, panelKeeps, accessStatus, panelRun] = [true, true, 200, 'run-1'];
+  Object.assign(health['kitchen-panel.local:8099'].shards[0], { can: 'install', offer: 'Install Photos 1.1.0', status: '' });
+  Object.assign(health['bedroom-panel.local:8099'].shards[0], { can: 'install', offer: 'Install Photos 1.1.0', status: '' });
+  const kept = () => js("JSON.parse(sessionStorage.getItem('gw-ha'))");
+  const runsOutIn = (ms) => js(`{ const t = JSON.parse(sessionStorage.getItem('gw-ha')); t.until = Date.now() + ${ms}; sessionStorage.setItem('gw-ha', JSON.stringify(t)); }`);
+  const photos = "[...document.querySelectorAll('#gw-shards .gsr')].find((r) => r.querySelector('b').textContent === 'Photos')";
+  await js('sessionStorage.clear()');
+  await call('Page.navigate', { url: PAGE });
+  await until(listed, 'the panels');
+  assert.equal((await kept()).run, 'run-1', 'the tab knows which start its token is from');
+  await js("document.querySelector('[data-f=\"tab:shards\"]').click()");
+  await js(photos + ".querySelector('.row').click()");
+  // Five minutes left: not enough for an install that the panel's own restart may cut off from a new one.
+  await runsOutIn(5 * 60_000);
+  const asked = accessAsked;
+  [restartsFor, bedroomAtItUntil] = [4_000, Date.now() + 9_000];
+  await js("document.querySelector('[data-f=\"shard-go\"]').click()");
+  await sleep(300);
+  assert.equal(accessAsked, asked + 1, 'a fresh token before it starts');
+  for (let i = 0; i < 300 && !brought.length; i++) await sleep(100);
+  assert.equal(brought.length, 1, 'the panel got its sign-in back');
+  assert.equal(brought[0].access, 'fake-access-from-panel');
+  assert.ok(brought[0].left > 1700 && brought[0].left <= 1800, 'and how long it lasts: ' + brought[0].left);
+  await until(photos + ".querySelectorAll('.cp')[1].textContent.includes('Installed') && !" + photos + ".textContent.includes('1 panel')", 'Bedroom finished too, after the restart');
+  assert.equal(await js("[...document.querySelectorAll('.main button')].some((b) => b.textContent.startsWith('Continue'))"), false, 'nobody had to sign in');
+  const t = await kept();
+  assert.equal(t.run, 'run-2');
+  assert.ok(t.until < Date.now() + 27 * 60_000, 'not used to its last minute: the panel ends it before');
+  assert.equal(endedAtHa.length, 0);
+  await js('window.gwMinute()');
+  await sleep(300);
+  assert.equal(brought.length, 1, 'once');
+
+  // The page loaded anew after another restart: the same.
+  [panelRun, panelKeeps, panelSignIn] = ['run-3', false, false];
+  await call('Page.navigate', { url: PAGE });
+  for (let i = 0; i < 50 && brought.length < 2; i++) { await sleep(100); if (brought.length === 2) panelSignIn = true; }
+  assert.equal(brought.length, 2);
+  await until(listed, 'the panels, with no Continue');
+
+  // The Manage session went with the restart: nobody can take the token back, so its last use ends the sign-in in Home Assistant.
+  [panelRun, accessStatus, panelSignIn] = ['run-4', 401, true];
+  await runsOutIn(40_000);
+  await js('window.gwMinute()');
+  for (let i = 0; i < 50 && !endedAtHa.length; i++) await sleep(100);
+  assert.deepEqual(endedAtHa, [['fake-access-from-panel', 'this-one']]);
+  await until("[...document.querySelectorAll('#gw-list button')].some((b) => b.textContent === 'Sign in')", 'the way to sign in');
+
+  // Ended in the same start (signed out in another tab): the panel did that itself, and a refused token counts as a failed sign-in.
+  [panelRun, accessStatus, panelKeeps] = ['run-5', 200, true];
+  await js('sessionStorage.clear()');
+  await call('Page.navigate', { url: PAGE });
+  await until(listed, 'the panels again');
+  panelKeeps = false;
+  await js('window.gwMinute()');
+  await runsOutIn(40_000);
+  await js('window.gwMinute()');
+  await until("[...document.querySelectorAll('#gw-list button')].some((b) => b.textContent.startsWith('Continue with Home Assistant'))", 'Continue');
+  assert.equal(endedAtHa.length, 1, 'not ended twice');
+  assert.equal(brought.length, 2, 'nor brought back');
+  assert.deepEqual(refused, [], 'the CSP blocked nothing the page did');
+  console.log('ok: restart');
+}
+
+/** The tab was in the background for over two minutes when its panel's app restarted: the panel ended the sign-in first. */
+async function endedInTheBackground() {
+  await call('Page.addScriptToEvaluateOnNewDocument', { source: 'window.setInterval = (f) => { window.gwMinute = f; return 0; };' });
+  [panelSignIn, panelKeeps, accessStatus, panelRun] = [true, true, 200, 'run-1'];
+  await js('sessionStorage.clear()');
+  await call('Page.navigate', { url: PAGE });
+  await until(listed, 'the panels');
+  const kept = () => js("JSON.parse(sessionStorage.getItem('gw-ha'))");
+  const offers = (what) => `[...document.querySelectorAll('.main button')].some((b) => b.textContent.startsWith('${what}'))`;
+  const asked = () => deadAsked.length;
+  assert.ok((await kept()).access, 'the tab has the panel\'s token');
+
+  // Home Assistant only didn't answer: the token may be fine, so it stays.
+  tokenDead = 'unsure';
+  const had = accessAsked;
+  await js('window.gwMinute()');
+  await until("[...document.querySelectorAll('#gw-list .fcard .chip')].some((c) => c.textContent === 'Refused')", 'what the panels say');
+  await sleep(500);
+  assert.ok((await kept())?.access, 'an outage takes nothing away');
+  assert.equal(accessAsked, had, 'nor asks for another');
+  assert.equal(await js(offers('Continue')), false);
+
+  // Ended before the restart: the token goes, and nobody is sent it again.
+  [panelRun, panelKeeps, tokenDead] = ['run-2', false, 'gone'];
+  deadAsked.length = 0;
+  const ended = endedAtHa.length;
+  await js('window.gwMinute()');
+  await until(offers('Continue with Home Assistant'), 'Continue, not a list of refused panels');
+  await shot('90-background');
+  assert.equal(await kept(), null, 'the token is gone');
+  const first = asked();
+  for (let i = 0; i < 2; i++) { await js('window.gwMinute()'); await sleep(300); }
+  assert.equal(asked(), first, 'no panel gets it again');
+  assert.equal(brought.length, 0, 'nor is it brought back');
+  assert.equal(endedAtHa.length, ended, 'nor does Home Assistant');
+
+  // Another tab signed in again meanwhile: the page goes on with that.
+  [panelKeeps, tokenDead, panelRun] = [true, '', 'run-2'];
+  await call('Page.navigate', { url: PAGE });
+  await until(listed, 'the panels');
+  tokenDead = 'gone';
+  const given = accessAsked;
+  const minute = js('window.gwMinute()');
+  for (let i = 0; i < 100 && accessAsked === given; i++) await sleep(50);
+  tokenDead = '';
+  await minute;
+  await until(listed, 'the panels, with the newer sign-in');
+  assert.ok(accessAsked > given, 'a new token from the panel');
+
+  // Loaded again with a token that ended meanwhile: the panel says so once, and the tab doesn't try it at Home Assistant too.
+  [panelRun, panelKeeps, panelSignIn, tokenDead] = ['run-2b', false, false, 'gone'];
+  deadAsked.length = 0;
+  const sockets = wsTokens.length;
+  await call('Page.navigate', { url: PAGE });
+  await until(offers('Continue with Home Assistant'), 'Continue after loading it again');
+  await sleep(500);
+  assert.deepEqual([deadAsked, wsTokens.length, await kept()], [['kitchen-panel.local:8099'], sockets, null], 'asked once, and only by this panel');
+  [panelKeeps, panelSignIn, tokenDead, panelRun] = [true, true, '', 'run-2'];
+
+  // Signed out right after a restart, before the panel got the sign-in back: the tab ends it itself, with its token.
+  await call('Page.navigate', { url: PAGE });
+  await until(listed, 'the panels');
+  [panelRun, panelKeeps] = ['run-3', false];
+  const before = endedAtHa.length;
+  await js("[...document.querySelectorAll('#gw-head button')].find((b) => b.textContent === 'Sign out').click()");
+  await until(offers('Continue with Home Assistant'), 'signed out');
+  assert.deepEqual(endedAtHa.slice(before), [['fake-access-from-panel', 'this-one']], 'ended in Home Assistant');
+  assert.equal(await kept(), null);
+
+  // The same while the panel keeps a newer one, from another tab: both end.
+  panelKeeps = true;
+  await call('Page.navigate', { url: PAGE });
+  await until(listed, 'the panels');
+  panelRun = 'run-4';
+  await js("[...document.querySelectorAll('#gw-head button')].find((b) => b.textContent === 'Sign out').click()");
+  await until(offers('Continue with Home Assistant'), 'signed out again');
+  assert.deepEqual([endedAtHa.length - before, panelKeeps], [2, false], "the panel's, and the tab's own from before");
+
+  // The page goes: the panel needn't keep the sign-in over a restart for it.
+  [panelKeeps, lefts.length, heres.length] = [true, 0, 0];
+  const said = async (list, n, what) => { for (let i = 0; i < 50 && list.length < n; i++) await sleep(100); assert.equal(list.length, n, what); };
+  await call('Page.navigate', { url: PAGE });
+  await until(listed, 'the panels');
+  const opened = askedBy.at(-1);
+  assert.match(opened, /^[\w-]{16}$/, 'it has a name of its own');
+  // Loaded again: the old page goes, the new one is here, each by its own name.
+  await call('Page.navigate', { url: PAGE });
+  await until(listed, 'the panels again');
+  await said(lefts, 1, 'says so as it goes');
+  // The first may have said so as well, with the token it had just got.
+  for (let i = 0; i < 50 && !heres.some((x) => x[2] !== opened); i++) await sleep(100);
+  heres.splice(0, heres.length, ...heres.filter((x) => x[2] !== opened));
+  assert.equal(heres.length, 1, 'says it is here, with the token the tab has');
+  assert.deepEqual(lefts[0], ['fake-access-from-panel', true, opened], 'with its form token, for the page that asked for the token');
+  assert.deepEqual(heres[0].slice(0, 2), ['fake-access-from-panel', true]);
+  assert.notEqual(heres[0][2], opened, 'another page');
+  // Kept in the browser's history and back: here again, as a page that hasn't said it goes.
+  await js("dispatchEvent(new PageTransitionEvent('pagehide', { persisted: true })); dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true }))");
+  await said(heres, 2, 'here again');
+  await said(lefts, 2, 'it had gone');
+  assert.equal(lefts[1][2], heres[0][2]);
+  assert.equal(new Set([opened, heres[0][2], heres[1][2]]).size, 3, 'a late word about going is never about the page that is back');
+  await call('Page.navigate', { url: 'about:blank' });
+  await said(lefts, 3, 'gone for good');
+  assert.equal(lefts[2][2], heres[1][2]);
+  assert.deepEqual(refused, [], 'the CSP blocked nothing the page did');
+  console.log('ok: background');
+}
+
+/** A browser like Safari 15: a regular expression that looks back is an error there, and there's no dialog or findLast. */
+async function oldBrowser() {
+  const tabTo = (id) => js(`document.querySelector('[data-f="tab:${id}"]').click()`);
+  await call('Page.addScriptToEvaluateOnNewDocument', { source: `{ const Real = RegExp;
+    window.RegExp = new Proxy(Real, { construct(t, [p, f]) { if (/\\(\\?<[=!]/.test(String(p))) throw new SyntaxError('invalid group specifier name'); return new t(p, f); } });
+    for (const name of ['at', 'findLast', 'findLastIndex', 'toSorted', 'toReversed', 'toSpliced']) delete Array.prototype[name];
+    delete Object.hasOwn; delete window.structuredClone; delete String.prototype.at;
+    for (const name of ['showModal', 'show', 'close', 'open']) delete HTMLDialogElement.prototype[name];
+    window.gwErrors = []; addEventListener('unhandledrejection', (e) => gwErrors.push(String(e.reason))); addEventListener('error', (e) => gwErrors.push(e.message)); }` });
+  await js('sessionStorage.clear()');
+  await call('Page.navigate', { url: PAGE });
+  await sleep(300);
+  await until(listed + " || document.querySelector('#gw-list button')", 'the page');
+  if (!(await js(listed))) await js("document.querySelector('#gw-list button').click()");
+  await until(listed + " && !document.getElementById('gw-copy').hidden", 'the panels and the copy card');
+  await tabTo('settings');
+  const all = await js("document.querySelectorAll('#gw-settings .pc').length");
+  assert.ok(all > 1, 'the settings are there');
+  for (let i = 0; i < all; i++) {
+    await js("document.querySelectorAll('#gw-settings .pc')[" + i + "].click()");
+    await sleep(100);
+    assert.ok(await js("document.querySelectorAll('#gw-settings .gsr').length > 0"), 'rows in each category');
+  }
+  await shot('95-old-browser');
+  // A screen shown large, and closed again.
+  await tabTo('panels');
+  await js("document.querySelector('button.fscreen').click()");
+  const large = "getComputedStyle(document.querySelector('.fbig')).display !== 'none'";
+  await until(large, 'the screen, large');
+  await js("[...document.querySelectorAll('.fbig button')].pop().click()");
+  assert.ok(!(await js(large)), 'closed again');
+  assert.deepEqual(await js('gwErrors'), []);
+  console.log('ok: old browser');
 }
 
 /** The sign-ins and their ends, the handoff to a panel's own page, and copying settings. */

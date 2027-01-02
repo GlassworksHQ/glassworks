@@ -51,6 +51,8 @@ class SettingsSection(
      * default): the core adds nothing to this page.
      */
     val covers: Set<String>? = null,
+    /** Somebody opened its page, on the panel or on Manage. Not for a page that's only drawn again. */
+    val opened: () -> Unit = {},
 )
 
 
@@ -262,6 +264,8 @@ sealed interface SettingsItem {
         val saves: (String) -> String = { it },
         /** Values to offer as well as typing one: a [TextKind.COLOR]'s swatches, `#rrggbb` each. */
         val suggestions: () -> List<String> = { emptyList() },
+        /** Asked before this value is saved, or null to save it at once. */
+        val confirm: (String) -> Confirm? = { null },
         val save: (String, done: (String?) -> Unit) -> Unit,
     ) : SettingsItem
 

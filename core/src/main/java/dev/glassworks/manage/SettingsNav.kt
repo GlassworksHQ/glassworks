@@ -66,4 +66,8 @@ enum class OverviewAction(val key: String, private val button: () -> String, pri
 
     val label: String get() = button()
     val started: String get() = notice()
+
+    /** What the button's answer says: [started], or that [actions] has to wait with it. */
+    fun started(actions: PanelActions): String =
+        if (this == RESTART && actions.restartWaits) manageText("manage.overview.restartWaits") else started
 }

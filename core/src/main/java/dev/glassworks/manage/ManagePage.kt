@@ -20,6 +20,12 @@ interface ManagePage {
     /** The page stops with the web server: its log, and any work it does in the background. */
     fun stop() = stopLog()
 
+    /**
+     * The app is about to restart, which ends its process: the page first ends in Home Assistant what it keeps there, for
+     * a moment at most. [done] runs once, on the main thread.
+     */
+    fun beforeRestart(done: () -> Unit) = done()
+
     /** What the page's Overview shows now; the panel's settings menu opens on the same Overview. */
     fun status(): PanelStatus
 
@@ -31,6 +37,13 @@ interface ManagePage {
 
     /** What only the page can do, for the panel's menu to say so ([onlyOnManage]). */
     fun onlyHere(): List<OnlyOnManage>
+
+    /**
+     * The panel has another Home Assistant: the browsers and apps let in for the one before go now, not when they next ask.
+     * [endAt]: the address where that one still is, to end its sign-ins there; null when nobody knows what answers there now.
+     * [sameAddress]: the next one is at the same address, so everything there is goes.
+     */
+    fun homeChanged(endAt: String?, sameAddress: Boolean)
 
     /** Signs every browser out of the page (a factory reset, #33); false when that couldn't be saved. */
     fun signOutAll(): Boolean

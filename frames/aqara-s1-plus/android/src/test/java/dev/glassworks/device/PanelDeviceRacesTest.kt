@@ -2,6 +2,8 @@ package dev.glassworks.device
 
 import android.app.Application
 import android.content.Context
+import android.net.ConnectivityManager
+import android.net.LinkProperties
 import android.content.ContextWrapper
 import android.content.SharedPreferences
 import android.net.wifi.WifiManager
@@ -20,6 +22,7 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowLooper
+import org.robolectric.shadows.ShadowNetwork
 import org.robolectric.shadows.ShadowPowerManager
 import dev.glassworks.esphome.EspHomeLog
 import dev.glassworks.GlassworksRuntime
@@ -37,6 +40,7 @@ import java.net.InetAddress
 import java.net.InetSocketAddress
 import java.net.Socket
 import java.util.Base64
+import javax.net.SocketFactory
 
 /**
  * The guards in [PanelDevice.startInternal], `startServer()`, `readvertise()` and `stop()` against a
@@ -166,6 +170,212 @@ class PanelDeviceRacesTest {
             mdns.starts,
         )
         assertEquals(listOf("start", "stop", "start"), mdns.calls)
+    }
+
+    /** Music Assistant was paired with a token the earlier Home Assistant handed it: that goes with the place. */
+    @Test fun theMusicAssistantPairedThroughTheEarlierOneGoesToo() {
+        fun store() = dev.glassworks.speaker.PrefsSsStore(app)
+        store().putRecord(dev.glassworks.sendspin.SsPairingRecord("made-up-server", ByteArray(32) { 7 }, 1L), emptySet())
+        assertEquals("paired", 1, store().records().size)
+        startup()
+        changeTheKey()
+        exec.advance(1500)
+        KioskPrefs(app).run { haSeen = true; setUrlSetting("http://192.0.2.66:8123", ::endPlace) }
+        ShadowLooper.idleMainLooper()
+        exec.runDue()
+        exec.advance(1500)
+        assertFalse("the place ended", KioskPrefs(app).hasPlace)
+        assertTrue("no pairing of the earlier one is left", store().records().isEmpty())
+    }
+
+    /** The panel's own sign-in goes with the place, and with it the page that has a token of it. */
+    @Test fun theSignInEndsWithThePlace() {
+        val prefs = KioskPrefs(app)
+        val field = HaAuth::class.java.getDeclaredField("prefs").apply { isAccessible = true }
+        HaAuth.init(app)
+        val before = field.get(HaAuth)
+        field.set(HaAuth, prefs)
+        try {
+            prefs.setUrlSetting("http://192.0.2.10:8123") {}
+            prefs.auth = dev.glassworks.auth.StoredAuth("http://192.0.2.10:8123", "http://192.0.2.41:8099/", "made-up-token")
+            startup()
+            changeTheKey()
+            assertTrue(HaAuth.signedIn)
+            val number = HaAuth.signInGeneration
+            prefs.setUrlSetting("http://192.0.2.10:8123") { prefs.endPlace(it, sameAddress = true) }
+            ShadowLooper.idleMainLooper()
+            exec.runDue()
+            assertFalse(HaAuth.signedIn)
+            assertTrue("whoever has a token of it hears", HaAuth.signInGeneration > number)
+            assertFalse("nothing is left of it", app.getSharedPreferences("auth", Context.MODE_PRIVATE).contains("refresh_token"))
+        } finally {
+            runCatching { prefs.auth = null }
+            field.set(HaAuth, before)
+        }
+    }
+
+    /** Manage doesn't come up, so what's left for it waits. The panel's own part is done once, and not again at each start. */
+    @Test fun whatThePanelHasDoneIsNotDoneAgainAtTheNextStart() {
+        fun store() = dev.glassworks.speaker.PrefsSsStore(app)
+        startup()
+        changeTheKey()
+        KioskPrefs(app).run { setUrlSetting("http://192.0.2.66:8123", ::endPlace) }
+        ShadowLooper.idleMainLooper()
+        exec.runDue()
+        assertTrue("Manage's part waits", KioskPrefs(app).run { placeEnded && placeFollowed })
+        store().putRecord(dev.glassworks.sendspin.SsPairingRecord("made-up-new-server", ByteArray(32) { 8 }, 1L), emptySet())
+        // Heard again, as at a start: a value that stays the same tells nobody.
+        val raw = app.getSharedPreferences("kiosk", Context.MODE_PRIVATE)
+        raw.edit().remove(KioskPrefs.KEY_PLACE_ENDED).commit()
+        raw.edit().putBoolean(KioskPrefs.KEY_PLACE_ENDED, true).commit()
+        ShadowLooper.idleMainLooper()
+        exec.runDue()
+        exec.advance(1500)
+        assertEquals("the new home's pairing stays", 1, store().records().size)
+        KioskPrefs(app).run { setUrlSetting("http://192.0.2.10:8123", ::endPlace) }
+        assertFalse("and the next move is followed in full", KioskPrefs(app).placeFollowed)
+    }
+
+    /** A second move while Manage isn't there: what the second home set up goes too, within seconds. */
+    @Test fun aSecondMoveIsFollowedWhileManageIsStillMissing() {
+        fun store() = dev.glassworks.speaker.PrefsSsStore(app)
+        startup()
+        changeTheKey()
+        KioskPrefs(app).run { setUrlSetting("http://192.0.2.66:8123", ::endPlace) }
+        ShadowLooper.idleMainLooper()
+        exec.runDue()
+        store().putRecord(dev.glassworks.sendspin.SsPairingRecord("made-up-second-home", ByteArray(32) { 9 }, 1L), emptySet())
+        exec.runPeriodic()
+        assertEquals("nothing happens to it meanwhile", 1, store().records().size)
+        changeTheKey()
+        KioskPrefs(app).run { setUrlSetting("http://192.0.2.67:8123", ::endPlace) }
+        ShadowLooper.idleMainLooper()
+        exec.runDue()
+        exec.runPeriodic()
+        assertTrue("the second home's pairing", store().records().isEmpty())
+        assertFalse(KioskPrefs(app).hasPlace)
+    }
+
+    /** Manage hears of each move once, and whether the next one is where the earlier one was. */
+    @Test fun manageHearsOfEachMoveOnce() {
+        val calls = ArrayList<Pair<Any?, Any?>>()
+        val page = java.lang.reflect.Proxy.newProxyInstance(javaClass.classLoader, arrayOf(dev.glassworks.manage.ManagePage::class.java)) { _, m, args ->
+            if (m.name == "homeChanged") { calls += args[0] to args[1]; null } else if (m.returnType == java.lang.Boolean.TYPE) false else null
+        }
+        val field = HaAuth::class.java.getDeclaredField("manage").apply { isAccessible = true }
+        val before = field.get(HaAuth)
+        try {
+            startup()
+            field.set(HaAuth, page)
+            for ((at, same) in listOf("http://192.0.2.66:8123" to true, "http://192.0.2.67:8123" to false)) {
+                calls.clear()
+                changeTheKey()
+                KioskPrefs(app).run { setUrlSetting(at) { endPlace(it, sameAddress = same) } }
+                ShadowLooper.idleMainLooper()
+                exec.runDue()
+                exec.runPeriodic()
+                assertEquals(listOf<Pair<Any?, Any?>>(null to same), calls)
+                assertFalse("done", KioskPrefs(app).run { placeEnded || placeEndedHere || placeFollowed })
+            }
+        } finally { field.set(HaAuth, before) }
+    }
+
+    /** Added without a key, as before Home Assistant gave panels one: its connection ends with its place too. */
+    @Test fun aConnectionWithoutAKeyEndsWithThePlace() {
+        startup()
+        val port = mdns.starts.single().port
+        SocketFactory.getDefault().createSocket("127.0.0.1", port).use { s ->
+            s.soTimeout = 500
+            val name = "Home Assistant 2026.12.1".toByteArray()
+            val hello = byteArrayOf(10, name.size.toByte()) + name
+            s.getOutputStream().run {
+                write(byteArrayOf(0, hello.size.toByte(), 1) + hello)
+                write(byteArrayOf(0, 0, 20))
+                flush()
+            }
+            var end = System.nanoTime() + 5_000_000_000
+            while (!KioskPrefs(app).haSeen && System.nanoTime() < end) Thread.sleep(10)
+            assertTrue("added", KioskPrefs(app).haSeen)
+            KioskPrefs(app).run { setUrlSetting("http://192.0.2.66:8123", ::endPlace) }
+            ShadowLooper.idleMainLooper()
+            exec.runDue()
+            end = System.nanoTime() + 4_000_000_000
+            var closed = false
+            val buffer = ByteArray(8192)
+            while (!closed && System.nanoTime() < end) {
+                closed = try { s.getInputStream().read(buffer) < 0 } catch (_: java.net.SocketTimeoutException) { false } catch (_: java.io.IOException) { true }
+            }
+            assertTrue("its connection is closed", closed)
+        }
+    }
+
+    /** Another Home Assistant was chosen: it finds a panel that waits to be added, as a new one does. */
+    @Test fun startingAfreshAnnouncesAPanelToAdd() {
+        startup()
+        changeTheKey()
+        exec.advance(1500)
+        KioskPrefs(app).run { haSeen = true; setUrlSetting("http://192.0.2.66:8123", ::endPlace) }
+        dev.glassworks.setup.SetupSignals.onHaSubscribed()
+        ShadowLooper.idleMainLooper()
+        exec.runDue()
+        exec.advance(1500)
+        assertEquals(RecordingMdns.Start(mdns.starts.first().port, encrypted = false, provisionable = true), mdns.starts.last())
+        assertFalse("nobody has added it", KioskPrefs(app).haSeen || dev.glassworks.setup.SetupSignals.haSubscribed)
+    }
+
+    /** Driven by what Android tells the callback the device left with it. */
+    @Test fun aNewAddressReadvertisesAndStopTakesTheNetworkCallbackBack() {
+        var ip: String? = null
+        val networks = shadowOf(app.getSystemService(ConnectivityManager::class.java))
+        val before = networks.networkCallbacks.toSet()
+        device = newDevice(app)
+        PanelDevice::class.java.getDeclaredField("readIp").apply { isAccessible = true }.set(device, { ip })
+        startup()
+        val callback = (networks.networkCallbacks - before).single { it.javaClass.name.startsWith(PanelDevice::class.java.name) }
+        val network = ShadowNetwork.newInstance(1)
+        assertEquals("before Wi-Fi is up", 1, mdns.starts.size)
+        assertEquals("no polling timer added for mDNS", 3, exec.periodic)
+
+        fun address(now: String?, starts: Int, tell: () -> Unit) {
+            ip = now
+            tell()
+            exec.runDue()
+            exec.advance(1500)
+            assertTrue(mdns.registered)
+            assertEquals("$now", starts, mdns.starts.size)
+        }
+        address("192.0.2.10", 2) { callback.onAvailable(network) }
+        address("192.0.2.10", 2) { callback.onLinkPropertiesChanged(network, LinkProperties()) }
+        address("192.0.2.20", 3) { callback.onLinkPropertiesChanged(network, LinkProperties()) }
+        // Another network goes, as Android 6 tells too, and then the panel's own. Back with the same address, it's announced again.
+        address("192.0.2.20", 3) { callback.onLost(network); exec.runDue(); callback.onAvailable(network) }
+        address("192.0.2.20", 4) { ip = null; callback.onLost(network); exec.runDue(); ip = "192.0.2.20"; callback.onAvailable(network) }
+
+        device.stop()
+        assertFalse("taken back", callback in networks.networkCallbacks)
+        callback.onAvailable(network) // one that was already on its way
+    }
+
+    @Test fun callbacksAfterStopDoNotThrowRejectedExecution() {
+        startup()
+        val mediaPlayer = PanelDevice::class.java.getDeclaredField("mediaPlayer").apply { isAccessible = true }.get(device) as dev.glassworks.assist.ExoAudioPlayer
+        val voicePlayer = PanelDevice::class.java.getDeclaredField("voicePlayer").apply { isAccessible = true }.get(device) as dev.glassworks.assist.ExoAudioPlayer
+        @Suppress("UNCHECKED_CAST")
+        val screenListener = PanelDevice::class.java.getDeclaredField("screenListener").apply { isAccessible = true }.get(device) as () -> Unit
+        @Suppress("UNCHECKED_CAST")
+        val authListener = PanelDevice::class.java.getDeclaredField("authListener").apply { isAccessible = true }.get(device) as (Boolean) -> Unit
+        @Suppress("UNCHECKED_CAST")
+        val dashboardsListener = PanelDevice::class.java.getDeclaredField("dashboardsListener").apply { isAccessible = true }.get(device) as (List<dev.glassworks.dashboard.Dashboard>) -> Unit
+
+        device.stop()
+
+        // None of these may throw RejectedExecutionException once exec is shut down.
+        device.cancelVoice()
+        mediaPlayer.onStateChanged?.invoke()
+        voicePlayer.onStateChanged?.invoke()
+        screenListener()
+        authListener(false)
+        dashboardsListener(emptyList())
     }
 
     /** The delayed task due before stop() is the normal case: it registers, once. */

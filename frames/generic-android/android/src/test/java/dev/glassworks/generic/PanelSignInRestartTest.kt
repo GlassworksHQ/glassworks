@@ -43,7 +43,7 @@ import java.util.Collections
  * #633, the Pixel Tablet on 2026-11-19: on "Home Assistant moved to a new address. Sign in again.", *Sign in on this
  * panel instead* showed the dashboard through a session the page still had with Home Assistant, and nothing was
  * stored. `Signed in` stayed `no`, and the next start asked again. The real MainActivity under GenericApp, against a
- * Home Assistant on loopback that issues the code and trades it. The old sign-in's address is RFC 5737.
+ * Home Assistant on loopback that issues the code and trades it.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(
@@ -151,7 +151,8 @@ class PanelSignInRestartTest {
         send(connect(dashboard), JSONObject().put("type", "getExternalAuth").put("id", 1)).single()
 
     @Test fun theSignInOnThisPanelIsStoredAndOutlivesARestart() = GeckoPinHarness(prefs = { it.urlSetting = dashboard; it.haSeen = true }).use { h ->
-        h.signIn("http://192.0.2.10:8123")
+        // Refuses at once. An address that never answers would hold up the one thread that asks for tokens.
+        h.signIn("http://127.0.0.1:1")
         h.newIntent(Intent().putExtra("reload", true))
         assertTrue("Home Assistant moved", HaAuth.movedAway)
         // The page still has a session of its own with the new address: Home Assistant's dashboard, not its login page.

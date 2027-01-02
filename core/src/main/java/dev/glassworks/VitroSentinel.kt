@@ -92,10 +92,11 @@ class VitroSentinel(
     fun start(): Boolean {
         if (!prefs.vitroEnabled) return false
         startedAt = clock()
-        if (!runCatching { judgeLastStart() }.getOrDefault(true)) return false
+        val updated = updatedAt()
+        if (!runCatching { judgeLastStart(updated) }.getOrDefault(true)) return false
         runCatching {
             val n = prefs.nextVitroStart
-            val marked = prefs.beginVitroStart(KioskPrefs.VitroStart(n, boot(), pid(), startedAt, wallClock()))
+            val marked = prefs.beginVitroStart(KioskPrefs.VitroStart(n, boot(), pid(), startedAt, wallClock(), updatedAt = updated))
             if (marked) Log.i(TAG, "Vitro start $n began")
             else Log.w(TAG, "Vitro start $n began, but its marker couldn't be saved: a crash outside Java won't count")
         }
@@ -106,9 +107,9 @@ class VitroSentinel(
      * The last start with Vitro on left its marker open: it ended before it was settled. Counts it as a strike when it
      * failed ([verdict]), and says what it was either way. False when that strike turned Vitro off.
      */
-    private fun judgeLastStart(): Boolean {
+    private fun judgeLastStart(updated: Long): Boolean {
         val last = prefs.vitroStart ?: return true
-        val failed = verdict(last)
+        val failed = verdict(last, updated)
         if (failed == null) {
             prefs.settleVitroStart()
             return true
@@ -117,20 +118,24 @@ class VitroSentinel(
     }
 
     /** Why [last] was a failed start, or null (and the log says why not) when its end doesn't count. */
-    private fun verdict(last: KioskPrefs.VitroStart): String? {
+    private fun verdict(last: KioskPrefs.VitroStart, updated: Long): String? {
         fun notCounted(why: String): String? {
             Log.i(TAG, "Vitro start ${last.n} ended without finishing: $why; not counted")
             return null
         }
         if (last.pid == pid() && sameBoot(last)) return null // this process: start() ran twice
         if (!sameBoot(last)) return notCounted("the panel restarted (a reboot or a power loss)")
-        if (updatedAt() > last.atWallMs) return notCounted("the app was updated")
-        // The pid's last end, if Android kept it, and only if it came after this start (a pid is reused).
-        val exit = exitOf(last.pid)?.takeIf { it.atWallMs >= last.atWallMs - CLOCK_SLACK_MS }
-        if (exit != null && exit.atWallMs - last.atWallMs > WINDOW_MS) {
+        // At boot the wall clock may still be years behind the install date. Compare the package's own
+        // timestamp across starts; markers without it predate this update.
+        if (last.updatedAt == null || (updated > 0 && updated != last.updatedAt)) return notCounted("the app was updated")
+        val elapsed = clock() - last.atMs
+        // The pid's last end, if Android kept it, matched within this start's elapsed span across any wall-clock jump.
+        val exitMatch = exitLife(exitOf(last.pid), last.atWallMs, wallClock(), elapsed)
+        val exit = exitMatch?.first
+        if (exitMatch != null && exitMatch.second > WINDOW_MS) {
             // It stayed up through the window, even if [onStable] couldn't run: the strikes before it weren't a loop.
             prefs.recordVitroStrikes(0)
-            return notCounted("it ended ${(exit.atWallMs - last.atWallMs) / 1000} s after it started, outside the start window")
+            return notCounted("it ended ${exitMatch.second / 1000} s after it started, outside the start window")
         }
         val kind = exit?.let { kindOf(it.reason) }
         val detail = exit?.description?.trim()?.take(DETAIL_MAX)?.takeIf { it.isNotEmpty() }?.let { " ($it)" }.orEmpty()
@@ -152,14 +157,12 @@ class VitroSentinel(
 
     /**
      * Whether [last] ran on this boot: Android's boot count where it has one; else the elapsed clock, which only runs
-     * forward within a boot, and the boot's own time on the wall clock, which stays put within one.
+     * forward within a boot and never moves on an NTP wall-clock jump.
      */
     private fun sameBoot(last: KioskPrefs.VitroStart): Boolean {
         val now = boot()
         if (now != null && last.boot != null) return now == last.boot
-        val elapsed = clock()
-        if (elapsed < last.atMs) return false
-        return kotlin.math.abs((wallClock() - elapsed) - (last.atWallMs - last.atMs)) < CLOCK_SLACK_MS
+        return clock() >= last.atMs
     }
 
     /**
@@ -204,6 +207,16 @@ class VitroSentinel(
     fun beforeRestart() {
         settle("the app restarted itself")
         onStable()
+    }
+
+    /** A Java crash already traced to a shard is ending this process: settle Vitro without charging a strike. */
+    internal fun onShardCrash() {
+        synchronized(lock) {
+            if (counted) return
+            counted = true
+            settled = true
+            runCatching { if (prefs.vitroStart != null) prefs.settleVitroStart() }
+        }
     }
 
     private fun settle(why: String) {
@@ -392,6 +405,31 @@ class VitroSentinel(
         /** Clocks read in two processes agree to within this: a boot's own wall time, an exit after its start. */
         private const val CLOCK_SLACK_MS = 5_000L
 
+        /**
+         * Matches Android's wall-clock [exit] against a start [elapsedMs] ago on the same boot, returning the exit and
+         * how long that start lived (clamped to [elapsedMs]). Works across a wall-clock jump forward or back between
+         * start and exit (using [nowWallMs]) or between exit and the next start (using [atWallMs]), while still
+         * rejecting a stale reused pid from before this start.
+         */
+        internal fun exitLife(
+            exit: PlatformApi.ProcessExit?,
+            atWallMs: Long,
+            nowWallMs: Long,
+            elapsedMs: Long,
+        ): Pair<PlatformApi.ProcessExit, Long>? {
+            if (exit == null || elapsedMs < 0L) return null
+            val fromStart = exit.atWallMs - atWallMs
+            val toNow = nowWallMs - exit.atWallMs
+            val matchesStart = fromStart >= -CLOCK_SLACK_MS && fromStart <= elapsedMs + CLOCK_SLACK_MS
+            val matchesEnd = toNow >= -CLOCK_SLACK_MS && toNow <= elapsedMs + CLOCK_SLACK_MS
+            val lived = when {
+                matchesStart -> fromStart.coerceIn(0L, elapsedMs)
+                matchesEnd -> (elapsedMs - toNow).coerceIn(0L, elapsedMs)
+                else -> return null
+            }
+            return exit to lived
+        }
+
         /** Android's words for an exit, at most this long in the log and the Labs record. */
         private const val DETAIL_MAX = 160
 
@@ -487,6 +525,16 @@ class VitroSentinel(
         fun restarting() {
             runCatching { ShardSentinel.events.restarting() }
             runCatching { current?.beforeRestart() }
+        }
+
+        /** A Java crash traced to a shard is ending this process: do not charge Vitro. */
+        internal fun shardCrashed() {
+            runCatching { current?.onShardCrash() }
+        }
+
+        /** Installs [sentinel] as the process sentinel for tests exercising cross-sentinel handler chaining. */
+        internal fun watchForTest(sentinel: VitroSentinel?) {
+            current = sentinel
         }
 
         /** The exception and the first of Glassworks' frames it came from: `ClassCastException in WeatherCardView.showMetric`. */

@@ -472,7 +472,7 @@ internal fun VitroView.buildSection(
         // A card that waits for the page to open reads its state then: none is waited for on its account.
         val waits = viewCache.preparedNative[scheduler.buildingIndex]?.partial?.waits(card) == true
         val lp = slotParams(HaGridSize.of(card, if (waits) peekState(card) else stateForBuild(card), haConfig = ctx.haConfig(), missing = isMissing(card)))
-        val slot = View(context).apply {
+        val slot = View(context).holdingAPlace().apply {
             layoutParams = lp
             if (lp.fixedHeight == null) minimumHeight = slices.autoHeightPx(k)
         }
@@ -495,7 +495,7 @@ internal fun VitroView.buildSection(
             grid.addView(v, at)
             // It hid itself as it was built: the section and the view's columns check again.
             if (v.visibility != was) grid.childVisibilityChanged()
-        }, joinsNext = if (later) slices.joinsNext[k] else false, firstScreen = !later)
+        }, joinsNext = if (later) slices.joinsNext[k] else false, firstScreen = !later, slot = held)
     }
     return grid
 }
@@ -689,14 +689,14 @@ internal fun VitroView.buildMasonryLayout(cards: List<CardConfig>, ctx: VitroCar
             if (target == null || (!scheduler.sliceAll && onFirst)) {
                 column.addView(make(configIndex, card, earlyCameras = top < viewportDp, preferLayer = preferLayer), cardMarginParams(ctx))
             } else {
-                val slot = (if (mixed) MasonryGap(context) else View(context)).apply { visibility = GONE }
+                val slot = (if (mixed) MasonryGap(context) else View(context)).holdingAPlace().apply { visibility = GONE }
                 column.addView(slot, cardMarginParams(ctx))
                 target += CardStep(card, { make(configIndex, card, earlyCameras = (refreshed?.get(k) ?: top) < viewportDp, preferLayer = preferLayer) }, { v ->
                     val at = column.indexOfChild(slot)
                     if (slot is MasonryGap) column.restoreAfter(slot, at + 1)
                     column.removeViewAt(at)
                     column.addView(v, at, cardMarginParams(ctx))
-                }, firstScreen = onFirst)
+                }, firstScreen = onFirst, slot = slot)
             }
         }
     }
@@ -783,7 +783,7 @@ internal fun VitroView.buildSidebarLayout(cards: List<CardConfig>, ctx: VitroCar
             val at = column.indexOfChild(slot)
             column.removeViewAt(at)
             column.addView(v, at, cardMarginParams(ctx))
-        }, firstScreen = true)
+        }, firstScreen = true, slot = slot)
     }
     if (!split) {
         return SidebarStackLayout(context).apply {

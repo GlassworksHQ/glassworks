@@ -39,18 +39,6 @@ import java.util.concurrent.ScheduledThreadPoolExecutor
 import java.util.concurrent.TimeUnit
 import kotlin.reflect.KMutableProperty0
 
-/** The panel's speaker as the assistant sees it: music it pauses while it listens and talks. */
-interface SpeakerMedia {
-    /** Music is playing now. */
-    val playing: Boolean
-
-    /** An announcement holds the speaker. The assistant leaves the music alone then. */
-    val announcing: Boolean
-
-    fun pause()
-    fun resume()
-}
-
 /**
  * The voice assistant as a pane: wake word, the Assist run over the ESPHome API, the voice
  * entities and the wake word, microphone and gain settings. It claims the speaker while it listens
@@ -60,8 +48,8 @@ interface SpeakerMedia {
  * The core starts it only while voice is on (its switch, [AssistDefinition.switch]), and may stop and start
  * it again while the panel runs. Its entities stay while it is off, because the panel has always shown them.
  *
- * The core keeps the speaker. It hands over [player] (the voice channel, shared with announcements),
- * [speaker] (the music to pause), [resolveUrl] and [wakeChime] (the chime player is shared with timers), which plays
+ * The core keeps the speaker, and the music that pauses for a claim. It hands over [player] (the voice channel, shared with announcements),
+ * [resolveUrl] and [wakeChime] (the chime player is shared with timers), which plays
  * the sound it is given, or the built-in chime for null.
  * [createInput] makes the microphone and wake word engine from the config, the stored wake word ids (the first and the
  * second, "" for none) and a callback that stores the ones the user picks. [maxWakeWords] is the frame's. [onVoiceEvent] is how the voice overlay hears about
@@ -71,7 +59,6 @@ interface SpeakerMedia {
 class AssistPane(
     private val ctx: PaneContext,
     private val player: UrlPlayer,
-    private val speaker: SpeakerMedia,
     private val resolveUrl: (String) -> String,
     private val wakeChime: (ChimeSound?) -> Unit,
     private val onVoiceEvent: (VoiceEvent) -> Unit,
@@ -174,7 +161,6 @@ class AssistPane(
         }
     }
     @Volatile private var server: ApiServer? = null
-    @Volatile private var mediaPausedForVoice = false
 
     override fun entities(): List<ApiEntity> = listOf(
         SwitchEntity(
@@ -211,7 +197,7 @@ class AssistPane(
             disabledByDefault = true, maxLength = 255,
             get = { customWords.requestedUrl.takeIf { it.length <= 255 } },
             set = { addCustomWord(it) },
-        ),
+        ).apply { authOnly = true },
         SwitchEntity(
             "timer_sound", name = "Timer sound", "mdi:timer-alert-outline", EntityCategory.CONFIG,
             disabledByDefault = true, get = { prefs.timerSound }, set = { prefs.timerSound = it },
@@ -226,7 +212,7 @@ class AssistPane(
             set = {
                 if (!playRepliesOn(it)) EspHomeLog.w("Play replies on: Home Assistant's value isn't a media player's entity ID, like media_player.kitchen. Nothing changed")
             },
-        ),
+        ).apply { authOnly = true },
         // Only for a speaker nobody has tested. For any other, setting them changes nothing.
         SelectEntity(
             "reply_after_question", name = "After a question", icon = "mdi:comment-question-outline", category = EntityCategory.CONFIG,
@@ -273,7 +259,7 @@ class AssistPane(
         disabledByDefault = true, maxLength = 255,
         get = { sound.keptUrl.takeIf { it.length <= 255 } },
         set = { sound.set(it) },
-    )
+    ).apply { authOnly = true }
 
     /** The person's own sound for the wake word (#3590), or none. */
     val wakeSound: CustomSound by lazy { customSound(prefs::wakeSoundUrl, "wake.wav") }
@@ -556,6 +542,8 @@ class AssistPane(
 
     override fun onEvent(event: PanelEvent) {
         if (event is PanelEvent.TimersChanged) timers = event.timers
+        if (event is PanelEvent.HomeLeft) countdowns.clear()
+        if (event is PanelEvent.PersonLeft || event is PanelEvent.HomeLeft) controller?.newConversation()
         if (event is PanelEvent.TimerFinished && !event.silent) replies.timerRang()
         if (event is TimerBatch && event.finishes.any { !it.silent }) replies.timerRang()
         if (event !is PanelEvent.SettingChanged) return
@@ -589,6 +577,9 @@ class AssistPane(
 
     /** Public for tests. */
     fun dispatch(e: VoiceEvent) {
+        // A microphone that fails has ended the run that listened before it says so here. Anything else from the panel itself, as a
+        // wake word that doesn't load, is no end to what runs: [readiness] says it, and the run stays on the screen.
+        if (e is VoiceEvent.Error && e.local && (asking || controller?.currentState.let { it != null && it != VoiceAssistantController.State.IDLE })) return
         if (e is VoiceEvent.WakeDetected && prefs.wakeSound) wakeChime(wakeSound.sound)
         if (e !is VoiceEvent.Heard && e !is VoiceEvent.Reply) asking = e is VoiceEvent.Question
         replies.event(e)
@@ -601,12 +592,9 @@ class AssistPane(
             is VoiceEvent.Idle, is VoiceEvent.Question, is VoiceEvent.Error -> IDLE
             else -> satellite
         }
-        // Pause music while the assistant listens and talks, resume afterwards.
+        // Music makes way while the assistant listens and talks.
         when (e) {
-            is VoiceEvent.WakeDetected, is VoiceEvent.Listening, is VoiceEvent.Speaking -> {
-                if (speaker.playing && !speaker.announcing) { mediaPausedForVoice = true; speaker.pause() }
-                ctx.emit(PanelEvent.SpeakerClaimed(true))
-            }
+            is VoiceEvent.WakeDetected, is VoiceEvent.Listening, is VoiceEvent.Speaking -> ctx.emit(PanelEvent.SpeakerClaimed(true, OWNER))
             is VoiceEvent.Idle, is VoiceEvent.Question, is VoiceEvent.Error -> if (!soon) release()
             else -> Unit
         }
@@ -614,13 +602,12 @@ class AssistPane(
     }
 
     /** Nothing of the assistant's sounds here now: the music goes on. */
-    private fun release() {
-        if (mediaPausedForVoice) { mediaPausedForVoice = false; speaker.resume() }
-        if (!speaker.announcing) ctx.emit(PanelEvent.SpeakerClaimed(false))
-    }
+    private fun release() = ctx.emit(PanelEvent.SpeakerClaimed(false, OWNER))
 
     companion object {
         const val IDLE = "Idle"
+        /** Owner name on [PanelEvent.SpeakerClaimed] while Assist listens or speaks. */
+        const val OWNER = "assist"
 
         /** The app's own window is in front. Its service alone, with another app or Android's home screen there, doesn't count. */
         private fun appInFront(): Boolean {

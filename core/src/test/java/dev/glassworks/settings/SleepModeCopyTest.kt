@@ -143,4 +143,55 @@ class SleepModeCopyTest {
         }
         assertTrue("nothing to change between the same", panel("presence", idle = 300).let { restore(off) }.isEmpty())
     }
+
+    /** As 1.2.0's own Manage page sends them, in either order. Home Assistant's Screen mode is what's saved. A screen that stays on hears no Never, which it shows already. */
+    @Test fun neverFromAnOlderPanelIsNoneForHomeAssistantToo() {
+        val never = CoreSettings.IDLE_KEY to "0"
+        for (wake in listOf(null, "on", "off")) for (target in listOf("presence", "dim")) {
+            val sent = listOfNotNull(never, wake?.let { CoreSettings.WAKE_KEY to it })
+            for (order in listOf(sent, sent.reversed())) {
+                panel(target)
+                for ((key, value) in order) assertEquals("$key onto $target", 200, requests.post("screen", key, value).status)
+                assertEquals("$order onto $target", "always" to "none", prefs.screenMode to does())
+            }
+        }
+        panel("always", idle = 0)
+        for ((key, value) in listOf(CoreSettings.IDLE_KEY to "300", CoreSettings.WAKE_KEY to "on")) requests.post("screen", key, value)
+        assertEquals("a time still takes it out of None", "presence" to "off", prefs.screenMode to does())
+    }
+
+    /** Restoring Sleep mode = Off onto a panel that can't wake itself or locks its screen asks first. */
+    @Test fun restoringScreenOffAsksFirstWhenTheTargetCannotWakeItselfOrHasAScreenLock() {
+        panel("presence", idle = 120)
+        val offBackup = (SettingsBackup.read(backup().write()) as SettingsBackup.Read.Ok).backup
+        panel("always", idle = 120)
+
+        fun planOn(target: CoreSettings): SettingsBackup.Row {
+            val req = SettingsRequests({ mapOf(CoreSettings.SCREEN to target.apiRows()) }) { listOf(target.sections().getValue(SettingsPlace.SCREEN)) }
+            return offBackup.plan(req.host.status()).rows.single { it.entry.key == CoreSettings.SLEEP_KEY }
+        }
+
+        val normal = planOn(core)
+        assertEquals("touch + presence panel needs no question", null, normal.ask)
+
+        val wakeBlockedTarget = CoreSettings(
+            prefs, "1.3", status = { "" }, deviceSettings = null, licences = SettingsItem.Link("", "") {},
+            hardware = ScreenHardware(ScreenHardware.Presence.Sensor(ranged = true), light = true, touch = true),
+            wakeBlocked = { true },
+        )
+        assertTrue("wake-blocked panel asks before turning screen off", planOn(wakeBlockedTarget).ask != null)
+
+        val lockedTarget = CoreSettings(
+            prefs, "1.3", status = { "" }, deviceSettings = null, licences = SettingsItem.Link("", "") {},
+            hardware = ScreenHardware(ScreenHardware.Presence.Sensor(ranged = true), light = true, touch = true),
+            screenLock = { true },
+        )
+        assertTrue("screen-locked panel asks before turning screen off", planOn(lockedTarget).ask != null)
+
+        val touchlessTarget = CoreSettings(
+            prefs, "1.3", status = { "" }, deviceSettings = null, licences = SettingsItem.Link("", "") {},
+            hardware = ScreenHardware(ScreenHardware.Presence.None, light = false, touch = false),
+        )
+        assertTrue("touchless no-presence panel asks before turning screen off", planOn(touchlessTarget).ask != null)
+    }
 }

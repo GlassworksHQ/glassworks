@@ -40,6 +40,7 @@ import dev.glassworks.pane.SettingsSection
 import dev.glassworks.pane.copyKey
 import dev.glassworks.pane.shown
 import dev.glassworks.platform.PanelAddress
+import dev.glassworks.platform.BootCount
 import dev.glassworks.platform.BuildCommit
 import dev.glassworks.platform.Platform
 import dev.glassworks.platform.UsbDebugging
@@ -78,6 +79,7 @@ import java.net.NetworkInterface
 import java.util.Locale
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicReference
 
@@ -183,7 +185,7 @@ open class AppManage(
         host = host,
         address = { prefs.haBase },
         setUp = ::setUp,
-        sessions = SessionStore(File(dir, "sessions.json"), pin = { runtime.pinLock(app).id }),
+        sessions = SessionStore(File(app.filesDir, SESSIONS_FILE), pin = { runtime.pinLock(app).id }),
         code = runtime.panelCode,
         signIn = HaSignIn(HaGatewayClient(tokens) { url -> WsHaSocket.connect(url) }, warn = { Log.w(TAG, it) }),
         log = log,
@@ -195,9 +197,12 @@ open class AppManage(
         usb = computers?.let { ManageUsbDebugging(it, ManagePages()::time, ::adbEvent, panelAddress = { PanelAddress.now(app) }) },
         shards = shards,
         pin = runtime.pinLock(app),
-        clients = ClientStore(File(dir, "clients.json")),
+        clients = ClientStore(File(dir, "clients.json"), mono = SystemClock::elapsedRealtime),
         idempotency = ApiIdempotency(File(dir, "api-idempotency.json")),
         oauthKey = OAuthKey(File(dir, "oauth.key")),
+        // Goes on while a tablet sleeps, so nothing lasts longer than it says, and through an app restart.
+        monoMs = SystemClock::elapsedRealtime,
+        boot = { BootCount.of(app) },
     )
 
     /**
@@ -239,13 +244,13 @@ open class AppManage(
      * Android's own log, which other tools and privileged apps read, doesn't get it.
      */
     private fun adbEvent(msg: String) {
-        runCatching { log.append(LogEntry(System.currentTimeMillis(), LogEntry.Level.INFO, "Manage", msg)) }
+        runCatching { log.append(LogEntry(System.currentTimeMillis(), LogEntry.Level.INFO, LogSource.MANAGE, msg)) }
     }
 
     /** A line for the Manage page's Log, and Android's. */
     private fun event(msg: String) {
         Log.i(TAG, msg)
-        runCatching { log.append(LogEntry(System.currentTimeMillis(), LogEntry.Level.INFO, "Manage", msg)) }
+        runCatching { log.append(LogEntry(System.currentTimeMillis(), LogEntry.Level.INFO, LogSource.MANAGE, msg)) }
     }
 
     override fun http(port: Int) = HttpServer(port, server::handle, log = { Log.d(TAG, it) }, streamed = server::streams)
@@ -267,6 +272,8 @@ open class AppManage(
         installs = shards?.actions?.isNotEmpty() == true, reboot = actions.canReboot,
     )
 
+    override fun homeChanged(endAt: String?, sameAddress: Boolean) = server.homeChanged(endAt, sameAddress)
+
     override fun signOutAll(): Boolean = server.signOutAll()
 
     override fun startLog() {
@@ -280,6 +287,19 @@ open class AppManage(
         adbRequests?.stop()
         rootAdbWatcher?.stop()
         clearAdbBanner()
+    }
+
+    override fun beforeRestart(done: () -> Unit) {
+        if (!server.keepsAnySignIn()) return done()
+        val main = Handler(Looper.getMainLooper())
+        val once = AtomicBoolean()
+        val go = Runnable { if (once.compareAndSet(false, true)) done() }
+        // Home Assistant slow or down mustn't hold the restart up.
+        main.postDelayed(go, ManageServer.END_WAIT_MS)
+        Thread({
+            runCatching { server.stopNow() }.onFailure { Log.w(TAG, "couldn't end the kept sign-ins before the restart", it) }
+            main.post(go)
+        }, "gw-manage-restart").apply { isDaemon = true; start() }
     }
 
     override fun stop() {
@@ -428,7 +448,8 @@ open class AppManage(
             is SettingsItem.TimeRange -> listOf("${i.title}: ${v { i.shown(i.value()) }}")
             // Who the dashboard is signed in as stays on the screens: the file says whether it is set.
             // About's star line is an ask, not a setting: the file leaves it out.
-            is SettingsItem.Info -> if (v(i.title) == CoreSettings.ACCOUNT_TITLE) listOf("${CoreSettings.ACCOUNT_TITLE}: set")
+            is SettingsItem.Info -> if (i.copyKey == CoreSettings.ACCOUNT) emptyList() // signed out, with something left to do in Home Assistant
+                else if (v(i.title) == CoreSettings.ACCOUNT_TITLE) listOf("${CoreSettings.ACCOUNT_TITLE}: set")
                 else if (v(i.title) == CoreSettings.STAR_TITLE) emptyList()
                 else listOf("${v(i.title)}: ${v(i.detail)}")
             is SettingsItem.Note -> listOf(v(i.text))
@@ -445,7 +466,7 @@ open class AppManage(
             // What each button does now, without its links (they carry the Home Assistant address).
             is SettingsItem.Blueprints -> listOf("${dev.glassworks.pane.BLUEPRINTS}:") + runCatching { i.card(dev.glassworks.pane.BlueprintSurface.PANEL) }.getOrNull()
                 ?.let { c -> listOfNotNull(c.note?.let { "  $it" }) + c.rows.map { (bp, a) -> "  ${bp.name}: ${a::class.simpleName}" } }.orEmpty()
-            is SettingsItem.Action -> listOf(if (i.copyKey == CoreSettings.OTHER_HOME) i.title else "${i.title}: ${v(i.detail)}")
+            is SettingsItem.Action -> listOf(if (i.copyKey == CoreSettings.LEFT_HOME) CoreSettings.LEFT_HOME else if (i.copyKey in CoreSettings.HOMES) i.title else "${i.title}: ${v(i.detail)}")
             // Never a network's name (#460): whether a change is under way, and whether the last one didn't work.
             is SettingsItem.Wifi -> listOf("${i.title}: " + listOfNotNull(if (runCatching { i.open() }.getOrDefault(true)) "idle" else "changing",
                 "failed".takeIf { runCatching { i.problem() }.getOrDefault(false) }).joinToString())
@@ -487,11 +508,9 @@ open class AppManage(
         private val main = Handler(Looper.getMainLooper())
         private val dpm get() = app.getSystemService(DevicePolicyManager::class.java)
 
-        private fun toActivity(extra: String, delayMs: Long = 0): String? {
+        private fun toActivity(extra: String): String? {
             val i = Intent().putExtra(extra, true)
-            main.postDelayed({
-                runCatching { PanelLaunch.send(app, runtime, i) }.onFailure { Log.w(TAG, "can't start the activity", it) }
-            }, delayMs)
+            main.post { runCatching { PanelLaunch.send(app, runtime, i) }.onFailure { Log.w(TAG, "can't start the activity", it) } }
             return null
         }
 
@@ -499,7 +518,12 @@ open class AppManage(
         override fun reloadDashboard() = if (HaAuth.reloadDeniedPanel()) null else toActivity("reload")
 
         // After the page's answer has gone out: the restart ends this process, and the HTTP worker with it.
-        override fun restartApp() = toActivity("restart", ACTION_DELAY_MS)
+        override fun restartApp(): String? {
+            S1Settings.restartLater(runtime, app, soon = true)
+            return null
+        }
+
+        override val restartWaits: Boolean get() = runtime.restarts.waits(soon = true)
 
         /** A privileged system app holds REBOOT (the Mirror's, flashed into /system/priv-app, #198). */
         private val holdsReboot get() = app.checkSelfPermission(android.Manifest.permission.REBOOT) == android.content.pm.PackageManager.PERMISSION_GRANTED
@@ -510,10 +534,12 @@ open class AppManage(
         override fun reboot(): String? {
             if (!canReboot) return manageText("manage.overview.rebootUnavailable")
             main.postDelayed({
-                runCatching {
-                    if (holdsReboot) app.getSystemService(PowerManager::class.java)?.reboot(null)
-                    else dpm?.reboot(ComponentName(app, runtime.components.admin))
-                }.onFailure { Log.w(TAG, "reboot failed", it) }
+                beforeRestart {
+                    runCatching {
+                        if (holdsReboot) app.getSystemService(PowerManager::class.java)?.reboot(null)
+                        else dpm?.reboot(ComponentName(app, runtime.components.admin))
+                    }.onFailure { Log.w(TAG, "reboot failed", it) }
+                }
             }, ACTION_DELAY_MS)
             return null
         }

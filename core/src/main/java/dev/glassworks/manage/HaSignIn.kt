@@ -13,7 +13,7 @@ import java.security.SecureRandom
 import java.util.Base64
 
 /** The person who signed in at Home Assistant, as `auth/current_user` answers. */
-data class HaUser(val name: String, val isAdmin: Boolean)
+data class HaUser(val name: String, val isAdmin: Boolean, /** Home Assistant's own id for them, null when it gave none. */ val id: String? = null)
 
 /** Who a token belongs to, as Home Assistant answers: one it turns away isn't one it didn't answer about. */
 sealed interface WhoIs {
@@ -66,6 +66,9 @@ interface HaGateway {
      * didn't answer.
      */
     fun endLongLived(haBase: String, token: String): Boolean = false
+
+    /** Whether Home Assistant answers at [haBase] now, asked before a browser is sent there. */
+    fun answers(haBase: String): Boolean = true
 }
 
 /**
@@ -76,8 +79,7 @@ interface HaGateway {
  *    pre-sign-in cookie). The browser goes to HA's own login page; the panel never sees the password.
  * 2. [finish]: the state must match that browser; the code is exchanged, `auth/current_user` must say
  *    `is_admin`, or the refresh token is revoked straight away. The Manage page then keeps its own session, and
- *    the administrator's sign-in with it: in memory, and for a remembered browser on disk too, sealed with that
- *    browser's cookie ([KeptSeal]).
+ *    the administrator's sign-in with it: in memory only, for [ManageServer.KEEP_MS] at most.
  *
  * `client_id` is `http://<host>/` and the redirect `http://<host>/manage/callback`: same scheme, host and
  * port, which HA's IndieAuth accepts without fetching anything (`components/auth/indieauth.py`).
@@ -114,15 +116,19 @@ class HaSignIn(
     }
 
     /**
-     * An administrator's Home Assistant sign-in, kept for their Manage session (#466): what All panels needs
-     * so the person signs in once. Never logged; [toString] leaves the token out.
+     * An administrator's Home Assistant sign-in, kept in memory for their Manage session (#466) so the person signs in
+     * once. Either a refresh token (the session's own sign-in, renewed at `/auth/token`), or, when [longLived], a token
+     * used as it is: the long-lived one this panel made from a handoff's access token, or the access token All panels
+     * brought back after an app restart. It's used until [untilMs] (on the server's monotonic clock), then ended in Home
+     * Assistant; one that no [until] gave a time is never used. Never logged; [toString] leaves the token out.
      */
-    /**
-     * A Home Assistant sign-in kept for a Manage session. Either a refresh token (the session's own sign-in, renewed at
-     * `/auth/token`), or, when [longLived], a long-lived token this panel made from a handoff's access token: used as it
-     * is until [untilMs] (on the server's monotonic clock), then dropped.
-     */
-    class Kept(val haBase: String, val clientId: String, val refreshToken: String, val longLived: Boolean = false, val untilMs: Long = Long.MAX_VALUE) {
+    class Kept(val haBase: String, val clientId: String, val refreshToken: String, val longLived: Boolean = false, val untilMs: Long = 0) {
+        /** The long-lived token this panel made: it has no client of its own. */
+        val made get() = longLived && clientId.isEmpty()
+
+        /** The same sign-in, used until [ms]. */
+        fun until(ms: Long) = Kept(haBase, clientId, refreshToken, longLived, ms)
+
         override fun toString() = "Kept(haBase=$haBase, clientId=$clientId, longLived=$longLived, token=<redacted>)"
     }
 

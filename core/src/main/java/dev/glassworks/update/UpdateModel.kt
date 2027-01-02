@@ -37,6 +37,8 @@ class UpdateModel(val currentVersion: String, val title: String = TITLE) {
     private var phase = Phase.IDLE
     private var phaseSince = 0L
     private var percent = 0
+    /** Android's question is on the screen: nothing goes on until somebody answers it. */
+    private var asking = false
     private var status = ""
     private var statusKind = StatusKind.NONE
 
@@ -44,6 +46,12 @@ class UpdateModel(val currentVersion: String, val title: String = TITLE) {
     @Volatile var installNote: String = ""
 
     @get:Synchronized val currentPhase: Phase get() = phase
+
+    /** An install that goes on by itself: not one whose question waits for a tap ([onWaitingForTap]). */
+    @get:Synchronized val working: Boolean get() = phase != Phase.IDLE && !asking
+
+    /** The update is being written to the device right now. */
+    @get:Synchronized val writing: Boolean get() = phase == Phase.INSTALLING && !asking
     @get:Synchronized val latestOffer: UpdateOffer? get() = offer
 
     /** True if the last check found a release newer than this app (or this app's version is unparseable). */
@@ -112,6 +120,7 @@ class UpdateModel(val currentVersion: String, val title: String = TITLE) {
     @Synchronized fun onWaitingForTap(): Boolean {
         val a = attempt ?: return false
         if (phase != Phase.INSTALLING) return false
+        asking = true
         val s = "Installing ${a.offer.version}: waiting for a tap on the screen"
         if (status == s) return false
         setStatus(s, StatusKind.INFO)
@@ -198,6 +207,7 @@ class UpdateModel(val currentVersion: String, val title: String = TITLE) {
     private fun enter(p: Phase, now: Long) {
         phase = p
         phaseSince = now
+        asking = false
         if (p != Phase.DOWNLOADING) percent = 0
     }
 

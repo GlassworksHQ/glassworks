@@ -26,6 +26,7 @@ import dev.glassworks.pocket.HomeNetwork
 import dev.glassworks.pocket.HomeReach
 import dev.glassworks.pocket.HomesMove
 import dev.glassworks.pocket.Where
+import dev.glassworks.testing.AuthThread
 import dev.glassworks.testing.LoopbackNetwork
 import dev.glassworks.web.WebContexts
 import dev.glassworks.web.HaPageData
@@ -141,6 +142,7 @@ class HomesSignInTest {
     }
 
     @Before fun setUp() {
+        AuthThread.renew()
         dev.glassworks.testing.FakeAndroidKeyStore.install()
         x = Ha("x"); y = Ha("y")
         app.getSharedPreferences("kiosk", 0).edit().putBoolean("pocket", true).commit()
@@ -206,6 +208,19 @@ class HomesSignInTest {
         assertTrue(HaAuth.openHome(a))
         assertEquals("x for x-one", token())
         assertTrue(HaAuth.signedIn)
+    }
+
+    /** The phone changes its network while a request is under way. Who asks after that has nothing to do with what's wrong on the old one. */
+    @Test fun nobodyJoinsARequestFromANetworkThePhoneHasLeft() {
+        HaAuth.openHome(homes.add(secure, "manual", signIn = secured("one"))!!.id)
+        x.slow = "x-one"
+        val before = ask()
+        assertTrue(x.waiting.await(10, TimeUnit.SECONDS))
+        net = away
+        val after = ask()
+        x.go.countDown()
+        assertEquals("not_at_home", (before.get() as HaAuth.Access.Failed).reason)
+        assertEquals("x for x-one", (after.get() as HaAuth.Access.Ok).accessToken)
     }
 
     @Test fun aRefreshStillOnItsWayIsDroppedAndTheNextHomeDoesNotWaitForIt() {
@@ -945,14 +960,14 @@ class HomesSignInTest {
         dev.glassworks.testing.FakeAndroidKeyStore.down = false
         assertEquals("still there, to sign out of again", x.signIn("one"), prefs.auth)
 
-        // The app may end between the two: what's left then has to be the panel's, which someone can sign out of again.
+        // The app may end between the two: the panel's goes first, and the next start goes on with the other (SignOutAcrossARestartTest).
         val gone = CopyOnWriteArrayList<String>()
         val listeners = listOf("auth", "homes").map { file ->
             android.content.SharedPreferences.OnSharedPreferenceChangeListener { _, _ -> gone += file }.also { app.getSharedPreferences(file, 0).registerOnSharedPreferenceChangeListener(it) }
         }
         assertTrue(signOut())
         shadowOf(Looper.getMainLooper()).idle()
-        assertEquals("the home's goes first", listOf("homes", "auth"), gone.distinct())
+        assertEquals("the panel's goes first", listOf("auth", "homes"), gone.distinct())
         assertEquals(2, listeners.size)
         assertNull(prefs.auth)
         assertTrue(HomesMove.toPocket(prefs))
@@ -1438,7 +1453,7 @@ class HomesSignInTest {
         denied(null)
     }
 
-    /** A refusal that's on its way when someone signs out ends the sign-in first. [then] runs before the sign-out gets its turn. */
+    /** A refusal that's on its way when someone signs out comes too late to say anything. [then] runs as it's told. */
     private fun panelSignOutBehindAnExpiry(then: () -> Unit) {
         x.slow = "x-one"
         x.ended += "x-one"
@@ -1448,7 +1463,7 @@ class HomesSignInTest {
         val done = LinkedBlockingQueue<Boolean>()
         HaAuth.signOut("queued") { done += it }
         x.go.countDown()
-        assertTrue((refused.poll(10, TimeUnit.SECONDS) as HaAuth.Access.Failed).signedOut)
+        assertTrue(refused.poll(10, TimeUnit.SECONDS) is HaAuth.Access.Failed)
         assertEquals(prefs.auth == null, done.poll(10, TimeUnit.SECONDS))
     }
 
@@ -1461,18 +1476,16 @@ class HomesSignInTest {
                 HaAuth.storeSignIn(x.signIn("one"), "test", notify = false)
                 val before = WebContexts.current(app, "")
                 HaPageStorage.of(app).put(x.base, """{"tab":"mine"}""")
-                panelSignOutBehindAnExpiry { if (again) HaAuth.storeSignIn(x.signIn("two"), "again", notify = false) }
+                var next = ""
+                panelSignOutBehindAnExpiry { if (again) { next = WebContexts.current(app, ""); HaAuth.storeSignIn(x.signIn("two"), "again", notify = false) } }
                 finishPageWrites()
+                assertNotEquals("the page went with the tap", before, WebContexts.current(app, ""))
+                assertNull(HaPageStorage.of(app).items(x.base))
                 if (again) {
                     assertEquals(x.signIn("two"), prefs.auth)
-                    assertEquals("the newer sign-in's page", before, WebContexts.current(app, ""))
-                    assertEquals("mine", HaPageStorage.of(app).items(x.base)?.optString("tab"))
+                    assertEquals("the newer sign-in's page", next, WebContexts.current(app, ""))
                     prefs.auth = null
-                } else {
-                    assertNull(prefs.auth)
-                    assertNotEquals(before, WebContexts.current(app, ""))
-                    assertNull(HaPageStorage.of(app).items(x.base))
-                }
+                } else assertNull(prefs.auth)
             }
         } finally {
             app.getSharedPreferences("kiosk", 0).edit().putBoolean("pocket", true).commit()
@@ -1534,7 +1547,7 @@ class HomesSignInTest {
     /** The open home's sign-in, or the panel's, runs out: Home Assistant refused it. */
     private fun runOut(home: String? = null) = synchronized(homeLock) {
         fun of(name: String) = HaAuth::class.java.declaredMethods.single { it.name == name }.apply { isAccessible = true }
-        if (home == null) of("changeAuthLocked").invoke(HaAuth, null, null, null, false, true, prefs, null, false)
+        if (home == null) of("changeAuthLocked").invoke(HaAuth, null, null, null, false, true, prefs, false, false)
         else of("clearHomeRefused").invoke(HaAuth, home, homes.signIn(home), HaAuth.signInGeneration, "invalid_grant", false)
     }
 
@@ -1550,7 +1563,7 @@ class HomesSignInTest {
     }
 
     /** [behind] happens while the auth thread is busy, after someone signed out of the panel. */
-    private fun queuedPanelSignOut(tap: ((Boolean) -> Unit) -> Unit = { HaAuth.signOut("queued", it) }, behind: () -> Unit): Boolean? {
+    private fun queuedPanelSignOut(tap: ((Boolean) -> Unit) -> Unit = { HaAuth.signOut("queued", done = it) }, behind: () -> Unit): Boolean? {
         x.slow = "x-one"
         val busy = ask(force = true)
         assertTrue(x.waiting.await(10, TimeUnit.SECONDS))
@@ -1560,15 +1573,18 @@ class HomesSignInTest {
         return done.poll(10, TimeUnit.SECONDS)
     }
 
-    /** What a sign-out finds and what it does about it are one step: a sign-in in between would be reported as signed out. */
-    @Test fun aSignInJustBeforeAQueuedPanelSignOutClearsIsLeftAlone() = signedInPanel {
+    /** The tap ends the sign-in that is there then. One that comes before Home Assistant was told of it is left alone. */
+    @Test fun aSignInAfterThePanelSignOutIsLeftAlone() = signedInPanel {
         val before = WebContexts.current(app, "")
-        atALook({ look -> "home" in look && look.any { it.startsWith("signOut") } && Thread.holdsLock(homeLock) },
-            act = { HaAuth.storeSignIn(x.signIn("two"), "again", notify = false) }) {
-            assertEquals("someone is signed in", false, queuedPanelSignOut { runOut() })
-        }
+        var next = ""
+        assertEquals("someone is signed in", false, queuedPanelSignOut {
+            assertNull("gone with the tap", prefs.auth)
+            next = WebContexts.current(app, "")
+            HaAuth.storeSignIn(x.signIn("two"), "again", notify = false)
+        })
         assertEquals(x.signIn("two"), prefs.auth)
-        assertEquals(before, WebContexts.current(app, ""))
+        assertNotEquals(before, next)
+        assertEquals(next, WebContexts.current(app, ""))
     }
 
     /** Whoever signs in while someone taps Sign out has a page of their own, which that sign-out isn't about. */
@@ -1581,7 +1597,7 @@ class HomesSignInTest {
         // Between the sign-in's number and its page, when the lock is free there.
         val done = queuedPanelSignOut(tap = { answer ->
             val look = runCatching {
-                atALook({ "getHomeSpace" in it && !Thread.holdsLock(homeLock) }, ::replace) { HaAuth.signOut("queued", answer) }
+                atALook({ "getHomeSpace" in it && !Thread.holdsLock(homeLock) }, ::replace) { HaAuth.signOut("queued", done = answer) }
             }
             if (!replaced.get()) assertTrue(look.exceptionOrNull().toString(), look.exceptionOrNull() is AssertionError)
         }) {
@@ -2085,6 +2101,7 @@ class HomesSignInTest {
             assertEquals("wait before trying again", listOf("$secure/auth/token"), posts.toList())
             assertTrue(retry is HaAuth.Access.Failed)
             assertTrue(homes.get(a)!!.alternatives.single().address.checked)
+            shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(HaAuth.MANUAL_RETRY_GAP_MS))
             assertTrue(HaAuth.retryNow())
             assertEquals(x.base, (ask(force = true).get() as HaAuth.Access.Ok).base)
             assertEquals(listOf("$secure/auth/token", "$secure/auth/token"), posts.toList())
@@ -3136,6 +3153,7 @@ class HomesSignInTest {
             assertEquals(7, calls.get())
 
             // Recovery on 200 OK resets the counter so a later 403 starts fresh at 5 min.
+            nowMs += HaAuth.MANUAL_RETRY_GAP_MS
             response.set(200 to """{"access_token":"recovered","expires_in":1800,"token_type":"Bearer"}""")
             assertTrue(HaAuth.retryNow())
             assertEquals("recovered", (ask(force = true).get() as HaAuth.Access.Ok).accessToken)
@@ -3169,6 +3187,7 @@ class HomesSignInTest {
             // 400 invalid_grant unambiguously removes the sign-in and bumps generation.
             val genBefore = HaAuth.signInGeneration
             response.set(400 to """{"error":"invalid_grant"}""")
+            nowMs += HaAuth.MANUAL_RETRY_GAP_MS
             assertTrue(HaAuth.retryNow())
             val rev = ask(force = true).get() as HaAuth.Access.Failed
             assertTrue("400 invalid_grant removes sign-in", rev.signedOut)
@@ -3401,6 +3420,7 @@ class HomesSignInTest {
 
             // 4. Recovery (200 OK) clears accessDenied and notifies null.
             mode.set("ok")
+            nowMs += HaAuth.MANUAL_RETRY_GAP_MS
             assertTrue(HaAuth.retryNow())
             val ok = ask(force = true).get() as HaAuth.Access.Ok
             assertEquals("back-ok", ok.accessToken)
@@ -3450,13 +3470,14 @@ class HomesSignInTest {
 
             // Three explicit "Try again" taps and a wake retry MUST NOT consume any of the 3 automatic tries.
             repeat(3) {
+                nowMs += HaAuth.MANUAL_RETRY_GAP_MS
                 assertTrue(HaAuth.retryNow())
                 assertEquals("access_denied", (ask(force = true).get() as HaAuth.Access.Failed).reason)
             }
             HaAuth.lookAgain()
             assertEquals("access_denied", (ask(force = true).get() as HaAuth.Access.Failed).reason)
             assertEquals(5, calls.get())
-            assertEquals("5 min wait preserved after taps and wake", HaAuth.AUTH_ERROR_WAITS_MS[0], HaAuth.nextRetryWaitMs())
+            assertEquals("5 min wait preserved after taps and wake", HaAuth.AUTH_ERROR_WAITS_MS[0] - 3 * HaAuth.MANUAL_RETRY_GAP_MS, HaAuth.nextRetryWaitMs())
 
             // All 3 automatic retries still run at 5 min, 30 min, and 2 h.
             for ((idx, waitMs) in HaAuth.AUTH_ERROR_WAITS_MS.withIndex()) {
@@ -3476,6 +3497,146 @@ class HomesSignInTest {
             HaAuth.http = realHttp
             HaAuth.clock = realClock
         }
+    }
+
+    /** Each refusal counts toward Home Assistant's IP ban, and a double tap is one try. */
+    @Test fun oneTapOnTryAgainIsOneRequest() {
+        val realClock = HaAuth.clock
+        val realHttp = HaAuth.http
+        var nowMs = 10_000L
+        val calls = java.util.concurrent.atomic.AtomicInteger(0)
+        HaAuth.clock = { nowMs }
+        HaAuth.http = object : HttpPoster {
+            override fun postForm(url: String, body: String): Pair<Int, String> { calls.incrementAndGet(); return 403 to """{"error":"access_denied"}""" }
+            override fun get(url: String, maxBytes: Int) = -1 to ""
+        }
+        fun tap() = HaAuth.retryNow().also { if (it) ask(force = true).get() }
+        try {
+            val auth = x.signIn("one-tap")
+            assertTrue(HaAuth.openHome(homes.add(auth.haBase, "manual", signIn = auth)!!.id))
+            ask(force = true).get()
+            assertEquals(1, calls.get())
+            assertTrue(HaAuth.retryNow())
+            assertFalse("the first tap's request hasn't gone out", HaAuth.retryNow())
+            ask(force = true).get()
+            assertEquals(2, calls.get())
+            assertFalse("its answer was quick", tap())
+            nowMs += 999
+            assertFalse(tap())
+            assertEquals(2, calls.get())
+            nowMs += 1
+            assertTrue("a second later it's another try", tap())
+            assertEquals(3, calls.get())
+            val elsewhere = y.signIn("one-tap")
+            assertTrue(HaAuth.openHome(homes.add(elsewhere.haBase, "manual", signIn = elsewhere)!!.id))
+            ask(force = true).get()
+            assertTrue("that was about another account", tap())
+            assertEquals(5, calls.get())
+        } finally {
+            HaAuth.http = realHttp
+            HaAuth.clock = realClock
+        }
+    }
+
+    /** A home opens on a thread of its own, and the last one's request may still be out: its end is none of this one's. */
+    @Test fun anEarlierHomesLateAnswerLeavesTheNewOnesButton() {
+        val realClock = HaAuth.clock
+        val realHttp = HaAuth.http
+        val first = x.signIn("one")
+        val second = y.signIn("two")
+        class Held { val asked = CountDownLatch(1); val go = CountDownLatch(1) }
+        val old = Held()
+        val new = Held()
+        var held = false
+        var nowMs = 10_000L
+        HaAuth.clock = { nowMs }
+        HaAuth.http = object : HttpPoster {
+            override fun postForm(url: String, body: String): Pair<Int, String> {
+                val by = if (first.refreshToken in body) old else new
+                if (by === old || held) { by.asked.countDown(); by.go.await(10, TimeUnit.SECONDS) }
+                return 403 to """{"error":"access_denied"}"""
+            }
+            override fun get(url: String, maxBytes: Int) = -1 to ""
+        }
+        try {
+            val (_, b) = two(first, second)
+            assertTrue(HaAuth.retryNow())
+            val late = ask(force = true)
+            assertTrue(old.asked.await(10, TimeUnit.SECONDS))
+            assertTrue(HaAuth.openHome(b))
+            ask(force = true).get()
+            assertNotNull("the new home is refused too", HaAuth.accessDenied)
+            held = true
+            assertTrue("whatever the old one is at", HaAuth.retryNow())
+            val now = ask(force = true)
+            assertTrue(new.asked.await(10, TimeUnit.SECONDS))
+            old.go.countDown()
+            late.get()
+            nowMs += HaAuth.MANUAL_RETRY_GAP_MS
+            assertFalse("this home's request is still out", HaAuth.retryNow())
+            new.go.countDown()
+            now.get()
+            nowMs += HaAuth.MANUAL_RETRY_GAP_MS
+            assertTrue("and now it has ended", HaAuth.retryNow())
+            ask(force = true).get()
+        } finally {
+            old.go.countDown(); new.go.countDown()
+            HaAuth.http = realHttp
+            HaAuth.clock = realClock
+        }
+    }
+
+    /** Nor does its answer count as this home's last try. */
+    @Test fun anEarlierHomesLateAnswerIsntThisOnesLastTry() {
+        val realClock = HaAuth.clock
+        val realHttp = HaAuth.http
+        val first = x.signIn("one")
+        val asked = CountDownLatch(1)
+        val go = CountDownLatch(1)
+        HaAuth.clock = { 10_000L }
+        HaAuth.http = object : HttpPoster {
+            override fun postForm(url: String, body: String): Pair<Int, String> {
+                if (first.refreshToken in body) { asked.countDown(); go.await(10, TimeUnit.SECONDS) }
+                return 403 to """{"error":"access_denied"}"""
+            }
+            override fun get(url: String, maxBytes: Int) = -1 to ""
+        }
+        try {
+            val (_, b) = two(first, y.signIn("two"))
+            assertTrue(HaAuth.retryNow())
+            val late = ask(force = true)
+            assertTrue(asked.await(10, TimeUnit.SECONDS))
+            assertTrue(HaAuth.openHome(b))
+            ask(force = true).get()
+            go.countDown()
+            late.get()
+            assertTrue("the first tap in this home", HaAuth.retryNow())
+            ask(force = true).get()
+        } finally {
+            go.countDown()
+            HaAuth.http = realHttp
+            HaAuth.clock = realClock
+        }
+    }
+
+    /** The key store is out as someone taps: that tap is over, and the button isn't dead after it. */
+    @Test fun aTapThatSentNothingIsNotTheLastOne() {
+        val aes = javax.crypto.spec.SecretKeySpec(ByteArray(32) { it.toByte() }, "AES")
+        var outage = false
+        fun prefsNow(p: KioskPrefs) = HaAuth::class.java.getDeclaredField("prefs").apply { isAccessible = true }.set(HaAuth, p)
+        app.getSharedPreferences("kiosk", 0).edit().clear().commit()
+        val flaky = dev.glassworks.secrets.SecretStore { if (outage) null else aes }
+        KioskPrefs(app, secrets = flaky).let { prefsNow(it); it.setHaUrl(x.base, "mdns"); it.auth = x.signIn("one") }
+        outage = true
+        prefsNow(KioskPrefs(app, secrets = flaky))
+        assertTrue(HaAuth.retryNow())
+        assertEquals("keystore_unavailable", (ask(force = true).get() as HaAuth.Access.Failed).reason)
+        outage = false
+        prefsNow(KioskPrefs(app, secrets = flaky))
+        assertTrue("the next tap counts", HaAuth.retryNow())
+        assertTrue(ask(force = true).get() is HaAuth.Access.Ok)
+        prefsNow(prefs)
+        app.getSharedPreferences("kiosk", 0).edit().putBoolean("pocket", true).commit()
     }
 
     /** A panel sleeps past its wait: its screen and its activity both ask as it wakes, and Home Assistant counts each refusal toward an IP ban. */

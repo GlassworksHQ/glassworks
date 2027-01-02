@@ -360,6 +360,51 @@ class TimersPaneTest {
         assertTrue(TimerBoard.expire(back + TimerBoard.DONE_HOLD_MS))
     }
 
+    /** All of its chimes were over: the call cuts nothing off, so nothing rings after it, here or after a restart. */
+    @Test
+    fun aTimerThatHasRungStaysSilentAfterACall() {
+        val due = ArrayDeque<() -> Unit>()
+        var heard: (() -> Unit)? = null
+        val pane = TimersPane(
+            TimerChimes({ _, run -> due += run; CompletableFuture<Unit>() }, { h -> played++; if (loud) h() else heard = h; 0 }, { silenced++ }),
+            { it() }, { woke++ }, { changed++ }, { used++ }, { lit }, report = { events += it },
+        )
+        fun chimes() { while (due.isNotEmpty()) due.removeFirst()() }
+        fun call(during: () -> Unit = {}) { pane.onEvent(PanelEvent.CallShowing(true)); during(); pane.onEvent(PanelEvent.CallShowing(false)) }
+        pane.onEvent(session)
+        loud = true
+        pane.onEvent(PanelEvent.TimerFinished("Pasta", "p"))
+        chimes()
+        assertEquals(TimerChimes.COUNT, played)
+        val told = events.size
+        TimerBoard.setView(true); org.robolectric.shadows.ShadowSystemClock.advanceBy(java.time.Duration.ofSeconds(5)); TimerBoard.setView(false)
+        repeat(2) { call { assertTrue("not written down as unheard", kept.isEmpty()) } }
+        assertEquals("the last one may still have sounded", 2, silenced)
+        assertEquals(TimerChimes.COUNT to told, played to events.size)
+        assertEquals("it's still on screen", listOf("Pasta"), TimerBoard.done.map { it.name })
+
+        // Another one that ends during a call rings after it, unless somebody has ended it by then.
+        call { pane.onEvent(PanelEvent.TimerFinished("Eggs", "e")); TimerBoard.dismiss("e") }
+        assertEquals(TimerChimes.COUNT, played)
+        call { pane.onEvent(PanelEvent.TimerFinished("Eggs", "e")) }
+        chimes()
+        assertEquals(2 * TimerChimes.COUNT, played)
+
+        // Its chimes are over and nobody could hear them, or the sound of the only one was still to come: it rings again.
+        TimerBoard.dismiss("p"); TimerBoard.dismiss("e")
+        loud = false
+        for (missed in listOf<Long?>(null, 3_600_001)) {
+            played = 0
+            pane.onEvent(PanelEvent.TimerFinished("Rice", "r", missedByMs = missed))
+            chimes()
+            val before = played
+            call { heard!!(); assertEquals(listOf("r"), kept); kept.clear() }
+            assertEquals("missed by $missed", before + 1, played)
+            due.clear()
+            TimerBoard.dismiss("r")
+        }
+    }
+
     @Test
     fun whatFinishesDuringACallIsSilentAndThenRingsTogether() {
         pane.onEvent(session)
@@ -492,5 +537,27 @@ class TimersPaneTest {
         assertEquals("not again", 1, played)
         assertFalse(TimerBoard.expire(at + 300_000 + TimerBoard.DONE_HOLD_MS - 1))
         assertTrue(TimerBoard.expire(at + 300_000 + TimerBoard.DONE_HOLD_MS))
+    }
+
+    /** The sound starts a moment after the timer ends, and the view over it can close in between. */
+    @Test
+    fun aChimeHeardAfterAViewClosedIsStillThatTimers() {
+        var heard: (() -> Unit)? = null
+        val pane = TimersPane(
+            TimerChimes({ _, _ -> CompletableFuture<Unit>() }, { h -> heard = h; 0 }, { silenced++ }),
+            { it() }, { woke++ }, { changed++ }, { used++ }, { lit }, report = { events += it },
+        )
+        pane.onEvent(session)
+        TimerBoard.setView(true)
+        pane.onEvent(PanelEvent.TimerFinished("Pasta", "p"))
+        org.robolectric.shadows.ShadowSystemClock.advanceBy(java.time.Duration.ofMillis(200))
+        TimerBoard.setView(false)
+        heard!!()
+        assertEquals(listOf(listOf("p")), told)
+        assertEquals(listOf(mapOf("timer_ids" to "p")), events.map { it.data })
+        // One with its id that ends later is another, which this sound wasn't for.
+        TimerBoard.finished("Pasta", id = "p")
+        heard!!()
+        assertEquals(1, events.size)
     }
 }

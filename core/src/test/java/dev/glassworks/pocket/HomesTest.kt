@@ -671,6 +671,189 @@ class HomesTest {
         assertTrue("back at that one", lock().trustsHome())
     }
 
+    // ---- whose the panel is, across Pocket
+
+    private val away = "http://192.0.2.20:8123"
+
+    /** A panel that a Home Assistant has added, at [at], known by [id]. */
+    private fun added(at: String = "http://192.0.2.10:8123", id: String? = "id-one") = prefs().apply {
+        setHaUrl(at, "mdns", id)
+        auth = signIn("one", at)
+        apiKey = java.util.Base64.getEncoder().encodeToString(ByteArray(32) { 5 })
+        apiEncryption = true
+        haSeen = true
+        signedInPerson = "person-one"
+    }
+
+    private fun asPocket(work: (Homes) -> Unit) {
+        assertTrue(HomesMove.toPocket(prefs()))
+        assertNull("Pocket asks nobody", prefs().leftHome)
+        work(prefs().homes!!)
+        assertTrue(HomesMove.toPanel(prefs()))
+    }
+
+    private fun Homes.another(at: String, id: String?) {
+        val home = add(at, "mdns", signIn = signIn("two", at))!!
+        if (id != null) assertTrue(change(home.id) { it.copy(address = it.address!!.copy(id = id)) })
+        assertTrue(open(home.id))
+    }
+
+    /** Another home was opened in Pocket, and the app is a wall panel again: as with any other change of its address, somebody is asked. */
+    @Test fun aPanelThatComesBackFromPocketWithAnotherHomeAsksWhoseItIs() {
+        for (id in listOf("id-two", null)) {
+            wipe(); added()
+            asPocket { it.another(away, id) }
+            val left = prefs().leftHomeToAsk()!!
+            assertEquals("$id", "http://192.0.2.10:8123" to "id-one", left.url to left.id)
+            assertEquals(away, prefs().haBase)
+            assertTrue("nothing ends before somebody said so", prefs().hasPlace)
+            assertEquals("whose the sign-in is, is asked anew", "" to "person-one", prefs().signedInPerson to prefs().personBefore)
+            // There and back once more, with the question open.
+            asPocket { }
+            assertEquals("id-one", prefs().leftHome?.id)
+            assertTrue(prefs().answerLeftHome(another = true))
+            assertTrue(prefs().placeEnded && !prefs().hasPlace && prefs().apiKey.isEmpty())
+            assertEquals("the sign-in is the next one's", signIn("two", away), prefs().auth)
+            assertNull(prefs().leftHome)
+        }
+    }
+
+    /** The panel was given a home, and then another Home Assistant has its place at the same address: that home is signed out as well. */
+    @Test fun theHomeThePanelWasGivenEndsWithThePlace() {
+        for (case in listOf("as it was", "refused before", "signed in to the next one", "key store out")) {
+            wipe(); added(at = local)
+            asPocket { }
+            val p = prefs()
+            assertTrue(p.setHaUrl(local, "mdns", "id-two", also = dev.glassworks.discovery.HomeMoves(p).sameAddress("id-two")))
+            assertTrue(p.leftHomeToAsk()!!.here)
+            if (case == "refused before") p.auth = null // the next one turned it away, and nobody is signed in
+            if (case == "signed in to the next one") p.auth = signIn("two")
+            assertTrue(prefs().answerLeftHome(another = true))
+            if (case == "key store out") keyStoreUp = false // right after it: before it, nothing could be saved at all
+            assertTrue("$case: until it's done", prefs().lentEnded)
+            if (case == "key store out") {
+                assertFalse(case, HomesMove.endLent(prefs()))
+                assertFalse("$case: no way into Pocket with it", HomesMove.toPocket(prefs()))
+                assertFalse(prefs().pocket)
+                keyStoreUp = true
+            }
+            assertTrue(case, HomesMove.toPocket(prefs())) // the app ended before anything else
+            assertFalse(prefs().lentEnded)
+            assertEquals(local, prefs().haBase)
+            assertEquals(case, if (case == "signed in to the next one") signIn("two") else null, prefs().auth)
+            assertTrue(case, prefs().homes!!.all.none { prefs().homes!!.signIn(it.id)?.refreshToken == signIn("one").refreshToken })
+        }
+    }
+
+    /** It came back with the next one's home, at the same address: that one's sign-in stays, in both places. */
+    @Test fun theNextOnesHomeKeepsItsSignIn() {
+        wipe(); added(at = local)
+        asPocket { it.another(local, "id-two") }
+        assertTrue(prefs().answerLeftHome(another = true))
+        assertTrue(HomesMove.endLent(prefs()))
+        assertEquals(signIn("two"), prefs().auth)
+        assertEquals(signIn("two"), prefs().homesFile.lent?.let { prefs().homesFile.signIn(it.id) })
+    }
+
+    /** Nobody knows the other one's id: wherever the app ends, the settings can still say it. */
+    @Test fun aMoveToTheSameAddressCutOffAnywhereCanStillBeSaid() {
+        cutEverywhere({ wipe(); added(at = local); HomesMove.toPocket(prefs()); prefs().homes!!.another(local, null) }, { check(HomesMove.toPanel(it)) }) { cut, _ ->
+            if (prefs().pocket) assertTrue(HomesMove.toPanel(prefs()))
+            assertEquals("cut at $cut", "id-one", prefs().leftHome?.id)
+        }
+    }
+
+    /** Both are at homeassistant.local. */
+    @Test fun anotherHomeAtTheSameAddressCanBeSaidAfterPocket() {
+        wipe(); added(at = local)
+        asPocket { it.another(local, "id-two") }
+        assertTrue("the settings have it, and setup doesn't ask", prefs().leftHomeToAsk()!!.here)
+        assertEquals("id-one", prefs().leftHome?.id)
+        assertTrue(prefs().answerLeftHome(another = true))
+        assertTrue(prefs().placeEndedHere)
+        assertEquals(signIn("two"), prefs().auth)
+        // Nobody knows the ids yet: it can be said once the panel has heard the one that's there.
+        wipe(); added(at = local, id = null)
+        asPocket { it.another(local, null) }
+        assertNull(prefs().leftHome)
+        prefs().setHaUrl(local, "mdns", "id-two")
+        assertTrue(prefs().leftHomeToAsk()!!.here)
+    }
+
+    @Test fun backWithTheSameHomeNothingChanges() {
+        fun kept() = prefs().run { listOf(all(this), hasPlace, apiKey, haSeen, leftHome, placeEnded, signedInPerson, personBefore) }
+        wipe(); added()
+        val before = kept()
+        asPocket { }
+        assertEquals(before, kept())
+        asPocket { homes ->
+            val one = homes.current!!.id
+            homes.another(away, "id-two")
+            assertTrue(homes.open(one))
+        }
+        assertEquals("another one was open in between", before, kept())
+        // Its Home Assistant has another address, which Pocket made sure of: the sign-in went along.
+        for (id in listOf("id-one", null)) {
+            wipe(); added(id = id)
+            asPocket { assertTrue(it.move(it.current!!.id, away, "manual")) }
+            assertEquals(away, prefs().haBase)
+            assertNull("$id", prefs().leftHome)
+            assertTrue(prefs().hasPlace && !prefs().placeEnded)
+            assertEquals(signIn("one", away).refreshToken, prefs().auth?.refreshToken)
+            assertEquals("person-one" to null, prefs().signedInPerson to prefs().personBefore)
+        }
+    }
+
+    /** The home got another address with a new sign-in there: that can be another Home Assistant. */
+    @Test fun aHomeSignedInToAnewSomewhereElseAsks() {
+        wipe(); added()
+        asPocket { assertTrue(it.move(it.current!!.id, away, "manual", signIn("new", away))) }
+        assertEquals("http://192.0.2.10:8123", prefs().leftHomeToAsk()?.url)
+        assertEquals("person-one", prefs().personBefore)
+        // Signed in anew where it was: the same place, and perhaps another person.
+        wipe(); added()
+        asPocket { it.keepSignIn(it.current!!.id, signIn("new", "http://192.0.2.10:8123")) }
+        assertNull(prefs().leftHome)
+        assertEquals("person-one", prefs().personBefore)
+    }
+
+    /** Removed there already: nobody loses the panel, and what was the first one's goes at once. */
+    @Test fun aPanelRemovedThereStartsAfreshWithTheNext() {
+        wipe(); added().run { apiEncryption = false; rawFile.edit().putBoolean(KioskPrefs.KEY_HA_REMOVED, true).commit() }
+        asPocket { it.another(away, "id-two") }
+        assertTrue(prefs().placeEnded)
+        assertEquals(signIn("two", away), prefs().auth)
+    }
+
+    /** "Reset the panel" keeps the key: who has it is remembered with it, whichever home is open and whatever comes next. */
+    @Test fun aResetRemembersWhoHasThePanelAlsoAfterPocket() {
+        fun after(reset: () -> Unit) {
+            reset()
+            assertTrue(prefs().apiEncryption)
+            prefs().setHaUrl(away, "mdns", "id-two")
+            assertEquals("id-one", prefs().leftHomeToAsk()?.id)
+            assertEquals("http://192.0.2.10:8123", prefs().leftHome?.url)
+        }
+        wipe(); added()
+        asPocket { it.another(away, "id-two") }
+        after { prefs().auth = null; assertTrue(prefs().resetSettings()) }
+        wipe(); added()
+        assertTrue(HomesMove.toPocket(prefs()))
+        prefs().homes!!.another(away, "id-two")
+        after { assertTrue(prefs().resetSettings()) }
+    }
+
+    /** The app can end anywhere on the way, and the same step again gets there, with the question. */
+    @Test fun aMoveToAnotherHomeCutOffAnywhereStillAsks() {
+        fun pocket() { added(); HomesMove.toPocket(prefs()); prefs().homes!!.another(away, "id-two") }
+        cutEverywhere({ wipe(); pocket() }, { check(HomesMove.toPanel(it)) }) { cut, _ ->
+            if (prefs().pocket) assertTrue(HomesMove.toPanel(prefs()))
+            assertEquals("cut at $cut", "id-one", prefs().leftHomeToAsk()?.id)
+            assertEquals("cut at $cut", signIn("two", away), prefs().auth)
+            assertEquals("cut at $cut", "person-one", prefs().personBefore)
+        }
+    }
+
     /** A `.local` home that Android 11 reaches at its IP address: the panel has the same sign-in, for that one. */
     @Test @Config(sdk = [30])
     fun signingOutAsAPanelEndsTheHomesSignInWhicheverAddressThePanelHadItFor() {

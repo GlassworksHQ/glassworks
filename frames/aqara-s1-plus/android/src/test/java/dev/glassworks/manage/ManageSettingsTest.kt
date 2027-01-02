@@ -171,7 +171,7 @@ class ManageSettingsTest {
         val page = r.text().also { Mockup.page("edit-problem", it) }
         assertTrue("what was typed, not the stored value", page.contains("name=\"value\" value=\"1.2.5\""))
         assertTrue(page.contains("role=\"dialog\" aria-modal=\"true\" aria-labelledby=\"dlg-t\""))
-        assertTrue(page.contains("<aside class=\"side\" inert>") && page.contains("<main class=\"main\" inert>"))
+        assertTrue(page.contains("<aside class=\"side\" inert>") && page.contains("<main class=\"main\" id=\"main\" tabindex=\"-1\" inert>"))
         assertFalse("no dialog, nothing inert", b.get("/dashboard").text().contains(" inert>"))
     }
 
@@ -285,7 +285,7 @@ class ManageSettingsTest {
         val radio = SettingsSection("radio", "Radio", listOf(SettingsItem.Note { "r" }))
         f.statusFn = { f.status.copy(panes = listOf(paneRow("radio", radio)), sections = listOf(frame, radio, SettingsSection("about", "About", listOf(SettingsItem.Note { "a" })))) }
         val nav = signedIn().get("/").text().substringAfter("<aside class=\"side\">").substringBefore("</aside>")
-        val panel = nav.substringAfter("<h3>Panel</h3>").substringBefore("<h3>")
+        val panel = nav.substringAfter("<p class=\"nh\">Panel</p>").substringBefore("<p class=\"nh\">")
         assertTrue("a core section the model has", panel.contains("href=\"/frame\""))
         assertFalse("a pane's section sits under Panes", panel.contains("href=\"/radio\""))
         assertFalse("About has its own page under System", panel.contains("href=\"/about\""))

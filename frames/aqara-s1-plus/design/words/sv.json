@@ -85,8 +85,8 @@
       }
     },
     "recoveryNote": {
-      "title": "Kiln fungerar kanske inte med batch 2023-W16",
-      "body": "Två kinesiska S1 Plus-paneler (JYMKP01LM) märkta 1623 på kortet dök inte upp via USB. Alla andra batcher som testats hittills har fungerat.",
+      "title": "Kiln fungerar kanske inte med vissa kinesiska S1 Plus-paneler",
+      "body": "Vissa kinesiska S1 Plus-paneler (JYMKP01LM) dyker inte upp via USB i återställningsläge, så Kiln kan inte installera på dem. Hittills har detta rapporterats med 1223, 1623 och 2523. Titta på de fyra siffrorna bredvid NPD0222WSK01 på kretskortet. Inget ändras på en panel som inte dyker upp.",
       "link": {
         "text": "Följ ärende #971"
       }

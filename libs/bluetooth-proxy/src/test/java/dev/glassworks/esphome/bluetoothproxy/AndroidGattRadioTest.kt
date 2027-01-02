@@ -151,4 +151,22 @@ class AndroidGattRadioTest {
         shadowOf(adapter).setEnabled(false)
         assertNull(AndroidGattRadio(app, RecentDevices()).connect(0x02C0FFEE0001L, quiet))
     }
+
+    @Test fun watchAdapterOffFiresOnTurningOffAndOffAndStopsAfterClose() {
+        var offs = 0
+        val watch = AndroidGattRadio(app, RecentDevices()).watchAdapterOff { offs++ }
+        fun broadcast(state: Int) {
+            app.sendBroadcast(android.content.Intent(BluetoothAdapter.ACTION_STATE_CHANGED).putExtra(BluetoothAdapter.EXTRA_STATE, state))
+            shadowOf(android.os.Looper.getMainLooper()).idle()
+        }
+        broadcast(BluetoothAdapter.STATE_ON)
+        assertEquals(0, offs)
+        broadcast(BluetoothAdapter.STATE_TURNING_OFF)
+        assertEquals(1, offs)
+        broadcast(BluetoothAdapter.STATE_OFF)
+        assertEquals(2, offs)
+        watch.close()
+        broadcast(BluetoothAdapter.STATE_OFF)
+        assertEquals("unregistered after close", 2, offs)
+    }
 }

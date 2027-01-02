@@ -1,6 +1,7 @@
 {
   "assist.muted": "Mikrofonen avstängd",
   "panel.close": "Stäng",
+  "panel.restart.updateFirst": "En uppdatering pågår. När den är klar startar Glassworks om av sig själv.",
   "panel.relays.one": "Relä",
   "panel.relays.title": "Reläer",
   "panel.relays.relay": "Relä {n}",

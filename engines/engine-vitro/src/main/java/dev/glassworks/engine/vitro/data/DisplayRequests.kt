@@ -51,6 +51,10 @@ internal class DisplayRequests(
 
     /** Domains whose words the per-domain path left to the connect request still out. Guarded by [lock]. */
     private val deferred = LinkedHashSet<String>()
+    /** Icon lookups deferred until after first paint (`gen` -> (domains, platforms)). Guarded by [lock]. */
+    private var deferredIconsGen = -1
+    private val deferredIconDomains = LinkedHashSet<String>()
+    private val deferredIconPlatforms = LinkedHashSet<String>()
 
     /** The connection whose user's language is known ([languageKnown]), and the one the startup wants words on. */
     private var languageGen = -1
@@ -198,9 +202,10 @@ internal class DisplayRequests(
 
     /**
      * Asks for what [entityIds] lack, on connection [gen]: their domains' icons and words, and their integrations'
-     * (for the ones with a translation key). Words the connect request is still fetching wait for it.
+     * (for the ones with a translation key). Words the connect request is still fetching wait for it. When
+     * [deferIcons] is true, `frontend/get_icons` is held until [flushDeferredIcons].
      */
-    fun load(gen: Int, entityIds: Collection<String>) {
+    fun load(gen: Int, entityIds: Collection<String>, deferIcons: Boolean = false) {
         val (domains, platforms) = HaDisplay.missingFor(entityIds)
         // Marked asked only while the batch's connection is current: a stale batch leaves the next connection's set alone.
         val newDomains = displayCount.reserve(gen, domains.map { "d:$it" }).map { it.substring(2) }
@@ -214,9 +219,23 @@ internal class DisplayRequests(
                 missing
             }
         }
-        ask(gen, "frontend/get_icons", "entity_component", newDomains) { HaDisplay.applyIcons(it, true, newDomains) }
+        if (deferIcons) {
+            synchronized(lock) {
+                // As above: a stale batch leaves the next connection's queue alone.
+                if (gen != transport.generation) return@synchronized
+                if (deferredIconsGen != gen) {
+                    deferredIconsGen = gen
+                    deferredIconDomains.clear()
+                    deferredIconPlatforms.clear()
+                }
+                deferredIconDomains += newDomains
+                deferredIconPlatforms += newPlatforms
+            }
+        } else {
+            ask(gen, "frontend/get_icons", "entity_component", newDomains) { HaDisplay.applyIcons(it, true, newDomains) }
+            ask(gen, "frontend/get_icons", "entity", newPlatforms) { HaDisplay.applyIcons(it, false, newPlatforms) }
+        }
         ask(gen, "frontend/get_translations", "entity_component", words) { HaDisplay.applyTranslations(it, true, words) }
-        ask(gen, "frontend/get_icons", "entity", newPlatforms) { HaDisplay.applyIcons(it, false, newPlatforms) }
         // An integration's words: not before the user's language is known on this connection (#1826), when the startup
         // asks for every keyed integration's, this one's included ([loadIntegrationWords]); in the device's language
         // they would only be asked again in theirs.
@@ -225,6 +244,19 @@ internal class DisplayRequests(
         // connect's request, [loadIntegrationWords]): reserved here only for the ones asked now.
         val platformWords = displayCount.reserve(gen, newPlatforms.filter { !HaDisplay.hasPlatformWords(it) }.map { "pw:$it" }).map { it.substring(3) }
         ask(gen, "frontend/get_translations", "entity", platformWords) { HaDisplay.applyTranslations(it, false, platformWords) }
+    }
+
+    /** Sends any `frontend/get_icons` lookups that were held until after first paint on the active connection. */
+    fun flushDeferredIcons() {
+        val gen = transport.generation
+        val (doms, plats) = synchronized(lock) {
+            if (deferredIconsGen != gen) return
+            val d = deferredIconDomains.toList().also { deferredIconDomains.clear() }
+            val p = deferredIconPlatforms.toList().also { deferredIconPlatforms.clear() }
+            d to p
+        }
+        ask(gen, "frontend/get_icons", "entity_component", doms) { HaDisplay.applyIcons(it, true, doms) }
+        ask(gen, "frontend/get_icons", "entity", plats) { HaDisplay.applyIcons(it, false, plats) }
     }
 
     private fun ask(gen: Int, type: String, category: String, names: List<String>, write: (JSONObject) -> Unit) {

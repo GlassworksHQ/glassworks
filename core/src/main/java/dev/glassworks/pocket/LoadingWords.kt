@@ -23,7 +23,10 @@ internal class LoadingWords(context: Context, private val all: List<View>, priva
         override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
             val width = MeasureSpec.getSize(widthMeasureSpec)
             val room = MeasureSpec.makeMeasureSpec((width - side).coerceAtLeast(0), MeasureSpec.AT_MOST)
-            for (v in all) v.measure(room, MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
+            for (v in all) {
+                v.forceLayout() // back at an earlier width Android knows its size by heart, and its lines would still be the last width's
+                v.measure(room, MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
+            }
             setMeasuredDimension(width, if (MeasureSpec.getMode(heightMeasureSpec) == MeasureSpec.EXACTLY) MeasureSpec.getSize(heightMeasureSpec) else whole(width))
         }
 

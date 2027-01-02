@@ -262,6 +262,10 @@ class ManageApi(
             HaTokenCheck.Result.Refused -> AuthResult.Denied(
                 error(req, 401, "token_refused", REFUSED, BEARER_HEADER),
             )
+            // Said apart from "no answer": All panels lets go of its token then, rather than send it again every minute.
+            HaTokenCheck.Result.Gone -> AuthResult.Denied(
+                json(req, 401, JSONObject().put("code", "token_refused").put("problem", REFUSED).put("refused", true), BEARER_HEADER),
+            )
             HaTokenCheck.Result.Busy -> AuthResult.Denied(
                 error(req, 503, "ha_busy", BUSY, mapOf("Retry-After" to "2")),
             )
@@ -1374,6 +1378,7 @@ class ManageApi(
         fun question(item: SettingsItem, raw: String): SettingsItem.Confirm? = when {
             item is SettingsItem.Switch && (raw == "on" || raw == "off") -> runCatching { item.confirm(raw == "on") }.getOrNull()
             item is SettingsItem.Action && raw == SettingsItem.Action.RUN -> item.confirm
+            item is SettingsItem.Text -> runCatching { item.confirm(raw) }.getOrNull()
             // A choice that asks first (the radio's role).
             item is SettingsItem.Choice -> runCatching { item.confirm(raw) }.getOrNull()
             else -> null

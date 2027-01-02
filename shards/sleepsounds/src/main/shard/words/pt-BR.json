@@ -1,4 +1,9 @@
 {
+  "sleep.sound.white": "Ruído branco",
+  "sleep.sound.pink": "Ruído rosa",
+  "sleep.sound.brown": "Ruído marrom",
+  "sleep.sound.rain": "Chuva",
+  "sleep.sound.waves": "Ondas",
   "sleep.status.playing": "Tocando: {sound}",
   "sleep.status.waiting": "Aguardando o alto-falante",
   "sleep.status.failed": "O painel não conseguiu reproduzir o som"

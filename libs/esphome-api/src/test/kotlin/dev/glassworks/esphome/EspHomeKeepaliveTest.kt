@@ -252,4 +252,34 @@ class EspHomeKeepaliveTest {
             assertEquals("reconnects: $hellos", 1, hellos.size)
         } finally { ticker.interrupt(); s.stop() }
     }
+
+    @Test
+    fun defaultClockIsMonotonicAndUnlockRetryWorksWithNegativeOrSmallUptime() {
+        val s = server(keepaliveMs = 600L, unresponsiveMs = 1_500L)
+        val before = System.nanoTime() / 1_000_000L
+        val sample = s.clock()
+        val after = System.nanoTime() / 1_000_000L
+        assertTrue("default clock is monotonic nanoTime, not wall clock: $sample", sample in before..after)
+
+        var reads = 0
+        val lockedStore = object : ReadableNoiseKeyStore {
+            override fun load(): ByteArray? = null
+            override fun save(key: ByteArray?): Boolean = false
+            override fun read(): StoredKey {
+                reads++
+                return StoredKey.Unreadable
+            }
+        }
+        val now = AtomicLong(-50_000L)
+        val lockedServer = ApiServer(0, { identity }, emptyList(), NoiseKeys(lockedStore)).apply { clock = now::get }
+        assertEquals("initial load read once", 1, reads)
+        lockedServer.keepaliveTick()
+        assertEquals("first tick tries unlock even with negative monotonic clock", 2, reads)
+        now.addAndGet(ApiServer.UNLOCK_RETRY_MS - 1)
+        lockedServer.keepaliveTick()
+        assertEquals("waits full UNLOCK_RETRY_MS", 2, reads)
+        now.addAndGet(1)
+        lockedServer.keepaliveTick()
+        assertEquals("retries once UNLOCK_RETRY_MS elapsed", 3, reads)
+    }
 }

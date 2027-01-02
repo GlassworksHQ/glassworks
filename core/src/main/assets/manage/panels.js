@@ -8,7 +8,7 @@
 // signed in, and copies settings from one panel to another. No panel sees another's requests. The token goes
 // only to a device Home Assistant lists as a Glassworks panel that answers as one first (readPanel).
 
-import { words, fill, panelKeep, authorizeUrl, base64url, copyOver, current, panelAccess, panelForget, panelsFrom, pair, picks, pkceChallenge, plan, readPanel, revokeAt, signedOutBy, storedFor, tokenRequest, usable } from './panels-core.js';
+import { words, fill, answers, bringBack, chosenOf, panelKeep, authorizeUrl, base64url, copyOver, current, idOf, isChosen, panelAccess, panelForget, panelHolds, panelsFrom, pair, picks, pkceChallenge, plan, readPanel, revokeAt, signedOutBy, storedFor, tokenRequest, usable } from './panels-core.js';
 import { readHealth } from './panels-fleet.js';
 import { countText, h, head, pressing, redraw } from './panels-bits.js';
 import { cards } from './panels-cards.js';
@@ -55,6 +55,8 @@ function top(title = words.title, ...line) {
   if (say.textContent !== kids.map((x) => x.textContent ?? x).join('')) redraw(say, ...kids);
 }
 const clientId = location.origin + '/';
+/** What this page goes by at the panel, which counts the pages that have a token. A new one each time it goes, as it may come back. */
+let page = random(12);
 const KEY = 'gw-ha';
 const STATE = 'gw-ha-state';
 const VERIFIER = 'gw-ha-verifier';
@@ -66,8 +68,32 @@ function drawTabs() {
   const on = has.some(([id]) => id === want) ? want : 'panels';
   root.dataset.tab = on;
   tabs.hidden = has.length < 2;
-  redraw(tabs, ...has.map(([id, label]) => h('button', { type: 'button', role: 'tab', 'aria-selected': String(id === on), 'data-f': 'tab:' + id, onclick: () => { if (id !== 'panels') view.fold(); keep('gw-tab', id); drawTabs(); if (id === 'settings') check(); } }, label)));
+  redraw(tabs, ...has.map(([id, label, card]) => h('button', { type: 'button', role: 'tab', id: 'gw-tab-' + id, 'aria-selected': String(id === on), 'aria-controls': card === settingsCard ? card.id + ' ' + copyCard.id : card.id, tabindex: id === on ? '0' : '-1', 'data-f': 'tab:' + id, onclick: () => show(id) }, label)));
+  // A part is a tab's only while there are tabs.
+  for (const [id, , card] of TABS) for (const c of card === settingsCard ? [card, copyCard] : [card]) {
+    if (tabs.hidden) for (const a of ['role', 'aria-labelledby']) c.removeAttribute(a);
+    else { c.setAttribute('role', 'tabpanel'); c.setAttribute('aria-labelledby', 'gw-tab-' + id); }
+  }
 }
+
+function show(id) {
+  if (id !== 'panels') view.fold();
+  keep('gw-tab', id);
+  drawTabs();
+  if (id === 'settings') check();
+}
+
+// The arrow keys go from tab to tab, as a screen reader says they do.
+tabs.addEventListener('keydown', (e) => {
+  const all = [...tabs.children];
+  const at = all.indexOf(document.activeElement);
+  const to = { ArrowRight: at + 1, ArrowLeft: at - 1 + all.length, Home: 0, End: all.length - 1 }[e.key];
+  if (at < 0 || to == null || e.ctrlKey || e.altKey || e.metaKey || e.shiftKey) return;
+  e.preventDefault();
+  const next = all[to % all.length].dataset.f;
+  show(next.slice('tab:'.length));
+  tabs.querySelector('[data-f="' + next + '"]').focus();
+});
 
 /** Every panel found, with what it answered: { ...panel, reach, settings }. */
 let panels = [];
@@ -115,13 +141,13 @@ function dropOthers() {
 const tokenCall = (form) => tokenRequest(ha, form);
 
 /**
- * A current access token, renewed from the refresh token a minute before it runs out; null when signed out,
- * also when a sign-out came while it was being renewed: the renewal then stores nothing (CodeRabbit on #534).
+ * A current access token, good for [needed] ms at least: renewed from the refresh token before it runs out; null when signed
+ * out, also when a sign-out came while it was being renewed: the renewal then stores nothing (CodeRabbit on #534).
  */
-async function token() {
+async function token(needed = 60_000) {
   const t = stored();
   if (!t) return null;
-  if (Date.now() < t.until - 60_000) return t.access;
+  if (Date.now() < t.until - needed) return t.access;
   if (t.viaPanel) return fromPanel();
   const mine = generation;
   let j;
@@ -158,8 +184,14 @@ function random(n) {
   return base64url(b);
 }
 
-/** To HA's login page, with a state and a PKCE verifier this tab keeps for the way back. */
-function signIn() {
+/** To HA's login page, with a state and a PKCE verifier this tab keeps for the way back. Not when that page wouldn't load. */
+async function signIn() {
+  const mine = generation;
+  if (!(await answers(ha))) {
+    if (mine === generation) say(listCard, words.heading, words.haUnavailable, h('button', { class: 'pill primary', type: 'button', onclick: signIn }, words.continue));
+    return;
+  }
+  if (mine !== generation) return;
   const state = random(18);
   const verifier = random(32);
   keep(STATE, state);
@@ -172,24 +204,112 @@ function signIn() {
 async function fromPanel() {
   const mine = generation;
   const was = stored();
-  const a = haSignIn ? await panelAccess(csrf) : null;
+  const a = haSignIn ? await panelAccess(csrf, undefined, undefined, page) : null;
   if (mine !== generation) return null;
   // An outage keeps the sign-in where it is: the page says so and tries again, rather than asking for a new one.
   if (a && a.outage) throw Object.assign(new Error(a.problem), { panel: true });
   if (a && a.manageEnded) {
+    endOwn(was, a.run);
     keep(KEY, null);
     throw Object.assign(new Error(a.problem), { panel: true, manageEnded: true });
   }
   if (a && a.stale) throw Object.assign(new Error(a.problem), { panel: true, stale: true });
-  if (!a) { keep(KEY, null); return null; }
+  if (!a || a.none) { endOwn(was, a?.run); keep(KEY, null); return null; }
   // A renewal keeps who signed in, for the list's header; stored() is already this HA and this session's, or null.
   const user = was && was.viaPanel ? was.user : undefined;
-  keep(KEY, JSON.stringify({ ha, session, viaPanel: true, user, access: a.access_token, until: Date.now() + a.expires_in * 1000 }));
+  keep(KEY, JSON.stringify({ ha, session, viaPanel: true, user, run: a.run, access: a.access_token, until: Date.now() + a.expires_in * 1000 }));
   return a.access_token;
 }
 
+/**
+ * The panel's app restarted ([run], its start now, isn't the one [t]'s token is from), so it forgot the sign-in that token
+ * is from, and couldn't be given it back: the token's last use is to end that sign-in in Home Assistant, which otherwise
+ * lists it for weeks. Nobody waits for it. In the same start, the panel has ended it itself.
+ */
+function endOwn(t, run) {
+  if (fromBefore(t, run) && Date.now() < t.until) endWith(t);
+}
+
+/** Whether [t] is a token this panel gave in an earlier start than [run]. */
+const fromBefore = (t, run) => !!(t?.viaPanel && t.run && run && t.run !== run);
+
+/** Ends the sign-in [t]'s token is from in Home Assistant, with that token: true once it's ended, or wasn't taken any more. */
+async function endWith(t) {
+  try {
+    const [all] = await ask(t.access, ['auth/refresh_tokens']);
+    const own = all.find((x) => x.is_current);
+    if (!own) return false;
+    await ask(t.access, [{ type: 'auth/delete_refresh_token', refresh_token_id: own.id }]);
+    return true;
+  } catch (e) {
+    return e.signIn === true;
+  }
+}
+
+/**
+ * This panel ([got], its answer to the token [access]) says Home Assistant no longer takes the token it gave this tab: its
+ * sign-in was ended meanwhile, as before a restart while this tab was in the background. Whatever the panel keeps now, the
+ * token goes, and the page starts anew: with the panel's newer sign-in, or with Continue. True when it did.
+ */
+async function letGoOfGone(got, access) {
+  const ours = () => stored()?.viaPanel && stored().access === access;
+  if (!got.self || !got.reach.gone || !ours()) return false;
+  const mine = generation;
+  const kept = await panelHolds(csrf);
+  if (kept == null || mine !== generation || !ours()) return false;
+  keep(KEY, null);
+  haSignIn = kept;
+  start();
+  return true;
+}
+
+/** The panel's app may have restarted while this page was open: it gets this tab's sign-in back then ([bringBack]). */
+async function keepAfterRestart() {
+  const t = stored();
+  if (!t?.viaPanel || Date.now() >= t.until) return false;
+  const mine = generation;
+  const got = await bringBack(csrf, t, (t.until - Date.now()) / 1000);
+  if (!got) return false;
+  if (got.gone) {
+    if (mine === generation && stored()?.access === t.access) keep(KEY, null);
+    return false;
+  }
+  // What the tab has by now, which may be newer than what it asked with.
+  const now = stored();
+  if (mine !== generation || now?.access !== t.access || now.run === got.run) return true;
+  // The panel ends one it was brought a little before its time (ManageServer.END_BEFORE_MS): the tab stops using it before that.
+  keep(KEY, JSON.stringify({ ...now, run: got.run, until: now.until - (got.brought ? 3 * 60_000 : 0) }));
+  return true;
+}
+
 /** Ends [t] where it lives: the panel's kept sign-in through the panel, the tab's own at Home Assistant. */
-const end = (t) => (t.viaPanel ? panelForget(csrf) : revokeAt(ha, t.refresh));
+const end = (t) => (t.viaPanel ? endAtPanel(t) : revokeAt(ha, t.refresh));
+
+/**
+ * As [panelForget]. A panel that restarted since can't end the sign-in the tab's token is from, only another it may keep by
+ * now: that token is all that's left of it, so the tab ends it itself.
+ */
+async function endAtPanel(t) {
+  const r = await panelForget(csrf);
+  if (!r.run) return r;
+  const ended = fromBefore(t, r.run) ? await endWith(t) : true;
+  return r.ended ? 'ended' : ended;
+}
+
+// The page shows, loaded or back from the browser's history, with a token it has already: the panel counts it in.
+addEventListener('pageshow', () => tellPanel('here'));
+
+// The page goes: once the last one with that token has, the panel needn't keep the sign-in over a restart. This may get there
+// after the first word of the page that takes its place, so it's only about this one, by its name.
+addEventListener('pagehide', () => {
+  tellPanel('away');
+  page = random(12);
+});
+
+function tellPanel(what) {
+  const t = stored();
+  if (t?.viaPanel) navigator.sendBeacon('/manage/ha/keep', new URLSearchParams({ csrf, page, [what]: t.access }));
+}
 
 async function signOut() {
   const t = stored();
@@ -243,7 +363,7 @@ function revokeFailed(t) {
     h('button', { class: 'pill', type: 'button', onclick: () => ending(t) }, words.retry));
 }
 
-/** Home Assistant's websocket: [types] asked in turn, their results in that order. */
+/** Home Assistant's websocket: [types] asked in turn, their results in that order. One with more to say than its type is the whole message. */
 function ask(access, types) {
   return new Promise((resolve, reject) => {
     const ws = new WebSocket(ha.replace(/^http/, 'ws') + '/api/websocket');
@@ -254,7 +374,7 @@ function ask(access, types) {
     ws.onmessage = (e) => {
       const m = JSON.parse(e.data);
       if (m.type === 'auth_required') ws.send(JSON.stringify({ type: 'auth', access_token: access }));
-      else if (m.type === 'auth_ok') types.forEach((type, i) => ws.send(JSON.stringify({ id: i + 1, type })));
+      else if (m.type === 'auth_ok') types.forEach((type, i) => ws.send(JSON.stringify({ id: i + 1, ...(typeof type === 'string' ? { type } : type) })));
       else if (m.type === 'auth_invalid') end(() => reject(Object.assign(new Error(words.denied), { signIn: true })));
       else if (m.type === 'result') {
         if (!m.success) return end(() => reject(new Error(fill(words.requestFailed, { reason: (m.error && m.error.message) || words.unknown }))));
@@ -336,13 +456,13 @@ function postIn(tab, origin, fields) {
   }
 }
 
-/** A token for what a person just asked for, or null: signed out meanwhile, or the page has said what's wrong. */
-async function askToken() {
+/** A token for what a person just asked for, good for [needed] ms, or null: signed out meanwhile, or the page has said what's wrong. */
+async function askToken(needed) {
   const mine = generation;
   let t = null;
   let problem = null;
   try {
-    t = await token();
+    t = await token(needed);
   } catch (e) {
     problem = e;
   }
@@ -389,6 +509,8 @@ async function again(p) {
   const t = await quietToken(stale);
   if (!t || stale()) return;
   const got = await readAll(p, t, stale);
+  if (await letGoOfGone(got, t)) return;
+  if (p.self && usable(got) && !stale()) keepAfterRestart();
   if (stale() || asks.get(p.origin) !== ask) return;
   const before = panels.find((x) => x.origin === p.origin);
   panels = panels.map((x) => (x.origin === p.origin ? got : x));
@@ -457,6 +579,9 @@ async function checkAll() {
     return h.health || h.old ? { ...p, ...h } : readAll(p, t, stale);
   }));
   if (stale()) return;
+  const self = now.find((p) => p.self);
+  if (self && await letGoOfGone(self, t) || stale()) return;
+  if (self && usable(self)) keepAfterRestart();
   // What a person did meanwhile read some of them anew: those stay as they are.
   const before = panels;
   panels = panels.map((p, i) => (p === asked[i] ? now[i] : p));
@@ -501,7 +626,7 @@ const picked = new Map();
 /** The pairs someone has seen in it: until then there's nothing to remember, and every difference is checked when it opens. */
 const looked = new Set();
 
-function drawCopy(fromP, toP, result) {
+function drawCopy(fromP, toP, result, carry) {
   // A panel that isn't usable now (a picker tampered with, or one that stopped answering as a panel): say why, send nothing.
   const bad = [fromP, toP].map((p) => current(panels, p)).find((p) => p && !usable(p));
   if (bad) {
@@ -523,28 +648,40 @@ function drawCopy(fromP, toP, result) {
     drawCopy(name === 'from' ? p : fromP, name === 'to' ? p : toP);
   } }, options(now, skip));
   const { rows, same, kept } = plan(fromP.settings, toP.settings);
-  // A copy's result only lists what was there to send: what didn't come up after all is said as it is.
-  const send = rows.filter((r) => r.state === 'send' || r.state === 'with' && !result);
+  const rowKey = (r) => r.section + '\n' + r.key;
+  const samePick = (r) => !!carry && isChosen(carry.chosen, r);
+  const asked = result ? rows.filter((r) => r.state === 'send' && result.get(rowKey(r))?.state === 'ask' && (!carry || samePick(r))) : [];
+  // A copy's result only lists what was there to send: what didn't come up after all is said as it is, once no question is open.
+  const send = rows.filter((r) => r.state === 'send' || r.state === 'with' && (!result || asked.length));
   if (copyOpen) looked.add(both);
   const checks = result ? null : picks(looked.has(both) ? picked.get(both) : undefined, send);
   if (checks) picked.set(both, checks);
-  const grey = { missing: fill(words.unsupported, { name: toP.name }), with: fill(words.unsupported, { name: toP.name }), cant: fill(words.cant, { name: toP.name }), skip: words.skip, own: words.own };
+  const grey = { missing: fill(words.unsupported, { name: toP.name }), with: fill(words.unsupported, { name: toP.name }), cant: fill(words.cant, { name: toP.name }), cantDim: fill(words.cantDim, { name: toP.name }), skip: words.skip };
   const lines = rows.map((r) => {
-    const done = result && result.get(r.section + '\n' + r.key);
-    if (!send.includes(r)) return h('div', { class: 'row static quiet cp' }, h('div', {}, h('b', {}, r.label), h('span', {}, grey[r.state])));
+    const done = result && result.get(rowKey(r));
+    if (!send.includes(r)) return h('div', { class: 'row static quiet cp' }, h('div', {}, h('b', {}, r.label), h('span', {}, r.why ?? grey[r.state])));
     const now = done ? (done.state === 'done' ? words.copied : done.state === 'pending' ? words.pending : done.state === 'ask' ? words.asks : done.why) : r.state === 'with' ? fill(words.withOthers, { then: r.from }) : r.to + ' → ' + r.from;
     return h('label', { class: 'row cp' + (done && done.state === 'failed' ? ' bad' : '') },
-      h('input', { type: 'checkbox', name: 'c', value: r.section + '\n' + r.key, checked: !!checks?.get(r.section + '\n' + r.key).on, disabled: !!result, onchange: (e) => { checks.get(e.target.value).on = e.target.checked; } }),
+      h('input', { type: 'checkbox', name: 'c', value: rowKey(r), checked: result ? samePick(r) : !!checks.get(rowKey(r)).on, disabled: !!result, onchange: (e) => { checks.get(e.target.value).on = e.target.checked; ready(); } }),
       h('div', {}, h('b', {}, r.label), h('span', {}, now)));
   });
-  const asked = result ? send.filter((r) => (result.get(r.section + '\n' + r.key) || {}).state === 'ask') : [];
   const restart = result && [...result.values()].some((o) => o.restart);
+  const go = result ? h('button', { class: 'pill', type: 'button', 'data-f': 'copy-again', onclick: () => drawCopy(fromP, toP) }, words.startOver)
+    : h('button', { class: 'pill primary', type: 'submit' }, send.length ? fill(words.copyTo, { name: toP.name }) : words.nothing);
+  /** There's something to copy only while something is checked. */
+  const ready = () => { if (!result) go.disabled = ![...checks.values()].some((c) => c.on); };
+  ready();
   const foot = h('div', { class: 'cpf' },
     h('span', {}, copied(result, toP) + countText(words.same, same) + (restart ? ' ' + fill(words.restart, { name: toP.name }) : '')),
-    result ? null : h('button', { class: 'pill primary', type: 'submit', disabled: !send.length }, send.length ? fill(words.copyTo, { name: toP.name }) : words.nothing));
+    go);
+  const follow = send.filter((r) => r.state === 'with' && samePick(r));
+  // Carry forward what matched before plus what the person ticked (at the value they saw), not unticked rows that matched later.
+  const fromVal = new Map(fromP.settings.sections.flatMap((s) => s.items.map((i) => [idOf({ section: s.id, key: i.key }), i.value])));
+  const chosenKept = carry ? [...carry.chosen].filter(([id, v]) => fromVal.get(id) === v).map(([id]) => id) : [];
+  const keep = carry ? new Set([...carry.kept, ...chosenKept]) : kept;
   const asks = asked.length ? h('div', { class: 'cpa' }, h('b', {}, fill(words.questions, { name: toP.name })),
-    ...asked.map((r) => { const a = result.get(r.section + '\n' + r.key).ask; return h('p', {}, r.label + ': ' + a.title + ' ' + a.detail); }),
-    h('button', { class: 'pill danger', type: 'button', onclick: () => apply(fromP, toP, asked, result) }, words.confirm)) : null;
+    ...asked.map((r) => { const a = result.get(rowKey(r)).ask; return h('p', {}, r.label + ': ' + a.title + ' ' + a.detail); }),
+    h('button', { class: 'pill danger', type: 'button', onclick: () => apply(fromP, toP, [...asked, ...follow], result, keep, carry) }, words.confirm)) : null;
   const form = h('form', { onsubmit: (e) => {
     e.preventDefault();
     // Only ever to the panel the card names: another one in the pickers (a browser that put its own choice back) is drawn first.
@@ -576,7 +713,7 @@ function copied(result, toP) {
  * Sends [rows] to [toP], one at a time, and what they bring up ([copyOver]; [kept]: what matched). [asked]: the last run's answers, when the
  * person agreed to its questions: each row goes again with its question's one-shot id.
  */
-async function apply(fromP, toP, rows, asked, kept) {
+async function apply(fromP, toP, rows, asked, kept, prior) {
   if (applying) return;
   // Signed out (or started again) during the copy: stop sending, and draw nothing from it (CodeRabbit on #488).
   const mine = generation;
@@ -599,7 +736,21 @@ async function apply(fromP, toP, rows, asked, kept) {
     // Signed out meanwhile: what the sign-out drew stays.
     if (stale()) return;
     if (!access) return problem && (problem.panel || problem.transient) ? panelProblem(problem) : start();
-    const answers = asked ? new Map(rows.map((r) => [r.section + '\n' + r.key, asked.get(r.section + '\n' + r.key).ask.id])) : null;
+    const chosen = prior?.chosen ?? chosenOf(rows);
+    if (asked) {
+      // Re-read the target before confirming so settings changed while the question was open are never put back.
+      toP = await readAll(toP, access, stale);
+      if (stale()) return;
+      if (!usable(toP)) {
+        panels = panels.map((p) => (p.origin === toP.origin ? toP : p));
+        drawList(stored()?.user || '');
+        many.draw();
+        return drawCopy(fromP, toP, asked, { chosen, kept });
+      }
+      const still = plan(fromP.settings, toP.settings).kept;
+      kept = new Set([...kept].filter((id) => still.has(id)));
+    }
+    const answers = asked ? new Map(rows.filter((r) => asked.get(r.section + '\n' + r.key)?.ask).map((r) => [r.section + '\n' + r.key, asked.get(r.section + '\n' + r.key).ask.id])) : null;
     const over = await copyOver(fromP.settings, toP, access, rows, { kept, answers, read: (p) => readAll(p, access, stale), stop: stale });
     const fresh = over.result;
     // Change them too: the first run's other rows (a restart it asked for, what it copied) stay in the result (CodeRabbit on #488).
@@ -612,7 +763,7 @@ async function apply(fromP, toP, rows, asked, kept) {
     many.draw();
     const to = panels.find((p) => p.origin === toP.origin);
     // Usable or not, the card says what happened; one that stopped answering as a panel says why.
-    drawCopy(fromP, to, result);
+    drawCopy(fromP, to, result, { chosen, kept });
   } finally {
     applying = false;
   }
@@ -643,8 +794,12 @@ async function start() {
   looked.clear();
   if (!ha) return;
   dropOthers();
-  // This panel no longer keeps the sign-in (the app restarted, say): a token the tab has from it goes too, fresh or not.
-  if (!haSignIn && stored()?.viaPanel) keep(KEY, null);
+  // This panel no longer keeps the sign-in: it gets it back if its app restarted, else the tab's token from it goes too.
+  if (!haSignIn && stored()?.viaPanel) {
+    haSignIn = await keepAfterRestart();
+    if (mine !== generation) return;
+    if (!haSignIn) { endOwn(stored(), root.dataset.run); keep(KEY, null); }
+  }
   try {
     await finishSignIn();
   } catch (e) {
@@ -726,7 +881,7 @@ async function start() {
   await Promise.all(panels.map(async (p, i) => {
     const stale = () => mine !== generation;
     const got = await readPanel(p, access, undefined, undefined, undefined, undefined, stale);
-    if (stale()) return;
+    if (stale() || await letGoOfGone(got, access) || stale()) return;
     panels[i] = got;
     drawList(me.name);
     const health = await healthOf(got, access, stale);

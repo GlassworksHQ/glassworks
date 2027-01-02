@@ -36,6 +36,7 @@ What isn't in that table, and why:
 |---|---|
 | The Manage page's code | Only in memory, for 5 minutes |
 | Manage sign-ins | `files/manage/sessions.json` keeps a SHA-256 of each session token, never the token |
+| An administrator's Home Assistant sign-in on Manage | Only in memory, for at most 12 hours ([manage.md](manage.md#how-it-keeps-you-safe)) |
 | Wi-Fi passwords | Android's own Wi-Fi settings. The app passes them on and doesn't keep them |
 | Thread dataset | The root helper removes the app’s handoff file and keeps a private plaintext copy for the Thread router. Use **Leave Thread network** to remove that copy. The border router has separate network data. |
 

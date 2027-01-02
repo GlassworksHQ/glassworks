@@ -79,12 +79,18 @@ class MasterVolume(
         synchronized(lock) {
             if (started) return
             started = true
-            val old = store.takeOldVolume()
+            val old = store.takeOldVolume()?.takeIf { it.isFinite() }
+            // A build before kept a level that is no number. The stream says what it was, unless it's at full for an alert, at 0
+            // for a mute, or doesn't move at all: then a moderate level, never full and never silent.
+            if (!store.level.isFinite()) store.level = if (store.raised || store.muted || fixed()) MODERATE else -1f
             when {
-                // The app stopped mid-alert: the stream is still at full.
-                store.raised -> settle()
+                // The app stopped mid-alert: the stream is still at full, and says nothing about the level.
+                store.raised -> {
+                    if (store.level < 0f) store.level = MODERATE
+                    settle()
+                }
                 // The old volume scaled voice and announcements on top of the stream: keep them as loud as they were.
-                old != null -> { store.level = if (fixed()) old else streamLevel() * old.coerceIn(0f, 1f); push() }
+                old != null -> { store.level = if (fixed()) old.coerceIn(0f, 1f) else streamLevel() * old.coerceIn(0f, 1f); push() }
                 // A first start: Android's level is the panel's. A mute saved before (Home Assistant's) still holds.
                 store.level < 0f -> { store.level = if (fixed()) 1f else streamLevel(); push() }
                 else -> { pull(); push() }
@@ -109,7 +115,10 @@ class MasterVolume(
      */
     val audible: Boolean get() = read { if (fixed()) raises > 0 || !store.muted && store.level >= AUDIBLE else streamLevel() >= AUDIBLE }
 
-    fun set(level: Float) = write { store.level = level.coerceIn(0f, 1f) }
+    fun set(level: Float) {
+        if (!level.isFinite()) return
+        write { store.level = level.coerceIn(0f, 1f) }
+    }
 
     fun mute(on: Boolean) = write { store.muted = on }
 
@@ -180,7 +189,8 @@ class MasterVolume(
 
     private fun fixed() = stream.fixed || stream.max <= 0
 
-    private fun index(level: Float) = (level * stream.max).roundToInt().coerceIn(0, stream.max)
+    private fun index(level: Float) =
+        if (!level.isFinite()) 0 else (level * stream.max).roundToInt().coerceIn(0, stream.max)
 
     private fun streamLevel() = (stream.index.toFloat() / stream.max).coerceIn(0f, 1f)
 
@@ -222,6 +232,9 @@ class MasterVolume(
 
         /** [step] moves a fifteenth of the range: one step of the usual 15-step media stream. */
         const val STEPS = 15
+
+        /** The level where nothing says what it was. */
+        private const val MODERATE = 0.5f
 
         /** Below this, a sound across the room doesn't count as heard: 1 % is a real step on the Shelly Wall Display XL. */
         const val AUDIBLE = 0.1f

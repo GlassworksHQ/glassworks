@@ -120,12 +120,12 @@ class OpenPageLocaleRebuildTest {
         val beforePanel = vv.nativePanel
         val rebuildsBefore = vv.localeRebuilds
         HaLocale.set(FrontendLocale(language = lang, firstWeekday = "monday", timeFormat = "24"), notify = false)
-        vv.setLocale(HaLocale.current, HaLocale.timeZone().id, HaText.version)
+        vv.setLocale(HaLocale.current, HaLocale.timeZone().id, HaText.wording)
         if (beforePanel != null) {
             assertSame("native panel waits for new language words instead of rebuilding twice", beforePanel, vv.nativePanel)
         }
         HaText.install(lang, loadWords(lang))
-        vv.setLocale(HaLocale.current, HaLocale.timeZone().id, HaText.version)
+        vv.setLocale(HaLocale.current, HaLocale.timeZone().id, HaText.wording)
         if (beforePanel != null && expectPanelRebuild) {
             assertNotSame("native panel rebuilt once new words arrived", beforePanel, vv.nativePanel)
             if (vv.dashboard == null) assertEquals("single locale rebuild for language switch", rebuildsBefore + 1, vv.localeRebuilds)
@@ -644,7 +644,7 @@ class OpenPageLocaleRebuildTest {
 
             // 1. Language changes to Hebrew BEFORE Hebrew words arrive (HaText is still English).
             HaLocale.set(FrontendLocale(language = "he"), notify = false)
-            vv.setLocale(HaLocale.current, HaLocale.timeZone().id, HaText.version)
+            vv.setLocale(HaLocale.current, HaLocale.timeZone().id, HaText.wording)
             idle()
             assertSame("stays on panel before save answers (logbook=$isLogbook)", before, vv.nativePanel)
 
@@ -661,7 +661,7 @@ class OpenPageLocaleRebuildTest {
 
             // 3. Hebrew words arrive while reload() still holds saving = true: rebuild is deferred again.
             HaText.install("he", loadWords("he"))
-            vv.setLocale(HaLocale.current, HaLocale.timeZone().id, HaText.version)
+            vv.setLocale(HaLocale.current, HaLocale.timeZone().id, HaText.wording)
             idle()
             assertSame("deferred while reload still holds saving=true (logbook=$isLogbook)", before, vv.nativePanel)
 
@@ -831,7 +831,7 @@ class OpenPageLocaleRebuildTest {
         // Home dashboard subview: subview Back arrow flips from arrow-left (LTR) to arrow-right (RTL),
         // and Energy panel header Back arrow (?historyBack=1) flips from arrow-left to arrow-right too.
         installLanguage("en")
-        vv.setLocale(HaLocale.current, HaLocale.timeZone().id, HaText.version)
+        vv.setLocale(HaLocale.current, HaLocale.timeZone().id, HaText.wording)
         val homeSubview = LovelaceParser.parseDashboard(JSONObject("""
             {"views":[
               {"path":"overview","title":"Home","cards":[{"type":"markdown","content":"Overview"}]},
@@ -895,7 +895,7 @@ class OpenPageLocaleRebuildTest {
         assertEquals(scrollTarget, beforeScroll.scrollY)
 
         installLanguage("he")
-        vv.setLocale(HaLocale.current, HaLocale.timeZone().id, HaText.version)
+        vv.setLocale(HaLocale.current, HaLocale.timeZone().id, HaText.wording)
         vv.keptViews.rememberAll()
         vv.setDashboard(securityHe, null)
         layout(vv)
@@ -1035,7 +1035,7 @@ class OpenPageLocaleRebuildTest {
                 JSONObject().put("title", "אבטחה").put("cards", longCards),
             ))).copy(strategyPanel = "security")
             installLanguage("he")
-            vv.setLocale(HaLocale.current, HaLocale.timeZone().id, HaText.version)
+            vv.setLocale(HaLocale.current, HaLocale.timeZone().id, HaText.wording)
             vv.keptViews.rememberAll()
             vv.setDashboard(securityHe, null)
             layout(vv)

@@ -131,6 +131,7 @@ class ShardHost(
             // One that won't go stays marked, off, for the next start.
             if (store.remove(id)) sentinel.forget(id) else EspHomeLog.w("Shard $id couldn't be removed yet; the next start tries again")
         }
+        store.sweepOrphans() // also without a shard installed: the first install may be what was cut off
         val ids = store.ids()
         if (ids.isEmpty()) return emptyList()
         sentinel.recoverOnce(ids) { store.setEnabled(it, true) }

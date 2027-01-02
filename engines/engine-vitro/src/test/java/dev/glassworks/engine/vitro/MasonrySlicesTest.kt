@@ -1039,7 +1039,7 @@ class MasonrySlicesTest {
         scroll.scrollTo(0, 1200)
         assertEquals("scrolled down", 1200, scroll.scrollY)
 
-        vv.setLocale(dev.glassworks.engine.vitro.data.FrontendLocale(language = "de"), "UTC", HaText.version)
+        vv.setLocale(dev.glassworks.engine.vitro.data.FrontendLocale(language = "de"), "UTC", HaText.wording)
         assertTrue("built again, in chunks", vv.buildInProgress)
         val rebuilt = vv.currentScroll()!!
         frame()

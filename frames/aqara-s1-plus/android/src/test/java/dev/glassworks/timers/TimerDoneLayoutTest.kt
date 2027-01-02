@@ -19,6 +19,7 @@ import android.widget.TextView
 import dev.glassworks.TimerBoard
 import dev.glassworks.pane.PanelEvent
 import dev.glassworks.i18n.Language
+import dev.glassworks.testing.EndsScreens
 import dev.glassworks.theme.Themes
 import dev.glassworks.ui.LightInPlace
 import dev.glassworks.ui.Mockup
@@ -46,6 +47,7 @@ import java.time.Duration
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [23, 34], application = Application::class)
 class TimerDoneLayoutTest {
+    @get:Rule val screens = EndsScreens()
     @get:Rule val light = LightInPlace()
 
     @Before fun setUp() {
@@ -113,6 +115,7 @@ class TimerDoneLayoutTest {
     fun missedTimersFitInEveryLanguage() {
         val wrong = ArrayList<String>()
         for (language in listOf("en", "de", "es", "fr", "it", "nl", "pl", "pt-BR", "sv")) for ((w, h) in listOf(320 to 480, 480 to 480)) for (count in 1..2) {
+            screens.end()
             Language.setProfile(language)
             TimerBoard.reset()
             val root = Mockup.show(FrameLayout(Mockup.activity()))
@@ -146,6 +149,7 @@ class TimerDoneLayoutTest {
             for (language in listOf("en", "de", "es", "fr", "it", "nl", "pl", "pt-BR", "sv")) {
                 Language.setProfile(language)
                 for ((w, h) in listOf(640 to 320, 780 to 360, 360 to 640, 360 to 780, 480 to 480)) for (touch in listOf(true, false)) {
+                    screens.end()
                     TimerBoard.reset()
                     val v = done(w, h, touch = touch, finishedName = "Kartoffelgratin mit Bergkäse · Küche")
                     val last = field(v, if (touch) "stopButton" else "selfHint") as TextView

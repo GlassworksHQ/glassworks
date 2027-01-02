@@ -182,6 +182,19 @@ class PanelDeviceScreenNumbersTest {
         assertEquals("presence" to 300f, prefs.screenMode to state("idle_timeout"))
     }
 
+    /** A scene made while the screen always stays on, over one that turns off: that one's time is there again after it. */
+    @Test fun aSceneThatKeepsTheScreenOnLeavesItsTime() = withDevice { set, state ->
+        fun mode(m: String) = entityList().single { it.objectId == "screen_mode" }.let { it.command(ProtoMessage(ProtoWriter().fixed32(1, it.key, true).string(2, m).toByteArray())) }
+        for (timeFirst in listOf(true, false)) for (sec in listOf(0f, 120f)) {
+            prefs.screenMode = "presence"; prefs.idleOffSec = 120
+            if (timeFirst) { set("idle_timeout", sec); mode("always") } else { mode("always"); set("idle_timeout", sec) }
+            assertEquals("$timeFirst $sec", "always" to 0f, prefs.screenMode to state("idle_timeout"))
+            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMinutes(1))
+            mode("presence")
+            assertEquals("$timeFirst $sec", "presence" to 120f, prefs.screenMode to state("idle_timeout"))
+        }
+    }
+
     /** Less than a second is none: it doesn't take the screen out of "always". */
     @Test fun aPartOfASecondIsZero() = withDevice { set, _ ->
         prefs.screenMode = "always"; prefs.idleOffSec = 300
@@ -227,9 +240,16 @@ class PanelDeviceScreenNumbersTest {
     }
 
     @Test fun zoomOutsideItsLimitsIsNotSent() = withDevice { set, state ->
-        // Its number goes from 0, for automatic, to 3: only what's between 0 and 0.5 is left to refuse.
+        // Its number goes from 0, for automatic, to 3: what's between 0 and 0.5 is the nearer one.
         fun refused(z: Float) = logged { set("zoom", z) }.any { it.startsWith("Zoom from Home Assistant not taken") }
-        assertEquals(listOf(true, false, false), listOf(0.3f, 1.5f, 0f).map(::refused))
+        assertEquals(listOf(false, false, false), listOf(0.3f, 1.5f, 0f).map(::refused))
+        assertEquals(listOf(0f, 0f, 0.5f, 0.5f), listOf(0.05f, 0.24f, 0.25f, 0.45f).map(KioskPrefs::zoomFrom))
+        assertEquals("the rest as sent", listOf(0f, 0.5f, 3f, null, null), listOf(0f, 0.5f, 3f, 3.5f, Float.NaN).map(KioskPrefs::zoomFrom))
+        // What an automation sends each evening, and a slider on its way, as the panel takes them one after the other.
+        fun taken(from: Float, sent: List<Float>) = sent.runningFold(from) { _, z -> KioskPrefs.zoomFrom(z)!! }.drop(1)
+        assertEquals("the same again changes nothing", listOf(0.5f, 0.5f, 0.5f), taken(1f, listOf(0.4f, 0.4f, 0.4f)))
+        assertEquals("dragged up", listOf(0f, 0f, 0f, 0.5f, 0.5f), taken(0f, listOf(0.05f, 0.1f, 0.2f, 0.3f, 0.45f)))
+        assertEquals("dragged down", listOf(0.5f, 0.5f, 0.5f, 0f, 0f), taken(0.5f, listOf(0.45f, 0.4f, 0.3f, 0.2f, 0f)))
         val row = S1Settings.model(runtime, prefs, emptyList(), deviceSettings = false, fullScreen = {}, context = app)
             .sections.single { it.id == "dashboard" }.items.filterIsInstance<SettingsItem.Text>().single { it.title == "Zoom" }
         for ((typed, why) in listOf("50" to "Pick from 0.5 to 3.", "0.01" to "Pick from 0.5 to 3.", "1.25" to null, "" to null)) {

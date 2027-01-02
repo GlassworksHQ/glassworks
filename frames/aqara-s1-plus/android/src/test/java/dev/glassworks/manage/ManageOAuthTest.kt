@@ -402,7 +402,7 @@ class ManageOAuthTest {
         val b = admin()
         assertTrue(shardPage(b).contains("Create a token"))
         val form = mapOf("csrf" to b.csrf(), "from" to "mcp", "service" to "mcp", "name" to "Script", "scope.diagnostics" to "1")
-        val made = b.post("/security/clients/create", form)
+        val made = b.follow(b.post("/security/clients/create", form))
         assertEquals(200, made.status)
         assertTrue("on the page it was asked from", made.text().contains("Add to Home Assistant"))
         val token = Regex("gwc_[A-Za-z0-9_-]+").find(made.text())!!.value
@@ -419,9 +419,22 @@ class ManageOAuthTest {
 
     @Test fun securityMakesOneForTheManageApiToo() {
         val b = admin()
-        val made = b.post("/security/clients/create", mapOf("csrf" to b.csrf(), "service" to "manage-api", "name" to "Script", "scope.diagnostics" to "1"))
+        val made = b.follow(b.post("/security/clients/create", mapOf("csrf" to b.csrf(), "service" to "manage-api", "name" to "Script", "scope.diagnostics" to "1")))
         val token = Regex("gwc_[A-Za-z0-9_-]+").find(made.text())!!.value
         assertTrue(made.text().contains("Signed-in browsers"))
         assertEquals(200, self(token, "manage-api").status)
+    }
+
+    @Test fun theTicksComeBackAfterContinueAndNothingConnectsByItself() {
+        val b = admin()
+        val page = b.get(ask(register().json().getString("client_id"))).headers["Location"]!!
+        b.post(ManageServer.HA_FORGET, mapOf("csrf" to b.csrf()))
+        val asked = b.post(ManageOAuth.APPROVE, mapOf("csrf" to b.csrf(), "request" to query(page)["request"]!!, "answer" to "connect", "scope.settings" to "1"))
+        assertEquals(403, asked.status)
+        b.signInWithHa(next = page)
+        val again = b.get(page).text()
+        assertTrue(again.contains("name=\"scope.settings\" value=\"1\" checked"))
+        assertTrue(again.contains("name=\"scope.diagnostics\" value=\"1\">"))
+        assertTrue(f.clients.list(f.haBase).isEmpty())
     }
 }

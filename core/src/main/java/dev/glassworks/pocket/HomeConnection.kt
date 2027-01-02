@@ -16,11 +16,13 @@ import java.net.InetAddress
 import java.net.NoRouteToHostException
 import java.net.Socket
 import java.net.SocketTimeoutException
+import java.net.URI
 import java.net.UnknownHostException
 import java.util.concurrent.ExecutionException
 import java.util.concurrent.FutureTask
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.TimeoutException
+import java.util.concurrent.atomic.AtomicReference
 
 /**
  * One decision to send to [base] on [on]. Every DNS lookup and every racing socket uses that Android Network.
@@ -51,6 +53,50 @@ class HomeConnection internal constructor(
 
     /** Only DNS or TCP failed, before TLS and before anything was sent. Never retry a refusal or failed certificate over http. */
     internal class Unreachable : IOException()
+
+    private val early = AtomicReference<EarlySocket?>(null)
+
+    /**
+     * Connects to [base] in the background while the token is asked for, TLS too for `https://`. Nothing is sent on it. Whoever
+     * opens the WebSocket takes it ([takePreconnected]); else it closes, by [closePreconnected] or by itself.
+     */
+    internal fun startPreconnect(keepMs: Long = EarlySocket.KEEP_MS) {
+        val uri = runCatching { URI(base) }.getOrNull() ?: return
+        val secure = when (uri.scheme?.lowercase()) {
+            "http" -> false
+            "https" -> true
+            else -> return
+        }
+        val host = uri.host?.removeSurrounding("[", "]") ?: return
+        val port = if (uri.port > 0) uri.port else if (secure) 443 else 80
+        val socket = EarlySocket(host, port, secure, keepMs) { connect(host, port, PRECONNECT_TIMEOUT_MS) }
+        if (early.compareAndSet(null, socket)) socket.start(PRECONNECT_TIMEOUT_MS)
+    }
+
+    /**
+     * The connection [startPreconnect] made to [host], once: null if there's none, it's to somewhere else or it failed. Waits
+     * up to [timeoutMs] for one on its way. Throws if the phone is somewhere else by now ([check]).
+     */
+    fun takePreconnected(host: String, port: Int, secure: Boolean, timeoutMs: Int): EarlySocket.Open? {
+        val socket = early.getAndSet(null) ?: return null
+        if (socket.host != host || socket.port != port || socket.secure != secure) {
+            socket.close()
+            return null
+        }
+        val open = socket.take(timeoutMs.toLong()) ?: return null
+        try {
+            check()
+        } catch (e: IOException) {
+            open.close()
+            throw e
+        }
+        return open.takeUnless { it.plain.isClosed || it.tls?.isClosed == true }
+    }
+
+    /** Nobody will take it: it closes, also if it's still on its way. */
+    fun closePreconnected() {
+        early.getAndSet(null)?.close()
+    }
 
     override fun connect(host: String, port: Int, timeoutMs: Int): Socket {
         val network = on.active ?: throw IOException("No active network")
@@ -104,5 +150,6 @@ class HomeConnection internal constructor(
     private companion object {
         const val LOOKUP_MS = 1_500L
         const val CONNECT_MS = 1_500
+        const val PRECONNECT_TIMEOUT_MS = 8_000
     }
 }

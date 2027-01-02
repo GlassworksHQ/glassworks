@@ -18,6 +18,7 @@ import dev.glassworks.frame.GenericAndroid
 import java.time.Duration
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -60,6 +61,35 @@ class SetupSignalsTest {
             assertEquals(null, SetupSignals.differentEntry(marker))
         } finally {
             SetupSignals.screen(marker, ApprovalStep.END)
+            controller.pause().stop().destroy()
+        }
+    }
+
+    /** Another Home Assistant, or the same one somewhere else: two answers, and Add it once there is one. */
+    @Test fun addItAsksWhoseThePanelIsFirst() {
+        val controller = Robolectric.buildActivity(Activity::class.java).setup()
+        val activity = controller.get()
+        val screen = SetupOverlay(activity, GenericAndroid(activity))
+        activity.setContentView(screen)
+        val answers = ArrayList<Boolean>()
+        screen.onLeftHome = { answers += it }
+        val m = SetupOverlay.Model(SetupFlow.HA, setOf(SetupFlow.WIFI, SetupFlow.SIGNIN),
+            WifiSetupStatus.Snapshot(WifiSetupStatus.State.CONNECTED, "Harbour"),
+            "http://192.0.2.66:8123", "mdns", "192.0.2.41", true, homeChosen = true, leftHome = dev.glassworks.discovery.LeftHome("http://192.0.2.10:8123", "Brightside"))
+        fun shown(text: String) = arrayListOf<View>().apply { screen.findViewsWithText(this, text, View.FIND_VIEWS_WITH_TEXT) }.filter { it.isShown }
+        try {
+            screen.render(m)
+            assertTrue("both addresses", shown("Brightside (192.0.2.10) added this panel. Now it uses 192.0.2.66. If that's another Home Assistant, Brightside won't be able to use this panel anymore.").isNotEmpty())
+            assertTrue(shown("Settings").isEmpty())
+            assertTrue("the big button ends nothing", shown("It's the same one").single() is SetupGo)
+            assertFalse(shown("It's another one").single() is SetupGo)
+            assertTrue(shown("It's the same one").single().performClick())
+            assertTrue(shown("It's another one").single().performClick())
+            assertEquals(listOf(false, true), answers)
+            screen.render(m.copy(leftHome = null))
+            assertTrue(shown("Add it in Home Assistant").isNotEmpty())
+            assertTrue(shown("It's another one").isEmpty())
+        } finally {
             controller.pause().stop().destroy()
         }
     }

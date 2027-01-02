@@ -61,7 +61,6 @@ class AssistPaneTest {
     private val played = ArrayList<List<String>>()
     private var playDone: ((Boolean) -> Unit)? = null
     private var playerStops = 0
-    private val speaker = FakeSpeaker()
     private val input = FakeInput()
     private var created: Triple<VoiceConfig, List<String>, (List<String>) -> Unit>? = null
 
@@ -82,7 +81,6 @@ class AssistPaneTest {
             override fun play(urls: List<String>, onDone: (Boolean) -> Unit) { played += urls; playDone = onDone }
             override fun stop() { playerStops++ }
         },
-        speaker = speaker,
         resolveUrl = { it },
         wakeChime = { chimes++; wakeSounds += it },
         onVoiceEvent = onVoiceEvent,
@@ -260,35 +258,28 @@ class AssistPaneTest {
     // ---- the speaker
 
     @Test
-    fun listeningPausesPlayingMusicAndClaimsTheSpeaker() {
-        speaker.playing = true
+    fun listeningClaimsTheSpeaker() {
         pane().dispatch(VoiceEvent.Listening)
-        assertEquals(1, speaker.pauses)
-        assertEquals(listOf<PanelEvent>(PanelEvent.SpeakerClaimed(true)), events)
+        assertEquals(listOf<PanelEvent>(PanelEvent.SpeakerClaimed(true, AssistPane.OWNER)), events)
     }
 
     @Test
-    fun idleAfterAPauseResumesTheMusicAndReleasesTheSpeaker() {
-        speaker.playing = true
+    fun idleReleasesTheSpeaker() {
         val p = pane()
         p.dispatch(VoiceEvent.WakeDetected)
         p.dispatch(VoiceEvent.Speaking)
         p.dispatch(VoiceEvent.Idle)
-        assertEquals(1, speaker.pauses)
-        assertEquals(1, speaker.resumes)
-        assertEquals(PanelEvent.SpeakerClaimed(false), events.last())
+        assertEquals(PanelEvent.SpeakerClaimed(false, AssistPane.OWNER), events.last())
     }
 
     /** #5423: nothing runs while a question waits for a tap, so the music goes on meanwhile. */
     @Test
     fun aQuestionThatWaitsLetsTheMusicGoOn() {
-        speaker.playing = true
         val p = pane()
         p.dispatch(VoiceEvent.Listening)
         p.dispatch(VoiceEvent.Speaking)
         p.dispatch(VoiceEvent.Question)
-        assertEquals(1, speaker.resumes)
-        assertEquals(PanelEvent.SpeakerClaimed(false), events.last())
+        assertEquals(PanelEvent.SpeakerClaimed(false, AssistPane.OWNER), events.last())
         assertEquals("Idle", p.satellite)
         assertEquals(VoiceEvent.Question, heard.last())
     }
@@ -396,41 +387,17 @@ class AssistPaneTest {
 
     @Test
     fun anErrorLetsTheMusicGoOnToo() {
-        speaker.playing = true
         val p = pane()
         p.dispatch(VoiceEvent.Listening)
         p.dispatch(VoiceEvent.Error("boom"))
-        assertEquals(1, speaker.resumes)
-        assertEquals(PanelEvent.SpeakerClaimed(false), events.last())
-    }
-
-    @Test
-    fun musicThatWasNotPlayingIsNotResumed() {
-        val p = pane()
-        p.dispatch(VoiceEvent.Listening)
-        p.dispatch(VoiceEvent.Idle)
-        assertEquals(0, speaker.pauses)
-        assertEquals(0, speaker.resumes)
-    }
-
-    @Test
-    fun anAnnouncementKeepsTheSpeakerAndTheMusicAlone() {
-        speaker.playing = true
-        speaker.announcing = true
-        val p = pane()
-        p.dispatch(VoiceEvent.Listening)
-        p.dispatch(VoiceEvent.Idle)
-        assertEquals(0, speaker.pauses)
-        assertEquals(listOf<PanelEvent>(PanelEvent.SpeakerClaimed(true)), events)
+        assertEquals(PanelEvent.SpeakerClaimed(false, AssistPane.OWNER), events.last())
     }
 
     @Test
     fun thinkingAndTextsChangeNothingOnTheSpeaker() {
-        speaker.playing = true
         val p = pane()
         p.dispatch(VoiceEvent.Thinking)
         p.dispatch(VoiceEvent.Heard("hello"))
-        assertEquals(0, speaker.pauses)
         assertTrue(events.isEmpty())
     }
 
@@ -439,7 +406,7 @@ class AssistPaneTest {
         val p = pane { throw IllegalStateException("overlay") }
         p.dispatch(VoiceEvent.Thinking)
         p.dispatch(VoiceEvent.Idle)
-        assertEquals(listOf<PanelEvent>(PanelEvent.SpeakerClaimed(false)), events)
+        assertEquals(listOf<PanelEvent>(PanelEvent.SpeakerClaimed(false, AssistPane.OWNER)), events)
     }
 
     @Test
@@ -707,18 +674,48 @@ class AssistPaneTest {
         assertEquals(listOf("", ""), created!!.second)
     }
 
+    /** After a sign-out, for another person and with another Home Assistant. */
+    @Test
+    fun whoeverComesNextStartsAConversationOfTheirOwn() {
+        val p = started()
+        val c = input.controller!!
+        val id = VoiceAssistantController::class.java.getDeclaredField("conversationId").apply { isAccessible = true }
+        for (event in listOf(PanelEvent.PersonLeft, PanelEvent.HomeLeft)) {
+            c.onSubscribe(true)
+            id.set(c, "c1")
+            p.onEvent(PanelEvent.CallShowing(false))
+            assertEquals("c1", id.get(c))
+            p.onEvent(event)
+            assertEquals("$event", "", id.get(c))
+        }
+    }
+
     @Test
     fun stopStopsTheEngine() {
         started().stop()
         assertEquals(1, input.stops)
     }
 
+    /** A wake word that doesn't load says so when nothing runs. During a run it takes neither the screen nor the speaker. */
     @Test
-    fun localEngineErrorsShowAsLocalVoiceErrors() {
-        started()
-        input.onError!!("no microphone")
-        assertEquals(VoiceEvent.Error("no microphone", local = true), heard.single())
-        assertEquals(PanelEvent.SpeakerClaimed(false), events.single())
+    fun aLocalErrorDoesntEndWhatRuns() {
+        val p = started()
+        input.onError!!("no model")
+        assertEquals(VoiceEvent.Error("no model", local = true), heard.single())
+        input.controller!!.onAnnounce("http://192.0.2.10/door.mp3", "Someone is at the door", "", startConversation = false)
+        assertEquals("Responding", p.satellite)
+        events.clear()
+        heard.clear()
+        input.onError!!("no model")
+        assertEquals("the announcement stays on the screen", emptyList<VoiceEvent>(), heard)
+        assertEquals("and keeps the speaker", emptyList<PanelEvent>(), events)
+        assertEquals("Responding", p.satellite)
+        // A question that waits stays too.
+        p.cancel()
+        p.dispatch(VoiceEvent.Question)
+        heard.clear()
+        input.onError!!("no model")
+        assertEquals(emptyList<VoiceEvent>(), heard)
     }
 
     /**
@@ -742,15 +739,12 @@ class AssistPaneTest {
                 val end = System.currentTimeMillis() + 5_000
                 while (!c.isSubscribed && System.currentTimeMillis() < end) Thread.sleep(10)
                 assertTrue("Home Assistant subscribed", c.isSubscribed)
-                speaker.playing = true
                 assertTrue("a run started", c.onWakeWord("hey jarvis"))
-                assertEquals(1, speaker.pauses)
-                assertEquals(PanelEvent.SpeakerClaimed(true), events.last { it is PanelEvent.SpeakerClaimed })
+                assertEquals(PanelEvent.SpeakerClaimed(true, AssistPane.OWNER), events.last { it is PanelEvent.SpeakerClaimed })
 
                 p.stop() // voice turned off while it listens
 
-                assertEquals("the music plays again", 1, speaker.resumes)
-                assertEquals(PanelEvent.SpeakerClaimed(false), events.last { it is PanelEvent.SpeakerClaimed })
+                assertEquals(PanelEvent.SpeakerClaimed(false, AssistPane.OWNER), events.last { it is PanelEvent.SpeakerClaimed })
             }
         } finally {
             server.stop()
@@ -780,7 +774,6 @@ class AssistPaneTest {
                 val end = System.currentTimeMillis() + 5_000
                 while (!c.isSubscribed && System.currentTimeMillis() < end) Thread.sleep(10)
                 assertTrue("Home Assistant subscribed", c.isSubscribed)
-                speaker.playing = true
                 val reader = Thread {
                     val i = s.getInputStream()
                     fun varint(): Int { var r = 0; var n = 0; while (true) { val b = i.read(); if (b < 0) throw java.io.EOFException(); r = r or ((b and 0x7F) shl n); if (b < 0x80) return r; n += 7 } }
@@ -791,7 +784,6 @@ class AssistPaneTest {
                 assertEquals(emptyList<VoiceEvent>(), heard)
                 assertEquals(emptyList<PanelEvent>(), events)
                 assertEquals(0, chimes)
-                assertEquals(0, speaker.pauses)
                 assertEquals("Idle", p.satellite)
 
                 assertTrue("the next one runs", c.onWakeWord("hey jarvis"))
@@ -1259,15 +1251,6 @@ class AssistPaneTest {
             ),
             events,
         )
-    }
-
-    private class FakeSpeaker : SpeakerMedia {
-        override var playing = false
-        override var announcing = false
-        var pauses = 0
-        var resumes = 0
-        override fun pause() { pauses++; playing = false }
-        override fun resume() { resumes++; playing = true }
     }
 
     private class FakeInput : VoiceInput {

@@ -286,6 +286,36 @@ class MainActivitySignInTest {
         assertFalse("panel is signed out", HaAuth.signedIn)
     }
 
+    /** The sign-in ends with the place: from that moment Vitro has no token for the address, and its page is gone. */
+    @Test fun whenThePlaceEndsVitroHasNoTokenLeft() {
+        val asked = java.util.concurrent.CopyOnWriteArrayList<String>()
+        setHaHttp(object : HttpPoster {
+            override fun postForm(url: String, body: String) = (200 to """{"access_token":"tok-A","expires_in":1800}""").also { asked += url }
+            override fun get(url: String, maxBytes: Int) = -1 to ""
+        })
+        server.acceptedTokens = setOf("tok-A")
+        prefs.setHaUrl(base, "mdns", "id-home")
+        prefs.urlSetting = KioskPrefs.AUTO
+        prefs.apiEncryption = true
+        prefs.auth = StoredAuth(base, "http://192.0.2.20:8099/", "rt-A")
+        HaAuth.signInStored("initial")
+        val activity = Robolectric.buildActivity(MainActivity::class.java).setup().also { controller = it }.get()
+        val vv = vitroViewOf(pageOf(activity))
+        awaitMain("the dashboard") { vv.session?.accessToken?.invoke() == "tok-A" && server.commands("auth").isNotEmpty() }
+        val session = vv.session!!
+        val moves = dev.glassworks.discovery.HomeMoves(prefs)
+        assertTrue(prefs.setHaUrl(base, "mdns", "id-other", also = moves.sameAddress("id-other")))
+        asked.clear()
+        val auths = server.commands("auth").size
+        assertTrue(prefs.answerLeftHome(another = true))
+        assertNull("for a picture, a stream or a card's page", session.accessToken())
+        awaitMain("its page is gone") { vv.session !== session }
+        session.http.let { h -> h.javaClass.declaredMethods.single { it.name.startsWith("token") }.apply { isAccessible = true }.invoke(h, "$base/api/image/1") }.let { assertNull(it) }
+        idleFor(5_000)
+        assertEquals("none went out", auths, server.commands("auth").size)
+        assertEquals(emptyList<String>(), asked.toList())
+    }
+
     /** The test's own Home Assistant gets no token of the panel's, so the engine doesn't see the sign-in change by itself (#5393). */
     @Test fun aSignOutUnderATestsDashboardOpensItsWebCardAgainInTheNewContext() {
         class Opened(val page: Page, val background: Int, val context: String)
@@ -374,7 +404,7 @@ class MainActivitySignInTest {
             assertNull("Vitro dashboard cleared on denial", vv.dashboard)
             assertEquals("Vitro views cleared on denial", 0, vv.contentHost.childCount)
             val texts = visibleTexts(activity).map { it.text.toString() }
-            assertTrue("title & reason visible: $texts", texts.any { "Not allowed" in it && "This account is turned off in Home Assistant." in it })
+            assertTrue("title & reason visible: $texts", "Not allowed" in texts && HaAuth.deniedMessage("User is not active") in texts)
             assertTrue("Try again visible: $texts", "Try again" in texts)
             assertTrue("Use another account visible: $texts", "Use another account" in texts)
 
@@ -397,7 +427,7 @@ class MainActivitySignInTest {
             app.glassworks.screen.testHold(app, 0)
             idleFor(2_500)
             val afterTest = visibleTexts(activity).map { it.text.toString() }
-            assertTrue("denied returns after test dashboard: $afterTest", afterTest.any { "Not allowed" in it && "This account is turned off in Home Assistant." in it })
+            assertTrue("denied returns after test dashboard: $afterTest", "Not allowed" in afterTest && HaAuth.deniedMessage("User is not active") in afterTest)
             assertTrue("Try again returns: $afterTest", "Try again" in afterTest)
 
             // 5. Activity recreated while denied: shows visible "Not allowed" immediately (not replaced by Connecting).
@@ -406,7 +436,7 @@ class MainActivitySignInTest {
             activity = controller!!.get()
             idleFor(2_000)
             val recreatedTexts = visibleTexts(activity).map { it.text.toString() }
-            assertTrue("recreated activity shows Not allowed: $recreatedTexts", recreatedTexts.any { "Not allowed" in it && "This account is turned off in Home Assistant." in it })
+            assertTrue("recreated activity shows Not allowed: $recreatedTexts", "Not allowed" in recreatedTexts && HaAuth.deniedMessage("User is not active") in recreatedTexts)
             assertTrue("recreated activity shows Try again: $recreatedTexts", "Try again" in recreatedTexts)
             assertTrue("recreated activity shows Use another account: $recreatedTexts", "Use another account" in recreatedTexts)
             assertFalse("recreated activity must not show Connecting", recreatedTexts.any { "Connecting" in it })
@@ -415,7 +445,7 @@ class MainActivitySignInTest {
             // Reset to a fresh denial: Vitro's reconnect on signInStored triggers the initial 403 hit,
             // followed by 3 automatic retries at 5 min, 30 min, 2 h.
             val failuresField = HaAuth::class.java.getDeclaredField("authFailures").apply { isAccessible = true }
-            val inFlightField = HaAuth::class.java.getDeclaredField("refreshInFlight").apply { isAccessible = true }
+            val inFlightField = HaAuth::class.java.getDeclaredField("refreshing").apply { isAccessible = true }
             tokenHits.set(0)
             val authA2 = StoredAuth(base, "http://192.0.2.20:8099/", "rt-A2")
             prefs.auth = authA2
@@ -423,7 +453,7 @@ class MainActivitySignInTest {
             awaitMain("initial 403 hit after signInStored") {
                 tokenHits.get() == 1 &&
                     (failuresField.get(HaAuth) as Int) == 1 &&
-                    !(inFlightField.get(HaAuth) as Boolean) &&
+                    inFlightField.get(HaAuth) == null &&
                     HaAuth.accessDenied == "User is not active"
             }
             idleFor(2_000)
@@ -437,7 +467,7 @@ class MainActivitySignInTest {
                 awaitMain("auto retry ${idx + 1}") {
                     tokenHits.get() == before + 1 &&
                         (failuresField.get(HaAuth) as Int) == idx + 2 &&
-                        !(inFlightField.get(HaAuth) as Boolean)
+                        inFlightField.get(HaAuth) == null
                 }
                 idle()
             }
@@ -527,7 +557,7 @@ class MainActivitySignInTest {
             assertTrue("GeckoView session restarted to drop content & socket", recPage.restarts >= 1)
             assertTrue("loading overlay stays showing", loadingOverlayOf(activity).isShowing)
             val texts = visibleTexts(activity).map { it.text.toString() }
-            assertTrue("Not allowed & reason stay visible: $texts", texts.any { "Not allowed" in it && "This account is turned off in Home Assistant." in it })
+            assertTrue("Not allowed & reason stay visible: $texts", "Not allowed" in texts && HaAuth.deniedMessage("User is not active") in texts)
             assertTrue("Try again stays visible: $texts", "Try again" in texts)
             assertTrue("Use another account stays visible: $texts", "Use another account" in texts)
         } finally {
@@ -643,11 +673,141 @@ class MainActivitySignInTest {
     @Test fun deniedTapsLeaveTheAutomaticTries() = denied { activity ->
         repeat(3) {
             tap(activity, "Try again")
+            tokensAnswered()
             later(1_000)
         }
         assertEquals("one request a tap", 4, asked.get())
         for (next in listOf(5 * 60_000L, 30 * 60_000L, 2 * 60 * 60_000L)) later(next)
         assertEquals("and all three tries", 7, asked.get())
+    }
+
+    private fun button(activity: MainActivity, words: String) = visibleTexts(activity).first { it.text.toString() == words }
+    private fun logins() = fallback.pages.flatMap { it.loads }.count { it.startsWith("$base/auth/authorize?") }
+
+    /** The screen takes 760 ms to go: a second login page would make the first one's answer worth nothing. */
+    @Test fun deniedDoubleTapOpensOneLoginPage() = denied { activity ->
+        val switch = button(activity, SWITCH)
+        repeat(8) {
+            switch.performClick()
+            idleFor(100)
+        }
+        assertEquals(1, logins())
+    }
+
+    /** What's left of the screen offers no Wi-Fi settings, and asks nobody for anything. */
+    @Test fun deniedTryAgainIsOverOnceItIsLeft() = denied { activity ->
+        fun nothingOpened(why: String) {
+            assertNull(why, shadowOf(activity).nextStartedActivity)
+            assertTrue(why, (MainActivity::class.java.getDeclaredField("settingsOverlay").apply { isAccessible = true }.get(activity) as dev.glassworks.settings.KioskSettingsOverlay?)?.isShowing != true)
+        }
+        val again = button(activity, "Try again")
+        tap(activity, SWITCH)
+        again.performClick()
+        later(100)
+        nothingOpened("after Use another account")
+        assertEquals(1, asked.get())
+        @Suppress("DEPRECATION") activity.onBackPressed()
+        later(3_000)
+        // And as the account is allowed again.
+        answer = ALLOWED
+        val before = asked.get()
+        val (retry, switch) = button(activity, "Try again") to button(activity, SWITCH)
+        val login = logins()
+        retry.performClick()
+        // The screen hasn't heard of it: that's still to come on the main thread.
+        val end = System.nanoTime() + TimeUnit.SECONDS.toNanos(5)
+        while (HaAuth.accessDenied != null && System.nanoTime() < end) Thread.sleep(2)
+        assertNull("allowed", HaAuth.accessDenied)
+        retry.performClick()
+        switch.performClick()
+        later(200)
+        nothingOpened("as it's allowed again")
+        assertEquals("no login page either", login, logins())
+        assertEquals(before + 1, asked.get())
+    }
+
+    /** Each of them counts toward Home Assistant's IP ban. */
+    @Test fun deniedDoubleTapOnTryAgainAsksOnce() = denied { activity ->
+        repeat(3) {
+            tap(activity, "Try again")
+            tokensAnswered()
+        }
+        assertEquals(2, asked.get())
+        later(1_000)
+        tap(activity, "Try again")
+        tokensAnswered()
+        assertEquals("a second later it's another try", 3, asked.get())
+    }
+
+    /** A tap on a screen whose activity is gone asks for nothing, and doesn't use up the next one's. */
+    @Test fun deniedTryAgainOnAnActivityThatsGoneLeavesNothingBehind() = denied { activity ->
+        val again = button(activity, "Try again")
+        controller!!.pause().stop().destroy()
+        controller = null
+        again.performClick()
+        tokensAnswered()
+        assertEquals(1, asked.get())
+        assertTrue("the next screen's button works", HaAuth.retryNow())
+    }
+
+    private class Lies(context: Context) : android.view.View(context), dev.glassworks.IdleInterruption, dev.glassworks.CoversScreen {
+        override var interruptsIdle = false
+        override var coversScreen = false
+    }
+
+    private class Shards : dev.glassworks.PanelExtensions.Layer {
+        override var screensaverShowing = false
+        override var coversScreen = false
+        override var urgentShowing = false
+        override fun bindIdle(prefs: KioskPrefs) {}
+        override fun pause() {}
+        override fun dismiss() {}
+        override fun consume(action: Int) = false
+        override fun back() = false
+        override fun languageChanged() {}
+        override fun detach() {}
+    }
+
+    /** Assist, a call, a doorbell's card, a timer or a shard may have the focus as the refusal comes: it leaves it there. */
+    @Test fun deniedKnowsWhatLiesOverIt() = denied { activity ->
+        fun field(name: String) = MainActivity::class.java.getDeclaredField(name).apply { isAccessible = true }
+        val screen = field("loadingOverlay").get(activity) as dev.glassworks.setup.LoadingOverlay
+        val pane = Lies(activity)
+        val shards = Shards()
+        val (panes, own) = field("overlays").get(activity) to field("extensionLayer").get(activity)
+        field("overlays").set(activity, listOf(object : PaneOverlay {
+            override val view = pane
+            override val layoutParams = android.widget.FrameLayout.LayoutParams(1, 1)
+        }))
+        field("extensionLayer").set(activity, shards)
+        try {
+            val all = mapOf<String, (Boolean) -> Unit>(
+                "Assist, a video" to { pane.coversScreen = it }, "a notification, a timer" to { pane.interruptsIdle = it },
+                "a small call" to { shards.urgentShowing = it }, "a shard's screen" to { shards.coversScreen = it }, "the screensaver" to { shards.screensaverShowing = it },
+            )
+            for ((what, shows) in all) {
+                assertFalse("before $what", screen.covered())
+                shows(true)
+                assertTrue(what, screen.covered())
+                shows(false)
+            }
+            assertFalse(screen.covered())
+        } finally {
+            field("overlays").set(activity, panes)
+            field("extensionLayer").set(activity, own)
+        }
+    }
+
+    @Test fun deniedFollowsTheLanguage() = denied { activity ->
+        try {
+            dev.glassworks.i18n.Language.setProfile("de")
+            later(1_000)
+            val texts = visibleTexts(activity).map { it.text.toString() }
+            for (words in listOf(HaAuth.deniedTitle(), HaAuth.deniedMessage("User is not active"), HaAuth.deniedRetry(), HaAuth.deniedSwitchAccount())) assertTrue("$words: $texts", words in texts)
+            assertFalse("$texts", "Not allowed" in texts)
+        } finally {
+            dev.glassworks.i18n.Language.reset()
+        }
     }
 
     @Test fun deniedLetsTheScreenSleep() = denied {

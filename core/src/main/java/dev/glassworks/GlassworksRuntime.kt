@@ -269,6 +269,17 @@ class GlassworksRuntime(
 
     @Volatile override var updates: UpdateManager? = null
 
+    internal val restarts = PendingRestart { soon ->
+        when {
+            dev.glassworks.provisioning.ImprovController.busy -> PendingRestart.Wait.WIFI
+            dev.glassworks.manage.ManageBackup.restoring -> PendingRestart.Wait.BACKUP
+            updates?.holdsRestart(soon) == true -> PendingRestart.Wait.UPDATE
+            else -> null
+        }
+    }
+
+    override fun askRestart(soon: Boolean) = restarts.ask(soon)
+
     /** Set while KioskService runs: the ESPHome device, for the Manage page's status. */
     @Volatile var device: PanelDevice? = null
 

@@ -10,9 +10,10 @@ import android.view.ViewGroup
 
 /**
  * Lays its children out left to right and wraps to a new line when one doesn't fit; each line's
- * children are centred on it. [end] sits at the right end of the last line.
+ * children are centred on it. [end] sits at the right end of the last line. [free]: how much of a line's free width goes before it,
+ * from 0 (none) to 1, which puts the lines at the right.
  */
-class Wrap(context: Context, private val gapX: Int, private val gapY: Int) : ViewGroup(context) {
+class Wrap(context: Context, private val gapX: Int, private val gapY: Int, private val free: Float = 0f) : ViewGroup(context) {
     var end: View? = null
     private val lines = ArrayList<List<View>>()
 
@@ -39,7 +40,7 @@ class Wrap(context: Context, private val gapX: Int, private val gapY: Int) : Vie
         var y = 0
         for (line in lines) {
             val lh = line.maxOf { it.measuredHeight }
-            var x = 0
+            var x = ((r - l - line.sumOf { it.measuredWidth + gapX } + gapX) * free).toInt()
             for (c in line) {
                 val cx = if (c === end) r - l - c.measuredWidth else x
                 val cy = y + (lh - c.measuredHeight) / 2

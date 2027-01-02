@@ -11,6 +11,9 @@ import android.graphics.Paint
 import android.graphics.Rect
 import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.StateListDrawable
+import android.text.SpannableString
+import android.text.style.ForegroundColorSpan
+import android.text.style.RelativeSizeSpan
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.accessibility.AccessibilityEvent
@@ -21,10 +24,12 @@ import android.widget.ScrollView
 import android.widget.TextView
 import dev.glassworks.ui.Glass
 import dev.glassworks.ui.Inter
+import java.text.Normalizer
 
 /**
  * A sheet's options one under the other, a round mark before each and [picked]'s filled (Uplight, #4449). A tap only marks
- * another; the sheet applies it. Longer than its room, it scrolls, and starts where the picked one shows.
+ * another; the sheet applies it. Longer than its room, it scrolls, and starts where the picked one shows. A [long] one has a scroll
+ * bar too, and can be searched ([filter], [OptionSearch]). [ids]: an option's id is an entity's, and tells two of one name apart.
  */
 internal class OptionList(context: Context, private val g: Glass, options: List<Pair<String, String>>, picked: String, ids: Boolean = false) : ScrollView(context) {
     var picked = picked
@@ -38,12 +43,19 @@ internal class OptionList(context: Context, private val g: Glass, options: List<
     /** Names two options share: their ids tell them apart. */
     private val twice = if (!ids) emptySet() else options.groupingBy { it.second }.eachCount().filterValues { it > 1 }.keys
 
-    private val rows = options.mapIndexed { i, (id, name) -> Row(id, if (ids && name in twice && id.isNotEmpty() && id != name) "$name\n$id" else name, last = i == options.lastIndex) }
+    /** Too many to look through. */
+    val long = options.size > LONG
+
+    private val rows = options.mapIndexed { i, (id, name) -> Row(id, name, ids && (long || name in twice) && id.isNotEmpty() && id != name, last = i == options.lastIndex) }
+
+    /** Somebody picked one. */
+    var onPick: () -> Unit = {}
     /** Someone has touched it or picked in it: it stays where it is. */
     private var used = false
 
     init {
-        isVerticalScrollBarEnabled = false
+        isVerticalScrollBarEnabled = long
+        isScrollbarFadingEnabled = false
         isVerticalFadingEdgeEnabled = true
         setFadingEdgeLength(g.px(28f))
         overScrollMode = OVER_SCROLL_NEVER
@@ -57,16 +69,29 @@ internal class OptionList(context: Context, private val g: Glass, options: List<
         rows.firstOrNull { it.id == picked }?.let { scrollTo(0, it.top - (height - it.height) / 2) }
     }
 
+    /** Shows only the options with each of the [words] in what they say, whatever the case and the accents. False when there are none. */
+    fun filter(words: String): Boolean {
+        val wanted = plain(words).split(' ').filter { it.isNotEmpty() }
+        used = true
+        rows.forEach { it.visibility = if (wanted.all(it.words::contains)) VISIBLE else GONE }
+        scrollTo(0, 0)
+        return rows.any { it.visibility == VISIBLE }
+    }
+
     override fun dispatchTouchEvent(e: MotionEvent): Boolean {
         used = true
         return super.dispatchTouchEvent(e)
     }
 
-    private inner class Row(val id: String, name: String, private val last: Boolean) : TextView(context) {
+    private inner class Row(val id: String, name: String, withId: Boolean, private val last: Boolean) : TextView(context) {
         private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+        val words = plain(if (withId) "$name $id" else name)
 
         init {
-            text = name
+            text = if (!withId) name else SpannableString("$name\n$id").apply {
+                setSpan(ForegroundColorSpan(Glass.MU), name.length + 1, length, 0)
+                setSpan(RelativeSizeSpan(0.8f), name.length + 1, length, 0)
+            }
             textSize = 17f
             typeface = Inter.typeface(context, Inter.REGULAR, 17f)
             setTextColor(Glass.TX)
@@ -76,7 +101,7 @@ internal class OptionList(context: Context, private val g: Glass, options: List<
             setPaddingRelative(g.px(MARK_DP + 14f), g.px(10f), g.px(6f), g.px(10f))
             isFocusable = true
             background = StateListDrawable().apply { addState(intArrayOf(android.R.attr.state_pressed), ColorDrawable(Color.argb(15, 255, 255, 255))) }
-            setOnClickListener { used = true; this@OptionList.picked = id }
+            setOnClickListener { used = true; this@OptionList.picked = id; onPick() }
         }
 
         override fun onDraw(c: Canvas) {
@@ -126,6 +151,10 @@ internal class OptionList(context: Context, private val g: Glass, options: List<
     }
 
     private companion object {
+        /** More options than this don't show at once on any panel. */
+        const val LONG = 15
+        val MARKS = Regex("\\p{M}+")
+        fun plain(s: String) = Normalizer.normalize(s, Normalizer.Form.NFD).replace(MARKS, "").lowercase()
         const val ROW_DP = 50f
         const val MARK_DP = 20f
     }
