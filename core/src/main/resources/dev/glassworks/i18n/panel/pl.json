@@ -1,6 +1,7 @@
 {
   "assist.muted": "Mikrofon wyciszony",
   "panel.close": "Zamknij",
+  "panel.restart.updateFirst": "Trwa aktualizacja. Gdy się skończy, Glassworks sam uruchomi się ponownie.",
   "panel.relays.one": "Przekaźnik",
   "panel.relays.title": "Przekaźniki",
   "panel.relays.relay": "Przekaźnik {n}",

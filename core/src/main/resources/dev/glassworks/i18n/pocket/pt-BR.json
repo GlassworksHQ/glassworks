@@ -173,7 +173,7 @@
   "pocket.setup.pick.sub": "Estes são os seus. Deslize para ver todos.",
   "pocket.setup.pick.card": "{name}, {n} de {count}",
   "pocket.setup.pick.default": "Seu padrão",
-  "pocket.setup.pick.views": "{count, plural, one {# vista} many {# vistas} other {# vistas}}",
+  "pocket.setup.pick.views": "{count, plural, one {# visualização} many {# visualizações} other {# visualizações}}",
   "pocket.setup.pick.home": "Início",
   "pocket.setup.pick.open": "Abrir {name}",
   "pocket.setup.opening": "Abrindo {name}",

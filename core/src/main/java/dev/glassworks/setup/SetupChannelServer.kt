@@ -104,7 +104,7 @@ object SetupChannelServer {
     ) : SetupChannel.Backend {
         private val dashboard = SetupDashboard(ctx)
         private val extensions = runtime.extensions.takeIf { via == ImprovDone.Via.COMPUTER }
-        private val restart = SetupRestart { S1Settings.restartLater(runtime, ctx) }
+        private val restart = SetupRestart { S1Settings.restartLater(runtime, ctx, soon = true) }
         private val prefs = KioskPrefs(ctx)
 
         init { HaAuth.init(ctx) }

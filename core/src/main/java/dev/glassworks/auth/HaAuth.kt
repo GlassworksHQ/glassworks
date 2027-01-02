@@ -574,10 +574,13 @@ object HaAuth {
      * in, often while a sign-in is open at Home Assistant (Kiln's Home Assistant step), and it must still be known when
      * Home Assistant sends the person back to the new process.
      */
-    internal fun signInStates(prefs: KioskPrefs) = StateStore(saved = object : SavedSignIns {
-        override fun read() = prefs.pendingSignIns
-        override fun write(text: String?) { prefs.pendingSignIns = text }
-    })
+    internal fun signInStates(prefs: KioskPrefs) = StateStore(
+        saved = object : SavedSignIns {
+            override fun read() = prefs.pendingSignIns
+            override fun write(text: String?) { prefs.pendingSignIns = text }
+        },
+        mono = android.os.SystemClock::elapsedRealtime,
+    )
 
     /**
      * Forgets every sign-in in progress (a factory reset): the running server's first, so none finishes before the app

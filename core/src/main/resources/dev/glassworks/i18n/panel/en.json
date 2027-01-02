@@ -1,6 +1,7 @@
 {
   "assist.muted": "Microphone muted",
   "panel.close": "Close",
+  "panel.restart.updateFirst": "An update is on its way. Glassworks restarts by itself once it's done.",
   "panel.relays.one": "Relay",
   "panel.relays.title": "Relays",
   "panel.relays.relay": "Relay {n}",

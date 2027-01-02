@@ -6,6 +6,6 @@
   "dahua_io.alarm_input_n": "Wejście alarmowe {n}",
   "dahua_io.tamper": "Sabotaż",
   "dahua_io.triggered": "Wzbudzone",
-  "dahua_io.clear": "Spokój",
+  "dahua_io.clear": "W normie",
   "dahua_io.unknown": "Nieznany"
 }

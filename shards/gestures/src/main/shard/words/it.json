@@ -41,6 +41,6 @@
   "gestures.noViews": "Aggiungi prima le viste da sfogliare nelle impostazioni Gestures di questo pannello.",
   "gestures.noView": "Scegli prima la vista da mostrare nelle impostazioni Gestures di questo pannello.",
   "gestures.cantShow": "Impossibile mostrare {path}. Controlla il percorso.",
-  "gestures.noAssist": "Assist non si è avviato. Controlla che la voce sia attiva e non muta.",
+  "gestures.noAssist": "Assist non si avvia. Verifica che voce e microfono siano attivi.",
   "gestures.notAwake": "Impossibile tenere lo schermo acceso. Riprova."
 }

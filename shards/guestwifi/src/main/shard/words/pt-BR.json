@@ -1,4 +1,5 @@
 {
+  "wifi.show": "Mostrar Wi-Fi para visitantes",
   "wifi.title": "Wi-Fi visitante",
   "wifi.scan": "Escaneie com a câmera do celular para se conectar",
   "wifi.none": "Primeiro, informe o nome da rede nas configurações do shard.",

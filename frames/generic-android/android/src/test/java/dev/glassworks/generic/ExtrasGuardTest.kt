@@ -30,6 +30,7 @@ import dev.glassworks.MainActivity
 import dev.glassworks.engine.gecko.GeckoPinHarness
 import dev.glassworks.engine.gecko.GeckoShadows
 import dev.glassworks.glassworksRuntime
+import dev.glassworks.provisioning.ImprovController
 import dev.glassworks.screen.ScreenReason
 
 /**
@@ -155,6 +156,12 @@ class ExtrasGuardTest {
             override fun get(url: String, maxBytes: Int) = 0 to ""
         })
         val manage = AppManage(app, app.glassworksRuntime, SignInServer(0, { null }, tokens, { _, _ -> }), tokens, KioskPrefs(app))
+        val exit = RestartActivity::class.java.getDeclaredField("exit").apply { isAccessible = true }
+        val original = exit.get(null)
+        var exits = 0
+        exit.set(null, { exits++; Unit })
+        val held = ImprovController::class.java.getDeclaredField("settleUntil").apply { isAccessible = true }
+        held.setLong(ImprovController, 0) // an earlier test's harness held restarts back for the whole process
         try {
             manage.actions.restartApp()
             shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(AppManage.ACTION_DELAY_MS))
@@ -169,8 +176,13 @@ class ExtrasGuardTest {
                 h.controller.recreate()
                 h.idle()
                 assertEquals(1, restarts())
+                assertEquals(0, exits)
+                held.setLong(ImprovController, 0)
+                h.advance(60_000)
+                assertEquals("asked for and sent along as a command, it's one restart", 1, exits)
             }
         } finally {
+            exit.set(null, original)
             manage.stop()
         }
     }

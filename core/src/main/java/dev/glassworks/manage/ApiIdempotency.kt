@@ -116,7 +116,8 @@ class ApiIdempotency(
     fun lookup(owner: String, requestId: String, fingerprint: String, altFingerprint: String? = null): Result {
         prune()
         val k = compositeKey(owner, requestId)
-        val existing = entries[k] ?: return Result.Miss
+        // A clock put right by a little is no reason to do it twice. One so far ahead is from a date that was wrong.
+        val existing = entries[k]?.takeIf { it.atMs - clock() <= ttlMs } ?: return Result.Miss
         val matches = existing.fingerprint == fingerprint ||
             (existing.altFingerprint != null && existing.altFingerprint == fingerprint) ||
             (altFingerprint != null && (existing.fingerprint == altFingerprint || existing.altFingerprint == altFingerprint))
@@ -204,17 +205,7 @@ class ApiIdempotency(
             if (e.altFingerprint != null) row.put("afp", e.altFingerprint)
             arr.put(row)
         }
-        return runCatching {
-            f.parentFile?.mkdirs()
-            val tmp = File(f.parentFile, f.name + ".tmp")
-            tmp.writeText(arr.toString())
-            if (!tmp.renameTo(f)) {
-                f.delete()
-                tmp.renameTo(f)
-            } else {
-                true
-            }
-        }.getOrDefault(false)
+        return writeSynced(f, arr.toString().toByteArray())
     }
 
     companion object {

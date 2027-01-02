@@ -29,11 +29,11 @@
   "camera.setup.allowed": "Accesso alla fotocamera consentito.",
   "camera.setup.continue": "Continua",
   "camera.setup.detail": "Ti vede arrivare",
-  "camera.setup.off": "Lascia la telecamera spenta",
+  "camera.setup.off": "Lascia la fotocamera spenta",
   "camera.setup.once": "Android ti chiede una volta se va bene.",
-  "camera.setup.question": "Cosa può fare la telecamera?",
+  "camera.setup.question": "Cosa può fare la fotocamera?",
   "camera.setup.reason": "non hai scelto come usare la fotocamera oppure Android non ne ha autorizzato l’uso",
-  "camera.setup.refused": "La telecamera resta spenta. Android l'ha bloccata per Glassworks. Puoi consentirla più tardi nelle impostazioni di Android, in App.",
+  "camera.setup.refused": "La fotocamera resta spenta. Android l’ha bloccata per Glassworks. Puoi consentirla più tardi nelle impostazioni di Android, in App.",
   "camera.status.camera": "Rilevamento persone · immagini inviate solo su richiesta di Home Assistant",
   "camera.status.ports": "Il flusso non ha potuto aprire le porte",
   "camera.status.presence": "Rilevamento persone · nessuna immagine lascia il pannello",
@@ -96,6 +96,6 @@
   "camera.setup.use.presence": "Notare le persone",
   "camera.setup.use.presenceDetail": "Accende lo schermo quando ti avvicini. Nessuna immagine lascia il pannello.",
   "camera.setup.use.camera": "Notare le persone e scattare foto",
-  "camera.setup.use.cameraDetail": "Home Assistant può anche mostrare cosa vede la telecamera. Il video dal vivo resta spento finché non lo accendi.",
+  "camera.setup.use.cameraDetail": "Home Assistant può anche mostrare cosa vede la fotocamera. Il video dal vivo resta spento finché non lo accendi.",
   "camera.setup.recommended": "Consigliato"
 }

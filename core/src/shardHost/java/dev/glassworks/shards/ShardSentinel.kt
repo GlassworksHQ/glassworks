@@ -148,7 +148,9 @@ class ShardSentinel(
         if (!prefs.contains(START_UPDATED) || (updated > 0 && updated != prefs.getLong(START_UPDATED, 0))) {
             return logNotCounted("the app was updated")
         }
-        val exit = exitOf(lastPid)?.takeIf { it.atWallMs >= atWall - CLOCK_SLACK_MS }
+        val elapsed = clock() - prefs.getLong(START_AT, 0)
+        val exitMatch = VitroSentinel.exitLife(exitOf(lastPid), atWall, wallClock(), elapsed)
+        val exit = exitMatch?.first
         val kind = exit?.let { VitroSentinel.kindOf(it.reason) }
         if (kind == VitroSentinel.Companion.ExitKind.NATIVE_CRASH) {
             tombstoneOf(lastPid)?.let { shardNamedIn(it, lastIds, libraries) }?.let { id ->
@@ -157,7 +159,7 @@ class ShardSentinel(
                 return setOf(id)
             }
         }
-        if (stable || (exit != null && exit.atWallMs - atWall >= VitroSentinel.WINDOW_MS)) {
+        if (stable || (exitMatch != null && exitMatch.second >= VitroSentinel.WINDOW_MS)) {
             return logNotCounted("it stayed up through the window")
         }
         val exempt = prefs.getBoolean(START_EXEMPT, false)
@@ -234,17 +236,19 @@ class ShardSentinel(
 
     /**
      * The app is crashing with [error]. When its stack runs in one shard's code, that shard is recorded for the next
-     * start to turn off. Before the app dies, with `commit()`. Never throws.
+     * start to turn off. Before the app dies, with `commit()`. Returns whether a shard was blamed and that was saved: only then
+     * will it be off, and the crash isn't Vitro's. Never throws.
      */
-    fun onCrash(error: Throwable) {
+    fun onCrash(error: Throwable): Boolean {
         synchronized(lock) {
-            if (crashed) return
+            if (crashed) return false
             crashed = true
-            runCatching {
-                val id = shardIn(error, owners) ?: return
-                prefs.edit().putString(CRASHED, id).commit()
-                Log.e(TAG, "The app is crashing in shard $id's code: it'll be off from the next start")
-            }
+            return runCatching {
+                val id = shardIn(error, owners) ?: return false
+                val saved = prefs.edit().putString(CRASHED, id).commit()
+                Log.e(TAG, "The app is crashing in shard $id's code: " + if (saved) "it'll be off from the next start" else "that couldn't be saved")
+                saved
+            }.getOrDefault(false)
         }
     }
 
@@ -306,7 +310,7 @@ class ShardSentinel(
         events.watch(this)
         val previous = Thread.getDefaultUncaughtExceptionHandler()
         Thread.setDefaultUncaughtExceptionHandler { thread, error ->
-            onCrash(error)
+            if (onCrash(error)) VitroSentinel.shardCrashed()
             previous?.uncaughtException(thread, error)
         }
         main.postDelayed(::onStable, VitroSentinel.WINDOW_MS)
@@ -392,7 +396,6 @@ class ShardSentinel(
 
         /** [paused]: the app ended during its start, Android doesn't say how. */
         const val PAUSE_START = "start"
-        private const val CLOCK_SLACK_MS = 5_000L
         private const val START_PID = "start.pid"
         private const val START_BOOT = "start.boot"
         private const val START_AT = "start.at"

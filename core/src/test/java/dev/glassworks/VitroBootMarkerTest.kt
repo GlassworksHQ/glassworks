@@ -178,7 +178,7 @@ class VitroBootMarkerTest {
 
     @Test fun anEndAndroidDatesAfterTheWindowDoesntCount() {
         start(); ended(ApplicationExitInfo.REASON_CRASH_NATIVE, ms = VitroSentinel.WINDOW_MS + 5_000L)
-        start()
+        start(ms = VitroSentinel.WINDOW_MS + 10_000L)
         assertEquals(0, prefs().vitroCrashStrikes)
     }
 
@@ -252,6 +252,91 @@ class VitroBootMarkerTest {
         // The main thread is stuck (this test's thread is the main looper's, and it doesn't idle): it fires once.
         VitroSentinel.FreezeWatch(main, uptime = { uptime }, sleep = { uptime += it }, armed = { true }, onFrozen = { stalled = it }).run()
         assertTrue(stalled >= VitroSentinel.FREEZE_MS)
+    }
+
+    @Test fun aWrongWallClockBehindInstallTimeStillCatchesACrashLoop() {
+        // Panel booted after power loss at 1970 while the package was installed in 2026.
+        wall = 100_000L
+        updatedAt = 1_780_000_000_000L
+        start(); ended(ApplicationExitInfo.REASON_CRASH_NATIVE)
+        start(); ended(ApplicationExitInfo.REASON_CRASH_NATIVE)
+        val (_, on) = start()
+        assertFalse("crash loop caught even with wall clock behind install time", on)
+        assertFalse(prefs().vitroEnabled)
+    }
+
+    @Test fun aLegacyMarkerWithoutUpdatedAtCountsAsAnUpdateOnce() {
+        // Format-1 marker from a build before updatedAt was recorded: counts as an update once, then crashes count.
+        updatedAt = 1_780_000_000_000L
+        wall = 100_000L
+        app.getSharedPreferences("kiosk", Context.MODE_PRIVATE).edit()
+            .putString("vitro_start", "1|1|0|$pid|$now|$wall|$boot").commit()
+        val (_, on1) = start()
+        assertTrue(on1)
+        assertEquals("legacy marker skipped once as an update", 0, prefs().vitroCrashStrikes)
+        ended(ApplicationExitInfo.REASON_CRASH_NATIVE)
+        start()
+        assertEquals("new format-2 marker counts crashes", 1, prefs().vitroCrashStrikes)
+    }
+
+    @Test fun clockJumpForwardInsideWindowStillCountsAndOutsideWindowClearsStrikes() {
+        // 1) NTP jumps +50 years inside the 60 s window before a native crash: still a real crash loop.
+        wall = 100_000L
+        updatedAt = 1_780_000_000_000L
+        repeat(2) {
+            start()
+            wall += 1_780_000_000_000L
+            ended(ApplicationExitInfo.REASON_CRASH_NATIVE, ms = 3_000L)
+        }
+        assertFalse("NTP forward jump inside window must not clear strikes", start().second)
+
+        // 2) Healthy start stays up past the window across an NTP forward jump, then crashes: clears strikes.
+        prefs().vitroEnabled = true
+        prefs().vitroCrashStrikes = 1
+        wall = 100_000L
+        start()
+        wall += 1_780_000_000_000L
+        ended(ApplicationExitInfo.REASON_CRASH_NATIVE, ms = VitroSentinel.WINDOW_MS + 10_000L)
+        start(ms = VitroSentinel.WINDOW_MS + 15_000L)
+        assertEquals("genuinely long run across NTP jump clears strikes", 0, prefs().vitroCrashStrikes)
+        assertTrue(prefs().vitroEnabled)
+    }
+
+    @Test fun clockJumpBackwardMatchesExitForBothLowMemoryAndCrash() {
+        // 1) Clock jumps back 1 h before a LOW_MEMORY kill: exit still matches, so it is not counted.
+        start()
+        wall -= 3_600_000L
+        ended(ApplicationExitInfo.REASON_LOW_MEMORY, ms = 2_000L)
+        start()
+        assertEquals("LOW_MEMORY across backward clock jump is not counted", 0, prefs().vitroCrashStrikes)
+
+        // 2) Clock jumps back 1 h before native crashes: still catches the loop.
+        repeat(2) {
+            start()
+            wall -= 3_600_000L
+            ended(ApplicationExitInfo.REASON_CRASH_NATIVE, ms = 2_000L)
+        }
+        assertFalse("native crash loop across backward clock jump still turns Vitro off", start().second)
+    }
+
+    @Test fun withoutBootCountClockJumpsStillCatchLoopWhileRebootDoesNotCount() {
+        boot = null
+        // Forward NTP jump without a reboot: same boot on elapsed clock, loop is caught.
+        wall = 100_000L
+        start()
+        wall += 1_780_000_000_000L
+        start()
+        assertEquals("forward jump without boot count is still same boot", 1, prefs().vitroCrashStrikes)
+        // Backward clock jump without a reboot: still same boot, second strike turns Vitro off.
+        wall -= 3_600_000L
+        assertFalse("backward jump without boot count still catches loop", start().second)
+
+        // Actual reboot (elapsed clock resets): not counted.
+        prefs().vitroEnabled = true
+        start()
+        now = 1_000L
+        start()
+        assertEquals("elapsed reset without boot count is a reboot", 0, prefs().vitroCrashStrikes)
     }
 
     @Test fun androidsExitRecordReachesTheSentinel() {

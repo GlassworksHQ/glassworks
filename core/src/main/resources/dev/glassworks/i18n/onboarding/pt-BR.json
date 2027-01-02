@@ -90,7 +90,7 @@
   "onboarding.hotspot.timed_out": "Nenhum celular se conectou, então o painel parou de esperar.",
   "onboarding.permission.nearby.explain": "Para o celular se conectar, o Android pergunta sobre dispositivos próximos. O Glassworks nunca usa isso para saber onde você está.",
   "onboarding.permission.location.explain": "Para o celular se conectar, o Android pergunta sobre a localização. O Glassworks nunca a usa.",
-  "onboarding.permission.nearby.blocked": "O Android bloqueou isso. Permita “Dispositivos próximos” nas configurações do Android, em Apps, Glassworks. Ou escolha seu Wi-Fi aqui.",
+  "onboarding.permission.nearby.blocked": "O Android bloqueou isso. Permita “Dispositivos por perto” nas configurações do Android, em Apps, Glassworks. Ou escolha seu Wi-Fi aqui.",
   "onboarding.permission.location.blocked": "O Android bloqueou isso. Permita “Localização” nas configurações do Android, em Apps, Glassworks. Ou escolha seu Wi-Fi aqui.",
   "onboarding.ha.waiting": "Aguardando o Home Assistant…",
   "onboarding.ha.checking": "Vendo se o Home Assistant conhece este painel.",

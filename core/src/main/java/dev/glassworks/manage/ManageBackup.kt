@@ -47,7 +47,9 @@ class ManageBackup(
     private class Waiting(val backup: SettingsBackup, @Volatile var token: String, @Volatile var at: Long, @Volatile var result: Result? = null)
 
     /** What the last restore did: how many it changed, what it couldn't (label to why), and whether some wait for a restart. */
-    private class Result(val done: Int, val problems: List<Pair<String, String>>, val restart: Boolean)
+    private class Result(val done: Int, val problems: List<Pair<String, String>>, val restart: Boolean,
+        /** It turned a shard on or off: one that's on runs, and has its own settings, only once the app has restarted. */
+        val shards: Boolean)
 
     private val waiting = HashMap<String, Waiting>()
     private val random = SecureRandom()
@@ -167,21 +169,26 @@ class ManageBackup(
         private inner class Refusal(val label: String, val why: String, val after: Int, val again: Boolean)
 
         fun run(): Result {
-            var plan = first
-            var waits = WAITS
-            while (true) {
-                val next = plan.rows.filter(::due)
-                next.forEach(::set)
-                // A pane starts and a shard draws its rows a moment after the change that does it.
-                if (next.isEmpty() && (waits-- == 0 || plan.rows.none(::coming))) break
-                if (next.isEmpty()) pause(WAIT_MS)
-                plan = backup.plan(host.status())
+            restoringCount.incrementAndGet()
+            try {
+                var plan = first
+                var waits = WAITS
+                while (true) {
+                    val next = plan.rows.filter(::due)
+                    next.forEach(::set)
+                    // A pane starts and a shard draws its rows a moment after the change that does it.
+                    if (next.isEmpty() && (waits-- == 0 || plan.rows.none(::coming))) break
+                    if (next.isEmpty()) pause(WAIT_MS)
+                    plan = backup.plan(host.status())
+                }
+                keepTheme()
+                // Checked, and still not set: it never came up, or it's for the person to look at first.
+                val left = plan.rows.filter { it.id in listed && it.id !in done && it.id !in refused }
+                    .map { it.label to if (it.item == null) manageText("manage.backup.missing") else manageText("manage.backup.again") }
+                return Result(count, refused.values.map { it.label to it.why } + left, restart, shards = restart && SHARDS_PAGE in changed)
+            } finally {
+                restoringCount.decrementAndGet()
             }
-            keepTheme()
-            // Checked, and still not set: it never came up, or it's for the person to look at first.
-            val left = plan.rows.filter { it.id in listed && it.id !in done && it.id !in refused }
-                .map { it.label to if (it.item == null) manageText("manage.backup.missing") else manageText("manage.backup.again") }
-            return Result(count, refused.values.map { it.label to it.why } + left, restart)
         }
 
         /** Checked, and it may still show up. The app's own sections have all they'll have the moment they're read again. */
@@ -306,7 +313,7 @@ class ManageBackup(
         val nothing = if (changes.isEmpty() && own.isEmpty()) note(manageText("manage.backup.nothing")) else ""
         val body = card(title, saved, nothing + changes.joinToString("", transform = ::pick) + same) +
             (if (own.isEmpty()) "" else card(manageText("manage.backup.own"), "", note(manageText("manage.backup.ownHint")) + own.joinToString("", transform = ::pick))) +
-            if (rest.isEmpty()) "" else card(manageText("manage.backup.rest"), "", rest.joinToString("") { line(it.label, why(it)) })
+            if (rest.isEmpty()) "" else card(manageText("manage.backup.rest"), "", rest.joinToString("") { line(it.label, why(it, w.result)) })
         return HTML.fill(
             "review", "action" to RESTORE, "csrf" to viewer.csrf, "token" to w.token, "body_html" to body, "cancel" to CANCEL,
             "leave" to if (w.result == null) manageText("manage.cancel") else manageText("manage.backup.close"),
@@ -314,11 +321,11 @@ class ManageBackup(
         )
     }
 
-    private fun why(r: SettingsBackup.Row) = when (r.state) {
+    private fun why(r: SettingsBackup.Row, done: Result?) = when (r.state) {
         SettingsBackup.State.SIGN_IN -> manageText("manage.backup.signIn")
         SettingsBackup.State.ADDRESS -> manageText("manage.backup.address")
         SettingsBackup.State.CANT -> manageText("manage.backup.cant")
-        else -> manageText("manage.backup.missing")
+        else -> if (done?.shards == true && r.entry.section.startsWith(SHARD_SECTION)) manageText("manage.backup.afterRestart") else manageText("manage.backup.missing")
     }
 
     private fun card(title: String, side: String, rows: String) = HTML.fill("card", "title" to title, "side" to side, "rows_html" to rows)
@@ -330,6 +337,20 @@ class ManageBackup(
     private fun token(): String = ByteArray(16).also(random::nextBytes).joinToString("") { "%02x".format(it.toInt() and 0xFF) }
 
     companion object {
+        private val restoringCount = java.util.concurrent.atomic.AtomicInteger(0)
+
+        /** True while a backup restore is applying settings: switches defer restarting to the restore summary. */
+        val restoring: Boolean get() = restoringCount.get() > 0
+
+        /** Runs [block] marked as an active restore (for unit tests). */
+        internal inline fun <T> whileRestoring(block: () -> T): T {
+            restoringCount.incrementAndGet()
+            return try { block() } finally { restoringCount.decrementAndGet() }
+        }
+
+        /** A shard's own settings page starts with this ([dev.glassworks.manage.SHARDS_PAGE] lists them all). */
+        private const val SHARD_SECTION = "shard_"
+
         const val PATH = "/${ManagePages.BACKUP}"
         const val DOWNLOAD = "$PATH/settings.json"
         const val UPLOAD = "$PATH/upload"

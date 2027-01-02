@@ -240,6 +240,40 @@ class ManageBackupTest {
         assertTrue("/action/restart" in page())
     }
 
+    @Test fun restoringShardsDefersRestartUntilTheSummaryAndAppliesEverythingAfter() {
+        var shardOn = true
+        var shardRuns = true
+        val restoring = ArrayList<Boolean>()
+        val baseStatus = f.statusFn
+        f.statusFn = {
+            val base = baseStatus?.invoke() ?: f.status
+            val shard = SettingsSection("shards", "Shards", listOf(
+                SettingsItem.Group("Photos 1.0.0", listOf(
+                    SettingsItem.Switch("On", "", { shardOn }, restartsApp = true) { v, d ->
+                        saves++; shardOn = v; d(null)
+                        restoring += ManageBackup.restoring // what the Shards page's own switch goes by (ShardsPageTest)
+                    },
+                )),
+            ))
+            // The shard's own page is there only while it runs.
+            val own = SettingsSection("shard_photos", "Photos", listOf(SettingsItem.Switch("Clock", "", { shardRuns }) { _, d -> saves++; d(null) }))
+            base.copy(sections = listOf(shard) + (if (shardRuns) listOf(own) else emptyList()) + base.sections)
+        }
+        val file = download()
+        shardOn = false; shardRuns = false; idle = 60
+        assertEquals(303, upload(file).status)
+        val html = page()
+        assertEquals(303, b.post(ManageBackup.RESTORE, form(html)).status)
+        assertEquals("the switch hears that a restore is under way", listOf(true), restoring)
+        assertFalse("and it's over", ManageBackup.restoring)
+        assertTrue("shard was restored", shardOn)
+        assertEquals("settings after the shard also restored", 120, idle)
+        val after = page()
+        assertTrue("summary kept", "2 settings restored." in after)
+        assertTrue("restart offered once at the end", "/action/restart" in after)
+        assertTrue("its own settings come with the restart: $after", "Restart, then restore this file again." in after)
+    }
+
     @Test fun aFileThatIsNoBackupIsRefused() {
         for (bad in listOf("", "{}", "[]", "not json", "[".repeat(200_000), "{\"glassworks\":\"other\"}", " ".repeat(SettingsBackup.MAX_BYTES + 1))) {
             val r = b.follow(upload(bad))

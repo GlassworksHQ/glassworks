@@ -118,6 +118,29 @@ class PanelLaunchTest {
         assertEquals((3..10).toList(), received)
     }
 
+    /** Nothing is on screen and Android may open nothing of ours: the restart waits for the next activity of this process. */
+    @Test fun aRestartWithoutAnActivityIsKeptForTheNextOne() {
+        val missing = object : ContextWrapper(app) {
+            override fun startActivity(intent: Intent) { throw ActivityNotFoundException() }
+        }
+        assertThrows(ActivityNotFoundException::class.java) { PanelLaunch.restart(missing, runtime, soon = true) }
+        var restarts = 0
+        assertTrue(runtime.restarts.carriedOutBy { restarts++ })
+        shadowOf(android.os.Looper.getMainLooper()).idle()
+        assertEquals(1, restarts)
+    }
+
+    @Test fun aRunningPanelGetsTheRestartOnceAsACommand() {
+        val received = mutableListOf<Intent>()
+        runtime.commandSink = { received += it }
+        PanelLaunch.restart(app, runtime, soon = false)
+        PanelLaunch.restart(app, runtime, soon = true)
+        assertEquals(listOf(false, true), received.map { it.getBooleanExtra(PanelLaunch.RESTART_SOON, false) })
+        assertTrue(received.all { it.getBooleanExtra("restart", false) })
+        assertNull(shadowOf(app).nextStartedActivity)
+        assertTrue("the activity asks for it", !runtime.restarts.carriedOutBy { })
+    }
+
     @Test fun aMinuteOldRestartAndAFailedStartCannotRunLater() {
         selectHome()
         PanelLaunch.send(app, runtime, Intent().putExtra("restart", true))
