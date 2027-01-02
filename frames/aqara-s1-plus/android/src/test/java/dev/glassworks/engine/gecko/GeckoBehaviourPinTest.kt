@@ -168,7 +168,11 @@ class GeckoBehaviourPinTest {
     // ---- startup: the process-wide engine, the prefs it starts with, the first session
 
     @Test
-    fun `startup creates the runtime, opens one session, adds the helper and loads the dashboard`() = harness().use { h ->
+    fun `startup creates the runtime, opens one session, adds the helper and loads the dashboard`() = harness(prefs = {
+        assertNull(GeckoPinHarness.haAuthPrefs())
+        configured(it)
+    }).use { h ->
+        assertEquals(dash, GeckoPinHarness.haAuthPrefs()?.urlSetting)
         assertEquals(
             listOf(
                 "runtime.create",

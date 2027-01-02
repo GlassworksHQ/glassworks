@@ -75,7 +75,6 @@ class GeckoPinHarness(
             // Defer a restart instead of letting it exit the test JVM.
             restart.setLong(ImprovController, Long.MAX_VALUE)
             prefs(KioskPrefs(app))
-            HaAuth.init(app)
             ShadowLog.clear()
             controller = (if (startIntent == null) Robolectric.buildActivity(main)
                 else Robolectric.buildActivity(main, startIntent)).setup()
@@ -269,6 +268,10 @@ class GeckoPinHarness(
             haAuthField("prefs").set(HaAuth, KioskPrefs(app))
             HaAuth.init(app)
             HaAuth.signInStored("test start")
+            // Only the reset needs a context. MainActivity must bind the real settings on startup.
+            haAuthField("prefs").set(HaAuth, null)
+            haAuthField("app").set(HaAuth, null)
+            HaPageData::class.java.getDeclaredField("space").apply { isAccessible = true }.set(HaPageData, "")
         }
     }
 }
