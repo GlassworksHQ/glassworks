@@ -114,7 +114,7 @@ export class LayoutMismatch extends Error {
     const all = labeled(partitions, own);
     // a start only where a partition doesn't follow the one before, so the whole table fits in an error's detail
     const short = all.map((p, i) => {
-      const before = all[i - 1];
+      const before = i > 0 ? all[i - 1] : undefined;
       return `${before && before.startLba + before.sectors === p.startLba ? '' : `${p.startLba.toString(16)} `}${p.name}+${p.sectors.toString(16)}`;
     }).join(' ');
     super(`${why}; nothing was changed. Chip ${chip || 'unknown'}, partitions in hex sectors: ${short}`);
@@ -536,15 +536,15 @@ export class RockUsbMaskromLoader implements LoaderDevice {
         return;
       }
       onProgress(0);
-      let sent = false;
+      const first = { sent: false };
       try {
         await reading(() => downloadMaskromBoot(this.transport, ddr, usbplug, {
           sleep: this.sleep,
-          onProgress: (p) => { sent = true; onProgress(0.8 * p); },
+          onProgress: (p) => { first.sent = true; onProgress(0.8 * p); },
         }));
       } catch (e) {
         // the boot ROM of a panel that was just switched on takes this. What runs there instead is unknown: send it nothing
-        if (!sent && e instanceof LoaderStopped && e.cause instanceof ControlStalled) throw new LoaderStopped('warm', e.message, { cause: e.cause });
+        if (!first.sent && e instanceof LoaderStopped && e.cause instanceof ControlStalled) throw new LoaderStopped('warm', e.message, { cause: e.cause });
         throw e;
       }
       this.log('DDR and usbplug downloaded to RAM');

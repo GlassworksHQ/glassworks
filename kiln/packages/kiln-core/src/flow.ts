@@ -333,12 +333,12 @@ export class InstallFlow<A extends string, O, R, D extends LoaderDevice = FelDev
    */
   private async findOrAsk<T>(kind: AskKind, find: () => Promise<T | undefined>, request: () => Promise<T>, askAfterMs: number): Promise<T> {
     const stop = new AbortController();
-    let ended = false;
+    const over = { refused: false };
     const poll = (async (): Promise<T> => {
       while (!stop.signal.aborted) {
         const x = await find().catch(() => undefined);
         // it came after a refusal had ended this: nobody else has a link, so this one is let go of
-        if (x && ended) await (x as { close?: () => Promise<void> }).close?.().catch(() => {});
+        if (x && over.refused) await (x as { close?: () => Promise<void> }).close?.().catch(() => {});
         else if (x) return x;
         await this.sleep(1000);
       }
@@ -349,7 +349,7 @@ export class InstallFlow<A extends string, O, R, D extends LoaderDevice = FelDev
     let refuse: (e: LayoutMismatch) => void = () => {};
     const refused = new Promise<never>((_, reject) => { refuse = reject; });
     const pick = () => request().catch((e: unknown) => {
-      if (e instanceof LayoutMismatch && !this.recipe.fel.writes) { ended = true; refuse(e); }
+      if (e instanceof LayoutMismatch && !this.recipe.fel.writes) { over.refused = true; refuse(e); }
       throw e;
     });
     try {
