@@ -10,13 +10,19 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Path
+import android.graphics.Rect
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.StateListDrawable
+import android.os.Bundle
 import android.view.Gravity
 import android.view.KeyEvent
+import android.view.MotionEvent
 import android.view.View
+import android.view.ViewConfiguration
 import android.view.ViewGroup
+import android.view.accessibility.AccessibilityNodeInfo
 import android.widget.TextView
+import kotlin.math.abs
 import dev.glassworks.pane.SettingsItem
 import dev.glassworks.ui.Glass
 import dev.glassworks.ui.Inter
@@ -190,6 +196,7 @@ internal class PinPad(context: Context) : ViewGroup(context) {
         off.visibility = GONE
         delete.contentDescription = settingsText("settings.pin.delete")
         enter.contentDescription = settingsText("settings.nav.done")
+        scrollTo(0, 0)
         visibility = VISIBLE
     }
 
@@ -199,13 +206,18 @@ internal class PinPad(context: Context) : ViewGroup(context) {
         lock = null
         onEnter = {}
         removeCallbacks(tick)
+        scrollTo(0, 0)
         visibility = GONE
         light.turn(0, on = false, animate = false)
         light.release() // its picture isn't kept
     }
 
     /** A key of a keyboard; true when the pad took it. */
-    fun key(code: Int): Boolean {
+    fun key(code: Int, held: Boolean = false): Boolean {
+        when (code) {
+            // Held down, only Delete goes on.
+            in KeyEvent.KEYCODE_0..KeyEvent.KEYCODE_9, in KeyEvent.KEYCODE_NUMPAD_0..KeyEvent.KEYCODE_NUMPAD_9, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER -> if (held) return true
+        }
         when (code) {
             in KeyEvent.KEYCODE_0..KeyEvent.KEYCODE_9 -> press(code - KeyEvent.KEYCODE_0)
             in KeyEvent.KEYCODE_NUMPAD_0..KeyEvent.KEYCODE_NUMPAD_9 -> press(code - KeyEvent.KEYCODE_NUMPAD_0)
@@ -313,6 +325,110 @@ internal class PinPad(context: Context) : ViewGroup(context) {
     private var lineHeight = 0
     /** Vertical gap between [line] and [dots]; computed per layout pass (10..22 dp upright, 22 dp wide). */
     private var dotsGap = 0
+    /** Total laid-out height; exceeds viewport height only as a last resort when scrolling takes over. */
+    private var contentHeight = 0
+    internal val scrollRange: Int get() = (contentHeight - height).coerceAtLeast(0)
+    private val touchSlop = ViewConfiguration.get(context).scaledTouchSlop
+    private var dragging = false
+    private var downY = 0f
+    private var lastY = 0f
+
+    override fun computeVerticalScrollRange(): Int = contentHeight.coerceAtLeast(height)
+    override fun computeVerticalScrollExtent(): Int = height
+    override fun computeVerticalScrollOffset(): Int = scrollY
+
+    override fun onScrollChanged(l: Int, t: Int, oldl: Int, oldt: Int) {
+        super.onScrollChanged(l, t, oldl, oldt)
+        light.translationY = t.toFloat()
+    }
+
+    override fun onInterceptTouchEvent(ev: MotionEvent): Boolean {
+        if (scrollRange <= 0) return false
+        when (ev.actionMasked) {
+            MotionEvent.ACTION_DOWN -> { dragging = false; downY = ev.y; lastY = ev.y }
+            MotionEvent.ACTION_MOVE -> if (abs(ev.y - downY) > touchSlop) {
+                dragging = true
+                lastY = ev.y
+                parent?.requestDisallowInterceptTouchEvent(true)
+                return true
+            }
+            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> dragging = false
+        }
+        return false
+    }
+
+    override fun onTouchEvent(ev: MotionEvent): Boolean {
+        if (scrollRange <= 0) return super.onTouchEvent(ev)
+        when (ev.actionMasked) {
+            MotionEvent.ACTION_DOWN -> { downY = ev.y; lastY = ev.y; return true }
+            MotionEvent.ACTION_MOVE -> {
+                val dy = (lastY - ev.y).toInt()
+                lastY = ev.y
+                scrollTo(0, (scrollY + dy).coerceIn(0, scrollRange))
+                return true
+            }
+            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> dragging = false
+        }
+        return true
+    }
+
+    override fun onGenericMotionEvent(event: MotionEvent): Boolean {
+        if (scrollRange > 0 && event.action == MotionEvent.ACTION_SCROLL) {
+            val v = event.getAxisValue(MotionEvent.AXIS_VSCROLL)
+            if (v != 0f) {
+                scrollTo(0, (scrollY - (v * px(48f)).toInt()).coerceIn(0, scrollRange))
+                return true
+            }
+        }
+        return super.onGenericMotionEvent(event)
+    }
+
+    /** A remote or a keyboard goes to what may be off the glass. */
+    override fun requestChildFocus(child: View, focused: View) {
+        super.requestChildFocus(child, focused)
+        // Where it will stand is only known after the layout that's due.
+        if (isLayoutRequested) showFocus = true else show(child)
+    }
+
+    private var showFocus = false
+    private fun show(child: View) = requestChildRectangleOnScreen(child, Rect(0, 0, child.width, child.height), false)
+
+    /** TalkBack scrolls by what a scroller says it can do. */
+    override fun onInitializeAccessibilityNodeInfo(info: AccessibilityNodeInfo) {
+        super.onInitializeAccessibilityNodeInfo(info)
+        if (scrollRange <= 0) return
+        info.isScrollable = true
+        if (scrollY < scrollRange) info.addAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_SCROLL_FORWARD)
+        if (scrollY > 0) info.addAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_SCROLL_BACKWARD)
+    }
+
+    override fun performAccessibilityAction(action: Int, arguments: Bundle?): Boolean {
+        val by = when (action) {
+            AccessibilityNodeInfo.ACTION_SCROLL_FORWARD -> height / 2
+            AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD -> -height / 2
+            else -> return super.performAccessibilityAction(action, arguments)
+        }
+        val to = (scrollY + by).coerceIn(0, scrollRange)
+        if (to == scrollY) return false
+        scrollTo(0, to)
+        return true
+    }
+
+    override fun requestChildRectangleOnScreen(child: View, rectangle: Rect, immediate: Boolean): Boolean {
+        if (scrollRange <= 0 || child === light) return false
+        val top = child.top + rectangle.top
+        val bottom = child.top + rectangle.bottom
+        val pad = px(12f)
+        val target = when {
+            bottom + pad > scrollY + height -> bottom + pad - height
+            top - pad < scrollY -> top - pad
+            else -> return false
+        }.coerceIn(0, scrollRange)
+        if (target != scrollY) scrollTo(0, target)
+        return true
+    }
+
+    private fun leastSp(): Float = LEAST / resources.configuration.fontScale.coerceAtLeast(1f)
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         val w = MeasureSpec.getSize(widthMeasureSpec)
@@ -340,47 +456,88 @@ internal class PinPad(context: Context) : ViewGroup(context) {
         gapX = px(if (small) 8f else if (wide || !tight) 14f else 22f)
         gapY = px(if (small) 8f else if (wide || !tight) 14f else 10f)
         outTop = px((if (tight) (if (wide && !small) 26f else 12f) else 26f) - BAR_INSET_DP).coerceAtLeast(0)
-        size(heading, when { small -> 21f; tight && !wide -> 25f; else -> BIG })
+        val startHeadingSp = when { small -> 21f; tight && !wide -> 25f; else -> BIG }
+        size(heading, startHeadingSp)
         size(line, if (tight) 14f else 16f)
+        if (off.textSize != android.util.TypedValue.applyDimension(android.util.TypedValue.COMPLEX_UNIT_SP, OFF, resources.displayMetrics)) off.textSize = OFF
         for (t in listOf(heading, line)) t.gravity = if (wide) Gravity.START else Gravity.CENTER_HORIZONTAL
         val free = MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED)
         for (b in listOf(out, off)) b.measure(free, free)
         val foot = px(FOOT_DP + 14f)
+        val minSp = leastSp()
+        val leastKey = px(if (resources.configuration.fontScale > 1f) LEAST_KEY_DP else LOW_KEY_DP)
+        val minKey = minOf(leastKey, ((w - 2 * margin - 2 * gapX) / 3).coerceAtLeast(1))
         val textWidth: Int
         if (wide) {
             keySize = minOf(px(KEY_DP), (h - px(if (small) 14f else 20f) - foot - 3 * gapY) / 4, ((((w - 3 * margin) * 0.55f).toInt() - 2 * gapX) / 3).coerceAtLeast(px(LEAST_KEY_DP)))
-            textWidth = minOf(px(TEXT_DP), w - 3 * margin - grid())
-        } else textWidth = minOf(px(420f), w - 2 * margin)
+                .coerceAtLeast(leastKey)
+            textWidth = minOf(px(TEXT_DP), (w - 3 * margin - grid()).coerceAtLeast(px(80f)))
+        } else textWidth = minOf(px(420f), (w - 2 * margin).coerceAtLeast(px(80f)))
         val width = MeasureSpec.makeMeasureSpec(textWidth, MeasureSpec.EXACTLY)
-        heading.measure(width, free)
-        if (!wide) {
+        fun measureUprightHeading() {
+            heading.measure(width, free)
             // The name between the buttons when it fits there, else under them.
             val beside = w - 2 * (margin + maxOf(out.measuredWidth, if (off.visibility == VISIBLE) off.measuredWidth else 0) + px(10f))
-            between = heading.paint.measureText(heading.text.toString()) <= beside
+            between = beside > 0 && heading.paint.measureText(heading.text.toString()) <= beside
             if (between) heading.measure(MeasureSpec.makeMeasureSpec(beside, MeasureSpec.EXACTLY), free)
         }
+        if (wide) heading.measure(width, free) else measureUprightHeading()
         dots.measure(width, free)
         measureLine(width, textWidth)
         val baseDotsGap = px(if (small) 10f else if (wide || heading.textSize >= BIG * dp) 22f else 10f)
         dotsGap = baseDotsGap
-        // Beside the keys of a small screen a long line gets smaller rather than push what's under it off the glass or over the lamp.
+        // Beside the keys of a small screen a long line (and then the heading) gets smaller rather than push what's under it off the glass or over the lamp.
         var sp = if (tight) 14f else 16f
-        while (wide && sp > LEAST && wordsTop(h) + dotsTop(0) + dots.measuredHeight + under() > h - px(FOOT_DP + 5f)) {
-            sp -= 1f
+        while (wide && sp > minSp && wordsTop(h) + dotsTop(0) + dots.measuredHeight + under() > h - px(FOOT_DP + 5f)) {
+            sp = maxOf(sp - 1f, minSp)
             size(line, sp)
             measureLine(width, textWidth)
         }
+        var hSp = startHeadingSp
+        while (wide && hSp > minSp && wordsTop(h) + dotsTop(0) + dots.measuredHeight + under() > h - px(FOOT_DP + 5f)) {
+            hSp = maxOf(hSp - 1f, minSp)
+            size(heading, hSp)
+            heading.measure(width, free)
+        }
         if (!wide) {
-            keySize = minOf(px(if (tight) 70f else KEY_DP), (h - headTop() - headHeight() - px(10f) - foot - 3 * gapY) / 4, (w - 2 * margin - 2 * gapX) / 3)
+            fun uprightKeySize() = minOf(px(if (tight) 70f else KEY_DP), (h - headTop() - headHeight() - px(10f) - foot - 3 * gapY) / 4, (w - 2 * margin - 2 * gapX) / 3)
+            keySize = uprightKeySize()
+            // Upright: shrink the hint and then the heading before letting keys drop below LEAST_KEY_DP.
+            while (keySize < minKey && sp > minSp) {
+                sp = maxOf(sp - 1f, minSp)
+                size(line, sp)
+                measureLine(width, textWidth)
+                keySize = uprightKeySize()
+            }
+            while (keySize < minKey && hSp > minSp) {
+                hSp = maxOf(hSp - 1f, minSp)
+                size(heading, hSp)
+                measureUprightHeading()
+                keySize = uprightKeySize()
+            }
+            keySize = keySize.coerceAtLeast(minKey)
             // Give upright layouts (including phones) up to 22 dp between the hint line and dots from spare room only, never from the keys.
             val tall = 4 * keySize + 3 * gapY
             val spare = (h - headTop() - headHeight() - px(10f) - tall - foot).coerceAtLeast(0)
             dotsGap = baseDotsGap + minOf((px(22f) - baseDotsGap).coerceAtLeast(0), spare)
+            contentHeight = maxOf(h, headTop() + headHeight() + px(10f) + tall + foot)
+        } else {
+            val tall = 4 * keySize + 3 * gapY
+            val keysY = wideKeysTop(w, h, tall)
+            val wordsFoot = wordsTop(h) + dotsTop(0) + dots.measuredHeight + under()
+            contentHeight = maxOf(h, keysY + tall + foot, wordsFoot + px(FOOT_DP + 5f))
         }
         val k = MeasureSpec.makeMeasureSpec(keySize, MeasureSpec.EXACTLY)
-        keys.forEach { it.measure(k, k) }
+        keys.forEach { (it as Key).fitDigit(keySize); it.measure(k, k) }
         light.measure(MeasureSpec.makeMeasureSpec(w, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(h, MeasureSpec.EXACTLY))
         setMeasuredDimension(w, h)
+    }
+
+    /** Top of the keypad in [wide] layouts, keeping keys clear of [out] and the top edge. */
+    private fun wideKeysTop(w: Int, h: Int, tall: Int): Int {
+        val x = w - margin - grid()
+        val middle = ((h - px(FOOT_DP) - tall) / 2).coerceAtLeast(px(if (small) 10f else 14f))
+        return if (margin + out.measuredWidth > x) maxOf(middle, minOf(outTop + out.measuredHeight, h - px(FOOT_DP + 4f) - tall).coerceAtLeast(middle)) else middle
     }
 
     /** A square or nearly square glass with little room. */
@@ -406,64 +563,141 @@ internal class PinPad(context: Context) : ViewGroup(context) {
         gapY = px(if (small) 8f else 10f)
         outTop = px(if (small) 10f else 14f)
         val foot = px(FOOT_DP + 14f)
+        val minSp = leastSp()
         back.measure(exactly(px(BACK_DP)), exactly(px(BACK_DP)))
+        if (off.textSize != android.util.TypedValue.applyDimension(android.util.TypedValue.COMPLEX_UNIT_SP, OFF, resources.displayMetrics)) off.textSize = OFF
         off.measure(free, free)
         for (t in listOf(heading, line)) t.gravity = if (small) Gravity.START else Gravity.CENTER_HORIZONTAL
         val room: Int
+        var headingWidth: Int
+        var headingUnderButtons = false
+        var headingSp: Float
         if (small) {
             keySize = minOf((h - px(14f) - foot - 3 * gapY) / 4, ((((w - 3 * margin) * 0.55f).toInt() - 2 * gapX) / 3).coerceAtLeast(px(LEAST_KEY_DP)))
-            room = w - 3 * margin - grid()
+                .coerceAtLeast(px(LEAST_KEY_DP))
+            room = (w - 3 * margin - grid()).coerceAtLeast(px(60f))
             nameLeft = margin
             nameTop = outTop + back.measuredHeight + px(AIR_DP)
-            fit(heading, 21f) { t -> t.text.split(' ').all { t.paint.measureText(it) <= room } }
+            headingWidth = room
+            headingSp = fit(heading, 21f) { t, _ -> t.text.split(' ').all { t.paint.measureText(it) <= room } }
             heading.measure(exactly(room), free)
+            if (off.visibility == VISIBLE && off.measuredWidth > room) {
+                var offSp = OFF
+                while (offSp > minSp && off.measuredWidth > room) {
+                    offSp = maxOf(offSp - 1f, minSp)
+                    off.textSize = offSp
+                    off.measure(free, free)
+                }
+            }
         } else {
-            room = minOf(px(440f), w - 2 * margin)
+            room = minOf(px(440f), (w - 2 * margin).coerceAtLeast(px(80f)))
             // In the middle of the glass, or of what the two buttons leave.
             val left = margin + back.measuredWidth + px(BESIDE_DP)
             val right = if (off.visibility == VISIBLE) margin + off.measuredWidth + px(BESIDE_DP) else left
-            fun name() = heading.paint.measureText(heading.text.toString())
-            // Rather a little smaller than beside the middle the dots stand in.
-            fit(heading, 27f) { it.textSize < 23.5f * resources.displayMetrics.scaledDensity || name() <= w - 2 * maxOf(left, right) }
-            val middle = name() <= w - 2 * maxOf(left, right)
-            if (!middle) fit(heading, 27f) { name() <= w - left - right }
-            nameLeft = if (middle) maxOf(left, right) else left
-            heading.measure(exactly(w - nameLeft - if (middle) nameLeft else right), free)
-            nameTop = outTop + (back.measuredHeight - heading.measuredHeight) / 2
+            if (w - left - right < px(80f)) {
+                headingUnderButtons = true
+                nameLeft = (w - room) / 2
+                headingWidth = room
+                headingSp = fit(heading, 27f) { t, _ -> t.text.split(' ').all { t.paint.measureText(it) <= room } }
+                heading.measure(exactly(room), free)
+                nameTop = outTop + maxOf(back.measuredHeight, if (off.visibility == VISIBLE) off.measuredHeight else 0) + px(6f)
+            } else {
+                fun name() = heading.paint.measureText(heading.text.toString())
+                // Rather a little smaller than beside the middle the dots stand in.
+                headingSp = fit(heading, 27f) { _, sp -> sp < 23.5f || name() <= w - 2 * maxOf(left, right) }
+                val middle = name() <= w - 2 * maxOf(left, right)
+                if (!middle) headingSp = fit(heading, 27f) { _, _ -> name() <= w - left - right }
+                nameLeft = if (middle) maxOf(left, right) else left
+                headingWidth = w - nameLeft - if (middle) nameLeft else right
+                heading.measure(exactly(headingWidth), free)
+                nameTop = outTop + (back.measuredHeight - heading.measuredHeight) / 2
+            }
         }
-        // Above the keys it's at the same height whatever the name's size, clear of the buttons beside that.
-        lineAt = if (small) nameTop + heading.measuredHeight + px(AIR_DP)
-            else maxOf(nameTop + heading.measuredHeight + px(AIR_DP), outTop + px(LINE_DP), outTop + (back.measuredHeight + off.measuredHeight) / 2)
-        size(line, WORDS)
-        val slot = briefs.maxOfOrNull { high(it, room) } ?: 0
-        dotsAt = lineAt + slot + px(AIR_DP)
+        fun placeLineAndDots(slotPx: Int) {
+            // Above the keys it's at the same height whatever the name's size, clear of the buttons beside that.
+            lineAt = if (small) nameTop + heading.measuredHeight + px(AIR_DP)
+                else maxOf(nameTop + heading.measuredHeight + px(AIR_DP), outTop + px(LINE_DP), outTop + (back.measuredHeight + off.measuredHeight) / 2)
+            dotsAt = lineAt + slotPx + px(AIR_DP)
+        }
+        var lineSp = WORDS
+        size(line, lineSp)
+        var slot = briefs.maxOfOrNull { high(it, room) } ?: 0
+        placeLineAndDots(slot)
         dots.measure(exactly(room), free)
-        val dotsFoot = dotsAt + dots.measuredHeight
+        var dotsFoot = dotsAt + dots.measuredHeight
         if (!small) {
-            keySize = minOf(px(70f), (h - dotsFoot - px(20f) - foot - 3 * gapY) / 4, (w - 2 * margin - 2 * gapX) / 3)
-            keysAt = dotsFoot + px(20f) + (h - dotsFoot - px(20f) - foot - 4 * keySize - 3 * gapY).coerceAtLeast(0) / 2
-        } else keysAt = ((h - px(FOOT_DP) - 4 * keySize - 3 * gapY) / 2).coerceAtLeast(px(10f))
+            var keysGap = px(20f)
+            val minKey = minOf(px(LEAST_KEY_DP), ((w - 2 * margin - 2 * gapX) / 3).coerceAtLeast(1))
+            fun squareKeySize() = minOf(px(70f), (h - dotsFoot - keysGap - foot - 3 * gapY) / 4, (w - 2 * margin - 2 * gapX) / 3)
+            keySize = squareKeySize()
+            while (keySize < minKey && lineSp > minSp) {
+                lineSp = maxOf(lineSp - 1f, minSp)
+                size(line, lineSp)
+                slot = briefs.maxOfOrNull { high(it, room) } ?: 0
+                placeLineAndDots(slot)
+                dotsFoot = dotsAt + dots.measuredHeight
+                keySize = squareKeySize()
+            }
+            while (keySize < minKey && headingSp > minSp) {
+                headingSp = maxOf(headingSp - 1f, minSp)
+                size(heading, headingSp)
+                heading.measure(exactly(headingWidth), free)
+                if (!headingUnderButtons) nameTop = outTop + (back.measuredHeight - heading.measuredHeight) / 2
+                placeLineAndDots(slot)
+                dotsFoot = dotsAt + dots.measuredHeight
+                keySize = squareKeySize()
+            }
+            if (keySize < minKey) {
+                keysGap = px(AIR_DP)
+                keySize = squareKeySize()
+            }
+            keySize = keySize.coerceAtLeast(minKey)
+            keysAt = dotsFoot + keysGap + (h - dotsFoot - keysGap - foot - 4 * keySize - 3 * gapY).coerceAtLeast(0) / 2
+            contentHeight = maxOf(h, keysAt + 4 * keySize + 3 * gapY + foot)
+        } else {
+            fun leftBottom() = dotsAt + dots.measuredHeight + if (off.visibility == VISIBLE) px(4f) + off.measuredHeight else 0
+            while (leftBottom() > h - foot && lineSp > minSp) {
+                lineSp = maxOf(lineSp - 1f, minSp)
+                size(line, lineSp)
+                slot = briefs.maxOfOrNull { high(it, room) } ?: 0
+                placeLineAndDots(slot)
+            }
+            while (leftBottom() > h - foot && headingSp > minSp) {
+                headingSp = maxOf(headingSp - 1f, minSp)
+                size(heading, headingSp)
+                heading.measure(exactly(headingWidth), free)
+                placeLineAndDots(slot)
+            }
+            keysAt = ((h - px(FOOT_DP) - 4 * keySize - 3 * gapY) / 2).coerceAtLeast(px(10f))
+            contentHeight = maxOf(h, leftBottom() + foot, keysAt + 4 * keySize + 3 * gapY + foot)
+        }
         // More than the line's room: the dots make way, and the words get as small as they must.
         val long = high(line.text, room) > slot
         dots.visibility = if (long || lock != null && waiting() && !busy) INVISIBLE else VISIBLE
         val floor = when {
             !small -> keysAt - px(AIR_DP)
-            off.visibility == VISIBLE -> h - foot - off.measuredHeight
-            else -> h - foot
+            off.visibility == VISIBLE -> maxOf(h, contentHeight) - foot - off.measuredHeight - px(4f)
+            else -> maxOf(h, contentHeight) - foot
         }
-        fit(line, WORDS) { high(it.text, room) <= if (long) floor - lineAt else slot }
+        fit(line, lineSp) { t, _ -> high(t.text, room) <= if (long) (floor - lineAt).coerceAtLeast(0) else slot }
         line.measure(exactly(room), free)
-        exactly(keySize).let { k -> keys.forEach { it.measure(k, k) } }
+        if (small && off.visibility == VISIBLE) {
+            val offTop = if (dots.visibility == VISIBLE) dotsAt + dots.measuredHeight + px(4f)
+                else maxOf(dotsAt + dots.measuredHeight + px(4f), lineAt + line.measuredHeight + px(4f))
+            contentHeight = maxOf(contentHeight, offTop + off.measuredHeight + foot)
+        }
+        exactly(keySize).let { k -> keys.forEach { (it as Key).fitDigit(keySize); it.measure(k, k) } }
         light.measure(exactly(w), exactly(h))
         setMeasuredDimension(w, h)
     }
 
-    /** [t] as large as [fits] allows, from [from] sp down to [LEAST] dp: with larger text in Android's settings there's more to give. */
-    private fun fit(t: TextView, from: Float, fits: (TextView) -> Boolean) {
+    /** [t] as large as [fits] allows, from [from] sp down to [LEAST] dp: with larger text in Android's settings there's more to give. The size it came to, in sp. */
+    private fun fit(t: TextView, from: Float, fits: (TextView, sp: Float) -> Boolean): Float {
         val least = LEAST / resources.configuration.fontScale.coerceAtLeast(1f)
         var sp = from
         size(t, sp)
-        while (sp > least && !fits(t)) { sp = maxOf(sp - 1f, least); size(t, sp) }
+        while (sp > least && !fits(t, sp)) { sp = maxOf(sp - 1f, least); size(t, sp) }
+        return sp
     }
 
     /** How high [text] is as the line under the name, [width] px wide. */
@@ -508,7 +742,11 @@ internal class PinPad(context: Context) : ViewGroup(context) {
             put(heading, nameLeft, nameTop)
             put(line, if (small) margin else (w - line.measuredWidth) / 2, lineAt)
             put(dots, if (small) margin else (w - dots.measuredWidth) / 2, dotsAt)
-            if (small) put(off, margin, dotsAt + dots.measuredHeight + px(4f)) else put(off, w - margin - off.measuredWidth, outTop + (back.measuredHeight - off.measuredHeight) / 2)
+            if (small) {
+                val offTop = if (dots.visibility == VISIBLE) dotsAt + dots.measuredHeight + px(4f)
+                    else maxOf(dotsAt + dots.measuredHeight + px(4f), lineAt + line.measuredHeight + px(4f))
+                put(off, margin, offTop)
+            } else put(off, w - margin - off.measuredWidth, outTop + (back.measuredHeight - off.measuredHeight) / 2)
             val left = if (small) w - margin - grid() else (w - grid()) / 2
             keys.forEachIndexed { i, v -> put(v, left + (i % 3) * (keySize + gapX), keysAt + (i / 3) * (keySize + gapY)) }
             return stand(w, h)
@@ -520,9 +758,7 @@ internal class PinPad(context: Context) : ViewGroup(context) {
         if (wide) {
             top = wordsTop(h)
             x = w - margin - grid()
-            val middle = ((h - px(FOOT_DP) - tall) / 2).coerceAtLeast(px(if (small) 10f else 14f))
-            // On a small square the button at the top reaches as far as the keys: they start under it.
-            y = if (margin + out.measuredWidth > x) maxOf(middle, minOf(outTop + out.measuredHeight, h - px(FOOT_DP + 4f) - tall)) else middle
+            y = wideKeysTop(w, h, tall)
             put(off, margin, dotsTop(top) + dots.measuredHeight + under() - off.measuredHeight + px(BAR_INSET_DP))
         } else {
             // What room is left goes over the words, under them and under the keys alike.
@@ -541,7 +777,11 @@ internal class PinPad(context: Context) : ViewGroup(context) {
 
     /** The lamp at the foot of the glass, its light as wide as that: the mock-up's three shapes, and those between them. */
     private fun stand(w: Int, h: Int) {
+        val clamped = scrollY.coerceIn(0, (contentHeight - h).coerceAtLeast(0))
+        if (clamped != scrollY) scrollTo(0, clamped)
+        if (showFocus) { showFocus = false; focusedChild?.let(::show) }
         light.layout(0, 0, w, h)
+        light.translationY = scrollY.toFloat()
         val wide = w >= h * 1.2f
         val high = if (wide) h * 0.94f else minOf(h * 0.83f, w * 0.95f)
         val size = LitPage.Light(width = minOf(w / dp * if (wide) 0.26f else 0.32f, 280f), wide = w / dp * if (wide) 1.42f else 1.6f, high = high / dp, under = UNDER_DP)
@@ -593,6 +833,16 @@ internal class PinPad(context: Context) : ViewGroup(context) {
             }
         }
 
+        /** With large text a digit stays inside its key; at normal text size it is 27 sp in every key. */
+        fun fitDigit(keyPx: Int) {
+            if (glyph != null) return
+            val want = android.util.TypedValue.applyDimension(android.util.TypedValue.COMPLEX_UNIT_SP, 27f, resources.displayMetrics)
+            val target = if (resources.configuration.fontScale > 1f) minOf(want, keyPx * 0.62f).coerceAtLeast(1f) else want
+            if (textSize == target) return
+            setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, target)
+            typeface = Inter.typeface(context, Inter.LIGHT, target / dp)
+        }
+
         override fun getAccessibilityClassName(): CharSequence = android.widget.Button::class.java.name
 
         override fun onDraw(canvas: Canvas) {
@@ -642,10 +892,14 @@ internal class PinPad(context: Context) : ViewGroup(context) {
         const val KEY_DP = 76f
         /** A finger needs this much, also on the smallest square. */
         const val LEAST_KEY_DP = 48f
+        /** In a low window at normal text size they may be this small before the pad scrolls: better a little smaller and all there. */
+        const val LOW_KEY_DP = 40f
         /** The words and the keys of a wide screen together, and the words alone. */
         const val SPAN_DP = 820f
         const val TEXT_DP = 370f
         const val BIG = 42f
+        /** The button that turns the PIN off: [Glass.ghost]'s own. */
+        const val OFF = Glass.BUTTON_SP
         const val TARGET_DP = 64f
         /** The lamp above the foot of the glass. */
         const val FOOT_DP = 16f

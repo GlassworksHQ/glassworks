@@ -7,10 +7,12 @@ package dev.glassworks.camera
 import android.app.Application
 import android.content.Context
 import android.view.View
+import dev.glassworks.pane.AsksAndroid
 import dev.glassworks.pane.SettingsItem
 import dev.glassworks.pane.SetupCard
 import dev.glassworks.pane.SetupHost
 import dev.glassworks.pane.paneSections
+import dev.glassworks.platform.PermissionAnswer
 import dev.glassworks.ui.Mockup
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -95,7 +97,7 @@ class CameraSetupTest {
     @Test fun allowAsksAndKeepsTheUseThenARefusalOffersToTurnItOff() {
         val r = Rig()
         r.def.switch.on = true
-        val activity = Mockup.activity()
+        val activity = asking()
         val screen = r.def.setupSteps.single().screen(activity, r.host())
         val card = Card()
         screen.bind(card, entered = true)
@@ -104,13 +106,78 @@ class CameraSetupTest {
         card.pick(1)
         card.primary!!()
         assertEquals("the picked use is kept", CameraUse.PRESENCE_AND_SNAPSHOTS, r.def.prefs.use)
-        val asked = shadowOf(activity).lastRequestedPermission
-        assertEquals(listOf(android.Manifest.permission.CAMERA), asked.requestedPermissions.toList())
+        assertEquals(listOf(listOf(android.Manifest.permission.CAMERA)), activity.asked)
+        screen.bind(card, entered = false)
+        assertEquals("nothing's said behind Android's question", SetupCard.Tone.MUTED, card.status?.second)
+        assertNull(card.secondary)
+        activity.answer(PermissionAnswer.NO)
         screen.bind(card, entered = false)
         assertEquals(SetupCard.Tone.ROSE, card.status?.second)
         card.secondary!!()
         assertFalse("Turn the camera off", r.def.switch.on)
         assertEquals(1, r.next)
+    }
+
+    /** Back, or a tap beside the question: nobody said no, so nothing is red and the button asks again. */
+    @Test fun closingAndroidsQuestionIsNotANo() {
+        val r = Rig()
+        r.def.switch.on = true
+        val activity = asking()
+        val screen = r.def.setupSteps.single().screen(activity, r.host())
+        val card = Card()
+        screen.bind(card, entered = true)
+        repeat(3) { i ->
+            card.primary!!()
+            assertEquals(i + 1, activity.asked.size)
+            activity.answer(PermissionAnswer.CLOSED)
+            screen.bind(card, entered = false)
+            assertEquals(CameraSetupStep.ALLOW, card.primaryText)
+            assertEquals(SetupCard.Tone.MUTED, card.status?.second)
+            assertNull(shadowOf(activity).nextStartedActivity)
+        }
+        assertNotNull("there's a way on without it", card.secondary)
+    }
+
+    /** Android asks no more: its settings open, and only then. The next tap asks first, all the same. */
+    @Test fun whereAndroidShowsNoQuestionItsSettingsOpen() {
+        val r = Rig()
+        r.def.switch.on = true
+        val activity = asking()
+        val screen = r.def.setupSteps.single().screen(activity, r.host())
+        val card = Card()
+        screen.bind(card, entered = true)
+        card.primary!!()
+        activity.answer(PermissionAnswer.NO)
+        screen.bind(card, entered = false)
+        assertEquals("after the first no Android asks once more", CameraSetupStep.ALLOW, card.primaryText)
+        assertNull(shadowOf(activity).nextStartedActivity)
+        repeat(2) {
+            card.primary!!()
+            assertNull("not before Android's answer", shadowOf(activity).nextStartedActivity)
+            activity.answer(PermissionAnswer.NOT_SHOWN)
+            val launched = shadowOf(activity).nextStartedActivity
+            assertEquals(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, launched?.action)
+            assertEquals("package:${activity.packageName}", launched?.dataString)
+            screen.bind(card, entered = false)
+            assertEquals(CameraSetupStep.OPEN_SETTINGS, card.primaryText)
+            assertEquals(SetupCard.Tone.ROSE, card.status?.second)
+        }
+        // Set to ask every time there: the question comes, and it's allowed.
+        card.primary!!()
+        r.allowed = true
+        activity.answer(null)
+        screen.bind(card, entered = false)
+        assertEquals("Continue", card.primaryText)
+    }
+
+    private fun asking() = org.robolectric.Robolectric.buildActivity(Asking::class.java).setup().get()
+
+    /** The panel's activity, as far as a step asks it. */
+    class Asking : android.app.Activity(), AsksAndroid {
+        val asked = ArrayList<List<String>>()
+        private var done: ((PermissionAnswer?) -> Unit)? = null
+        override fun askAndroid(permissions: List<String>, done: (PermissionAnswer?) -> Unit) { asked += permissions; this.done = done }
+        fun answer(why: PermissionAnswer?) = done!!(why)
     }
 
     @Test fun onceAllowedItContinues() {
@@ -134,7 +201,9 @@ class CameraSetupTest {
         screen.bind(card, entered = true)
         card.pick(1)
         card.primary!!()
+        screen.bind(card, entered = false)
         assertFalse(r.def.prefs.useChosen)
+        assertEquals("preview keeps Allow instead of switching to Open settings", CameraSetupStep.ALLOW, card.primaryText)
         assertNull("Android isn't asked", shadowOf(activity).lastRequestedPermission)
     }
 

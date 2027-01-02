@@ -28,6 +28,7 @@ import java.io.IOException
 import java.nio.file.Files
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CountDownLatch
+import java.util.concurrent.FutureTask
 import java.util.concurrent.TimeUnit
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -516,7 +517,7 @@ class RelayPaneTest {
         val driver = object : RelayDriver {
             override fun read(): Boolean {
                 readEntered.countDown()
-                finishRead.await(5, TimeUnit.SECONDS)
+                check(finishRead.await(15, TimeUnit.SECONDS)) { "refresh was never released" }
                 return hwState
             }
             override fun write(on: Boolean): Boolean {
@@ -525,14 +526,23 @@ class RelayPaneTest {
             }
         }
         val p = RelayPane(ctx, driver, FakeInput(), null, poll = null, leds = leds())
-        val refreshThread = Thread { p.refresh() }.apply { start() }
-        assertTrue(readEntered.await(5, TimeUnit.SECONDS))
-        val writeThread = Thread { p.setRelay(true) }.apply { start() }
-        // Give setRelay time to reach the lock, then release refresh's hardware read.
-        Thread.sleep(30)
-        finishRead.countDown()
-        refreshThread.join(5_000)
-        writeThread.join(5_000)
+        val refresh = FutureTask { p.refresh() }
+        val write = FutureTask { p.setRelay(true) }
+        val writer = Thread(write)
+        Thread(refresh).start()
+        try {
+            assertTrue(readEntered.await(5, TimeUnit.SECONDS))
+            writer.start()
+            val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5)
+            while (writer.state != Thread.State.BLOCKED) {
+                assertTrue("writer did not reach RelayPane lock", writer.isAlive && System.nanoTime() < deadline)
+                Thread.sleep(1)
+            }
+        } finally {
+            finishRead.countDown()
+        }
+        refresh.get(5, TimeUnit.SECONDS)
+        write.get(5, TimeUnit.SECONDS)
         assertEquals("write must win over concurrent refresh", true, p.relayOn)
         assertEquals(true, hwState)
     }

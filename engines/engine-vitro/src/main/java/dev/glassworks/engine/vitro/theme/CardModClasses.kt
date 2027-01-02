@@ -109,7 +109,7 @@ internal object CardModClasses {
      * What a theme's `card-mod-card` says about any card, as rules for `ha-card` in their order. card-mod 4.2.1 puts the sheet beside
      * each `ha-card`, in the same shadow root (patch/ha-card.ts, patch/hui-card.ts), so a rule counts here when it ends at the card
      * itself ([everyCard]): not one for a layer or a text in it, a touched card, or some cards only (#4385). `@supports` counts as if
-     * the browser has it. `@media` doesn't: what themes ask there (hover, more contrast, less transparency) isn't so on a panel.
+     * the browser has it. `@media` queries Vitro reads are resolved beforehand ([CssMedia.resolveTheme]); any other stays skipped.
      */
     fun defaults(theme: String): String {
         if ('{' !in theme) return theme
@@ -197,9 +197,9 @@ internal object CardModClasses {
     }
 
     fun select(theme: String?, local: String?, mod: JSONObject?, card: JSONObject?, sheet: ThemeCardSheet? = null): String? {
-        // Plain theme declarations still compete with matched rules, including !important.
+        // Plain theme declarations still compete with matched rules and cards' own resets, including !important.
         if (theme?.let(::hasClassTest) != true && local?.let(::hasClassTest) != true &&
-            (local == null || theme?.contains('!') != true)) return sheet?.withProperties(local) ?: local
+            theme?.contains('!') != true) return sheet?.withProperties(local) ?: local
         val result = collect(theme, local, mod, card)
         // An empty local result resets styles from a previous template render.
         return result.takeUnless { local == null && it.isEmpty() }

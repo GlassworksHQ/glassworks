@@ -110,6 +110,8 @@
   "settings.labs.shown": "På skärmen nu",
   "settings.labs.title": "Information om Vitro",
   "settings.labs.views": "Varje vy",
+  "settings.labs.subview": "Undervy",
+  "settings.labs.hidden": "Dold",
   "settings.labs.vitro": "Vitro (Beta)",
   "settings.labs.waiting": "När Vitro visar en vy står det här hur den ritas.",
   "settings.log.title": "Logg",

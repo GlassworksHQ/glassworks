@@ -17,9 +17,11 @@ import dev.glassworks.engine.vitro.data.HaRelease
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.theme.CardModBorderSides
+import dev.glassworks.engine.vitro.theme.CardModClasses
 import dev.glassworks.engine.vitro.theme.CardModStyle
 import dev.glassworks.engine.vitro.theme.CssBackground
 import dev.glassworks.engine.vitro.theme.ResolvedTheme
+import dev.glassworks.engine.vitro.theme.ThemeResolver
 import kotlin.math.roundToInt
 
 /** One built card surface: its background drawable, whether its corners ask to clip, and each side's border width (px). */
@@ -93,10 +95,36 @@ internal fun stripDrawableRadius(drawable: Drawable?) {
 }
 
 /**
+ * A card's own no-surface reset (`.text-only`, `.no-background`, `.content-only`, `ha-card.hide-background`,
+ * `ha-card.--group`), with `border-style: none` spelled out so the border reader cascades width, style and color.
+ */
+internal const val NO_SURFACE_CSS = "ha-card{background:none;border:none;border-style:none;box-shadow:none}"
+
+/**
+ * Places [NO_SURFACE_CSS] in [style] at the card's adopted-sheet specificity so plain `ha-card` rules lose unless
+ * `!important` beats it. When [classOnly] is true (a single-class adopted rule like `.text-only` / `.no-background` /
+ * `.content-only`, specificity `(0,1,0)`), matched `ha-card.<class>` rules (`(0,1,1)`) still win by specificity; when
+ * false (`ha-card.hide-background`, `ha-card.--group`, specificity `(0,1,1)`), only `!important` wins.
+ */
+internal fun withNoSurfaceCss(style: String?, classOnly: Boolean = true): String? {
+    if (style == null) return null
+    if (!classOnly) return "$style\n$NO_SURFACE_CSS"
+    var split = -1
+    ThemeResolver.forEachRule(style) { selector, _, start, _ ->
+        if (split < 0 && CardModClasses.CLASS_CARD_SELECTOR in selector) {
+            split = style.lastIndexOf('}', start - 1) + 1
+        }
+    }
+    return if (split < 0) "$style\n$NO_SURFACE_CSS"
+    else "${style.substring(0, split)}\n$NO_SURFACE_CSS\n${style.substring(split)}"
+}
+
+/**
  * Builds the transparent surface for a card held by `stack-in-card` (`keep.background == false`): `background: transparent`
- * inline beats `card_mod`'s fill, while the card keeps its border (the theme's or its `card_mod`'s). When [keepRadius]
- * is true (`keep.border_radius == true`), the card also keeps its rounded border instead of squaring corners to `0px`.
- * A card whose own style has no border (a text-only Markdown card's `.text-only`) stays without one ([surfaceDropped]).
+ * inline beats `card_mod`'s normal fill, while `!important` background or border-radius overrides the inline reset, as in CSS.
+ * When [keepRadius] is true (`keep.border_radius == true`), the card also keeps its rounded border instead of squaring
+ * corners to `0px`. A card whose own style has no border (a text-only Markdown card's `.text-only`) stays without one
+ * ([surfaceDropped]) unless `!important` brought one back.
  */
 internal fun buildSeamlessSurface(
     mod: CardModStyle,
@@ -104,8 +132,13 @@ internal fun buildSeamlessSurface(
     dp: Float,
     surfaceDropped: Boolean,
     keepRadius: Boolean,
+    css: String? = null,
 ): SurfaceAppearance {
-    val radiusPx = if (keepRadius) (mod.borderRadiusDp ?: theme.cardBorderRadiusDp) * dp else 0f
+    val effectiveKeepRadius = keepRadius || hasImportantProp(css, "border-radius")
+    if (hasImportantProp(css, IMPORTANT_BG_PROPS)) {
+        return buildCardModSurface(mod, theme, dp, cardModSurfaceOnly = false, stripRadius = !effectiveKeepRadius)
+    }
+    val radiusPx = if (effectiveKeepRadius) (mod.borderRadiusDp ?: theme.cardBorderRadiusDp) * dp else 0f
     val sides = if (surfaceDropped) null else sideBorders(mod, theme, dp)
     if (sides != null && !uniformBorders(sides)) {
         val (widths, colors) = sides

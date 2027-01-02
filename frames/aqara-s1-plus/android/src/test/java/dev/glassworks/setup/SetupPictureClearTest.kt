@@ -10,6 +10,7 @@ import android.graphics.RectF
 import android.view.View
 import android.widget.TextView
 import dev.glassworks.i18n.Language
+import dev.glassworks.testing.EndsScreens
 import dev.glassworks.ui.Mockup
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -19,6 +20,8 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import org.junit.Rule
+import dev.glassworks.ui.LightInPlace
 
 /**
  * The picture on setup's radio pages has the room over the words, or beside them. The devices around the stack and their
@@ -28,6 +31,8 @@ import org.robolectric.annotation.GraphicsMode
 @Config(sdk = [34], application = Application::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class SetupPictureClearTest {
+    @get:Rule val screens = EndsScreens()
+    @get:Rule val light = LightInPlace()
     @Before fun font() = Mockup.interFromSources()
     @After fun language() = Language.setProfile(null)
 
@@ -52,6 +57,7 @@ class SetupPictureClearTest {
             if (r.left < 0 || r.top < 0 || r.right > on.w || r.bottom > on.h) wrong += "$at: a device $r is past the edge"
             for (o in tiles.drop(i + 1)) if (RectF.intersects(r, o)) wrong += "$at: two devices lie over each other"
         }
+        screens.end()
         return wrong
     }
 

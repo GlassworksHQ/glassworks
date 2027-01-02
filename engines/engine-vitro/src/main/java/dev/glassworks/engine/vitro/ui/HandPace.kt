@@ -107,39 +107,54 @@ internal class HandPace(private val page: VitroView) {
 
     /** Whether a card's place is in view and empty. The highest one is made next, but for one of a row that comes in one go. */
     private fun emptyOneFirst(b: SlicedBuild, scroll: ViewGroup): Boolean {
-        if (!emptyInView(b, scroll)) return false
+        val (at, y) = highest(b, scroll) ?: return false
+        if (y - scroll.scrollY - scroll.height > -EMPTY_DP * page.resources.displayMetrics.density) return false
         val steps = b.steps
-        val at = highest(b, scroll)
         if (at > 0 && !steps[at].joinsNext && !steps[at - 1].joinsNext) steps.addFirst(steps.removeAt(at))
         return true
     }
 
     /** How far below what's seen the first card still to come has its place, px. */
     internal fun ahead(b: SlicedBuild, scroll: ViewGroup): Int =
-        if (b.steps.isEmpty()) Int.MAX_VALUE else topOf(b.steps[highest(b, scroll)], scroll) - scroll.scrollY - scroll.height
+        highest(b, scroll)?.let { (_, y) -> y - scroll.scrollY - scroll.height } ?: Int.MAX_VALUE
 
-    /** Which of the next steps has the highest place. */
-    private fun highest(b: SlicedBuild, scroll: ViewGroup): Int =
-        (0 until minOf(b.steps.size, LOOK_AT)).minByOrNull { topOf(b.steps[it], scroll) } ?: 0
+    /** Which of the next steps has the highest place, and its top in the page; null when every one is in a hidden section. */
+    private fun highest(b: SlicedBuild, scroll: ViewGroup): Pair<Int, Int>? {
+        var bestAt = -1
+        var bestTop = Int.MAX_VALUE
+        for (i in 0 until minOf(b.steps.size, LOOK_AT)) {
+            val y = topOf(b.steps[i], scroll) ?: continue
+            if (y < bestTop) {
+                bestTop = y
+                bestAt = i
+            }
+        }
+        return if (bestAt < 0) null else bestAt to bestTop
+    }
 
-    private fun topOf(step: CardStep, scroll: ViewGroup): Int {
+    private fun topOf(step: CardStep, scroll: ViewGroup): Int? {
         val content = scroll.getChildAt(0)
         val slot = step.slot
         return if (content == null || slot == null) scroll.scrollY + scroll.height else topIn(content, slot)
     }
 
-    /** Where [slot] is in [content]: one that takes no place yet, under the last card before it that is laid out. */
-    private fun topIn(content: View, slot: View): Int {
+    /**
+     * Where [slot] is in [content]: one that takes no place yet, under the last card before it that is laid out.
+     * Null when a view around [slot] up to [content] is [View.GONE] (a hidden section: its slots have no place).
+     */
+    private fun topIn(content: View, slot: View): Int? {
         val parent = slot.parent as? ViewGroup ?: return 0
-        var y = if (slot.visibility != View.GONE) slot.top else {
-            (parent.indexOfChild(slot) - 1 downTo 0).map(parent::getChildAt).firstOrNull { it.visibility != View.GONE && it.height > 0 }?.bottom ?: 0
-        }
+        var ancestorY = 0
         var v: View = parent
         while (v !== content) {
-            y += v.top
+            if (v.visibility == View.GONE) return null
+            ancestorY += v.top
             v = v.parent as? View ?: return 0
         }
-        return y
+        val y = if (slot.visibility != View.GONE) slot.top else {
+            (parent.indexOfChild(slot) - 1 downTo 0).map(parent::getChildAt).firstOrNull { it.visibility != View.GONE && it.height > 0 }?.bottom ?: 0
+        }
+        return ancestorY + y
     }
 
     companion object {

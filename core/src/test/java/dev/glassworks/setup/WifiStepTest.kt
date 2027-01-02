@@ -133,6 +133,13 @@ class WifiStepTest {
         assertEquals("0:00", WifiStep.clock(-5))
         assertEquals("0:01", WifiStep.clock(1))
         assertEquals("1:05", WifiStep.clock(65_000))
+        val prev = java.util.Locale.getDefault()
+        try {
+            java.util.Locale.setDefault(java.util.Locale.forLanguageTag("ar-EG"))
+            assertEquals("follows app language, no mixed-script digits", "1:05", WifiStep.clock(65_000))
+        } finally {
+            java.util.Locale.setDefault(prev)
+        }
     }
 
     @Test

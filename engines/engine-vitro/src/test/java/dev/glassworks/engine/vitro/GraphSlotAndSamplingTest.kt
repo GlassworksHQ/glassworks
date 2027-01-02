@@ -36,12 +36,14 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.util.concurrent.TimeUnit
 import kotlin.math.abs
+import org.junit.Rule
 
 /** Graph cards in a fixed grid slot, and the statistics chart's down-sampling off the main thread. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = Application::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class GraphSlotAndSamplingTest {
+    @get:Rule val graphWork = GraphWorkDrainRule()
     private val context: Context = org.robolectric.RuntimeEnvironment.getApplication()
 
     // --- fixed slots -----------------------------------------------------------------------------------------------

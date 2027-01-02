@@ -168,7 +168,11 @@ class GeckoBehaviourPinTest {
     // ---- startup: the process-wide engine, the prefs it starts with, the first session
 
     @Test
-    fun `startup creates the runtime, opens one session, adds the helper and loads the dashboard`() = harness().use { h ->
+    fun `startup creates the runtime, opens one session, adds the helper and loads the dashboard`() = harness(prefs = {
+        assertNull(GeckoPinHarness.haAuthPrefs())
+        configured(it)
+    }).use { h ->
+        assertEquals(dash, GeckoPinHarness.haAuthPrefs()?.urlSetting)
         assertEquals(
             listOf(
                 "runtime.create",
@@ -922,18 +926,40 @@ class GeckoBehaviourPinTest {
 
     @Test
     fun `a destroyed activity leaves no session open, and a late crash report opens none`() {
-        // Not use{}: the harness's close() destroys the activity, which this test already did.
-        val h = harness()
-        try {
+        val original = HaAuth.dashboardClient
+        harness().use { h ->
+            assertTrue(HaAuth.dashboardClient !== original)
             val s1 = h.session
             val crash = h.content
             val ev = h.eventsDuring { h.controller.pause().stop().destroy() }
             assertEquals(listOf("view.releaseSession", "s1.close"), ev.filter { it == "view.releaseSession" || it.startsWith("s1.") })
             assertFalse(s1.isOpen)
             assertEquals("no new session after close", emptyList<String>(), h.eventsDuring { crash.onCrash(s1) }.filter { ".open" in it })
-        } finally {
-            GeckoPinHarness.haAuthPrefs()?.auth = null
         }
+        assertTrue(HaAuth.dashboardClient === original)
+    }
+
+    private fun authWorker() = HaAuth::class.java.getDeclaredField("exec").apply { isAccessible = true }
+        .get(null) as java.util.concurrent.ExecutorService
+
+    @Test fun authWorkFinishesBeforeTheClientsAreRestored() {
+        val h = harness()
+        val worker = authWorker()
+        val client = HaAuth.dashboardClient
+        val observed = worker.submit<Boolean> { HaAuth.dashboardClient === client }
+        h.close()
+        assertTrue(worker.isTerminated)
+        assertTrue(observed.get())
+    }
+
+    @Test fun failedStartupRestoresTheAuthClients() {
+        val original = HaAuth.dashboardClient
+        val failure = IllegalStateException("before activity startup")
+        lateinit var worker: java.util.concurrent.ExecutorService
+        val thrown = runCatching { harness(prefs = { worker = authWorker(); throw failure }) }.exceptionOrNull()
+        assertTrue(thrown === failure)
+        assertTrue(worker.isTerminated)
+        assertTrue(HaAuth.dashboardClient === original)
     }
 
     // ---- permissions: Home Assistant and the secure hosts get them with no prompt, any other page none (#847)

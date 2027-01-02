@@ -62,16 +62,17 @@ internal fun VitroView.fallbackDecision(
     opening: Boolean = true,
     iconRoute: IconSetRoute? = if (opening) iconSetRoute(view, IslandScripts.of(resourcesList)) else null,
     builtIcons: List<IconWebCard> = iconRoute?.islands.orEmpty(),
+    forCurrentDashboard: Boolean = true,
 ): WebFallback.Decision? {
     val scripts = IslandScripts.of(resourcesList)
     // An open panel can learn about a new meter on reconnect, after the original panel read.
     val energy = session?.energyResources
-    if (energy != null) {
+    if (energy != null && forCurrentDashboard) {
         if (header.isEnergyPanel) return WebFallback.Decision(HaText.ui("panel.energy"))
         popUps.openCardReason(view)?.let { return WebFallback.Decision(it) }
     }
     return view.webFallback
-        ?: viewChecks().decision(view, iconRoute?.fallback)
+        ?: viewChecks(generated = forCurrentDashboard && hasGeneratedViews()).decision(view, iconRoute?.fallback)
         ?: islands.gaveUpDecision(view)
         ?: learnedDecision(view, resourcesList)
         ?: (if (opening) AttributeValues.reason(view, store::get) else null)?.let { WebFallback.Decision(it) }

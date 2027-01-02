@@ -58,7 +58,7 @@ import { fileURLToPath } from 'node:url';
 
 import { assertFirefoxMajor, captureInFirefox, parseGeckoMajor, parseGeckoPin } from './lib/localefirefox.mjs';
 import { kotlinFiles, testStrings, translationFiles, usedKeys, within } from './lib/localestrings.mjs';
-import { newerKeys, otherWords } from './lib/newerkeys.mjs';
+import { missingKeys, newerKeys, otherWords } from './lib/newerkeys.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const ROOT = join(HERE, '..', '..');
@@ -105,12 +105,20 @@ function englishOf(release, keys) {
   return dir ? JSON.parse(testStrings(dir, keys).files['strings-en.json']) : null;
 }
 
+/** Per supported older release, every Vitro key partitioned into `missing` vs `present`. */
+const MISSING = join(TEST_OUT, 'missing-en.json');
+function readMissing() {
+  try { return JSON.parse(readFileSync(MISSING, 'utf8')); }
+  catch { return { '2026.11': { missing: [], present: [] } }; }
+}
+
 const CHECK = process.argv.includes('--check');
 const STRINGS_ONLY = process.argv.includes('--strings');
 if (CHECK || STRINGS_ONLY) {
   // No browser: the test strings, and the frontend the tables say they came from, against the pinned one.
   const { keys, files, missing, stale, old, older, gone } = strings();
   const { wrong, unread } = otherWords(older, englishOf);
+  const lacking = missingKeys(readMissing(), keys, englishOf);
   const problems = [];
   if (old.length) problems.push(`keys in newer-en.json that HA's frontend ${FRONTEND_VERSION} has, or nothing uses:\n  ${old.join('\n  ')}`);
   if (gone.length) problems.push(`keys in older-en.json that HA's frontend ${FRONTEND_VERSION} has, or nothing uses:\n  ${gone.join('\n  ')}`);
@@ -119,8 +127,10 @@ if (CHECK || STRINGS_ONLY) {
   if (stale.length) problems.push(`built keys whose source no longer builds them (BUILT_KEYS in tools/vitro-parity/lib/localekeys.mjs):\n  ${stale.join('\n  ')}`);
   if (STRINGS_ONLY) {
     for (const [name, text] of Object.entries(files)) writeFileSync(within(TEST_OUT, name), text);
+    writeFileSync(MISSING, JSON.stringify(lacking.expected, null, 1) + '\n');
     console.log(`${keys.length} strings, from frontend ${FRONTEND_VERSION}: ${TEST_OUT}`);
   } else {
+    if (lacking.problems.length) problems.push(`missing-en.json isn't what the generator makes:\n  ${lacking.problems.join('\n  ')}`);
     for (const [name, text] of Object.entries(files)) {
       let committed = '';
       try { committed = readFileSync(within(TEST_OUT, name), 'utf8'); } catch { /* none: every key is new */ }
@@ -144,6 +154,7 @@ if (CHECK || STRINGS_ONLY) {
     process.exit(1);
   }
   if (unread.length) console.log(`older-en.json: not compared with ${unread.join(', ')}, whose frontend isn't in the cache (GW_VITRO_PARITY_HA=<release> python3 tools/vitro-parity/frontend_pin.py fetches it)`);
+  if (lacking.unread.length) console.log(`missing-en.json: not compared with ${lacking.unread.join(', ')}, whose frontend isn't in the cache (GW_VITRO_PARITY_HA=<release> python3 tools/vitro-parity/frontend_pin.py fetches it)`);
   if (CHECK) console.log(`locale strings: ${Object.keys(files).join(', ')} are what the generator makes (${keys.length} keys, frontend ${FRONTEND_VERSION})`);
   process.exit(0);
 }
@@ -162,8 +173,10 @@ if (failed.length) throw new Error(`no table:\n  ${failed.map((tag) => tables[ta
 if (!wholeCurrencies?.includes('JPY')) throw new Error('no currencies without cents');
 
 const { keys, files: stringFiles, missing, stale } = strings();
+const lacking = missingKeys(readMissing(), keys, englishOf);
 mkdirSync(TEST_OUT, { recursive: true });
 for (const [name, text] of Object.entries(stringFiles)) writeFileSync(within(TEST_OUT, name), text);
+writeFileSync(MISSING, JSON.stringify(lacking.expected, null, 1) + '\n');
 if (stale.length) {
   console.error(`built keys whose source no longer builds them (BUILT_KEYS in tools/vitro-parity/lib/localekeys.mjs):\n  ${stale.join('\n  ')}`);
   process.exitCode = 1;

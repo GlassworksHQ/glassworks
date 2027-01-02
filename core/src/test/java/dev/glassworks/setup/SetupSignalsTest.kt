@@ -15,6 +15,7 @@ import com.google.zxing.qrcode.decoder.ErrorCorrectionLevel
 import dev.glassworks.auth.PanelApproval
 import dev.glassworks.auth.SignInServer.Phone
 import dev.glassworks.frame.GenericAndroid
+import dev.glassworks.ui.Uplight
 import java.time.Duration
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -34,6 +35,10 @@ import org.robolectric.shadows.ShadowSystemClock
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = Application::class)
 class SetupSignalsTest {
+    private val bakeOn = Uplight.bakeOn
+    @Before fun lightInPlace() { Uplight.bakeOn = { it.run() } }
+    @After fun lightAsItWas() { Uplight.bakeOn = bakeOn }
+
     @Test fun theOfferWaitsForTheStepsAndEndsWithTheScreen() {
         val marker = Any()
         val controller = Robolectric.buildActivity(Activity::class.java).setup()

@@ -58,8 +58,9 @@ class StartupPermissionsTest {
     /** The app starts: a run of its own. */
     private fun start(): StartupPermissions {
         activity = Robolectric.buildActivity(Activity::class.java).setup().get()
-        return StartupPermissions(activity, 1, { true }, { listOf(voice, camera) }, { shards }, { now })
+        return StartupPermissions(activity, 1, { true }, panes, { shards }, { now })
     }
+    private var panes: () -> List<PaneDefinition> = { listOf(voice, camera) }
 
     /** Android has recorded a no, and not yet for good. */
     private fun rationale(permission: String, yes: Boolean) = shadowOf(app.packageManager).setShouldShowRequestPermissionRationale(permission, yes)
@@ -206,5 +207,157 @@ class StartupPermissionsTest {
         shadowOf(app).grantPermissions(mic)
         start().toExplain()
         assertTrue(SetupPrefs(app).refusedPermissions.isEmpty())
+    }
+
+    /**
+     * One Back says nothing. The second, a start later, is a no, as putting it off twice is. What Android no longer shows looks
+     * the same from here, so it's asked for at two starts, where nobody sees it, and then no more.
+     */
+    @Test fun closedOrNotShownAtTwoStartsItIsANo() {
+        SetupPrefs(app).explainsPermissions = false
+        start().run { askPlain(); denied(mic) }
+        assertEquals("one Back", emptySet<String>(), SetupPrefs(app).refusedPermissions)
+        start().run { askPlain(); assertEquals(listOf(mic), asked); denied(mic) }
+        assertEquals(setOf(mic), SetupPrefs(app).refusedPermissions)
+        start().run { askPlain(); assertEquals(null, asked) }
+    }
+
+    /** Turned off and on, the Back from before is over too. */
+    @Test fun aPaneTurnedOnAgainStartsFromNothing() {
+        SetupPrefs(app).explainsPermissions = false
+        start().run { askPlain(); denied(mic) }
+        start().run { watch(); voice.switch.on = false; voice.switch.on = true; unwatch() }
+        start().run { askPlain(); assertEquals(listOf(mic), asked); denied(mic) }
+        assertEquals(emptySet<String>(), SetupPrefs(app).refusedPermissions)
+    }
+
+    @Test @Config(sdk = [29]) fun afterANoForGoodAPaneTurnedOnAgainAsksTwiceAndNotAtEachStart() {
+        SetupPrefs(app).explainsPermissions = false
+        start().run { askPlain(); rationale(mic, true); denied(mic) }
+        start().run { watch(); voice.switch.on = false; voice.switch.on = true; unwatch() }
+        rationale(mic, false)
+        start().run { askPlain(); assertEquals(listOf(mic), asked); denied(mic) }
+        start().run { askPlain(); assertEquals("one unclear answer isn't a no", listOf(mic), asked); denied(mic) }
+        start().run { askPlain(); assertEquals(null, asked) }
+    }
+
+    /** Another language with the question up: the answer comes to an activity that didn't ask. */
+    @Test fun anAnswerToTheActivityBeforeIsOnlyTakenWhenItIsAYes() {
+        SetupPrefs(app).run { explainsPermissions = false; closedPermissions = setOf(mic) }
+        for (reason in listOf(false, true)) {
+            start().run { askPlain(); assertEquals(listOf(mic), asked) }
+            rationale(mic, reason)
+            start().run { denied(mic); askPlain(); assertEquals("answered in this run", null, asked) }
+            assertEquals("nothing's written down", emptySet<String>(), SetupPrefs(app).refusedPermissions)
+            rationale(mic, false)
+        }
+        SetupPrefs(app).refusedPermissions = setOf(mic)
+        start().result(arrayOf(mic), intArrayOf(PackageManager.PERMISSION_GRANTED))
+        assertEquals(emptySet<String>(), SetupPrefs(app).run { refusedPermissions + closedPermissions })
+    }
+
+    // ---- location: precise only together with approximate, and approximate alone helps nobody
+
+    private val fine = Manifest.permission.ACCESS_FINE_LOCATION
+    private val coarse = Manifest.permission.ACCESS_COARSE_LOCATION
+    private val scan = Manifest.permission.BLUETOOTH_SCAN
+
+    /** A panel with the Bluetooth proxy on, set up before. */
+    private fun withProxy(needs: Set<String> = setOf(scan, fine, coarse)) {
+        shadowOf(app.packageManager).getInternalMutablePackageInfo(app.packageName).requestedPermissions = arrayOf(scan, fine, coarse)
+        val proxy = object : PaneDefinition {
+            override val id = "proxy"
+            override val requires = setOf(Capability.BLUETOOTH_LE)
+            override val switch = PaneSwitch(file, "proxy_enabled", true, "proxy", "proxy", "proxy_pane")
+            override val permissions = needs
+        }
+        panes = { listOf(proxy) }
+        shadowOf(app).grantPermissions(scan)
+        SetupPrefs(app).explainsPermissions = false
+    }
+
+    @Test fun preciseLocationIsAskedForTogetherWithApproximate() {
+        withProxy()
+        shadowOf(app).grantPermissions(coarse)
+        start().run { askPlain(); assertEquals("also where that is allowed already", listOf(fine, coarse), asked) }
+        shadowOf(app).denyPermissions(coarse)
+        shadowOf(app).grantPermissions(fine)
+        start().run { askPlain(); assertEquals("precise is enough", null, asked) }
+    }
+
+    @Test fun afterANoToPreciseNobodyIsAskedAboutApproximateAlone() {
+        withProxy()
+        SetupPrefs(app).locationLooked = true
+        SetupPrefs(app).refusedPermissions = setOf(fine)
+        start().run { askPlain(); assertEquals(null, asked); assertEquals(none, toExplain()) }
+        SetupPrefs(app).run { refusedPermissions = emptySet(); laterPermissions = mapOf(fine to now) }
+        start().run { askPlain(); assertEquals("put off", null, asked); assertEquals(none, toExplain()) }
+        now += day
+        start().run {
+            askPlain()
+            assertEquals("the card first", null, asked)
+            assertEquals(listOf(fine), toExplain())
+            ask(toExplain())
+            assertEquals(listOf(fine, coarse), asked)
+        }
+    }
+
+    /** Who wants only approximate location gets it, whatever was said about precise. */
+    @Test fun approximateLocationForItsOwnSakeIsStillAskedFor() {
+        withProxy(needs = setOf(coarse))
+        SetupPrefs(app).run { locationLooked = true; refusedPermissions = setOf(fine) }
+        start().run { askPlain(); assertEquals(listOf(coarse), asked) }
+    }
+
+    /** Android 12 and newer said no to precise alone, and nobody saw a question: once, both are asked for. */
+    @Test fun aNoThatNobodyGaveIsTakenBackOnce() {
+        for (putOff in listOf(false, true)) {
+            SetupPrefs(app).run { locationLooked = false; refusedPermissions = emptySet(); laterPermissions = emptyMap(); closedPermissions = emptySet() }
+            withProxy()
+            SetupPrefs(app).run { if (putOff) laterPermissions = mapOf(fine to now) else refusedPermissions = setOf(fine) }
+            start().run { askPlain(); assertEquals(listOf(fine, coarse), asked); rationale(fine, true); rationale(coarse, true); denied(fine, coarse) }
+            assertEquals(setOf(fine, coarse), SetupPrefs(app).refusedPermissions)
+            // For good meanwhile, which looks like the old denial: it isn't taken back again.
+            rationale(fine, false); rationale(coarse, false)
+            start().run { askPlain(); assertEquals("put off $putOff: once", null, asked) }
+        }
+    }
+
+    @Test fun aNoThatSomebodyGaveIsNotTakenBack() {
+        withProxy()
+        fun saved(refused: Set<String>, later: Set<String> = emptySet()) = SetupPrefs(app).run { locationLooked = false; refusedPermissions = refused; laterPermissions = later.associateWith { now } }
+        saved(setOf(fine))
+        rationale(fine, true)
+        start().run { askPlain(); assertEquals("Android knows it", null, asked) }
+        rationale(fine, false)
+        start().run { askPlain(); assertEquals("nor at a later start, once it's for good", null, asked) }
+        saved(setOf(fine, coarse))
+        start().run { askPlain(); assertEquals("asked about both", null, asked) }
+        shadowOf(app).denyPermissions(scan)
+        saved(setOf(fine, scan))
+        start().run { askPlain(); assertEquals("location alone wouldn't help", null, asked) }
+        saved(emptySet(), later = setOf(fine, scan))
+        start().run { askPlain(); assertEquals("Not now, on the card", null, asked) }
+        shadowOf(app).grantPermissions(scan, coarse)
+        saved(setOf(fine))
+        start().run { askPlain(); assertEquals("they chose approximate", null, asked) }
+    }
+
+    /**
+     * A second no, for good before this version first looked, can't be told from the old denial: it's taken back too. Android shows
+     * nobody a question then, and after two starts it isn't asked for anymore.
+     */
+    @Test fun aNoForGoodTakenBackComesToNobodysEyes() {
+        withProxy()
+        SetupPrefs(app).refusedPermissions = setOf(fine)
+        repeat(2) { start().run { askPlain(); assertEquals(listOf(fine, coarse), asked); denied(fine, coarse) } }
+        assertEquals(setOf(fine, coarse), SetupPrefs(app).refusedPermissions)
+        start().run { askPlain(); assertEquals(null, asked) }
+    }
+
+    @Test @Config(sdk = [30]) fun onAndroid11EveryNoWasSomebodys() {
+        withProxy(needs = setOf(fine))
+        SetupPrefs(app).refusedPermissions = setOf(fine)
+        start().run { askPlain(); assertEquals(null, asked) }
     }
 }

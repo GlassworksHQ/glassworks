@@ -612,7 +612,7 @@ internal class SendspinSession(
         if (!playerActive || quiet || closing) return
         try {
             sendJson(SsMessages.clientState(true, hooks.playerState()))
-            if (!stateSent) SsLog.i("client/state sent (clock offset ${"%.1f".format(timeFilter.snapshot.offset / 1000)} ms)")
+            if (!stateSent) SsLog.i("client/state sent (clock offset ${String.format(java.util.Locale.ROOT, "%.1f", timeFilter.snapshot.offset / 1000)} ms)")
             stateSent = true
         } catch (e: IOException) {
             SsLog.w("client/state send failed: ${e.message}")

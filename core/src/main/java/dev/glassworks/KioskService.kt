@@ -167,6 +167,7 @@ open class KioskService : Service() {
      * service counts, screen off included. Any network coming or going is a change for the rule.
      */
     private fun startSetupHotspot() {
+        if (applicationContext.getSystemService(WifiManager::class.java) == null) return
         val schedule: (Long, () -> Unit) -> () -> Unit = { delay, run -> val r = Runnable(run); main.postDelayed(r, delay); { main.removeCallbacks(r) } }
         // On a frame whose agent sends the hotspot's DNS and port 80 to the app, a phone opens the setup page by itself.
         // Declared, not offered: the listeners are the request (docs/frame-agent.md), and without the agent they idle.
@@ -224,6 +225,7 @@ open class KioskService : Service() {
      * finishes first ([WifiChange.resume]): on the new network with Home Assistant in reach, or back on the old one.
      */
     private fun startWifiChange() {
+        if (applicationContext.getSystemService(WifiManager::class.java) == null) return
         val prefs = KioskPrefs(this)
         val c = WifiChange(
             radio = SettingsWifiRadio(this, main, haAddress = { prefs.haToReach }, armHotspot = { glassworks.setupHotspot?.configured() },

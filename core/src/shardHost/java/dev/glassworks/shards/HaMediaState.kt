@@ -79,7 +79,7 @@ internal object HaMediaState {
     /** [text] in ms since 1970, or null when it isn't a time with a zone. */
     fun time(text: String?): Long? {
         val m = TIME.matchEntire(text ?: return null)?.groupValues ?: return null
-        val at = Calendar.getInstance(TimeZone.getTimeZone("UTC")).apply {
+        val at = java.util.GregorianCalendar(TimeZone.getTimeZone("UTC")).apply {
             clear()
             set(m[1].toInt(), m[2].toInt() - 1, m[3].toInt(), m[4].toInt(), m[5].toInt(), m[6].toInt())
         }.timeInMillis + (m[7].padEnd(3, '0').take(3).toLongOrNull() ?: 0)

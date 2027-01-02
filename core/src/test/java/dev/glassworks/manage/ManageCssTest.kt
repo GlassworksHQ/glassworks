@@ -32,6 +32,7 @@ class ManageCssTest {
         val places = mapOf(
             "settings row" to listOf(El("section", "card", "list"), El("a", "row"), chip),
             "blueprint row" to listOf(El("div", "row", "bp"), El("div", "act"), chip),
+            "state row" to listOf(El("div", "grp"), El("div", "sr"), El("div", "srn"), chip),
             "nav item" to listOf(El("nav"), El("a", "ni"), chip),
             "Overview legacy chip" to listOf(El("div", "hdr"), El("div"), El("div", "say"), El("p", "meta", "lgm"), El("span", "lg"), El("button", "chip")),
         )

@@ -380,6 +380,9 @@ open class PlatformApi(
     /** `WindowInsetsController` and `setDecorFitsSystemWindows` exist (Android 11). */
     val hasWindowInsetsController: Boolean get() = apiLevel >= 30
 
+    /** Precise location is only asked about together with approximate location: alone, Android may deny it without a question (Android 12). */
+    val preciseLocationNeedsApproximate: Boolean get() = apiLevel >= 31
+
     /** Android takes the second no to a runtime permission for good, without "Don't ask again" (Android 11). */
     val secondNoIsForGood: Boolean get() = apiLevel >= 30
 
@@ -424,9 +427,14 @@ open class PlatformApi(
     @Suppress("DEPRECATION")
     fun barsAndKeyboard(insets: WindowInsets, root: View): IntArray {
         if (hasWindowInsetsController) return safeAreaInsets(insets, root).let { it + (Api30.imeBottom(insets) - it[3]).coerceAtLeast(0) }
+        val cut = if (apiLevel >= 28) Api28.cutout(insets) else null
+        val left = maxOf(insets.systemWindowInsetLeft, cut?.get(0) ?: 0)
+        val top = maxOf(insets.systemWindowInsetTop, cut?.get(1) ?: 0)
+        val right = maxOf(insets.systemWindowInsetRight, cut?.get(2) ?: 0)
         val low = insets.systemWindowInsetBottom
-        val bottom = if (low < KEYBOARD_DP * root.resources.displayMetrics.density) low else insets.stableInsetBottom
-        return intArrayOf(insets.systemWindowInsetLeft, insets.systemWindowInsetTop, insets.systemWindowInsetRight, bottom, low - bottom)
+        val barBottom = if (low < KEYBOARD_DP * root.resources.displayMetrics.density) low else insets.stableInsetBottom
+        val bottom = maxOf(barBottom, cut?.get(3) ?: 0)
+        return intArrayOf(left, top, right, bottom, (low - bottom).coerceAtLeast(0))
     }
 
     /** Bottom space occupied by the soft keyboard in these insets. Older releases need the visible window frame. */

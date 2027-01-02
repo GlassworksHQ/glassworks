@@ -19,10 +19,12 @@ import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.junit.Rule
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = Application::class, qualifiers = "mdpi")
 class RecorderTitleTest {
+    @get:Rule val graphWork = GraphWorkDrainRule()
     @Test fun bothTitlesUseTheLogicalStartOnEitherSideOfTheNarrowBreakpoint() {
         val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
         activity.applicationInfo.flags = activity.applicationInfo.flags or ApplicationInfo.FLAG_SUPPORTS_RTL

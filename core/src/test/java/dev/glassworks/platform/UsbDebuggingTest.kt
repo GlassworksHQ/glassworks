@@ -52,6 +52,22 @@ class UsbDebuggingHeardTest {
         assertEquals(UsbDebugging.Heard.Asked("QUFB alex@laptop"), UsbDebugging.pendingRequest(lines, now, 60_000))
     }
 
+    @Test fun `pendingRequest parses timestamps under Buddhist and Japanese calendars`() {
+        val expected = java.util.GregorianCalendar().apply { clear(); set(2026, 10, 18, 21, 24, 20) }.timeInMillis
+        val line = java.text.SimpleDateFormat("MM-dd HH:mm:ss.SSS", java.util.Locale.US).format(java.util.Date(expected)) +
+            " D/UsbDebuggingManager(  873): Received public key: QUFB alex@laptop"
+        val prev = java.util.Locale.getDefault()
+        try {
+            for (tag in listOf("th-TH-u-ca-buddhist", "ja-JP-u-ca-japanese")) {
+                java.util.Locale.setDefault(java.util.Locale.forLanguageTag(tag))
+                assertEquals(tag, expected, UsbDebugging.timeOf(line, now))
+                assertEquals(tag, UsbDebugging.Heard.Asked("QUFB alex@laptop"), UsbDebugging.pendingRequest(listOf(line), now, 60_000))
+            }
+        } finally {
+            java.util.Locale.setDefault(prev)
+        }
+    }
+
     @Test fun `an old request, or one the image answered, isn't replayed`() {
         val old = listOf("${at(120)} D/UsbDebuggingManager(  873): Received public key: QUFB alex@laptop")
         assertNull("older than the window", UsbDebugging.pendingRequest(old, now, 60_000))

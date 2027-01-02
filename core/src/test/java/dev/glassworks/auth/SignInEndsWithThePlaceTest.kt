@@ -189,6 +189,29 @@ class SignInEndsWithThePlaceTest {
         assertOver(had)
     }
 
+    /** Somebody signs in anew, on the panel or by its code. */
+    @Test fun aReplacedSignInIsEndedWhereItIsFrom() {
+        fun ended() = sent.filter { it.endsWith("/auth/revoke") }
+        val onSignedIn = HaAuth::class.java.getDeclaredMethod("onSignedIn", StoredAuth::class.java, TokenResult.Ok::class.java).apply { isAccessible = true }
+        for (byCode in listOf(false, true)) {
+            fun next(token: String) {
+                if (byCode) onSignedIn.invoke(HaAuth, StoredAuth(HOME, "http://192.0.2.41:8099/", token), TokenResult.Ok("made-up-access", 1800, token)) else signIn(token)
+                token() // after all that was queued
+            }
+            tearDown(); setUp()
+            sent.clear()
+            next("made-up-2")
+            assertEquals("the same one, $byCode", listOf("$HOME/auth/revoke"), ended())
+            announces("id-other")
+            sent.clear()
+            next("made-up-3")
+            assertEquals("another one is there now, $byCode", emptyList<String>(), ended())
+            next("made-up-4")
+            assertEquals("and that one ends its own, $byCode", listOf("$HOME/auth/revoke"), ended())
+            assertEquals("made-up-4", prefs.auth?.refreshToken)
+        }
+    }
+
     /** Somebody signed in to the one that's there now, and then says that it's another. */
     @Test fun aNewerSignInIsForTheNextOneAndStays() {
         for (at in listOf(HOME, OTHER)) {

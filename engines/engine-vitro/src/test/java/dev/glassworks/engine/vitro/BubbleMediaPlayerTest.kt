@@ -41,11 +41,13 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import org.junit.Rule
 
 /** Bubble Card 3.4.3's media player as a card (#3362): what each part does, and what a new track costs. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = Application::class, qualifiers = "w960dp-h600dp-mdpi")
 class BubbleMediaPlayerTest {
+    @get:Rule val graphWork = GraphWorkDrainRule()
     private val activity: Activity = Robolectric.buildActivity(Activity::class.java).setup().get()
     private val store = EntityStore()
     private val did = ArrayList<String>()

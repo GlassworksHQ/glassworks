@@ -35,6 +35,7 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import kotlin.math.ceil
 import kotlin.math.floor
+import org.junit.Rule
 
 /**
  * A chart's stretched labels ([ChartView], [ECharts.canvasStretch]) come out byte for byte as they did when each
@@ -45,6 +46,7 @@ import kotlin.math.floor
 @Config(sdk = [29, 34], application = Application::class, qualifiers = "hdpi")
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class ChartLabelReuseTest {
+    @get:Rule val graphWork = GraphWorkDrainRule()
     private val activity: Activity by lazy { Robolectric.buildActivity(Activity::class.java).setup().get() }
     private val density = 1.5f
 

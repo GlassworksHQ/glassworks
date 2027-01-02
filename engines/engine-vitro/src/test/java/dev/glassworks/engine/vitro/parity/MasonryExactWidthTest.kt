@@ -44,6 +44,8 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import org.robolectric.shadows.ShadowLooper
 import kotlin.math.floor
+import org.junit.Rule
+import dev.glassworks.engine.vitro.GraphWorkDrainRule
 
 /**
  * A masonry or sidebar view's columns tell their cards how wide they are to a fraction of a px (#4446), so a card whose height
@@ -53,6 +55,7 @@ import kotlin.math.floor
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [34], application = Application::class, qualifiers = "hdpi")
 class MasonryExactWidthTest {
+    @get:Rule val graphWork = GraphWorkDrainRule()
     private val activity: Activity = Robolectric.buildActivity(Activity::class.java).setup().get()
     private val store = EntityStore().apply {
         putLocal(EntityState("light.a", "on", mapOf("friendly_name" to "Lamp", "brightness" to 128)))

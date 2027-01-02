@@ -7,6 +7,7 @@ package dev.glassworks.engine.vitro
 import android.app.Activity
 import android.content.res.Configuration
 import android.graphics.Color
+import android.hardware.input.InputManager
 import android.os.Looper
 import android.view.View
 import android.view.ViewGroup
@@ -183,8 +184,8 @@ class HostViewportTest {
             "card": {"type": "vertical-stack"}, "card_param": "cards"}"""
         val vv = page(1150, 800, """{"cards": [${tile(0, "@media (max-width: 600px) { $green }")},
             {"type": "vertical-stack", "cards": [${tile(1, "@media (orientation: portrait) { $green }")}]},
-            ${tile(2, "ha-card { background: #ff0000; } @media (hover: none) { $green }")}, $auto]}""")
-        assertEquals("at 1150 x 800 none holds, and hover isn't read", listOf(false, false, false, false), (0..3).map { fills(vv)["Lamp $it"] == 0x00FF00 })
+            ${tile(2, "ha-card { background: #ff0000; } @media (prefers-contrast: more) { $green }")}, $auto]}""")
+        assertEquals("at 1150 x 800 none holds, and prefers-contrast isn't read", listOf(false, false, false, false), (0..3).map { fills(vv)["Lamp $it"] == 0x00FF00 })
         assertEquals(0xFF0000, fills(vv)["Lamp 2"])
         val first = vv.viewCache[0]
         vv.resize(1100, 780)
@@ -198,6 +199,125 @@ class HostViewportTest {
         assertNotSame(first, second)
         vv.keyboardOver(500, 780, left = 400)
         assertSame("the keyboard takes nothing from the page", second, vv.viewCache[0])
+    }
+
+    /** Modern `@media` queries (ranges, em/rem, hover, prefers-color-scheme) in card_mod and a theme's `card-mod-card`. */
+    @Test fun modernMediaQueriesAndThemeMediaRulesFollowThePage() {
+        var darkScheme = false
+        var hoverable = false
+        var inputListener: InputManager.InputDeviceListener? = null
+        val theme = dev.glassworks.engine.vitro.theme.ThemeCatalog(
+            defaultTheme = "T",
+            themes = mapOf(
+                "T" to dev.glassworks.engine.vitro.theme.ThemeCatalog.ThemeDefinition(
+                    base = mapOf(
+                        "card-mod-theme" to "T",
+                        "card-mod-card" to "ha-card { background: #112233; } " +
+                            "@media (width <= 37.5em) { ha-card { background: #00aa44; } } " +
+                            "@media (prefers-color-scheme: dark) { :host(.type-tile) ha-card { background: #220066; } }",
+                    ),
+                ),
+            ),
+        )
+        val cards = listOf(
+            tile(0, ""),
+            tile(1, "@media (400px <= width <= 800px) { ha-card { background: #00ff00; } }"),
+            tile(2, "@media (hover: none) { ha-card { background: #0000ff; } } @media (hover: hover) { ha-card { background: #ffff00; } }"),
+        ).joinToString()
+        val vv = page(1000, 800, """{"cards": [$cards]}""") {
+            it.viewport.prefersDark = { darkScheme }
+            it.viewport.canHover = { hoverable }
+            it.viewport.watchInputDevices = { l -> inputListener = l; ({ inputListener = null }) }
+            it.setThemes(theme)
+            it.setUserTheme("T", dark = false)
+        }
+        assertEquals("wide light touch: theme base", 0x112233, fills(vv)["Lamp 0"])
+        assertEquals("1000px outside 400..800", 0x112233, fills(vv)["Lamp 1"])
+        assertEquals("touch matches hover: none", 0x0000FF, fills(vv)["Lamp 2"])
+        val wide = vv.viewCache[0]
+        vv.resize(900, 800)
+        assertSame("still outside every breakpoint", wide, vv.viewCache[0])
+        vv.resize(500, 800)
+        assertNotSame("crossed 37.5em (600px) and 800px", wide, vv.viewCache[0])
+        assertEquals("500px matches theme width <= 37.5em", 0x00AA44, fills(vv)["Lamp 0"])
+        assertEquals("500px matches 400px <= width <= 800px", 0x00FF00, fills(vv)["Lamp 1"])
+        darkScheme = true
+        vv.dispatchConfigurationChanged(Configuration(activity.resources.configuration))
+        settle()
+        assertEquals("prefers-color-scheme: dark activates theme class rule", 0x220066, fills(vv)["Lamp 0"])
+        darkScheme = false
+        vv.dispatchConfigurationChanged(Configuration(activity.resources.configuration))
+        settle()
+        hoverable = true
+        inputListener!!.onInputDeviceAdded(1)
+        settle()
+        assertEquals("mouse matches hover: hover", 0xFFFF00, fills(vv)["Lamp 2"])
+    }
+
+    /** Hover and scheme are cached in HostViewport; InputManager is watched only once hover is queried while attached. */
+    @Test fun hoverIsCachedAcrossLookupsAndRebuildsOnceWhenADeviceArrives() {
+        var hoverable = false
+        var deviceReads = 0
+        var schemeReads = 0
+        var registrations = 0
+        var unregistrations = 0
+        var listener: InputManager.InputDeviceListener? = null
+
+        // A dashboard with no hover queries never lists input devices or registers an InputManager listener.
+        val plain = page(1000, 800, """{"cards": [${tile(0, "@media (min-width: 600px) { ha-card { background: #00ff00; } }")}]}""") {
+            it.viewport.canHover = { deviceReads++; hoverable }
+            it.viewport.watchInputDevices = { l -> registrations++; listener = l; ({ unregistrations++; listener = null }) }
+        }
+        repeat(10) { plain.themes() }
+        assertEquals("no hover query: zero device reads", 0, deviceReads)
+        assertEquals("no hover query: no InputManager listener", 0, registrations)
+
+        // With hover + scheme queries: many themes()/ViewMedia/layout lookups still do only one device read and one scheme read.
+        val cards = listOf(
+            tile(0, "@media (hover: none) { ha-card { background: #0000ff; } } @media (hover: hover) { ha-card { background: #ffff00; } }"),
+            tile(1, "@media (prefers-color-scheme: dark) { ha-card { background: #220066; } }"),
+            """{"type": "tile", "entity": "light.l2", "visibility": [{"condition": "screen", "media_query": "(hover: hover)"}]}""",
+        ).joinToString()
+        val vv = page(1000, 800, """{"cards": [$cards]}""") {
+            it.viewport.canHover = { deviceReads++; hoverable }
+            it.viewport.prefersDark = { schemeReads++; false }
+            it.viewport.watchInputDevices = { l -> registrations++; listener = l; ({ unregistrations++; listener = null }) }
+        }
+        repeat(20) { vv.themes() }
+        vv.resize(900, 800)
+        assertEquals("many lookups and layout: one device read", 1, deviceReads)
+        assertEquals("many lookups and layout: one scheme read", 1, schemeReads)
+        assertEquals("InputManager listener registered once while attached", 1, registrations)
+        assertEquals(0x0000FF, fills(vv)["Lamp 0"])
+        assertEquals(listOf("Lamp 0", "Lamp 1"), shownTiles(vv))
+
+        // A non-pointer device arrives: re-reads once, hover unchanged -> view is NOT rebuilt.
+        val before = vv.viewCache[0]
+        listener!!.onInputDeviceAdded(10)
+        settle()
+        assertEquals(2, deviceReads)
+        assertSame("unchanged hover does not rebuild", before, vv.viewCache[0])
+
+        // A mouse arrives (even with a follow-up changed event in the same frame): answer flips and the view rebuilds once.
+        hoverable = true
+        listener!!.onInputDeviceAdded(11)
+        listener!!.onInputDeviceChanged(11)
+        settle()
+        val after = vv.viewCache[0]
+        assertNotSame("mouse arrival rebuilds the view", before, after)
+        assertEquals("mouse matches hover: hover", 0xFFFF00, fills(vv)["Lamp 0"])
+        assertEquals(listOf("Lamp 0", "Lamp 1", "Lamp 2"), shownTiles(vv))
+        val readsAfterArrive = deviceReads
+        repeat(20) { vv.themes() }
+        vv.requestLayout()
+        settle()
+        assertSame("view follows once and stays cached", after, vv.viewCache[0])
+        assertEquals("no further device reads on lookups after rebuild", readsAfterArrive, deviceReads)
+
+        // Detaching unregisters the InputManager listener.
+        (vv.parent as ViewGroup).removeView(vv)
+        settle()
+        assertEquals("listener unregistered on detach", 1, unregistrations)
     }
 
     /** #3883: a pinned card that a turn shows or takes is in the overlay, once, or nowhere. */

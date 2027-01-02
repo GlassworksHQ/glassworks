@@ -1,0 +1,103 @@
+{
+ "title": "card_mod and theme card-mod-card: modern @media queries (ranges, em/rem, hover, prefers-color-scheme)",
+ "frames": [],
+ "theme_vars": {
+  "card-mod-theme": "Parity case cardmod-media-modern",
+  "card-mod-card": "ha-card {\n  background: #1e2430;\n}\n@media (width >= 30em) {\n  ha-card {\n    --ha-card-border-width: 2px;\n    border: 2px solid #38bdf8;\n  }\n}\n@media (width < 30em) {\n  ha-card {\n    background: #7a1212;\n  }\n}\n@media (prefers-color-scheme: light) {\n  :host(.type-tile) ha-card {\n    border-radius: 18px;\n  }\n}\n"
+ },
+ "card": {
+  "type": "grid",
+  "columns": 3,
+  "square": false,
+  "cards": [
+   {
+    "type": "tile",
+    "entity": "light.desk_lamp",
+    "name": "Range >=",
+    "card_mod": {
+     "style": "@media (width >= 600px) { ha-card { background: #0a5c36; } }"
+    }
+   },
+   {
+    "type": "tile",
+    "entity": "light.desk_lamp",
+    "name": "Between",
+    "card_mod": {
+     "style": "@media (400px <= width <= 1200px) { ha-card { background: #0a5c36; } }"
+    }
+   },
+   {
+    "type": "tile",
+    "entity": "light.desk_lamp",
+    "name": "Range <",
+    "card_mod": {
+     "style": "@media (width < 400px) { ha-card { background: #7a1212; } }"
+    }
+   },
+   {
+    "type": "tile",
+    "entity": "light.desk_lamp",
+    "name": "Em 40",
+    "card_mod": {
+     "style": "@media (min-width: 40em) { ha-card { background: #0a5c36; } }"
+    }
+   },
+   {
+    "type": "tile",
+    "entity": "light.desk_lamp",
+    "name": "Rem 70",
+    "card_mod": {
+     "style": "@media (min-width: 70rem) { ha-card { background: #7a1212; } }"
+    }
+   },
+   {
+    "type": "tile",
+    "entity": "light.desk_lamp",
+    "name": "Hover none",
+    "card_mod": {
+     "style": "@media (hover: none) { ha-card { background: #0a5c36; } }"
+    }
+   },
+   {
+    "type": "tile",
+    "entity": "light.desk_lamp",
+    "name": "Hover yes",
+    "card_mod": {
+     "style": "@media (hover: hover) { ha-card { background: #7a1212; } }"
+    }
+   },
+   {
+    "type": "tile",
+    "entity": "light.desk_lamp",
+    "name": "Scheme light",
+    "card_mod": {
+     "style": "@media (prefers-color-scheme: light) { ha-card { background: #0a5c36; } }"
+    }
+   },
+   {
+    "type": "tile",
+    "entity": "light.desk_lamp",
+    "name": "Scheme dark",
+    "card_mod": {
+     "style": "@media (prefers-color-scheme: dark) { ha-card { background: #7a1212; } }"
+    }
+   }
+  ]
+ },
+ "fixture": {
+  "states": {
+   "light.desk_lamp": {
+    "state": "off",
+    "last_changed": "-272m",
+    "attributes": {
+     "supported_color_modes": [
+      "onoff"
+     ],
+     "color_mode": null,
+     "friendly_name": "Desk Lamp",
+     "supported_features": 0
+    }
+   }
+  }
+ }
+}

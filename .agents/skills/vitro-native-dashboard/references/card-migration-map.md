@@ -89,7 +89,7 @@ Two cases need extra care.
 
 **Plain row domains** — any domain
 
-**Explicit row types** — `attribute`, `button`, `buttons`, `call-service`, `cast`, `conditional`, `custom:multiple-entity-row`, `custom:mushroom-template-card`, `custom:slider-entity-row`, `divider`, `perform-action`, `section`, `simple-entity`, `text`, `toggle-entity`, `weblink`, and the type Home Assistant gives the entity's own domain (`climate-entity` on a climate)
+**Explicit row types** — `attribute`, `button`, `buttons`, `call-service`, `cast`, `conditional`, `custom:mini-graph-card`, `custom:multiple-entity-row`, `custom:mushroom-template-card`, `custom:slider-entity-row`, `divider`, `perform-action`, `section`, `simple-entity`, `text`, `toggle-entity`, `weblink`, and the type Home Assistant gives the entity's own domain (`climate-entity` on a climate)
 
 **Entities headers and footers** — `buttons`, `graph`, `picture`
 
@@ -399,7 +399,7 @@ Each path points to a rule in `native-options.json`. Look up shared rules under 
 | `defs.confirmation.anyOf[2].keys.exemptions.why` | the dialog's words are text, and an exemption names a user by its ID |
 | `defs.confirmation.anyOf[2].why` | the dialog's words are text, and an exemption names a user by its ID |
 | `defs.confirmationText.why` | the dialog's words are text, and an exemption names a user by its ID |
-| `defs.mediaQuery.why` | Vitro reads a width or a height in px and the orientation in a media query |
+| `defs.mediaQuery.why` | Vitro reads width and height (in px, em or rem, or as ranges), orientation, hover and prefers-color-scheme in a media query |
 | `defs.conditionEntityText.why` | an entity named by its registry ID is one only Home Assistant can look up |
 | `defs.condition.cases.time.keys.after.why` | a time from an entity isn't read |
 | `defs.condition.cases.time.keys.before.why` | a time from an entity isn't read |

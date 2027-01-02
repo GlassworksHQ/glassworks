@@ -48,6 +48,7 @@ import org.robolectric.annotation.GraphicsMode
 import org.robolectric.shadows.ShadowLooper
 import java.io.File
 import kotlin.math.roundToInt
+import org.junit.Rule
 
 /**
  * Right-to-left (Hebrew) sidebar placement, slide animation, edge-swipe open/close, and right-edge
@@ -57,6 +58,7 @@ import kotlin.math.roundToInt
 @Config(sdk = [34], application = Application::class, qualifiers = "mdpi")
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class SidebarRtlTest {
+    @get:Rule val graphWork = GraphWorkDrainRule()
     private val ref = JSONObject(File("src/test/resources/dev/glassworks/engine/vitro/dashboard-sidebar.json").readText())
     private val panels = requireNotNull(HaPanels.parse(JSONObject().put("success", true).put("result", ref.get("panels")))).sidebar
 

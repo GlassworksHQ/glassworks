@@ -28,6 +28,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import org.robolectric.shadows.ShadowLooper
+import org.junit.Rule
 
 /**
  * mini-graph-card on a card 150 px wide, as the device run draws every card (CI job on #1580 at 1b6ea30): its states
@@ -38,6 +39,7 @@ import org.robolectric.shadows.ShadowLooper
 // Real text measuring: the layout follows each text's width.
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class MiniGraphCardNarrowTest {
+    @get:Rule val graphWork = GraphWorkDrainRule()
     private val now = 1_794_499_680_000L
 
     private fun card(json: String, states: Map<String, Pair<String, String>>, widthCss: Int = 150): MiniGraphCardView {

@@ -16,6 +16,7 @@ import dev.glassworks.radio.FixedReadout
 import dev.glassworks.radio.ui.RadioFollowUp
 import dev.glassworks.radio.ui.RadioSetupScreen
 import dev.glassworks.radio.ui.RoleStyle
+import dev.glassworks.testing.EndsScreens
 import dev.glassworks.ui.Mockup
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -27,6 +28,8 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import org.junit.Rule
+import dev.glassworks.ui.LightInPlace
 
 /**
  * Setup's last radio page has an address to type into Home Assistant: the serial path or the border router's URL. It's
@@ -36,6 +39,8 @@ import org.robolectric.annotation.GraphicsMode
 @Config(sdk = [34], application = Application::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class RadioSetupFitTest {
+    @get:Rule val screens = EndsScreens()
+    @get:Rule val light = LightInPlace()
     private val ip = "198.51.100.123" // as long as an address in a home gets
 
     @Before fun font() = Mockup.interFromSources()
@@ -80,6 +85,7 @@ class RadioSetupFitTest {
             val s = page(w, h, dpi, language, page)
             val at = "$w x $h px at $dpi dpi, $language, $page"
             wrong += wrong(s, at, code)
+            screens.end()
         }
         return wrong
     }
@@ -139,6 +145,7 @@ class RadioSetupFitTest {
             val address = SetupEyes.box(s, address(s))
             val beside = SetupEyes.box(s, code(s)).right <= address.left
             if (beside != (letters < 2f || !on.over)) wrong += "$at: the code is ${if (beside) "beside" else "under"} the address"
+            screens.end()
         }
         assertEquals("", wrong.joinToString("\n"))
     }
@@ -186,6 +193,7 @@ class RadioSetupFitTest {
                 assertTrue("$at: the address is under it", SetupEyes.box(s, error).bottom <= SetupEyes.box(s, address(s)).top)
                 problems += wrong(s, at, code = false)
             }
+            screens.end()
         }
         assertEquals("", problems.joinToString("\n"))
     }
@@ -196,6 +204,7 @@ class RadioSetupFitTest {
             val status = SetupEyes.shown(s).single { RadioSetupScreen.DIDNT_ANSWER in it.text }
             assertTrue("$on, $language: the timeout is in sight", SetupEyes.whole(s, status))
             assertTrue("$on, $language: the timeout is whole", (0 until status.lineCount).all { status.layout.getEllipsisCount(it) == 0 })
+            screens.end()
         }
     }
 

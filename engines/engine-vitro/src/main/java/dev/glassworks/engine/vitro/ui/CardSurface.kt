@@ -725,12 +725,12 @@ open class CardSurface(protected val ctx: VitroCardContext) : FrameLayout(ctx.co
 
     /** The card's shadow on the surface it has now ([castShadow]): its card_mod's, else the theme's, or none once a stack took it off. */
     private fun updateShadow(theme: ResolvedTheme, mod: CardModStyle) = castShadow(
-        if (shadowless || surfaceDropped && background == null && mod.boxShadow == null) 0f else mod.elevationDp ?: if (theme === ctx.theme) baselineElevationDp else theme.cardElevationDp,
+        if (shadowless && !hasImportantProp(activeCardCss, "box-shadow") || surfaceDropped && background == null && mod.boxShadow == null) 0f else mod.elevationDp ?: if (theme === ctx.theme) baselineElevationDp else theme.cardElevationDp,
         // An island's page draws its own ([cardModSurfaceOnly]).
         if (cardModSurfaceOnly) null else mod.boxShadow ?: theme.cardShadowCss ?: ctx.styleVars()["ha-card-box-shadow"],
-        if (stripRadius) 0f else mod.borderRadiusDp ?: theme.cardBorderRadiusDp,
-        mod.textColor ?: theme.primaryTextColor, ctx.dp, own = mod.boxShadow != null, insets = !shadowless,
-        corners = if (stripRadius) null else mod.surfaceCorners(theme, ctx.dp),
+        if (stripRadius && !hasImportantProp(activeCardCss, "border-radius")) 0f else mod.borderRadiusDp ?: theme.cardBorderRadiusDp,
+        mod.textColor ?: theme.primaryTextColor, ctx.dp, own = mod.boxShadow != null, insets = !shadowless || hasImportantProp(activeCardCss, "box-shadow"),
+        corners = if (stripRadius && !hasImportantProp(activeCardCss, "border-radius")) null else mod.surfaceCorners(theme, ctx.dp),
         em = mod.surfaceFontSize(theme) ?: theme.cardEm,
     )
 
@@ -759,7 +759,7 @@ open class CardSurface(protected val ctx: VitroCardContext) : FrameLayout(ctx.co
         }
         if (!keepBackground) {
             applySeamlessSurface(activeCardMod)
-        } else if (!keepRadius) {
+        } else if (!keepRadius && !hasImportantProp(activeCardCss, "border-radius")) {
             stripDrawableRadius(background)
             outlineClip = false
         }
@@ -815,7 +815,7 @@ open class CardSurface(protected val ctx: VitroCardContext) : FrameLayout(ctx.co
      * card has no border to keep (hui-error-card's `border-width: 0`).
      */
     private fun applySeamlessSurface(mod: CardModStyle) {
-        applyAppearance(buildSeamlessSurface(mod, cardTheme, ctx.dp, surfaceDropped || errorTileShown, keepRadius = !stripRadius))
+        applyAppearance(buildSeamlessSurface(mod, cardTheme, ctx.dp, surfaceDropped || errorTileShown, keepRadius = !stripRadius, css = activeCardCss))
     }
 
     /** The card's own `card_mod` as last applied (re-rendered live for templated styles). Empty when none. */
@@ -895,7 +895,7 @@ open class CardSurface(protected val ctx: VitroCardContext) : FrameLayout(ctx.co
             restyled = false
         }
         if (restyle && !seamless) {
-            applyAppearance(buildCardModSurface(mod, theme, ctx.dp, cardModSurfaceOnly, stripRadius))
+            applyAppearance(buildCardModSurface(mod, theme, ctx.dp, cardModSurfaceOnly, stripRadius && !hasImportantProp(css, "border-radius")))
         }
         val pad = if (cardModSurfaceOnly) null else mod.paddingInsets ?: mod.paddingDp?.let { dev.glassworks.engine.vitro.theme.EdgeInsetsDp(it, it, it, it) }
         if (pad != null) {

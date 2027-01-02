@@ -376,8 +376,8 @@ object HaFormat {
     /** `formatShortDateTimeWithConditionalYear`: no year within this year (the browser's clock and zone). */
     fun formatShortDateTimeWithConditionalYear(ms: Long, nowMs: Long = VitroClock.now(), locale: FrontendLocale = HaLocale.current): String {
         val zone = HaLocale.deviceTimeZone()
-        val y = Calendar.getInstance(zone).apply { timeInMillis = ms }.get(Calendar.YEAR)
-        val now = Calendar.getInstance(zone).apply { timeInMillis = nowMs }.get(Calendar.YEAR)
+        val y = java.util.GregorianCalendar(zone).apply { timeInMillis = ms }.get(Calendar.YEAR)
+        val now = java.util.GregorianCalendar(zone).apply { timeInMillis = nowMs }.get(Calendar.YEAR)
         return if (y == now) formatShortDateTime(ms, locale) else formatShortDateTimeWithYear(ms, locale)
     }
 
@@ -403,8 +403,8 @@ object HaFormat {
         val weeks = (weekStart(fromDay, first) - weekStart(toDay, first)) / 7
         if (weeks == 0L) return days to "day"
         if (abs(weeks) < 4) return weeks to "week"
-        val from = Calendar.getInstance(zone).apply { timeInMillis = fromMs }
-        val to = Calendar.getInstance(zone).apply { timeInMillis = toMs }
+        val from = java.util.GregorianCalendar(zone).apply { timeInMillis = fromMs }
+        val to = java.util.GregorianCalendar(zone).apply { timeInMillis = toMs }
         val years = (from.get(Calendar.YEAR) - to.get(Calendar.YEAR)).toLong()
         val months = years * 12 + from.get(Calendar.MONTH) - to.get(Calendar.MONTH)
         if (months == 0L) return weeks to "week"

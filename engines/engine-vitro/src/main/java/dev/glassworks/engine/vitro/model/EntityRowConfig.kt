@@ -137,7 +137,7 @@ data class EntityRowConfig(
         private val MULTI_TIMES = setOf("relative", "total", "date", "time", "datetime")
 
         /** Custom cards Vitro draws as a row: HA makes the card itself the row (`createRowElement` takes any custom element). */
-        val CARD_ROWS = setOf("custom:mushroom-template-card")
+        val CARD_ROWS = setOf("custom:mushroom-template-card", "custom:mini-graph-card")
 
         /** The special row types Vitro parses ([parse]); a row Vitro doesn't draw as HA does sends its view to HA's frontend ([WebFallback]). */
         val SPECIAL_TYPES: Set<String> get() = VitroSupport.ENTITIES_ROW_TYPES

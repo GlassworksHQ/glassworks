@@ -769,7 +769,7 @@ class KioskPrefs(
     }
 
     /** Whose the stored sign-in is, by the id its Home Assistant announces: the earlier one's while another is at the same address, unless it was made since. */
-    private fun signInsHome(): String? = leftHome?.takeIf { it.here && !sp.getBoolean(NEW_SIGN_IN, false) }?.let { it.id ?: EndingSignIn.NOBODY_KNOWN } ?: haUrlId
+    @JvmSynthetic internal fun signInsHome(): String? = leftHome?.takeIf { it.here && !sp.getBoolean(NEW_SIGN_IN, false) }?.let { it.id ?: EndingSignIn.NOBODY_KNOWN } ?: haUrlId
 
     /**
      * The sign-ins somebody signed out of on this wall panel that aren't ended in Home Assistant yet, sealed. Nobody is signed in

@@ -818,4 +818,74 @@ class HaFrontendTest {
         assertEquals("L'italiano", m.getJSONObject("translations").getJSONObject("it").getString("nativeName"))
         assertEquals(null, HaFrontend.metadataOf("no metadata here"))
     }
+
+    @Test
+    fun cachePrunesOldVersionsWhileNeverDeletingRunningVersion() {
+        for (i in 1..10) {
+            val meta = File(cache, "meta-old$i.json").apply { writeText("""{"fragments":[],"translations":{}}""") }
+            val strings = File(cache, "strings-v7-de-old$i.json").apply { writeText("""{"k":"$i"}""") }
+            meta.setLastModified(1_000L * i)
+            strings.setLastModified(1_000L * i)
+        }
+        HaFrontend.maxCacheFiles = 4
+        assertTrue(HaFrontend.load(origin, "de"))
+
+        val kept = cache.listFiles().orEmpty().map { it.name }.toSet()
+        assertTrue("bounded by maxCacheFiles: $kept", kept.size <= 4)
+        assertTrue("active meta kept: $kept", "meta-abc123.json" in kept)
+        assertTrue("active strings kept: $kept", "strings-v7-de-d1.json" in kept)
+        assertTrue("active current pointer kept: $kept", kept.any { it.startsWith("current-") })
+
+        // Even when the byte limit is smaller than the running version's files, the running version is never deleted.
+        File(cache, "meta-stale.json").apply { writeText("{}"); setLastModified(500L) }
+        HaFrontend.maxCacheBytes = 10L
+        assertTrue(HaFrontend.load(origin, "de"))
+        val afterTight = cache.listFiles().orEmpty().map { it.name }.toSet()
+        assertFalse("stale file deleted: $afterTight", "meta-stale.json" in afterTight)
+        assertTrue("active meta never deleted", "meta-abc123.json" in afterTight)
+        assertTrue("active strings never deleted", "strings-v7-de-d1.json" in afterTight)
+        assertTrue("offline load still works", HaFrontend.loadCached(origin, "de"))
+    }
+
+    /** No room for the new words on the disk: they show, and a start offline still has the last ones that are on it. */
+    @Test
+    fun wordsThatCouldntBeWrittenDontTakeTheLastOnesPlaceOffline() {
+        assertTrue(HaFrontend.load(origin, "de"))
+        served["$origin/"] = served.getValue("$origin/").replace("abc123", "bcd234")
+        served["$origin/frontend_latest/app.bcd234.js"] = served.getValue("$origin/frontend_latest/app.abc123.js").replace("\"d1\"", "\"d2\"")
+        listOf("", "lovelace/", "history/", "logbook/", "map/").forEach {
+            served["$origin/static/translations/${it}de-d2.json"] = served.getValue("$origin/static/translations/${it}de-d1.json").replace("Abbrechen", "Zurück")
+        }
+        HaFrontend.maxCacheFiles = 1
+        for (blocked in listOf("strings-v7-de-d2.json.tmp", "meta-bcd234.json.tmp")) {
+            File(cache, "meta-bcd234.json").delete()
+            File(cache, "strings-v7-de-d2.json").delete()
+            val block = File(cache, blocked).apply { mkdir() }
+            assertTrue(HaFrontend.load(origin, "de"))
+            assertEquals("Zurück", HaText.ui("ui.common.cancel"))
+            assertTrue("$blocked: ${cache.list()?.toList()}", HaFrontend.loadCached(origin, "de"))
+            assertEquals(blocked, "Abbrechen", HaText.ui("ui.common.cancel"))
+            block.delete()
+        }
+        assertTrue(HaFrontend.load(origin, "de"))
+        assertTrue(HaFrontend.loadCached(origin, "de"))
+        assertEquals("written at last", "Zurück", HaText.ui("ui.common.cancel"))
+    }
+
+    /** Another person's language, read before, and one that an older app of ours read and nobody has asked for since. */
+    @Test
+    fun theRunningVersionsOtherLanguagesStayThereForAStartOffline() {
+        assertTrue(HaFrontend.load(origin, "de"))
+        File(cache, "strings-v7-en-e1.json").writeText("""{"ui.common.cancel":"Cancel"}""")
+        File(cache, "strings-v6-pt-BR-p1.json").writeText("""{"ui.common.cancel":"Cancelar"}""")
+        File(cache, "strings-v6-fr-f0.json").writeText("""{"ui.common.cancel":"Annuler"}""") // no language of this version
+        cache.listFiles()!!.forEach { it.setLastModified(1_000L) }
+        HaFrontend.maxCacheFiles = 1
+        assertTrue(HaFrontend.load(origin, "de"))
+        assertFalse(File(cache, "strings-v6-fr-f0.json").exists())
+        for ((language, cancel) in listOf("en" to "Cancel", "pt-BR" to "Cancelar", "de" to "Abbrechen")) {
+            assertTrue(language, HaFrontend.loadCached(origin, language))
+            assertEquals(cancel, HaText.ui("ui.common.cancel"))
+        }
+    }
 }

@@ -8,6 +8,7 @@ import android.graphics.Color
 import android.graphics.drawable.Drawable
 import android.graphics.drawable.LayerDrawable
 import dev.glassworks.engine.vitro.theme.CardModClasses
+import dev.glassworks.engine.vitro.theme.CssDropped
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 
 /**
@@ -48,6 +49,28 @@ internal fun keepBorderSides(d: Drawable?, widths: IntArray, colors: IntArray?) 
         is LayerDrawable -> for (i in 0 until d.numberOfLayers) keepBorderSides(d.getDrawable(i), widths, colors)
     }
 }
+
+/**
+ * Whether [css] sets [name] on the card's `ha-card` / `:host` with `!important` (ignoring dropped invalid values).
+ * An author `!important` declaration beats an inline container reset (`stack-in-card` / `vertical-stack-in-card`).
+ */
+internal fun hasImportantProp(css: String?, name: String): Boolean = hasImportantProp(css, setOf(name))
+
+/** [hasImportantProp] for any property in [names] (e.g. `background`, `background-color`, `background-image`). */
+internal fun hasImportantProp(css: String?, names: Set<String>): Boolean {
+    if (css.isNullOrBlank() || !css.contains("important", ignoreCase = true)) return false
+    for ((selector, decls) in ThemeResolver.cssRulesImportant(css)) {
+        if (selector.split(',').none { it.trim().replace(WHITESPACE, " ") in CARD_SELECTORS }) continue
+        for ((name, value, important) in decls) {
+            if (!important) continue
+            val key = name.trim().lowercase()
+            if (key in names && value.isNotBlank() && CssDropped.keeps(key, value)) return true
+        }
+    }
+    return false
+}
+
+internal val IMPORTANT_BG_PROPS = setOf("background", "background-color", "background-image")
 
 private val CARD_SELECTORS = setOf("ha-card", ":host", ":host ha-card", ":host > ha-card", CardModClasses.INLINE_CARD_SELECTOR, CardModClasses.CLASS_CARD_SELECTOR)
 private val STYLE_SETTERS = Regex("^border(-(top|right|bottom|left))?(-style)?$")

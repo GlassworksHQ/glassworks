@@ -698,7 +698,7 @@ const LAYOUT_BREAK = "custom:layout-break";
 const DIVIDER_ROW = "divider";
 
 /** Custom cards Vitro draws as an entities row (EntityRowConfig.CARD_ROWS). */
-const CARD_ROWS = new Set(["custom:mushroom-template-card"]);
+const CARD_ROWS = new Set(["custom:mushroom-template-card", "custom:mini-graph-card"]);
 
 /** The cards among an entities card's rows, a conditional row's included, with the row's index. */
 function rowCards(rows: unknown): [number, Obj][] {
@@ -1965,18 +1965,36 @@ function skipCssToken(css: string, i: number): number {
   return Math.min(j + 1, css.length);
 }
 
-/** One condition of a media query, in its brackets. */
-const MEDIA_CONDITION = /^\(\s*(?:(?:min|max)-(?:width|height)\s*:\s*\d+(?:\.\d+)?px|orientation\s*:\s*(?:portrait|landscape))\s*\)$/i;
+/** One condition of a media query, in its brackets (MediaQuery.kt, mediaQuery in native-options.json). */
+const MEDIA_TYPE_PREFIX = /^(?:only\s+)?(?:screen|all)$/i;
+const MEDIA_CLASSIC = /^\(\s*(?:(?:min|max)-)?(?:width|height)\s*:\s*(?:(?:\d+(?:\.\d+)?|\.\d+)(?:px|em|rem)|0+(?:\.0+)?|\.0+)\s*\)$/i;
+const MEDIA_RANGE_R = /^\(\s*(?:width|height)\s*(?:<=|>=|<|>|=)\s*(?:(?:\d+(?:\.\d+)?|\.\d+)(?:px|em|rem)|0+(?:\.0+)?|\.0+)\s*\)$/i;
+const MEDIA_RANGE_L = /^\(\s*(?:(?:\d+(?:\.\d+)?|\.\d+)(?:px|em|rem)|0+(?:\.0+)?|\.0+)\s*(?:<=|>=|<|>|=)\s*(?:width|height)\s*\)$/i;
+const MEDIA_BETWEEN_LT = /^\(\s*(?:(?:\d+(?:\.\d+)?|\.\d+)(?:px|em|rem)|0+(?:\.0+)?|\.0+)\s*<=?\s*(?:width|height)\s*<=?\s*(?:(?:\d+(?:\.\d+)?|\.\d+)(?:px|em|rem)|0+(?:\.0+)?|\.0+)\s*\)$/i;
+const MEDIA_BETWEEN_GT = /^\(\s*(?:(?:\d+(?:\.\d+)?|\.\d+)(?:px|em|rem)|0+(?:\.0+)?|\.0+)\s*>=?\s*(?:width|height)\s*>=?\s*(?:(?:\d+(?:\.\d+)?|\.\d+)(?:px|em|rem)|0+(?:\.0+)?|\.0+)\s*\)$/i;
+const MEDIA_OTHER = /^\(\s*(?:orientation\s*:\s*(?:portrait|landscape)|hover(?:\s*:\s*(?:hover|none))?|prefers-color-scheme\s*:\s*(?:dark|light))\s*\)$/i;
+
+function readsMediaCondition(c: string): boolean {
+  return (
+    MEDIA_CLASSIC.test(c) ||
+    MEDIA_RANGE_R.test(c) ||
+    MEDIA_RANGE_L.test(c) ||
+    MEDIA_BETWEEN_LT.test(c) ||
+    MEDIA_BETWEEN_GT.test(c) ||
+    MEDIA_OTHER.test(c)
+  );
+}
 
 /**
  * Whether Vitro reads the media query (`mediaQuery` in native-options.json, VisibilityCondition.evaluateMediaQuery): a
- * list of conditions joined with `and`, after `screen` or `all` or on their own. One it can't read never applies its rules.
+ * list of conditions joined with `and`, after `[only] screen` or `[only] all` or on their own. One it can't read never
+ * applies its rules.
  */
 function readsMediaQuery(query: string): boolean {
   return query.split(",").every((one) => {
     const parts = one.trim().split(/\s+and\s+/i);
-    const conditions = parts.length > 1 && /^(?:screen|all)$/i.test(parts[0]) ? parts.slice(1) : parts;
-    return conditions.every((c) => MEDIA_CONDITION.test(c));
+    const conditions = parts.length > 1 && MEDIA_TYPE_PREFIX.test(parts[0]) ? parts.slice(1) : parts;
+    return conditions.every(readsMediaCondition);
   });
 }
 
@@ -2244,10 +2262,6 @@ function checkSheet(card: Obj, type: string, key: string, rawCss: string, sheet:
   }
   const shownKey = redactAttributeValues(key);
   for (const { decls, verdicts } of rules) {
-    // card-mod keeps `!important`; the cascade inside Markdown and the clock doesn't honor it yet.
-    if (sheet !== "card" && sheet !== "stack" && decls.some((d) => d.important) && verdicts.some((v) => v.kind === "honored")) {
-      notes.add(gap("!important", `card_mod \`${key}\` \`!important\``));
-    }
     for (const v of verdicts) {
       if (v.kind === "unsupported") reasons.add(`card_mod \`${shownKey}\` selector \`${redactAttributeValues(v.selector)}\`: ${v.why}`);
       else if (v.kind === "unchecked") notes.add(gap("templated selector", `card_mod \`${shownKey}\` \`${redactAttributeValues(v.selector)}\``));

@@ -96,10 +96,10 @@ private fun register(context: Context, s: Sensor, onValue: (Float) -> Unit): Sen
         }
         override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) {}
     }
-    (context.getSystemService(Context.SENSOR_SERVICE) as SensorManager).registerListener(l, s, SensorManager.SENSOR_DELAY_NORMAL)
+    (context.getSystemService(Context.SENSOR_SERVICE) as? SensorManager)?.registerListener(l, s, SensorManager.SENSOR_DELAY_NORMAL)
     return l
 }
 
 private fun unregister(context: Context, l: SensorEventListener?) {
-    if (l != null) (context.getSystemService(Context.SENSOR_SERVICE) as SensorManager).unregisterListener(l)
+    if (l != null) (context.getSystemService(Context.SENSOR_SERVICE) as? SensorManager)?.unregisterListener(l)
 }

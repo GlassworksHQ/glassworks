@@ -107,8 +107,9 @@ For each transport, the test opens a view of the test's dashboard that holds one
 5. **Closed when removed.** The card is taken out of the dashboard and the fake sends HA's `lovelace_updated`.
    The stream must close, and the probe must count no open stream left. The fake must have no WebRTC session or
    MJPEG connection left for the camera, and no HLS fetch for 3 s. Every thread the stream started in the app
-   must be gone, apart from Vitro's shared image pool (`vitro-img`). After a WebRTC stream, the test waits for
-   libwebrtc's shared parts, which stay 30 s after the last player, to go too.
+   must be gone, apart from what the whole app shares: Vitro's image pool (`vitro-img`) and the one connection pool
+   of Android's own HTTP client, which keeps an idle connection for 5 minutes (two of those fail). After a WebRTC
+   stream, the test waits for libwebrtc's shared parts, which stay 30 s after the last player, to go too.
 
 Each run writes `results-api<N>.json` with the timings and every measurement, plus a screenshot of each
 camera playing and after its card went. When a run fails, it also saves the failing screen and logcat.

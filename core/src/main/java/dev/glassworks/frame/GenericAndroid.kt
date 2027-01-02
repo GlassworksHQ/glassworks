@@ -219,15 +219,20 @@ class GenericAndroid(
                 add(UpdateChannelRow.item(context))
             }
             add(SettingsItem.Info({ HOME_TITLE }, { if (Platform.isHomeApp(context)) HOME_YES else HOME_NO }, fixable = { !Platform.isHomeApp(context) }))
-            add(SettingsItem.Info({ SCREEN_OFF_TITLE }, {
-                when {
-                    frame.sleepMode == SleepMode.BACKLIGHT_OFF -> SCREEN_OFF_BACKLIGHT
-                    !adminActive(context) -> SCREEN_OFF_NO
-                    SilentUpdates.deviceOwner(context) -> SCREEN_OFF_YES_OWNER
-                    else -> SCREEN_OFF_YES
-                }
-            }, fixable = { frame.sleepMode == SleepMode.LOCK && !adminActive(context) }))
-            add(SettingsItem.Info({ OWNER_TITLE }, { if (SilentUpdates.deviceOwner(context)) T("device.owner.yes") else T("device.owner.no") }))
+            val hasDevicePolicy = context.getSystemService(android.app.admin.DevicePolicyManager::class.java) != null
+            if (frame.sleepMode == SleepMode.BACKLIGHT_OFF || hasDevicePolicy) {
+                add(SettingsItem.Info({ SCREEN_OFF_TITLE }, {
+                    when {
+                        frame.sleepMode == SleepMode.BACKLIGHT_OFF -> SCREEN_OFF_BACKLIGHT
+                        !adminActive(context) -> SCREEN_OFF_NO
+                        SilentUpdates.deviceOwner(context) -> SCREEN_OFF_YES_OWNER
+                        else -> SCREEN_OFF_YES
+                    }
+                }, fixable = { frame.sleepMode == SleepMode.LOCK && !adminActive(context) }))
+            }
+            if (hasDevicePolicy) {
+                add(SettingsItem.Info({ OWNER_TITLE }, { if (SilentUpdates.deviceOwner(context)) T("device.owner.yes") else T("device.owner.no") }))
+            }
             add(SettingsItem.Info({ MODEL_TITLE }, { "${frame.hardware.manufacturer} ${frame.hardware.model}".trim() }))
             frame.frameRelease?.let { addAll(frameVersionItems(context, it, FrameUpdateModel.installs(it, frame.agent))) }
             add(SettingsItem.Info({ ANDROID_TITLE }, { Build.VERSION.RELEASE.orEmpty() }))

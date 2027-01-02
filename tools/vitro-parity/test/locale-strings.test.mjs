@@ -9,7 +9,7 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { BUILT_KEYS } from '../lib/localekeys.mjs';
 import { FRAGMENTS, TEST_LANGUAGES, testStrings, usedKeys, within } from '../lib/localestrings.mjs';
-import { newerKeys, otherWords } from '../lib/newerkeys.mjs';
+import { missingKeys, newerKeys, otherWords } from '../lib/newerkeys.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
 const JAVA = join(ROOT, 'engines/engine-vitro/src/main/java');
@@ -61,6 +61,42 @@ test('an older word is exactly what its own release says', () => {
     wrong: ['2026.11 ui.a.area: "Add Area", and the release says "Add area"', '2026.11 ui.a.none: "None", and the release says nothing'],
     unread: ['2026.10'],
   });
+});
+
+test('missingKeys checks exact cached partition and rejects unclassified, overlapping, or stale keys when uncached', () => {
+  const keys = ['ui.a.kept', 'ui.a.new', 'ui.a.only_old'];
+  const says = { '2026.11': { 'ui.a.kept': 'Kept', 'ui.a.only_old': 'Old' } };
+  const exact = { '2026.11': { missing: ['ui.a.new'], present: ['ui.a.kept', 'ui.a.only_old'] } };
+  assert.deepEqual(missingKeys(exact, keys, (r) => says[r] ?? null), {
+    expected: exact,
+    problems: [],
+    unread: [],
+  });
+  // Uncached: complete, sorted, disjoint partition passes.
+  assert.deepEqual(missingKeys(exact, keys, () => null), {
+    expected: exact,
+    problems: [],
+    unread: ['2026.11'],
+  });
+  // Uncached: a new key in neither list fails with the exact refresh command; overlap and stale keys also fail.
+  const bad = missingKeys(
+    { '2026.11': { missing: ['ui.a.kept'], present: ['ui.a.kept', 'ui.a.gone'] } },
+    keys,
+    () => null,
+  );
+  assert.deepEqual(bad.unread, ['2026.11']);
+  assert.ok(bad.problems.some((p) => p.includes('both missing and present') && p.includes('ui.a.kept')), bad.problems.join('\n'));
+  assert.ok(bad.problems.some((p) => p.includes('keys nothing uses') && p.includes('ui.a.gone')), bad.problems.join('\n'));
+  assert.ok(
+    bad.problems.some((p) => p.includes('GW_VITRO_PARITY_HA=2026.11') && p.includes('ui.a.new') && p.includes('ui.a.only_old')),
+    bad.problems.join('\n'),
+  );
+  // Cached: diffs against the real release frontend.
+  const diff = missingKeys({ '2026.11': { missing: ['ui.a.kept'], present: ['ui.a.new', 'ui.a.only_old'] } }, keys, (r) => says[r] ?? null);
+  assert.deepEqual(diff.expected, exact);
+  assert.equal(diff.problems.length, 2);
+  assert.ok(diff.problems[0].includes('+ ui.a.new') && diff.problems[0].includes('- ui.a.kept'), diff.problems[0]);
+  assert.ok(diff.problems[1].includes('+ ui.a.kept') && diff.problems[1].includes('- ui.a.new'), diff.problems[1]);
 });
 
 test('the keys are sorted and each once', () => {

@@ -24,6 +24,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowLooper
 import java.util.concurrent.TimeUnit
+import org.junit.Rule
 
 /**
  * mini-graph-card reads its history again every five minutes while it's drawn. A card that isn't (its cached view
@@ -32,6 +33,7 @@ import java.util.concurrent.TimeUnit
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = Application::class)
 class MiniGraphCardRefreshTest {
+    @get:Rule val graphWork = GraphWorkDrainRule()
     private var reads = 0
 
     private val ends = ArrayList<Long>()

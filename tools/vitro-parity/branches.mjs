@@ -188,6 +188,7 @@ export const UNSWEPT = {
   "feature:water-heater-operation-modes": "hand-written tile-water-heater* cases cover its options (the sweep's home has no water heater)",
   "row:cast": "the hand-written entities-cast-row case shows each option that changes what a browser that can't cast draws (name, icon, hide_if_unavailable); view and dashboard only matter once one can",
   "row:custom:mushroom-template-card": "the row is the card itself, whose options card:custom:mushroom-template-card sweeps; hand-written entities-mushroom-template-* cases cover it as a row",
+  "row:custom:mini-graph-card": "the row is the card itself, whose options card:custom:mini-graph-card sweeps; hand-written entities-mini-graph-row covers it as a row",
 };
 /**
  * Config fields for untyped targets that can't be derived from configReads(root, files) alone:

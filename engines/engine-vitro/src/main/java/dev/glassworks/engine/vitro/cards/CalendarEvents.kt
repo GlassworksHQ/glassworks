@@ -45,13 +45,13 @@ internal object CalendarEvents {
         if (text.isEmpty()) return null
         if (DATE_ONLY.matches(text)) {
             val parts = text.split('-').map { it.toInt() }
-            return Calendar.getInstance(tz).apply { clear(); set(parts[0], parts[1] - 1, parts[2]) }.timeInMillis to true
+            return java.util.GregorianCalendar(tz).apply { clear(); set(parts[0], parts[1] - 1, parts[2]) }.timeInMillis to true
         }
         // FullCalendar reads a time without an offset as the calendar's own (`createMarkerMeta`): the panel's zone or the
         // server's, as the user's profile says.
         NO_OFFSET.matchEntire(text)?.let { m ->
             val (year, month, day, hour, minute, second, fraction) = m.destructured
-            return Calendar.getInstance(tz).apply {
+            return java.util.GregorianCalendar(tz).apply {
                 clear()
                 set(year.toInt(), month.toInt() - 1, day.toInt(), hour.toInt(), minute.toInt(), second.ifEmpty { "0" }.toInt())
                 set(Calendar.MILLISECOND, fraction.padEnd(3, '0').take(3).toInt())

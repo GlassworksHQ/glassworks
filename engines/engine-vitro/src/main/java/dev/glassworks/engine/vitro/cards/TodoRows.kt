@@ -243,7 +243,7 @@ internal class TodoRows(private val ctx: VitroCardContext, private val modern: B
         }
         if (unavailable || !canUpdate) box.alpha = 0.5f
         if (!toggles) {
-            val checkLabel = item.summary.ifEmpty { HaText.ui("ui.components.todo.item.completed") }
+            val checkLabel = item.summary.ifEmpty { todoCompletedLabel() }
             VitroAccess.role(box, A11yRole.CHECKBOX, checkLabel, stateDescription = noStatus) { item.completed }
             val boxActive = !unavailable && canUpdate && item.uid.isNotEmpty()
             box.setGuardedClickListener { host.toggle(item) }

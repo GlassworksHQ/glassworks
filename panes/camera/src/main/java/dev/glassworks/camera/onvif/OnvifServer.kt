@@ -583,7 +583,7 @@ class OnvifServer(
     private fun profileTokens() = listOf("main", "sub")
 
     private fun dateTimeXml(prefix: String, ms: Long): String {
-        val cal = java.util.Calendar.getInstance(java.util.TimeZone.getTimeZone("UTC")).apply { timeInMillis = ms }
+        val cal = java.util.GregorianCalendar(java.util.TimeZone.getTimeZone("UTC")).apply { timeInMillis = ms }
         return "<tt:$prefix><tt:Time><tt:Hour>${cal.get(java.util.Calendar.HOUR_OF_DAY)}</tt:Hour><tt:Minute>${cal.get(java.util.Calendar.MINUTE)}</tt:Minute><tt:Second>${cal.get(java.util.Calendar.SECOND)}</tt:Second></tt:Time>" +
             "<tt:Date><tt:Year>${cal.get(java.util.Calendar.YEAR)}</tt:Year><tt:Month>${cal.get(java.util.Calendar.MONTH) + 1}</tt:Month><tt:Day>${cal.get(java.util.Calendar.DAY_OF_MONTH)}</tt:Day></tt:Date></tt:$prefix>"
     }

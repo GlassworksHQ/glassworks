@@ -12,6 +12,7 @@ import android.widget.FrameLayout
 import dev.glassworks.engine.Page
 import dev.glassworks.engine.vitro.MAX_DASHBOARD_ENTITIES
 import dev.glassworks.engine.vitro.MAX_RUNTIME_ENTITIES
+import dev.glassworks.engine.vitro.compat.AttributeValues
 import dev.glassworks.engine.vitro.compat.IslandFrontend
 import dev.glassworks.engine.vitro.compat.IslandScripts
 import dev.glassworks.engine.vitro.data.FrontendLocale
@@ -47,7 +48,7 @@ internal class DashboardShelf(private val owner: VitroView) {
     internal data class Stamp(
         val locale: Triple<FrontendLocale, String, Long>, val userId: String?, val isAdmin: Boolean,
         val unitSystem: String?, val resources: List<LovelaceResource>, val bubbleModules: Boolean,
-        val viewportWidthPx: Int, val dark: Boolean, val userTheme: String?,
+        val viewportWidthPx: Int, val viewportHeightPx: Int, val dark: Boolean, val userTheme: String?,
         /** Written on cards as they're built: the home's currency and its name. */
         val home: Pair<String?, String?>,
     )
@@ -100,7 +101,9 @@ internal class DashboardShelf(private val owner: VitroView) {
     }
     fun evictIfExceedsBudget(incoming: Int) = evictIf { !it.followsAll && it.entities.size + incoming > MAX_DASHBOARD_ENTITIES }
     fun onIslandPagesGone(pages: Set<Page>) = evictIf { e -> pages.isNotEmpty() && e.roots.any { r -> owner.islandsIn(r).any { it.holds(pages) } } }
-    fun onViewportResized() = evictIf { it.stamp.viewportWidthPx != owner.viewport.widthPx }
+    fun onViewportResized() = evictIf {
+        it.stamp.viewportWidthPx != owner.viewport.widthPx || it.stamp.viewportHeightPx != owner.viewport.heightPx
+    }
     fun stopTimers() = owner.mainHandler.removeCallbacks(expireTask)
 
     fun clear() {
@@ -280,18 +283,20 @@ internal class DashboardShelf(private val owner: VitroView) {
     }
 
     private fun currentStamp(userId: String?) = Stamp(
-        Triple(HaLocale.current, HaLocale.timeZone().id, HaText.version), userId, owner.isAdminForBuild(),
+        Triple(HaLocale.current, HaLocale.timeZone().id, HaText.wording), userId, owner.isAdminForBuild(),
         owner.session?.haConfig?.invoke()?.optJSONObject("unit_system")?.toString(), owner.resourcesList,
-        (owner.resourcesList as? LovelaceResourceList)?.bubbleModules == true, owner.viewport.widthPx,
+        (owner.resourcesList as? LovelaceResourceList)?.bubbleModules == true, owner.viewport.widthPx, owner.viewport.heightPx,
         owner.darkMode, owner.userThemeName,
         owner.session?.haConfig?.invoke().let { it?.text("currency") to it?.text("location_name") },
     )
 
     private fun fallbackStillClear(viewCfg: ViewConfig): Boolean =
-        (viewCfg.webFallback == null && !viewCfg.hasAutoEntities && !owner.header.isEnergyPanel &&
-            owner.session?.energyResources == null && IslandFrontend.isEmpty && SvgFallback.isEmpty &&
-            owner.islands.gaveUpIslands.isEmpty() && owner.entityReason(viewCfg) == null) ||
-            owner.fallbackDecision(viewCfg, opening = false) == null
+        AttributeValues.reason(viewCfg, owner.store::get) == null &&
+            ((viewCfg.webFallback == null && !viewCfg.hasAutoEntities &&
+                owner.session?.energyResources == null && IslandFrontend.isEmpty && SvgFallback.isEmpty &&
+                owner.islands.gaveUpIslands.isEmpty() && owner.islands.gaveUpDecision(viewCfg) == null &&
+                owner.entityReason(viewCfg) == null) ||
+                owner.fallbackDecision(viewCfg, opening = false, forCurrentDashboard = false) == null)
 
     companion object {
         internal const val KEEP_MS = 2 * 60_000L

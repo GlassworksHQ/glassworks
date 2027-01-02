@@ -91,6 +91,22 @@ class OnvifServerTest {
         assertEquals(-3_600_000L, OnvifXml.parseDateTime("1970-01-01T00:00:00+01:00"))
     }
 
+    @Test fun `GetSystemDateAndTime sends Gregorian year under Buddhist and Japanese calendars`() {
+        val s = newServer()
+        val prev = java.util.Locale.getDefault()
+        val expectedYear = java.util.GregorianCalendar(java.util.TimeZone.getTimeZone("UTC")).get(java.util.Calendar.YEAR)
+        try {
+            for (tag in listOf("th-TH-u-ca-buddhist", "ja-JP-u-ca-japanese")) {
+                java.util.Locale.setDefault(java.util.Locale.forLanguageTag(tag))
+                val resp = call(s, "<tds:GetSystemDateAndTime/>")
+                assertEquals(200, resp.status)
+                assertTrue("$tag: expected <tt:Year>$expectedYear</tt:Year> in ${resp.text}", resp.text.contains("<tt:Year>$expectedYear</tt:Year>"))
+            }
+        } finally {
+            java.util.Locale.setDefault(prev)
+        }
+    }
+
     @Test fun `username token digest and text are verified, wrong password rejected`() {
         val s = newServer()
         assertEquals(200, call(s, "<tds:GetDeviceInformation/>").status)

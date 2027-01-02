@@ -18,6 +18,14 @@ class PermissionAsks(private val saved: SetupPrefs, private val startedAt: Long)
     /** What somebody said no to. */
     val refused: Set<String> get() = saved.refusedPermissions
 
+    /** Where Android's question was closed once already. */
+    val closedBefore: Set<String> get() = saved.closedPermissions
+
+    /** What an earlier version wrote down about location has been looked at ([StartupPermissions]). */
+    var locationLooked: Boolean
+        get() = saved.locationLooked
+        set(v) { saved.locationLooked = v }
+
     /** What was put off once, and when. */
     private val putOff: Map<String, Long> get() = saved.laterPermissions
 
@@ -44,10 +52,16 @@ class PermissionAsks(private val saved: SetupPrefs, private val startedAt: Long)
         if (once.isNotEmpty()) saved.laterPermissions = putOff + once.associateWith { now }
     }
 
+    /** Android's question was closed for these, for the first time. */
+    fun closed(permissions: Collection<String>) {
+        if (!closedBefore.containsAll(permissions)) saved.closedPermissions = closedBefore + permissions
+    }
+
     /** They're allowed, or nobody needs them for now: what was said about them is over. */
     fun forget(permissions: Collection<String>) {
         if (refused.any(permissions::contains)) saved.refusedPermissions = refused - permissions.toSet()
         if (putOff.keys.any(permissions::contains)) saved.laterPermissions = putOff - permissions.toSet()
+        if (closedBefore.any(permissions::contains)) saved.closedPermissions = closedBefore - permissions.toSet()
     }
 
     companion object { const val DAY_MS = 24 * 60 * 60 * 1000L }

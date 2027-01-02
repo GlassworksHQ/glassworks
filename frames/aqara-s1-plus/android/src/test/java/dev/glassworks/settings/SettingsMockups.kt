@@ -18,6 +18,8 @@ import dev.glassworks.radio.ZigbeeStack
 import dev.glassworks.radio.radioDefinition
 import dev.glassworks.radio.ui.RadioFollowUp
 import dev.glassworks.ui.Mockup
+import org.junit.Rule
+import dev.glassworks.ui.LightInPlace
 
 /**
  * Mock-ups of the settings menu, one per section (the Radio section's states are in RadioMockups),
@@ -28,6 +30,7 @@ import dev.glassworks.ui.Mockup
 @Config(sdk = [34], application = Application::class, qualifiers = "w960dp-h480dp-land-hdpi")
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class SettingsMockups {
+    @get:Rule val light = LightInPlace()
 
     @Before fun interFromSources() = Mockup.interFromSources()
 
@@ -215,12 +218,26 @@ class SettingsMockups {
         shot("settings-22d-vitro-drawing", menu(radioRunning = true, drawing = VitroDrawingMockup.drawing), CoreSettings.VITRO_DETAILS)
         shot("settings-22e-vitro-drawing-scrolled", menu(radioRunning = true, drawing = VitroDrawingMockup.drawing), CoreSettings.VITRO_DETAILS) { o ->
             Mockup.layout(o)
-            o.previewScrollTo(Mockup.label(o, "Cameras"), alignBottom = true)
+            o.previewScrollTo(Mockup.label(o, VitroDrawingMockup.drawing.views.last().name), alignBottom = true)
         }
         KioskPrefs(RuntimeEnvironment.getApplication()).vitroEnabled = false
         shot("settings-16-screen-scrolled", menu(radioRunning = true), "screen") { o ->
             Mockup.layout(o)
             o.previewScrollTo(Mockup.label(o, CoreSettings.AUTO_BRIGHTNESS_TITLE), alignBottom = true)
         }
+    }
+
+    /** Vitro details on a 480x480 square panel (NSPanel Pro), scrolled to "Each view" (#998). */
+    @Test
+    @Config(qualifiers = "w480dp-h480dp-mdpi")
+    fun vitroDrawingSquare() {
+        assumeTrue("set -Ps1MockupDir=<dir> to write the mock-ups", Mockup.dir != null)
+        KioskPrefs(RuntimeEnvironment.getApplication()).vitroEnabled = true
+        val o = menu(radioRunning = true, drawing = VitroDrawingMockup.drawing)
+        o.previewSection(CoreSettings.VITRO_DETAILS)
+        Mockup.idle()
+        Mockup.layout(o, 480, 480)
+        o.previewScrollTo(Mockup.label(o, VitroDrawingMockup.drawing.views.last().name), alignBottom = true)
+        Mockup.save("settings-22f-vitro-drawing-square", o, 480, 480)
     }
 }

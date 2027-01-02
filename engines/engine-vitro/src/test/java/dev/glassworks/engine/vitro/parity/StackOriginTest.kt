@@ -59,17 +59,17 @@ class StackOriginTest {
      * it's vertical, in a border of 1 device px. With `features_position: inline` the first feature is beside the info, and
      * the others are under it two to a row. A `vertical-stack-in-card` takes the border off its own cards ([bare]),
      * as `border: none` does; a `border-bottom` adds its width ([borders]). An entity HA doesn't have shows its warning, 84.25 px. A row whose features draw nothing
-     * ([lacking]) is its 12 px gap alone.
+     * ([lacking]) is its 12 px gap alone. A theme's `--ha-card-border-width` ([edge]) comes off the 56 px row and goes around it.
      */
     private fun tileHeight(tile: JSONObject, bare: Boolean, warned: Boolean): Double = when {
         warned -> 84.25
-        else -> (if (tile.optBoolean("vertical")) 151.2 else 81.0 * (1 + featureRows(tile).size) - 63.0 * featureRows(tile).count { row -> row.all { it in lacking } }) +
+        else -> (if (tile.optBoolean("vertical")) 151.2 else 81.0 * (1 + featureRows(tile).size) - 3.0 * (edge - 1) - 63.0 * featureRows(tile).count { row -> row.all { it in lacking } }) +
             if (bare) 0 else borders(tile.optString("card_mod"))
     }
 
     /** The top and bottom borders [style], a tile's card_mod, leaves it, device px: a `border-bottom` of its own is as wide as GeckoView draws it, floored. */
     private fun borders(style: String): Int {
-        val top = if ("border: none" in style) 0 else 1
+        val top = if ("border: none" in style) 0 else floor(edge * 1.5).toInt()
         return top + (BORDER_BOTTOM.find(style)?.let { floor(it.groupValues[1].toInt() * 1.5).toInt() } ?: top)
     }
 
@@ -78,6 +78,9 @@ class StackOriginTest {
         val features = tile.optJSONArray("features")?.let { all -> (0 until all.length()).map { all.getJSONObject(it).getString("type") } }.orEmpty()
         return if (tile.optString("features_position") == "inline") features.drop(1).chunked(2) else features.map(::listOf)
     }
+
+    /** The current case's `--ha-card-border-width`, CSS px. */
+    private var edge = 1
 
     /** The features the current case's entity doesn't have. */
     private var lacking = emptySet<String>()
@@ -137,6 +140,7 @@ class StackOriginTest {
             // Its theme sizes the tiles' lines, and [tileHeight] is HA's own sizes. The pictures check it.
             if (case.id == "theme-tile-info") continue
             seen += case.id
+            edge = case.themeVars?.optString("card-mod-card")?.let(BORDER_WIDTH::find)?.groupValues?.get(1)?.toInt() ?: 1
             lacking = if (case.id.startsWith("tile-hidden-feature")) setOf("light-color-temp") else emptySet()
             val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
             val card = ParityRenderer(activity, frame, root, ParityShared.load(root)).render(case, ParityReference.find(root, frame, case), drawBitmap = false).slotViews.first()
@@ -205,6 +209,7 @@ class StackOriginTest {
     private companion object {
         const val IN_CARD = "custom:vertical-stack-in-card"
         const val SEAMED = "custom:stack-in-card"
+        val BORDER_WIDTH = Regex("""--ha-card-border-width: (\d+)px""")
         val BORDER_BOTTOM = Regex("""border-bottom: (\d+)px solid""")
     }
 }

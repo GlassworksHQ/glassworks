@@ -30,10 +30,12 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import java.time.Duration
+import org.junit.Rule
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = Application::class)
 class DashboardShelfTest {
+    @get:Rule val graphWork = GraphWorkDrainRule()
     @get:Rule val mainThread = MainThreadChecks()
     @get:Rule val noFrontendFetch = NoHaFrontendFetch()
 

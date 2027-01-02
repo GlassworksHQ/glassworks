@@ -42,12 +42,14 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import org.junit.Rule
 
 /** The History panel's zoom (#3783) as each release has it: what floats over the charts, and what it and a finger do. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = Application::class, qualifiers = "w1000dp-h800dp-mdpi")
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class HistoryZoomTest {
+    @get:Rule val graphWork = GraphWorkDrainRule()
     private val nowMs = 1_765_382_400_000L // 2025-12-10T16:00:00Z
     private val sensors = listOf("temperature" to "°C", "humidity" to "%", "power" to "W")
 

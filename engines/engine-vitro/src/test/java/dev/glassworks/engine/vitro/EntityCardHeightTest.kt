@@ -30,6 +30,7 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import org.robolectric.shadows.ShadowLooper
 import kotlin.math.floor
+import org.junit.Rule
 
 /**
  * An entity card is 93.6 CSS px and its border tall (hui-entity-card.ts: 8 + 40, `margin-top: -4px`, a 28 px value on `line-height: 1.2`,
@@ -39,6 +40,7 @@ import kotlin.math.floor
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [34], application = Application::class, qualifiers = "w960dp-h1600dp-port-mdpi")
 class EntityCardHeightTest {
+    @get:Rule val graphWork = GraphWorkDrainRule()
     private val store = EntityStore().apply {
         for (id in listOf("a", "b", "c")) putLocal(EntityState("sensor.$id", "21.5", mapOf("friendly_name" to "Room $id", "unit_of_measurement" to "°C")))
     }

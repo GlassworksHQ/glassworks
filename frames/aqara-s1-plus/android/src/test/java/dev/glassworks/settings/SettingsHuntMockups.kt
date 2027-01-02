@@ -21,6 +21,8 @@ import org.robolectric.ParameterizedRobolectricTestRunner.Parameters
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import org.junit.Rule
+import dev.glassworks.ui.LightInPlace
 
 /**
  * The menu's states a fixture of its own shows best, on the S1, a square panel, a tablet and a phone: new in the house, offline, a
@@ -31,6 +33,7 @@ import org.robolectric.annotation.GraphicsMode
 @Config(sdk = [34], application = Application::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class SettingsHuntMockups(private val size: String, private val qualifiers: String, private val w: Int, private val h: Int) {
+    @get:Rule val light = LightInPlace()
     companion object {
         @JvmStatic @Parameters(name = "{0}") fun sizes(): List<Array<Any>> = listOf(
             arrayOf("s1", "w960dp-h480dp-land-hdpi", 1440, 720), arrayOf("square", "w480dp-h480dp-mdpi", 480, 480),

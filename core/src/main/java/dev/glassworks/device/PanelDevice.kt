@@ -1145,14 +1145,14 @@ class PanelDevice(
     @SuppressLint("WakelockTimeout")
     private fun acquireLocks() {
         try {
-            val pm = ctx.getSystemService(Context.POWER_SERVICE) as PowerManager
-            wakeLock = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "glassworks:esphome").apply {
+            val pm = ctx.getSystemService(Context.POWER_SERVICE) as? PowerManager
+            wakeLock = pm?.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "glassworks:esphome")?.apply {
                 setReferenceCounted(false)
                 acquire()
             }
-            val wm = ctx.getSystemService(Context.WIFI_SERVICE) as WifiManager
+            val wm = ctx.getSystemService(Context.WIFI_SERVICE) as? WifiManager
             @Suppress("DEPRECATION")
-            wifiLock = wm.createWifiLock(WifiManager.WIFI_MODE_FULL_HIGH_PERF, "glassworks:esphome").apply {
+            wifiLock = wm?.createWifiLock(WifiManager.WIFI_MODE_FULL_HIGH_PERF, "glassworks:esphome")?.apply {
                 setReferenceCounted(false)
                 acquire()
             }

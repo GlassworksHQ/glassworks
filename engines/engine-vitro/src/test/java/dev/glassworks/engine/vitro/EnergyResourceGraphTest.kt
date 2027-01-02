@@ -47,11 +47,13 @@ import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import java.time.ZoneOffset
+import org.junit.Rule
 
 /** Frontend 20261223.0, hui-energy-resource-graph-card.ts and energy-resource-graph-data.ts: one chart for gas, water and heat. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = Application::class, qualifiers = "w1000dp-h900dp-hdpi")
 class EnergyResourceGraphTest {
+    @get:Rule val graphWork = GraphWorkDrainRule()
     private val january = JSONObject().put("version", "2027.1.0b0")
     private val december = JSONObject().put("version", "2026.12.4")
     private val prefs = januaryPrefs(JSONObject("""{

@@ -63,6 +63,27 @@ class GraphWorkLeftTest {
         }
     }
 
+    @Test fun aRepostingCallbackCannotTrapTheGraphWait() {
+        val loop = object : Runnable { override fun run() { main.post(this) } }
+        main.post(loop)
+        try {
+            val err = runCatching { awaitGraphWork(before, timeoutMs = 40) }.exceptionOrNull()
+            assertTrue("reports the busy looper: $err", err is AssertionError && "Main looper still busy" in err.message.orEmpty())
+        } finally {
+            main.removeCallbacks(loop)
+        }
+    }
+
+    @Test fun aTimedDrainLeavesLaterTimersAlone() {
+        val calls = mutableListOf<Int>()
+        main.postDelayed({ calls += 1; main.postDelayed({ calls += 2 }, 5) }, 5)
+        main.postDelayed({ calls += 3 }, 11)
+        idleMainFor(10)
+        assertEquals(listOf(1, 2), calls)
+        idleMainFor(1)
+        assertEquals(listOf(1, 2, 3), calls)
+    }
+
     @Test fun awaitGraphWorkFailsClearlyWhenOwnJobNeverLands() {
         val left = graphWorkLeft()
         GraphWork.pending.incrementAndGet()

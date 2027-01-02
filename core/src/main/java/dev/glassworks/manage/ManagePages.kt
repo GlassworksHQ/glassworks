@@ -390,7 +390,10 @@ ${foot(viewer)}"""
                 """<div class="grp"><div class="gl">${esc(item.title)}</div>""" +
                     (now.note?.let { """<div class="row static note"><span>${esc(it)}</span></div>""" } ?: "") +
                     list.joinToString("") { r ->
-                        """<div class="sr${if (r.offByDefault || now.dimmed) " quiet" else ""}"><span>${esc(r.name)}</span><em>${esc(r.value)}</em></div>""" } +
+                        val left = if (r.badges.isEmpty()) "<span>" + esc(r.name) + "</span>"
+                        else SHEET.fill("srn", "name" to r.name, "chips_html" to r.badges.joinToString("") { SHEET.fill("chip", "text" to it) })
+                        """<div class="sr${if (r.offByDefault || now.dimmed) " quiet" else ""}">$left<em>${esc(r.value)}</em></div>"""
+                    } +
                     (if (!now.dimmed && list.any { it.offByDefault }) """<p class="foot">${esc(manageText("manage.section.dimmed"))}</p>""" else "") + "</div>"
             }
             is SettingsItem.Tiles -> tiles(item)
@@ -1149,8 +1152,9 @@ details.off summary::-webkit-details-marker{display:none}details.off summary::af
 .slr{display:flex;align-items:center;gap:14px}.slr input{flex:1;min-width:0;accent-color:var(--fg)}.pill.sm{padding:7px 16px;font-size:14px}
 .gl{margin:26px 0 2px;font-size:12px;letter-spacing:.14em;text-transform:uppercase;color:var(--faint);font-weight:500}
 .st{display:flex;align-items:center;gap:10px;padding:16px 0 8px;color:var(--muted);font-size:15px}.st.bad span{color:var(--fg)}.row span.fix::before{content:"";display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--amber);margin-right:8px;vertical-align:1px}.row span.lines{white-space:pre-line}
-.sr{display:flex;align-items:center;gap:16px;min-height:46px;border-top:1px solid var(--edge);font-size:15.5px}.sr span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.sr em{font-style:normal;color:var(--muted);text-align:right}.sr.quiet span{color:var(--muted)}.sr.quiet em{color:var(--faint)}
+.sr{display:flex;align-items:center;gap:16px;min-height:46px;border-top:1px solid var(--edge);font-size:15.5px}.sr>span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sr .srn{flex:1;min-width:0;display:flex;align-items:center;gap:8px;flex-wrap:wrap}.sr .srn>span:first-child{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sr em{font-style:normal;color:var(--muted);text-align:right}.sr.quiet>span,.sr.quiet .srn>span:first-child{color:var(--muted)}.sr.quiet em{color:var(--faint)}
 .ptl{display:grid;grid-template-columns:repeat(var(--cols),minmax(0,1fr));gap:12px;padding:10px 0 14px}
 .pt{background:var(--glass);border:1px solid var(--edge);border-radius:var(--r-tile);padding:14px 16px;display:flex;flex-direction:column;gap:2px;min-width:0}
 .pt small{color:var(--muted);font-size:11px;font-weight:600;letter-spacing:.16em;text-transform:uppercase}.pt b{font-weight:300;font-size:26px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.pt b u{text-decoration:none;font-size:14px;color:var(--muted);margin-left:4px}

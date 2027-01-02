@@ -110,6 +110,8 @@
   "settings.labs.shown": "En pantalla ahora",
   "settings.labs.title": "Detalles de Vitro",
   "settings.labs.views": "Cada vista",
+  "settings.labs.subview": "Subvista",
+  "settings.labs.hidden": "Oculta",
   "settings.labs.vitro": "Vitro (Beta)",
   "settings.labs.waiting": "Cuando Vitro muestre una vista, aquí verás cómo la genera.",
   "settings.log.title": "Registro",

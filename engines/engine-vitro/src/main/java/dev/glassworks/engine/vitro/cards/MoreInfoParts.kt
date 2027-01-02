@@ -243,7 +243,7 @@ internal class MoreInfoStateHeader(
         fun absoluteTime(ms: Long, nowMs: Long, tz: TimeZone): String {
             fun day(t: Long) = (t + tz.getOffset(t)).floorDiv(86_400_000L)
             if (day(ms) == day(nowMs)) return HaFormat.formatTime(ms)
-            val year = { t: Long -> java.util.Calendar.getInstance(tz).apply { timeInMillis = t }.get(java.util.Calendar.YEAR) }
+            val year = { t: Long -> java.util.GregorianCalendar(tz).apply { timeInMillis = t }.get(java.util.Calendar.YEAR) }
             return if (year(ms) == year(nowMs)) HaFormat.formatShortDateTime(ms) else HaFormat.formatShortDateTimeWithYear(ms)
         }
     }

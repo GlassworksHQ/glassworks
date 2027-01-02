@@ -27,6 +27,8 @@ import dev.glassworks.settings.KioskSettingsOverlay
 import dev.glassworks.settings.PaneFixtures
 import dev.glassworks.ui.Mockup
 import java.io.File
+import org.junit.Rule
+import dev.glassworks.ui.LightInPlace
 
 /**
  * #458: the Assist page when voice can't get ready, on the panel (PNG, 1440×720) and on the Manage page
@@ -37,6 +39,7 @@ import java.io.File
 @Config(sdk = [34], application = Application::class, qualifiers = "w960dp-h480dp-land-hdpi")
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class AssistReadinessMockups {
+    @get:Rule val light = LightInPlace()
     private val app = RuntimeEnvironment.getApplication()
     private val panes = PaneFixtures(app)
     private val now = 1_000_000L

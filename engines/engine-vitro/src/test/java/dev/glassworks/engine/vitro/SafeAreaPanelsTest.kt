@@ -30,6 +30,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import java.util.concurrent.Executor
+import org.junit.Rule
 
 /**
  * The native History and Logbook panels on an edge-to-edge display with a safe area (#2957), as ha-top-app-bar-fixed.ts
@@ -40,6 +41,7 @@ import java.util.concurrent.Executor
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = Application::class, qualifiers = "mdpi")
 class SafeAreaPanelsTest {
+    @get:Rule val graphWork = GraphWorkDrainRule()
     private val nowMs = 1_765_382_400_000L
     private val store = EntityStore()
 

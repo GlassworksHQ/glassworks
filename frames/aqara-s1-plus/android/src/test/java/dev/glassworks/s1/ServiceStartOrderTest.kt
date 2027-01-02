@@ -1,17 +1,25 @@
 package dev.glassworks.s1
 
+import android.content.Context
+import android.net.ConnectivityManager
 import android.os.Looper
+import dev.glassworks.KioskPrefs
 import dev.glassworks.KioskService
 import dev.glassworks.assist.VoicePrefs
 import dev.glassworks.engine.gecko.GeckoShadows
 import dev.glassworks.glassworks
 import dev.glassworks.glassworksRuntime
+import dev.glassworks.pane.copyKey
 import dev.glassworks.s1.base.BaseBackend
 import dev.glassworks.s1.frame.AqaraS1Plus
+import dev.glassworks.settings.S1Settings
+import dev.glassworks.settings.WifiSettings
 import dev.glassworks.speaker.SendspinPrefs
 import org.junit.After
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -22,7 +30,9 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.android.controller.ServiceController
 import org.robolectric.annotation.Config
+import org.robolectric.shadow.api.Shadow
 import org.robolectric.shadows.ShadowBuild
+import org.robolectric.shadows.ShadowContextImpl
 import java.time.Duration
 
 /**
@@ -94,5 +104,31 @@ class ServiceStartOrderTest {
         idleMain(1_000)
         Thread.sleep(300)
         assertFalse(deviceStarted())
+    }
+
+    /** A panel on a cable may have no Wi-Fi service at all: everything else starts, and no row leads to a page that can't work. */
+    @Test fun withoutWifiThePanelStartsAndOffersNoWifiSetup() {
+        fun networkRows() = S1Settings.model(app.glassworksRuntime, KioskPrefs(app), emptyList(), deviceSettings = false, fullScreen = {}, openWifiSetup = {}, context = app)
+            .sections.flatMap { it.items }.count { it.copyKey == WifiSettings.SETUP }
+        shadowOf(app.getSystemService(ConnectivityManager::class.java)).run { setActiveNetworkInfo(null); clearAllNetworks(); setDefaultNetworkActive(false) }
+        service = Robolectric.buildService(KioskService::class.java).create()
+        assertNotNull("with Wi-Fi", app.glassworks.setupHotspot)
+        assertNotNull(app.glassworks.wifiChange)
+        app.glassworks.wifiChange = null
+        assertEquals("with Wi-Fi, offline", 1, networkRows())
+        service!!.destroy()
+        app.glassworks.setupHotspot = null
+        app.glassworks.wifiChange = null
+
+        Shadow.extract<ShadowContextImpl>(app.baseContext).removeSystemService(Context.WIFI_SERVICE)
+        assertNull(app.getSystemService(Context.WIFI_SERVICE))
+        service = Robolectric.buildService(KioskService::class.java).create()
+        assertNull(app.glassworks.setupHotspot)
+        assertNull(app.glassworks.wifiChange)
+        assertEquals(0, networkRows())
+        app.glassworks.afterFirstFrame.reached("test: first paint")
+        idleMain(300)
+        awaitDevice()
+        assertTrue(deviceStarted())
     }
 }

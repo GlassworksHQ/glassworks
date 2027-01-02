@@ -15,6 +15,8 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import org.junit.Rule
+import dev.glassworks.ui.LightInPlace
 
 /**
  * The settings menu on a phone held upright (360 dp wide): no room for the sidebar beside a page, so the list fills
@@ -24,6 +26,7 @@ import org.robolectric.annotation.GraphicsMode
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = Application::class, qualifiers = "w360dp-h640dp-port-xhdpi")
 class SettingsPhoneTest {
+    @get:Rule val light = LightInPlace()
 
     private fun open(): KioskSettingsOverlay {
         val a = Mockup.activity()

@@ -15,6 +15,7 @@ import dev.glassworks.i18n.Languages
 import dev.glassworks.pane.SettingsItem
 import dev.glassworks.testing.RepoFiles
 import dev.glassworks.ui.Inter
+import dev.glassworks.ui.Uplight
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -35,12 +36,15 @@ import java.util.concurrent.TimeUnit
 @Config(sdk = [34], application = Application::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class PinSquareTest {
+    private val bakeOn = Uplight.bakeOn
+
     @Before fun inter() {
+        Uplight.bakeOn = { it.run() }
         val font = RepoFiles.inModule("src/main/res/font/inter.ttf")
         Inter.load = { font.readBytes() }
     }
 
-    @After fun reset() = Language.reset()
+    @After fun reset() { Language.reset(); Uplight.bakeOn = bakeOn }
 
     private val app = RuntimeEnvironment.getApplication()
     private var uptime = 1_000_000L
@@ -208,4 +212,40 @@ class PinSquareTest {
         pad.settle(480)
         assertTrue(pad.kids().any { it.isClickable && it.contentDescription == settingsText("settings.edit.cancel") })
     }
+
+    /** At 160% and 200% font on 480x480 (1.0x, where it holds without scrolling, and S1 hdpi), keys never drop below 48 dp, digits fit inside keys, and scrolling reaches any overflow. */
+    private fun checkExtremeFont(px: Int) {
+        try {
+            for (scale in listOf(1.6f, 2.0f)) {
+                RuntimeEnvironment.setFontScale(scale)
+                for (choosing in listOf(false, true)) {
+                    val pad = pad()
+                    if (choosing) pad.choose(SettingsItem.SignIn("PIN", { true }, { "" }, digits = PinLock.LENGTH) { _, done -> done(null) }) {}
+                    else pad.ask(lock(), "homeassistant.local:8099", home = true, opened = {}, canceled = {})
+                    pad.settle(px)
+                    val keys = pad.keys()
+                    assertEquals("scale=$scale choosing=$choosing: 12 keys", 12, keys.size)
+                    for (k in keys) {
+                        assertTrue("scale=$scale choosing=$choosing: key ${k.width}x${k.height} < 48dp", k.width >= 48 * dp - 1 && k.height >= 48 * dp - 1)
+                        if (k.text.length == 1) assertTrue("scale=$scale: digit textSize ${k.textSize} > key height ${k.height}", k.textSize <= k.height)
+                    }
+                    val kids = pad.kids().filter { it !is TextView || it.text.isNotBlank() || it.isClickable }
+                    for ((i, a) in kids.withIndex()) for (b in kids.drop(i + 1)) {
+                        assertFalse("scale=$scale choosing=$choosing: ${words(a)} ${box(a)} over ${words(b)} ${box(b)}", Rect.intersects(box(a), box(b)))
+                    }
+                    val bottom = kids.maxOf { it.bottom }
+                    if (bottom > px) {
+                        assertTrue("scale=$scale choosing=$choosing: overflow ($bottom > $px) must scroll", pad.canScrollVertically(1))
+                        pad.scrollTo(0, pad.scrollRange)
+                        assertTrue("scale=$scale choosing=$choosing: scrolled bottom fits", bottom - pad.scrollY <= px)
+                    }
+                }
+            }
+        } finally {
+            RuntimeEnvironment.setFontScale(1f)
+        }
+    }
+
+    @Test @Config(qualifiers = "w480dp-h480dp-mdpi") fun square1xAtExtremeFontNeverLocksOut() = checkExtremeFont(480)
+    @Test @Config(qualifiers = "w320dp-h320dp-hdpi") fun squareS1AtExtremeFontNeverLocksOut() = checkExtremeFont(480)
 }

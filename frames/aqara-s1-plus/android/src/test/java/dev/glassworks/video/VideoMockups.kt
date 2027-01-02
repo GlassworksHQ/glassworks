@@ -35,6 +35,8 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import org.junit.Rule
+import dev.glassworks.ui.LightInPlace
 
 /**
  * Screenshots of the real [VideoOverlay] at the S1's 1440x720 px, in each state of the approved mockup, plus the Mirror
@@ -46,6 +48,7 @@ import org.robolectric.annotation.GraphicsMode
 @Config(sdk = [34], application = Application::class, qualifiers = "w960dp-h480dp-land-hdpi")
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class VideoMockups {
+    @get:Rule val light = LightInPlace()
 
     @Before fun interFromSources() = Mockup.interFromSources()
     @Before fun stillFrames() = scale(0f)

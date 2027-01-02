@@ -70,6 +70,13 @@ class HandPaceTest {
 
     /** Opens a page of [cards], up to its first screen. With 25 ms a look a chunk makes one card, and every frame is a busy one. */
     private fun open(cards: List<JSONObject>, sections: Boolean = false) {
+        val view = if (sections) JSONObject().put("type", "sections").put("sections", JSONArray().put(JSONObject().put("type", "grid").put("cards", JSONArray(cards))))
+        else JSONObject().put("cards", JSONArray(cards))
+        openView(view)
+    }
+
+    /** Opens [view] as the dashboard's first view, up to its first screen. */
+    private fun openView(view: JSONObject) {
         val states = JSONObject()
         for (i in 0 until 200) states.put("sensor.t_$i", JSONObject().put("s", "${1_000 + i}").put("a", JSONObject().put("friendly_name", "Sensor $i")))
         store.applyCompressedEvent(JSONObject().put("a", states), emptySet())
@@ -84,8 +91,6 @@ class HandPaceTest {
         vv.onMetrics = { built = true }
         activity.setContentView(vv)
         pass(0)
-        val view = if (sections) JSONObject().put("type", "sections").put("sections", JSONArray().put(JSONObject().put("type", "grid").put("cards", JSONArray(cards))))
-        else JSONObject().put("cards", JSONArray(cards))
         vv.setDashboard(LovelaceParser.parseDashboard(JSONObject().put("views", JSONArray().put(view).put(JSONObject().put("title", "Other").put("path", "other").put("cards", JSONArray().put(tile(0)))))), null)
         var told = false
         vv.onFirstScreenDrawn = { told = true }
@@ -305,5 +310,31 @@ class HandPaceTest {
         pass(HandPace.STILL_MS)
         assertFalse(vv.scheduler.hand.moving)
         finish()
+    }
+
+    /** #5747: a hidden section's unplaced slots don't count as empty spots in view, and its cards are still built in the end. */
+    @Test fun aHiddenSectionDoesNotForceFullSpeedWhileMoving() {
+        fun fullTile(i: Int) = tile(i).put("grid_options", JSONObject().put("columns", 12))
+        val hiddenCount = 14
+        val hidden = JSONObject()
+            .put("type", "grid")
+            .put("visibility", JSONArray().put(JSONObject().put("condition", "state").put("entity", "sensor.t_0").put("state", "off")))
+            .put("cards", JSONArray(List(hiddenCount) { fullTile(it) }))
+        val visible = JSONObject()
+            .put("type", "grid")
+            .put("cards", JSONArray(List(24) { fullTile(hiddenCount + it) }))
+        openView(JSONObject().put("type", "sections").put("sections", JSONArray().put(hidden).put(visible)))
+        down()
+        costMs = 5
+        // Move through the remaining visible cards and into the hidden section's steps too.
+        var n = 0
+        while (vv.buildInProgress && n++ < 30) move((n % 2).toFloat(), 0f)
+        assertTrue("one card at most per step while moving: $chunks", chunks.isNotEmpty() && chunks.all { it <= 1 })
+        touch(MotionEvent.ACTION_UP, 640f, 600f)
+        finish()
+        val allTexts = texts()
+        for (i in 0 until hiddenCount) {
+            assertTrue("hidden section card $i was built", "Sensor $i" in allTexts)
+        }
     }
 }

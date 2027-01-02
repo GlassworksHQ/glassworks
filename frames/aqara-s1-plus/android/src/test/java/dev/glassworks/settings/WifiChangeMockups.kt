@@ -21,6 +21,8 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import org.junit.Rule
+import dev.glassworks.ui.LightInPlace
 
 /**
  * The Network page's Wi-Fi row (#660) on the panel at 1440x720, and as the Manage page's HTML (render it at desktop and
@@ -32,6 +34,7 @@ import org.robolectric.annotation.GraphicsMode
 @Config(sdk = [34], application = Application::class, qualifiers = "w960dp-h480dp-land-hdpi")
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class WifiChangeMockups {
+    @get:Rule val light = LightInPlace()
     @Before fun interFromSources() = Mockup.interFromSources()
 
     private val app = RuntimeEnvironment.getApplication()

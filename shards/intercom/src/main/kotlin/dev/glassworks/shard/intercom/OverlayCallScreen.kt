@@ -118,7 +118,7 @@ class OverlayCallScreen(
         val tick = object : Runnable {
             override fun run() {
                 val s = ((SystemClock.elapsedRealtime() - sinceMs) / 1000).coerceAtLeast(0)
-                line.text = "%d:%02d".format(s / 60, s % 60)
+                line.text = String.format(java.util.Locale.forLanguageTag(shard.words.language), "%d:%02d", s / 60, s % 60)
                 main.postDelayed(this, 1000)
             }
         }

@@ -51,12 +51,14 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import org.junit.Rule
 
 /** Colors as a stack answers and withdraws its variables, including an already painted chart (#5293). */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = Application::class, qualifiers = "mdpi")
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class DetailInkTest {
+    @get:Rule val graphWork = GraphWorkDrainRule()
     private val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
     private val store = EntityStore()
     private val view = VitroView(activity, store, Color.BLACK)

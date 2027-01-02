@@ -110,6 +110,8 @@
   "settings.labs.shown": "Jetzt auf dem Bildschirm",
   "settings.labs.title": "Vitro-Details",
   "settings.labs.views": "Alle Ansichten",
+  "settings.labs.subview": "Unteransicht",
+  "settings.labs.hidden": "Ausgeblendet",
   "settings.labs.vitro": "Vitro (Beta)",
   "settings.labs.waiting": "Sobald Vitro eine Ansicht anzeigt, siehst du hier, wie sie dargestellt wird.",
   "settings.log.title": "Protokoll",

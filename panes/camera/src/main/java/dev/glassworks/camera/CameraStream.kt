@@ -64,7 +64,7 @@ class CameraStream(
     private val discovery: Boolean = true,
 ) : StreamOutput {
     /** Null on a device without Wi-Fi (Ethernet only): WS-Discovery then goes without the multicast lock. */
-    private val wifi = context.applicationContext.getSystemService(Context.WIFI_SERVICE) as WifiManager?
+    private val wifi = context.applicationContext.getSystemService(Context.WIFI_SERVICE) as? WifiManager
     private val lock = Any()
     private var rtsp: RtspServer? = null
     private var onvif: OnvifServer? = null

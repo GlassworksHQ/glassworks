@@ -411,7 +411,7 @@ class VitroView(
             windowDensityDpi = newConfig.densityDpi
             idlePreparer.invalidatePrepared(); followDensity()
         }
-        androidTheme.changed()
+        androidTheme.changed(); viewport.configurationChanged()
         // A bar can change screenHeightDp without changing the page. HostViewport reports actual resizes.
         refreshScreen()
     }
@@ -420,7 +420,7 @@ class VitroView(
         idlePreparer.onViewportResized()
         refreshScreen()
     }
-    private fun refreshScreen() {
+    internal fun refreshScreen() {
         screenChecks.toList().forEach { it.run() }
         layoutGridsResized()
         backdropController.onViewportChanged()
@@ -1032,8 +1032,8 @@ class VitroView(
     private var dashboardThemes: DashboardThemes? = null
 
     internal fun themes(): DashboardThemes =
-        dashboardThemes?.takeIf { it.matches(themeCatalog, darkMode, userThemeName) }
-            ?: DashboardThemes(themeCatalog, darkMode, userThemeName).also { dashboardThemes = it }
+        dashboardThemes?.takeIf { it.matches(themeCatalog, darkMode, userThemeName, viewport.mediaEnv()) }
+            ?: DashboardThemes(themeCatalog, darkMode, userThemeName, viewport.mediaEnv()).also { dashboardThemes = it }
 
     internal fun headerTheme(): ResolvedTheme = themes().profile
 

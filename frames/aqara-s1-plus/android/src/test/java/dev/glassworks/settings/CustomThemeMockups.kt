@@ -21,6 +21,8 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.io.File
 import java.net.URLEncoder
+import org.junit.Rule
+import dev.glassworks.ui.LightInPlace
 
 /**
  * #691's Custom themes on the panel: the Appearance page with Custom picked and its colors under the cards, and the
@@ -32,6 +34,7 @@ import java.net.URLEncoder
 @Config(sdk = [34], application = Application::class, qualifiers = "w960dp-h480dp-land-hdpi")
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class CustomThemeMockups {
+    @get:Rule val light = LightInPlace()
 
     @Before fun interFromSources() = Mockup.interFromSources()
 

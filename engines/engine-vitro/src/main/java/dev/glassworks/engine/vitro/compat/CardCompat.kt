@@ -408,7 +408,8 @@ object CardCompat {
         override fun iterator(): MutableIterator<String> = throw UnsupportedOperationException("the check only adds")
     }
 
-    private fun readsMedia(query: String) = VisibilityCondition.evaluateMediaQuery(query, 0f, 0f) != null
+    private fun readsMedia(query: String) =
+        VisibilityCondition.evaluateMediaQuery(query, 0f, 0f, canHover = false, prefersDark = false) != null
 
     private const val SHEET_CACHE = 256
     private val sheetCache = object : LinkedHashMap<List<Any>, List<Pair<Int, String>>>(64, 0.75f, true) {
@@ -467,10 +468,6 @@ object CardCompat {
         }
         for ((_, important, verdicts) in rules) {
             val decls = important.map { it.first to it.second }
-            // Card-mod keeps `!important`; the cascade inside Markdown and the clock doesn't honor it yet.
-            if (sheet != Sheet.CARD && sheet != Sheet.STACK && important.any { it.third } && verdicts.any { it is Sel.Honored }) {
-                notes += gap("!important", "card_mod `$key` `!important`")
-            }
             // Attribute values left out of what is reported (and logged): one can hold a signed URL or a name.
             verdicts.filterIsInstance<Sel.Unsupported>().forEach { reasons += "card_mod `${redactAttributeValues(key)}` selector `${redactAttributeValues(it.selector)}`: ${it.why}" }
             verdicts.filterIsInstance<Sel.Absent>().forEach { notes += MushroomParts.note(redactAttributeValues(key), "`${redactAttributeValues(it.selector)}`") }

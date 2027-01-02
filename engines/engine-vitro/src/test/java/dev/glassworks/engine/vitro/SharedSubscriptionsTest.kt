@@ -270,4 +270,36 @@ class SharedSubscriptionsTest {
         awaitCondition("and on as usual") { late.size == 3 }
         assertEquals("removed door first=false", late.last())
     }
+
+    /** Refused while Home Assistant starts, or only just after: it's asked once more, for everyone who waits, and that answer counts. */
+    private fun refusedFromTheStart(late: Boolean) {
+        val feed = "persistent_notification/subscribe"
+        fun state(value: String) { server.haConfig = JSONObject(server.haConfig.toString()).put("state", value) }
+        fun settled(c: HaDashboardClient) = repeat(2) {
+            val answered = java.util.concurrent.CountDownLatch(1)
+            c.callWs(JSONObject().put("type", "get_config")) { _, _, _ -> answered.countDown() }
+            answered.await(10, java.util.concurrent.TimeUnit.SECONDS)
+        }
+        state("NOT_RUNNING")
+        val c = connected()
+        val before = server.commands(feed).size
+        server.notLoaded = setOf(feed)
+        if (late) server.holdTypes += feed
+        val errors = CopyOnWriteArrayList<String?>()
+        repeat(2) { c.subscribeWsFresh({ JSONObject().put("type", feed) }, { _, _ -> }, { errors += it?.optString("code") }) }
+        settled(c)
+        assertEquals(0, errors.size)
+        state("RUNNING")
+        server.pushEvent(server.eventSubscriptionId("core_config_updated")!!, JSONObject().put("event_type", "core_config_updated"))
+        settled(c)
+        if (late) server.release(feed)
+        awaitCondition("both hear the running one's answer") { errors.size == 2 }
+        settled(c)
+        assertEquals(before + 2, server.commands(feed).size)
+        server.notLoaded = emptySet()
+        c.close()
+    }
+
+    @Test fun aRefusalWhileHomeAssistantStartsIsAskedOnceMore() = refusedFromTheStart(late = false)
+    @Test fun aRefusalFromTheStartThatComesOnceItRunsIsAskedOnceMore() = refusedFromTheStart(late = true)
 }

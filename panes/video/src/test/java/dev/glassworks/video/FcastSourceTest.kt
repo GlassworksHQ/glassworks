@@ -231,6 +231,22 @@ class FcastSourceTest {
         assertFalse(pane.fcast.started)
     }
 
+    @Test fun missingNsdServiceStartsUnannouncedWithoutCrashing() {
+        val base = org.robolectric.RuntimeEnvironment.getApplication()
+        val ctx = object : android.content.ContextWrapper(base) {
+            override fun getSystemService(name: String): Any? =
+                if (name == android.content.Context.NSD_SERVICE) null else super.getSystemService(name)
+        }
+        val unannounced = FcastSource(ctx, { "Glassworks" }, "1.0", { c.cast }, {}, announce = true, port = 0, bind = loopback)
+        unannounced.start()
+        try {
+            assertTrue(unannounced.status.running)
+            assertFalse(unannounced.status.announced)
+        } finally {
+            unannounced.stop()
+        }
+    }
+
     private companion object {
         const val PLAY = 1
         const val PAUSE = 2

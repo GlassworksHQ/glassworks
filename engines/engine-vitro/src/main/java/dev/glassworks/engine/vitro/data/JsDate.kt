@@ -31,7 +31,7 @@ internal fun jsDateMs(text: String): Long? {
             java.util.SimpleTimeZone((if (zone[0] == '-') -minutes else minutes) * 60_000, "")
         }
     }
-    val cal = java.util.Calendar.getInstance(tz).apply {
+    val cal = java.util.GregorianCalendar(tz).apply {
         isLenient = false
         clear()
         set(year, month - 1, day, hour, minute, second)
