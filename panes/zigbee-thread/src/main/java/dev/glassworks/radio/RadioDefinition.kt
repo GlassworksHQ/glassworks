@@ -329,7 +329,7 @@ class RadioDefinition(
         val r = readout.controller()
         val mode = readout.mode()
         if (r != null && !r.modeChangePending && mode.id == id && (mode == RadioMode.OFF || !r.helperStopped()) &&
-            RadioStep.classify(mode, true, r.statusText()) in setOf(RadioStep.Result.OK, RadioStep.Result.APPLYING)
+            RadioStep.classify(mode, true, r.agentSaid()) in setOf(RadioStep.Result.OK, RadioStep.Result.APPLYING)
         ) return if (wanted.take()) { stepDone = true; null } else radioText("radio.late")
         return setModeFrom(id, source, panel, wanted)
     }
@@ -408,7 +408,12 @@ class RadioDefinition(
                 RadioStep.Result.OK -> break
                 RadioStep.Result.REFUSED, RadioStep.Result.ERROR -> return problem(status)
                 // Still applying (root helper): the panel's step lets you go on too; the status follows.
-                RadioStep.Result.APPLYING -> if (SystemClock.elapsedRealtime() > until) break
+                // Not where that is only what's shown over the agent's old error: a slow look can end the wait first.
+                RadioStep.Result.APPLYING -> if (SystemClock.elapsedRealtime() > until) {
+                    val said = r.agentSaid()
+                    if (RadioStep.classify(mode, true, said) == RadioStep.Result.ERROR) return problem(said)
+                    break
+                }
             }
             r.refreshSoon()
             Thread.sleep(500)

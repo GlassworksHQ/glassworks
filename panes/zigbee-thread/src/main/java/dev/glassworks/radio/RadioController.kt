@@ -142,6 +142,12 @@ class RadioController(
         private val RANGE = Regex("""\(clients from ([^)]+)\)""")
         /** The helper takes a hand-off within one 3 s loop; past this, a status that never changed is its answer. */
         const val HANDOFF_MS = 60_000L
+
+        /**
+         * How long an error from before the newest request isn't taken for its answer. The agents look at a request within
+         * 3 s, or start again for it. Shorter than setup waits for the radio, so an agent that never answers is still told.
+         */
+        const val ANSWER_MS = 9_000L
     }
 
     private val exec: ScheduledExecutorService? = if (inline) null else Executors.newSingleThreadScheduledExecutor { r ->
@@ -186,13 +192,28 @@ class RadioController(
     /** Local (no-helper) status. */
     @Volatile private var status = "starting"
     /** Publish one snapshot so the panel never pairs a new reading with the previous one's words. */
-    internal class Reading(val english: String, val panelDetail: (() -> String)? = null)
+    internal class Reading(
+        val english: String,
+        val panelDetail: (() -> String)? = null,
+        /** What the agent said last, where [english] says that its answer is still to come ([Asked]). */
+        val agentSaid: String = english,
+    )
     @Volatile internal var shown = Reading("starting")
         private set
     /** Who the helper's firewall lets in now (setup channel); recomputed by [refresh]. */
     @Volatile private var allowedShown: String? = null
     /** The radio is open to the network ([RadioMode.listens]) with a helper too old for a firewall, so anyone on the network may connect; recomputed by [refresh]. */
     @Volatile private var firewallMissing = false
+
+    /**
+     * The newest mode was asked for at [at], and the agent had [error] to say then. It doesn't say which request it speaks of:
+     * as long as it's word for word that, it hasn't answered, or has failed the same way again, which [ANSWER_MS] tells.
+     */
+    private class Asked(val error: String, val at: Long)
+    private var asked: Asked? = null // radio thread
+
+    /** As [statusText], in the agent's last words, whether or not they answer the newest request: what decides whether to ask again. */
+    internal fun agentSaid(): String = shown.agentSaid
 
     /** Text for the "Radio status" sensor. Cheap: no process spawn on the caller's thread. */
     fun statusText(): String = shown.english
@@ -364,8 +385,11 @@ class RadioController(
             ?.takeIf { mode == RadioMode.THREAD_ROUTER && it.mode == RadioMode.THREAD_ROUTER && it.state == "ok" }
             ?.let { ThreadRouterState.parse(it.detail) }
         val reading = if (helper) helperStatusText(raw, allowed) else Reading(status)
-        var s = reading.english
-        if (s.length > 250) s = s.take(249) + "…" // ESPHome text sensors are capped at 255 bytes
+        fun cut(text: String) = if (text.length > 250) text.take(249) + "…" else text // ESPHome text sensors are capped at 255 bytes
+        // The agent's own words, for all that compares them. Shown is that it's on its way while they're older than the request.
+        val s = cut(reading.english)
+        if (asked?.let { raw == it.error && clock() - it.at in 0 until ANSWER_MS } == false) asked = null
+        val tells = if (asked != null) "applying ${mode.label}" else s
         pending?.let { h ->
             // After the status read: a file still there means that status is from before the take.
             val gone = filesDir == null || !File(filesDir, radio.file(RadioFile.THREAD_DATASET)).exists()
@@ -386,8 +410,9 @@ class RadioController(
         val fw = firmware.statusText().let { if (it.length > 250) it.take(249) + "…" else it }
         val sel = firmware.selected()
         val c = connectedNow()
-        if (s != shown.english || h != helperShown || fw != firmwareShown || sel != fwSelectedShown || c != connectedShown) {
-            shown = Reading(s, reading.panelDetail)
+        if (s != shown.agentSaid) shown = Reading(shown.english, shown.panelDetail, s)
+        if (tells != shown.english || h != helperShown || fw != firmwareShown || sel != fwSelectedShown || c != connectedShown) {
+            shown = Reading(tells, reading.panelDetail.takeIf { tells == s }, s)
             helperShown = h; firmwareShown = fw; fwSelectedShown = sel; connectedShown = c
             onChange()
         }
@@ -712,6 +737,10 @@ class RadioController(
         }
         mode = m
         desiredMode = m
+        val before = if (helperInstalled()) radio.status(RadioStatus.MODE) else ""
+        asked = if (RadioReports.parseStatus(before)?.state == "error") Asked(before, clock()) else null
+        // The true text once the time is up, without a wait for the next look.
+        if (asked != null) exec?.schedule({ post { refresh() } }, ANSWER_MS, TimeUnit.MILLISECONDS)
         if (load() != m.id) store(m.id) // also normalizes labels/retired values stored by older builds
         syncAllow()
         applyMode(m, why, forceHelperRestart = true)

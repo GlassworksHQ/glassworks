@@ -97,8 +97,8 @@ export const joinNote = (ssid: string) => t('wifi.lan.joinNote', { ssid });
 
 /** Done's look at the panel: how often it reads, and how many tries (a second each) an app that restarts gets. */
 const FOLLOW_MS = 5000, FOLLOW_TRIES = 60;
-/** How often Off is asked of an agent that gave up, which looks every 3 s. */
-const OFF_EVERY_MS = 1000, OFF_TRIES = 10;
+/** How often Off is asked of an agent that gave up, which looks every 3 s, and until when: one answer can take the panel 10 s. */
+const OFF_EVERY_MS = 1000, OFF_FOR_MS = 12_000;
 
 /** How long after a join the page asks whether the panel is still on its setup Wi-Fi (the join didn't happen). */
 export const JOIN_CHECK_MS = 45_000;
@@ -731,8 +731,12 @@ export class ChannelSetup {
     let now = this.channel?.state;
     if (!now) { this.d.unreachable(); return; }
     const was = now.radio;
-    // Without its agent the panel has no radio to ask (Radio offers only Not now then).
-    if (!was.helper && mode !== 'off') return;
+    // Its agent went away while the page was open: there is no radio to ask, and the page starts over with what's left.
+    if (!was.helper && mode !== 'off') {
+      this.fresh++;
+      this.d.show({ phase: 'radio', radio: was, note: t('radio.onlyOff') });
+      return;
+    }
     // The role this page showed, and somebody chose another one meanwhile (on the panel, in Home Assistant): nobody asked for
     // the old one back. The page shows the new one.
     if (mode === s.radio.mode && mode !== was.mode) {
@@ -781,8 +785,9 @@ export class ChannelSetup {
    * with that. Asking again makes the panel look again, and tells this agent nothing new.
    */
   private async offSeen(c: SetupChannel): Promise<SetupState> {
-    for (let i = 1; ; i++) {
-      try { return await c.setRadio('off'); } catch (e) { if (!(e instanceof Refused) || e.message === NOT_PAIRED || i === OFF_TRIES) throw e; }
+    const until = Date.now() + OFF_FOR_MS;
+    for (;;) {
+      try { return await c.setRadio('off'); } catch (e) { if (!(e instanceof Refused) || e.message === NOT_PAIRED || Date.now() > until) throw e; }
       await new Promise((r) => setTimeout(r, OFF_EVERY_MS));
     }
   }

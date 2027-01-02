@@ -759,6 +759,7 @@ Assistant entities and the Thread join from Home Assistant, as a Glassworks pane
   border-router mode's own network (`$DIR/thread`) is not touched.
 - `Radio status`: in coordinator mode `listening on :6638 for <who>` and `ZHA: radio type EZSP, serial
   path socket://<ip>:6638`; the border router adds `REST open to <who>`;
+  right after a request it says `applying <mode>` while the agent still shows the error from before, for 9 s at most;
   in Zigbee router mode it shows the router host's state instead of the helper's; in Thread router
   mode the role and the network's name, from the helper (`joined “Name” as a child; it becomes a
   router when the network promotes it`, `… as a router`, `dataset set, looking for the network`,

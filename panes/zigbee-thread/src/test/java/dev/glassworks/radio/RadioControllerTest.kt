@@ -138,6 +138,92 @@ class RadioControllerTest {
         assertTrue(init2.ops.indexOf("set ${RadioHelper.PROP_ALLOW}=192.0.2.11 2001:db8::10") < init2.ops.indexOf("restart s1kiosk_radio"))
     }
 
+    // ------------------------------------------------------------------ an error from before the newest request
+
+    private var now = 1_000_000L
+    private val failed = "error thread: cpcd socket missing"
+    private val failedText = "error Thread border router: cpcd socket missing"
+
+    /** A Thread border router that failed, and [ask]ed for once more, with the time in [now]. */
+    private fun failedRadio(init: FakeInit): RadioController {
+        init.props[RadioHelper.PROP_MODE] = "thread"
+        init.props[RadioHelper.PROP_STATUS] = failed
+        stored = "thread"
+        return RadioController(
+            s1Agent(init), load = { stored }, store = { stored = it }, inline = true, log = {},
+            filesDir = tmp.root, routerHostFactory = { router }, allow = allow, clock = { now },
+        ).also { it.start(); assertEquals(failedText, it.statusText()); init.ops.clear() }
+    }
+
+    @Test
+    fun anOldErrorIsNotTheAnswerToANewRequest() {
+        for ((answer, text) in listOf(
+            "ok thread: otbr-agent running" to "ok Thread border router: otbr-agent running",
+            "error thread: otbr-agent exited" to "error Thread border router: otbr-agent exited",
+        )) {
+            val init = FakeInit(helper = true, helperVersion = 3)
+            val c = failedRadio(init)
+            c.request(RadioMode.THREAD.label)
+            assertEquals("applying Thread border router", c.statusText())
+            assertEquals(failedText, c.agentSaid())
+            now += 3_000
+            init.props[RadioHelper.PROP_STATUS] = "applying thread"
+            c.refresh()
+            assertEquals("applying Thread border router", c.statusText())
+            init.props[RadioHelper.PROP_STATUS] = answer
+            c.refresh()
+            assertEquals(text, c.statusText())
+            // That was the answer: the same error once more is news, not the one from before.
+            init.props[RadioHelper.PROP_STATUS] = failed
+            c.refresh()
+            assertEquals(failedText, c.statusText())
+        }
+    }
+
+    @Test
+    fun anAgentThatNeverAnswersIsToldAsItIs() {
+        val c = failedRadio(FakeInit(helper = true, helperVersion = 3))
+        c.request(RadioMode.THREAD.label)
+        now += RadioController.ANSWER_MS - 1
+        c.refresh()
+        assertEquals("applying Thread border router", c.statusText())
+        now += 1
+        c.refresh()
+        assertEquals(failedText, c.statusText())
+        // A clock that was set back doesn't hide it for longer.
+        c.request(RadioMode.THREAD.label)
+        now -= 3_600_000
+        c.refresh()
+        assertEquals(failedText, c.statusText())
+    }
+
+    @Test
+    fun anotherRoleOrOffAfterAFailureIsOnItsWayToo() {
+        for (mode in listOf(RadioMode.OFF, RadioMode.THREAD_ROUTER)) {
+            val init = FakeInit(helper = true, helperVersion = 3)
+            val c = failedRadio(init)
+            c.request(mode.label)
+            assertEquals("applying ${mode.label}", c.statusText())
+            now += RadioController.ANSWER_MS
+            c.refresh()
+            assertEquals("$failedText (wanted ${mode.label})", c.statusText())
+        }
+    }
+
+    @Test
+    fun theRadioIsToldTheSameAsBefore() {
+        val init = FakeInit(helper = true, helperVersion = 3)
+        val c = failedRadio(init)
+        // Each press starts the agent again, also one that comes before it has answered.
+        c.request(RadioMode.THREAD.label)
+        c.request(RadioMode.THREAD.label)
+        assertEquals(List(2) { "restart ${RadioHelper.SERVICE}" }, init.ops)
+        // Without an old error there is nothing to hold back.
+        init.props[RadioHelper.PROP_STATUS] = "ok thread: otbr-agent running"
+        c.request(RadioMode.THREAD.label)
+        assertEquals("ok Thread border router: otbr-agent running", c.statusText())
+    }
+
     @Test
     fun aForgottenAddressIsNotLetInAnyMore() {
         val init = FakeInit(helper = true, helperVersion = 3)

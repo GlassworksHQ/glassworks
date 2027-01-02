@@ -216,6 +216,29 @@ it('a role that failed before opens as failed, and one without the radio\'s agen
   expect(writes('set_radio')).toBe(0);
 });
 
+it('the radio\'s agent goes away while the page is open: Continue says what is left, and asks for nothing', async () => {
+  const { p, page, settle, writes } = await open('radio');
+  p.st.radio.helper = false;
+  p.push();
+  const before = page.fresh;
+  await settle(page.applyRadio('zigbee_tcp'));
+  expect(writes('set_radio')).toBe(0);
+  expect(page.state.view).toMatchObject({ setup: { phase: 'radio', radio: { helper: false }, note: expect.stringContaining('Not now') } });
+  expect(page.fresh).toBe(before + 1); // the page starts over, on Not now
+});
+
+it('an agent that gave up and never answers Off ends the wait', async () => {
+  const { p, page, settle, writes } = await open('radio');
+  const status = 'error Zigbee coordinator (TCP): bridge stopped; stock Zigbee restored';
+  Object.assign(p.st.radio, { mode: 'zigbee_tcp', answered: true, status });
+  await settle(page.radio());
+  p.radioError = status;
+  await settle(page.applyRadio('off'));
+  expect(page.state.view).toMatchObject({ setup: { phase: 'radio', busy: false, failed: 'off' } });
+  expect(writes('set_radio')).toBeGreaterThan(3); // it looks every 3 s
+  expect(writes('set_radio')).toBeLessThan(16);
+});
+
 it('a refused mode with Off standing in for it says what the panel says', async () => {
   const { p, page, lose, settle, writes } = await open('radio');
   const error = 'Zigbee coordinator needs the root helper (radio not installed); radio is Off.';

@@ -318,6 +318,72 @@ class RadioDefinitionTest {
     }
 
     @Test
+    fun tryAgainWaitsForTheAgentsAnswerInsteadOfReadingTheOldError() {
+        // The agent looks at a request a moment later. Setup and Kiln got its old error for an answer, while the radio was starting.
+        val start = System.currentTimeMillis()
+        val old = "error thread: cpcd socket missing"
+        for ((answer, said) in listOf("ok thread: otbr-agent running" to null, "error thread: otbr-agent exited" to "error Thread border router: otbr-agent exited", old to "error Thread border router: cpcd socket missing")) {
+            val init = TestInit(helper = true).apply {
+                props[RadioHelper.PROP_MODE] = RadioMode.THREAD.id
+                props[RadioHelper.PROP_STATUS] = old
+            }
+            panePrefs.radio.mode = RadioMode.THREAD.id
+            // Ten times as fast, so that the one without an answer doesn't take its nine seconds.
+            val c = RadioController(
+                S1Agent(init), load = { panePrefs.radio.mode }, store = { panePrefs.radio.mode = it }, inline = true, log = {}, filesDir = tmp.root,
+                clock = { start + (System.currentTimeMillis() - start) * 10 },
+            ).also { it.start() }
+            val d = definition(c)
+            val agent = Thread { Thread.sleep(300); init.props[RadioHelper.PROP_STATUS] = answer }.apply { start() }
+            assertEquals(said, d.step.ops.getValue("set_mode").run(org.json.JSONObject("""{"mode":"thread"}""")))
+            agent.join()
+        }
+    }
+
+    @Test
+    fun aWaitThatEndsOverTheOldErrorIsNoStart() {
+        // The agent's words are read late (a slow getprop): the ten seconds are over while "applying" still covers the old error.
+        for ((answer, said) in listOf(null to "error Thread border router: cpcd socket missing", "applying thread: waiting for otbr-agent" to null)) {
+            val init = TestInit(helper = true).apply {
+                props[RadioHelper.PROP_MODE] = RadioMode.THREAD.id
+                props[RadioHelper.PROP_STATUS] = "error thread: cpcd socket missing"
+            }
+            panePrefs.radio.mode = RadioMode.THREAD.id
+            val c = RadioController(
+                S1Agent(init), load = { panePrefs.radio.mode }, store = { panePrefs.radio.mode = it }, inline = true, log = {}, filesDir = tmp.root,
+                clock = { 1_000_000L }, // never nine seconds later
+            ).also { it.start() }
+            val d = definition(c)
+            val later = Thread {
+                Thread.sleep(300)
+                answer?.let { init.props[RadioHelper.PROP_STATUS] = it }
+                Thread.sleep(700)
+                org.robolectric.shadows.ShadowSystemClock.advanceBy(java.time.Duration.ofSeconds(11))
+            }.apply { start() }
+            assertEquals(said, d.step.ops.getValue("set_mode").run(org.json.JSONObject("""{"mode":"thread"}""")))
+            later.join()
+            assertTrue(c.statusText(), c.statusText().startsWith("applying Thread border router"))
+        }
+    }
+
+    @Test
+    fun anotherPressBeforeTheAgentAnsweredIsSentAsBefore() {
+        val init = TestInit(helper = true).apply {
+            props[RadioHelper.PROP_MODE] = RadioMode.THREAD.id
+            props[RadioHelper.PROP_STATUS] = "error thread: cpcd socket missing"
+        }
+        panePrefs.radio.mode = RadioMode.THREAD.id
+        val c = controller(init).also { it.start() }
+        init.restarts.clear()
+        c.request(RadioMode.THREAD.label)
+        assertTrue(c.statusText(), c.statusText().startsWith("applying"))
+        val answers = Thread { Thread.sleep(300); init.props[RadioHelper.PROP_STATUS] = "ok thread: otbr-agent running" }.apply { start() }
+        assertNull(definition(c).step.ops.getValue("set_mode").run(org.json.JSONObject("""{"mode":"thread"}""")))
+        answers.join()
+        assertEquals("on its way isn't kept: the old error still asks again", 2, init.restarts.size)
+    }
+
+    @Test
     fun keepingAModeWhileAnotherIsQueuedGoesAfterIt() {
         // Off over the channel while a role is still queued with the mode still Off: the shortcut would
         // answer "kept" and the role would start the radio after it.
