@@ -80,6 +80,7 @@ class SignOutAcrossARestartTest {
         HaAuth.dashboardClient = null
         HaAuth.personClient = null
         runCatching { prefs.auth = null }
+        dev.glassworks.web.HaPageStorage.closed = false // a reset closes it until the process ends: the next test starts open
         FakeAndroidKeyStore.uninstall()
     }
 
