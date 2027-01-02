@@ -13,7 +13,6 @@ import dev.glassworks.auth.HaAuth
 import dev.glassworks.engine.gecko.GeckoPinHarness
 import dev.glassworks.engine.gecko.GeckoShadows
 import dev.glassworks.settings.KioskSettingsOverlay
-import java.net.InetAddress
 import java.net.InetSocketAddress
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -36,7 +35,7 @@ class SignOutFromSettingsTest {
     private fun views(v: View): Sequence<View> = sequence { yield(v); if (v is ViewGroup) for (i in 0 until v.childCount) yieldAll(views(v.getChildAt(i))) }
 
     private fun signOut(answers: Boolean, then: (GeckoPinHarness, KioskSettingsOverlay, String) -> Unit) {
-        val ha = HttpServer.create(InetSocketAddress(InetAddress.getLoopbackAddress(), 0), 0)
+        val ha = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
         ha.createContext("/") { x -> x.sendResponseHeaders(if (answers) 200 else 503, -1); x.close() }
         ha.start()
         val base = "http://127.0.0.1:${ha.address.port}"

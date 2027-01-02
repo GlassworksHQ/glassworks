@@ -103,7 +103,7 @@ export function UplightDemo() {
               type="button"
               aria-pressed={item.id === p.id}
               className={`${s.upBtn} ${item.id === p.id ? s.upBtnOn : ""}`}
-              onClick={() => setPresetId(item.id)}
+              onClick={() => { setPresetId(item.id); }}
             >
               {item.label}
             </button>

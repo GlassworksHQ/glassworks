@@ -20,7 +20,6 @@ import dev.glassworks.s1.frame.AqaraS1Plus
 import dev.glassworks.testing.AuthThread
 import dev.glassworks.testing.FakeAndroidKeyStore
 import dev.glassworks.ui.Mockup
-import java.net.InetAddress
 import java.net.InetSocketAddress
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.atomic.AtomicInteger
@@ -61,7 +60,7 @@ class SignOutRowTest {
         AuthThread.renew()
         waiting.set(0)
         FakeAndroidKeyStore.install()
-        ha = HttpServer.create(InetSocketAddress(InetAddress.getLoopbackAddress(), 0), 0).apply {
+        ha = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0).apply {
             createContext("/auth/revoke") { x ->
                 revoked += x.requestBody.readBytes().toString(Charsets.UTF_8)
                 x.sendResponseHeaders(200, -1)
