@@ -166,4 +166,19 @@ class ManageLogTest {
             tail.stop()
         }
     }
+
+    @Test fun threadtimeParsesUnderNonGregorianLocales() {
+        val expected = java.util.GregorianCalendar(utc).apply { clear(); set(2026, 10, 27, 23, 55, 12); set(Calendar.MILLISECOND, 345) }.timeInMillis
+        val now = java.util.GregorianCalendar(utc).apply { clear(); set(2026, 10, 27, 23, 56, 0) }.timeInMillis
+        val prev = java.util.Locale.getDefault()
+        try {
+            for (tag in listOf("th-TH-u-ca-buddhist", "ja-JP-u-ca-japanese")) {
+                java.util.Locale.setDefault(java.util.Locale.forLanguageTag(tag))
+                val e = ManageLog.fromLogcat("11-27 23:55:12.345  1234  1250 I Glassworks: ok", src, clock = { now }, zone = utc)!!
+                assertEquals(tag, expected, e.timeMs)
+            }
+        } finally {
+            java.util.Locale.setDefault(prev)
+        }
+    }
 }

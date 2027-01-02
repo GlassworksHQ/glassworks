@@ -179,7 +179,7 @@ object WifiStep {
     /** m:ss, rounded up (the overlay's countdown). */
     fun clock(ms: Long): String {
         val s = (ms.coerceAtLeast(0) + 999) / 1000
-        return "${s / 60}:${"%02d".format(s % 60)}"
+        return String.format(dev.glassworks.i18n.Language.locale, "%d:%02d", s / 60, s % 60)
     }
 
     /**

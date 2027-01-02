@@ -170,7 +170,9 @@ object TimerBoard {
 
     fun format(seconds: Int): String {
         val s = seconds.coerceAtLeast(0)
-        return if (s >= 3600) "%d:%02d:%02d".format(s / 3600, s / 60 % 60, s % 60) else "%d:%02d".format(s / 60, s % 60)
+        val locale = dev.glassworks.i18n.Language.locale
+        return if (s >= 3600) String.format(locale, "%d:%02d:%02d", s / 3600, s / 60 % 60, s % 60)
+        else String.format(locale, "%d:%02d", s / 60, s % 60)
     }
 
     /** Test hook: back to the start state. Public for tests. */

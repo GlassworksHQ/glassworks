@@ -60,7 +60,7 @@ internal object Json {
             c == '\n' -> out.append("\\n")
             c == '\t' -> out.append("\\t")
             c == '\r' -> out.append("\\r")
-            c < ' ' -> out.append("\\u").append(String.format("%04x", c.code))
+            c < ' ' -> out.append("\\u").append(String.format(java.util.Locale.ROOT, "%04x", c.code))
             else -> out.append(c)
         }
         out.append('"')

@@ -169,4 +169,15 @@ class PairingTest {
         b.pairing.answer(true)
         assertEquals(listOf(Outcome.PAIRED), a.outcomes)
     }
+
+    @Test fun `pairing code always uses ASCII digits regardless of system locale`() {
+        val prev = java.util.Locale.getDefault()
+        try {
+            java.util.Locale.setDefault(java.util.Locale.forLanguageTag("ar-EG"))
+            val code = Pairing.code(ByteArray(32) { 1 }, ByteArray(32) { 2 }, ByteArray(16) { 3 }, ByteArray(16) { 4 })
+            assertTrue("expected ASCII digits, got '$code'", code.matches(Regex("[0-9]{6}")))
+        } finally {
+            java.util.Locale.setDefault(prev)
+        }
+    }
 }

@@ -368,5 +368,14 @@ class HaMediaPlayersTest {
         assertEquals(at, HaMediaState.time("2026-12-24T16:04:05+01:00"))
         assertEquals(at, HaMediaState.time("2026-12-24T10:04:05-05:00"))
         for (bad in listOf(null, "", "now", "2026-12-24", "2026-12-24 15:04:05")) assertNull(bad, HaMediaState.time(bad))
+        val prev = java.util.Locale.getDefault()
+        try {
+            for (tag in listOf("th-TH-u-ca-buddhist", "ja-JP-u-ca-japanese")) {
+                java.util.Locale.setDefault(java.util.Locale.forLanguageTag(tag))
+                assertEquals(tag, at + 123, HaMediaState.time("2026-12-24 15:04:05.123456+00:00"))
+            }
+        } finally {
+            java.util.Locale.setDefault(prev)
+        }
     }
 }

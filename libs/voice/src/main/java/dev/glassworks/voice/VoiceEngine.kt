@@ -603,7 +603,7 @@ public class VoiceEngine internal constructor(
             onMicLevel?.invoke(0f)
             // Level of the audio HA received for the last run (helps tune mic gain).
             val rms = kotlin.math.sqrt(runSumSq / runSamples) / 32768.0
-            VoiceLog.i("Run audio: %.1f s, peak %.3f, rms %.4f (gain %.1f)".format(
+            VoiceLog.i(String.format(java.util.Locale.ROOT, "Run audio: %.1f s, peak %.3f, rms %.4f (gain %.1f)",
                 runSamples / 16000.0, runPeak / 32768.0, rms, gain))
             runPeak = 0; runSumSq = 0.0; runSamples = 0
         }
@@ -657,7 +657,7 @@ public class VoiceEngine internal constructor(
             synchronized(wakeAdmission) {
                 if (muted || !running) return
                 refractoryUntil = now + config.refractoryMs
-                VoiceLog.i("Wake word '${word.name}' detected (score %.3f)".format(score))
+                VoiceLog.i(String.format(java.util.Locale.ROOT, "Wake word '%s' detected (score %.3f)", word.name, score))
                 if (asker == null || !word.checkable) {
                     wakeAudio.wipe()
                     c?.onWakeWord(word.name)

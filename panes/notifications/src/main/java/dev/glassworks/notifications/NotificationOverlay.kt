@@ -1544,7 +1544,9 @@ class NotificationOverlay(
 
         fun clock(ms: Long): String {
             val s = (ms + 999) / 1000
-            return if (s >= 3600) "%d:%02d:%02d".format(s / 3600, s % 3600 / 60, s % 60) else "%d:%02d".format(s / 60, s % 60)
+            val locale = dev.glassworks.i18n.Language.locale
+            return if (s >= 3600) String.format(locale, "%d:%02d:%02d", s / 3600, s % 3600 / 60, s % 60)
+            else String.format(locale, "%d:%02d", s / 60, s % 60)
         }
 
         /** Decodes [bytes] at no more than about [width] px wide, so a camera's full frame doesn't cost the S1's RAM. */

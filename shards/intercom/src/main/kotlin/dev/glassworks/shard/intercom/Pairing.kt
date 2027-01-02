@@ -217,7 +217,7 @@ class Pairing(
             val (lo, hi) = if (compare(adderPk, otherPk) <= 0) adderPk to otherPk else otherPk to adderPk
             val h = sha256(lo + hi + adderNonce + otherNonce)
             val n = ((h[0].toLong() and 0xff) shl 24 or ((h[1].toLong() and 0xff) shl 16) or ((h[2].toLong() and 0xff) shl 8) or (h[3].toLong() and 0xff))
-            return "%06d".format(n % 1_000_000)
+            return String.format(java.util.Locale.ROOT, "%06d", n % 1_000_000)
         }
 
         private fun compare(a: ByteArray, b: ByteArray): Int {

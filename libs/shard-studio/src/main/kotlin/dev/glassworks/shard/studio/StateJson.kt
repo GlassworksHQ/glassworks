@@ -67,8 +67,8 @@ internal object StateJson {
             is Setting.EntityPicker -> row("list", s.key, s.title, s.detail, if (s.multiple) JSONArray(Setting.list(prefs, s.key)) else JSONArray(listOfNotNull(prefs.getString(s.key, null))))
                 .put("single", !s.multiple).put("hint", s.domains.joinToString { "$it.…" })
             is Setting.TextList -> row("list", s.key, s.title, s.detail, JSONArray(if (prefs.contains(s.key)) Setting.list(prefs, s.key) else s.default))
-            is Setting.Color -> row("color", s.key, s.title, s.detail, "#%06x".format(prefs.getInt(s.key, s.default) and 0xFFFFFF))
-            is Setting.TimeOfDay -> row("time", s.key, s.title, s.detail, prefs.getInt(s.key, s.default).let { "%02d:%02d".format(it / 60, it % 60) })
+            is Setting.Color -> row("color", s.key, s.title, s.detail, String.format(java.util.Locale.ROOT, "#%06x", prefs.getInt(s.key, s.default) and 0xFFFFFF))
+            is Setting.TimeOfDay -> row("time", s.key, s.title, s.detail, prefs.getInt(s.key, s.default).let { String.format(java.util.Locale.ROOT, "%02d:%02d", it / 60, it % 60) })
             is Setting.Button -> row("button", s.key, s.title, s.detail, s.label).also { o ->
                 session.fake.settings.lines[s.key]?.let { o.put("line", it.result ?: it.fraction?.let { f -> "${(f * 100).toInt()}%" } ?: "Working…").put("ok", it.ok) }
             }
