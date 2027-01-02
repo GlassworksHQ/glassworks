@@ -693,4 +693,62 @@ class SetupStateTest {
         // Recovery clears the prompt.
         assertFalse(SetupState.decide(base.copy(signedIn = true, authUnavailableForMs = 0)).show)
     }
+
+    @Test
+    fun panelAccountStepComesOnlyAfterAddThisPanelAndGivesWayToWifiOrSignIn() {
+        val afterHa = fresh.copy(
+            haKnown = true,
+            haSeen = true,
+            signedIn = true,
+            showing = true,
+            accountPending = true,
+        )
+        val d = SetupState.decide(afterHa)
+        assertTrue(d.show)
+        assertEquals(SetupFlow.ACCOUNT, d.step)
+        assertEquals(SetupFlow.HA, SetupFlow.group(SetupFlow.ACCOUNT))
+        assertEquals(listOf("wifi", "signin", "ha", "account", "panes", "done"), SetupFlow.ids(true, account = true))
+
+        // Before HA is added, Add this panel still comes first
+        assertEquals(SetupFlow.HA, SetupState.decide(afterHa.copy(haSeen = false)).step)
+        // If Wi-Fi drops or sign-out happens, those take priority
+        assertEquals(SetupFlow.WIFI, SetupState.decide(afterHa.copy(online = false, offlineForMs = 60_000)).step)
+        assertEquals(SetupFlow.SIGNIN, SetupState.decide(afterHa.copy(signedIn = false, signedOut = true)).step)
+        // Once answered, setup moves on to Panes
+        assertEquals(SetupFlow.PANES, SetupState.decide(afterHa.copy(accountPending = false)).step)
+        // Leftover-user notice shows SetupFlow.ACCOUNT even while signed out
+        val noticeSignedOut = SetupState.decide(afterHa.copy(signedIn = false, signedOut = true, accountNotice = true))
+        assertTrue(noticeSignedOut.show)
+        assertEquals(SetupFlow.ACCOUNT, noticeSignedOut.step)
+    }
+
+    @Test
+    fun accountQuestionComesAfterHaAddedAndBeforePanesAndRadio() {
+        val radioPending = PaneStepFacts(id = "radio", done = false, reason = "radio not chosen", wanted = true)
+        assertEquals(
+            listOf("wifi", "signin", "ha", "account", "panes", "radio", "dashboard", "done"),
+            SetupFlow.ids(panes = true, paneSteps = listOf("radio"), own = listOf("dashboard"), account = true),
+        )
+        val base = fresh.copy(
+            haKnown = true,
+            haSeen = false,
+            signedIn = true,
+            showing = true,
+            accountPending = true,
+            panesChosen = false,
+            paneSteps = listOf(radioPending),
+        )
+        // 1. Add this panel comes first
+        assertEquals(SetupFlow.HA, SetupState.decide(base).step)
+        // 2. Once HA added the panel, the account question comes before Panes and before Radio
+        val afterHa = base.copy(haSeen = true)
+        assertEquals(SetupFlow.ACCOUNT, SetupState.decide(afterHa).step)
+        assertEquals(SetupFlow.ACCOUNT, SetupState.decide(afterHa.copy(panesChosen = true)).step)
+        // 3. Once the account question is answered, setup moves to Panes, then Radio
+        val afterAccount = afterHa.copy(accountPending = false)
+        assertEquals(SetupFlow.PANES, SetupState.decide(afterAccount).step)
+        assertEquals("radio", SetupState.decide(afterAccount.copy(panesChosen = true)).step)
+        // 4. Once Radio is answered too, setup finishes
+        assertEquals(SetupFlow.DONE, SetupState.decide(afterAccount.copy(panesChosen = true, paneSteps = listOf(radioPending.copy(done = true)))).step)
+    }
 }

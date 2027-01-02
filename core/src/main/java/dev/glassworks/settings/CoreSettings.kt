@@ -90,6 +90,8 @@ class CoreSettings(
     private val dimFloor: Float? = null,
     /** Dim's black is really dark ([dev.glassworks.platform.WindowBrightness.goesOff]). */
     private val backlightGoesOff: Boolean = false,
+    /** Display name of the panel's own Home Assistant account while signed in with one; null otherwise. */
+    private val panelAccountName: () -> String? = { null },
 ) {
     class Live(
         /** Full screen: the page hides or shows HA's header and sidebar. */
@@ -610,7 +612,11 @@ class CoreSettings(
             title = ACCOUNT_TITLE,
             detail = { (live.signingOut() ?: account()).orEmpty() },
             label = settingsText("settings.dashboard.signOut"),
-            confirm = SettingsItem.Confirm(settingsText("settings.dashboard.signOutAsk"), settingsText("settings.dashboard.signOutDetail"), settingsText("settings.dashboard.signOut")),
+            confirm = SettingsItem.Confirm(
+                settingsText("settings.dashboard.signOutAsk"),
+                withPanelAccountNote(settingsText("settings.dashboard.signOutDetail")),
+                settingsText("settings.dashboard.signOut"),
+            ),
             run = out,
         ).keyed(ACCOUNT)
     }
@@ -730,11 +736,15 @@ class CoreSettings(
         needsHomeAssistant = true,
     ) { done -> prefs.remoteControl = true; done(null) }
 
+    private fun withPanelAccountNote(detail: String): String = panelAccountName()?.let { name ->
+        "$detail ${settingsText("settings.reset.confirm.panel_account", "name" to name)}"
+    } ?: detail
+
     private fun factoryReset(reset: (done: (String?) -> Unit) -> Unit) = SettingsItem.Action(
         title = FactoryReset.TITLE,
         detail = { FactoryReset.DETAIL },
         label = FactoryReset.LABEL,
-        confirm = SettingsItem.Confirm("${FactoryReset.TITLE}?", FactoryReset.CONFIRM_DETAIL, FactoryReset.CONFIRM_ACTION),
+        confirm = SettingsItem.Confirm("${FactoryReset.TITLE}?", withPanelAccountNote(FactoryReset.CONFIRM_DETAIL), FactoryReset.CONFIRM_ACTION),
         needsCode = true,
         run = reset,
     )

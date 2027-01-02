@@ -396,5 +396,6 @@
   "settings.wifi.forgetRefused": "Android consente solo all’app che ha salvato una rete di rimuoverla. Questa rete è stata salvata al di fuori di Glassworks, ad esempio durante la prima configurazione del pannello.",
   "settings.wifi.forgetInUse": "Il pannello è connesso a questa rete. Prima passa a un’altra.",
   "settings.wifi.forgetUntilRestart": "Rete rimossa. Android non ha potuto salvare la modifica, quindi la rete potrebbe riapparire al riavvio del pannello.",
-  "settings.wifi.forgetUnknown": "Il pannello non riesce a identificare la rete in uso, quindi non ha rimosso nessuna rete. Riprova tra un momento."
+  "settings.wifi.forgetUnknown": "Il pannello non riesce a identificare la rete in uso, quindi non ha rimosso nessuna rete. Riprova tra un momento.",
+  "settings.reset.confirm.panel_account": "L’utente proprio del pannello “{name}” resta in Home Assistant finché non lo elimini lì."
 }

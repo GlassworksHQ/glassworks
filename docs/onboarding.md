@@ -540,7 +540,8 @@ The original design notes:
   app mints it from the refresh token. No login page, sessions don't expire, and **revoking** is
   standard: HA → Profile → Security → refresh tokens.
 - Recommended: a dedicated non-admin HA user for panels (e.g. "Panel"), so a stolen panel can't
-  administer HA.
+  administer HA. On a wall panel with touch, setup can create one for you right after **Add it**
+  when you signed in as an administrator (see step 3b below).
 
 Alternatives, kept as options:
 - **Sign in on the panel** (works today). Uses the on-screen keyboard.
@@ -740,6 +741,26 @@ one small interface (`SetupScene`); how those look is `SetupOverlay`'s. All wait
    after the app starts, Home Assistant may still connect on its own (an entry it already has), and the waiting line says so
    (#665). Without touch, once signed in, it waits for Home Assistant to add the panel (#484). **Do this later** persists
    `setup_ha_skipped` (for kiosk-only use without the ESPHome device).
+3b. **Give this panel its own account?** (`SetupFlow.ACCOUNT`, `auth/PanelAccountWorkflow.kt`, `setup/PanelAccountScene.kt`),
+   wall panels with touch only, during first setup only (never on a panel already set up, never in Glassworks Pocket, and
+   never over Manage, ESPHome, the setup channel, a shard, or a web page): if the fresh setup sign-in is an administrator
+   and Home Assistant exposes the `"homeassistant"` auth provider (`/auth/providers`), setup asks once after **Add it**
+   whether to give the panel its own non-administrator account. If the chosen dashboard (or Home Assistant's default
+   dashboard) is administrator-only (`require_admin`), the screen says so up front. After a clear tap on **Create an
+   account**, Glassworks writes to Home Assistant to create one user exclusively in the fixed `system-users` group
+   (`config/auth/create`), creates a login (`config/auth_provider/homeassistant/create`) with a random username suffix
+   (`wall_panel_<6 alnum>`) and an ephemeral random password kept only in memory for seconds and never stored, shown, or
+   logged, signs in as it over `/auth/login_flow` with PKCE S256 (at most one login flow per tap), verifies
+   `auth/current_user` is the created user and not an administrator, waits 5 s and refreshes the new token once more,
+   atomically stores the new sign-in while placing the old administrator token in `ending_signins` (an ordinary ending
+   sign-in, never restored), then revokes the administrator token, proves `400 invalid_grant`, waits 5 s, proves
+   `400 invalid_grant` a second time, and removes the ending entry before showing **The panel has its own account**. If
+   either check fails, the screen shows **One thing is left to do** while holding the ending entry for **Try again**; after
+   **Continue** or an app restart, `HaAuth.finishSignOuts` retries ending it in the background (requiring two confirmations at least 5 s apart before settling, and slowing down to every 10 minutes after the first 10 tries until Home Assistant answers, rather than forgetting it; when proven, it clears the recovery record and advances the open screen to Done). A non-secret recovery record
+   in `setup.xml` (never the password) lets the panel try to clean up any half-made
+   user created by this run after a crash or connection drop, and names the user when cleanup cannot be confirmed. On a panel using such an account, the Sign out and Reset
+   confirmations note that the user stays in Home Assistant until deleted there. **To undo it**: delete the user in Home
+   Assistant under **Settings → People → Users**, then sign in again on the panel.
 4. **Panes**: "What should it do?", one tile per pane that offers one (`PaneDefinition.setupChoice`), and one for each of
    our own shards the panel can add (`ShardsInSetup.AMONG_PANES`: Photos and Intercom), two to a row, scrolling above
    Continue when they don't fit. One Continue answers both (`setup/PanesQuestion.kt`). It

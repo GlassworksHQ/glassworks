@@ -396,5 +396,6 @@
   "settings.wifi.forgetRefused": "Android only lets the app that saved a network forget it, and this one was saved outside Glassworks, such as during the panel's first setup.",
   "settings.wifi.forgetInUse": "The panel is on that network now. Change to another one first.",
   "settings.wifi.forgetUntilRestart": "Forgotten, but Android couldn't save that, so the network may be back after the panel restarts.",
-  "settings.wifi.forgetUnknown": "The panel can't tell which network it's on right now, so nothing was forgotten. Try again in a moment."
+  "settings.wifi.forgetUnknown": "The panel can't tell which network it's on right now, so nothing was forgotten. Try again in a moment.",
+  "settings.reset.confirm.panel_account": "The panel's own user “{name}” stays in Home Assistant until you delete it there."
 }

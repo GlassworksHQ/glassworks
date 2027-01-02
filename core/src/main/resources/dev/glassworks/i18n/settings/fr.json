@@ -396,5 +396,6 @@
   "settings.wifi.forgetRefused": "Seule l’application qui a enregistré un réseau peut l’oublier sous Android. Ce réseau a été enregistré en dehors de Glassworks, par exemple lors de la première configuration du panneau.",
   "settings.wifi.forgetInUse": "Le panneau est connecté à ce réseau. Connecte-le d’abord à un autre réseau.",
   "settings.wifi.forgetUntilRestart": "Réseau oublié. Android n’a pas pu enregistrer ce changement. Le réseau risque donc de réapparaître après le redémarrage du panneau.",
-  "settings.wifi.forgetUnknown": "Le panneau ne peut pas déterminer à quel réseau il est connecté pour le moment. Aucun réseau n’a été oublié. Réessaie dans un instant."
+  "settings.wifi.forgetUnknown": "Le panneau ne peut pas déterminer à quel réseau il est connecté pour le moment. Aucun réseau n’a été oublié. Réessaie dans un instant.",
+  "settings.reset.confirm.panel_account": "L’utilisateur propre au panneau « {name} » reste dans Home Assistant jusqu’à ce que tu le supprimes là-bas."
 }

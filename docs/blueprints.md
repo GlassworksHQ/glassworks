@@ -2,7 +2,7 @@
 
 Some panel features—such as dimming screens at night, ringing panels when someone presses the doorbell, or turning on hallway lights when you walk past—rely on Home Assistant automations. Rather than making you write that YAML from scratch, Glassworks ships ready-made [Home Assistant blueprints](https://www.home-assistant.io/docs/automation/using_blueprints/) alongside the features that use them.
 
-A blueprint is simply a YAML template imported into Home Assistant's own config folder through Home Assistant's built-in import dialog. Nothing extra is installed in Home Assistant, and the panel never writes to your Home Assistant server. You can edit or delete any imported blueprint anytime under **Settings → Automations & scenes → Blueprints**.
+A blueprint is simply a YAML template imported into Home Assistant's own config folder through Home Assistant's built-in import dialog. Nothing extra is installed in Home Assistant, and blueprints never write to your Home Assistant server. (Outside dashboard controls you tap, setup only writes to Home Assistant after an explicit tap on a wall panel: adding the panel's ESPHome device, or creating a dedicated non-administrator user for the panel—which you can undo by deleting that user in Home Assistant under **Settings → People → Users** and signing in again.) You can edit or delete any imported blueprint anytime under **Settings → Automations & scenes → Blueprints**.
 
 > [!NOTE]
 > **Feature status:** All six blueprints pass Home Assistant's blueprint validation checks, and *Panel night mode* and *Timers in every room* have also been run in Home Assistant. *Timers in every room* is new and hasn't been used on real panels yet. End-to-end testing of the other four is ongoing.
