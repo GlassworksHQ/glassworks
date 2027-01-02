@@ -438,8 +438,10 @@ class EntityStore {
     internal fun isSettled(id: String) = isAnswered(id) || isFailed(id)
     internal val settledAll get() = answers.settledAll
 
-    /** Settled by the subscription there is now. [isSettled] also takes a state that's still here from one before it. */
-    internal fun isCurrent(id: String) = answers.answered(id) || answers.failed(id)
+    /** Settled by a subscription that runs now. [isSettled] also takes what's still here from one before it, or from a lost connection. */
+    internal fun isCurrent(id: String) = answers.current(id)
+    internal val currentAll get() = answers.currentAll
+    internal fun connectionLost() = answers.ended()
     internal val anySettled get() = answers.anySettled
     internal fun retry(ids: Set<String>, owner: Any?) = answers.retry(ids, owner)
 

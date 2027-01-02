@@ -15,13 +15,13 @@ internal fun VitroView.firstScreenDrawn(index: Int): Boolean {
 
 /**
  * Nothing on view [index] waits for a state: Home Assistant has answered for every entity it reads, and no card was made on
- * a guess. A state from before this subscription is no answer: a lock can have been opened since. Asks the store, never who still
+ * a guess. A state from before this subscription, or from a connection that's gone, is no answer: a lock can have been opened since. Asks the store, never who still
  * waits in [LoadingSlots]: a card made after its state came, an error tile and a web card don't sign off there.
  */
 internal fun VitroView.firstStatesIn(index: Int): Boolean {
     if (index in scheduler.stateRebuilds) return false
     if (scheduler.building?.takeIf { it.index == index }?.unfinished?.guessedStates?.isNotEmpty() == true) return false
     val view = dashboard?.views?.getOrNull(index) ?: return false
-    if (CardRouter.followsAllEntities(view)) return store.settledAll
+    if (CardRouter.followsAllEntities(view)) return store.currentAll
     return CardRouter.referencedEntities(view).all(store::isCurrent)
 }

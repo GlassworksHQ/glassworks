@@ -584,6 +584,50 @@ class FirstScreenReadyTest {
         assertEquals("every other card has its place", 60, columns.sumOf { c -> (0 until c.childCount).count { c.getChildAt(it).visibility == View.VISIBLE } })
     }
 
+    /** The states came, and then the connection went: nobody keeps them up to date. They lift nothing until the next connection's are in. */
+    @Test
+    fun theStatesOfALostConnectionDontLiftTheCover() {
+        val server = FakeHaServer()
+        server.dashboardConfig = heavyTileDashboard(60)
+        server.initialEntities = JSONObject().apply { for (i in 0 until 60) put("sensor.t_$i", JSONObject().put("s", "$i").put("a", JSONObject())) }
+        val url = "${FakeHaServer.BASE}/lovelace/0"
+        val host = RecordingHost()
+        val engine = VitroEngine(
+            fallback = RecordingEngine(), enabled = { true },
+            settings = { dev.glassworks.engine.EngineSettings(secureHosts = listOf("192.0.2.10"), zoom = 1f, remoteDebugging = false, dashboard = url) },
+            tokenProvider = { _, done -> done(dev.glassworks.engine.vitro.data.HaToken.Ok(FakeHaServer.TOKEN)) },
+            socketFactory = server::connect,
+        ).also { it.warmStart = false }
+        try {
+            val page = engine.open(activity, host, Color.BLACK)
+            try {
+                activity.setContentView(page.view)
+                val vv = page.javaClass.getDeclaredField("vitroView").apply { isAccessible = true }.get(page) as VitroView
+                fun client() = page.javaClass.getDeclaredField("client").apply { isAccessible = true }.get(page) as dev.glassworks.engine.vitro.data.HaDashboardClient
+                var now = 0L
+                vv.scheduler.sliceClock = { now += 25L; now }
+                vv.scheduler.postSlice = { task, _ -> queue.addLast(task); ({ queue.remove(task) }) }
+                page.load(url)
+                awaitCondition("the states are in", tick = { idle() }) { vv.buildInProgress && vv.store.isCurrent("sensor.t_59") }
+                server.refuseConnections = true
+                server.dropConnection()
+                awaitCondition("the connection is gone", tick = { idle() }) { client().connection == null && !vv.store.isCurrent("sensor.t_0") }
+                runNextChunk()
+                assertTrue("drawn, with cards to come", vv.buildInProgress)
+                assertEquals("but not ready", 0, host.readyMessages().size)
+
+                server.refuseConnections = false
+                awaitCondition("the next connection's are in", timeoutMs = 20_000, tick = { idle() }) { host.readyMessages().size == 1 }
+                assertTrue("before the rest is built", vv.buildInProgress)
+            } finally {
+                page.close()
+            }
+        } finally {
+            engine.islandServer.stop()
+            server.shutdown()
+        }
+    }
+
     /** A pop-up opens over the finished view: a page that starts on its address isn't there to touch without it. */
     @Test
     fun aPageOnAPopUpsAddressIsReadyWithThePopUpOpen() {
