@@ -240,6 +240,35 @@ class ManageBackupTest {
         assertTrue("/action/restart" in page())
     }
 
+    @Test fun restoringShardsDefersRestartUntilTheSummaryAndAppliesEverythingAfter() {
+        var shardOn = true
+        var shardRestarts = 0
+        val baseStatus = f.statusFn
+        f.statusFn = {
+            val base = baseStatus?.invoke() ?: f.status
+            val shard = SettingsSection("shards", "Shards", listOf(
+                SettingsItem.Group("Photos 1.0.0", listOf(
+                    SettingsItem.Switch("On", "", { shardOn }, restartsApp = true) { v, d ->
+                        saves++; shardOn = v; d(null)
+                        if (!ManageBackup.restoring) shardRestarts++
+                    },
+                )),
+            ))
+            base.copy(sections = listOf(shard) + base.sections)
+        }
+        val file = download()
+        shardOn = false; idle = 60
+        assertEquals(303, upload(file).status)
+        val html = page()
+        assertEquals(303, b.post(ManageBackup.RESTORE, form(html)).status)
+        assertEquals("no immediate restart while restoring", 0, shardRestarts)
+        assertTrue("shard was restored", shardOn)
+        assertEquals("settings after the shard also restored", 120, idle)
+        val after = page()
+        assertTrue("summary kept", "2 settings restored." in after)
+        assertTrue("restart offered once at the end", "/action/restart" in after)
+    }
+
     @Test fun aFileThatIsNoBackupIsRefused() {
         for (bad in listOf("", "{}", "[]", "not json", "[".repeat(200_000), "{\"glassworks\":\"other\"}", " ".repeat(SettingsBackup.MAX_BYTES + 1))) {
             val r = b.follow(upload(bad))

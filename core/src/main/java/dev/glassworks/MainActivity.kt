@@ -2613,23 +2613,32 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
     }
 
     private var restartWaitingSince = 0L
+    private val restartRetry = Runnable { restartProcess() }
 
     /**
-     * Gecko prefs are read once per process, so restart the process to apply them. Not while a Wi-Fi
-     * join is in flight (installer or Bluetooth): joining is when HA gets discovered, and restarting
-     * then would cut the Improv connection before its result arrives. Waits up to a minute for that.
+     * Gecko prefs are read once per process, so restart the process to apply them. Waits while a Wi-Fi
+     * join, a backup restore, or an app/frame update is in flight, each with an upper limit.
      */
     private fun restartProcess() {
         val now = SystemClock.elapsedRealtime()
-        if (ImprovController.busy && (restartWaitingSince == 0L || now - restartWaitingSince < 60_000)) {
+        val why = restartDeferReason(
+            now = now,
+            since = restartWaitingSince,
+            wifiBusy = ImprovController.busy,
+            backupBusy = dev.glassworks.manage.ManageBackup.restoring,
+            updateBusy = runtime.updates?.busy() == true,
+        )
+        if (why != null) {
             if (restartWaitingSince == 0L) {
                 restartWaitingSince = now
-                Log.i(TAG, "restart deferred: Wi-Fi setup in progress")
+                Log.i(TAG, "restart deferred: $why")
             }
-            window.decorView.postDelayed({ restartProcess() }, 1000)
+            window.decorView.removeCallbacks(restartRetry)
+            window.decorView.postDelayed(restartRetry, 1000)
             return
         }
         restartWaitingSince = 0L
+        window.decorView.removeCallbacks(restartRetry)
         // The process dies without the engine shutting down: let it finish saving first (GeckoView's add-ons, #1890).
         // So does what the Manage page keeps in Home Assistant: nothing could end it once this process is gone.
         runtime.engine.beforeRestart { HaAuth.beforeRestart(::killAndRestart) }
@@ -2687,7 +2696,7 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
             this, 0, start.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
             PendingIntent.FLAG_CANCEL_CURRENT or PendingIntent.FLAG_IMMUTABLE,
             Platform.backgroundStartOptions(),
-        ).also { alarms.set(AlarmManager.RTC, System.currentTimeMillis() + inMs, it) }
+        ).also { alarms.setAndAllowWhileIdle(AlarmManager.ELAPSED_REALTIME_WAKEUP, SystemClock.elapsedRealtime() + inMs, it) }
         val standby = setFor(5_000, RestartActivity.intent(this, activity, android.os.Process.myPid(), requestedOrientation))
         return {
             alarms.cancel(standby)
@@ -3103,6 +3112,9 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
         super.onDestroy()
     }
 
+    /** Why a restart is waiting right now ([restartDeferReason]). */
+    internal enum class RestartWait { WIFI, BACKUP, UPDATE }
+
     companion object {
         /** RestartActivity ends this process 3 s after its own start, which takes a slow panel a few seconds. */
         private const val HANDOFF_LOST_MS = 8_000L
@@ -3168,6 +3180,28 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
         private const val WELCOME = "welcome"
         /** `--es setup_step moves`. */
         private const val MOVES = "moves"
+
+        /** How long a restart waits for each in-flight task before proceeding anyway. */
+        internal const val RESTART_WIFI_WAIT_MS = 60_000L
+        internal const val RESTART_BACKUP_WAIT_MS = 60_000L
+        internal const val RESTART_UPDATE_WAIT_MS = 10 * 60_000L
+
+        /** Why a restart should wait right now, or null once every busy task finished or hit its upper limit. */
+        internal fun restartDeferReason(
+            now: Long,
+            since: Long,
+            wifiBusy: Boolean,
+            backupBusy: Boolean,
+            updateBusy: Boolean,
+        ): RestartWait? {
+            val waited = if (since == 0L) 0L else now - since
+            return when {
+                wifiBusy && waited < RESTART_WIFI_WAIT_MS -> RestartWait.WIFI
+                backupBusy && waited < RESTART_BACKUP_WAIT_MS -> RestartWait.BACKUP
+                updateBusy && waited < RESTART_UPDATE_WAIT_MS -> RestartWait.UPDATE
+                else -> null
+            }
+        }
 
         private const val STATE_SETUP_UP = "dev.glassworks.setup_up"
         private const val STATE_RESTARTED_IN_SETUP = "dev.glassworks.restarted_in_setup"

@@ -147,7 +147,7 @@ class RestartFromIntentTest {
             val alarms = h.app.getSystemService(AlarmManager::class.java)
             fun set() = shadowOf(alarms).scheduledAlarms.filter { it.operation != null && shadowOf(it.operation).isActivityIntent }
             set().forEach { alarms.cancel(it.operation!!) } // the last round's
-            val asked = System.currentTimeMillis()
+            val asked = android.os.SystemClock.elapsedRealtime()
             h.controller.newIntent(Intent().putExtra("restart", true).setClass(h.app, h.activity.javaClass))
 
             if (!broken) {
@@ -156,6 +156,7 @@ class RestartFromIntentTest {
                 assertEquals("dev.glassworks.RestartActivity", start.component?.className)
                 assertEquals("it ends this process, if that still runs", android.os.Process.myPid(), start.getIntExtra("dev.glassworks.restart.PID", 0))
                 assertEquals(h.activity.javaClass.name, start.getStringExtra("dev.glassworks.restart.ACTIVITY"))
+                assertEquals("wakes sleeping CPU and ignores wall clock", AlarmManager.ELAPSED_REALTIME_WAKEUP, standby.type)
                 assertTrue("well after the longest wait", standby.triggerAtMs >= asked + 5_000)
                 assertEquals(0, exits)
                 h.advance(OpenDecoders.LIMIT_MS)
@@ -163,7 +164,8 @@ class RestartFromIntentTest {
             assertEquals(1, exits)
             val last = set().single()
             assertEquals("the app itself, in place of the one that stood by", h.activity.javaClass.name, shadowOf(last.operation).savedIntent.component?.className)
-            assertTrue(last.triggerAtMs < System.currentTimeMillis() + 1_000)
+            assertEquals("wakes sleeping CPU and ignores wall clock", AlarmManager.ELAPSED_REALTIME_WAKEUP, last.type)
+            assertTrue(last.triggerAtMs < android.os.SystemClock.elapsedRealtime() + 1_000)
         }
     }
 

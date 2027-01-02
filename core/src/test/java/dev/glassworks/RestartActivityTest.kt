@@ -177,4 +177,16 @@ class RestartActivityTest {
         // Or the panel would come back in the task this one has to itself when the mode changes, which recent apps don't show.
         assertTrue(entry, entry.contains("""android:taskAffinity="""""))
     }
+
+    /** A restart asked while an app/frame update or backup restore runs waits for it, up to an upper limit. */
+    @Test fun restartDeferralWaitsForUpdatesAndBackupRestoreWithAnUpperLimit() {
+        val t0 = 10_000L
+        assertEquals(MainActivity.RestartWait.UPDATE, MainActivity.restartDeferReason(t0, 0L, wifiBusy = false, backupBusy = false, updateBusy = true))
+        assertEquals(MainActivity.RestartWait.UPDATE, MainActivity.restartDeferReason(t0 + MainActivity.RESTART_UPDATE_WAIT_MS - 1, t0, wifiBusy = false, backupBusy = false, updateBusy = true))
+        assertNull(MainActivity.restartDeferReason(t0 + MainActivity.RESTART_UPDATE_WAIT_MS, t0, wifiBusy = false, backupBusy = false, updateBusy = true))
+        assertNull(MainActivity.restartDeferReason(t0 + 5_000L, t0, wifiBusy = false, backupBusy = false, updateBusy = false))
+
+        assertEquals(MainActivity.RestartWait.BACKUP, MainActivity.restartDeferReason(t0, 0L, wifiBusy = false, backupBusy = true, updateBusy = false))
+        assertNull(MainActivity.restartDeferReason(t0 + MainActivity.RESTART_BACKUP_WAIT_MS, t0, wifiBusy = false, backupBusy = true, updateBusy = false))
+    }
 }

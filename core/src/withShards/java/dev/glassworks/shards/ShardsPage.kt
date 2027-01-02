@@ -5,6 +5,7 @@
 package dev.glassworks.shards
 
 import dev.glassworks.i18n.Catalog
+import dev.glassworks.manage.ManageBackup
 import dev.glassworks.pane.SettingsChange
 import dev.glassworks.pane.SettingsItem
 import dev.glassworks.pane.SettingsSection
@@ -70,6 +71,7 @@ class ShardsPage(
                 settingsText("settings.shards.on"),
                 detail = host.offBecause(id)?.let(::offLine) ?: if (s.enabled) settingsText("settings.shards.onHint") else settingsText("settings.shards.offHint"),
                 value = { id in host.store.enabledIds() },
+                restartsApp = true,
                 confirm = { on ->
                     if (on) SettingsItem.Confirm(
                         settingsText("settings.shards.turnOn", "name" to name),
@@ -86,7 +88,7 @@ class ShardsPage(
                 // Restarts only once the change is saved: a start must find what the switch shows.
                 else if (if (on) host.turnOn(id) else host.turnOff(id)) {
                     done(null)
-                    restart()
+                    if (!ManageBackup.restoring) restart()
                 } else done(SettingsChange.CANT_NOW)
             }.keyed(ENABLED),
             SettingsItem.Action(

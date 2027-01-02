@@ -225,6 +225,18 @@ class ShardsPageTest {
         assertEquals(setOf("hello"), host.store.removing())
     }
 
+    @Test fun `toggling a shard during a backup restore marks restart without killing the restore`() {
+        install()
+        val sw = switch(section())
+        assertTrue("backup summary knows toggling a shard needs a restart", sw.restartsApp)
+        val why = dev.glassworks.manage.ManageBackup.whileRestoring { change(sw, "on") }
+        assertNull(why)
+        assertEquals("deferred while backup restore is active", 0, restarts)
+        assertEquals(setOf("hello"), host.store.enabledIds())
+        assertNull(change(switch(section()), "off"))
+        assertEquals("direct toggle still restarts immediately", 1, restarts)
+    }
+
     private companion object {
         val KEY: ShardSigningKey by lazy { ShardSigningKey.generate() }
     }

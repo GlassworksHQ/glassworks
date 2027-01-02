@@ -6,6 +6,7 @@ package dev.glassworks.shards
 
 import android.content.SharedPreferences
 import dev.glassworks.i18n.Catalog
+import dev.glassworks.manage.ManageBackup
 import dev.glassworks.pane.SettingsChange
 import dev.glassworks.pane.SettingsItem
 import dev.glassworks.pane.SettingsSection
@@ -96,6 +97,7 @@ class BuiltInShardsPage(
                 detail = runCatching { sentinel().offBecause(id) }.getOrNull()?.let(ShardLines::offLine)
                     ?: if (state.on(id)) settingsText("settings.shards.onHint") else settingsText("settings.shards.offHint"),
                 value = { state.on(id) },
+                restartsApp = true,
                 confirm = { on ->
                     if (on) SettingsItem.Confirm(
                         settingsText("settings.shards.turnOn", "name" to b.name),
@@ -112,7 +114,7 @@ class BuiltInShardsPage(
                 if (!state.turn(b, on)) return@Switch done(SettingsChange.CANT_NOW)
                 if (on) runCatching { sentinel().forget(id) }
                 done(null)
-                restart()
+                if (!ManageBackup.restoring) restart()
             }.keyed(ENABLED),
         )).keyed(id)
     }
