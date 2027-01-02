@@ -6,25 +6,35 @@ package dev.glassworks.engine.vitro
 
 import android.app.Activity
 import android.app.Application
+import android.view.MotionEvent
+import android.view.View
+import android.view.ViewGroup
 import android.widget.TextView
 import dev.glassworks.engine.vitro.camera.CameraStreamKind.HLS
 import dev.glassworks.engine.vitro.camera.CameraStreamKind.MJPEG
 import dev.glassworks.engine.vitro.camera.CameraStreamKind.WEB_RTC
 import dev.glassworks.engine.vitro.camera.PlannedStream
+import dev.glassworks.engine.vitro.cards.CameraPlayerOverlay
 import dev.glassworks.engine.vitro.cards.CameraStatus
 import dev.glassworks.engine.vitro.cards.CameraStreamBadge
 import dev.glassworks.engine.vitro.data.EntityStore
+import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import org.json.JSONArray
 import org.json.JSONObject
+import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowDialog
 
 /** ha-camera-stream-badge and ha-camera-stream's status at 20261125.5 (HA #56270): whether the camera is live. */
 @RunWith(RobolectricTestRunner::class)
@@ -32,45 +42,98 @@ import org.robolectric.annotation.Config
 class CameraBadgeStateTest {
     private val activity by lazy { Robolectric.buildActivity(Activity::class.java).setup().get() }
 
-    private fun badge(version: String? = null): CameraStreamBadge {
-        val ctx = VitroCardContext(
-            haConfig = { JSONObject().apply { version?.let { put("version", it) } } },
-            context = activity, haBase = FakeHaServer.BASE, store = EntityStore(),
-            theme = ThemeResolver.resolve(ThemeCatalog(), true), resources = emptyList(),
-            accessToken = { null }, callService = { _, _, _, _ -> }, navigate = {}, openMoreInfo = {},
-            fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, _ -> {} },
-        )
-        return CameraStreamBadge(ctx) { null }
+    @After fun restoreStrings() {
+        HaText.useClasspathEnglish = true
+        HaText.reset()
+    }
+
+    private fun ctx(version: String? = null): VitroCardContext = VitroCardContext(
+        haConfig = { JSONObject().apply { version?.let { put("version", it) } } },
+        context = activity, haBase = FakeHaServer.BASE, store = EntityStore(),
+        theme = ThemeResolver.resolve(ThemeCatalog(), true), resources = emptyList(),
+        accessToken = { null }, callService = { _, _, _, _ -> }, navigate = {}, openMoreInfo = {},
+        fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, _ -> {} },
+    )
+
+    private fun badge(version: String? = null): CameraStreamBadge = CameraStreamBadge(ctx(version)) { null }
+
+    /**
+     * HA 2026.11 (`more-info-camera.ts`, frontend 20261028.4) mounted `<ha-camera-stream controls>` with no
+     * `ha-camera-player`: no stream badge, no connection details dialog and no zoom or hint.
+     */
+    @Test
+    fun before2026_12ThereIsNoBadgeNoStreamInfoAndNoZoom() {
+        val b = badge("2026.11.3")
+        assertEquals(View.GONE, b.visibility)
+        assertFalse(b.isClickable)
+        assertFalse(b.isFocusable)
+        b.update(CameraStatus(HLS, connecting = false))
+        assertEquals(View.GONE, b.visibility)
+        b.performClick()
+        assertNull("2026.11 never opens CameraStreamInfo", ShadowDialog.getLatestDialog())
+
+        val c = ctx("2026.11.3")
+        val poster = View(activity)
+        val stream = View(activity)
+        var muted = false
+        var full = false
+        val overlay = CameraPlayerOverlay(c, b, poster, stream, { 0f }, { muted = it }, { full = it })
+        overlay.picture(640, 360)
+        overlay.measure(View.MeasureSpec.makeMeasureSpec(640, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(360, View.MeasureSpec.EXACTLY))
+        overlay.layout(0, 0, 640, 360)
+        overlay.zoomMiddle()
+        assertEquals(1f, stream.scaleX, 0f)
+        // A scroll wheel shows no zoom hint and does not zoom.
+        val scroll = MotionEvent.obtain(0L, 10L, MotionEvent.ACTION_SCROLL, 100f, 100f, 0)
+        assertFalse(overlay.dispatchGenericMotionEvent(scroll))
+        scroll.recycle()
+        assertEquals(1f, stream.scaleX, 0f)
+        // Two taps toggle controls without zooming.
+        for (t in listOf(10L, 60L)) {
+            val down = MotionEvent.obtain(t, t, MotionEvent.ACTION_DOWN, 100f, 100f, 0)
+            val up = MotionEvent.obtain(t, t + 10L, MotionEvent.ACTION_UP, 100f, 100f, 0)
+            overlay.onTouchEvent(down)
+            overlay.onTouchEvent(up)
+            down.recycle()
+            up.recycle()
+        }
+        assertEquals(1f, stream.scaleX, 0f)
+        assertFalse(muted)
+        assertFalse(full)
     }
 
     /**
-     * Before 2026.12 (HaChange.CAMERA_STREAM_STATE) the badge names the protocol in use and, while a faster one loads,
-     * that one after a spinner, and the upgrade keeps it over the picture: 20261125.1's badge, as 2026.11 draws it.
+     * Controls kept on purpose on 2026.11 (mute/unmute and fullscreen) take HA's own localized words from keys
+     * present in 2026.11 when `ui.components.camera-player.*` are absent.
      */
     @Test
-    fun aBadgeBefore2026_12NamesTheProtocolAndItsUpgrade() {
-        fun shown(b: CameraStreamBadge): List<String> {
-            val out = ArrayList<String>()
-            fun walk(v: android.view.View) {
-                if (v.visibility != android.view.View.VISIBLE) return
-                if (v is TextView) out += v.text.toString()
-                if (v is android.view.ViewGroup) for (i in 0 until v.childCount) walk(v.getChildAt(i))
+    fun controlsOn2026_11UseHasOwnLocalizedWordsWithout2026_12Strings() {
+        fun install202611(lang: String) {
+            val raw = JSONObject(javaClass.getResource("locale/strings-$lang.json")!!.readText())
+            val map = HashMap<String, String>()
+            for (k in raw.keys()) {
+                if (k.startsWith("ui.components.camera-player.") || k.startsWith("ui.dialogs.camera_stream_info.")) continue
+                map[k] = raw.getString(k)
             }
-            walk(b)
-            return out
+            HaText.useClasspathEnglish = false
+            HaText.install(lang, map)
         }
-        for ((version, upgrading, live) in listOf(
-            Triple("2026.11.3", listOf("MJPEG", "HLS"), listOf("HLS")),
-            Triple("2026.12.2", listOf("Live"), listOf("Live")),
+        fun descriptions(root: ViewGroup): List<String> = (0 until root.childCount).mapNotNull { root.getChildAt(it).contentDescription?.toString() }
+
+        for ((lang, mute, unmute, enterFull, exitFull) in listOf(
+            arrayOf("en", "Mute", "Volume unmute", "Enter fullscreen", "Exit fullscreen"),
+            arrayOf("de", "Stummschalten", "Stummschaltung aufheben", "Vollbildmodus aktivieren", "Vollbildmodus beenden"),
         )) {
-            val b = badge(version)
-            b.captureHold = true // the controls hidden, so the badge's own rule is what shows
-            b.update(CameraStatus(MJPEG, connecting = false, upgrading = HLS))
-            assertEquals(version, upgrading, shown(b))
-            assertEquals("$version: an upgrade keeps the badge over the picture", if (version == "2026.11.3") 1f else 0f, b.alpha)
-            b.update(CameraStatus(HLS, connecting = false))
-            assertEquals(version, live, shown(b))
-            assertEquals(version, 0f, b.alpha)
+            install202611(lang)
+            val c = ctx("2026.11.3")
+            val b = CameraStreamBadge(c) { null }
+            val overlay = CameraPlayerOverlay(c, b, View(activity), View(activity), { 0f }, {}, {})
+            overlay.hasSound(true)
+            assertEquals("$lang initial controls", setOf(mute, enterFull), descriptions(overlay).toSet())
+            overlay.getChildAt(1).performClick() // sound -> mute
+            overlay.setFullscreen(true)
+            assertEquals("$lang toggled controls", setOf(unmute, exitFull), descriptions(overlay).toSet())
+            assertTrue("$lang no blank labels", descriptions(overlay).all { it.isNotEmpty() })
         }
     }
 

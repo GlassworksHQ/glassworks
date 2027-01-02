@@ -492,6 +492,8 @@
  "ui.components.todo.item.save": "Enregistrer l'élément",
  "ui.components.todo.item.summary": "Nom de la tâche",
  "ui.components.yaml-editor.copy_to_clipboard": "Copier dans le presse-papiers",
+ "ui.components.yaml-editor.enter_fullscreen": "Entrer en plein écran",
+ "ui.components.yaml-editor.exit_fullscreen": "Quitter le plein écran",
  "ui.dialogs.camera_stream_info.connecting": "Connecting",
  "ui.dialogs.camera_stream_info.description.hls": "The video is sent in short pieces through Home Assistant. It works on almost every network and device, but is a few seconds behind. Used while WebRTC connects, or when WebRTC is not available.",
  "ui.dialogs.camera_stream_info.description.mjpeg": "A series of still images, used when the camera has no video stream or the other connections failed. It has no sound.",

@@ -15,6 +15,8 @@ import android.view.animation.PathInterpolator
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import dev.glassworks.engine.vitro.camera.CameraZoom
+import dev.glassworks.engine.vitro.data.HaChange
+import dev.glassworks.engine.vitro.data.HaRelease
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.ui.HaCardDrawable
 import dev.glassworks.engine.vitro.ui.MdiIconView
@@ -34,6 +36,7 @@ internal class CameraPlayerOverlay(
     private val onMuted: (Boolean) -> Unit,
     private val expand: (Boolean) -> Unit,
 ) : FrameLayout(ctx.context) {
+    private val hasPlayer: Boolean = HaRelease.has(HaChange.CAMERA_STREAM_STATE, ctx.haConfig())
     private val zoom = CameraZoom()
     private val inset = ctx.px(8f)
     private val border = ctx.px(1f).coerceAtLeast(1)
@@ -49,7 +52,7 @@ internal class CameraPlayerOverlay(
     private val sound = control { mute(!muted) }.apply { visibility = GONE }
     private var muted = false
     private val reset = control { resetZoom() }.apply {
-        contentDescription = HaText.ui("ui.components.camera-player.reset_zoom")
+        if (hasPlayer) contentDescription = HaText.ui("ui.components.camera-player.reset_zoom")
         setIcon("mdi:magnify-minus-outline", Color.WHITE)
     }
     private val map = Minimap(ctx, zoom, endFraction)
@@ -60,7 +63,7 @@ internal class CameraPlayerOverlay(
         visibility = GONE
     }
     private val hint = cssText(ctx, ctx.pageSize(PageSize.S), Color.WHITE, dev.glassworks.ui.Inter.MEDIUM).apply {
-        text = HaText.ui("ui.components.camera-player.zoom_hint", "modifier" to "Ctrl")
+        if (hasPlayer) text = HaText.ui("ui.components.camera-player.zoom_hint", "modifier" to "Ctrl")
         setPadding(ctx.px(12f) + border, 0, ctx.px(12f) + border, 0)
         gravity = Gravity.CENTER
         background = controlBackground(999f, border, 0x26ffffff)
@@ -68,7 +71,7 @@ internal class CameraPlayerOverlay(
         importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
     }
     private val hideHint = Runnable { hint.visibility = GONE; alignRow() }
-    private val touch = CameraPictureGesture(ctx.dp, zoom, badge::toggle) { held -> refresh(moves = !held) }
+    private val touch = CameraPictureGesture(ctx.dp, zoom, badge::toggle, canZoom = hasPlayer) { held -> refresh(moves = !held) }
 
     init {
         VitroAccess.notAControl(this)
@@ -81,28 +84,31 @@ internal class CameraPlayerOverlay(
             bottomMargin = inset
         })
         updateSound()
-        addView(group, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT, Gravity.TOP or Gravity.END).apply {
-            marginEnd = inset
-            topMargin = inset
-        })
-        addView(hint, LayoutParams(LayoutParams.WRAP_CONTENT, ctx.px(28f) + 2 * border, Gravity.TOP or Gravity.END).apply {
-            marginEnd = inset
-            topMargin = inset
-        })
+        if (hasPlayer) {
+            addView(group, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT, Gravity.TOP or Gravity.END).apply {
+                marginEnd = inset
+                topMargin = inset
+            })
+            addView(hint, LayoutParams(LayoutParams.WRAP_CONTENT, ctx.px(28f) + 2 * border, Gravity.TOP or Gravity.END).apply {
+                marginEnd = inset
+                topMargin = inset
+            })
+        }
         updateButton()
         badge.onControls = { visible ->
             shown = visible
-            for (v in arrayOf(fullscreen, group)) fadeControl(v, visible, now = badge.captureHold)
+            fadeControl(fullscreen, visible, now = badge.captureHold)
+            if (hasPlayer) fadeControl(group, visible, now = badge.captureHold)
             updateSound()
         }
-        badge.holdControls = { hasFocus() || fullscreen.isHovered || reset.isHovered || sound.isHovered }
+        badge.holdControls = { hasFocus() || fullscreen.isHovered || (hasPlayer && reset.isHovered) || sound.isHovered }
         readInOrder()
     }
 
     /** As they are on HA's page: the badge after the picture, then the buttons, the mute button next to the fullscreen one. */
     private fun readInOrder() {
         for (v in arrayOf(badge, sound, fullscreen)) v.id = View.generateViewId()
-        for (v in arrayOf(reset, sound, fullscreen)) v.accessibilityTraversalAfter = badge.id
+        if (hasPlayer) for (v in arrayOf(reset, sound, fullscreen)) v.accessibilityTraversalAfter = badge.id
         sound.accessibilityTraversalBefore = fullscreen.id
     }
 
@@ -129,14 +135,21 @@ internal class CameraPlayerOverlay(
     /** `pinned` while it's muted, so it's clear there is sound. */
     private fun updateSound() {
         sound.setIcon(if (muted) "mdi:volume-off" else "mdi:volume-high", Color.WHITE)
-        sound.contentDescription = HaText.ui(if (muted) "ui.components.camera-player.unmute" else "ui.components.camera-player.mute")
+        sound.contentDescription = if (muted) {
+            HaText.ui("ui.components.camera-player.unmute").ifEmpty { HaText.ui("ui.card.media_player.media_volume_unmute") }
+        } else {
+            HaText.ui("ui.components.camera-player.mute").ifEmpty { HaText.ui("ui.card.media_player.volume_mute") }
+        }
         fadeControl(sound, shown || muted, now = badge.captureHold)
     }
 
     private fun updateButton() {
         fullscreen.setIcon(if (full) "mdi:fullscreen-exit" else "mdi:fullscreen", Color.WHITE)
-        fullscreen.contentDescription = if (full) HaText.ui("ui.components.camera-player.exit_fullscreen")
-            else HaText.ui("ui.components.camera-player.fullscreen")
+        fullscreen.contentDescription = if (full) {
+            HaText.ui("ui.components.camera-player.exit_fullscreen").ifEmpty { HaText.ui("ui.components.yaml-editor.exit_fullscreen") }
+        } else {
+            HaText.ui("ui.components.camera-player.fullscreen").ifEmpty { HaText.ui("ui.components.yaml-editor.enter_fullscreen") }
+        }
     }
 
     fun setFullscreen(enabled: Boolean) {
@@ -184,6 +197,7 @@ internal class CameraPlayerOverlay(
 
     /** What two taps in the middle of the picture do, on a stream with sound, for the parity harness (`more_info_camera_zoom`, #2424). */
     internal fun zoomMiddle() {
+        if (!hasPlayer) return
         zoom.zoomAt(2f, width / 2f, height / 2f)
         refresh()
         hasSound(true)
@@ -225,7 +239,7 @@ internal class CameraPlayerOverlay(
 
     override fun onTouchEvent(event: MotionEvent): Boolean {
         // Keep the first finger on the picture even if it moves before the second lands.
-        if (event.actionMasked == MotionEvent.ACTION_DOWN) parent?.requestDisallowInterceptTouchEvent(true)
+        if (hasPlayer && event.actionMasked == MotionEvent.ACTION_DOWN) parent?.requestDisallowInterceptTouchEvent(true)
         return touch.handle(event)
     }
 
@@ -235,7 +249,7 @@ internal class CameraPlayerOverlay(
     }
 
     override fun onGenericMotionEvent(event: MotionEvent): Boolean {
-        if (event.actionMasked != MotionEvent.ACTION_SCROLL) return super.onGenericMotionEvent(event)
+        if (!hasPlayer || event.actionMasked != MotionEvent.ACTION_SCROLL) return super.onGenericMotionEvent(event)
         removeCallbacks(hideHint)
         if (event.metaState and (android.view.KeyEvent.META_CTRL_ON or android.view.KeyEvent.META_META_ON) == 0) {
             badge.reveal()

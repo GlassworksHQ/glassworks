@@ -492,6 +492,8 @@
  "ui.components.todo.item.save": "Eintrag speichern",
  "ui.components.todo.item.summary": "Name der Aufgabe",
  "ui.components.yaml-editor.copy_to_clipboard": "In Zwischenablage kopieren",
+ "ui.components.yaml-editor.enter_fullscreen": "Vollbildmodus aktivieren",
+ "ui.components.yaml-editor.exit_fullscreen": "Vollbildmodus beenden",
  "ui.dialogs.camera_stream_info.connecting": "Wird verbunden",
  "ui.dialogs.camera_stream_info.description.hls": "Das Video wird in kurzen Abschnitten durch Home Assistant übertragen. Es funktioniert in fast jedem Netzwerk und auf fast jedem Gerät, weist jedoch eine Verzögerung von einigen Sekunden auf. Wird verwendet, während die WebRTC-Verbindung hergestellt wird oder wenn WebRTC nicht verfügbar ist.",
  "ui.dialogs.camera_stream_info.description.mjpeg": "Eine Reihe von Standbildern, die angezeigt werden, wenn die Kamera keinen Videostream liefert oder die anderen Verbindungen fehlgeschlagen sind. Sie liefert keinen Ton.",
