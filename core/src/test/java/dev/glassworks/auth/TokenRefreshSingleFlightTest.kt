@@ -94,6 +94,43 @@ class TokenRefreshSingleFlightTest {
         }
     }
 
+    /** Those who share a request don't share each other's failures, and none of those goes unheard. */
+    @Test
+    fun oneCallersFailureKeepsNobodyFromTheAnswer() {
+        val base = "http://192.0.2.10:8123"
+        prefs.setHaUrl(base, "manual")
+        HaAuth.storeSignIn(StoredAuth(base, "$base/", "rt-1"), "test", notify = false)
+        val started = CountDownLatch(1)
+        val release = CountDownLatch(1)
+        HaAuth.http = object : HttpPoster {
+            override fun postForm(url: String, body: String): Pair<Int, String> {
+                started.countDown()
+                release.await(10, TimeUnit.SECONDS)
+                return 200 to """{"access_token":"shared-tok","expires_in":1800,"token_type":"Bearer"}"""
+            }
+
+            override fun get(url: String, maxBytes: Int) = 404 to ""
+        }
+        val unheard = LinkedBlockingQueue<Throwable>()
+        val handler = Thread.getDefaultUncaughtExceptionHandler()
+        Thread.setDefaultUncaughtExceptionHandler { _, e -> unheard.put(e) }
+        try {
+            val replies = LinkedBlockingQueue<HaAuth.Access>()
+            HaAuth.accessToken(force = false) { error("the first one's page is gone") }
+            assertTrue("the refresh is under way", started.await(5, TimeUnit.SECONDS))
+            HaAuth.accessToken(force = false) { replies.put(it) }
+            HaAuth.accessToken(force = true) { error("the third one's too") }
+            HaAuth.accessToken(force = false) { replies.put(it) }
+            release.countDown()
+            for (i in 1..2) assertEquals("shared-tok", (replies.poll(5, TimeUnit.SECONDS) as? HaAuth.Access.Ok)?.accessToken)
+            val first = unheard.poll(5, TimeUnit.SECONDS)
+            assertEquals("the first one's page is gone", first?.message)
+            assertEquals(listOf("the third one's too"), first?.suppressed?.map { it.message })
+        } finally {
+            Thread.setDefaultUncaughtExceptionHandler(handler)
+        }
+    }
+
     @Test
     fun concurrentCallersShareSingleInFlightRefresh() {
         val base = "http://192.0.2.10:8123"

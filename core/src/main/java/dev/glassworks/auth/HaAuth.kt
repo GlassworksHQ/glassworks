@@ -1638,7 +1638,9 @@ object HaAuth {
             }
             fun replyAll(answer: Access) {
                 if (!preHandedOff) preConnection?.closePreconnected()
-                for (cb in waiters) cb(answer)
+                // Each of them gets its answer, also when another one's code fails. That failure comes up after the last.
+                val failures = waiters.mapNotNull { runCatching { it(answer) }.exceptionOrNull() }
+                failures.firstOrNull()?.let { first -> failures.filter { it !== first }.forEach(first::addSuppressed); throw first }
             }
             dev.glassworks.OpeningTime.mark("refreshed")
             if (refresh == null) {
