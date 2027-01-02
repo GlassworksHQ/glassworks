@@ -36,6 +36,7 @@ import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.ui.MirrorFrameLayout
 import dev.glassworks.engine.vitro.ui.alignPageStart
 import dev.glassworks.engine.vitro.ui.pageTypingField
+import dev.glassworks.engine.vitro.ui.typesIn
 import dev.glassworks.engine.vitro.ui.followPageParagraph
 import dev.glassworks.engine.vitro.ui.rtlByHand
 import dev.glassworks.engine.vitro.ui.ExactOrigin
@@ -436,6 +437,7 @@ internal class EnterCodeView(
             cornerRadii = floatArrayOf(r, r, r, r, 0f, 0f, 0f, 0f)
             setColor(formBackground())
         }
+        box.typesIn(codeInput)
         label.maxLines = 1
         box.addView(label, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT).apply { marginStart = ctx.px(16f) })
         codeInput.apply {
