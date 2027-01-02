@@ -468,7 +468,12 @@ class EnergyGraphCardView internal constructor(
         }
         fun cost(key: String) {
             val currency = ctx.haConfig().optString("currency").ifEmpty { null } ?: return
-            g.cost?.let { HaFormat.formatCurrency(it, currency, locale) }?.let { chip(it, word(key, mapOf("cost" to it))) }
+            g.cost?.let { HaFormat.formatCurrency(it, currency, locale) }?.let { amount ->
+                val tip = word(key, mapOf("cost" to amount)).ifEmpty {
+                    word("energy_sources_table.total_costs").let { label -> if (label.isNotEmpty()) "$label $amount" else amount }
+                }
+                chip(amount, tip)
+            }
         }
         when (kind) {
             Kind.USAGE -> {

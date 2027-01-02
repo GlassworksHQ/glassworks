@@ -12,7 +12,9 @@ import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
+import dev.glassworks.engine.vitro.data.HaChange
 import dev.glassworks.engine.vitro.data.HaFormat
+import dev.glassworks.engine.vitro.data.HaRelease
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.energy.CompareMode
 import dev.glassworks.engine.vitro.energy.DateRangeSelection
@@ -45,7 +47,8 @@ import dev.glassworks.ui.Inter
 class EnergyDateSelectionCardView internal constructor(ctx: VitroCardContext, config: CardConfig) : EnergyCardView(ctx, config) {
     private val presets = EnergyChoices(ctx)
     private val key = EnergyFeed.key(ctx, config)
-    private val offersCombining = truthy(config.raw.opt("show_combine_sources"))
+    private val offersCombining = truthy(config.raw.opt("show_combine_sources")) &&
+        HaRelease.has(HaChange.ENERGY_PANEL_COMBINE, ctx.haConfig())
     private val canCompare = !truthy(config.raw.opt("disable_compare"))
     private val placement = PickerPlacement(
         above = config.raw.opt("vertical_opening_direction") == "up",

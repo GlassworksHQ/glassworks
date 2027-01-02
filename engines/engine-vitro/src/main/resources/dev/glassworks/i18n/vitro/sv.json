@@ -86,5 +86,6 @@
   "vitro.mini_graph.paint": "Använd en CSS-färg eller en temavariabel. Vitro behöver webbvyn för den här färgen i mini-graph-card.",
   "vitro.time.hour": "Timme",
   "vitro.time.minute": "Minut",
-  "vitro.time.period": "FM eller EM"
+  "vitro.time.period": "FM eller EM",
+  "vitro.filter.partly_selected": "Delvis vald"
 }

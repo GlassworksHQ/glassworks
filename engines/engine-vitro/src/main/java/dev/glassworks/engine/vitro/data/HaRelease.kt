@@ -265,9 +265,9 @@ enum class HaChange(val year: Int, val month: Int) {
     RELEASE_NOTES_LANGUAGE(2026, 12),
 
     /**
-     * A camera's badge says whether its stream is live (Live, Connecting, Unavailable, Disconnected) instead of naming
-     * the protocol and the one it upgrades to, and the stream info dialog says why an unavailable or disconnected camera
-     * doesn't stream.
+     * `ha-camera-player` (frontend 20261125.1 / 20261125.5): the stream state badge (Live, Connecting, Unavailable,
+     * Disconnected), the stream connection details dialog, and picture zoom with its minimap and hint. HA 2026.11
+     * (`more-info-camera.ts`, frontend 20261028.4) mounted `<ha-camera-stream controls>` directly with none of those.
      */
     CAMERA_STREAM_STATE(2026, 12),
 

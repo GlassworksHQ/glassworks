@@ -26,6 +26,7 @@ import dev.glassworks.engine.vitro.cards.PageWeight
 import dev.glassworks.engine.vitro.cards.applyHaRipple
 import dev.glassworks.engine.vitro.cards.cssText
 import dev.glassworks.engine.vitro.cards.mediaControlLabel
+import dev.glassworks.engine.vitro.cards.mediaVolumeLabel
 import dev.glassworks.engine.vitro.cards.mediaNumber
 import dev.glassworks.engine.vitro.cards.mediaTime
 import dev.glassworks.engine.vitro.cards.pageCssPx
@@ -106,7 +107,7 @@ internal class MediaPlayerBar(
         call("media_seek", "seek_position", it)
     })
     private val volume = put(iconButton().apply {
-        face("mdi:volume-high", HaText.ui("ui.card.media_player.volume"), 24f)
+        face("mdi:volume-high", mediaVolumeLabel(), 24f)
         setOnClickListener { showVolume() }
     })
     private val chosen = put(PickedPlayer(ctx).apply { setOnClickListener { pick() } })
