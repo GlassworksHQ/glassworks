@@ -4,7 +4,7 @@
 import { FRAMES } from '@glassworks/frames/catalog';
 import { diagnosisReport, type Diagnosis } from '../wizard/diagnosis';
 import type { FormText } from './CopyReport';
-import type { DeviceFacts } from './handoff';
+import { foundText, type DeviceFacts } from './handoff';
 import { PROBLEM_FORM_LABELS, problemGithubForm, problemPrefilled } from './problem';
 import { EMPTY, FORM_LABELS, githubForm } from './report';
 import type { Subject } from './ReportForm';
@@ -27,12 +27,12 @@ export function githubFor(subject: Subject, answers: Parameters<typeof formFor>[
 }
 
 function formFor(subject: Subject, { note, works, device }: { note: string; works?: boolean; device: DeviceFacts }, max?: number) {
-  const { frame, asks, about, screen, where, browser, summary } = subject;
+  const { frame, asks, about, found, screen, where, browser, summary } = subject;
   if (asks) {
     const { abi, flow, stage } = subject.device ?? {};
     const fields = { ...EMPTY, ...defined({ model: device.model ?? FRAMES.find((f) => f.id === frame)?.name, android: device.android, osKind: device.os, customOs: device.os === 'custom' ? device.rom : undefined, abi, flow, step: stage, appVersion: device.app, clarity: device.clarity }) };
     return githubForm({ ...fields, ...(works === false ? { didnt: note } : { worked: note }) }, max);
   }
   const known = about && diagnosisReport(frame, about as Diagnosis, screen).body;
-  return problemGithubForm({ ...problemPrefilled({ where, browser, what: [note, known].filter(Boolean).join('\n\n') }), ...(summary ? { diagnostic: summary } : {}) }, max);
+  return problemGithubForm({ ...problemPrefilled({ where, browser, what: [note, foundText(found), known].filter(Boolean).join('\n\n') }), ...(summary ? { diagnostic: summary } : {}) }, max);
 }

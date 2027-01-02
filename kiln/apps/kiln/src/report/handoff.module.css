@@ -202,6 +202,13 @@
 .logBox button {
   justify-self: start;
 }
+/* What Kiln found can be long: it scrolls in its own box, so the person's part stays in reach. */
+.foundText {
+  margin: 0;
+  max-height: 190px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
 /* One more quiet item in the footer row. */
 .preference,
 .choice {

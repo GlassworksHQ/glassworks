@@ -26,6 +26,9 @@ import {
   remember,
   release,
   reportFieldProblems,
+  foundText,
+  roomFor,
+  roomLeft,
   submit,
   tickets,
   wasDropped,
@@ -66,6 +69,8 @@ export interface Subject extends Omit<More, 'device'> {
   device?: DeviceFacts;
   /** What is in the person's field already. */
   note?: string;
+  /** What Kiln found by itself. It's shown and sent apart from the person's own words. */
+  found?: string;
 }
 
 type Delivery = { ticket: Ticket; receipt?: Receipt; confirmed?: boolean };
@@ -172,7 +177,7 @@ export function ReportSheet({ subject, start = 'form' }: { subject: Subject; sta
   const ready = !(wrong.note || wrong.contact || (subject.asks && works === undefined) || (problem && !note.trim()));
   const preview = ready
     ? previewFacts(subject.frame, about, subject.screen, subject.source, note, contact, excerpt, stop, {
-        where: subject.where, browser: subject.browser, summary: subject.summary, // another model than Kiln recognized is no longer that device of our list
+        found: subject.found, where: subject.where, browser: subject.browser, summary: subject.summary, // another model than Kiln recognized is no longer that device of our list
         device: subject.device && { ...subject.device, ...device, os: device.os, rom: device.rom, ...(device.model !== subject.device.model && { id: undefined }) },
       })
     : undefined;
@@ -191,6 +196,7 @@ export function ReportSheet({ subject, start = 'form' }: { subject: Subject; sta
     return () => { live = false; };
   }, [wants, facts, ticket, earlier, next, subject]);
   const isPublic = wants && next ? publicPreview(facts, next.reference) : undefined;
+  const found = foundText(subject.found), room = roomFor(subject.found), left = Math.max(0, roomLeft(note, subject.found));
   const github = githubFor(subject, { note, works, device });
 
   useEffect(() => {
@@ -325,7 +331,8 @@ export function ReportSheet({ subject, start = 'form' }: { subject: Subject; sta
             {isPublic && <h4>{t('handoff.private.title')}</h4>}
             <ReportPreview title={preview.title} body={preview.body} />
             {preview.facts.excerpt && <div className={x.logBox}><h4>{t('handoff.log.title')}</h4><pre className={x.logText}>{preview.facts.excerpt.text}</pre></div>}
-            {preview.facts.note && <p className="said"><b>{t('handoff.note')}</b>{preview.facts.note}</p>}
+            {preview.found && <div className={x.logBox}><h4>{t('report.found')}</h4><pre className={x.logText}>{preview.found}</pre></div>}
+            {preview.own && <p className="said"><b>{t('handoff.note')}</b>{preview.own}</p>}
             {preview.facts.contact && <p className="said"><b>{t('handoff.contact')}</b>{preview.facts.contact}</p>}
           </section>
           {isPublic && (
@@ -362,13 +369,23 @@ export function ReportSheet({ subject, start = 'form' }: { subject: Subject; sta
           <Dialog.Description>{!enabled ? t('report.public.lede') : subject.asks ? t('report.lede') : t('problem.description')}</Dialog.Description>
           <div className="report-form">
             {subject.summary && <p className="small">{t(`problem.diagnostic.${subject.summary}`)}</p>}
+            {found && (
+              <div className={x.logBox}>
+                <h4 id="report-found">{t('report.found')}</h4>
+                <p className="small">{t('report.found.why')}</p>
+                {/* in reach of the arrow keys, as it scrolls */}
+                <pre className={`${x.logText} ${x.foundText}`} role="region" aria-labelledby="report-found" tabIndex={0}>{found}</pre>
+              </div>
+            )}
             {subject.asks && <Worked value={works} missing={tried && works === undefined} change={setWorks} />}
             <Field label={problem ? t('problem.what') : t('report.note')} error={noteError}>{(id) => (
-              <textarea id={id} className="input" data-first={!subject.asks || undefined} rows={4} value={note} maxLength={4000} aria-invalid={!!noteError || undefined} placeholder={t('problem.placeholder')} onChange={(e) => {
+              <textarea id={id} className="input" data-first={!subject.asks || undefined} rows={4} value={note} maxLength={room} aria-invalid={!!noteError || undefined} placeholder={t('problem.placeholder')} onChange={(e) => {
                 setNote(e.target.value);
                 setRefused((r) => ({ ...r, note: undefined }));
               }} />
             )}</Field>
+            {/* read out now and then, not at every key */}
+            {found && left <= 200 && <><p className="small">{t('report.left', { count: left })}</p><p className="visually-hidden" role="status">{t('report.left', { count: [0, 20, 50, 100].find((n) => left <= n) ?? 200 })}</p></>}
             <p className="small">{t('handoff.noSecrets')}</p>
             {subject.asks && <DeviceFields device={device} change={setDevice} busy={busy} />}
             {enabled && <ContactField mail={offers.mail} value={contact} error={contactError} onChange={(e) => {

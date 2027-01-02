@@ -9,8 +9,9 @@ import {
   backupId, compareBackupsNewestFirst, isBackupIdTaken, isInterruptedRestore, namedBackupZip, Refused, readAllFirmwareVersions, readBackupZip, readFirmwareVersion, readKernelLine, restoreFromBackup, sameKernelLine,
   type BackupFile, type BackupMeta, type BackupStore, type BootOverride, type Devices, type InstallerLink, type InstallStop, type InterruptedRestoreRecord, type KernelLine, type LoaderDevice, type Recipe,
 } from '@glassworks/kiln-core';
-import type { AppPhase, AppResult, AppSettings, KilnFrame, UndoDepth } from '@glassworks/kiln-core';
+import type { AppPhase, AppResult, AppSettings, CheckStage, FrameUsb, KilnFrame, UndoDepth, VersionCheck, VersionFacts } from '@glassworks/kiln-core';
 import { RadioStop } from '@glassworks/app-adb';
+import { loadCompressor } from '@glassworks/bootpatch';
 import { BACKUP_PREFIXES } from '@glassworks/frames/catalog';
 import { kilnText as t } from '../i18n/kiln';
 import { standardOf } from '../standard/frame';
@@ -63,6 +64,10 @@ export interface SessionDeps {
   /** Optional storage for pre-write interrupted-restore block hashes (defaults to window.localStorage). */
   interruptedStorage?: Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
   demoEvidence?: BootEvidence;
+  /** The picked panel over a connection that can only read, for the frame's `versionCheck`. */
+  requestReader?: NonNullable<FrameUsb['requestReader']>;
+  /** The boot change that check tries in memory, instead of the recipe's own: for a made-up panel. */
+  versionPatch?: Parameters<VersionCheck['run']>[1]['patch'];
 }
 
 
@@ -1281,6 +1286,49 @@ export class Session extends StandardSession {
   }
 
   /** Done, in-progress and failed installs download the files from this session's run, or from this browser's store for an earlier session's. */
+  get canCheckVersion(): boolean { return !!this.d.requestReader && !!this.d.frame.versionCheck; }
+
+  /**
+   * The frame's read-only check of a version Kiln doesn't know. The browser's list opens first, inside the click. Nothing of
+   * an install runs beside it: it has a connection of its own, which can't write, and ends with it.
+   */
+  async checkVersion(onProgress: (stage: CheckStage, fraction: number) => void, signal: AbortSignal): Promise<VersionFacts> {
+    const { requestReader, versionPatch, recipe, frame } = this.d;
+    const check = frame.versionCheck;
+    if (!requestReader || !check) throw new Error('this panel has no check');
+    const has = (line: string) => this.s.log.some((l) => l.includes(line));
+    const connected = has('waiting for it to be picked again') ? 'through the boot ROM, picked again after it reconnected' : has('downloaded to RAM') ? 'through the boot ROM' : 'in its Loader already';
+    const panel = await requestReader(check.looks, signal);
+    // a stop waits for no download
+    const stopped = new Promise<never>((_, reject) => { signal.addEventListener('abort', () => { reject(signal.reason as Error); }, { once: true }); });
+    stopped.catch(() => {});
+    const got = async <T>(download: Promise<T>) => { const x = await Promise.race([download, stopped]); signal.throwIfAborted(); return x; };
+    try {
+      onProgress('boot', 0);
+      // everything of ours that the dry run takes, before anything is read: a download that fails must not end up as its result
+      if (!versionPatch) {
+        const { installAssets = [], brandingAssets = [] } = recipe.fel;
+        for (const n of installAssets) await got(this.d.asset(n));
+        for (const n of brandingAssets) if (await got(this.d.hasAsset(n))) await got(this.d.asset(n));
+      }
+      await got(loadCompressor());
+      return await check.run(panel, {
+        connected, onProgress, signal,
+        patch: versionPatch ?? ((backup, branding) => recipe.patchBoot({
+          backup, branding, adbPublicKey: '', log: () => {}, asset: (n) => this.d.asset(n), hasAsset: (n) => this.d.hasAsset(n),
+        })),
+      });
+    } finally { await panel.close().catch(() => {}); }
+  }
+
+  /** What the check read twice the same, as a backup ZIP like an install's. */
+  async saveChecked({ boot, gpt }: NonNullable<VersionFacts['backup']>): Promise<void> {
+    const files = await Promise.all([backupFile('gpt', gpt), backupFile('boot', boot)]);
+    const id = backupId(this.d.recipe.backup.idPrefix);
+    const zip = backupZip({ id, created: new Date().toISOString(), bootWasPatched: false, files: files.map((f) => ({ part: f.part, size: f.data.length, sha256: f.sha256 })) }, files);
+    if (!this.simulated) (this.d.download ?? saveBlob)(`${id}.zip`, zip);
+  }
+
   override async downloadBackup(): Promise<void> {
     const stopped = this.s.screen === 'error' ? this.s.failure : undefined;
     if (stopped?.backup?.diagnostic) {

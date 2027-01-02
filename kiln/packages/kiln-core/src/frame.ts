@@ -5,6 +5,7 @@ import type { PanelShell } from '@glassworks/adb';
 import type { AppId, FastStartJob } from '@glassworks/app-adb';
 import type { AskKind } from './flow';
 import type { Devices } from './flow';
+import type { Looks, PanelReader, VersionCheck } from './reader';
 import type { LoaderDevice, Recipe, StepCredits } from './recipe';
 import type { RecoveryData } from './recovery';
 import type { UsbUndoLeft } from './usb';
@@ -66,6 +67,8 @@ export interface FrameWords {
   asks: FrameAsks;
   /** The device in recovery mode, as the browser lists it. */
   felPick: string;
+  /** What the device calls itself in the browser's list when it has to be picked again, as people saw it. Never translated. */
+  pickNames?: { reconnect?: string; fastboot?: string };
   drivers: { win: string; winHelp?: string; linux: string; winUsb?: WinUsb };
   help: { recovery: string; undo: string; undoCli?: string; drivers: string; learn: string; pendingReset?: string };
   /**
@@ -160,6 +163,8 @@ export interface FrameCode {
    * FEL and U-Boot's fastboot. `requestLoader` must call navigator.usb.requestDevice() before its first await.
    */
   usb?: FrameUsb;
+  /** The read-only check of a version whose partition table Kiln doesn't know. Needs `usb.requestReader`. */
+  versionCheck?: VersionCheck;
   /** The app on the device. */
   appId: AppId;
   /** False when the frame uses its existing keyboard and ships no keyboard APK. */
@@ -208,6 +213,8 @@ export interface FrameUsb {
   requestLoader(beforeOpen?: () => Promise<void>): Promise<LoaderDevice>;
   knownInstaller: Devices['knownFastboot'];
   requestInstaller: Devices['requestFastboot'];
+  /** A connection that can only read, to the panel picked in this click (reader.ts). */
+  requestReader?(looks: Looks, signal?: AbortSignal): Promise<PanelReader>;
 }
 
 /**
@@ -220,6 +227,8 @@ export interface FrameSim {
   /** Stateful Android side of that same in-memory device for the interactive demo. */
   android?: () => Promise<PanelShell>;
   recipe: Recipe<string, unknown, AppResult, LoaderDevice>;
+  /** A made-up panel of an unknown version for the read-only check, and the boot change it is tried with. */
+  versionCheck?: { requestReader: NonNullable<FrameUsb['requestReader']>; patch: Parameters<VersionCheck['run']>[1]['patch'] };
   /** getprop answers on a device whose software is current */
   props: Record<string, string>;
   /** the technical log of an install, for ?demo=install */

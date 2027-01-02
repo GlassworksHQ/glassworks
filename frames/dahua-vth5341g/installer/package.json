@@ -9,7 +9,8 @@
     ".": "./src/index.ts",
     "./kiln": "./src/kiln.ts",
     "./sim": "./src/sim.ts",
-    "./fakes": "./test/fakes.ts"
+    "./fakes": "./test/fakes.ts",
+    "./unknown-version": "./test/unknown-version.ts"
   },
   "scripts": {
     "test": "vitest run",
@@ -19,6 +20,7 @@
     "@glassworks/adb": "0.0.0",
     "@glassworks/app-adb": "0.0.0",
     "@glassworks/bootpatch": "0.0.0",
+    "@glassworks/ext4": "0.1.1",
     "@glassworks/kiln-core": "0.0.0",
     "@glassworks/rockusb": "0.1.0"
   }

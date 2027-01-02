@@ -167,6 +167,16 @@ couldn’t confirm the result. No backup name, date, digest or contents are sent
 Gather groups matching results by week, for four calendar weeks. By day it keeps only the number of results per frame and
 result, for 28 days. Private support and anonymous counting have separate controls, endpoints and storage.
 
+## A panel version Kiln doesn't know
+
+Where a frame has a `versionCheck` (the Dahua VTH5341G-W), the page that refuses an unknown partition table offers a read-only
+check. It opens the panel the person picks over a connection that lets only four reading commands through
+(`packages/rockusb/src/readonly.ts`), and only in the partitions the frame names (`LOOKS` in its `check.ts`). It tries the boot
+change in memory and ends in a private report of at most 3,600 characters, which the person sees in full before sending.
+Gather takes 4,000, so at least 300 are left for their own words: those have a field of their own, and "What Kiln found" is never
+cut for them (`roomFor` in `src/report/handoff.ts`). Where the report itself has no room, lists go first and it names them. The
+panel's stock boot image stays on their computer. The version stays refused for installs.
+
 ## Commands
 
 From the repo root, the npm workspace root:

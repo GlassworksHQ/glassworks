@@ -2,6 +2,7 @@
 import { after, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { randomBytes } from 'node:crypto';
+import { readFileSync } from 'node:fs';
 import { start } from './raw.mjs';
 import { inbox } from '../../maintainer.mjs';
 import { isReference, longestNote, referenceOf, summaries, validReport } from '../public/kiln-report.mjs';
@@ -46,6 +47,20 @@ test('a problem from any step needs somebody’s own words, and no failure of ou
   assert.deepEqual([early.title, early.frame, early.body], ['Kiln', 'kiln', 'A problem, reported from What are you setting up']);
   for (const facts of [{ ...problem, note: undefined }, { ...problem, frame: 'nowhere' }, { frame: 'kiln', check: 'works' }, { frame: 'kiln', check: 'backupRead' }])
     assert.equal((await client().create(facts)).status, 400, JSON.stringify(facts));
+});
+
+test('the longest report Kiln makes by itself, a check of an unknown panel version, arrives whole', async () => {
+  const sample = readFileSync(new URL('../../../frames/dahua-vth5341g/installer/test/version-report.txt', import.meta.url), 'utf8').trim();
+  // as from a beta, with an address for the answer
+  const found = 'From the Kiln beta of PR 123456789.\n' + sample;
+  // with as many words of their own as there is room for
+  const between = '\n\nWhat Kiln found:\n';
+  const note = 'y'.repeat(longestNote - between.length - found.length) + between + found;
+  assert.ok(note.startsWith('y'.repeat(300)));
+  const r = await ok(client().create({ frame: 'dahua-vth5341g', check: 'layout', note, contact: 'robin@example.com', browser: 'Edge 142 on macOS', stop: { reason: 'layout', step: 'read', system: 'macos' } }));
+  assert.equal(r.note, note);
+  assert.ok(isReference(r.reference));
+  assert.equal((await ok(team())).find((row) => row.id === r.id).reference, r.reference);
 });
 
 test('only a place that Kiln has is told as one. Anything else in its stead is left out', async () => {

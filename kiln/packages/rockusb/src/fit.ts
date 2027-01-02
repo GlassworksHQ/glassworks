@@ -37,12 +37,15 @@ export interface Fdt {
   props: FdtProp[];
 }
 
+/** Far more than a U-Boot FIT or a kernel's device tree has, so that damaged data ends soon. */
+const MOST = { bytes: 16 * 1024 * 1024, depth: 64, path: 1024, name: 255, nodesAndProps: 65_536 };
+
 const align4 = (x: number): number => Math.ceil(x / 4) * 4;
 
 function cstr(buf: Uint8Array, off: number): string {
   if (off >= buf.length) throw new Error('FDT string offset out of bounds');
-  const end = buf.indexOf(0, off);
-  if (end < 0) throw new Error('unterminated FDT string');
+  const end = off + buf.subarray(off, off + MOST.name + 1).indexOf(0);
+  if (end < off) throw new Error('unterminated FDT string');
   let s = '';
   for (let i = off; i < end; i++) s += String.fromCharCode(buf[i]!);
   return s;
@@ -60,19 +63,22 @@ export function parseFdt(buf: Uint8Array): Fdt {
   if (totalSize < 40 || totalSize > buf.length) throw new Error(`FDT totalSize ${totalSize} out of bounds (have ${buf.length})`);
   const sized = v.getUint32(20, false) >= 17; // size_dt_struct first appeared in version 17.
   const structEnd = sized ? offStruct + v.getUint32(36, false) : offStrings;
+  if (totalSize > MOST.bytes) throw new Error(`FDT of ${totalSize} bytes is too large`);
   if (offStruct >= structEnd || structEnd > offStrings || offStrings + sizeStrings > totalSize) {
     throw new Error('FDT structure or strings block out of bounds');
   }
   const strings = buf.subarray(offStrings, offStrings + sizeStrings);
 
   const props: FdtProp[] = [];
-  const stack: string[] = [];
+  const stack: string[] = []; // the path of each open node; the root's is ''
+  let count = 0;
   let seenRoot = false;
   let pos = offStruct;
   for (;;) {
     if (pos + 4 > structEnd) throw new Error('FDT truncated before FDT_END');
     const tok = v.getUint32(pos, false);
     pos += 4;
+    if ((tok === FDT_BEGIN_NODE || tok === FDT_PROP) && ++count > MOST.nodesAndProps) throw new Error('FDT has too many nodes and properties');
     if (tok === FDT_BEGIN_NODE) {
       const name = cstr(buf.subarray(0, structEnd), pos);
       if (stack.length === 0) {
@@ -80,7 +86,9 @@ export function parseFdt(buf: Uint8Array): Fdt {
         seenRoot = true;
       } else if (!name) throw new Error('empty FDT node name');
       pos = align4(pos + name.length + 1);
-      stack.push(name);
+      const path = stack.length ? `${stack.at(-1)}/${name}` : '';
+      if (stack.length >= MOST.depth || path.length > MOST.path) throw new Error('FDT is too deep');
+      stack.push(path);
     } else if (tok === FDT_END_NODE) {
       if (stack.length === 0) throw new Error('FDT END_NODE with no open node');
       stack.pop();
@@ -93,8 +101,7 @@ export function parseFdt(buf: Uint8Array): Fdt {
       if (pos + len > structEnd) throw new Error('FDT property value runs past structure block');
       const name = cstr(strings, nameOff);
       if (!name) throw new Error('empty FDT property name');
-      const path = '/' + stack.slice(1).join('/'); // stack[0] is the empty root name
-      props.push({ path: path === '/' ? '' : path, name, dataOffset: pos, length: len });
+      props.push({ path: stack.at(-1) ?? '', name, dataOffset: pos, length: len });
       pos = align4(pos + len);
     } else if (tok === FDT_NOP) {
       continue;

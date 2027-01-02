@@ -24,6 +24,7 @@ export {
   checkRockUsbDirectLayout, checkRockUsbLayout, webRockUsb, webRockUsbMaskrom, copyAName, copyAState,
   type CopyAState, type LoaderRead, type LoaderStopWhy, type MakeLoader, type MaskromReturn, type RockUsbDirectLayout, type RockUsbLayout,
 } from './rockusb';
+export { openPanelReader, type CheckStage, type Looks, type PanelReader, type VersionCheck, type VersionFacts } from './reader';
 export { SerialStopped, stopWhy, type Heard, type SerialStopWhy } from './serial';
 export { checkInPlace, mergeRanges, parseSparseWriteRanges, parseSparseWrites, type ByteRange, type InPlaceCheckInput, type SparseWrites } from './inplace';
 export { BCB_BYTES, PendingReset, StorageNotErased, WipeFailed, WipeRefused, WritesRefused, assertNoPendingReset, checkNoPendingReset, checkWipe, queueWipe, readBootMessage, wipeMessage, type BootMessage, type PendingResetKind } from './wipe';

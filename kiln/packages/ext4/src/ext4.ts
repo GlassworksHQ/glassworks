@@ -28,6 +28,10 @@ type Run = { logical: number; start: number; count: number; unwritten?: boolean 
 
 const enc = new TextEncoder();
 const dec = new TextDecoder();
+/** The kernel's own limit (EXT4_MAX_EXTENT_DEPTH). */
+const MAX_EXTENT_DEPTH = 5;
+/** 4 MiB in 4 KiB blocks, about 100,000 files: a folder that says it has more is damaged. */
+const MAX_DIR_BLOCKS = 1024;
 
 class Group {
   constructor(readonly raw: Uint8Array) {}
@@ -350,21 +354,30 @@ export class Ext4 {
       if (n.dv.getUint32(40, true) === 0 && n.size === 0) return { runs, tree };
       throw new Error(`inode ${n.ino} uses block maps, not extents: not supported`);
     }
-    const walk = async (node: Uint8Array) => {
+    const broken = () => new Error(`inode ${n.ino} has a broken extent tree`);
+    const seen = new Set<number>();
+    let blocks = 0;
+    // each level is one closer to the leaves, and no block is there twice, so a damaged tree ends too
+    const walk = async (node: Uint8Array, level?: number) => {
       const dv = new DataView(node.buffer, node.byteOffset, node.byteLength);
-      if (dv.getUint16(0, true) !== EXTENT_MAGIC) throw new Error(`inode ${n.ino} has a broken extent tree`);
+      if (dv.getUint16(0, true) !== EXTENT_MAGIC) throw broken();
       const entries = dv.getUint16(2, true), depth = dv.getUint16(6, true);
+      if (depth !== (level ?? depth) || depth > MAX_EXTENT_DEPTH || 12 + entries * 12 > node.length) throw broken();
       for (let e = 0; e < entries; e++) {
         const o = 12 + e * 12;
         if (depth === 0) {
           let len = dv.getUint16(o + 4, true);
           const unwritten = len > EXTENT_MAX_LEN;
           if (unwritten) len -= EXTENT_MAX_LEN; // still allocated, but reads as zeros
+          blocks += len;
+          if (blocks > this.blocksCount) throw broken();
           runs.push({ logical: dv.getUint32(o, true), start: dv.getUint16(o + 6, true) * 0x100000000 + dv.getUint32(o + 8, true), count: len, ...(unwritten ? { unwritten } : {}) });
         } else {
           const leaf = dv.getUint32(o + 4, true) + dv.getUint16(o + 8, true) * 0x100000000;
+          if (seen.has(leaf)) throw broken();
+          seen.add(leaf);
           tree.push(leaf);
-          await walk(await this.disk.read(leaf));
+          await walk(await this.disk.read(leaf), depth - 1);
         }
       }
     };
@@ -427,7 +440,9 @@ export class Ext4 {
 
   private async dirBlocks(dir: Inode): Promise<{ block: number; data: Uint8Array }[]> {
     const out: { block: number; data: Uint8Array }[] = [];
-    for (const r of (await this.extents(dir)).runs) {
+    const { runs } = await this.extents(dir);
+    if (runs.reduce((all, r) => all + r.count, 0) > MAX_DIR_BLOCKS) throw new Error(`inode ${dir.ino} is too large for a folder`);
+    for (const r of runs) {
       for (let i = 0; i < r.count; i++) out.push({ block: r.start + i, data: await this.disk.read(r.start + i) });
     }
     return out;

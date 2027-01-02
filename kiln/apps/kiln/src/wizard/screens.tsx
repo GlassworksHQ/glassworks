@@ -24,6 +24,7 @@ import { HomeAssistant, Panes, Radio, RadioNext, Wifi } from '../setup/steps';
 import { eta, firingSteps, shownUpdates, undoCanFactoryReset, undoCanSkipRemove, undoDepth, undoDepths, undoGivenBack, undoRadioHeld, type Setup, type WizardState, type DoneState } from './state';
 import x from './screens.module.css';
 import { reportAvailability, ReportStop, StoppedAgain, useStop } from '../report/CheckDetails';
+import { useVersionCheck } from './VersionCheck';
 import type { StartupScreen } from './diagnosis';
 import { BackButton, Foot, TroubleReport } from '../components/Nav';
 import { BrowserAsk, DriverNote, Hands, Instructions, Note, Progress, Usually, Wait, clock, noteLook, type ProgressRow } from '../components/Kit';
@@ -579,7 +580,8 @@ export function YourTurn({ s, session, asks, the = 'the panel', frame, named = !
   const appNext = ask?.kind === 'adb' || (ask?.kind === 'connect' && s.setup.phase === 'waiting' && s.setup.appNext);
   const note = appNext && [t('ask.stillStarting', { the }), frame?.power?.before].filter(Boolean).join(' ');
   // the drawing of the browser's list, only with the one name the list has for it: a made-up one sends people looking
-  const listed = named && copy && !copy.pick.includes(' / ') ? copy.pick : undefined;
+  const called = ask?.kind === 'reconnect' || ask?.kind === 'fastboot' ? frame?.pickNames?.[ask.kind] : undefined;
+  const listed = !named || !copy ? undefined : called ?? (copy.pick.includes(' / ') ? undefined : copy.pick);
   return (
     <Dialog.Root open={!!ask}>
       <Dialog.Portal>
@@ -598,6 +600,7 @@ export function YourTurn({ s, session, asks, the = 'the panel', frame, named = !
                   </div>
                 </Dialog.Description>
                 <div className="confirm-pick"><span>{t('ask.pickDevice')}</span><code>{copy.pick}</code></div>
+                {called && <p className="small">{frameRich(t('ask.called', { name: called }))}</p>}
                 <button type="button" className="btn ember pulsing" disabled={ask.busy} aria-describedby={note && !help ? 'turn-note' : undefined} onClick={() => void session.asks.click()}>{upperFirst(t('ask.choose', { the }))}</button>
                 {ask.busy && <p className="status work" role="status">{t('ask.selecting', { the })}</p>}
                 {ask.error && <p className="status err" role="alert">{tx(ask.error)}{canHelp && ask.notPicked && <span className={x.turnSaid}> {t('ask.notListed')}</span>}</p>}
@@ -1724,6 +1727,7 @@ export function Failure({ s, session, help, frame, base }: { s: WizardState; ses
   const reportFirst = !!maskromReport?.card && !f.wrote && advice.primaryAction === 'retry';
   const stop = { session, failure: f, log: s.log, flow: s.flow, screen: startup ? answer : undefined };
   useStop(stop, !!f.pendingReset);
+  const check = useVersionCheck(session, s, f); // after useStop: the last one with something to say is what a report is about
   const recoveryHelp = f.connectHelp || f.startOver === 'android' ? frame?.recoveryHelp : undefined;
   // a weak cable or port stops a panel's Loader, and its first start too: the screen takes the most power
   const adapterNote = f.serial && f.serial !== 'held' && f.serial !== 'gone' && frame?.recoveryNote?.scope === 'power' ? frame.recoveryNote : undefined;
@@ -1751,6 +1755,7 @@ export function Failure({ s, session, help, frame, base }: { s: WizardState; ses
       <BackupDownload backup={f.backup} session={session} proveOriginal={proveOriginal} />
     </div>
   );
+  if (check.screen) return check.screen;
   return (
     <section className="card err" aria-labelledby="h" role="alert">
       <p className={x.eyebrow}>
@@ -1820,6 +1825,7 @@ export function Failure({ s, session, help, frame, base }: { s: WizardState; ses
               ))}
             </ol>
           )}
+          {check.stopped}
           {advice.wrongPanel && <PanelsToCompare ids={advice.wrongPanel.compare} />}
           {helpNote && <Note {...noteLook(helpNote === adapterNote ? adapterNote : {})} title={helpNote.title}>{helpNote.body}</Note>}
         </>
@@ -1855,6 +1861,8 @@ export function Failure({ s, session, help, frame, base }: { s: WizardState; ses
               ) : null
             ) : advice.primaryAction === 'continue-restore' && restoreAnyway ? (
               <button type="button" className="btn ember" disabled={!!s.busy} onClick={restoreAnyway}>{t('failure.continueRestore')}</button>
+            ) : check.start ? (
+              <button type="button" className="btn ember" disabled={check.busy} onClick={check.start}>{t('versionCheck.start')}</button>
             ) : advice.primaryAction === 'review' && f.diagnosis ? (
               <ReportStop {...stop} />
             ) : advice.primaryAction === 'undo' ? (
@@ -1912,7 +1920,7 @@ export function Failure({ s, session, help, frame, base }: { s: WizardState; ses
       <div className={`${x.footRow} ${x.failureFootRow}`}>
         {/* not beside a main button that goes to the same page */}
         {advice.primaryAction !== 'choose-panel' && !f.wrote && !f.loaderKept && !f.recoveryOpen && !f.bootCheckStop?.loaderKept && <BackButton go={{ href: '/' }} label={t('wrongFrame.chooseAnother')} />}
-        {(advice.primaryAction !== 'review' || !f.diagnosis) && <TroubleReport />}
+        {(advice.primaryAction !== 'review' || !f.diagnosis || check.start) && <TroubleReport />}
       </div>
     </section>
   );

@@ -22,7 +22,7 @@ export type UndoPrimaryAction = 'continue' | 'choose-file' | 'wait';
 
 type KilnT = ReturnType<typeof useKilnT>;
 type TextFn = ReturnType<typeof useText>;
-export type TruthFrame = Pick<KilnFrame, 'drivers' | 'help' | 'recovery' | 'recoveryHelp' | 'recoveryMethods' | 'power' | 'recoveryNote' | 'recoverySteps' | 'restoresControllerFirmwareOnRemoval' | 'usbAccessSteps' | 'recipe' | 'short'> & {
+export type TruthFrame = Pick<KilnFrame, 'drivers' | 'help' | 'recovery' | 'recoveryHelp' | 'recoveryMethods' | 'power' | 'recoveryNote' | 'recoverySteps' | 'restoresControllerFirmwareOnRemoval' | 'usbAccessSteps' | 'recipe' | 'short' | 'versionCheck'> & {
   app?: KilnFrame['app'];
   the?: KilnFrame['the'];
   wayBack?: KilnFrame['wayBack'];
@@ -805,6 +805,7 @@ export function failureAdvice(
     }
   }
 
+  if (f.partitions && frame?.versionCheck && s.flow === 'install') fix = `${t('versionCheck.offer')} ${t('versionCheck.time')}`;
   const wrong = f.otherChip ? wrongPanel(frame?.id, f.otherChip) : undefined;
   // one other panel has that chip, or the maker has no other to compare with
   if (wrong?.looksLike) fix = t('wrongPanel.looksLikeFix');

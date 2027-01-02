@@ -453,7 +453,7 @@ def usage_problems(c: Catalog, english: set, root: Path) -> list[str]:
 # ------------------------------------------------------------------------------------------------ a frame's words
 
 # installer.json's sections with text a person reads, and in each, the keys that aren't: notes for maintainers (`why`),
-# the names a browser's USB list shows (`pick`, `felPick`, `listed`), links and commands, and what the code reads as
+# the names a browser's USB list shows (`pick`, `felPick`, `pickNames`, `listed`), links and commands, and what the code reads as
 # data (a release line, a board, an ABI, asset and storage names, a status's tone, a row's id). In `flows` and
 # `onDevice`, only a step's `title` is text, and what the on-device page says it needs (`onDevice.needs`). And whatever the key, an English value that reads as a link, a path or an
 # identifier (`kiln.mirror.flashed`, `arm64-v8a`, `msm8916`) isn't text either. Two `line`s are text: a Silent updates
@@ -461,7 +461,7 @@ def usage_problems(c: Catalog, english: set, root: Path) -> list[str]:
 # (`screenLock.line`); elsewhere a `line` is a release line.
 FRAME_TEXT = ('words', 'device', 'picker', 'flows', 'onDevice')
 FRAME_TITLES_ONLY = {'flows', 'onDevice'}
-NOT_FRAME_TEXT = {'$comment', 'why', 'pick', 'picks', 'felPick', 'listed', 'help', 'undoCli', 'follow', 'route', 'id',
+NOT_FRAME_TEXT = {'$comment', 'why', 'pick', 'picks', 'felPick', 'pickNames', 'listed', 'help', 'undoCli', 'follow', 'route', 'id',
                   'action', 'guide', 'line', 'abi', 'board', 'assets', 'storage', 'tone', 'level3'}
 NOT_TEXT_VALUE = re.compile(r'\S*(://|[/_.:#@=])\S*|\S*\d\S*|[a-z]+(-[a-z0-9]+)+')
 
