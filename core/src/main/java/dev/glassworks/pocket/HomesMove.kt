@@ -48,6 +48,7 @@ internal object HomesMove {
 
     /** The app becomes Pocket: the panel's Home Assistant is the home that opens. False when it couldn't be saved. */
     fun toPocket(prefs: KioskPrefs): Boolean = synchronized(Homes.lock) {
+        if (prefs.lentEnded && !endLent(prefs)) return false
         val token = prefs.refreshTokenSecret()
         val homes = prefs.homesFile
         if (token == SecretPrefs.Secret.Unavailable) {
@@ -73,7 +74,6 @@ internal object HomesMove {
             val home = homes.current
             val auth = home?.let { homes.signInAt(it, homes.reach(it)) } // a panel has the one address
             val before = homes.lent
-            if (!homes.lend(home?.id)) return false
             val e = prefs.settingsFile.edit()
             whose(prefs, before, home, auth, e)
             fun put(key: String, value: String?) { if (value.isNullOrEmpty()) e.remove(key) else e.putString(key, value) }
@@ -89,6 +89,7 @@ internal object HomesMove {
             put(KioskPrefs.KEY_HA_ACCENT_CHOSEN, home?.accentChosen?.let(KioskPrefs::flagText))
             put(KioskPrefs.KEY_HA_DARK, home?.dark?.let(KioskPrefs::darkText))
             if (!e.commit()) return false
+            if (!homes.lend(home?.id)) return false // after whose it is: cut off in between, the next try still knows the home before
             val saved = if (auth == null) forgetSignIn(prefs)
                 else prefs.signInFile.edit().putString(REFRESH_TOKEN, auth.refreshToken).putString(HA_BASE, auth.haBase).putString(CLIENT_ID, auth.clientId).commit()
             if (!saved) return false
@@ -148,6 +149,26 @@ internal object HomesMove {
         val lent = homes.takeIf { it.started }?.lent ?: return true
         if (homes.signInsReadable && homes.signIn(lent.id)?.let { it.refreshToken == auth.refreshToken || it.isFor(auth.haBase) } != true) return true
         runCatching { homes.keepSignIn(lent.id, null) }.isSuccess
+    }
+
+    /**
+     * Another Home Assistant has the place of the one the panel was with, at the same address ([KioskPrefs.lentEnded]): the home the
+     * panel was given ([toPanel]) is signed out. Not where the panel has that very sign-in and keeps it, as then it's the next
+     * one's. False when that can't be said or saved now.
+     */
+    fun endLent(prefs: KioskPrefs): Boolean = synchronized(Homes.lock) {
+        val homes = prefs.homesFile
+        val lent = homes.takeIf { it.started }?.lent
+        if (lent != null) {
+            if (!homes.signInsReadable) return false
+            val had = homes.signIn(lent.id)
+            val panels = prefs.refreshTokenSecret()
+            if (panels == SecretPrefs.Secret.Unavailable) return false
+            if (had != null && (panels as? SecretPrefs.Secret.Value)?.text != had.refreshToken &&
+                runCatching { homes.keepSignIn(lent.id, null) }.isFailure) return false
+        }
+        prefs.lentEnded = false
+        true
     }
 
     /** The panel's settings as a home, or null while it's set to none. */

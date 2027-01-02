@@ -174,6 +174,7 @@ class KioskPrefs(
         val newer = keepsNewer && leftHome != null && sp.getBoolean(NEW_SIGN_IN, false) &&
             haBase.let { it != null && dev.glassworks.auth.FrontendUrls.sameOrigin(it, authSp.getString("ha_base", null)) }
         if (!newer) signInMark().let { if (it.isNotEmpty()) e.putString(KEY_SIGN_IN_ENDED, it) }
+        if (sameAddress) e.putBoolean(KEY_LENT_ENDED, true)
         e.remove("api_key").putBoolean("api_encryption", false).putBoolean(KEY_PLACE_ENDED, true).putBoolean("place_ended_here", sameAddress).remove("place_followed")
         if (leftHome == null) movedAt = SystemClock.elapsedRealtime()
         for (k in listOf("dashboards", KEY_HA_SEEN, KEY_HA_REMOVED, KEY_HA_SKIPPED, KEY_NAME_IN_HOME, KEY_NAME_HOME, "lan_setup_until", "lan_setup_settings_until") + LEFT_HOME) e.remove(k)
@@ -187,6 +188,14 @@ class KioskPrefs(
      * it reads as none, until [dev.glassworks.auth.HaAuth.endWithPlace] has removed it.
      */
     val signInEnded: Boolean get() = sp.getString(KEY_SIGN_IN_ENDED, null)?.let { it == signInMark() } == true
+
+    /**
+     * The home in Pocket that the panel was given ends with the place too, whether or not the panel still has its sign-in
+     * ([dev.glassworks.pocket.HomesMove.endLent]). Until that's saved.
+     */
+    var lentEnded: Boolean
+        get() = sp.getBoolean(KEY_LENT_ENDED, false)
+        internal set(v) { sp.edit().run { if (v) putBoolean(KEY_LENT_ENDED, true) else remove(KEY_LENT_ENDED) }.commit() }
 
     /** What runs still has to let go of the Home Assistant whose place ended ([dev.glassworks.device.PanelDevice]). */
     var placeEnded: Boolean
@@ -1291,6 +1300,7 @@ class KioskPrefs(
         private const val KEY_PICKED = "dashboard_picked"
         const val KEY_PLACE_ENDED = "place_ended"
         private const val KEY_SIGN_IN_ENDED = "sign_in_ended"
+        private const val KEY_LENT_ENDED = "lent_sign_in_ended"
         private const val NEW_SIGN_IN = "left_home_new_sign_in"
 
         /** Tells [text] from another, and nothing else about it. */

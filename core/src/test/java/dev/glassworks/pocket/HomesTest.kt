@@ -718,6 +718,51 @@ class HomesTest {
         }
     }
 
+    /** The panel was given a home, and then another Home Assistant has its place at the same address: that home is signed out as well. */
+    @Test fun theHomeThePanelWasGivenEndsWithThePlace() {
+        for (case in listOf("as it was", "refused before", "signed in to the next one", "key store out")) {
+            wipe(); added(at = local)
+            asPocket { }
+            val p = prefs()
+            assertTrue(p.setHaUrl(local, "mdns", "id-two", also = dev.glassworks.discovery.HomeMoves(p).sameAddress("id-two")))
+            assertTrue(p.leftHomeToAsk()!!.here)
+            if (case == "refused before") p.auth = null // the next one turned it away, and nobody is signed in
+            if (case == "signed in to the next one") p.auth = signIn("two")
+            assertTrue(prefs().answerLeftHome(another = true))
+            if (case == "key store out") keyStoreUp = false // right after it: before it, nothing could be saved at all
+            assertTrue("$case: until it's done", prefs().lentEnded)
+            if (case == "key store out") {
+                assertFalse(case, HomesMove.endLent(prefs()))
+                assertFalse("$case: no way into Pocket with it", HomesMove.toPocket(prefs()))
+                assertFalse(prefs().pocket)
+                keyStoreUp = true
+            }
+            assertTrue(case, HomesMove.toPocket(prefs())) // the app ended before anything else
+            assertFalse(prefs().lentEnded)
+            assertEquals(local, prefs().haBase)
+            assertEquals(case, if (case == "signed in to the next one") signIn("two") else null, prefs().auth)
+            assertTrue(case, prefs().homes!!.all.none { prefs().homes!!.signIn(it.id)?.refreshToken == signIn("one").refreshToken })
+        }
+    }
+
+    /** It came back with the next one's home, at the same address: that one's sign-in stays, in both places. */
+    @Test fun theNextOnesHomeKeepsItsSignIn() {
+        wipe(); added(at = local)
+        asPocket { it.another(local, "id-two") }
+        assertTrue(prefs().answerLeftHome(another = true))
+        assertTrue(HomesMove.endLent(prefs()))
+        assertEquals(signIn("two"), prefs().auth)
+        assertEquals(signIn("two"), prefs().homesFile.lent?.let { prefs().homesFile.signIn(it.id) })
+    }
+
+    /** Nobody knows the other one's id: wherever the app ends, the settings can still say it. */
+    @Test fun aMoveToTheSameAddressCutOffAnywhereCanStillBeSaid() {
+        cutEverywhere({ wipe(); added(at = local); HomesMove.toPocket(prefs()); prefs().homes!!.another(local, null) }, { check(HomesMove.toPanel(it)) }) { cut, _ ->
+            if (prefs().pocket) assertTrue(HomesMove.toPanel(prefs()))
+            assertEquals("cut at $cut", "id-one", prefs().leftHome?.id)
+        }
+    }
+
     /** Both are at homeassistant.local. */
     @Test fun anotherHomeAtTheSameAddressCanBeSaidAfterPocket() {
         wipe(); added(at = local)

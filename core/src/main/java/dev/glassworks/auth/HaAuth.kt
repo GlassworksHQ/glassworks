@@ -375,7 +375,9 @@ object HaAuth {
     @Volatile private var personCheck: PersonCheck? = null
 
     /** [personCheck], also one from before the app restarted ([KioskPrefs.personBefore]): its time counts from here. */
-    private fun check(): PersonCheck? = personCheck ?: prefs.personBefore?.let { b -> synchronized(homeLock) { personCheck ?: PersonCheck(b, clock()).also { personCheck = it } } }
+    private fun check(): PersonCheck? = personCheck ?: if (prefs.personBefore == null) null else synchronized(homeLock) {
+        personCheck ?: prefs.personBefore?.let { PersonCheck(it, clock()) }?.also { personCheck = it } // settled meanwhile, perhaps
+    }
 
     private fun endCheck() { personCheck = null; prefs.personBefore = null }
 
@@ -730,10 +732,12 @@ object HaAuth {
 
     /**
      * The sign-in of the Home Assistant whose place on the panel ended goes with it ([KioskPrefs.signInEnded]): its tokens, and
-     * the page that has one. Only here: no address hears of it.
+     * the page that has one. The home in Pocket it came from goes first. Only here: no address hears of it.
      */
     fun endWithPlace() {
-        if (!::prefs.isInitialized || !prefs.signInEnded) return
+        if (!::prefs.isInitialized) return
+        if (prefs.lentEnded) HomesMove.endLent(prefs)
+        if (!prefs.signInEnded) return
         val change = synchronized(homeLock) { if (prefs.homes == null && prefs.signInEnded) changeAuthLocked(next = null, deliberate = true) else return }
         afterAuthChange(change)
         if (change.changed) AuthLog.i("The sign-in ended with the place of its Home Assistant")

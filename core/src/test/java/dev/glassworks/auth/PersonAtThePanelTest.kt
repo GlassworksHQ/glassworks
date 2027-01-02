@@ -137,6 +137,23 @@ class PersonAtThePanelTest {
         }
     }
 
+    /** As above, and a tick looks just while the answer is being kept. */
+    @Test fun aTickWhileThePersonIsSettledKeepsNoOldQuestion() {
+        settled()
+        val check = HaAuth::class.java.getDeclaredField("personCheck").apply { isAccessible = true }
+        val lock = HaAuth::class.java.getDeclaredField("homeLock").apply { isAccessible = true }.get(HaAuth)
+        check.set(HaAuth, null); prefs.signedInPerson = ""; prefs.personBefore = "id-alex"
+        val tick = Thread { HaAuth.personTick() }
+        synchronized(lock) {
+            tick.start()
+            while (tick.state != Thread.State.BLOCKED) Thread.sleep(1)
+            check.set(HaAuth, null); prefs.personBefore = null; prefs.signedInPerson = "id-alex"
+        }
+        tick.join()
+        later { it(30_000); HaAuth.personTick() }
+        assertEquals("nobody left", false, someoneLeft(300))
+    }
+
     @Test fun anotherPersonsSignInIs() {
         settled()
         signIn("id-sam", "made-up-2")

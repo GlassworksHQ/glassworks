@@ -59,6 +59,7 @@ kiosk|left_home_id|String|null
 kiosk|left_home_name|String|null
 kiosk|left_home_new_sign_in|Boolean|false
 kiosk|left_home_waits|Boolean|false
+kiosk|lent_sign_in_ended|Boolean|false
 kiosk|manage_pin|-|-
 kiosk|manual_brightness|Float|-1.0
 kiosk|manual_brightness_migrated|Boolean|false
