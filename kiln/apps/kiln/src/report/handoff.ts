@@ -481,8 +481,12 @@ export interface MailLink {
 /** Which mail a key came with. Too short a piece of the link to open anything. */
 const mark = (token: string) => token.slice(-8);
 const isValidId = (id: string) => /^[a-f0-9]{32}$/.test(id);
-/** This tab's reader key for surviving a reload. Other tabs don't see it, and it goes away with the tab. */
+/**
+ * This tab's reader key for surviving a reload. Other tabs don't see it. A browser can bring a closed tab back with it, and somebody
+ * else may be at the computer by then: it's for an hour after the reply was last read.
+ */
 const tabOpened = 'kiln:shared-reply:tab';
+const tabLife = 3_600_000;
 /** How long this browser may keep a reader key: no longer than the link itself is good. */
 const linkUntil = (r: Pick<SharedReply, 'expires'>) => {
   const end = Number(r.expires);
@@ -535,7 +539,7 @@ function readTabKey(): { id: string; key: string; until: number } | undefined {
 }
 function keepTabKey(id: string, key: string, until: number) {
   try {
-    sessionStorage.setItem(tabOpened, JSON.stringify({ id, key, until }));
+    sessionStorage.setItem(tabOpened, JSON.stringify({ id, key, until: Math.min(until, Date.now() + tabLife) }));
   } catch {
     /* it stays on this page */
   }
@@ -587,7 +591,8 @@ export async function readShared(link: MailLink, signal: AbortSignal) {
     if (r.id !== link.id) throw new HandoffError(502);
     const until = linkUntil(r);
     if (until > Date.now() && link.key && !dropped.has(link.id)) {
-      if (link.token) keepKey(link.id, link, link.key, until);
+      // Only where it still is: "Forget all" in another tab holds, and a newer link's key stays.
+      if (readSaved(opened + link.id)?.key === link.key) keepKey(link.id, link, link.key, until);
       keepTabKey(link.id, link.key, until);
     } else {
       dropKey(link.id);

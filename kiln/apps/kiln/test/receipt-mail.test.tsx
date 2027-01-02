@@ -575,7 +575,7 @@ describe('the button in a mail', () => {
   });
 
   it('stays open after a reload in this tab via sessionStorage without #shared=, and only until the link ends', async () => {
-    const ends = created + 3 * day;
+    const ends = Date.now() + 40 * 60_000; // before the tab's own hour is over
     const shortShared = { ...shared, expires: ends };
     const replaceSpy = vi.spyOn(history, 'replaceState');
     answer = () => Response.json(shortShared);
@@ -632,6 +632,49 @@ describe('the button in a mail', () => {
     expect(localStorage.getItem('kiln:shared-reply:' + ticket.id)).toBeNull();
     expect(screen.queryByRole('button', { name: 'Email me a new link' })).toBeNull();
     expect(screen.getByText(/There are no active reports in this browser/)).toBeTruthy();
+  });
+
+  it('a reload shows the reply for an hour after it was last read, then the normal page', async () => {
+    const minute = 60_000;
+    answer = () => Response.json(shared);
+    await visit();
+    await press('Open the report');
+    const reload = async (at: number) => {
+      cleanup();
+      calls = [];
+      vi.setSystemTime(at);
+      render(<Reports />);
+      await settle();
+    };
+    const opened = Date.now();
+    await reload(opened + 59 * minute);
+    expect(calls).toMatchObject([{ path: 'link', method: 'GET' }]);
+    expect(screen.getByText(reply.text)).toBeTruthy();
+    // That reading counts anew.
+    await reload(opened + (59 + 59) * minute);
+    expect(screen.getByText(reply.text)).toBeTruthy();
+    await reload(opened + (59 + 59 + 61) * minute);
+    expect(calls).toEqual([]);
+    expect(screen.queryByText(reply.text)).toBeNull();
+    expect(screen.queryByText(/This link has ended/)).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Email me a new link' })).toBeNull();
+    expect(screen.getByText(/There are no active reports in this browser/)).toBeTruthy();
+    expect(sessionStorage.getItem('kiln:shared-reply:tab')).toBeNull();
+  });
+
+  it('reading a reply doesn’t bring back a key that was forgotten in another tab', async () => {
+    answer = () => Response.json(shared);
+    await visit();
+    await press('Open the report');
+    const saved = 'kiln:shared-reply:' + ticket.id;
+    const { key } = JSON.parse(localStorage.getItem(saved) ?? '{}') as { key?: string };
+    expect(key).toBeTruthy();
+    await readShared({ id: ticket.id, token, key }, new AbortController().signal);
+    expect(localStorage.getItem(saved)).toContain(key);
+    // "Forget all" in the other tab.
+    localStorage.removeItem(saved);
+    await readShared({ id: ticket.id, token, key }, new AbortController().signal);
+    expect(localStorage.getItem(saved)).toBeNull();
   });
 
   it('a wrong or expired key on reload shows ended once, then returns to no link on the next reload', async () => {

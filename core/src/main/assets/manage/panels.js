@@ -8,7 +8,7 @@
 // signed in, and copies settings from one panel to another. No panel sees another's requests. The token goes
 // only to a device Home Assistant lists as a Glassworks panel that answers as one first (readPanel).
 
-import { words, fill, answers, bringBack, panelKeep, authorizeUrl, base64url, copyOver, current, idOf, panelAccess, panelForget, panelHolds, panelsFrom, pair, picks, pkceChallenge, plan, readPanel, revokeAt, signedOutBy, storedFor, tokenRequest, usable } from './panels-core.js';
+import { words, fill, answers, bringBack, chosenOf, panelKeep, authorizeUrl, base64url, copyOver, current, idOf, isChosen, panelAccess, panelForget, panelHolds, panelsFrom, pair, picks, pkceChallenge, plan, readPanel, revokeAt, signedOutBy, storedFor, tokenRequest, usable } from './panels-core.js';
 import { readHealth } from './panels-fleet.js';
 import { countText, h, head, pressing, redraw } from './panels-bits.js';
 import { cards } from './panels-cards.js';
@@ -649,7 +649,7 @@ function drawCopy(fromP, toP, result, carry) {
   } }, options(now, skip));
   const { rows, same, kept } = plan(fromP.settings, toP.settings);
   const rowKey = (r) => r.section + '\n' + r.key;
-  const samePick = (r) => !!(carry?.chosen.has(rowKey(r)) && carry.chosen.get(rowKey(r)) === r.value);
+  const samePick = (r) => !!carry && isChosen(carry.chosen, r);
   const asked = result ? rows.filter((r) => r.state === 'send' && result.get(rowKey(r))?.state === 'ask' && (!carry || samePick(r))) : [];
   // A copy's result only lists what was there to send: what didn't come up after all is said as it is, once no question is open.
   const send = rows.filter((r) => r.state === 'send' || r.state === 'with' && (!result || asked.length));
@@ -677,10 +677,7 @@ function drawCopy(fromP, toP, result, carry) {
   const follow = send.filter((r) => r.state === 'with' && samePick(r));
   // Carry forward what matched before plus what the person ticked (at the value they saw), not unticked rows that matched later.
   const fromVal = new Map(fromP.settings.sections.flatMap((s) => s.items.map((i) => [idOf({ section: s.id, key: i.key }), i.value])));
-  const chosenKept = carry ? [...carry.chosen.entries()]
-    .map(([k, v]) => { const i = k.indexOf('\n'); return [idOf({ section: k.slice(0, i), key: k.slice(i + 1) }), v]; })
-    .filter(([id, v]) => fromVal.get(id) === v)
-    .map(([id]) => id) : [];
+  const chosenKept = carry ? [...carry.chosen].filter(([id, v]) => fromVal.get(id) === v).map(([id]) => id) : [];
   const keep = carry ? new Set([...carry.kept, ...chosenKept]) : kept;
   const asks = asked.length ? h('div', { class: 'cpa' }, h('b', {}, fill(words.questions, { name: toP.name })),
     ...asked.map((r) => { const a = result.get(rowKey(r)).ask; return h('p', {}, r.label + ': ' + a.title + ' ' + a.detail); }),
@@ -739,7 +736,7 @@ async function apply(fromP, toP, rows, asked, kept, prior) {
     // Signed out meanwhile: what the sign-out drew stays.
     if (stale()) return;
     if (!access) return problem && (problem.panel || problem.transient) ? panelProblem(problem) : start();
-    const chosen = prior?.chosen ?? new Map(rows.map((r) => [r.section + '\n' + r.key, r.value]));
+    const chosen = prior?.chosen ?? chosenOf(rows);
     if (asked) {
       // Re-read the target before confirming so settings changed while the question was open are never put back.
       toP = await readAll(toP, access, stale);

@@ -198,6 +198,11 @@ export function copyKey(section, key) {
 /** A setting's place, the same whichever spelling of its key a panel has. */
 export const idOf = (r) => r.section + '\n' + copyKey(r.section, r.key);
 
+/** What a person picked from [rows] and the values they saw, by [idOf]: a panel may spell a key another way once it comes up. */
+export const chosenOf = (rows) => new Map(rows.map((r) => [idOf(r), r.value]));
+/** [row] is one of [chosen] ([chosenOf]), at the value the person saw. */
+export const isChosen = (chosen, row) => chosen.has(idOf(row)) && chosen.get(idOf(row)) === row.value;
+
 /** The theme: saving one of the custom colors picks the Custom one, so what sets both sets it last (ManageApi.setLast). */
 export const THEME = { section: 'appearance', key: 'Theme/Theme' };
 const isTheme = (r) => idOf(r) === idOf(THEME);

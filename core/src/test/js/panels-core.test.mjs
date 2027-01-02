@@ -8,7 +8,7 @@ import assert from 'node:assert/strict';
 import { createHash, randomBytes } from 'node:crypto';
 import { test } from 'node:test';
 import { readFileSync } from 'node:fs';
-import { words, fill, answers, bringBack, panelKeep, ACCESS_MS, FORGET_MS, TOKEN_MS, MAX_WAIT_S, SETTINGS_MS, TRIES, WRITE_MS, accepts, backToTheme, copyOver, copyRows, authorizeUrl, hello, localHost, manageOrigin, panelAccess, panelHolds, panelForget, revokeAt, storedFor, tokenRequest, usable, writeSetting, outcome, pair, panelsFrom, picks, pkceChallenge, plan, reachability, readPanel, retrying, sha256, signedOutBy } from '../../main/assets/manage/panels-core.js';
+import { words, fill, answers, bringBack, chosenOf, isChosen, panelKeep, ACCESS_MS, FORGET_MS, TOKEN_MS, MAX_WAIT_S, SETTINGS_MS, TRIES, WRITE_MS, accepts, backToTheme, copyOver, copyRows, authorizeUrl, hello, localHost, manageOrigin, panelAccess, panelHolds, panelForget, revokeAt, storedFor, tokenRequest, usable, writeSetting, outcome, pair, panelsFrom, picks, pkceChallenge, plan, reachability, readPanel, retrying, sha256, signedOutBy } from '../../main/assets/manage/panels-core.js';
 
 const english = JSON.parse(readFileSync(new URL('../../main/resources/dev/glassworks/i18n/manage/en.json', import.meta.url)));
 for (const [k, v] of Object.entries(english)) if (k.startsWith('manage.panels.')) words[k.slice('manage.panels.'.length)] = v;
@@ -934,4 +934,17 @@ test('a dependent setting that asks a question of its own is returned in the res
   assert.equal(over.result.get('radio\nRole')?.state, 'ask');
   assert.equal(over.result.get('radio\nRole')?.ask.id, 'ask-role');
   assert.equal(to.values.Role, 'zigbee_tcp');
+});
+
+test('a ticked setting keeps its tick when the other panel spells its key another way', () => {
+  const at = (on, ...sound) => panel('1.3', [sec('assist', 'Voice', [sw('on', on), ...sound])]);
+  const from = at('on', sw('sounds/wake-sound', 'on'));
+  const before = plan(from, at('off')).rows.filter((r) => r.key !== 'on');
+  assert.deepEqual(before.map((r) => [r.key, r.state]), [['sounds/wake-sound', 'with']]);
+  const chosen = chosenOf(before);
+  const after = (source) => plan(source, at('on', sw('On screen/Wake sound', 'off'))).rows.find((r) => r.key === 'On screen/Wake sound');
+  assert.equal(after(from).state, 'send');
+  assert.ok(isChosen(chosen, after(from)));
+  assert.ok(!isChosen(chosenOf([]), after(from)), 'one that was left unticked');
+  assert.ok(!isChosen(chosen, { ...after(from), value: 'off' }), 'another value than the one that was seen');
 });
