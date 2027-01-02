@@ -26,6 +26,7 @@ import java.net.SocketTimeoutException
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
+import javax.net.ServerSocketFactory
 
 /**
  * Verifies parallel WebSocket TCP pre-connection on [HomeConnection]: opens TCP without sending any bytes before auth,
@@ -39,6 +40,9 @@ class ParallelSocketPreconnectTest {
     private val net = ShadowNetwork.newInstance(9)
     private val lookup = Shadow.extract<LoopbackNetwork>(net)
     private val on = HomeNetwork(any = true, local = true, which = 1, active = net)
+
+    /** Home Assistant's port, on this machine only. */
+    private fun listening(): ServerSocket = ServerSocketFactory.getDefault().createServerSocket(0, 4, InetAddress.getLoopbackAddress())
 
     @Before
     fun setUp() {
@@ -55,7 +59,7 @@ class ParallelSocketPreconnectTest {
         val accepted = CountDownLatch(1)
         val bytesBeforeAuth = AtomicInteger(0)
         val readTimedOut = CountDownLatch(1)
-        ServerSocket(0, 4, InetAddress.getLoopbackAddress()).use { server ->
+        listening().use { server ->
             val acceptThread = Thread {
                 val peer = server.accept()
                 accepted.countDown()
@@ -93,7 +97,7 @@ class ParallelSocketPreconnectTest {
         val accepted = CountDownLatch(1)
         val closedByClient = CountDownLatch(1)
         val bytesSeen = AtomicInteger(0)
-        ServerSocket(0, 4, InetAddress.getLoopbackAddress()).use { server ->
+        listening().use { server ->
             val acceptThread = Thread {
                 val peer = server.accept()
                 accepted.countDown()
@@ -124,7 +128,7 @@ class ParallelSocketPreconnectTest {
     /** A token can get lost on its way, and with it who would have taken the connection. */
     @Test
     fun oneThatNobodyTakesClosesByItself() {
-        ServerSocket(0, 4, InetAddress.getLoopbackAddress()).use { server ->
+        listening().use { server ->
             val connection = HomeConnection(app, "http://homeassistant.local:${server.localPort}", on)
             connection.startPreconnect(keepMs = 200)
             server.accept().use { peer ->
