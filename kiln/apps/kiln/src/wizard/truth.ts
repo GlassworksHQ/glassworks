@@ -854,6 +854,8 @@ export function failureAdvice(
   } else if (wrong) {
     primaryAction = 'choose-panel';
     secondaryRetry = true;
+  } else if (f.partitions) {
+    primaryAction = 'review'; // the same table stops every try
   } else if (f.bootCheckStop?.interrupted) {
     primaryAction = 'continue-restore';
     secondaryChooseBackup = true;

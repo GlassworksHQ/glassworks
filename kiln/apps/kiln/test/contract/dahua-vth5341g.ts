@@ -6,7 +6,7 @@ import {
   Assets, REFRACT, RockUsbDirectInstaller, RockUsbMaskromLoader, releaseFileUrl, toHex,
   type BackupFile, type BackupMeta,
 } from '@glassworks/kiln-core';
-import { Opcode, type RockUsbTransport } from '@glassworks/rockusb';
+import { MASKROM_REQ_USBPLUG, Opcode, type RockUsbTransport } from '@glassworks/rockusb';
 import { HOME, SIM_LAYOUT, vthRecipe } from '@glassworks/dahua-vth5341g-installer';
 import { FakeVthAndroid, fakeVth, type FakeVth } from '@glassworks/dahua-vth5341g-installer/fakes';
 import { kilnFrame } from '@glassworks/dahua-vth5341g-installer/kiln';
@@ -55,7 +55,7 @@ function world(k: Knobs): World {
 
   let panel: Promise<FakeVth> | undefined;
   const vth = () => (panel ??= fakeVth({ layout: SIM_LAYOUT, startInMaskrom: true }));
-  let mode: 'maskrom' | 'loader' | 'android' | 'off' = 'maskrom';
+  let mode: 'maskrom' | 'usbplug' | 'loader' | 'android' | 'off' = 'maskrom';
   let appIn = false;
   const android = new FakeVthAndroid();
 
@@ -63,13 +63,15 @@ function world(k: Knobs): World {
     let dead = false;
     let write: { lba: number; sectors: number } | undefined;
     return {
-      get isMaskrom() { return x.device.isMaskrom; },
+      get isMaskrom() { return x.device.isMaskrom || mode === 'usbplug'; },
       async controlOut(req, index, data) {
         if (dead) throw new Error(UNPLUGGED);
         await x.device.controlOut(req, index, data);
+        // usbplug starts after its last, short piece, and the panel leaves USB for it
+        if (index === MASKROM_REQ_USBPLUG && data.length < 4096) { dead = true; mode = 'usbplug'; }
       },
       async bulkOut(data) {
-        if (dead) throw new Error(UNPLUGGED);
+        if (dead) throw new DOMException(UNPLUGGED, 'NotFoundError');
         if (data.length === 31 && data[0] === 0x55 && data[1] === 0x53 && data[2] === 0x42 && data[3] === 0x43) {
           const v = new DataView(data.buffer, data.byteOffset + 15);
           write = data[15] === Opcode.WriteLba ? { lba: v.getUint32(2, false), sectors: v.getUint16(7, false) } : undefined;
@@ -181,7 +183,7 @@ function world(k: Knobs): World {
           // Simulates re-plugging into stock U-Boot Loader or MaskROM on retry.
           mode = x.device.isMaskrom ? 'maskrom' : 'loader';
         }
-        return new RockUsbMaskromLoader(link(x), fastSleep);
+        return new RockUsbMaskromLoader(link(x), fastSleep, { restarting: async () => {}, request: async () => link(x) });
       },
       asset: (n, p) => assets.asset(n, p),
       hasAsset: (n) => assets.hasAsset(n),

@@ -2,7 +2,7 @@
 // Neither the support connection nor the public issue form reads this record.
 import { BootImageRefused, type BootRefusal } from '@glassworks/bootpatch/diagnostics';
 import { FRAMES, INSTALLERS } from '@glassworks/frames/catalog';
-import { AssetError, StartupUnconfirmed, type InstallStop } from '@glassworks/kiln-core';
+import { AssetError, LayoutMismatch, StartupUnconfirmed, type InstallStop } from '@glassworks/kiln-core';
 import en from '../i18n/catalogs/kiln/en.json';
 import { kilnText as t } from '../i18n/kiln';
 
@@ -25,6 +25,7 @@ export interface Diagnosis {
 export function diagnose(error: unknown, stop?: InstallStop): Diagnosis | undefined {
   const context = stop && { during: stop.check, loader: stop.loader };
   if (error instanceof StartupUnconfirmed) return { check: 'startup' };
+  if (error instanceof LayoutMismatch) return { ...context, check: 'layout' };
   if (error instanceof AssetError) return { ...context, check: error.check, asset: error.asset, status: error.status };
   if (error instanceof BootImageRefused && (stop?.check === 'bootInspect' || stop?.check === 'bootPrepare')) {
     const reason = error.reason;

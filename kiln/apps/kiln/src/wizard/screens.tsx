@@ -584,7 +584,7 @@ export function YourTurn({ s, session, asks, the = 'the panel', frame, named = !
     <Dialog.Root open={!!ask}>
       <Dialog.Portal>
         <Dialog.Overlay className="overlay" />
-        <Dialog.Content className={`sheet confirmation ${x.turnSheet} ${listed ? x.turnTwo : ''} ${canHelp ? x.turnTall : ''}`} style={{ '--bars': `${bars}px` } as CSSProperties} onEscapeKeyDown={(e) => { e.preventDefault(); }} onPointerDownOutside={(e) => { e.preventDefault(); }}>
+        <Dialog.Content className={`sheet confirmation ${x.turnSheet} ${listed ? x.turnTwo : ''} ${canHelp ? x.turnTall : ''}`} style={{ '--bars': `${bars}px` } as CSSProperties} onEscapeKeyDown={(e) => { e.preventDefault(); if (ask?.kind === 'reconnect') session.asks.decline(); }} onPointerDownOutside={(e) => { e.preventDefault(); }}>
           {copy && (
             <Collapsible.Root open={help} onOpenChange={setChosen} className={x.turnCols}>
               {/* down to the button it's the same with and without the help: the button stays where it is */}
@@ -609,8 +609,8 @@ export function YourTurn({ s, session, asks, the = 'the panel', frame, named = !
                 )}
                 {/* below the button, so the help can take its place: it says the same and more */}
                 {note && !help && <p id="turn-note" className={`small ${x.turnNote}`}>{note}</p>}
-                {/* set-up's connect only: after a reload with the device off, the person isn't stuck in the sheet */}
-                {ask.kind === 'connect' && !ask.busy && session.asks.declinable() && <button type="button" className="link" onClick={() => session.asks.decline()}>{t('ask.notNow')}</button>}
+                {/* set-up's connect: after a reload with the device off, the person isn't stuck in the sheet. And a panel that reconnected */}
+                {(ask.kind === 'reconnect' || (ask.kind === 'connect' && !ask.busy)) && session.asks.declinable() && <button type="button" className="link" onClick={() => session.asks.decline()}>{t('ask.notNow')}</button>}
               </div>
               {/* the other column: what comes next, and the help in its place. Without room for it, only the help, below */}
               {listed && !help && (

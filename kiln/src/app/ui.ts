@@ -42,7 +42,7 @@ const IDX: Record<Mode, Partial<Record<ScreenId, number>>> = {
 };
 
 /** What the action panel says for each device the browser must be allowed to open. */
-const ASK: Record<AskKind, { lead: string; title: string; body: string; pick: string; note: string }> = {
+const ASK: Record<Exclude<AskKind, 'reconnect'>, { lead: string; title: string; body: string; pick: string; note: string }> = {
   fastboot: {
     lead: 'The panel restarted in installer mode and is waiting for you. Nothing has been written yet.',
     title: 'Allow this page to talk to the installer',
@@ -406,7 +406,7 @@ class Installer {
     const lead = screen.querySelector<HTMLElement>('.body');
     const was = { h2: h2.textContent, lead: lead?.textContent ?? '', leadHidden: lead?.hidden ?? false };
     const hidden = [...content.children].filter((el): el is HTMLElement => el instanceof HTMLElement && !el.hidden);
-    const copy = ASK[kind];
+    const copy = ASK[kind === 'reconnect' ? 'fastboot' : kind];
     const node = $<HTMLTemplateElement>('#act-tpl').content.firstElementChild!.cloneNode(true) as HTMLElement;
     node.querySelector('h3')!.textContent = copy.title;
     node.querySelector('.act-body')!.textContent = copy.body;

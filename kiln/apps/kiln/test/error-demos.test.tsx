@@ -54,6 +54,7 @@ const TITLES: [Demo, string][] = [
   ['error-not-this-panel', 'Kiln doesn\'t recognize this panel'],
   ['error-wrong-chip', 'Check which panel you have'],
   ['error-wrong-chip-known', 'Check which panel you have'],
+  ['error-layout', 'Kiln doesn\'t support this version of your panel yet'],
   ['error-usb-unreliable', 'The two boot image reads didn’t match'],
   ['error-splash-logo', 'A startup logo is missing'],
   ['error-backup-verify', 'Kiln couldn’t verify the saved backup'],

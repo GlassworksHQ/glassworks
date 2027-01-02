@@ -79,7 +79,7 @@ export interface Recipe<A extends string, O, R, D extends LoaderDevice = FelDevi
       fel: D,
       loader: Uint8Array[],
       onProgress: (x: number) => void,
-      ask?: <T>(kind: 'fastboot' | 'adb' | 'connect', action: () => Promise<T>, signal: AbortSignal) => Promise<T>,
+      ask?: <T>(kind: 'fastboot' | 'adb' | 'connect' | 'reconnect', action: () => Promise<T>, signal: AbortSignal) => Promise<T>,
     ): Promise<void>;
     /** Set when `boot` writes to the device's flash: its words. Without it, `boot` writes nothing (FEL's RAM boot). */
     writes?: BootWrites;

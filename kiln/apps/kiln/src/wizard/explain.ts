@@ -1,6 +1,6 @@
 // What a failure means for the person at the panel: what happened, whether anything was written, and
 // the one most likely fix. Prefer the failed check to a guess based on an error's wording.
-import { BackupRefused, BootMismatchError, BootUnreadableError, LoaderStopped, PendingReset, SerialStopped, StorageNotErased, WipeFailed, WipeRefused, WritesRefused, type InstallStop } from '@glassworks/kiln-core';
+import { BackupRefused, BootMismatchError, BootUnreadableError, LayoutMismatch, LoaderStopped, PendingReset, SerialStopped, StorageNotErased, WipeFailed, WipeRefused, WritesRefused, type InstallStop } from '@glassworks/kiln-core';
 import { kilnText as t } from '../i18n/kiln';
 import { nothingPicked, wentAway } from '../device/adbAsk';
 import { KeyBlocked } from '../device/usbKey';
@@ -54,9 +54,12 @@ export function usbRefusalText(r: UsbRefusal, the: string, shown = false): strin
 // built when asked for, so each text is made (made.ts) when a screen may show it
 const rules = (): Rule[] => [
   { test: (e) => e instanceof KeyBlocked, title: t('explain.keyBlocked.title'), fix: t('explain.keyBlocked.fix') },
+  // another partition table than the frame's, before any write: only we can add that version
+  { test: (e) => e instanceof LayoutMismatch, title: t('explain.layout.title'), fix: t('explain.layout.fix', { report: t('problem.title') }, ['report']) },
   // the connect step's reads, before any write: what to do comes first, and the frame's own steps follow (Failure)
   { test: (e) => e instanceof LoaderStopped && e.why === 'android', title: t('explain.inAndroid.title'), fix: t('explain.inAndroid.fix') },
   { test: (e) => e instanceof LoaderStopped && e.possibleMaskrom, title: t('explain.maskrom.title'), fix: t('explain.maskrom.fix') },
+  { test: (e) => e instanceof LoaderStopped && (e.why === 'warm' || e.why === 'notPicked'), title: t('explain.loaderStopped.title'), fix: t('explain.coldStart.fix') },
   { test: (e) => e instanceof LoaderStopped, title: t('explain.loaderStopped.title'), fix: t('explain.loaderStopped.fix') },
   // the wait at a serial console, before anything is read or written (kiln-core serial.ts)
   ...(['nothing', 'unreadable', 'started', 'passed', 'gone'] as const).map((why) => (
@@ -195,6 +198,7 @@ export function explain(
       : undefined;
   // another panel than the chosen one, refused before any write: which one it is comes first, not the chip
   const chip = !changed && !installed && !loaderKept ? otherChip(raw) : undefined;
+  const layout = !changed && !installed && !loaderKept && e instanceof LayoutMismatch ? e : undefined;
   const rule = unconfirmedLoader
     ? { title: t('diagnosis.loader.title'), fix: t('explain.fix.undo') }
     : installed && nothingPicked(e)
@@ -222,6 +226,7 @@ export function explain(
     : unsure ? t('explain.said.unsure')
     : written === 'putBack' && stop?.loader === 'restored' ? t('diagnosis.restored')
     : written === 'putBack' ? t('explain.said.putBack')
+    : layout ? t('explain.said.layout')
     : t('explain.said.nothing');
   // a refused backup or boot comparison stop: the way on is another backup (or bound override), not this one blindly.
   // A closed device list: nothing runs, so the way back starts with recovery mode.
@@ -250,11 +255,12 @@ export function explain(
     happened: said,
     fix,
     wrote: changed,
-    tips: changed ? writtenTips() : chip || (precise && diagnosis?.check !== 'bootMismatch') ? [] : e instanceof SerialStopped ? serialTips() : cleanTips(),
+    tips: changed ? writtenTips() : chip || layout || (precise && diagnosis?.check !== 'bootMismatch') ? [] : e instanceof SerialStopped ? serialTips() : cleanTips(),
     raw: rule && (named('NotFoundError')(e) || (installed && nothingPicked(e))) ? '' : raw,
     at,
     ...(connectHelp ? { connectHelp: true } : {}),
     ...(chip ? { otherChip: chip } : {}),
+    ...(layout ? { partitions: layout.table } : {}),
     ...(e instanceof LoaderStopped ? { startOver: e.why === 'android' ? 'android' as const : e.possibleMaskrom ? 'maskrom' as const : 'again' as const } : {}),
     ...(e instanceof SerialStopped ? { serial: e.why } : {}),
     ...(loaderKept ? { loaderKept: true } : {}),

@@ -20,9 +20,9 @@ export {
   type FrameAccess, type ImageFile, type ImageLink, type ImageRecipe, type ImageStep, type PlannedStep, type RestorePoint, type SafetyStep, type StepKind,
 } from './images';
 export {
-  LoaderNotStarted, LoaderStopped, RockUsbDirectInstaller, RockUsbInstaller, RockUsbLoader, RockUsbMaskromLoader, USBPLUG_RESET_TO_LOADER,
+  LayoutMismatch, LoaderNotStarted, LoaderStopped, RockUsbDirectInstaller, RockUsbInstaller, RockUsbLoader, RockUsbMaskromLoader, USBPLUG_RESET_TO_LOADER,
   checkRockUsbDirectLayout, checkRockUsbLayout, webRockUsb, webRockUsbMaskrom, copyAName, copyAState,
-  type CopyAState, type LoaderRead, type LoaderStopWhy, type MakeLoader, type RockUsbDirectLayout, type RockUsbLayout,
+  type CopyAState, type LoaderRead, type LoaderStopWhy, type MakeLoader, type MaskromReturn, type RockUsbDirectLayout, type RockUsbLayout,
 } from './rockusb';
 export { SerialStopped, stopWhy, type Heard, type SerialStopWhy } from './serial';
 export { checkInPlace, mergeRanges, parseSparseWriteRanges, parseSparseWrites, type ByteRange, type InPlaceCheckInput, type SparseWrites } from './inplace';

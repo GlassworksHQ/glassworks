@@ -107,6 +107,8 @@ export interface Failure {
   serial?: SerialStopWhy;
   /** The chip a panel in its Loader named, when it isn't the chosen frame's and nothing was written (wrongChip.ts). */
   otherChip?: string;
+  /** The chip and partition table of a panel whose layout isn't the chosen frame's, for the report: names, starts and sizes only. Nothing was written. */
+  partitions?: string;
   /** Set when Keep or Install stopped for a waiting bootloader command in `misc` (no write, no restart). */
   pendingReset?: { kind: PendingResetKind; command: string };
   /** True when a flash temporary loader stayed on the panel because boot may not start. */
