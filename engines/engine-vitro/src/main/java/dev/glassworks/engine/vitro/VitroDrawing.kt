@@ -44,11 +44,16 @@ internal object VitroDrawing {
 
     /** The view [metrics] reports as built: drawn by Vitro, with the cards that run in island pages. */
     fun built(view: ViewConfig?, metrics: VitroMetrics): ViewDrawing =
-        ViewDrawing(view?.let(::name) ?: metrics.viewTitle.ifBlank { "View ${metrics.viewIndex + 1}" },
-            islands = metrics.islandCards.map { it.copy(why = plain(it.why)) })
+        ViewDrawing(
+            view?.let(::name) ?: metrics.viewTitle.ifBlank { "View ${metrics.viewIndex + 1}" },
+            islands = metrics.islandCards.map { it.copy(why = plain(it.why)) },
+            subview = view?.subview == true,
+            hidden = view?.hidden == true,
+        )
 
     /** Vitro leaves the view at [index] of the dashboard on screen to HA's frontend, for [reason]. */
-    fun frontend(view: ViewConfig, reason: String) = ViewDrawing(name(view), frontend = plain(reason))
+    fun frontend(view: ViewConfig, reason: String) =
+        ViewDrawing(name(view), frontend = plain(reason), subview = view.subview, hidden = view.hidden)
 
     /**
      * [view] as its config says Vitro draws it, from the same reasons the view's build reads ([dev.glassworks.engine.vitro.ui.fallbackReason]),
@@ -59,8 +64,8 @@ internal object VitroDrawing {
     fun planned(view: ViewConfig, scripts: IslandScripts, budget: Int, haOrigin: String?, learned: (ViewConfig) -> String?): ViewDrawing {
         val frontend = view.webFallbackReason ?: learned(view) ?: WebFallback.haIframeReason(view, haOrigin)
             ?: IslandBudget.reason(view, scripts, budget) ?: BubbleFallback.reason(view, scripts)
-        if (frontend != null) return ViewDrawing(name(view), frontend = plain(frontend))
-        return ViewDrawing(name(view), islands = CompatChecker.islands(view, scripts, iframes = true).map(::card))
+        if (frontend != null) return ViewDrawing(name(view), frontend = plain(frontend), subview = view.subview, hidden = view.hidden)
+        return ViewDrawing(name(view), islands = CompatChecker.islands(view, scripts, iframes = true).map(::card), subview = view.subview, hidden = view.hidden)
     }
 
     /** An island card for Labs: where it sits, and why in words without the checker's Markdown. */
@@ -70,15 +75,22 @@ internal object VitroDrawing {
     fun plain(reason: String): String = reason.replace("`", "")
 
     /**
-     * Labs includes subviews even though they have no tab. Skip views hidden from [userId] unless already on screen.
-     * Keep [shown] at [shownIndex] and compute the other routes when Labs first reads the list ([planned]).
+     * Labs includes subviews and `visible: false` views even though they have no tab. Views hidden from [userId] by a
+     * per-user `visible` list stay off the list unless already on screen. Keep [shown] at [shownIndex] and compute
+     * the other routes when Labs first reads the list ([planned]).
      */
     fun of(
         shown: ViewDrawing?, shownIndex: Int, dashboard: DashboardConfig?, userId: String?,
         scripts: IslandScripts, budget: Int, haOrigin: String?, learned: (ViewConfig) -> String?,
-    ): Drawing = Drawing(shown, IconSets::unreadSets) {
-        dashboard?.views.orEmpty()
-            .filter { v -> (v.index == shownIndex && shown != null) || !v.tabHiddenFor(userId) }
-            .map { v -> if (v.index == shownIndex && shown != null) shown else planned(v, scripts, budget, haOrigin, learned) }
+    ): Drawing {
+        val shownView = dashboard?.views?.firstOrNull { it.index == shownIndex }
+        val current = if (shown != null && shownView != null) {
+            shown.copy(subview = shownView.subview, hidden = shownView.tabHiddenFor(userId))
+        } else shown
+        return Drawing(current, IconSets::unreadSets) {
+            dashboard?.views.orEmpty()
+                .filter { v -> (v.index == shownIndex && current != null) || !v.hiddenFromUser(userId) }
+                .map { v -> if (v.index == shownIndex && current != null) current else planned(v, scripts, budget, haOrigin, learned) }
+        }
     }
 }

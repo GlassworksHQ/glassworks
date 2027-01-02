@@ -460,7 +460,10 @@ open class AppManage(
             is SettingsItem.SignIn -> listOf("${i.title}: ${v { i.shown(i.isSet()) }}")
             is SettingsItem.Status -> listOf(v(i.text))
             is SettingsItem.States -> listOf("${i.title}:") + runCatching { i.shown() }.getOrNull()
-                ?.let { s -> listOfNotNull(s.note?.let { "  $it" }) + s.rows.map { "  ${it.name}: ${it.value}" } }.orEmpty()
+                ?.let { s -> listOfNotNull(s.note?.let { "  $it" }) + s.rows.map { r ->
+                    val tag = if (r.badges.isEmpty()) "" else " (${r.badges.joinToString(", ")})"
+                    "  ${r.name}$tag: ${r.value}"
+                } }.orEmpty()
             is SettingsItem.Tiles -> runCatching { i.tiles() }.getOrDefault(emptyList()).map { "${it.name}: ${it.value} ${it.unit}".trim() }
             // What each button does now, without its links (they carry the Home Assistant address).
             is SettingsItem.Blueprints -> listOf("${dev.glassworks.pane.BLUEPRINTS}:") + runCatching { i.card(dev.glassworks.pane.BlueprintSurface.PANEL) }.getOrNull()

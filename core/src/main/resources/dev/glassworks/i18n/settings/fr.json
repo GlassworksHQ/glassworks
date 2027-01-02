@@ -107,6 +107,8 @@
   "settings.labs.shown": "Affiché à l’écran",
   "settings.labs.title": "Détails de Vitro",
   "settings.labs.views": "Chaque vue",
+  "settings.labs.subview": "Sous-vue",
+  "settings.labs.hidden": "Masquée",
   "settings.labs.vitro": "Vitro (Beta)",
   "settings.labs.waiting": "Dès que Vitro affiche une vue, tu peux voir ici le mode de rendu utilisé.",
   "settings.log.title": "Journal",

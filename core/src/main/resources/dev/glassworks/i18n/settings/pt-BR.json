@@ -107,6 +107,8 @@
   "settings.labs.shown": "Na tela agora",
   "settings.labs.title": "Detalhes do Vitro",
   "settings.labs.views": "Cada visualização",
+  "settings.labs.subview": "Subvisualização",
+  "settings.labs.hidden": "Oculta",
   "settings.labs.vitro": "Vitro (Beta)",
   "settings.labs.waiting": "Quando o Vitro exibir uma visualização, você verá aqui como ela foi renderizada.",
   "settings.log.title": "Registro",

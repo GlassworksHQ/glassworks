@@ -137,7 +137,9 @@ class VitroDrawingManageTest {
     }
 
     @Test fun theDiagnosticsFileListsThem() {
-        val runtime = runtime(Reporting(Drawing(home) { listOf(home, energy) }))
+        val detail = ViewDrawing("Detail", subview = true)
+        val maintenance = ViewDrawing("Maintenance", frontend = "the built-in map card", hidden = true)
+        val runtime = runtime(Reporting(Drawing(home) { listOf(home, energy, detail, maintenance) }))
         val tokens = HaTokenClient(object : HttpPoster {
             override fun postForm(url: String, body: String) = 0 to ""
             override fun get(url: String, maxBytes: Int) = 0 to ""
@@ -145,5 +147,10 @@ class VitroDrawingManageTest {
         val text = S1Manage(app, runtime, SignInServer(0, { null }, tokens, { _, _ -> }), tokens, prefs).diagnostics()
         assertTrue(text, text.contains("${media.where}: ${media.why}"))
         assertTrue(text, text.contains("Energy: Home Assistant's frontend"))
+        assertTrue(text, text.contains("Detail (Subview): Native"))
+        assertTrue(text, text.contains("Maintenance (Hidden): Home Assistant's frontend"))
+        val page = browser(runtime).get("/vitro").text()
+        assertTrue(page, page.contains("""<div class="srn"><span>Detail</span><span class="chip">Subview</span></div><em>Native</em>"""))
+        assertTrue(page, page.contains("""<div class="srn"><span>Maintenance</span><span class="chip">Hidden</span></div><em>Home Assistant's frontend</em>"""))
     }
 }
