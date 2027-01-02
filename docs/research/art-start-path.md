@@ -462,7 +462,8 @@ Its status is `sys.glassworks.compile.status`, listed on the Manage page's diagn
 | (empty) | An update is installing |
 | `waiting: low memory, <n> MB available` / `waiting: another update is running` / `waiting: PackageManager isn't answering` | Waiting for a quiet moment |
 | `skipped: low memory, <n> MB available` / `skipped: another update is running` | Gave up for this update |
-| `skipped: a newer update was requested` | Stopped for the next update, whose own compile follows (if that update is refused before it installs, this stays until the next one: #1201) |
+| `skipped: a newer update was requested` | Stopped for the next update, whose own compile follows |
+| `skipped: the newer update was refused` | Stopped for a newer update that was then refused, so nothing compiles until the next one ([#1201](https://github.com/GlassworksHQ/glassworks/issues/1201); not run on a panel yet) |
 | `skipped: versionCode <n> was replaced by <m> during the wait` (or `before compiling`, `while compiling`) | Something else installed over this update |
 | `skipped: no profile (ProfileInstaller result=<n>)` | Nothing to compile from |
 | `running: speed-profile, versionCode <n>, <m> MB available, <profman\|ProfileInstaller>` | dex2oat is running, from the profile that one wrote |
@@ -609,14 +610,15 @@ compile took over ([above](#the-job-on-the-s1-2026-11-30)). Two things were not 
 [profman before the compile](#profman-before-the-compile-2026-12-04) (2026-12-04) was verified through the service on
 a real panel by the maintainer (reported 2026-12-07).
 
-Two edges are known and left out of this change, which stays what the panel proved:
+Two edges were known and left out of this change, which stays what the panel proved:
 
 - A request that lands after the script's last check, just before the service exits, finds init ignoring its
   `ctl.start`. The app recovers it: while the status still reads `requested`, it sends the start again every 4 s
   within its 30 s limit (`RootUpdateInstaller`).
-- A newer update that is refused before its install starts leaves the compile status at `skipped: a newer update was
-  requested` until the next update. Diagnostics only; the fix goes with the next root-side change that gets a panel
-  run (#1201).
+- A newer update that was refused before its install started left the compile status at `skipped: a newer update was
+  requested` until the next update (diagnostics only, #1201). Now the refusal changes it to `skipped: the newer update
+  was refused`. Only that text is replaced: a refused request doesn't wipe the result of a compile that ran. Covered by
+  the shell tests, not run on a panel yet.
 
 ### On the Shelly Wall Display XL (Android 11, 2026-12-03)
 

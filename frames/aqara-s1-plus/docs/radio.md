@@ -485,6 +485,12 @@ this way is in [adb-keys.md](../research/adb-keys.md).
   `windows`) and `dumpsys power` says `mWakefulness=Awake` (Back does nothing with the screen off). That's 3 presses
   at most, for up to 10 minutes. A new question in the meantime is left for the person at the panel. Back never
   reaches the kiosk, and Android already has its answer, so closing the dialog doesn't change who gets in.
+- A question that arrives while another computer is being answered stays: the agent clears only the question it
+  answered.
+- The list and the question hold every key adbd accepts, read as adbd reads a line: the key ends at a space or tab, and
+  a carriage return is ignored. The computer's name goes with it when it is printable ASCII of up to 64 characters.
+  With any other name (`José@PC`, a longer one) the key is published alone, and Manage shows "A computer" with its
+  fingerprint. Allowing such a computer also writes the key alone.
 - `remove` takes a key out of `adb_keys`, keeping the file's owner, mode and label. A computer that is connected stays
   connected until it disconnects. The installer's key (Kiln's, or the command-line installer's computer) can be
   removed too. Its fingerprint then goes to `$DIR/adb-revoked` (root 0600), so it stays out.
@@ -497,7 +503,8 @@ this way is in [adb-keys.md](../research/adb-keys.md).
   no-op (2 bytes at `0x29cde`), so Android's answer reaches the computer asking. The agent checks each copy by hash
   before and after the patch, and leaves any other firmware's files alone. Magisk mounts them at the next restart. If
   adb is on and the patched adbd doesn't run within 2 minutes, the agent takes the module out, puts Aqara's adbd and
-  library back at once, and records `$DIR/adbd-auth-failed`, so the module doesn't come back. `persist.glassworks.adb_auth=off` turns the check off: the module goes at the next restart. Status:
+  library back at once, and records `$DIR/adbd-auth-failed`, so the module doesn't come back. With adb off at the
+  agent's start, over USB and the network, this watch waits: the 2 minutes count from when adb comes on. `persist.glassworks.adb_auth=off` turns the check off: the module goes at the next restart. Status:
   `sys.glassworks.adb.auth` = `on`, `on after a restart`, `off`, `off after a restart`, `off: …` or `error: …`.
 - At every start the agent sets `adb_allowed_connection_time` to `0`. Android 10 would otherwise drop a key from
   `adb_keys` 7 days after its computer last connected, the installer's key included. `tools/install.sh --undo`

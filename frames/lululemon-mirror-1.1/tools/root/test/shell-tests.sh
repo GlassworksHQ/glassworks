@@ -380,6 +380,11 @@ if [ "$(id -u)" != 0 ]; then
   done
 fi
 
+# A name that isn't plain ASCII: the computer gets in all the same, listed by its key alone
+mirror; printf '%s José@PC\n' "${KB%% *}" >> "$T/adb/adb_keys"; agent
+eq "adb keys: a computer named José@PC is there too" "$(root_keys)" "$(sorted "$KI" "$KA" "${KB%% *}")"
+rm -rf "$T"
+
 # Allowed once
 mirror; ask "$FB" "$KB"; request once "$FB"
 eq "adb keys: Once is answered" "$(cat "$T/pub/adb-result")" "r1 ok once"

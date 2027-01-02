@@ -198,7 +198,6 @@ mirror11_adb_want() { # the key lines adbd should take, one per computer. ADB_BA
   for wf_ in "$BOOT/glassworks_adb_keys" "$ADB_KEYS"; do
     [ -f "$wf_" ] && [ ! -L "$wf_" ] || continue
     while IFS= read -r wk_ || [ -n "$wk_" ]; do
-      adb_line_ok "$wk_" || continue
       wp_=$(adb_fp "$wk_") || continue
       case "$wn_" in *" $wp_ "*) continue ;; esac
       wn_="$wn_$wp_ "
@@ -208,7 +207,7 @@ mirror11_adb_want() { # the key lines adbd should take, one per computer. ADB_BA
         [ ! -d "$APP_DATA" ] || ADB_BACK="$ADB_BACK $wp_"
         continue
       fi
-      printf '%s\n' "$wk_" || return 1
+      adb_line "$wk_" || return 1
     done < "$wf_"
   done
 }
