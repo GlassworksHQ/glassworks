@@ -441,6 +441,7 @@ internal fun View.bindHoldGesture(run: (() -> Unit)?) {
         if (ActionGestures.find(v)?.touching == true) {
             false
         } else {
+            v.clickLeavesField()
             run()
             true
         }

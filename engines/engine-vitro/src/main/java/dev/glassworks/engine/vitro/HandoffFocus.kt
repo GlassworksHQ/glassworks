@@ -50,6 +50,9 @@ internal class HandoffFocus(private val container: ViewGroup) {
         shut.clear()
     }
 
+    /** Opens [view] alone: it covers the rest, which stays shut until [open]. */
+    fun open(view: View) = shut.filter { it.view === view }.forEach { it.open(); shut.remove(it) }
+
     /** The focus goes back where it was, or to the page now in front (by touch only to what takes it by touch). */
     fun giveBack() {
         val was = focused ?: return

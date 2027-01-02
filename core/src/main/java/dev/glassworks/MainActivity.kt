@@ -2438,7 +2438,7 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
             overlays.any { (it.view as? IdleInterruption)?.interruptsIdle == true }, drawn = pageShown && !(usePanelLogin && !HaAuth.signedIn) && !FrontendUrls.isAuthorizePage(currentUrl, prefs.haBase))
         val armed = touchScreen && prefs.cornerHintArmed
         if (!armed && !cornerHintAdded) return
-        val due = CornerHint.due(touch = touchScreen, armed = armed, covered = taken || notes.up) // the notes have the same place
+        val due = CornerHint.due(touch = touchScreen, armed = armed, covered = taken || notes.up || dialogOpen) // the notes have the same place
         if (due && !cornerHintAdded) { root.addView(cornerHint, android.widget.FrameLayout.LayoutParams(-1, -1)); cornerHintAdded = true }
         if (due != cornerHint.isShowing) Log.i(TAG, "Corner hint: ${if (due) "shown" else "hidden"}")
         cornerHint.light = setupOverlay?.leftIn ?: SetupLight.BRAND
@@ -2448,6 +2448,9 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
     private val dashboardSeen = Runnable { syncCornerHint() }
 
     private var cornerHintAdded = false
+
+    /** The page has a dialog open: the corner hint lies over its name and its close button, and waits. */
+    private var dialogOpen = false
 
     private val notes by lazy {
         DashboardNotes(this, { root }, permissions, { glassworks.setupShards(this) }, glassworks.frame.wakeNeedsNotifications, ::restartProcess, ::syncCornerHint)
@@ -2778,6 +2781,7 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
 
     private val pageHost = object : PageHost {
         override fun onTyped() = typed()
+        override fun onDialog(open: Boolean) { dialogOpen = open; syncCornerHint() }
         private val assist get() = glassworks.runningPane("assist") as? AssistLauncher
         override val hasAssistPane: Boolean get() = assist != null
         override fun isAssistDevice(device: JSONObject): Boolean {

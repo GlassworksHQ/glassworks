@@ -144,6 +144,9 @@ enum class HaChange(val year: Int, val month: Int) {
     /** A calendar's day and week headers have the day of the month: "Thursday 12", "Thu 12". */
     CALENDAR_HEADER_DATES(2026, 11),
 
+    /** The header's + offers "Add device or integration"; before, "Add device", under a key of its own. */
+    ADD_DEVICE_OR_INTEGRATION(2026, 12),
+
     /** The calendar panel's wide picker uses end checkboxes and a filled create button. */
     CALENDAR_LIST_OPTIONS(2026, 12),
 

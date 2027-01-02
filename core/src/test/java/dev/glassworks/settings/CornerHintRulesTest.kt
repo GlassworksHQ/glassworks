@@ -73,4 +73,28 @@ class CornerHintRulesTest {
         assertFalse(p.cornerHintArmed)
     }
 
+
+    /** On a 480 dp panel the card covered most of the header: it's smaller there, with room for a finger all the same. */
+    @Test fun theCardIsSmallerOnASmallPanel() {
+        val activity = org.robolectric.Robolectric.buildActivity(android.app.Activity::class.java).setup().get()
+        val dp = activity.resources.displayMetrics.density
+        fun card(widthDp: Int, heightDp: Int): android.view.ViewGroup {
+            val hint = CornerHint(activity).apply { show(true) }
+            hint.measure(android.view.View.MeasureSpec.makeMeasureSpec((widthDp * dp).toInt(), android.view.View.MeasureSpec.EXACTLY), android.view.View.MeasureSpec.makeMeasureSpec((heightDp * dp).toInt(), android.view.View.MeasureSpec.EXACTLY))
+            return hint.getChildAt(1) as android.view.ViewGroup
+        }
+        fun gotIt(v: android.view.View): android.view.View? = if (v.isClickable) v else (v as? android.view.ViewGroup)?.let { g -> (0 until g.childCount).firstNotNullOfOrNull { gotIt(g.getChildAt(it)) } }
+        val large = card(960, 480)
+        for ((w, h) in listOf(480 to 480, 390 to 844)) {
+            val small = card(w, h)
+            assertTrue("$w: ${small.measuredWidth}", small.measuredWidth <= 264 * dp + 1 && small.measuredWidth < large.measuredWidth)
+            assertTrue("$w: ${small.measuredHeight} and ${large.measuredHeight}", small.measuredHeight < large.measuredHeight * 0.8f)
+            val button = gotIt(small)!!
+            assertTrue("a finger's room", button.measuredHeight >= 48 * dp - 1)
+            small.layout(0, 0, small.measuredWidth, small.measuredHeight)
+            val row = button.parent as android.view.ViewGroup
+            assertEquals("Got it at the row's end", row.width, button.right)
+            assertTrue("clear of the five dots", button.left >= (11 + 4 * 20 + 12) * dp)
+        }
+    }
 }

@@ -59,6 +59,12 @@ class CornerHintMockups {
         shot("corner-hint-s1-dark", dark = true, w = Mockup.W, h = Mockup.H, columns = 4)
     }
 
+    @Config(qualifiers = "w480dp-h480dp-mdpi")
+    @Test fun square() {
+        shot("corner-hint-square-light", dark = false, w = 480, h = 480, columns = 2)
+        shot("corner-hint-square-dark", dark = true, w = 480, h = 480, columns = 2)
+    }
+
     @Config(qualifiers = "w390dp-h844dp-port-xxhdpi")
     @Test fun phone() {
         shot("corner-hint-phone-light", dark = false, w = 1170, h = 2532, columns = 2)

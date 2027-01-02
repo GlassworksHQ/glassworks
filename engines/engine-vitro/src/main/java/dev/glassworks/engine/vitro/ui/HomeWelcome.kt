@@ -225,7 +225,7 @@ internal class HomeWelcomeBanner(context: Context, private val owner: VitroView,
         }
         button = HaButton(ctx, accent = false, small = true, filled = true).apply {
             setLabel(HaText.ui("ui.panel.home.banner.learn_more"))
-            setOnClickListener { welcome.learnMore() }
+            setGuardedClickListener { welcome.learnMore() }
         }
         listOf(icon, text, button).forEach(::addView)
         return true

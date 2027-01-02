@@ -47,14 +47,13 @@ import dev.glassworks.engine.vitro.ui.VitroAccess
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.span
 import dev.glassworks.engine.vitro.ui.VitroFonts
+import dev.glassworks.engine.vitro.ui.viewport
 import dev.glassworks.platform.Platform
 import dev.glassworks.ui.Inter
 import java.lang.ref.WeakReference
 import kotlin.math.max
 import kotlin.math.min
 import dev.glassworks.engine.vitro.ui.cssTypeface
-import dev.glassworks.engine.vitro.ui.displayHeightDp
-import dev.glassworks.engine.vitro.ui.displayWidthDp
 import dev.glassworks.engine.vitro.ui.displayWidthPx
 
 /**
@@ -65,8 +64,8 @@ import dev.glassworks.engine.vitro.ui.displayWidthPx
  * - **A `number` code** (any format but `text`): the field has HA's show/hide toggle, and under it HA's keypad of
  *   `ha-control-button`s, 56 px round (`--ha-border-radius-4xl`), 24 px apart in a 12 px padded grid, digits at
  *   `--ha-font-size-2xl`: 1–9, then a red Clear (`mdi:close`, disabled until something is typed), 0 and a green
- *   Submit (`mdi:check`). On a window at most 450 px tall the grid has six columns, Clear ending the first row. There
- *   is no footer: the keypad's Submit, Enter in the field, or the header's Close (cancel).
+ *   Submit (`mdi:check`). On a window at most 450 px tall the grid has six columns, Clear ending the first row. Where it
+ *   doesn't fit, it gets smaller ([KeypadFit]). There is no footer: the keypad's Submit, Enter in the field, or the header's Close (cancel).
  * - **A `text` code**: the field alone, and the footer's Cancel and Submit (`ha-button`s: plain, then filled).
  *
  * `ha-adaptive-dialog` decides the frame as the More Info sheet does ([MoreInfoSheet]): a 320 px dialog
@@ -196,17 +195,16 @@ internal class EnterCodeView(
     private val onCancel: () -> Unit,
 ) : FrameLayout(ctx.context) {
     private val theme = ctx.theme
-    private val screen = ctx.context.resources
 
     /** `ha-adaptive-dialog`'s dialog mode: not `(max-width: 870px), (max-height: 500px)`. */
-    val wide = screen.displayWidthDp > SHEET_MAX_WIDTH && screen.displayHeightDp > SHEET_MAX_HEIGHT
+    val wide = ctx.viewport.widthCss > SHEET_MAX_WIDTH && ctx.viewport.heightCss > SHEET_MAX_HEIGHT
     private val shadow = if (wide) DialogShadow(theme.dark, ctx.dp, DialogCorners.dialog(theme) * ctx.dp) else null
 
     /** `dialog-enter-code`'s `_narrow`: `(max-width: 450px), (max-height: 500px)`, where the field isn't focused. */
-    val autofocus = !(screen.displayWidthDp <= 450 || screen.displayHeightDp <= 500)
+    val autofocus = !(ctx.viewport.widthCss <= 450f || ctx.viewport.heightCss <= 500f)
 
     /** The keypad's columns: six on a window at most 450 px tall, else three. */
-    val columns = if (screen.displayHeightDp <= 450) 6 else 3
+    val columns = if (ctx.viewport.heightCss <= 450f) 6 else 3
 
     // Keep the title's extra height in CSS pixels until each edge is rounded.
     private val headerHeight = 20f + maxOf(48f, 1.2f * ctx.pageCssPx(PageSize.XL))
@@ -243,6 +241,10 @@ internal class EnterCodeView(
 
     /** The dialog (or sheet) itself, without the scrim. */
     val panel = CappedColumn(ctx)
+
+    /** The dialog's body, and the keypad in it (a number code only). */
+    private lateinit var body: LinearLayout
+    private var grid: KeypadGrid? = null
 
     /** How much of the window's height the dialog may take, and what it leaves free, px, with no keyboard open. */
     private var keepsFree = 1f to 0
@@ -294,17 +296,16 @@ internal class EnterCodeView(
         panel.addView(header, LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
 
         // The dialog's body: `0 --ha-space-6 --ha-space-6`.
-        val body = LinearLayout(ctx.context).apply {
+        body = LinearLayout(ctx.context).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_HORIZONTAL
-            val end = if (numeric) keypadTop + 80f * (12 / columns) else hintEnd
-            setPadding(ctx.span(0f, 24f), 0, ctx.span(0f, 24f), ctx.span(end, end + 24f))
         }
+        padBody(if (numeric) KeypadFit.FULL else null)
         body.addView(codeField(), LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, ctx.span(headerHeight, fieldEnd)).apply {
             bottomMargin = ctx.span(fieldEnd, hintEnd) // ha-input's bottom padding sits outside the material base.
         })
         if (numeric) {
-            body.addView(keypad(submitText), LinearLayout.LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT).apply {
+            body.addView(keypad(submitText).also { grid = it }, LinearLayout.LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT).apply {
                 topMargin = ctx.span(hintEnd, keypadTop)
             })
         }
@@ -338,7 +339,23 @@ internal class EnterCodeView(
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         val room = MeasureSpec.getSize(heightMeasureSpec) - paddingTop - paddingBottom
         makeRoom(room, keyboard = keyboardRoom.taken(MeasureSpec.getSize(widthMeasureSpec), room) && !numeric)
+        grid?.let { fitKeypad(it, MeasureSpec.getSize(widthMeasureSpec) - paddingLeft - paddingRight, room) }
         super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+    }
+
+    /** 0 and Submit always show: the keypad is as large as what the title and the field leave of the dialog in [width] x [room] allows. */
+    private fun fitKeypad(grid: KeypadGrid, width: Int, room: Int) {
+        val inside = (if (wide) panel.layoutParams.width else width) - 2 * ctx.span(0f, 24f)
+        val fit = KeypadFit.of(columns, 12 / columns, inside / ctx.dp, panel.cap(room) / ctx.dp - keypadTop)
+        if (fit == grid.fit) return
+        grid.fit = fit
+        padBody(fit)
+    }
+
+    /** `0 --ha-space-6 --ha-space-6`, under the keypad as [fit] has it; null: under the field. */
+    private fun padBody(fit: KeypadFit?) {
+        val end = if (fit != null) keypadTop + fit.down * (12 / columns) else hintEnd
+        body.setPadding(ctx.span(0f, 24f), 0, ctx.span(0f, 24f), ctx.span(end, end + (fit?.below ?: 24f)))
     }
 
     /**
@@ -525,7 +542,7 @@ internal class EnterCodeView(
     // ---- the keypad ----
 
     /** `.keypad`: HA's `BUTTONS` in its grid ([KeypadGrid]), each an `ha-control-button`. */
-    private fun keypad(submitText: String?): View {
+    private fun keypad(submitText: String?): KeypadGrid {
         val grid = KeypadGrid(ctx.context, columns, ExactOrigin.fraction(keypadTop * ctx.dp.toDouble()))
         for (value in KeypadGrid.order(columns)) {
             val key: View = when (value) {
@@ -648,8 +665,8 @@ internal class EnterCodeView(
 }
 
 /**
- * `.keypad`: a grid of [columns] equal cells, 56 px square, 24 px apart in 12 px of padding, as wide as its content. The
- * lengths are added up uncut and each edge is rounded once, as GeckoView does. HA's CSS grid places its keys ([order]).
+ * `.keypad`: a grid of [columns] equal cells, 56 px square, 24 px apart in 12 px of padding, as wide as its content, or smaller as
+ * [fit] says. The lengths are added up uncut and each edge is rounded once, as GeckoView does. HA's CSS grid places its keys ([order]).
  */
 @SuppressLint("ViewConstructor")
 internal class KeypadGrid(
@@ -657,9 +674,20 @@ internal class KeypadGrid(
 ) : ViewGroup(context) {
     private val dp = resources.displayMetrics.density.toDouble()
 
-    /** The left or top edge, px, of the key at [n] across or down. */
-    private fun start(n: Int, origin: Float = 0f): Int = ExactOrigin.snap(origin, (12 + n * 80) * dp)
-    private fun end(n: Int, origin: Float = 0f): Int = ExactOrigin.snap(origin, (68 + n * 80) * dp)
+    var fit = KeypadFit.FULL
+        set(value) {
+            if (field == value) return
+            field = value
+            requestLayout()
+        }
+
+    /** The left and right edges, px, of the key at [n] across, in the middle of its cell. */
+    private fun start(n: Int): Int = ExactOrigin.snap(0f, ((fit.across - fit.key) / 2.0 + n * fit.across.toDouble()) * dp)
+    private fun end(n: Int): Int = ExactOrigin.snap(0f, ((fit.across + fit.key) / 2.0 + n * fit.across.toDouble()) * dp)
+
+    /** The top and bottom edges of the key at [n] down. */
+    private fun top(n: Int): Int = ExactOrigin.snap(topFraction, ((fit.down - fit.key) / 2.0 + n * fit.down.toDouble()) * dp)
+    private fun bottom(n: Int): Int = ExactOrigin.snap(topFraction, ((fit.down + fit.key) / 2.0 + n * fit.down.toDouble()) * dp)
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         for (i in 0 until childCount) {
@@ -667,11 +695,11 @@ internal class KeypadGrid(
             val r = i / columns
             getChildAt(i).measure(
                 MeasureSpec.makeMeasureSpec(end(c) - start(c), MeasureSpec.EXACTLY),
-                MeasureSpec.makeMeasureSpec(end(r, topFraction) - start(r, topFraction), MeasureSpec.EXACTLY),
+                MeasureSpec.makeMeasureSpec(bottom(r) - top(r), MeasureSpec.EXACTLY),
             )
         }
         val rows = (childCount + columns - 1) / columns
-        setMeasuredDimension(ExactOrigin.roundHalfUp(columns * 80 * dp), ExactOrigin.snap(topFraction, rows * 80 * dp))
+        setMeasuredDimension(ExactOrigin.roundHalfUp(columns * fit.across * dp), ExactOrigin.snap(topFraction, rows * fit.down * dp))
     }
 
     override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
@@ -679,7 +707,7 @@ internal class KeypadGrid(
         for (i in 0 until childCount) {
             val c = i % columns
             val r = i / columns
-            getChildAt(i).layout(start(c), start(r, topFraction), end(c), end(r, topFraction))
+            getChildAt(i).layout(start(c), top(r), end(c), bottom(r))
         }
     }
 
