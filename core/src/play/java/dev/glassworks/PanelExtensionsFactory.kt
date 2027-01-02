@@ -105,6 +105,7 @@ private class BuiltIns(runtime: Glassworks) : ShardExtensions(runtime) {
             all = File(File(app.filesDir, ShardFiles.ROOT), b.id).let { it.deleteRecursively() || !it.exists() } && all
             if (KioskPrefs(app).screensaver == b.id) KioskPrefs(app).screensaver = ""
         }
+        all = deletePrefs(app, SENTINEL) && all
         return all
     }
 
