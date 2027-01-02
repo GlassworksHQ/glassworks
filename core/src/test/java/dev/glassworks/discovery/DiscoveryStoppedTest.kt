@@ -51,6 +51,27 @@ class DiscoveryStoppedTest {
     private fun listener() = await("a browse") { nsd.getDiscoveryListeners(HaUrls.SERVICE_TYPE)?.firstOrNull() }
     private fun resolver() = await("a resolve") { nsd.getResolveListeners(service)?.firstOrNull() }
 
+    /** "Use as an app instead" has just forgotten what was found: a question that was on its way may not bring it back. */
+    @Test fun whatItWasAskingAsItStoppedIsNotStored() {
+        val asked = java.util.concurrent.CountDownLatch(1)
+        val answer = java.util.concurrent.CountDownLatch(1)
+        val changed = LinkedBlockingQueue<String>()
+        val slow = object : HttpPoster by homeAssistant {
+            override fun getOrThrow(url: String, maxBytes: Int): Pair<Int, String> {
+                asked.countDown()
+                answer.await(10, TimeUnit.SECONDS)
+                return homeAssistant.get(url, maxBytes)
+            }
+        }
+        val d = HaDiscovery(app, slow) { url, _ -> changed += url }
+        d.setManual("http://192.0.2.10:8123") { _, _ -> }
+        assertTrue(asked.await(10, TimeUnit.SECONDS))
+        d.stopForGood()
+        answer.countDown()
+        assertNull(changed.poll(300, TimeUnit.MILLISECONDS))
+        org.junit.Assert.assertEquals("", dev.glassworks.KioskPrefs(app).haUrl)
+    }
+
     /** Android's callbacks come on a thread of its own: one that throws there ends the app. */
     private fun lateCallbacks(d: HaDiscovery) {
         d.start()

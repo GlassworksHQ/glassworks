@@ -29,6 +29,7 @@ internal class SearchScenes(private val context: Context, private val redraw: ()
         var bad = false
         var content: View? = null
         var seeks = false
+        var remedy: Button? = null
         var go: Button? = null
         val quiet = arrayOfNulls<Button>(QUIET)
     }
@@ -39,6 +40,7 @@ internal class SearchScenes(private val context: Context, private val redraw: ()
         val scene = SetupScene(context, title)
         private val body: TextView
         private val line: TextView
+        private val remedy: TextView
         private val go: TextView
         private val quiet: List<TextView>
 
@@ -48,6 +50,7 @@ internal class SearchScenes(private val context: Context, private val redraw: ()
             body = scene.sub("")
             content?.let(scene::content)
             line = scene.problem()
+            remedy = scene.link {}
             go = scene.primary("") {}
             quiet = List(QUIET) { scene.link {} }
             put(said)
@@ -57,6 +60,7 @@ internal class SearchScenes(private val context: Context, private val redraw: ()
             body.says(said.body)
             line.setTextColor(if (said.bad) Glass.ROSE else scene.ui.colors.mu)
             line.says(said.line)
+            remedy.leads(said.remedy)
             go.leads(said.go)
             quiet.forEachIndexed { i, v -> v.leads(said.quiet[i]) }
             val first = scene.ui.px(if (said.go == null) 14f else 8f)
@@ -111,6 +115,7 @@ internal class SearchScenes(private val context: Context, private val redraw: ()
     override fun seeks() { said.seeks = true }
     override fun trouble(dot: Boolean) = Unit // its plates are dark until a home is found
     override fun go(text: String, tap: () -> Unit) { said.go = Button(text, tap) }
+    override fun remedy(text: String, tap: () -> Unit) { said.remedy = Button(text, tap) }
     override fun quiet(text: String, tap: () -> Unit) { said.quiet[0] = Button(text, tap) }
     override fun quieter(text: String, tap: () -> Unit) { said.quiet[1] = Button(text, tap) }
     override fun more(title: String, items: List<SetupMore.Item>) = Unit // only the Wi-Fi step has more

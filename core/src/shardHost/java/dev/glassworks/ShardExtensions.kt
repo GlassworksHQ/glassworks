@@ -38,7 +38,12 @@ import dev.glassworks.shards.roomLight
  * (src/play, #2483). Each says how its Shards page, factory reset and Manage page go.
  */
 internal abstract class ShardExtensions(protected val runtime: Glassworks) : PanelExtensions {
-    protected val overlays = ShardOverlays { runtime.screen.intercom.show(it) }
+    /** Tells the running device's panes of a call on the screen. */
+    @Volatile private var tellCall: (Boolean) -> Unit = {}
+    protected val overlays = ShardOverlays {
+        runtime.screen.intercom.show(it)
+        tellCall(it)
+    }
     private val fullScreens = FullScreens()
     @Volatile protected var active: List<ShardPane> = emptyList()
     @Volatile private var microphone: ShardMicrophone? = null
@@ -101,6 +106,7 @@ internal abstract class ShardExtensions(protected val runtime: Glassworks) : Pan
 
     override fun panes(context: PaneContext, identity: () -> DeviceIdentity, voice: VoiceMicrophone?, homeAssistant: HomeAssistantLink): List<Pane> {
         val app = context.context
+        tellCall = { context.emit(dev.glassworks.pane.PanelEvent.CallShowing(it)) }
         return run(
             app,
             ShardServices(
@@ -202,6 +208,7 @@ internal abstract class ShardExtensions(protected val runtime: Glassworks) : Pan
             overlays.attach(this, {
                 ShardOverlays.androidQuiet(context) || runtime.panes.any { it is DoNotDisturb && it.doNotDisturb }
             }, { runtime.screen.wake(ScreenReason.SHARD) }, { hideMenu(); shardPanel.cameInFront() })
+            overlays.onUrgent = { page?.setUrgent(it) }
             shardPanel.page = page
             shardPanel.covered = covered
             fullScreens.attach(root) {
@@ -223,6 +230,8 @@ internal abstract class ShardExtensions(protected val runtime: Glassworks) : Pan
         }
 
         override val screensaverShowing: Boolean get() = display?.showing == true
+        override val coversScreen: Boolean get() = overlays.stageShowing || fullScreens.showing
+        override val urgentShowing: Boolean get() = overlays.urgentShowing()
         override fun takesTapOverIdle(x: Float, y: Float) = idleView?.takesTap(x, y) == true
 
         override fun bindIdle(prefs: KioskPrefs) {

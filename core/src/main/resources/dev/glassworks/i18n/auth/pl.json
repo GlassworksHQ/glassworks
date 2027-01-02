@@ -103,6 +103,8 @@
   "auth.denied.title": "Brak dostępu",
   "auth.denied.body": "Home Assistant nie zezwala teraz na to konto.",
   "auth.denied.reason": "Home Assistant nie zezwala na to konto: {reason}",
+  "auth.denied.inactive": "To konto jest wyłączone w Home Assistant.",
+  "auth.denied.local": "To konto działa tylko w sieci domowej.",
   "auth.denied.retry": "Spróbuj ponownie",
   "auth.denied.switch_account": "Użyj innego konta"
 }

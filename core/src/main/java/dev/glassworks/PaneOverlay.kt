@@ -32,11 +32,23 @@ interface PaneOverlay {
     /** The screen's state changed (on, off, dimmed). Main thread. */
     fun screenChanged() {}
 
+    /**
+     * Something under this layer must be seen and answered now: a shard's urgent [card] (a call), a notification's [view].
+     * One that covers it steps aside until it's gone, and then comes back as it was. A video pauses meanwhile. Main thread.
+     */
+    fun makeRoom(card: Boolean, view: Boolean) {}
+
     /** Back was pressed: true if this layer closed something of its own. Main thread. */
     fun back(): Boolean = false
 
     /** The activity is going away: let go of what the layer listens to. Main thread. */
     fun destroy() {}
+}
+
+/** A [PaneOverlay.view] that can have the whole screen: a finished timer, Assist, the video player, a notification's view. */
+interface CoversScreen {
+    /** It has the whole screen now. One that is only fading out has let go of it. Main thread. */
+    val coversScreen: Boolean
 }
 
 /** What the activity gives the overlays the app builds for it. */
@@ -69,6 +81,9 @@ interface OverlayHost {
 
     /** Closes the settings menu if it is open. Main thread. */
     fun hideMenu()
+
+    /** A layer took the whole screen or gave it back ([CoversScreen]), without [hideMenu]. Main thread. */
+    fun layersChanged() {}
 
     /** Opens More Info of [entityId] in the page, over whatever shows (a live activity's badge). Main thread. */
     fun openMoreInfo(entityId: String) {}

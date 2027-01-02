@@ -103,6 +103,8 @@
   "auth.denied.title": "Inte tillåtet",
   "auth.denied.body": "Home Assistant tillåter inte det här kontot just nu.",
   "auth.denied.reason": "Home Assistant tillåter inte det här kontot: {reason}",
+  "auth.denied.inactive": "Det här kontot är avstängt i Home Assistant.",
+  "auth.denied.local": "Det här kontot fungerar bara i ditt hemnätverk.",
   "auth.denied.retry": "Försök igen",
   "auth.denied.switch_account": "Använd ett annat konto"
 }

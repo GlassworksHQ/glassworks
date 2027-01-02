@@ -81,6 +81,141 @@ class VideoControllerTest {
         assertEquals(Phase.ERROR, hub.state.phase)
     }
 
+    private val paused = ready.copy(playWhenReady = false)
+    private fun plays() = engine.calls.count { it == "play" }
+
+    /** A call or a doorbell's view: the picture pauses, keeps the speaker from the music, and goes on once. */
+    @Test fun steppingAsidePausesAPictureAndItGoesOnOnce() {
+        c.play(clip)
+        engine.report(ready)
+        c.stepAside(true)
+        assertEquals("pause", engine.calls.last())
+        engine.report(paused)
+        assertEquals(Phase.PAUSED, hub.state.phase)
+        assertFalse("the music stays quiet", "speaker false" in out.log)
+        assertFalse("speaker and screen are still its own", "hold false" in out.log)
+        c.stepAside(true)
+        c.stepAside(false)
+        engine.report(ready)
+        c.stepAside(false)
+        assertEquals(1, plays())
+        assertEquals(Phase.PLAYING, hub.state.phase)
+        assertFalse("nothing live about a film", "live" in engine.calls)
+    }
+
+    @Test fun whatWasPausedStoppedOrReplacedMeanwhileStaysSo() {
+        // Paused before.
+        c.play(clip)
+        engine.report(ready)
+        c.toggle()
+        engine.report(paused)
+        c.stepAside(true); c.stepAside(false)
+        assertEquals("paused before", 0, plays())
+        // The screen went off, which pauses a picture for good.
+        c.play(clip)
+        engine.report(ready)
+        c.stepAside(true)
+        engine.report(paused)
+        out.log.clear()
+        c.pausePicture()
+        assertEquals("and lets go of both", listOf("speaker false", "hold false"), out.log)
+        c.stepAside(false)
+        assertEquals("the screen went off", 0, plays())
+        // Stopped.
+        c.play(clip)
+        engine.report(ready)
+        c.stepAside(true)
+        engine.report(paused)
+        c.stop()
+        c.stepAside(false)
+        assertEquals("stopped", 0, plays())
+        assertEquals(Phase.IDLE, hub.state.phase)
+        // Failed.
+        c.play(clip)
+        engine.report(ready)
+        c.stepAside(true)
+        engine.listener!!.failed("x", "y")
+        c.stepAside(false)
+        assertEquals("failed", 0, plays())
+        // Replaced: the new one waits, and it's the one that goes on.
+        c.play(clip)
+        engine.report(ready)
+        c.stepAside(true)
+        engine.report(paused)
+        c.play(clip.copy(title = "Another"))
+        engine.calls.clear()
+        engine.report(ready.copy(ready = false, buffering = true))
+        assertEquals("it may load", emptyList<String>(), engine.calls)
+        engine.report(ready)
+        assertEquals("but not play", listOf("pause"), engine.calls)
+        engine.report(paused)
+        c.stepAside(false)
+        assertEquals(1, plays())
+        assertEquals("Another", hub.state.item!!.title)
+    }
+
+    @Test fun aLiveStreamGoesOnWithWhatIsOnNowAndAudioNeverPauses() {
+        c.play(clip)
+        engine.report(ready.copy(live = true, durationMs = -1))
+        c.stepAside(true)
+        engine.report(paused.copy(live = true, durationMs = -1))
+        c.stepAside(false)
+        assertEquals(listOf("live", "play"), engine.calls.takeLast(2))
+
+        c.play(clip.copy(url = "https://cdn.example.com/episode.mp3"))
+        engine.report(ready.copy(hasVideo = false))
+        engine.calls.clear()
+        c.stepAside(true)
+        engine.report(ready.copy(hasVideo = false, durationMs = 61_000))
+        c.stepAside(false)
+        assertEquals(emptyList<String>(), engine.calls)
+    }
+
+    @Test fun aQuietClipWaitsSilentlyAndGetsItsFullDeadlineAfter() {
+        c.stepAside(true)
+        c.play(quiet)
+        engine.report(ready)
+        assertEquals("pause", engine.calls.last())
+        engine.report(paused)
+        assertEquals("never heard", 0f, engine.stream, 0f)
+        assertTrue("no time runs out under a call", timers.isEmpty())
+        c.stepAside(false)
+        assertEquals("play", engine.calls.last())
+        engine.report(ready)
+        assertEquals(15_000L, timers.single().first)
+        engine.report(ready.copy(pictureGeneration = hub.state.generation))
+        assertEquals(Phase.PLAYING, hub.state.phase)
+        assertEquals(1f, engine.stream, 0f)
+    }
+
+    @Test fun aSendersPauseAndResumeMeanwhileCount() {
+        val phone = FakeSession()
+        for (wanted in listOf(false, true)) {
+            c.cast.play(clip, phone, 1f, 1f)
+            engine.report(ready)
+            c.stepAside(true)
+            engine.report(paused)
+            c.cast.pause(phone)
+            if (wanted) c.cast.resume(phone)
+            assertEquals("not under the call", 0, plays())
+            c.stepAside(false)
+            assertEquals("$wanted", if (wanted) 1 else 0, plays())
+            engine.calls.clear()
+        }
+    }
+
+    @Test fun aPaneThatStartsMeanwhileKnowsIt() {
+        hub.stepAside(true)
+        val engine = FakeEngine()
+        val late = VideoController(engine, hub, out, main = { it() }, schedule = { _, _ -> {} })
+        hub.attach(late)
+        late.play(clip)
+        engine.report(ready)
+        assertEquals("pause", engine.calls.last())
+        hub.stepAside(false)
+        assertEquals("play", engine.calls.last())
+    }
+
     @Test fun thePictureCanWinAtTheDeadlineAndLosingItDoesNotRestartTheClock() {
         c.play(quiet)
         val expire = timers.single().second
