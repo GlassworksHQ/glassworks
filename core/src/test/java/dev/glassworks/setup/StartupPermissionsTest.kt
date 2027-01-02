@@ -58,19 +58,13 @@ class StartupPermissionsTest {
     /** The app starts: a run of its own. */
     private fun start(): StartupPermissions {
         activity = Robolectric.buildActivity(Activity::class.java).setup().get()
-        return StartupPermissions(activity, 1, { true }, panes, { shards }, { now }, { clock })
+        return StartupPermissions(activity, 1, { true }, panes, { shards }, { now })
     }
     private var panes: () -> List<PaneDefinition> = { listOf(voice, camera) }
-    private var clock = 0L
 
     /** Android has recorded a no, and not yet for good. */
     private fun rationale(permission: String, yes: Boolean) = shadowOf(app.packageManager).setShouldShowRequestPermissionRationale(permission, yes)
-    /** Somebody took [ms] over the question; Android alone is back at once. */
-    private fun StartupPermissions.denied(vararg permissions: String, ms: Long = 3_000) {
-        clock += ms
-        result(permissions, IntArray(permissions.size) { PackageManager.PERMISSION_DENIED })
-    }
-    private fun StartupPermissions.notShown(vararg permissions: String) = denied(permissions = permissions, ms = 80)
+    private fun StartupPermissions.denied(vararg permissions: String) = result(permissions, IntArray(permissions.size) { PackageManager.PERMISSION_DENIED })
     private val asked get() = shadowOf(activity).lastRequestedPermission?.requestedPermissions?.toList()
 
     /** A shard's camera, with the Camera pane off: that took the no back at every look, and the card never closed. */
@@ -215,16 +209,11 @@ class StartupPermissionsTest {
         assertTrue(SetupPrefs(app).refusedPermissions.isEmpty())
     }
 
-    /** Denied for good, Android shows nothing: another start would only repeat that. */
-    @Test fun whatAndroidNoLongerAsksAboutIsNotAskedAtEachStart() {
-        SetupPrefs(app).explainsPermissions = false
-        start().run { askPlain(); assertEquals(listOf(mic), asked); notShown(mic) }
-        assertEquals(setOf(mic), SetupPrefs(app).refusedPermissions)
-        start().run { askPlain(); assertEquals(null, asked) }
-    }
-
-    /** One Back says nothing. The second, a start later, is a no, as putting it off twice is. */
-    @Test fun closedAtTwoStartsItIsANo() {
+    /**
+     * One Back says nothing. The second, a start later, is a no, as putting it off twice is. What Android no longer shows looks
+     * the same from here, so it's asked for at two starts, where nobody sees it, and then no more.
+     */
+    @Test fun closedOrNotShownAtTwoStartsItIsANo() {
         SetupPrefs(app).explainsPermissions = false
         start().run { askPlain(); denied(mic) }
         assertEquals("one Back", emptySet<String>(), SetupPrefs(app).refusedPermissions)
@@ -242,13 +231,29 @@ class StartupPermissionsTest {
         assertEquals(emptySet<String>(), SetupPrefs(app).refusedPermissions)
     }
 
-    @Test @Config(sdk = [29]) fun afterANoForGoodAPaneTurnedOnAgainAsksOnceAndNotAtEachStart() {
+    @Test @Config(sdk = [29]) fun afterANoForGoodAPaneTurnedOnAgainAsksTwiceAndNotAtEachStart() {
         SetupPrefs(app).explainsPermissions = false
         start().run { askPlain(); rationale(mic, true); denied(mic) }
         start().run { watch(); voice.switch.on = false; voice.switch.on = true; unwatch() }
         rationale(mic, false)
-        start().run { askPlain(); assertEquals(listOf(mic), asked); notShown(mic) }
+        start().run { askPlain(); assertEquals(listOf(mic), asked); denied(mic) }
+        start().run { askPlain(); assertEquals("one unclear answer isn't a no", listOf(mic), asked); denied(mic) }
         start().run { askPlain(); assertEquals(null, asked) }
+    }
+
+    /** Another language with the question up: the answer comes to an activity that didn't ask. */
+    @Test fun anAnswerToTheActivityBeforeIsOnlyTakenWhenItIsAYes() {
+        SetupPrefs(app).run { explainsPermissions = false; closedPermissions = setOf(mic) }
+        for (reason in listOf(false, true)) {
+            start().run { askPlain(); assertEquals(listOf(mic), asked) }
+            rationale(mic, reason)
+            start().run { denied(mic); askPlain(); assertEquals("answered in this run", null, asked) }
+            assertEquals("nothing's written down", emptySet<String>(), SetupPrefs(app).refusedPermissions)
+            rationale(mic, false)
+        }
+        SetupPrefs(app).refusedPermissions = setOf(mic)
+        start().result(arrayOf(mic), intArrayOf(PackageManager.PERMISSION_GRANTED))
+        assertEquals(emptySet<String>(), SetupPrefs(app).run { refusedPermissions + closedPermissions })
     }
 
     // ---- location: precise only together with approximate, and approximate alone helps nobody
@@ -325,7 +330,7 @@ class StartupPermissionsTest {
         rationale(fine, true)
         start().run { askPlain(); assertEquals("Android knows it", null, asked) }
         rationale(fine, false)
-        start().run { askPlain(); assertEquals("nor later, once it's for good", null, asked) }
+        start().run { askPlain(); assertEquals("nor at a later start, once it's for good", null, asked) }
         saved(setOf(fine, coarse))
         start().run { askPlain(); assertEquals("asked about both", null, asked) }
         shadowOf(app).denyPermissions(scan)
@@ -336,6 +341,18 @@ class StartupPermissionsTest {
         shadowOf(app).grantPermissions(scan, coarse)
         saved(setOf(fine))
         start().run { askPlain(); assertEquals("they chose approximate", null, asked) }
+    }
+
+    /**
+     * A second no, for good before this version first looked, can't be told from the old denial: it's taken back too. Android shows
+     * nobody a question then, and after two starts it isn't asked for anymore.
+     */
+    @Test fun aNoForGoodTakenBackComesToNobodysEyes() {
+        withProxy()
+        SetupPrefs(app).refusedPermissions = setOf(fine)
+        repeat(2) { start().run { askPlain(); assertEquals(listOf(fine, coarse), asked); denied(fine, coarse) } }
+        assertEquals(setOf(fine, coarse), SetupPrefs(app).refusedPermissions)
+        start().run { askPlain(); assertEquals(null, asked) }
     }
 
     @Test @Config(sdk = [30]) fun onAndroid11EveryNoWasSomebodys() {

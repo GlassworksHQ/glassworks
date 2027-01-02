@@ -8,7 +8,6 @@ import android.Manifest
 import android.app.Activity
 import android.content.SharedPreferences
 import android.content.pm.PackageManager
-import android.os.SystemClock
 import dev.glassworks.pane.PaneDefinition
 import dev.glassworks.pane.permissionsToAsk
 import dev.glassworks.platform.PermissionAnswer
@@ -28,7 +27,6 @@ class StartupPermissions(
     /** What the app wants whatever panes are on: notifications, and what its shards use. */
     private val own: () -> List<String>,
     private val now: () -> Long = System::currentTimeMillis,
-    private val clock: () -> Long = SystemClock::elapsedRealtime,
 ) {
     private val asks = PermissionAsks(SetupPrefs(activity), startedAt = now())
 
@@ -43,9 +41,8 @@ class StartupPermissions(
     var asking = false
         private set
 
-    /** What Android knew a no to already as the open question came, and whether the card led to it. */
-    private var noBefore = emptySet<String>()
-    private var askedAt = 0L
+    /** What Android knew a no to already as the open question came (null: this activity has none open), and whether the card led to it. */
+    private var noBefore: Set<String>? = null
     private var explained = false
 
     /** A first setup begins: what it needs is explained once it's over. */
@@ -125,7 +122,6 @@ class StartupPermissions(
         // Also where approximate location is allowed already.
         val toAsk = if (Platform.preciseLocationNeedsApproximate && FINE in permissions && COARSE !in permissions && COARSE in declared) permissions + COARSE else permissions
         noBefore = toAsk.filter(activity::shouldShowRequestPermissionRationale).toSet()
-        askedAt = clock()
         activity.requestPermissions(toAsk.toTypedArray(), requestCode)
     }
 
@@ -137,11 +133,16 @@ class StartupPermissions(
 
     /**
      * Android's answer. A denial is somebody's no, a question that was closed, or none that was shown ([PermissionAnswer]). A no
-     * lasts, and so does one that Android no longer asks about: another start would only repeat it. Closed once says nothing.
-     * Closed a second time it's a no, as putting it off twice on the card is: else it would come at every start.
+     * lasts. The other two look alike, and once they say nothing. The second time they're a no, as putting it off twice on the
+     * card is: else a closed question would come at every start, and one that Android no longer shows would be asked for at each.
+     *
+     * The activity may have been made again with the question up (another language): what's allowed then is, and a denial, of
+     * which nothing is known, isn't written down.
      */
     fun result(permissions: Array<out String>, results: IntArray) {
         asking = false
+        val before = noBefore
+        noBefore = null
         val said = permissions.zip(results.toList())
         answered += said.map { it.first }
         val grantedNow = said.filter { it.second == PackageManager.PERMISSION_GRANTED }.map { it.first }
@@ -149,10 +150,10 @@ class StartupPermissions(
             allowed += grantedNow
             asks.forget(grantedNow)
         }
+        if (before == null) return
         val denied = said.filter { it.second != PackageManager.PERMISSION_GRANTED }.map { it.first }
-        val took = clock() - askedAt
         val (closed, no) = denied.partition {
-            PermissionAnswer.of(it in noBefore, activity.shouldShowRequestPermissionRationale(it), took) == PermissionAnswer.CLOSED && it !in asks.closedBefore
+            PermissionAnswer.of(it in before, activity.shouldShowRequestPermissionRationale(it), shown = true) == PermissionAnswer.CLOSED && it !in asks.closedBefore
         }
         asks.closed(closed)
         asks.refuse(no)

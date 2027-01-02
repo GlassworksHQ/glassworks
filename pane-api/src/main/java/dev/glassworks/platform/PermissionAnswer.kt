@@ -6,7 +6,7 @@ package dev.glassworks.platform
 
 /**
  * What a denial of Android's for one permission was. It says "denied" for all three, and only
- * `shouldShowRequestPermissionRationale` before and after, and the time it took, tell them apart.
+ * `shouldShowRequestPermissionRationale` before and after, and whether a question was on the screen, tell them apart.
  */
 enum class PermissionAnswer {
     /** Somebody said no. */
@@ -26,16 +26,13 @@ enum class PermissionAnswer {
          * [before] and [after]: whether Android said that a reason would help, which it only does after the first real no. The
          * second it takes for good and says so no more; where it still does, the question was closed
          * ([PlatformApi.secondNoIsForGood]). On Android 6 to 9 Back is a no to Android as well. Without either, nothing was
-         * recorded: closed, or not even shown, and then the answer is there before anybody could have given it, [tookMs].
+         * recorded: closed, or not even [shown].
          */
-        fun of(before: Boolean, after: Boolean, tookMs: Long, platform: PlatformApi = Platform): PermissionAnswer = when {
+        fun of(before: Boolean, after: Boolean, shown: Boolean, platform: PlatformApi = Platform): PermissionAnswer = when {
             before -> if (!after || !platform.secondNoIsForGood) NO else CLOSED
             after -> NO
-            tookMs < SHOWN_MS -> NOT_SHOWN
-            else -> CLOSED
+            shown -> CLOSED
+            else -> NOT_SHOWN
         }
-
-        /** Less than it takes Android to draw its question and somebody to close it. */
-        const val SHOWN_MS = 500L
     }
 }

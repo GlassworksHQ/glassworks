@@ -2801,7 +2801,10 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput, dev.gla
             if (grantResults.isNotEmpty() && grantResults.all { it == PackageManager.PERMISSION_GRANTED } && !wifiSetupLocked()) glassworks.setupHotspot?.ask()
             refreshSetup()
         }
-        if (requestCode == REQ_TAP) taps.result(permissions, grantResults)
+        if (requestCode == REQ_TAP) {
+            taps.result(permissions, grantResults)
+            refreshSetup() // also an answer to the activity before this one
+        }
         if (requestCode == REQ_STARTUP) this.permissions.result(permissions, grantResults)
         if (requestCode == REQ_GECKO) {
             val cb = pendingAndroidPermission
