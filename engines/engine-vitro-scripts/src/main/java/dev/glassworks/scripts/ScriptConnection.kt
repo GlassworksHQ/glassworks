@@ -30,9 +30,12 @@ class ScriptConnection(context: Context, private val service: Class<out ScriptSe
         val came = CountDownLatch(1)
         val bound = AtomicBoolean(true)
         @Volatile var binder: IBinder? = null
+
+        /** Its process was told to end. */
+        @Volatile var ending = false
         override fun onServiceConnected(name: ComponentName, service: IBinder) { binder = service; came.countDown() }
         /** The process is gone, which the next call finds. Bound any longer, Android would start an empty one in its place. */
-        override fun onServiceDisconnected(name: ComponentName) = release(this)
+        override fun onServiceDisconnected(name: ComponentName) = Thread({ release(this) }, "scripts-gone").start()
         override fun onNullBinding(name: ComponentName) = came.countDown()
         override fun onBindingDied(name: ComponentName) { came.countDown(); release(this) }
     }
@@ -72,11 +75,17 @@ class ScriptConnection(context: Context, private val service: Class<out ScriptSe
         val nothing = Parcel.obtain()
         runCatching { mine.binder?.transact(Wire.END, nothing, null, IBinder.FLAG_ONEWAY) }
         nothing.recycle()
+        mine.ending = true
         close()
     }
 
-    /** Whole before anybody asks for the next one: let go of after that, Android ends the new process as one nobody needs. */
+    /**
+     * Whole before anybody asks for the next one: let go of after that, Android ends the new process as one nobody needs. And of one that has
+     * ended only when Android has cleared it away: Android 8 loses count otherwise, and starts none any more for as long as the app runs.
+     * Waits for that, so never on the main thread.
+     */
     private fun release(mine: Held): Unit = synchronized(this) {
+        if (mine.bound.get() && (mine.ending || mine.binder?.pingBinder() == false)) SystemClock.sleep(CLEARED_MS)
         if (held === mine) held = null
         if (mine.bound.compareAndSet(true, false)) runCatching { app.unbindService(mine) }
         mine.came.countDown()
@@ -86,6 +95,9 @@ class ScriptConnection(context: Context, private val service: Class<out ScriptSe
         /** Before Android 10 the main thread has to hear of it first, and may be busy with a page. */
         const val START_MS = 10_000L
         const val ANEW_MS = 300L
+
+        /** Android hears of a process's end a few milliseconds after the app, later on a busy panel, and starts another in its place after a second. */
+        const val CLEARED_MS = 250L
 
         /** As important as the app that waits for it: on a busy device it starts in a third of the time, and scrolling is no worse for it. */
         const val FLAGS = BIND_AUTO_CREATE or BIND_IMPORTANT

@@ -33,11 +33,15 @@ class ScriptServiceTest {
     private class System(base: Context) : ContextWrapper(base) {
         val bound = ArrayList<ServiceConnection>()
         val asked = ArrayList<Pair<String?, Int>>()
+        class Process : Binder() { @Volatile var lives = true; override fun pingBinder() = lives }
+        val process = Process()
+        @Volatile var letGoAt = -1L
+        @Volatile var letGoBy: Thread? = null
         override fun getApplicationContext(): Context = this
         override fun bindService(service: Intent, conn: ServiceConnection, flags: Int): Boolean {
             bound += conn
             asked += service.action to flags
-            conn.onServiceConnected(ComponentName("dev.glassworks", "ScriptService"), Binder())
+            conn.onServiceConnected(ComponentName("dev.glassworks", "ScriptService"), process)
             return true
         }
         /** From Android 10 on: its word comes on a thread of the caller's choice. */
@@ -49,7 +53,7 @@ class ScriptServiceTest {
             return true
         }
         var direct = 0
-        override fun unbindService(conn: ServiceConnection) { check(bound.remove(conn)) { "it isn't bound" } }
+        override fun unbindService(conn: ServiceConnection) { letGoBy = Thread.currentThread(); check(bound.remove(conn)) { "it isn't bound" }; letGoAt = android.os.SystemClock.uptimeMillis() }
     }
 
     @Test fun `the process stays while another connection uses it`() {
@@ -67,6 +71,8 @@ class ScriptServiceTest {
         val connection = ScriptConnection(system)
         assertNotNull(connection.open())
         system.bound.single().onServiceDisconnected(name)
+        val end = java.lang.System.nanoTime() + 5_000_000_000
+        while (system.bound.isNotEmpty() && java.lang.System.nanoTime() < end) Thread.sleep(2)
         assertEquals(0, system.bound.size)
         connection.close()
         assertNotNull(connection.open())
@@ -75,6 +81,21 @@ class ScriptServiceTest {
         assertEquals("each time by another name, or Android gives the old engine back", 2, system.asked.map { it.first }.distinct().size)
         for ((_, flags) in system.asked) assertEquals("started for it, and as important as the app", Context.BIND_AUTO_CREATE or Context.BIND_IMPORTANT, flags)
         assertEquals("the main thread may be busy with the page", if (android.os.Build.VERSION.SDK_INT >= 29) 2 else 0, system.direct)
+    }
+
+    /** Android 8 that's told before it has noticed the end itself starts no process for anybody any more. */
+    @Test fun `of a process that has ended it lets go a moment later, and never on the main thread`() {
+        val system = System(RuntimeEnvironment.getApplication())
+        val connection = ScriptConnection(system)
+        connection.open()
+        system.process.lives = false
+        val from = android.os.SystemClock.uptimeMillis() // Robolectric's clock: a wait only moves it on
+        system.bound.single().onServiceDisconnected(name)
+        val end = java.lang.System.nanoTime() + 5_000_000_000
+        while (system.letGoAt < 0 && java.lang.System.nanoTime() < end) Thread.sleep(2)
+        assertEquals(0, system.bound.size)
+        assertTrue("${system.letGoAt - from} ms", system.letGoAt - from >= 250)
+        assertFalse("another thread waits for that", system.letGoBy === Thread.currentThread())
     }
 
     @Test fun `when the process ends for one page, the other has let go of it before anybody asks for the next`() {
