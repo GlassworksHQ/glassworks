@@ -225,10 +225,23 @@ export function release(id: string) {
   kept.delete(id);
 }
 export function forget(id: string) {
+  dropTabKey(id);
   try {
     for (const start of [prefix, otherPrefix, opened]) localStorage.removeItem(start + id);
     localStorage.removeItem(opened + id + unsure);
     window.dispatchEvent(new Event('kiln-receipt'));
+  } catch {
+    /* browser storage blocked */
+  }
+}
+/** Clears all saved shared-reply keys from this browser and tab ("Forget all"). */
+export function forgetShared() {
+  dropTabKey();
+  try {
+    for (let i = localStorage.length - 1; i >= 0; i--) {
+      const name = localStorage.key(i);
+      if (name?.startsWith(opened)) localStorage.removeItem(name);
+    }
   } catch {
     /* browser storage blocked */
   }
@@ -455,42 +468,31 @@ export async function sendOriginal(
 }
 
 /**
- * The link in a mail, or a reply already opened on this browser: the report it is about, the link's secret when
- * opened from mail, its short mark, and this browser's own key once it was used here.
+ * The link in a mail, or this tab's reloaded reply: the report it is about, the link's secret when opened from
+ * mail, and this browser's own key once it was used here.
  */
 export interface MailLink {
   id: string;
   token?: string;
-  mark?: string;
   key?: string;
   /** The key the link was used with when no answer came. Only using the link again tells whether it works. */
   pending?: string;
 }
-/** A reply opened from an email link in this browser, while its link can still be good. Never holds the link's token. */
-export interface SavedShared {
-  id: string;
-  frame: string;
-  until: number;
-}
 /** Which mail a key came with. Too short a piece of the link to open anything. */
 const mark = (token: string) => token.slice(-8);
 const isValidId = (id: string) => /^[a-f0-9]{32}$/.test(id);
-const sharedHash = (id: string) => '#shared=' + id;
+/** This tab's reader key for surviving a reload. Other tabs don't see it, and it goes away with the tab. */
+const tabOpened = 'kiln:shared-reply:tab';
 /** How long this browser may keep a reader key: no longer than the link itself is good. */
 const linkUntil = (r: Pick<SharedReply, 'expires'>) => {
   const end = Number(r.expires);
   return end > 0 ? Math.min(end, Date.now() + linkLife) : Date.now() + linkLife;
 };
-function setSharedHash(id: string) {
-  const next = sharedHash(id);
-  if (location.hash !== next) history.replaceState(history.state, '', location.pathname + location.search + next);
-}
 
 interface StoredShared {
   mark?: unknown;
   key?: unknown;
   until?: unknown;
-  frame?: unknown;
 }
 function readSaved(name: string): StoredShared | null {
   try {
@@ -499,58 +501,56 @@ function readSaved(name: string): StoredShared | null {
     return null;
   }
 }
-/** Drops expired or damaged shared-reply entries and returns the valid ones still within their link lifetime. */
-function sweepShared(): { id: string; pending: boolean; mark?: string; key: string; until: number; frame?: string }[] {
-  const valid: { id: string; pending: boolean; mark?: string; key: string; until: number; frame?: string }[] = [];
+/** This browser's keys to replies that can still be there, gated by the mail's link. All expired or damaged ones go. */
+function sharedKeys(id: string, token: string): Pick<MailLink, 'key' | 'pending'> {
+  const found: Pick<MailLink, 'key' | 'pending'> = {};
   try {
     for (let i = localStorage.length - 1; i >= 0; i--) {
       const name = localStorage.key(i);
       if (!name?.startsWith(opened)) continue;
-      const rest = name.slice(opened.length);
-      const pending = rest.endsWith(unsure);
-      const id = pending ? rest.slice(0, -unsure.length) : rest;
       const saved = readSaved(name);
-      const until = Number(saved?.until);
-      if (!isValidId(id) || !saved || !digest(saved.key) || !(until > Date.now())) {
-        localStorage.removeItem(name);
-        continue;
-      }
-      valid.push({
-        id,
-        pending,
-        mark: typeof saved.mark === 'string' ? saved.mark : undefined,
-        key: saved.key,
-        until,
-        frame: typeof saved.frame === 'string' ? saved.frame : undefined,
-      });
+      if (!saved || !digest(saved.key) || !(Number(saved.until) > Date.now())) localStorage.removeItem(name);
+      // A newer mail has a new link, and this browser keeps the key of the one it opened last.
+      else if (!token || saved.mark !== mark(token)) continue;
+      else if (name === opened + id) found.key = saved.key;
+      else if (name === opened + id + unsure) found.pending = saved.key;
     }
   } catch {
     /* browser storage blocked */
   }
-  return valid;
-}
-/** This browser's keys to replies that can still be there. All others go. */
-function sharedKeys(id: string, token: string): Pick<MailLink, 'key' | 'pending'> {
-  const found: Pick<MailLink, 'key' | 'pending'> = {};
-  for (const item of sweepShared()) {
-    // A newer mail has a new link, and this browser keeps the key of the one it opened last.
-    if (item.id !== id || item.mark !== mark(token)) continue;
-    if (item.pending) found.pending = item.key;
-    else found.key = item.key;
-  }
   return found;
 }
-/** Replies opened from email links in this browser whose links have not expired. */
-export function sharedReplies(): SavedShared[] {
-  return sweepShared()
-    .filter((item) => !item.pending)
-    .map((item) => ({ id: item.id, frame: item.frame ?? noFrame, until: item.until }))
-    .sort((a, b) => b.until - a.until);
-}
-function keepKey(name: string, link: MailLink, key: string, until: number, frame?: string) {
+function readTabKey(): { id: string; key: string; until: number } | undefined {
   try {
-    const m = link.token ? mark(link.token) : link.mark;
-    localStorage.setItem(opened + name, JSON.stringify({ ...(m ? { mark: m } : {}), key, until, ...(frame ? { frame } : {}) }));
+    const saved = JSON.parse(sessionStorage.getItem(tabOpened) ?? 'null') as { id?: unknown; key?: unknown; until?: unknown } | null;
+    const until = Number(saved?.until);
+    if (!saved || typeof saved.id !== 'string' || !isValidId(saved.id) || !digest(saved.key) || !(until > Date.now())) {
+      sessionStorage.removeItem(tabOpened);
+      return;
+    }
+    return { id: saved.id, key: saved.key, until };
+  } catch {
+    return;
+  }
+}
+function keepTabKey(id: string, key: string, until: number) {
+  try {
+    sessionStorage.setItem(tabOpened, JSON.stringify({ id, key, until }));
+  } catch {
+    /* it stays on this page */
+  }
+}
+export function dropTabKey(id?: string) {
+  try {
+    if (!id || readTabKey()?.id === id) sessionStorage.removeItem(tabOpened);
+  } catch {
+    /* browser storage blocked */
+  }
+}
+function keepKey(name: string, link: MailLink, key: string, until: number) {
+  if (!link.token) return;
+  try {
+    localStorage.setItem(opened + name, JSON.stringify({ mark: mark(link.token), key, until }));
   } catch {
     /* it stays on this page */
   }
@@ -564,39 +564,41 @@ function dropKey(name: string) {
 }
 
 /**
- * The link in the address, if it is one. An email link (`#open=...`) leaves the address bar at once so the token
- * isn't bookmarked or shared; a reloaded opened reply (`#shared=<id>`) carries only the report's id.
+ * The link in the address, if it is one, or this tab's reloaded reply from sessionStorage. An email link (`#open=...`)
+ * leaves the address bar at once so the token isn't bookmarked or shared.
  */
 export function takeLink(): MailLink | undefined {
   const [, token = '', id = ''] = /^#open=(([a-f0-9]{32})[a-f0-9]{48})$/.exec(location.hash) ?? [];
+  const keys = sharedKeys(id, token);
   if (token) {
-    const keys = sharedKeys(id, token);
+    dropTabKey();
     history.replaceState(history.state, '', location.pathname + location.search);
-    return { id, token, mark: mark(token), ...keys };
+    return { id, token, ...keys };
   }
-  const valid = sweepShared();
-  const [, sharedId = ''] = /^#shared=([a-f0-9]{32})$/.exec(location.hash) ?? [];
-  if (!sharedId) return;
-  const saved = valid.find((item) => !item.pending && item.id === sharedId);
-  return saved ? { id: sharedId, mark: saved.mark, key: saved.key } : { id: sharedId };
+  if (location.hash) return;
+  const saved = readTabKey();
+  return saved ? { id: saved.id, key: saved.key } : undefined;
 }
 
 export async function readShared(link: MailLink, signal: AbortSignal) {
   try {
     const r = (await (await ask('link', link.key, signal)).json()) as SharedReply;
+    if (signal.aborted) return r;
     if (r.id !== link.id) throw new HandoffError(502);
     const until = linkUntil(r);
-    if (until > Date.now() && link.key) {
-      keepKey(link.id, link, link.key, until, r.frame);
-      setSharedHash(link.id);
+    if (until > Date.now() && link.key && !dropped.has(link.id)) {
+      if (link.token) keepKey(link.id, link, link.key, until);
+      keepTabKey(link.id, link.key, until);
     } else {
       dropKey(link.id);
+      dropTabKey(link.id);
     }
     return r;
   } catch (e) {
-    if (e instanceof HandoffError && e.status === 410) {
+    if (!signal.aborted && e instanceof HandoffError && e.status === 410) {
       delete link.key;
       dropKey(link.id);
+      dropTabKey(link.id);
     }
     throw e;
   }
@@ -612,21 +614,23 @@ export async function openLink(link: MailLink, signal: AbortSignal) {
   keepKey(link.id + unsure, link, key, Date.now() + linkLife);
   try {
     const r = (await (await ask('link', key, signal, { token: link.token })).json()) as SharedReply;
+    if (signal.aborted) return r;
     if (r.id !== link.id) throw new HandoffError(502);
     // A link opens nothing after its week, however long the report stays.
     const until = linkUntil(r);
-    if (until > Date.now()) {
-      keepKey(link.id, link, key, until, r.frame);
-      setSharedHash(link.id);
+    if (until > Date.now() && !dropped.has(link.id)) {
+      keepKey(link.id, link, key, until);
+      keepTabKey(link.id, key, until);
     } else {
       dropKey(link.id);
+      dropTabKey(link.id);
     }
     link.key = key;
     delete link.pending;
     dropKey(link.id + unsure);
     return r;
   } catch (e) {
-    if (e instanceof HandoffError && e.status === 410) {
+    if (!signal.aborted && e instanceof HandoffError && e.status === 410) {
       delete link.pending;
       dropKey(link.id + unsure);
     }
