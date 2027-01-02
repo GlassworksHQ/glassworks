@@ -71,7 +71,7 @@ class ManageAboutStarTest {
         assertEquals(303, b.post(path, form).status)
         assertEquals(1, f.optimizeRequests)
         f.attempted = true
-        assertTrue("still isn’t optimized. Try again later." in b.get("/about").text())
+        assertTrue("still isn't optimized. Try again later." in b.get("/about").text())
         f.canOptimize = false
         assertFalse(path in b.get("/about").text())
         b.post(path, form)

@@ -97,6 +97,9 @@ interface PanelExtensions {
     /** Android permissions the running extensions need, asked for with the panes' (`permissionsToAsk`). None by default. */
     fun permissions(): List<String> = emptyList()
 
+    /** Android has just allowed the app something. Main thread. */
+    fun permissionGranted() {}
+
     /** What the voice assistant does now changed ([Glassworks.voiceState]'s words). Any thread. */
     fun voiceChanged(state: String) {}
 

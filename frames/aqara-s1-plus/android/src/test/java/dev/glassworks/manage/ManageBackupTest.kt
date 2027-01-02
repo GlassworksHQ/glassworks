@@ -242,12 +242,11 @@ class ManageBackupTest {
 
     @Test fun aFileThatIsNoBackupIsRefused() {
         for (bad in listOf("", "{}", "[]", "not json", "[".repeat(200_000), "{\"glassworks\":\"other\"}", " ".repeat(SettingsBackup.MAX_BYTES + 1))) {
-            val r = upload(bad)
-            assertEquals(422, r.status)
+            val r = b.follow(upload(bad))
             assertTrue("isn&#39;t a Glassworks backup" in r.text() || "isn't a Glassworks backup" in r.text())
         }
-        assertTrue("newer version" in upload("{\"glassworks\":\"settings-backup\",\"format\":2}").text())
-        assertEquals("another field", 422, upload(download(), field = "other").status)
+        assertTrue("newer version" in b.follow(upload("{\"glassworks\":\"settings-backup\",\"format\":2}")).text())
+        assertTrue("another field", "role=\"alert\"" in b.follow(upload(download(), field = "other")).text())
         assertFalse("nothing waits", "class=\"bkr\"" in page())
     }
 

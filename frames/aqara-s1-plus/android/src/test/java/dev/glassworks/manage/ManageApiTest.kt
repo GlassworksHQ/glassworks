@@ -216,15 +216,22 @@ class ManageApiTest {
         assertEquals(listOf("http://192.0.2.10:8123", "http://192.0.2.10:8123", "http://192.0.2.11:8123"), f.userChecks.toList())
     }
 
-    @Test fun aRefusedTokenIsKeptAsRefusedForTenSeconds() {
-        f.refusedTokens += token
+    @Test fun aTokenHomeAssistantDidntAnswerAboutIsKeptAsRefusedForTenSeconds() {
+        val person = f.user
+        f.user = null
         page().get(); page().get(); page().get()
-        assertEquals("a made-up token asks Home Assistant once", 1, f.userChecks.size)
-        f.refusedTokens.clear()
+        assertEquals("asks Home Assistant once", 1, f.userChecks.size)
+        f.user = person
         assertEquals(401, page().get().status)
         f.monoMs += 10_000
         assertEquals(200, page().get().status)
         assertEquals(2, f.userChecks.size)
+    }
+
+    @Test fun aTokenHomeAssistantTurnedAwayIsKeptAsRefusedAsLongAsATokenLasts() {
+        f.refusedTokens += token
+        for (i in 1..30) { assertEquals(401, page().get().status); f.monoMs += 59_000 }
+        assertEquals("a made-up token asks Home Assistant once", 1, f.userChecks.size)
     }
 
     @Test fun whileHomeAssistantIsSlowAtMostTwoChecksWaitAndTheRestAreTurnedAwayAtOnce() {
@@ -370,10 +377,11 @@ class ManageApiTest {
     }
 
     @Test fun aHandoffIgnoresAKeptRefusalToo() {
-        // Home Assistant refused the token a moment ago (it was restarting); now it confirms it.
-        f.refusedTokens += token
+        // Home Assistant didn't answer a moment ago (it was restarting); now it confirms the token.
+        val person = f.user
+        f.user = null
         assertEquals(401, page().get().status)
-        f.refusedTokens.clear()
+        f.user = person
         assertEquals("the API keeps the refusal for 10 s", 401, page().get().status)
         val (_, r) = handoff(token)
         assertEquals(200, r.status)

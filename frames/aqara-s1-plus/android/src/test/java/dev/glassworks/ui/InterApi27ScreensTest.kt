@@ -21,7 +21,6 @@ import android.widget.TextView
 import dev.glassworks.KioskPrefs
 import dev.glassworks.TimerBoard
 import dev.glassworks.TimerOverlay
-import dev.glassworks.auth.HaAuth
 import dev.glassworks.manage.ManageFixture
 import dev.glassworks.manage.SettingsNav
 import dev.glassworks.manage.paneRow
@@ -312,12 +311,6 @@ class InterApi27ScreensTest {
             "connecting" to LoadingOverlay.State.Connecting(LoadingOverlay.CONNECTING, "homeassistant.local"),
             "offline" to LoadingOverlay.State.Offline(OfflineText.NO_NETWORK_TITLE, OfflineText.SETUP_HINT, OfflineText.SETUP_ACTION),
             "unreachable" to LoadingOverlay.State.Unreachable("homeassistant.local", SystemClock.elapsedRealtime() + 15_000L),
-            "denied" to LoadingOverlay.State.Offline(
-                title = HaAuth.deniedTitle(),
-                detail = HaAuth.deniedMessage("User is not active"),
-                action = HaAuth.deniedRetry(),
-                secondaryAction = HaAuth.deniedSwitchAccount(),
-            ),
         )
         for ((name, state) in states) {
             val a = Mockup.activity()

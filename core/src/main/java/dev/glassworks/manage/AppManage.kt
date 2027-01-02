@@ -40,6 +40,7 @@ import dev.glassworks.pane.SettingsSection
 import dev.glassworks.pane.copyKey
 import dev.glassworks.pane.shown
 import dev.glassworks.platform.PanelAddress
+import dev.glassworks.platform.BootCount
 import dev.glassworks.platform.BuildCommit
 import dev.glassworks.platform.Platform
 import dev.glassworks.platform.UsbDebugging
@@ -78,6 +79,7 @@ import java.net.NetworkInterface
 import java.util.Locale
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicReference
 
@@ -183,7 +185,7 @@ open class AppManage(
         host = host,
         address = { prefs.haBase },
         setUp = ::setUp,
-        sessions = SessionStore(File(dir, "sessions.json"), pin = { runtime.pinLock(app).id }),
+        sessions = SessionStore(File(app.filesDir, SESSIONS_FILE), pin = { runtime.pinLock(app).id }),
         code = runtime.panelCode,
         signIn = HaSignIn(HaGatewayClient(tokens) { url -> WsHaSocket.connect(url) }, warn = { Log.w(TAG, it) }),
         log = log,
@@ -198,6 +200,9 @@ open class AppManage(
         clients = ClientStore(File(dir, "clients.json")),
         idempotency = ApiIdempotency(File(dir, "api-idempotency.json")),
         oauthKey = OAuthKey(File(dir, "oauth.key")),
+        // Goes on while a tablet sleeps, so nothing lasts longer than it says, and through an app restart.
+        monoMs = SystemClock::elapsedRealtime,
+        boot = { BootCount.of(app) },
     )
 
     /**
@@ -239,13 +244,13 @@ open class AppManage(
      * Android's own log, which other tools and privileged apps read, doesn't get it.
      */
     private fun adbEvent(msg: String) {
-        runCatching { log.append(LogEntry(System.currentTimeMillis(), LogEntry.Level.INFO, "Manage", msg)) }
+        runCatching { log.append(LogEntry(System.currentTimeMillis(), LogEntry.Level.INFO, LogSource.MANAGE, msg)) }
     }
 
     /** A line for the Manage page's Log, and Android's. */
     private fun event(msg: String) {
         Log.i(TAG, msg)
-        runCatching { log.append(LogEntry(System.currentTimeMillis(), LogEntry.Level.INFO, "Manage", msg)) }
+        runCatching { log.append(LogEntry(System.currentTimeMillis(), LogEntry.Level.INFO, LogSource.MANAGE, msg)) }
     }
 
     override fun http(port: Int) = HttpServer(port, server::handle, log = { Log.d(TAG, it) }, streamed = server::streams)
@@ -280,6 +285,19 @@ open class AppManage(
         adbRequests?.stop()
         rootAdbWatcher?.stop()
         clearAdbBanner()
+    }
+
+    override fun beforeRestart(done: () -> Unit) {
+        if (!server.keepsAnySignIn()) return done()
+        val main = Handler(Looper.getMainLooper())
+        val once = AtomicBoolean()
+        val go = Runnable { if (once.compareAndSet(false, true)) done() }
+        // Home Assistant slow or down mustn't hold the restart up.
+        main.postDelayed(go, ManageServer.END_WAIT_MS)
+        Thread({
+            runCatching { server.stopNow() }.onFailure { Log.w(TAG, "couldn't end the kept sign-ins before the restart", it) }
+            main.post(go)
+        }, "gw-manage-restart").apply { isDaemon = true; start() }
     }
 
     override fun stop() {
@@ -510,10 +528,12 @@ open class AppManage(
         override fun reboot(): String? {
             if (!canReboot) return manageText("manage.overview.rebootUnavailable")
             main.postDelayed({
-                runCatching {
-                    if (holdsReboot) app.getSystemService(PowerManager::class.java)?.reboot(null)
-                    else dpm?.reboot(ComponentName(app, runtime.components.admin))
-                }.onFailure { Log.w(TAG, "reboot failed", it) }
+                beforeRestart {
+                    runCatching {
+                        if (holdsReboot) app.getSystemService(PowerManager::class.java)?.reboot(null)
+                        else dpm?.reboot(ComponentName(app, runtime.components.admin))
+                    }.onFailure { Log.w(TAG, "reboot failed", it) }
+                }
             }, ACTION_DELAY_MS)
             return null
         }

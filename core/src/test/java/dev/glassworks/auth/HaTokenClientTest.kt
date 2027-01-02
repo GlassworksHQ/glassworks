@@ -18,9 +18,22 @@ class HaTokenClientTest {
             return statuses[urls.size - 1] to this.body
         }
         override fun get(url: String, maxBytes: Int): Pair<Int, String> = error("not used")
+        override fun getWithin(url: String, maxBytes: Int, withinMs: Int): Pair<Int, String> {
+            assertTrue("someone waits for the page", withinMs in 1..5_000)
+            urls += url
+            return statuses[urls.size - 1] to this.body
+        }
     }
 
     private val auth = StoredAuth("http://homeassistant.local:8123/", "http://192.0.2.10:8099/", "REFRESH")
+
+    /** A proxy in front of a Home Assistant that's down answers too, with a 5xx. */
+    @Test fun homeAssistantAnswersUnlessNothingOrOnlyAProxyDoes() {
+        val http = Answers(200, 400, -1, 502, 503)
+        val client = HaTokenClient(http)
+        assertEquals(listOf(true, true, false, false, false), List(5) { client.answers("http://homeassistant.local:8123/") })
+        assertEquals("http://homeassistant.local:8123/auth/providers", http.urls.first())
+    }
 
     @Test fun onlyA2xxIsARevoke() {
         val http = Answers(503, 502, 400, -1, 200)

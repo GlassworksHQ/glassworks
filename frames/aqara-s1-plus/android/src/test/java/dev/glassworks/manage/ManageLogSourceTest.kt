@@ -25,5 +25,6 @@ class ManageLogSourceTest {
         assertEquals("App", S1Manage.logSource("Glassworks"))
         assertNull(S1Manage.logSource("GeckoConsole"))
         assertNull("the Manage page logs its own events directly", S1Manage.logSource(S1Manage.TAG))
+        assertEquals("under a name the Log page has in the panel's language", "Manage", LogSource.shown(LogSource.MANAGE))
     }
 }

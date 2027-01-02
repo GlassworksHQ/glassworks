@@ -32,6 +32,10 @@ object BuiltInShards {
         val packagePrefix: String,
         /** Its native libraries in the app's own folder, by file name: how the sentinel names it in a native crash. */
         val libraries: List<String>,
+        /** What of [uses] a switch of its own turns on, by that setting's key: turning it on is a yes too. */
+        val switches: Map<String, String> = emptyMap(),
+        /** What it used in 1.2.0, the last version that didn't write down what the owner agreed to. Null: it wasn't there. */
+        val usedBefore: List<String>? = null,
         /** Makes it, as the loader would with its `main`'s no-argument constructor. */
         val make: () -> Shard,
     ) {
@@ -50,6 +54,7 @@ object BuiltInShards {
             uses = listOf("network"),
             packagePrefix = "dev.glassworks.shard.photos.",
             libraries = emptyList(),
+            usedBefore = listOf("network"),
         ) { PhotosShard() },
         BuiltIn(
             id = "intercom",
@@ -58,6 +63,8 @@ object BuiltInShards {
             uses = listOf("network", "microphone", "speaker", "camera"),
             packagePrefix = "dev.glassworks.shard.intercom.",
             libraries = listOf("libintercom.so", "libbaresip.so", "libre.so"),
+            switches = mapOf("camera" to "camera"),
+            usedBefore = listOf("network", "microphone", "speaker"),
         ) { IntercomShard() },
         BuiltIn(
             id = "gestures",

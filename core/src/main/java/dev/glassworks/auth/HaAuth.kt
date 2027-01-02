@@ -110,6 +110,8 @@ object HaAuth {
     internal const val DENIED_REASON_MAX_CHARS = 160
     /** Minimum gap between foreground / screen-wake / real network-change retries after an auth-error refusal. */
     internal const val WAKE_RETRY_MIN_MS = 10 * 60_000L
+    /** A second tap on "Try again" this soon after the first one's answer is no new try. */
+    internal const val MANUAL_RETRY_GAP_MS = 1_000L
     /** Growing waits for 5xx / unexpected 200 replies while HA restarts: 5 s doubling up to 30 s. */
     internal const val SERVER_FIRST_BACKOFF_MS = 5_000L
     internal const val SERVER_MAX_BACKOFF_MS = 30_000L
@@ -528,6 +530,9 @@ object HaAuth {
             HttpResponse(r.status, r.headers, r.body)
         }
     })
+
+    /** What the Manage page has to end in Home Assistant before the app restarts ([ManagePage.beforeRestart]); then [done], on the main thread. */
+    fun beforeRestart(done: () -> Unit) = manage?.beforeRestart(done) ?: done()
 
     @Synchronized
     fun stopServer() {
@@ -1088,8 +1093,13 @@ object HaAuth {
     private var backoffCode: String? = null
     private var lastWakeRetryAt = Long.MIN_VALUE
     private var wakeRetryAllowed = false
-    private var manualRetryAllowed = false
-    private var refreshInFlight = false
+    /** A tap on "Try again" whose request hasn't gone out yet, with the home and the sign-in it was for. */
+    private var manualRetry: Tap? = null
+    private data class Tap(val home: String?, val epoch: Long)
+    /** When the last try that someone asked for ended. */
+    private var manualRetryEnded: Long? = null
+    /** The request that's under way. One that an earlier home left behind isn't this any more, and ends nothing here. */
+    private var refreshing: Any? = null
 
     /** One continuous denial. A successful refresh ends it even if the same sign-in is denied again. */
     private class PanelDenial(val epoch: Long, val base: String) {
@@ -1114,7 +1124,7 @@ object HaAuth {
                 if (panelDenial !== denial || prefs.pocket || prefs.haBase != base) return@synchronized
                 when (answer) {
                     HomeAssistantReach.Answer.FORBIDDEN -> denial.sawForbidden = true
-                    HomeAssistantReach.Answer.MANIFEST -> if (!refreshInFlight && denial.canRetryManifestLocked(clock())) {
+                    HomeAssistantReach.Answer.MANIFEST -> if (refreshing == null && denial.canRetryManifestLocked(clock())) {
                         accessToken(true, null, denial, fromManifest = true) {}
                     }
                     else -> Unit
@@ -1124,12 +1134,12 @@ object HaAuth {
     }
 
     private fun PanelDenial.canRetryManifestLocked(now: Long) =
-        sawForbidden && now >= nextManifestRetry && !manualRetryAllowed && wakeRetryDueLocked(now)
+        sawForbidden && now >= nextManifestRetry && manualRetry == null && wakeRetryDueLocked(now)
 
     /** Check again on the auth thread. Only an actual wake retry spends the 403 and starts the daily limit. */
     private fun PanelDenial.allowRetryLocked(auth: StoredAuth, fromManifest: Boolean, now: Long): Boolean {
         if (auth.haBase != base || auth.refreshToken != knownRefreshToken) return false
-        if (!fromManifest) return manualRetryAllowed
+        if (!fromManifest) return manualRetry != null
         if (!canRetryManifestLocked(now)) return false
         sawForbidden = false
         nextManifestRetry = now + TimeUnit.DAYS.toMillis(1)
@@ -1183,7 +1193,9 @@ object HaAuth {
         backoffCode = null
         lastWakeRetryAt = Long.MIN_VALUE
         wakeRetryAllowed = false
-        manualRetryAllowed = false
+        manualRetry = null
+        manualRetryEnded = null
+        refreshing = null
     }
 
     /** The sign-in that was refused is over, or another one is open. Under [homeLock]; caller calls [sayRefused] outside it. */
@@ -1226,10 +1238,13 @@ object HaAuth {
     private fun wakeRetryDueLocked(now: Long) =
         authFailures > 0 && (lastWakeRetryAt == Long.MIN_VALUE || now - lastWakeRetryAt >= WAKE_RETRY_MIN_MS)
 
-    /** Explicit user button press ("Try again"): always permits one request unless one is already running. */
+    /**
+     * Explicit user button press ("Try again"): one request for one press, as each counts toward Home Assistant's IP ban.
+     * Not while one is running or due, or has only just ended: that's the same press twice.
+     */
     fun retryNow(): Boolean = synchronized(homeLock) {
-        if (refreshInFlight) return@synchronized false
-        manualRetryAllowed = true
+        if (refreshing != null || manualRetry != null || manualRetryEnded?.let { clock() - it in 0 until MANUAL_RETRY_GAP_MS } == true) return@synchronized false
+        manualRetry = Tap(home(), signInGeneration)
         true
     }
 
@@ -1417,15 +1432,19 @@ object HaAuth {
             var owner: String? = null
             var net: HomeNetwork? = null
             var automatic = false
+            var manual = false
+            val mine = Any()
+            // Nothing goes out for it after all, so a tap on "Try again" is answered, and the next one counts. Not one in another home.
+            fun givenUp(why: Access) = why.also { if (force && !fromManifest && manualRetry == Tap(asked, requested)) manualRetry = null }
             val at = synchronized(homeLock) {
-                if (!stillHome(asked)) return@synchronized ANOTHER_HOME
+                if (!stillHome(asked)) return@synchronized givenUp(ANOTHER_HOME)
                 // Read before the sign-in and the cache: a token is never labelled with a later sign-in than its own, and a
                 // refresh caches its answer only while this is still the sign-in (putIf).
                 epoch = cache.generation()
                 // Panel requests have no home id. Never start one with a replacement sign-in's credentials.
-                if (asked == null && epoch != requested) return@synchronized Access.Failed("sign_in_changed", signedOut = false, signIn = requested)
+                if (asked == null && epoch != requested) return@synchronized givenUp(Access.Failed("sign_in_changed", signedOut = false, signIn = requested))
                 if (denial != null && (panelDenial !== denial || epoch != denial.epoch || accessDenied == null ||
-                    prefs.pocket || prefs.haBase != denial.base)) return@synchronized ANOTHER_HOME
+                    prefs.pocket || prefs.haBase != denial.base)) return@synchronized givenUp(ANOTHER_HOME)
                 val read = prefs.authState()
                 val a = (read as? AuthRead.Present)?.auth
                 auth = a
@@ -1451,7 +1470,7 @@ object HaAuth {
                         val now = clock()
                         val trigger = when {
                             denial != null && !denial.allowRetryLocked(a, fromManifest, now) -> null
-                            manualRetryAllowed -> { manualRetryAllowed = false; false }
+                            manualRetry != null -> { manualRetry = null; manual = true; false }
                             wakeRetryAllowed -> { wakeRetryAllowed = false; lastWakeRetryAt = now; false }
                             retryAfter > now -> null
                             else -> true
@@ -1459,11 +1478,11 @@ object HaAuth {
                         if (trigger == null) Access.Failed(backoffCode ?: "backoff", signedOut = false, signIn = epoch, deniedReason = accessDenied)
                         else {
                             automatic = trigger
-                            refreshInFlight = true
+                            refreshing = mine
                             null
                         }
                     }
-                }
+                }.also { if (it != null && force && !fromManifest) manualRetry = null }
             }
             val signIn = auth
             val home = owner
@@ -1480,7 +1499,12 @@ object HaAuth {
                     }.refresh(signIn)
                 }
             } finally {
-                synchronized(homeLock) { refreshInFlight = false }
+                synchronized(homeLock) {
+                    if (refreshing === mine) {
+                        refreshing = null
+                        if (manual) manualRetryEnded = clock()
+                    }
+                }
             }
             dev.glassworks.OpeningTime.mark("refreshed")
             if (refresh == null) {

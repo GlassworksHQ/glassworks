@@ -325,6 +325,8 @@ class PocketActivity : Activity() {
     }
 
     private var deniedShown = false
+    /** What its buttons go by: for a moment the account is allowed again and this screen has yet to hear of it. */
+    private val stillDenied get() = deniedShown && !isDestroyed && HaAuth.accessDenied != null
     private var stopped = false
     private val deniedRetry = Runnable { probeDenied() }
     private val switchIdle = Runnable { cancelAccountSwitch() }
@@ -423,7 +425,7 @@ class PocketActivity : Activity() {
             secondAct = HaAuth.deniedSwitchAccount(),
             secondThen = ::switchAccount,
         ) {
-            if (HaAuth.retryNow()) probeDenied()
+            if (stillDenied && HaAuth.retryNow()) probeDenied()
         }
         showWayOut()
         scheduleDeniedRetry()
@@ -451,6 +453,7 @@ class PocketActivity : Activity() {
 
     /** Opens HA's login page without clearing the kept sign-in; only a successful new sign-in replaces it (#4789). */
     private fun switchAccount() {
+        if (!stillDenied) return // allowed again, or a second tap: another login page would end the first one's
         dropHold()
         if (auth.loginBase == null) return
         deniedShown = false
