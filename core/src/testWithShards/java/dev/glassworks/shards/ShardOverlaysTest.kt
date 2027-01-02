@@ -137,6 +137,23 @@ class ShardOverlaysTest {
         assertFalse(tall.isShowing)
     }
 
+    @Test fun onlyAnUrgentCardAsksForRoomUntilItIsGoneForGood() {
+        val heard = mutableListOf<Boolean>()
+        controller.value.get().setContentView(layer)
+        manager.onUrgent = { heard += it }
+        timedFrames()
+        host.showText("Title", "Message", OverlayOptions(5_000)).dismiss()
+        assertEquals(emptyList<Boolean>(), heard)
+        val call = host.show(View(app), urgent)
+        call.update(View(app), urgent)
+        assertEquals(listOf(true), heard)
+        advance(600)
+        call.dismiss()
+        assertEquals("it still fades", listOf(true), heard)
+        advance(600)
+        assertEquals(listOf(true, false), heard)
+    }
+
     /** #5539: a call's picture is decoded in the shard, and ends when its view leaves the window. */
     @Test fun aCallsCardGoesBeforeTheAppEndsAndTheShardGetsTimeToFreeItsDecoder() {
         val window = FrameLayout(controller.value.get())

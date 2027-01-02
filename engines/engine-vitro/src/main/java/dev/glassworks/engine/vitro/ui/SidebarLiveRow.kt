@@ -74,7 +74,7 @@ internal class SidebarLiveRow(owner: VitroView, private val theme: ResolvedTheme
             topMargin = px(8)
             bottomMargin = px(8)
         })
-        setOnClickListener { owner.sidebar.openAppRow(row) }
+        setGuardedClickListener { owner.sidebar.openAppRow(row) }
         setExpanded(expanded)
         show()
     }

@@ -136,8 +136,26 @@ object FirstRun {
 
     private fun found(kiosk: KioskPrefs) = kiosk.isAutoUrl && kiosk.haUrlSource == HaDiscovery.SOURCE_MDNS && !kiosk.haUrlChosen
 
-    /** Pocket was picked in the wall panel's settings, with no Home Assistant to go there with: its setup comes up next ([PocketMode.fromPanel]). */
-    internal fun startPocket(context: Context) { SetupPrefs(context).firstRun = POCKET }
+    /**
+     * "Wall panel" may have been the wrong answer: setup has "Use as an app instead", for as long as nobody has signed in, or
+     * ever had a dashboard here. Not on one that Kiln prepared or that is the home screen: that's a panel.
+     */
+    fun mayStartOver(context: Context): Boolean {
+        if (!offered(context) || !facts(context).let { it.either && !it.prepared }) return false
+        val kiosk = KioskPrefs(context)
+        return !kiosk.hasAuth && !SetupPrefs(context).signedInOnce && !showedDashboard(kiosk) && !kiosk.lanSetupOver && !kiosk.apiEncryption
+    }
+
+    /**
+     * Pocket was picked on a wall panel, with no Home Assistant to go there with ([PocketMode.fromPanel]) or nobody signed in to
+     * it ([PocketMode.startOver]): its setup comes up next. As [pickPocket], for one that was settled. An address nobody typed or
+     * picked goes, however the panel came by it: on the network, or from Home Assistant itself over ESPHome.
+     */
+    internal fun startPocket(context: Context) {
+        val kiosk = KioskPrefs(context)
+        if (kiosk.isAutoUrl && !kiosk.haUrlChosen && kiosk.haUrlSource in listOf(HaDiscovery.SOURCE_MDNS, HaDiscovery.SOURCE_ESPHOME)) kiosk.setHaUrl("", "")
+        SetupPrefs(context).firstRun = POCKET
+    }
 
     /** Pocket was picked and its setup isn't done: it goes on where it was left. */
     fun pocketPicked(context: Context): Boolean = SetupPrefs(context).firstRun == POCKET
@@ -154,7 +172,10 @@ object FirstRun {
 
     private fun settle(context: Context, saved: SetupPrefs) {
         // Only what Pocket's setup wrote: before the question was asked, or once the app is Pocket, it isn't its to remove.
-        if (asked(saved) && !KioskPrefs(context).pocket && !onlyFound(context)) SetupHome.forget(context)
+        if (asked(saved) && !KioskPrefs(context).pocket) {
+            saved.explainsPermissions = true // a panel's first setup comes next
+            if (!onlyFound(context)) SetupHome.forget(context)
+        }
         saved.firstRun = TOLD
     }
 

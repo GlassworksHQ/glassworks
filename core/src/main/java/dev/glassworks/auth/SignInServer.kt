@@ -291,7 +291,7 @@ class SignInServer(
             null -> T("auth.page.again.unknown")
         }
         q["error"]?.let { err ->
-            return page(400, T("auth.page.canceled"), T("auth.page.ha_answered", "error" to esc(err), "again" to again), button = back)
+            return page(400, T("auth.page.canceled"), canceled(err, again), button = back)
         }
         pending ?: return expired(then)
         // Signed in since this sign-in started, or started by no one allowed to replace it: the code is not used.
@@ -430,11 +430,15 @@ class SignInServer(
         )
     }
 
+    /** Whoever canceled knows that, so only [again], where to start over. Any other [error] says what Home Assistant had against it. */
+    private fun canceled(error: String, again: String) =
+        if (error == "access_denied") again else T("auth.page.ha_answered", "error" to esc(error), "again" to again)
+
     private fun threadCallback(req: Request): Response {
         val join = thread ?: return page(404, T("auth.page.not_found.title"), T("auth.page.not_found.body"))
         val q = req.query
         q["error"]?.let { err ->
-            return page(400, T("auth.page.canceled"), T("auth.page.ha_answered", "error" to esc(err), "again" to T("auth.page.again.qr")))
+            return page(400, T("auth.page.canceled"), canceled(err, T("auth.page.again.qr")))
         }
         val pending = states.consume(q["state"], PendingSignIn.PURPOSE_THREAD)
             ?: return expired()

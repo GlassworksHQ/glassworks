@@ -12,9 +12,8 @@ import android.widget.TextView
 import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.MirrorLinearLayout
 import dev.glassworks.engine.vitro.ui.VitroCardContext
-import dev.glassworks.engine.vitro.ui.displayHeightDp
-import dev.glassworks.engine.vitro.ui.displayWidthDp
 import dev.glassworks.engine.vitro.ui.span
+import dev.glassworks.engine.vitro.ui.viewport
 
 /** ha-dialog-header: 48 CSS px of content between two 10 px insets. Either inset can end on a half pixel. */
 internal fun View.dialogHeader(ctx: VitroCardContext, side: Int) {
@@ -30,7 +29,7 @@ internal fun VitroCardContext.dialogTitleInset(title: TextView): Int {
 
 /** A navigation button before a single title. The alert variant has only a title. */
 internal class DialogHeader(private val ctx: VitroCardContext) : MirrorLinearLayout(ctx.context) {
-    private val inset = if (resources.displayWidthDp >= 450 && resources.displayHeightDp >= 500) 8f else 4f
+    private val inset = if (ctx.viewport.widthCss >= 450f && ctx.viewport.heightCss >= 500f) 8f else 4f
     private val closeWidth = ctx.span(0f, 48f)
     private val closeHeight = ctx.span(10f, 58f)
     private val titleGap = ctx.span(0f, inset + 52f) - ctx.span(0f, inset) - closeWidth

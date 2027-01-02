@@ -275,9 +275,14 @@ describe('every demo screen', () => {
   it('Done is the standard flow\'s; with a device admin\'s home app Android won\'t hide, it says to install over fastboot', async () => {
     await showApp('done');
     await screen.findByText('Added to Home Assistant');
-    expect(screen.queryByText(/device administrator/)).toBeNull();
+    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('You’re all set');
+    expect(screen.queryByText('Make Glassworks the home screen')).toBeNull();
     cleanup();
     await showApp('done-unconfirmed');
-    await screen.findByText(/^com\.nimrod\.mirrorkiosk is a device administrator, so Glassworks can.t be the only home screen over adb\. Install Glassworks over fastboot instead/);
+    await screen.findByText('Added to Home Assistant');
+    await screen.findByText(/^Install Glassworks over fastboot\. Mirror Kiosk is still on as a home screen/);
+    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('One thing left');
+    expect(screen.getByRole('button', { name: 'Install over fastboot' }).className).toContain('ember');
+    expect(document.body.textContent).not.toMatch(/com\.nimrod|device administrator|all set/);
   });
 });

@@ -34,10 +34,9 @@ import dev.glassworks.engine.vitro.ui.VitroAccess
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.pageRtl
 import dev.glassworks.engine.vitro.ui.setGuardedClickListener
-import dev.glassworks.engine.vitro.ui.displayHeightDp
 import dev.glassworks.engine.vitro.ui.displayHeightPx
-import dev.glassworks.engine.vitro.ui.displayWidthDp
 import dev.glassworks.engine.vitro.ui.endsPress
+import dev.glassworks.engine.vitro.ui.viewport
 import dev.glassworks.ui.Inter
 import java.time.DayOfWeek
 import java.time.Instant
@@ -102,8 +101,7 @@ internal class DatePickerDialog(
 
     /** False when it can't open. */
     fun show(): Boolean = OpenWindows.canOpen(ctx.context) && runCatching {
-        val screen = ctx.context.resources
-        val v = Layer(wide = screen.displayWidthDp > SHEET_MAX_WIDTH && screen.displayHeightDp > SHEET_MAX_HEIGHT)
+        val v = Layer(wide = ctx.viewport.widthCss > SHEET_MAX_WIDTH && ctx.viewport.heightCss > SHEET_MAX_HEIGHT)
         val d = Dialog(ctx.context, android.R.style.Theme_Translucent_NoTitleBar)
         d.setContentView(v)
         d.window?.let { w ->

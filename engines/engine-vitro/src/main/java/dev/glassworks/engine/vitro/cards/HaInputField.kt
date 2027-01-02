@@ -18,13 +18,14 @@ import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
 import android.view.inputmethod.EditorInfo
-import android.view.inputmethod.InputMethodManager
 import android.widget.EditText
 import android.widget.TextView
 import dev.glassworks.engine.TypingField
 import dev.glassworks.engine.vitro.data.HaChange
 import dev.glassworks.engine.vitro.data.HaRelease
 import dev.glassworks.engine.vitro.ui.A11yRole
+import dev.glassworks.engine.vitro.ui.FieldLeave
+import dev.glassworks.engine.vitro.ui.HaFieldFocus
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.VitroAccess
 import dev.glassworks.engine.vitro.ui.VitroCardContext
@@ -36,6 +37,7 @@ import dev.glassworks.engine.vitro.ui.runGuarded
 import dev.glassworks.engine.vitro.ui.setGuardedClickListener
 import dev.glassworks.engine.vitro.ui.Typed
 import dev.glassworks.engine.vitro.ui.TypedField
+import dev.glassworks.engine.vitro.ui.typesIn
 import dev.glassworks.ui.Inter
 import kotlin.math.ceil
 import kotlin.math.max
@@ -174,64 +176,6 @@ internal class HaInputLook(private val ctx: VitroCardContext) {
             val column = EntityRowControls.geckoColumnPx(value.paint, VitroFonts.faceFor(VitroFonts.familyOf(ctx.context))).roundToInt()
             return EntityRowControls.geckoInputWidthPx(20, column.toFloat(), ctx.dp).roundToInt()
         }
-
-        /**
-         * Moves focus off [input] to [parking], so a tap back in is a new focus: a bare `clearFocus()` hands focus back
-         * to the first focusable view in touch mode below Android 9. [parking] is focusable only while it holds it.
-         */
-        fun blur(input: EditText, parking: View) {
-            if (!input.isFocused) return
-            parking.isFocusable = true
-            parking.isFocusableInTouchMode = true
-            if (!parking.requestFocus()) input.clearFocus()
-            (input.context.getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager)?.hideSoftInputFromWindow(input.windowToken, 0)
-        }
-
-        fun parksFocus(view: View) = view.setOnFocusChangeListener { v, has ->
-            if (!has) {
-                v.isFocusableInTouchMode = false
-                v.isFocusable = false
-            }
-        }
-    }
-}
-
-/**
- * Tells a field its user has left (another field took the focus) from a field that lost its focus because it went:
- * Android takes the focus off a view it removes, hides or turns off before the view hears of it, and a browser fires no
- * `change` for an input that leaves the page. So a lost focus waits for the event it came with to end, and is the
- * user's when [field] is still on screen and enabled then: [left]. Otherwise what was typed goes: [dropped].
- */
-internal class FieldLeave(private val field: View, private val left: () -> Unit, private val dropped: () -> Unit) {
-    private var pending = false
-    private var handedOver = false
-
-    /** The focus went and what was typed hasn't been sent or dropped yet: a row drawn again meanwhile leaves it as it is. */
-    val waiting: Boolean get() = pending
-    private val settle = field.guardedRunnable("change") {
-        if (!pending) return@guardedRunnable
-        pending = false
-        if (field.isAttachedToWindow && field.isShown && field.isEnabled) left() else dropped()
-    }
-
-    /** The text goes to the field that takes this one's place: the focus it loses for that isn't its user leaving it. */
-    fun handOver() { handedOver = true }
-
-    fun lostFocus() {
-        if (handedOver) {
-            handedOver = false
-            return
-        }
-        pending = true
-        field.removeCallbacks(settle)
-        field.post(settle)
-    }
-
-    /** From the field's `onDetachedFromWindow`. */
-    fun detached() {
-        pending = false
-        field.removeCallbacks(settle)
-        field.runGuarded("change") { dropped() }
     }
 }
 
@@ -293,12 +237,15 @@ internal class HaInputField(
     /** The user typed since the field last showed [bound]: only then does leaving it send a value. */
     private var edited = false
     private var settingText = false
+
+    /** What's typed in a password's field goes out on Done alone. Left, it waits there, and no newer value takes its place. */
+    private val holdsBack get() = rules.password && edited
     var onChange: ((String) -> Unit)? = null
     /** Live edits as the user types (`@input`), never fired on programmatic [bind] or [FieldLeave] drop. */
     var onInput: ((String) -> Unit)? = null
     var onTap: (() -> Unit)? = null
 
-    private val leave = FieldLeave(this, left = { commit(); refresh() }, dropped = ::drop)
+    private val leave = FieldLeave(this, left = { if (!holdsBack) commit(); refresh() }, dropped = ::drop)
 
     /** What a text entity allows: [pattern] and [required] are checked as the field is left (`autoValidate`), and [max] while typing. */
     class Rules(val min: Int = 0, val max: Int? = null, pattern: String? = null, val password: Boolean = false, val required: Boolean = false) {
@@ -338,7 +285,8 @@ internal class HaInputField(
         } else {
             isClickable = true // the 8 px under it aren't the row's to tap (`hui-generic-entity-row`'s slot stops clicks)
             VitroAccess.notAControl(this)
-            HaInputLook.parksFocus(this)
+            typesIn(typed)
+            HaFieldFocus.parks(this)
             typed.setHintTextColor(hintColor())
             typed.imeOptions = (if (multiline) EditorInfo.IME_ACTION_NONE else EditorInfo.IME_ACTION_DONE) or EditorInfo.IME_FLAG_NO_EXTRACT_UI
             typed.setOnFocusChangeListener { _, focused ->
@@ -347,7 +295,7 @@ internal class HaInputField(
             }
             if (!multiline) {
                 typed.setOnEditorActionListener { _, _, _ ->
-                    runGuarded("change") { commit(); HaInputLook.blur(typed, this) }
+                    runGuarded("change") { commit(); HaFieldFocus.blur(typed, this) }
                     true
                 }
             }
@@ -403,7 +351,7 @@ internal class HaInputField(
         // unavailable) clears any pending write and shows once the field is left unchanged.
         if (value != bound || value == pending || disabled) clearPending()
         bound = value
-        if (typed?.isFocused != true && !leave.waiting && pending == null) showBound()
+        if (typed?.isFocused != true && !leave.waiting && pending == null && (disabled || !holdsBack)) showBound()
         isEnabled = !disabled
         shown.isEnabled = !disabled
         if (typed != null) typed.contentDescription = name
@@ -473,7 +421,7 @@ internal class HaInputField(
         clearPending()
         bound = ""
         showBound()
-        typed?.takeIf { it.isFocused }?.let { HaInputLook.blur(it, this) }
+        typed?.takeIf { it.isFocused }?.let { HaFieldFocus.blur(it, this) }
         refresh()
     }
 

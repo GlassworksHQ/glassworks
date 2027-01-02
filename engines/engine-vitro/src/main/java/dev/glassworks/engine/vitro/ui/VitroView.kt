@@ -66,7 +66,7 @@ class VitroView(
     internal val neutralBackground: Int,
 ) : FrameLayout(context), FollowsViewport {
     /** Internal so VitroViewRouting.kt, VitroViewBuilders.kt and VitroCardBuilder.kt can reach it; VitroView owns it. */
-    internal val dp = resources.displayMetrics.density
+    internal var dp = resources.displayMetrics.density
     /** Internal so VitroViewBuilders.kt and VitroCardBuilder.kt can reach it; VitroView owns it. */
     internal fun px(v: Float) = (v * dp).toInt()
 
@@ -409,7 +409,7 @@ class VitroView(
         if (newConfig != null && (windowOrientation != newConfig.orientation || windowDensityDpi != newConfig.densityDpi)) {
             windowOrientation = newConfig.orientation
             windowDensityDpi = newConfig.densityDpi
-            idlePreparer.invalidatePrepared()
+            idlePreparer.invalidatePrepared(); followDensity()
         }
         androidTheme.changed()
         // A bar can change screenHeightDp without changing the page. HostViewport reports actual resizes.

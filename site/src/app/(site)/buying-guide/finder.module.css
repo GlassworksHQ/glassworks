@@ -12,6 +12,12 @@
   overflow-x: clip;
 }
 
+@media (scripting: none) {
+  .experience {
+    display: none;
+  }
+}
+
 @media (max-width: 1260px) {
   .wrap {
     --bleed: 28px;

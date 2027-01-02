@@ -65,6 +65,11 @@ interface VideoControls {
     fun toggle()
     /** Pauses a picture that plays or loads, from the player's own state; does nothing otherwise (audio plays on). */
     fun pausePicture()
+    /**
+     * Something over the picture has to be seen and heard ([on]: a call, a notification's view), or is gone again. A picture
+     * pauses meanwhile and then goes on, unless someone paused, stopped or replaced it. Audio alone plays on, ducked.
+     */
+    fun stepAside(on: Boolean) {}
     fun seekBy(deltaMs: Long)
     fun seekTo(ms: Long)
     fun setSpeed(speed: Float)

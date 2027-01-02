@@ -95,6 +95,10 @@ class NowPlayingMockups {
         picture("s1-not-allowed", "w960dp-h480dp-land-hdpi", said = "nowplaying.notAllowed")
         picture("square-lyrics", "w480dp-h480dp-mdpi", words = lyrics)
         picture("square", "w480dp-h480dp-mdpi", title = "A Rather Long Title for Such a Small Square Screen")
+        picture("phone", "w360dp-h780dp-port-mdpi")
+        picture("phone-wide", "w640dp-h320dp-land-mdpi")
+        picture("tablet", "w1280dp-h800dp-land-mdpi")
+        picture("tall", "w720dp-h1200dp-port-mdpi")
         picture("portrait-lyrics", "w800dp-h1280dp-port-mdpi", words = lyrics)
         picture("portrait-no-artwork", "w800dp-h1280dp-port-mdpi", cover = false)
     }

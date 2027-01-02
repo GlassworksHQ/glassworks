@@ -31,7 +31,7 @@ import { hostOs } from '../wizard/explain';
 import { cap, useText } from '../i18n/I18n';
 import { kilnText as t, useKilnT } from '../i18n/kiln';
 import { rich } from '../i18n/rich';
-import { picking } from './say';
+import { checkWords, picking } from './say';
 import { UndoChoice, UndoDoubts, UndoKind, UndoStuck } from './UndoParts';
 
 type P = { d?: DeviceFrame; f: ImageSession; s: ImageState; m: AppSession; ms: AppState };
@@ -345,7 +345,7 @@ export function ImageFastboot({ f, s, d = f.frame }: P) {
       </>}
       {r && !r.ok && (
         <Note tone="bad" title={t('image.fastboot.wrong')}>
-          <ul className="checks">{r.checks.map((c) => <li key={c.what} className={c.ok ? 'ok' : 'fail'}>{c.ok ? t('image.check', { what: tx(c.what), found: tx(c.found) }) : t('image.check.needs', { what: tx(c.what), found: tx(c.found), need: tx(c.need) })}</li>)}</ul>
+          <ul className="checks">{r.checks.map((c) => { const { what, found, need } = checkWords(c); return <li key={c.what} className={c.ok ? 'ok' : 'fail'}>{c.ok ? t('image.check', { what: tx(what), found: tx(found) }) : t('image.check.needs', { what: tx(what), found: tx(found), need: tx(need) })}</li>; })}</ul>
         </Note>
       )}
       {!s.connecting && <BrowserAsk listed={d.listed} short={d.short} the={d.the} />}

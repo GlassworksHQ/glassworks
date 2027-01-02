@@ -19,6 +19,9 @@ import { checkMirror, installMirror, undoMirror } from './recipe';
 import { describeMirrorUpdates, readMirrorUpdates } from './updates';
 import { wifiOn } from './wifi';
 
+/** What people call the home apps a community image brings (recipe.ts COMMUNITY_HOMES). */
+const HOME_NAMES: ReadonlyMap<string, string> = new Map([['com.nimrod.mirrorkiosk', 'Mirror Kiosk']]);
+
 const d = installer.device;
 
 export const kilnFrame: DeviceFrame = {
@@ -44,7 +47,7 @@ export const kilnFrame: DeviceFrame = {
   appFlow: {
     checkApk: async (apk) => { await checkMirrorApk(apk); },
     check: (p) => checkMirror(p),
-    install: async (p, o) => { const { adminHomes, ...r } = await installMirror(p, o); return { ...r, heldHomes: adminHomes }; },
+    install: async (p, o) => { const { adminHomes, ...r } = await installMirror(p, o); return { ...r, heldHomes: adminHomes.map((x) => HOME_NAMES.get(x) ?? x) }; },
     undo: (p, o) => undoMirror(p, o),
   },
   imageFlow: {

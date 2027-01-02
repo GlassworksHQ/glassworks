@@ -21,6 +21,12 @@ export async function start(patch = {}, extra = {}) {
   const origin = 'http://127.0.0.1:' + url.port;
   return { mf, origin, port: Number(url.port) };
 }
+/**
+ * A log without what workerd itself says when a connection of the test closes early: that one error, and its own stack below it.
+ * Anything else stays, also other errors of workerd's, because those can have something of a request in them.
+ */
+export const ownLog = (log) =>
+  log.replace(/^workerd\/server\/server\.c\+\+:\d+: error: [^\n]* = kj\/async-io-unix\.c\+\+:\d+: disconnected: ::\w+\([\w .,()]*\): (?:Broken pipe|Connection reset by peer)\n(?:stack:(?: \S*workerd@[a-f0-9]+)+ *(?:\n|$))?/gm, '');
 // A WebSocket client on a plain socket, so the test decides whether to answer a close.
 export function raw(port, key, { path = '/events', origin = 'http://127.0.0.1:' + port, autoClose = true } = {}) {
   return new Promise((resolve, reject) => {

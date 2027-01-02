@@ -172,7 +172,7 @@ class LoadingOverlay(
         val isEnlarged = !isBoot && enlarged(w, h)
         val ls = if (isBoot) scale else lineScale(w, h)
         val cur = state
-        if (!isBoot && cur is State.Unreachable) {
+        if (!isBoot && (cur is State.Unreachable || cur is State.Connecting)) {
             val formatted = formatLine(cur, w, h)
             if (line.text.toString() != formatted) line.text = formatted
         }
@@ -471,6 +471,10 @@ class LoadingOverlay(
      * using the widest digits so the line count and logo position never shift as seconds count down.
      */
     private fun formatLine(s: State, w: Int = width, h: Int = height, now: Long = SystemClock.elapsedRealtime()): String {
+        // Broken between its two parts, or the second line would begin with the dot.
+        if (s is State.Connecting && s.detail.isNotEmpty() && w > 0 && enlarged(w, h)) return lineOf(s, now).let {
+            if (line.paint.measureText(it) > w * 0.86f) "${s.title}\n${s.detail}" else it
+        }
         if (s !is State.Unreachable || w <= 0 || (!enlarged(w, h) && scaleFloor <= 0f)) return lineOf(s, now)
         val left = ((s.retryAt - now + 999) / 1000).coerceAtLeast(0)
         countdownDigits = maxOf(countdownDigits, left.toString().length)

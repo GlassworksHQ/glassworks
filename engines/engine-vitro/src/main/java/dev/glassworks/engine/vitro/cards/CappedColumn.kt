@@ -39,9 +39,11 @@ internal class CappedColumn(private val ctx: VitroCardContext) : LinearLayout(ct
             super.onMeasure(widthMeasureSpec, heightMeasureSpec)
             return
         }
-        val cap = min((offered * capFraction).roundToInt(), offered - capBelow).coerceAtLeast(0)
-        super.onMeasure(widthMeasureSpec, MeasureSpec.makeMeasureSpec(cap, MeasureSpec.AT_MOST))
+        super.onMeasure(widthMeasureSpec, MeasureSpec.makeMeasureSpec(cap(offered), MeasureSpec.AT_MOST))
     }
+
+    /** The most it takes of [offered]. */
+    fun cap(offered: Int): Int = min((offered * capFraction).roundToInt(), offered - capBelow).coerceAtLeast(0)
 
     override fun dispatchDraw(canvas: Canvas) {
         super.dispatchDraw(canvas)

@@ -48,6 +48,8 @@ interface VideoEngine {
     fun play()
     fun pause()
     fun seekTo(ms: Long)
+    /** A live stream goes to what is on now. Nothing for any other. */
+    fun toLive()
     fun setSpeed(speed: Float)
     /** The panel's master level, where the device's own volume is fixed ([dev.glassworks.pane.PanelEvent.VolumeGain]). */
     fun setMasterGain(gain: Float)

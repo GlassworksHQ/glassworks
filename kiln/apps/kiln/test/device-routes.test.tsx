@@ -263,3 +263,101 @@ describe('an install that ended with no page up, then a reload', () => {
     expect(registry.get()!.session.canUndo).toBe(true);
   });
 });
+
+describe('an install of the app alone that left another home app on', () => {
+  const key = `kiln:app-install:${MIRROR_BASE}`;
+  const left = { appInstall: { homeLeft: { held: 'Mirror Kiosk' } } };
+  const device = () => withAppStreams(new FakeMirror({ kiosk: 'admin', installed: 600 }), { online: true, radio: false });
+  /** New modules on the same tab's storage, at [p]. */
+  const reload = async (p: string) => {
+    cleanup();
+    vi.resetModules();
+    const page = await import('../src/device/DevicePage'), again = (await import('../src/wizard/registry')).registry;
+    at(p);
+    render(<page.DevicePage frame={mirrorFrame} demo={mirrorEntry} base={MIRROR_BASE} />);
+    await vi.waitFor(() => { expect(again.get()?.standard).toBe(true); });
+    return again;
+  };
+  const open = (p = MIRROR_BASE) => { at(p); return render(<DevicePage frame={mirrorFrame} demo={mirrorEntry} base={MIRROR_BASE} />); };
+  const sessionOf = (r = registry) => {
+    const now = r.get();
+    if (!now) throw new Error('no set-up on this page');
+    return now.session;
+  };
+  const done = (r = registry) => sessionOf(r).store.state.done;
+
+  it('a reload in set-up keeps the way back, the app\'s steps and what is left; from Done on, no other set-up gets it', async () => {
+    open();
+    await act(async () => { pageHandOver(MIRROR_BASE)(device(), left); });
+    const again = await reload(`${MIRROR_BASE}/set-up/wifi`);
+    const session = sessionOf(again);
+    expect(session.canUndo).toBe(true);
+    expect(session.goesOn).toBe(true); // it asks whether this is the same Mirror before anything is said of it
+    act(() => { session.finish(); });
+    expect(done(again)).toMatchObject({ homeLeft: { held: 'Mirror Kiosk' } });
+    // a reload on Done goes to the app's first screen, where Undo is, not to the choice of a whole system
+    const third = await reload(`${MIRROR_BASE}/done`);
+    expect(sessionOf(third).canUndo).toBe(true);
+    expect(sessionOf(third).appInstall).toBeUndefined();
+    // the next set-up in this tab, perhaps of another Mirror
+    const fourth = await reload(`${MIRROR_BASE}/set-up`);
+    expect(sessionOf(fourth).canUndo).toBe(false);
+    act(() => { sessionOf(fourth).finish(); });
+    expect(done(fourth)?.homeLeft).toBeUndefined();
+    for (const r of [again, third, fourth]) r.clear();
+  });
+
+  it.each<[string, () => void]>([
+    ['an Undo or another install of the app', () => { written('app'); }],
+    ['a write over fastboot, of a community image too', () => { written('image'); }],
+    ['"Set up this one instead"', () => { registry.startOver(MIRROR_BASE); }],
+    ['an install that replaced the system', () => { act(() => { pageHandOver(MIRROR_BASE)(device()); }); }],
+  ])('is forgotten with %s', async (_, end) => {
+    open();
+    await act(async () => { pageHandOver(MIRROR_BASE)(device(), left); });
+    expect(sessionStorage.getItem(key)).toContain('Mirror Kiosk');
+    end();
+    expect(sessionStorage.getItem(key)).toBeNull();
+    expect(registry.appInstall(MIRROR_BASE, true)).toBeUndefined();
+  });
+  /** What the page's own session does as it begins to write: it puts up its mark. */
+  const written = (which: 'app' | 'image') => {
+    const session = (registry.activity(MIRROR_BASE) as DeviceActivity).sessions[which] as unknown as { d: { progress: { set: (m?: object) => void } } };
+    session.d.progress.set({ at: 'written', image: 'x' });
+  };
+
+  it('a demo keeps nothing of it, and its button opens the install over fastboot', async () => {
+    vi.stubEnv('NEXT_PUBLIC_KILN_DEMO', '1');
+    try {
+      vi.resetModules();
+      const page = await import('../src/device/DevicePage'), again = (await import('../src/wizard/registry')).registry;
+      path.now = MIRROR_BASE;
+      history.replaceState(null, '', `${MIRROR_BASE}?demo=done-unconfirmed`);
+      const shown = render(<page.DevicePage frame={mirrorFrame} demo={mirrorEntry} base={MIRROR_BASE} />);
+      await vi.waitFor(() => { expect(done(again)?.homeLeft).toEqual({ held: 'Mirror Kiosk' }); }, { timeout: 20_000 });
+      expect(sessionStorage.getItem(key)).toBeNull();
+      path.now = `${MIRROR_BASE}/done`;
+      shown.rerender(<page.DevicePage frame={mirrorFrame} demo={mirrorEntry} base={MIRROR_BASE} />);
+      const go = await screen.findByRole('button', { name: 'Install over fastboot' });
+      path.now = MIRROR_BASE;
+      fireEvent.click(go);
+      expect(await screen.findByRole('button', { name: 'Download the system image' })).toBeTruthy();
+      again.clear();
+    } finally { vi.unstubAllEnvs(); }
+  }, 30_000);
+
+  it('"Install over fastboot" leaves the app path, and a reload stays there', async () => {
+    path.now = MIRROR_BASE;
+    history.replaceState(null, '', `${MIRROR_BASE}?apk=local&mode=app`);
+    const shown = render(<DevicePage frame={mirrorFrame} demo={mirrorEntry} base={MIRROR_BASE} />);
+    await act(async () => { pageHandOver(MIRROR_BASE)(device(), left); });
+    act(() => { sessionOf().finish(); });
+    path.now = `${MIRROR_BASE}/done`;
+    shown.rerender(<DevicePage frame={mirrorFrame} demo={mirrorEntry} base={MIRROR_BASE} />);
+    const go = await screen.findByRole('button', { name: 'Install over fastboot' });
+    path.now = MIRROR_BASE;
+    fireEvent.click(go);
+    expect(await screen.findByText('How would you like to set up the Mirror?')).toBeTruthy();
+    expect(location.search).toBe('?apk=local');
+  });
+});

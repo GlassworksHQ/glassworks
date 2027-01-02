@@ -7,6 +7,7 @@ import { BuiltOn, stepCredits } from '../components/Credit';
 import { CheckGlyph, Note } from '../components/Kit';
 import { Foot } from '../components/Nav';
 import { StarOnGitHub } from '../components/StarOnGitHub';
+import { opened } from '../device/say';
 import { useText } from '../i18n/I18n';
 import { useKilnT } from '../i18n/kiln';
 import { upperFirst } from '../i18n/made';
@@ -105,16 +106,20 @@ function FastStart({ start, app, busy, again }: { start: NonNullable<DoneState['
   </>);
 }
 
+/** What makes Glassworks the home screen after all: `connect` runs the app's install again, `fastboot` the one that replaces the system. */
+export interface HomeActions { connect: () => void; fastboot?: () => void }
+
 /** `children`: what the frame's own install has to say on its last page. */
-export function Installed({ s, session, frame, children, proveOriginal = true }: { s: WizardState; session: StandardSession; frame: StandardFrame; children?: ReactNode; proveOriginal?: boolean }) {
+export function Installed({ s, session, frame, children, home, proveOriginal = true }: { s: WizardState; session: StandardSession; frame: StandardFrame; children?: ReactNode; home?: HomeActions; proveOriginal?: boolean }) {
   const t = useKilnT();
+  const tx = useText();
   const d = s.done;
   if (!d) return null;
   const { the, app, name } = frame;
   const { ha } = d;
   const left = stillLeft(s);
   /** Numbered while there is an order to follow; the only one left has a dot. */
-  const markOf = (what: 'backup' | 'ha'): Mark => (!left.includes(what) ? 'ok' : left.length === 1 ? 'open' : { n: left.indexOf(what) + 1 });
+  const markOf = (what: 'home' | 'backup' | 'ha'): Mark => (!left.includes(what) ? 'ok' : left.length === 1 ? 'open' : { n: left.indexOf(what) + 1 });
   const updates = shownUpdates(d, frame.silent);
   const automatic = updates?.tone === 'y';
   const path = t('done.ha.path');
@@ -124,6 +129,16 @@ export function Installed({ s, session, frame, children, proveOriginal = true }:
       <p className={x.eyebrow}><i className={x.dot} aria-hidden="true" />{t('done.installed', { app })}</p>
       <h1 id="h">{installedTitle(t, s)}</h1>
       <ul className={y.list}>
+        {d.homeLeft && (
+          <Task id="home-h" mark={markOf('home')} title={t('done.home.title')}
+            act={d.homeLeft.held === undefined
+              ? home && <button type="button" className="btn ember" onClick={home.connect}>{t('done.home.connect')}</button>
+              : home?.fastboot && <button type="button" className="btn ember" onClick={home.fastboot}>{t('done.home.fastboot')}</button>}>
+            <span>{d.homeLeft.held === undefined
+              ? t('done.home.opened', { the, opened: tx(opened(d.homeLeft.opened)) })
+              : t('done.home.held', { app: d.homeLeft.held })}</span>
+          </Task>
+        )}
         {d.backup && <Backup backup={d.backup} saved={!left.includes('backup')} mark={markOf('backup')} session={session} proveOriginal={proveOriginal} the={the} />}
         {ha?.left === 'add' && (
           <Task id="ha-h" mark={markOf('ha')} title={t('done.ha.add', { the })}
@@ -138,8 +153,8 @@ export function Installed({ s, session, frame, children, proveOriginal = true }:
         )}
         {ha?.added && !ha.left && <Line id="ha-h" mark="ok" title={t('done.ha.added')} />}
         {updates && (
-          <Line id="updates-h" mark={automatic ? 'ok' : d.updatesState === 'unknown' ? 'plain' : 'look'} title={t('done.updates')} value={automatic ? t('done.updates.on') : updates.word}>
-            {!automatic && <span>{updates.line}</span>}
+          <Line id="updates-h" mark={automatic ? 'ok' : d.updatesState === 'unknown' ? 'plain' : 'look'} title={t('done.updates')} value={automatic ? t('done.updates.on') : tx(updates.word)}>
+            {!automatic && <span>{tx(updates.line)}</span>}
           </Line>
         )}
         {d.fastStart && <FastStart start={d.fastStart} app={app} busy={!!s.busy} again={() => { void session.tryFastStart(); }} />}

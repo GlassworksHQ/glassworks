@@ -218,6 +218,10 @@ export function Wait({ what, typical, note, longer, now }: {
 export type Tone = 'info' | 'ok' | 'turn' | 'bad';
 const TONE_ICON: Record<Tone, () => ReactNode> = { info: InfoGlyph, ok: ShieldGlyph, turn: HandGlyph, bad: AlertGlyph };
 
+/** How a frame's note looks: mains power and voltages can hurt a person or the board, so those get the warning sign. */
+export const noteLook = ({ scope }: { scope?: string }): { tone: Tone; icon?: ReactNode; role?: 'note' } =>
+  (scope === 'power' ? { tone: 'turn', icon: <AlertGlyph />, role: 'note' } : { tone: 'info' });
+
 /** The one callout: an icon, a short bold line, a sentence, and at most one action. Tone is status only. */
 export function Note({ tone = 'info', title, children, action, icon, role }: {
   tone?: Tone;

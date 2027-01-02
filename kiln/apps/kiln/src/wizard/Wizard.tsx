@@ -88,7 +88,7 @@ export function announce(
     if (!s.done) return '';
     const title = s.flow === 'install' ? installedSays(t, s) : doneTitle(s.done, canProveOriginal(frame?.recipe ? { recipe: frame.recipe } : undefined), t, tx);
     const updates = shownUpdates(s.done, silent);
-    return updates ? t('wizard.announce.doneUpdates', { title, word: updates.tone === 'y' ? t('done.updates.on') : updates.word }) : t('wizard.announce.done', { title });
+    return updates ? t('wizard.announce.doneUpdates', { title, word: updates.tone === 'y' ? t('done.updates.on') : tx(updates.word) }) : t('wizard.announce.done', { title });
   }
   return '';
 }

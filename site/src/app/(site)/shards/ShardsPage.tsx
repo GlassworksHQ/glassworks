@@ -135,7 +135,7 @@ export function ShardsPage({ lang }: { lang: string }) {
                     <StageChip support="beta" t={t} />
                   </div>
                   <h3>
-                    {x.name} <span aria-hidden="true">↗</span>
+                    {x.name} <span aria-hidden="true">→</span>
                   </h3>
                   <p>{shardLine(lang, x.id)}</p>
                   <small>{x.requires.length ? t("pane.needs", { needs: capabilitiesIn(lang, x.requires) }) : t("why.nothing")}</small>

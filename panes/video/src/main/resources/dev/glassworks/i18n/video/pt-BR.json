@@ -33,6 +33,7 @@
   "video.senders": "Pronto · {count, plural, one {{count} transmissor conectado} other {{count} transmissores conectados}}",
   "video.server": "O servidor não conseguiu enviá-lo.",
   "video.shape": "Formato",
+  "video.speed": "Velocidade",
   "video.starting": "Iniciando",
   "video.status": "Status",
   "video.stillLoading": "Ainda carregando",

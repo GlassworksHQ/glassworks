@@ -64,7 +64,7 @@ open class GeckoUnderlineText(context: Context) : CastingText(context), Underlin
         // The underlines' own shadow lies under the letters.
         if (cast?.shapes == true) GeckoUnderline.draw(this, canvas, shadows = true)
         super.onDraw(canvas)
-        if (!TextCast.sharpPass) GeckoUnderline.draw(this, canvas)
+        if (!TextCast.casting) GeckoUnderline.draw(this, canvas)
     }
 }
 
@@ -270,7 +270,7 @@ object GeckoUnderline {
             if (cast != null) {
                 cast.shape(fill)
                 // A blurred shadow alone, as good as: the line itself comes over the letters.
-                if (!TextCast.sharpPass) fill.color = (color and 0xFFFFFF) or (1 shl 24)
+                if (!TextCast.casting) fill.color = (color and 0xFFFFFF) or (1 shl 24)
             }
             val top = (baseline + geometry.top).toFloat()
             val bottom = top + geometry.thickness

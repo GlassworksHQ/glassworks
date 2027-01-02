@@ -33,6 +33,7 @@
   "video.senders": "Ready · {count, plural, one {{count} sender connected} other {{count} senders connected}}",
   "video.server": "The server couldn't send it.",
   "video.shape": "Shape",
+  "video.speed": "Speed",
   "video.starting": "Starting",
   "video.status": "Status",
   "video.stillLoading": "Still loading",

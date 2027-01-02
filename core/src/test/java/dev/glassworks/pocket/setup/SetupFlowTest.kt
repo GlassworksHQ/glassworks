@@ -179,11 +179,14 @@ class SetupFlowTest {
     /** What goes wrong at every address, while it's set. */
     @Volatile private var wrong: IOException? = null
 
+    /** What every address answers instead of Home Assistant, while it's set. */
+    @Volatile private var page: Pair<Int, String>? = null
+
     /** An address that's asked answers once this is open. */
     @Volatile private var asking = CountDownLatch(0)
 
     private val http = object : HttpPoster {
-        override fun get(url: String, maxBytes: Int) = 200 to """{"name":"Home Assistant"}"""
+        override fun get(url: String, maxBytes: Int) = page ?: (200 to """{"name":"Home Assistant"}""")
         override fun getOrThrow(url: String, maxBytes: Int): Pair<Int, String> {
             asking.await(20, TimeUnit.SECONDS)
             return wrong?.let { throw it } ?: get(url, maxBytes)
@@ -340,6 +343,76 @@ class SetupFlowTest {
         see(requireNotNull(TypedAddress.serverHint(paste)))
         assertEquals(paste, address.text.toString())
         assertTrue(engine.loads.isEmpty())
+    }
+
+    /** The address that does stood under Connect, where the keyboard is. */
+    @Test fun theAddressThatDoesIsRightUnderWhatWasWrongAndGoesOn() {
+        open()
+        toAddress()
+        address.setText("https://homeassistant.local/lovelace/0")
+        tap("Connect")
+        see(requireNotNull(TypedAddress.serverHint("https://homeassistant.local/lovelace/0")))
+        fun top(text: String) = IntArray(2).also { at -> views(activity.window.decorView).filterIsInstance<TextView>().last { it.isShown && it.text.toString() == text }.getLocationInWindow(at) }[1]
+        assertTrue("over Connect", top("https://homeassistant.local") < top("Connect"))
+        tap("https://homeassistant.local")
+        until("the login page") { engine.loads.isNotEmpty() }
+        assertTrue(engine.loads.single(), engine.loads.single().startsWith("https://homeassistant.local/auth/authorize"))
+    }
+
+    // ---- a login page that isn't Home Assistant's
+
+    private val covered get() = views(activity.window.decorView).filterIsInstance<TextView>().any { it.isShown && it.text.toString() in listOf("Opening Home Assistant\u2026", "Try again") }
+
+    /** A proxy's error page is a page to the browser, and an empty one left the sheet empty for good. */
+    @Test fun anErrorInsteadOfTheLoginPageIsSaidAndCanBeTriedAgain() {
+        for ((answer, says) in listOf((502 to "") to NoHome.UNAVAILABLE, (500 to "<h1>Oops</h1>") to NoHome.OTHER)) {
+            open()
+            type(three)
+            page = answer
+            engine.host.onPageStop(true)
+            engine.host.onFirstPaint()
+            see(says.text)
+            idle(3_000)
+            assertTrue("it stays: ${texts()}", says.text in texts() && "Try again" in texts())
+            page = null
+            val before = engine.loads.size
+            tap("Try again")
+            until("the login page again") { engine.loads.size > before }
+            engine.host.onPageStop(true)
+            until("the page itself") { !covered }
+            controller.pause().stop().destroy()
+            FirstRun.pickPocket(app, false)
+            KioskPrefs(app).setHaUrl("", "")
+        }
+    }
+
+    /** The address may take its time. Whoever has signed in by then is through. */
+    @Test fun aSlowAddressDoesntHoldUpASignIn() {
+        open()
+        type(three)
+        asking = CountDownLatch(1)
+        engine.host.onFirstPaint()
+        until("the page itself") { !covered }
+        logIn(three)
+        until("signed in") { exchanged[three] == 1 }
+        see("Hi, Alex")
+        asking.countDown()
+    }
+
+    /** Only an answer that isn't Home Assistant's counts: what the app can't ask, the browser may still have got. */
+    @Test fun noAnswerSaysNothingOfThePageThatIsThere() {
+        for (e in listOf(IOException("gone"), untrusted, java.net.SocketException("Connection reset"), java.io.EOFException(), java.net.ProtocolException("unexpected end of stream"), SSLHandshakeException("closed"))) {
+            open()
+            type(three)
+            wrong = e
+            engine.host.onFirstPaint()
+            assertTrue("not before it was asked about", covered)
+            until("the page itself") { !covered }
+            wrong = null
+            controller.pause().stop().destroy()
+            FirstRun.pickPocket(app, false)
+            KioskPrefs(app).setHaUrl("", "")
+        }
     }
 
     @Test fun anAddressThatDoesntWorkSaysWhyAndStaysToCorrect() {
@@ -950,8 +1023,9 @@ class SetupFlowTest {
     @Test fun aSlowSignInNeverShowsTheEmptyPageUnderIt() {
         exchange = CountDownLatch(1)
         open(); type(three)
-        engine.host.onFirstPaint(); idle()
-        assertFalse("the page itself", texts().any { it.startsWith("Opening") })
+        engine.host.onFirstPaint()
+        // Its address is asked first, on another thread, whether that's Home Assistant.
+        until("the page itself") { texts().none { it.startsWith("Opening") } }
         logIn(three)
         engine.host.onLocationChange("about:blank")
         engine.host.onPageStart("about:blank")

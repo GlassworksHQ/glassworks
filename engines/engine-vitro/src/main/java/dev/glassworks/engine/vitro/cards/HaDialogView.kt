@@ -26,11 +26,10 @@ import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.span
 import dev.glassworks.engine.vitro.ui.VitroFonts
 import dev.glassworks.engine.vitro.ui.cssTypeface
-import dev.glassworks.engine.vitro.ui.displayHeightDp
-import dev.glassworks.engine.vitro.ui.displayWidthDp
 import dev.glassworks.engine.vitro.ui.displayWidthPx
 import dev.glassworks.engine.vitro.ui.mirrorChildren
 import dev.glassworks.engine.vitro.ui.pageRtl
+import dev.glassworks.engine.vitro.ui.viewport
 import dev.glassworks.ui.Inter
 import kotlin.math.min
 
@@ -46,7 +45,7 @@ internal open class HaDialogView(
     protected val ctx: VitroCardContext, title: String, private val widest: Float, private val onClose: () -> Unit, action: HaButton? = null,
 ) : FrameLayout(ctx.context) {
     protected val theme = ctx.theme
-    protected val whole = resources.let { it.displayWidthDp <= 450 || it.displayHeightDp <= 500 }
+    protected val whole = ctx.viewport.let { it.widthCss <= 450f || it.heightCss <= 500f }
     private val radius = if (whole) 0f else DialogCorners.dialog(theme) * ctx.dp
     private val scrim = MoreInfoScrim(theme.vars, wide = true)
     private val shadow = DialogShadow(theme.dark, ctx.dp, radius)

@@ -33,6 +33,7 @@
   "video.senders": "Prêt · {count, plural, one {{count} émetteur connecté} other {{count} émetteurs connectés}}",
   "video.server": "Le serveur n’a pas pu l’envoyer.",
   "video.shape": "Format",
+  "video.speed": "Vitesse",
   "video.starting": "Démarrage",
   "video.status": "Statut",
   "video.stillLoading": "Toujours en chargement",

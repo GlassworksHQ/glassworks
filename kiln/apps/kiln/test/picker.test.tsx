@@ -219,7 +219,7 @@ describe('the Uplight picker: brand rows, morphing stage and phone layout', () =
       render(<Picker />);
       // Closed by default for S1 Plus: no heavy card or release selector mounted yet.
       expect(screen.queryByRole('combobox', { name: 'Choose Android build' })).toBeNull();
-      const trigger = screen.getByRole('button', { name: 'Download APK' });
+      const trigger = screen.getByRole('button', { name: 'Android APK' });
       expect(trigger.getAttribute('aria-expanded')).toBe('false');
       expect(document.querySelectorAll('.btn.ember')).toHaveLength(1);
 
@@ -260,7 +260,7 @@ describe('the Uplight picker: brand rows, morphing stage and phone layout', () =
       const desktopSelect = screen.getByRole('combobox', { name: 'Choose Android build' }) as HTMLSelectElement;
       fireEvent.change(desktopSelect, { target: { value: '2' } });
       expect(desktopSelect.value).toBe('2');
-      expect(screen.queryByRole('button', { name: 'Download APK', expanded: false })).toBeNull();
+      expect(screen.queryByRole('button', { name: 'Android APK', expanded: false })).toBeNull();
 
       // Focusing inline APK select on Generic Android, clicking empty page (blur with null relatedTarget), then clicking S1 Plus
       // must NOT auto-open the popover or steal focus from S1 Plus.
@@ -273,14 +273,14 @@ describe('the Uplight picker: brand rows, morphing stage and phone layout', () =
       act(() => { s1Radio.focus(); });
       fireEvent.click(s1Radio);
       expect(screen.queryByRole('combobox', { name: 'Choose Android build' })).toBeNull();
-      expect(screen.getByRole('button', { name: 'Download APK' }).getAttribute('aria-expanded')).toBe('false');
+      expect(screen.getByRole('button', { name: 'Android APK' }).getAttribute('aria-expanded')).toBe('false');
       expect(document.activeElement).toBe(s1Radio);
 
       // Still works identically without WebUSB.
       cleanup();
       Object.defineProperty(navigator, 'usb', { configurable: true, value: undefined });
       render(<Picker />);
-      const noUsbTrigger = screen.getByRole('button', { name: 'Download APK' });
+      const noUsbTrigger = screen.getByRole('button', { name: 'Android APK' });
       expect(noUsbTrigger.getAttribute('aria-expanded')).toBe('false');
       fireEvent.click(noUsbTrigger);
       expect(screen.getByRole('combobox', { name: 'Choose Android build' })).toBeTruthy();
@@ -302,7 +302,7 @@ describe('the Uplight picker: brand rows, morphing stage and phone layout', () =
     try {
       render(<Picker />);
       // Desktop popover -> compact inline: enable the popover action button first, focus it, then shrink while replacement is still loading.
-      fireEvent.click(screen.getByRole('button', { name: 'Download APK' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Android APK' }));
       const popRetry = await screen.findByRole('button', { name: 'Check again' });
       expect(popRetry).toHaveProperty('disabled', false);
       act(() => { popRetry.focus(); });

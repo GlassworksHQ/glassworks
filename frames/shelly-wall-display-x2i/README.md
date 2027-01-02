@@ -51,6 +51,10 @@ Loader entry, full Kiln WebUSB install with 4-orientation `RSCE` splashes, app p
 persistence, overlays, dual active-high relays, sensors, and full end-to-end Undo (back to stock Shelly
 Stargate with `shellyCloudDeviceKey` intact) are all verified on a real X2i (`vJenna.7e9d5e6`).
 
+**Clarity v1: web D, Vitro A+** (measured 2026-12-31, app 1.3.0-beta.2). See the full reports for
+[the web engine](clarity/web/report.md) and [Vitro](clarity/vitro/report.md)
+([Clarity performance grades](../../docs/clarity.md)).
+
 The panel finds its wall base by itself, so there's nothing to set. **Relay**, on the panel or in Manage, shows it as
 **Wall base**, and Home Assistant gets a switch for each relay the base has:
 
@@ -138,7 +142,7 @@ seeing the panel until you roll the driver back in Device Manager.
 |---|---|
 | SoC / OS | Rockchip RK3326-S (4× Cortex-A35, Mali-G31), 2 GB RAM (+ 1 GB zram), 8 GB eMMC, Android 11 (`arm64-v8a`) |
 | Display & rotation | 6.95-inch 1440×720, real `gs_msa311` accelerometer (landscape & portrait auto-rotate; reboot once after changing mounting orientation so U-Boot's splash and boot animation follow) |
-| Web & Vitro engines | Full GeckoView web dashboard default; Vitro (beta) available in Settings → Labs |
+| Web & Vitro engines | Full GeckoView web dashboard default; Vitro (beta) available in Settings → Home Assistant & dashboard |
 | Relays & switch input | Active-high `/sys/class/strelay/relay1` & `relay2` (1-output or optional 2-output i-series power base) + wired `SW` input (`/dev/input/event7`, `KEY_F11`/`KEY_F12`) |
 | Sensors | Ambient light + inverted proximity (`STK3A5x`). No onboard temperature/humidity sensor |
 | Audio & Bluetooth | Speaker + microphone (`rk809` / `es7202`), AIC8800 Wi-Fi 6 & BLE proxy (no Zigbee/Thread radio) |

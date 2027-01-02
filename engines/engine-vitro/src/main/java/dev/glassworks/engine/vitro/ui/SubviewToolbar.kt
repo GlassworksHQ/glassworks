@@ -51,7 +51,7 @@ internal fun VitroView.subviewBackRow(view: ViewConfig, ctx: VitroCardContext): 
         setPadding(px(12f), px(12f), px(12f), px(12f))
         contentDescription = HaText.ui("ui.common.back").ifEmpty { "Back" }
         isClickable = true
-        setOnClickListener { if (!subviewBack(ctx.navigateReplace)) pageBack?.invoke() }
+        setGuardedClickListener { if (!subviewBack(ctx.navigateReplace)) pageBack?.invoke() }
     }
     val sidebarToggle = if (panel) SidebarToggle(this, theme, panel = true) else null
     val size = theme.headerSize(true)
