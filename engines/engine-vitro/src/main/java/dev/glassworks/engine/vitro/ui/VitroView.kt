@@ -734,9 +734,9 @@ class VitroView(
     }
 
     fun setDashboard(config: DashboardConfig, initialViewPath: String?) {
+        val sameWords = drawnLocale.let { it == null || it == Triple(HaLocale.current, HaLocale.timeZone().id, HaText.wording) }
         resetDashboardHeader(config)
-        // An island whose card is in the new config the same as before keeps its page.
-        rebuildDashboard(resolveViewIndex(config, initialViewPath))
+        rebuildDashboard(resolveViewIndex(config, initialViewPath), keepIslands = sameWords)
     }
 
     fun navigateToView(viewPath: String?, freshVisit: Boolean = false): Boolean {

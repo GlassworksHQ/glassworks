@@ -1658,7 +1658,7 @@ class VitroEngine(
             }
 
             override fun onLocaleChanged() {
-                post { vitroView.onceStill { vitroView.setLocale(HaLocale.current, HaLocale.timeZone().id, HaText.wording) } }
+                post { vitroView.onceStill { if (!disposed) vitroView.setLocale(HaLocale.current, HaLocale.timeZone().id, HaText.wording) } }
             }
 
             override fun onDashboardConfig(urlPath: String?, config: DashboardConfig) {

@@ -64,10 +64,14 @@ internal fun VitroView.rebuildForTheme() {
     if (coverLiveIslandsForRebuild()) scheduler.deferRebuild(replace = false, run) else run()
 }
 
-/** Drops the previous dashboard's views and builds [index], covering live islands one frame ahead when on screen. */
-internal fun VitroView.rebuildDashboard(index: Int) {
+/**
+ * Drops the previous dashboard's views and builds [index], covering live islands one frame ahead when on screen. An island whose card is
+ * in the new config the same as before keeps its page ([keepIslands]), but not with another language or other words than it has: the
+ * rebuild for those may still wait for a finger to go ([onceStill]), and finds nothing to do after this one.
+ */
+internal fun VitroView.rebuildDashboard(index: Int, keepIslands: Boolean = true) {
     val run = {
-        dropBuiltViews(keepIslands = true, keepShelf = true)
+        dropBuiltViews(keepIslands = keepIslands, keepShelf = true)
         header.clear()
         renderView(index, forceRebuild = true)
     }

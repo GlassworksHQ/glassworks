@@ -1178,8 +1178,8 @@ object HaAuth {
     private var manualRetryEnded: Long? = null
     /** The request that's under way. One that an earlier home left behind isn't this any more, and ends nothing here. */
     private var refreshing: Any? = null
-    /** Coalesces concurrent callers for the same home and sign-in epoch onto one live `/auth/token` POST. */
-    private class PendingRefresh(val home: String?, val epoch: Long, val waiters: MutableList<(Access) -> Unit>)
+    /** Coalesces concurrent callers for the same home, sign-in epoch and address onto one live `/auth/token` POST. */
+    private class PendingRefresh(val home: String?, val epoch: Long, val auth: StoredAuth, val waiters: MutableList<(Access) -> Unit>)
     private var inFlight: PendingRefresh? = null
 
     /** One continuous denial. A successful refresh ends it even if the same sign-in is denied again. */
@@ -1537,7 +1537,9 @@ object HaAuth {
             val active = inFlight
             val target = asked ?: home()
             if (denial == null && active != null && stillHome(asked) && active.home == target &&
-                active.epoch == cache.generation() && (asked != null || active.epoch == requested)
+                active.epoch == cache.generation() && (asked != null || active.epoch == requested) &&
+                // The panel has another address since: that token isn't for it.
+                active.auth.isFor(prefs.haBase)
             ) {
                 active.waiters += done
                 true
@@ -1598,7 +1600,7 @@ object HaAuth {
                         else {
                             automatic = trigger
                             refreshing = mine
-                            flight = PendingRefresh(owner, epoch, mutableListOf(done)).also { inFlight = it }
+                            flight = PendingRefresh(owner, epoch, a, mutableListOf(done)).also { inFlight = it }
                             null
                         }
                     }
@@ -1615,8 +1617,7 @@ object HaAuth {
                 homeConnection(signIn.haBase, epoch, home, net)?.also { it.startPreconnect() }
             } else null
             var preHandedOff = false
-            var waiters: List<(Access) -> Unit> = listOf(done)
-            val refresh = try {
+            val tried = runCatching {
                 if (home == null) HomeTokens.Refresh(signIn, tokens.refresh(signIn)) else {
                     val homes = prefs.homes
                     val h = homes?.get(home)
@@ -1626,15 +1627,14 @@ object HaAuth {
                         homes.get(home)?.takeIf { stillHome(home) && cache.generation() == epoch }
                     }.refresh(signIn)
                 }
-            } finally {
-                waiters = synchronized(homeLock) {
-                    if (refreshing === mine) {
-                        refreshing = null
-                        if (manual) manualRetryEnded = clock()
-                    }
-                    if (inFlight === activeFlight) inFlight = null
-                    ArrayList(activeFlight.waiters)
+            }
+            val waiters = synchronized(homeLock) {
+                if (refreshing === mine) {
+                    refreshing = null
+                    if (manual) manualRetryEnded = clock()
                 }
+                if (inFlight === activeFlight) inFlight = null
+                ArrayList(activeFlight.waiters)
             }
             fun replyAll(answer: Access) {
                 if (!preHandedOff) preConnection?.closePreconnected()
@@ -1642,6 +1642,12 @@ object HaAuth {
                 val failures = waiters.mapNotNull { runCatching { it(answer) }.exceptionOrNull() }
                 failures.firstOrNull()?.let { first -> failures.filter { it !== first }.forEach(first::addSuppressed); throw first }
             }
+            // The request itself failed in a way nobody expects. That comes up, but not before everyone who waits has heard.
+            tried.exceptionOrNull()?.let { e ->
+                runCatching { replyAll(Access.Failed("network_error", signedOut = false, signIn = epoch)) }.exceptionOrNull()?.takeIf { it !== e }?.let(e::addSuppressed)
+                throw e
+            }
+            val refresh = tried.getOrNull()
             dev.glassworks.OpeningTime.mark("refreshed")
             if (refresh == null) {
                 val failure = synchronized(homeLock) {

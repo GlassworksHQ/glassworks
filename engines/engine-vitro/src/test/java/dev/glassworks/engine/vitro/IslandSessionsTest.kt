@@ -194,6 +194,33 @@ class IslandSessionsTest {
         assertOnePagePerIsland(p)
     }
 
+    /** New words came during a swipe, so the view waits with them. An edit in that time builds it again: the web card's page has the old ones, and goes. */
+    @Test fun anEditWhileNewWordsWaitGivesTheWebCardANewPage() {
+        fun edit(title: String, ready: Int) {
+            server.dashboardConfig = JSONObject(FakeHaServer.DASHBOARD_JSON.replace("\"title\": \"Living\"", "\"title\": \"$title\""))
+            lovelaceUpdated()
+            awaitMain("$title is built") { readyCount() >= ready }
+            idle()
+        }
+        try {
+            HaText.word("ui.card.cover.open_cover")
+            val p = page()
+            p.load("$base/wall-test/wall")
+            awaitMain("ready") { readyCount() == 1 && islandPages().size == 1 }
+            val first = islandPages().single()
+            edit("Kitchen", 2)
+            assertFalse("the same words: it keeps its page", first.closed)
+
+            HaText.install("en", mapOf("ui.card.cover.open_cover" to "Another word"))
+            edit("Garden", 3)
+            assertTrue("the page with the old words is closed", first.closed)
+            assertEquals(2, islandPages().size)
+            assertOnePagePerIsland(p)
+        } finally {
+            HaText.reset()
+        }
+    }
+
     @Test fun anEditedIslandCardGetsANewPageAndTheOldOneClosesForGood() {
         val p = page()
         p.load("$base/wall-test/wall")

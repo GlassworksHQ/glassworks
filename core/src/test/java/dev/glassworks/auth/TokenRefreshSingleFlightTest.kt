@@ -131,6 +131,68 @@ class TokenRefreshSingleFlightTest {
         }
     }
 
+    /** The request itself throws: everyone who shares it hears that there's no token, and the error comes up. */
+    @Test
+    fun aRequestThatThrowsAnswersEveryoneWhoWaits() {
+        val base = "http://192.0.2.10:8123"
+        prefs.setHaUrl(base, "manual")
+        HaAuth.storeSignIn(StoredAuth(base, "$base/", "rt-1"), "test", notify = false)
+        val started = CountDownLatch(1)
+        val release = CountDownLatch(1)
+        HaAuth.http = object : HttpPoster {
+            override fun postForm(url: String, body: String): Pair<Int, String> {
+                started.countDown()
+                release.await(10, TimeUnit.SECONDS)
+                throw IllegalStateException("nobody expects this")
+            }
+
+            override fun get(url: String, maxBytes: Int) = 404 to ""
+        }
+        val unheard = LinkedBlockingQueue<Throwable>()
+        val handler = Thread.getDefaultUncaughtExceptionHandler()
+        Thread.setDefaultUncaughtExceptionHandler { _, e -> unheard.put(e) }
+        try {
+            val replies = LinkedBlockingQueue<HaAuth.Access>()
+            HaAuth.accessToken(force = false) { replies.put(it) }
+            assertTrue("the refresh is under way", started.await(5, TimeUnit.SECONDS))
+            HaAuth.accessToken(force = true) { replies.put(it) }
+            release.countDown()
+            for (i in 1..2) assertEquals(false, (replies.poll(5, TimeUnit.SECONDS) as? HaAuth.Access.Failed)?.signedOut)
+            assertEquals("nobody expects this", unheard.poll(5, TimeUnit.SECONDS)?.message)
+        } finally {
+            Thread.setDefaultUncaughtExceptionHandler(handler)
+        }
+    }
+
+    /** The panel gets another address while a request is under way: who asks from then on doesn't get the old address's token. */
+    @Test
+    fun nobodyJoinsARequestForAnAddressThePanelHasLeft() {
+        val base = "http://192.0.2.10:8123"
+        prefs.setHaUrl(base, "manual")
+        HaAuth.storeSignIn(StoredAuth(base, "$base/", "rt-1"), "test", notify = false)
+        val started = CountDownLatch(1)
+        val release = CountDownLatch(1)
+        HaAuth.http = object : HttpPoster {
+            override fun postForm(url: String, body: String): Pair<Int, String> {
+                started.countDown()
+                release.await(10, TimeUnit.SECONDS)
+                return 200 to """{"access_token":"old-tok","expires_in":1800,"token_type":"Bearer"}"""
+            }
+
+            override fun get(url: String, maxBytes: Int) = 404 to ""
+        }
+        val before = LinkedBlockingQueue<HaAuth.Access>()
+        val after = LinkedBlockingQueue<HaAuth.Access>()
+        HaAuth.accessToken(force = false) { before.put(it) }
+        assertTrue("the refresh is under way", started.await(5, TimeUnit.SECONDS))
+        prefs.setHaUrl("http://192.0.2.20:8123", "manual")
+        HaAuth.accessToken(force = false) { after.put(it) }
+        release.countDown()
+        before.poll(5, TimeUnit.SECONDS)
+        val answer = after.poll(5, TimeUnit.SECONDS)
+        assertTrue("not the old address's token: $answer", answer is HaAuth.Access.Failed)
+    }
+
     @Test
     fun concurrentCallersShareSingleInFlightRefresh() {
         val base = "http://192.0.2.10:8123"
