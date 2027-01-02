@@ -50,6 +50,7 @@ import dev.glassworks.engine.vitro.ui.VitroFonts
 import dev.glassworks.engine.vitro.ui.pageRtl
 import dev.glassworks.engine.vitro.ui.plainCardColor
 import dev.glassworks.engine.vitro.ui.rtlByHand
+import dev.glassworks.engine.vitro.ui.typesIn
 import dev.glassworks.ui.Inter
 import kotlin.math.roundToInt
 
@@ -206,6 +207,7 @@ internal class TargetPickerView(
             typeface = VitroFonts.typeface(ctx.context, Inter.REGULAR, 14f)
         }
         field.addView(search, LinearLayout.LayoutParams(0, MATCH_PARENT, 1f))
+        field.typesIn(search)
         // `ha-input-search` (`with-clear`, `appearance="outlined"`): 24 px button with 18 px `mdi:close` while non-empty.
         val clearBtn = FrameLayout(ctx.context).apply {
             contentDescription = HaText.ui("ui.components.input.clear").ifEmpty { "Clear" }

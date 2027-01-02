@@ -129,8 +129,8 @@ data class LiveClock(val zeroAtMs: Long) {
 
 /** What one call of the `notify` action asks for. */
 sealed interface NotifyCommand {
-    data class Post(val notification: Notification) : NotifyCommand
+    class Post(val notification: Notification) : NotifyCommand
 
     /** Companion's `message: clear_notification`: close the notification with [tag], on this panel. */
-    data class Clear(val tag: String) : NotifyCommand
+    class Clear(val tag: String) : NotifyCommand
 }

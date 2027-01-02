@@ -45,6 +45,10 @@
 // The test strings are every frontend key Vitro's code names (lib/localekeys.mjs: each literal, and BUILT_KEYS, the
 // keys it builds at run time), so never add one to the string files by hand (#1966: lanes did, to strings-en.json
 // only, and a real run then dropped them): a built key goes in BUILT_KEYS, and `--strings` writes every test language.
+// A key of another release than the pinned one is listed with its English, by release, next to the string files: newer-en.json
+// for a release after it, older-en.json for one before it that Vitro still supports and whose key the pinned one dropped (the
+// last release that has it). An entry the pinned frontend has, or nothing uses, fails. older-en.json's words are also compared
+// with that release's own frontend, when it's in the cache.
 // `--check` also fails when languages.json names another frontend or GeckoView than their pins, or other languages than
 // the frontend ships: then a full run is due, whatever it changes.
 import { execFileSync } from 'node:child_process';
@@ -54,7 +58,7 @@ import { fileURLToPath } from 'node:url';
 
 import { assertFirefoxMajor, captureInFirefox, parseGeckoMajor, parseGeckoPin } from './lib/localefirefox.mjs';
 import { kotlinFiles, testStrings, translationFiles, usedKeys, within } from './lib/localestrings.mjs';
-import { newerKeys } from './lib/newerkeys.mjs';
+import { newerKeys, otherWords } from './lib/newerkeys.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const ROOT = join(HERE, '..', '..');
@@ -89,16 +93,28 @@ function strings() {
   const { files, missing } = testStrings(FRONTEND, keys);
   // The app may ask for words of a release after the pinned one: those are listed there until the pin has them.
   const newer = newerKeys(JSON.parse(readFileSync(join(TEST_OUT, 'newer-en.json'), 'utf8')), keys, missing);
-  return { keys, files, missing: newer.missing, stale, old: newer.stale };
+  // And for words of an older release that Vitro still supports, which the pinned one dropped.
+  const older = JSON.parse(readFileSync(join(TEST_OUT, 'older-en.json'), 'utf8'));
+  const before = newerKeys(older, keys, newer.missing);
+  return { keys, files, missing: before.missing, stale, old: newer.stale, older, gone: before.stale };
+}
+
+/** [release]'s own English for [keys], or null when its frontend isn't in the cache: 117 MB aren't fetched for it. */
+function englishOf(release, keys) {
+  const dir = execFileSync('python3', [join(HERE, 'frontend_pin.py'), '--cached', release], { encoding: 'utf8' }).trim();
+  return dir ? JSON.parse(testStrings(dir, keys).files['strings-en.json']) : null;
 }
 
 const CHECK = process.argv.includes('--check');
 const STRINGS_ONLY = process.argv.includes('--strings');
 if (CHECK || STRINGS_ONLY) {
   // No browser: the test strings, and the frontend the tables say they came from, against the pinned one.
-  const { keys, files, missing, stale, old } = strings();
+  const { keys, files, missing, stale, old, older, gone } = strings();
+  const { wrong, unread } = otherWords(older, englishOf);
   const problems = [];
   if (old.length) problems.push(`keys in newer-en.json that HA's frontend ${FRONTEND_VERSION} has, or nothing uses:\n  ${old.join('\n  ')}`);
+  if (gone.length) problems.push(`keys in older-en.json that HA's frontend ${FRONTEND_VERSION} has, or nothing uses:\n  ${gone.join('\n  ')}`);
+  if (wrong.length) problems.push(`words in older-en.json that aren't their release's:\n  ${wrong.join('\n  ')}`);
   if (missing.length) problems.push(`keys Vitro uses that HA's frontend ${FRONTEND_VERSION} doesn't have:\n  ${missing.join('\n  ')}`);
   if (stale.length) problems.push(`built keys whose source no longer builds them (BUILT_KEYS in tools/vitro-parity/lib/localekeys.mjs):\n  ${stale.join('\n  ')}`);
   if (STRINGS_ONLY) {
@@ -127,6 +143,7 @@ if (CHECK || STRINGS_ONLY) {
     console.error(problems.join('\n') + (CHECK ? '\nRun node tools/vitro-parity/locale-data.mjs --strings (a frontend key the code builds: BUILT_KEYS), never edit the string files by hand.' : ''));
     process.exit(1);
   }
+  if (unread.length) console.log(`older-en.json: not compared with ${unread.join(', ')}, whose frontend isn't in the cache (GW_VITRO_PARITY_HA=<release> python3 tools/vitro-parity/frontend_pin.py fetches it)`);
   if (CHECK) console.log(`locale strings: ${Object.keys(files).join(', ')} are what the generator makes (${keys.length} keys, frontend ${FRONTEND_VERSION})`);
   process.exit(0);
 }

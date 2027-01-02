@@ -102,7 +102,7 @@ class LiveActivitiesTest {
     fun aButtonReportsAndNeverEndsTheActivity() {
         live("Washer", "washer", ""","actions":[{"action":"pause","title":"Pause"}]""")
         center.tapAction(idOf("Washer"), "pause")
-        assertEquals(listOf(ActionReport("pause", "washer")), reports)
+        assertEquals(listOf("pause" to "washer"), reports.map { it.action to it.tag })
         assertEquals(listOf("Washer"), badges)
     }
 

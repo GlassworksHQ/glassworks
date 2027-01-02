@@ -58,7 +58,7 @@ class NotifyRequestTest {
 
     @Test
     fun clearNotificationByTag() {
-        assertEquals(NotifyCommand.Clear("doorbell"), NotifyRequest.parse("clear_notification", "", """{"tag":"doorbell"}""", ha))
+        assertEquals("doorbell", (NotifyRequest.parse("clear_notification", "", """{"tag":"doorbell"}""", ha) as NotifyCommand.Clear).tag)
         assertTrue(refused("{}", message = "clear_notification").contains("tag"))
     }
 

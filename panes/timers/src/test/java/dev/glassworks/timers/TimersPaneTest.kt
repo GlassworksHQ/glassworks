@@ -4,12 +4,20 @@
 
 package dev.glassworks.timers
 
-import org.junit.Assert.assertFalse
 import android.app.Application
+import dev.glassworks.TimerBoard
+import dev.glassworks.assist.TimerSession
+import dev.glassworks.esphome.ActionCall
+import dev.glassworks.esphome.ActionResponse
+import dev.glassworks.esphome.ApiAction
+import dev.glassworks.esphome.HomeAssistantEvent
 import dev.glassworks.pane.PanelEvent
 import dev.glassworks.pane.PanelTimer
+import java.util.concurrent.CompletableFuture
+import java.util.concurrent.Future
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -18,13 +26,6 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import dev.glassworks.TimerBoard
-import dev.glassworks.esphome.ActionCall
-import dev.glassworks.esphome.ActionResponse
-import dev.glassworks.esphome.ApiAction
-import dev.glassworks.esphome.HomeAssistantEvent
-import java.util.concurrent.CompletableFuture
-import java.util.concurrent.Future
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = Application::class)
@@ -38,7 +39,7 @@ class TimersPaneTest {
     private var lit = true
     private var loud = false
 
-    private val pane = TimersPane(
+    private fun pane() = TimersPane(
         chimes = TimerChimes(
             schedule = { _, _ -> CompletableFuture<Unit>().also { jobs += it } as Future<*> },
             play = { heard -> played++; if (loud) heard(); 0 },
@@ -51,6 +52,7 @@ class TimersPaneTest {
         screenOn = { lit },
         report = { events += it },
     )
+    private val pane = pane()
     private val events = ArrayList<HomeAssistantEvent>()
 
     /** Home Assistant calls the pane's action [name]. */
@@ -87,6 +89,7 @@ class TimersPaneTest {
         pane.onEvent(object : dev.glassworks.assist.TimerSession {
             override fun delivered(ids: List<String>) = Unit
             override fun stopTimer(id: String, silenceOnly: Boolean) = Unit
+            override fun unheard(timers: List<PanelTimer>) = Unit
             override fun removePaused(id: String) { removed += id }
         })
         TimerBoard.onRemove!!("t")
@@ -318,5 +321,176 @@ class TimersPaneTest {
         assertEquals(1, TimerBoard.done.size)
         assertEquals(0, silenced)
         assertEquals(before, changed)
+    }
+
+    // ---- a call comes before a finished timer
+
+    private val kept = ArrayList<String>()
+    private val told = ArrayList<List<String>>()
+    private val session = object : TimerSession {
+        override fun delivered(ids: List<String>) { kept -= ids.toSet(); told += ids }
+        override fun stopTimer(id: String, silenceOnly: Boolean) { kept -= id }
+        override fun unheard(timers: List<PanelTimer>) { kept += timers.map { it.id } }
+        override fun removePaused(id: String) = error("nothing is paused here")
+    }
+
+    @Test
+    fun aCallCutsTheChimesAndTheyStartOverOnceItEnds() {
+        pane.onEvent(session)
+        loud = true
+        pane.onEvent(PanelEvent.TimerFinished("Pasta", "p"))
+        val at = TimerBoard.done.single().at
+        pane.onEvent(PanelEvent.CallShowing(true))
+        pane.onEvent(PanelEvent.CallShowing(true)) // its card was drawn again
+        assertEquals("cut off", 1, silenced)
+        assertTrue(jobs.all { it.isCancelled })
+        assertEquals("written down again: a restart rings it", listOf("p"), kept)
+        assertFalse("its minute waits", TimerBoard.expire(at + 10 * TimerBoard.DONE_HOLD_MS))
+        assertEquals(1, woke)
+        org.robolectric.shadows.ShadowSystemClock.advanceBy(java.time.Duration.ofMinutes(5))
+        pane.onEvent(PanelEvent.CallShowing(false))
+        pane.onEvent(PanelEvent.CallShowing(false))
+        assertEquals("it rings again, once", 2, played)
+        assertEquals("all of its chimes", 1, jobs.count { !it.isCancelled })
+        assertEquals("the screen comes on for it", 2, woke)
+        assertTrue("heard now", kept.isEmpty())
+        val back = TimerBoard.done.single().at
+        assertFalse("a whole minute", TimerBoard.expire(back + TimerBoard.DONE_HOLD_MS - 1))
+        assertTrue(back >= at + 5 * 60_000)
+        assertTrue(TimerBoard.expire(back + TimerBoard.DONE_HOLD_MS))
+    }
+
+    @Test
+    fun whatFinishesDuringACallIsSilentAndThenRingsTogether() {
+        pane.onEvent(session)
+        loud = true
+        lit = false
+        pane.onEvent(PanelEvent.CallShowing(true))
+        pane.onEvent(PanelEvent.TimerFinished("Pasta", "p"))
+        pane.onEvent(PanelEvent.TimerFinished("Eggs", "e"))
+        pane.onEvent(PanelEvent.TimerFinished("Rice"))
+        assertEquals("no sound over the call, and nothing wakes for it", 0 to 0, played to woke)
+        assertTrue("nor does Home Assistant hear that it rings: other panels do", events.isEmpty() && told.flatten().isEmpty())
+        pane.onEvent(PanelEvent.CallShowing(false))
+        assertEquals(listOf("Pasta", "Eggs", "Rice"), TimerBoard.done.map { it.name })
+        assertEquals(1, played)
+        assertEquals(1, woke)
+        assertEquals(listOf(mapOf("timer_ids" to "p,e")), events.map { it.data })
+    }
+
+    @Test
+    fun homeAssistantStopsATimerThatWaitsForGood() {
+        pane.onEvent(session)
+        pane.onEvent(PanelEvent.TimerFinished("Pasta", "p"))
+        pane.onEvent(PanelEvent.CallShowing(true))
+        pane.onEvent(PanelEvent.TimerFinished("Eggs", "e"))
+        call("dismiss_timer", "p")
+        pane.onEvent(PanelEvent.TimersChanged(emptyList(), cancelledId = "e")) // by voice, somewhere else
+        pane.onEvent(PanelEvent.CallShowing(false))
+        assertEquals("only before the call", 1, played)
+        assertTrue(TimerBoard.done.isEmpty() && kept.isEmpty())
+        assertEquals(1, woke)
+
+        pane.onEvent(PanelEvent.CallShowing(true))
+        pane.onEvent(PanelEvent.TimerFinished("Rice", "r"))
+        call("silence_timer", "r") // another room was heard
+        pane.onEvent(PanelEvent.CallShowing(false))
+        assertEquals("it shows, and stays quiet", 1, played)
+        assertEquals(listOf("Rice"), TimerBoard.done.map { it.name })
+    }
+
+    /** The end of a call and a timer's own end can meet: it may ring twice, never not at all. */
+    @Test
+    fun aTimerThatEndsInACallGoneBeforeAnyoneFollowedItStillRings() {
+        val waiting = ArrayDeque<() -> Unit>()
+        val slow = TimersPane(
+            TimerChimes({ _, _ -> CompletableFuture<Unit>() }, { heard -> played++; heard(); 0 }, { silenced++ }),
+            { it() }, { woke++ }, { changed++ }, { used++ }, { lit }, later = { waiting += it },
+        )
+        slow.onEvent(PanelEvent.CallShowing(true))
+        slow.onEvent(PanelEvent.TimerFinished("Pasta", "p"))
+        slow.onEvent(PanelEvent.CallShowing(false))
+        assertEquals(0, played)
+        while (waiting.isNotEmpty()) waiting.removeFirst()()
+        assertEquals(1, played)
+    }
+
+    /** The next call starts before anyone followed the end of the first. */
+    @Test
+    fun twoCallsInARowAreOneWait() {
+        val waiting = ArrayDeque<() -> Unit>()
+        val slow = TimersPane(
+            TimerChimes({ _, _ -> CompletableFuture<Unit>() }, { heard -> played++; heard(); 0 }, { silenced++ }),
+            { it() }, { woke++ }, { changed++ }, { used++ }, { lit }, later = { waiting += it },
+        )
+        fun follow() { while (waiting.isNotEmpty()) waiting.removeFirst()() }
+        slow.onEvent(session)
+        slow.onEvent(PanelEvent.TimerFinished("Pasta", "p"))
+        slow.onEvent(PanelEvent.CallShowing(true))
+        follow()
+        slow.onEvent(PanelEvent.CallShowing(false))
+        slow.onEvent(PanelEvent.CallShowing(true))
+        follow()
+        assertEquals("not over the second call", 1, played)
+        assertEquals(setOf("p"), kept.toSet())
+        slow.onEvent(PanelEvent.CallShowing(false))
+        follow()
+        assertEquals(2, played)
+        assertTrue(kept.isEmpty())
+    }
+
+    /** The board is the whole app's. A pane that stops in the middle of a call mustn't leave every later timer silent. */
+    @Test
+    fun aPaneThatStopsDuringACallLeavesNothingWaiting() {
+        pane.onEvent(PanelEvent.CallShowing(true))
+        pane.stop()
+        val next = pane()
+        next.start()
+        next.onEvent(PanelEvent.TimerFinished("Pasta", "p"))
+        assertFalse(TimerBoard.waits)
+        assertEquals(1, played)
+    }
+
+    /** Assist turned off and on tells again what nobody has heard: one timer, named once. */
+    @Test
+    fun aTimerToldAgainWhileItWaitsIsStillOne() {
+        pane.onEvent(session)
+        pane.onEvent(PanelEvent.TimerFinished("Pasta", "p"))
+        pane.onEvent(PanelEvent.CallShowing(true))
+        pane.onEvent(PanelEvent.TimerFinished("Pasta", "p", missedByMs = 5_000))
+        pane.onEvent(PanelEvent.TimerFinished("Rice"))
+        pane.onEvent(PanelEvent.TimerFinished("Rice"))
+        assertEquals("without an id nobody can tell", listOf("Pasta", "Rice", "Rice"), TimerBoard.done.map { it.name })
+        pane.onEvent(PanelEvent.CallShowing(false))
+        assertEquals(2, played)
+    }
+
+    /** Nobody sees or hears it: the word is for the assistant, and the timer isn't ended by it. */
+    @Test
+    fun theWakeWordLeavesATimerThatWaitsAlone() {
+        pane.start()
+        pane.onEvent(PanelEvent.CallShowing(true))
+        pane.onEvent(PanelEvent.TimerFinished("Pasta", "p"))
+        assertFalse(pane.dismissByWakeWord())
+        pane.onEvent(PanelEvent.CallShowing(false))
+        assertEquals(1, TimerBoard.done.size)
+        TimerBoard.setView(true)
+        assertTrue("it can be heard behind a notification's view", pane.dismissByWakeWord())
+    }
+
+    /** Under a notification's view it rings as usual: only its screen and its minute wait. */
+    @Test
+    fun aNotificationsViewLeavesTheChimesAlone() {
+        pane.onEvent(session)
+        loud = true
+        TimerBoard.setView(true)
+        pane.onEvent(PanelEvent.TimerFinished("Pasta", "p"))
+        assertEquals(1 to 1, played to woke)
+        val at = TimerBoard.done.single().at
+        assertFalse(TimerBoard.expire(at + 10 * TimerBoard.DONE_HOLD_MS))
+        TimerBoard.setView(false, at + 300_000)
+        assertEquals("not again", 1, played)
+        assertFalse(TimerBoard.expire(at + 300_000 + TimerBoard.DONE_HOLD_MS - 1))
+        assertTrue(TimerBoard.expire(at + 300_000 + TimerBoard.DONE_HOLD_MS))
     }
 }

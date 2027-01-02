@@ -1,6 +1,7 @@
 // The Mirror as the tests use it: its declaration and simulated device from its installer package, as the frames
 // registry loads them (packages/frames), its route, and its timings.
 import type { PanelShell } from '@glassworks/adb';
+import type { HandOver } from '../src/device/DevicePage';
 import type { DeviceEntry } from '@glassworks/kiln-core';
 import { kilnFrame } from '@glassworks/lululemon-mirror-installer/kiln';
 import { kilnSim } from '@glassworks/lululemon-mirror-installer/sim';
@@ -40,7 +41,7 @@ export function appOn(m: PanelShell, o: Partial<AppDeps> = {}) {
 export function handTo() {
   let standard: StandardSession | undefined;
   return {
-    handOver: (p: PanelShell) => { standard = standardOn(p); void standard.handOver(p); return standard; },
+    handOver: (p: PanelShell, o?: Parameters<HandOver>[1]) => { standard = standardOn(p); void standard.handOver(p, { appInstall: o?.appInstall }); return standard; },
     standard: () => standard!,
   };
 }

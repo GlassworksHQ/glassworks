@@ -26,6 +26,7 @@ import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.pageRtl
 import dev.glassworks.engine.vitro.ui.plainCardColor
 import dev.glassworks.engine.vitro.ui.rtlByHand
+import dev.glassworks.engine.vitro.ui.typesIn
 
 /**
  * `ha-input-search` (outlined, 40 px): a magnifier, the text, and a clear button while there is any. [leftToRight]: in any
@@ -101,6 +102,7 @@ internal class SearchField(
             })
         }
         addView(input, LayoutParams(0, MATCH_PARENT, 1f))
+        typesIn(input)
         addView(clear, LayoutParams(clearWidth, MATCH_PARENT))
     }
 

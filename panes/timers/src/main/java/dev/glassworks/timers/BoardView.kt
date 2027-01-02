@@ -27,7 +27,8 @@ private val T = Catalog("timers")
 
 /**
  * The timer board: with [MIN_TIMERS] or more timers, the group is one quiet opaque glass card listing them soonest
- * first. Up to [MAX_ROWS] rows, then "+N more". "Hide" in the heading on a touch screen only ([touch]).
+ * first. Up to [MAX_ROWS] rows, fewer on a screen too short for them, then "+N more". "Hide" in the heading on a touch
+ * screen only ([touch]).
  *
  * Each row carries a slim theme progress bar underneath (dimmed when paused; no amber in the last 10 seconds).
  * Zero allocations during steady-state [onDraw]; the overlay redraws it once a second. Main thread.
@@ -36,7 +37,7 @@ class BoardView(context: Context) : View(context) {
 
     var timers: List<TimerBoard.Shown> = emptyList()
         set(v) {
-            val resize = heightDp(v.size) != heightDp(field.size)
+            val resize = v.size != field.size
             field = v
             if (resize) requestLayout()
             invalidate()
@@ -54,6 +55,10 @@ class BoardView(context: Context) : View(context) {
     /** A touch screen: the heading offers "Hide". */
     var touch = true
         set(v) { if (v != field) { field = v; invalidate() } }
+
+    /** How many timers have a row, from the last measure: what the screen's height leaves room for. */
+    var rows = 0
+        private set
 
     /** Where "Hide" is, in this view's coordinates (empty without [touch]). */
     val hideBox = RectF()
@@ -84,7 +89,10 @@ class BoardView(context: Context) : View(context) {
         val maxW = if (MeasureSpec.getMode(widthMeasureSpec) == MeasureSpec.UNSPECIFIED) Int.MAX_VALUE
         else MeasureSpec.getSize(widthMeasureSpec)
         val w = min((WIDTH_DP * dp).toInt(), maxW)
-        setMeasuredDimension(w, (heightDp(timers.size) * dp).toInt())
+        val roomDp = if (MeasureSpec.getMode(heightMeasureSpec) == MeasureSpec.UNSPECIFIED) Float.MAX_VALUE
+        else MeasureSpec.getSize(heightMeasureSpec) / dp
+        rows = rowsFor(timers.size, roomDp)
+        setMeasuredDimension(w, (heightDp(timers.size, rows) * dp).toInt())
     }
 
     override fun onDraw(c: Canvas) {
@@ -130,7 +138,6 @@ class BoardView(context: Context) : View(context) {
             hideBox.set(right - hw - 20 * dp, 0f, w, pad + HEAD_DP * dp + 4 * dp)
         }
 
-        val rows = rowsFor(timers.size)
         var top = pad + HEAD_DP * dp
         for ((i, t) in listed(now).withIndex()) {
             if (i > 0) {
@@ -149,7 +156,7 @@ class BoardView(context: Context) : View(context) {
     }
 
     /** The timers with a row, soonest first. */
-    private fun listed(now: Long) = timers.sortedWith(compareBy({ it.secondsLeft(now) }, { it.id })).take(rowsFor(timers.size))
+    private fun listed(now: Long) = timers.sortedWith(compareBy({ it.secondsLeft(now) }, { it.id })).take(rows)
 
     /** The timer whose row is at [y], in this view's coordinates. */
     fun timerAt(y: Float): TimerBoard.Shown? {
@@ -228,9 +235,15 @@ class BoardView(context: Context) : View(context) {
         /** The heading's "Hide", read as drawn. */
         val HIDE: String get() = T("timers.board.hide")
 
-        fun rowsFor(n: Int) = min(n, MAX_ROWS)
+        /** How many of [n] timers get a row in [roomDp] of height. The "+N more" line keeps its place; one row always shows. */
+        fun rowsFor(n: Int, roomDp: Float = Float.MAX_VALUE): Int {
+            var rows = min(n, MAX_ROWS)
+            while (rows > 1 && heightDp(n, rows) > roomDp) rows--
+            return rows
+        }
 
-        /** The board's height for [n] timers. */
-        fun heightDp(n: Int): Float = 2 * PAD_DP + HEAD_DP + rowsFor(n) * ROW_DP + (if (n > MAX_ROWS) MORE_DP else 0f)
+        /** The board's height for [n] timers, [rows] of them listed. */
+        fun heightDp(n: Int, rows: Int = rowsFor(n)): Float =
+            2 * PAD_DP + HEAD_DP + rows * ROW_DP + (if (n > rows) MORE_DP else 0f)
     }
 }

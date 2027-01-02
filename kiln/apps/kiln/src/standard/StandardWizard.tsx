@@ -13,6 +13,7 @@ import { DevicePreviewStage, PanelStage, StackStage } from '../components/Upligh
 import { useText } from '../i18n/I18n';
 import { useKilnT } from '../i18n/kiln';
 import { announce, benchOf } from '../wizard/Wizard';
+import type { HomeActions } from '../wizard/Installed';
 import type { Entry } from '../wizard/registry';
 import { ROUTES, status } from '../wizard/routes';
 import { Browser, Done, Failure, SetUp, Waiting, SamePanelScreen, WrongFrameScreen, YourTurn } from '../wizard/screens';
@@ -22,9 +23,10 @@ import type { StandardSession } from './session';
 
 /**
  * `before`: the rail's steps of the frame's install, all done here. `outcome`: what the install itself left to say on
- * Done (the home screen, Home Assistant's key, the way back), under the standard flow's own lines.
+ * Done (Home Assistant's key, the way back), under the standard flow's own lines. `home`: what finishes a home screen that
+ * isn't Glassworks' yet.
  */
-export function StandardWizard({ session, base, before, outcome }: { session: StandardSession; base: string; before: readonly string[]; outcome?: ReactNode }) {
+export function StandardWizard({ session, base, before, outcome, home }: { session: StandardSession; base: string; before: readonly string[]; outcome?: ReactNode; home?: HomeActions }) {
   const s = useSyncExternalStore(session.store.subscribe, session.store.get, session.store.get);
   const chip = useBrowserChip();
   const bench = benchOf(s);
@@ -82,7 +84,7 @@ export function StandardWizard({ session, base, before, outcome }: { session: St
         )
         : s.samePanel ? <SamePanelScreen ask={s.samePanel} session={session} base={base} />
         : s.screen === 'setup' ? <SetUp {...sp} base={base} />
-        : s.screen === 'done' ? <Done {...sp}>{outcome}</Done>
+        : s.screen === 'done' ? <Done {...sp} home={home}>{outcome}</Done>
         : s.screen === 'error' ? <Failure s={s} session={session} />
         : <Waiting setup={{ phase: 'waiting', note: '' }} />}
       <YourTurn s={s} session={session} asks={{ connect: f.connect }} the={f.the} named={!!f.listed} />
@@ -92,7 +94,7 @@ export function StandardWizard({ session, base, before, outcome }: { session: St
 }
 
 /** The standard flow on a frame's routes: its session's entry in the registry, kept in step with the address bar. */
-export function StandardRoutes({ entry, renew, before, outcome }: { entry: Entry; renew: () => Entry; before: readonly string[]; outcome?: ReactNode }) {
+export function StandardRoutes({ entry, renew, before, outcome, home }: { entry: Entry; renew: () => Entry; before: readonly string[]; outcome?: ReactNode; home?: HomeActions }) {
   const router = useRouter();
   const path = usePathname();
   const nav = useMemo(() => ({
@@ -100,5 +102,5 @@ export function StandardRoutes({ entry, renew, before, outcome }: { entry: Entry
     push: (url: string) => router.push(url, { scroll: false }),
   }), [router]);
   useRouteSync(entry, path, nav, renew);
-  return <StandardWizard session={entry.session} base={entry.base} before={before} outcome={outcome} />;
+  return <StandardWizard session={entry.session} base={entry.base} before={before} outcome={outcome} home={home} />;
 }

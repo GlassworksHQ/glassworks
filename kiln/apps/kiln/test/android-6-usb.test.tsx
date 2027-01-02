@@ -83,7 +83,7 @@ describe('Android 6 and 7 over USB', () => {
   it('below Android 6 it is refused without a download, and says why', async () => {
     const tablet = old({ sdk: 22, release: '5.1' });
     const { s, r } = await run(tablet);
-    expect(s.state.error).toMatch(/needs Android 6 \(API 23\) or newer, and this device runs Android 5\.1/);
+    expect(s.state.error).toMatch(/needs Android 6 or newer\. This device runs Android 5\.1/);
     expect(r.asked.filter((u) => u.includes(OLD))).toEqual([]);
     expect(tablet.cmds.filter((c) => !reads(c))).toEqual([]);
   });

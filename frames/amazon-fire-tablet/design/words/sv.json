@@ -62,7 +62,11 @@
     }
   },
   "onDevice": {
-    "title": "Från Fire-surfplattan"
+    "title": "Från Fire-surfplattan",
+    "needs": {
+      "generic": "Fire OS 7 (Android 9) eller Fire OS 8 (Android 11)",
+      "either": "Fire HD 8 (från 2020) och Fire HD 10 (från 2019) kör Fire OS 7 eller Fire OS 8. Vissa modeller använder bara 32 bitar trots ett 64-bitarschip. Ladda ner rätt APK-fil nedan."
+    }
   },
   "frame": {
     "summary": "Prisvärda 8- och 10,1-tums Fire HD-surfplattor som kör Glassworks för generisk Android via WebUSB ADB med återställningsbara Fire OS-justeringar."

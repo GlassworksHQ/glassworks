@@ -43,6 +43,7 @@ import dev.glassworks.engine.vitro.ui.MdiIcons
 import dev.glassworks.engine.vitro.ui.VitroAccess
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.ActionGestures
+import dev.glassworks.engine.vitro.ui.clickLeavesField
 import dev.glassworks.engine.vitro.ui.setGuardedClickListener
 import org.json.JSONObject
 import kotlin.math.atan2
@@ -451,7 +452,7 @@ internal class BrightnessDialView(
     var onHold: (() -> Unit)? = null
         set(value) {
             field = value
-            setOnLongClickListener(value?.let { run -> OnLongClickListener { if (enabled) run(); true } })
+            setOnLongClickListener(value?.let { run -> OnLongClickListener { v -> if (enabled) { v.clickLeavesField(); run() }; true } })
             isLongClickable = value != null
         }
 

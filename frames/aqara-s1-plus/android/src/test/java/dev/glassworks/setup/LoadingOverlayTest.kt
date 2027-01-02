@@ -619,7 +619,7 @@ class LoadingOverlayTest {
             "connecting" to loading,
             "offline" to LoadingOverlay.State.Offline(OfflineText.NO_NETWORK_TITLE, OfflineText.SETUP_HINT, OfflineText.SETUP_ACTION),
             "unreachable" to LoadingOverlay.State.Unreachable("homeassistant.local", now + 15_000L),
-            "denied" to LoadingOverlay.State.Offline(auth.deniedTitle(), auth.deniedMessage("User is not active"), auth.deniedRetry(), auth.deniedSwitchAccount()),
+            "denied" to LoadingOverlay.State.Offline(auth.deniedTitle(), auth.deniedMessage("Login is not active"), auth.deniedRetry(), auth.deniedSwitchAccount()),
         )
         for ((name, s) in states) {
             val o = LoadingOverlay(Mockup.activity(), scaleFloor = 0f)
@@ -681,7 +681,7 @@ class LoadingOverlayTest {
             "connecting" to loading,
             "offline" to LoadingOverlay.State.Offline(OfflineText.NO_NETWORK_TITLE, OfflineText.SETUP_HINT, OfflineText.SETUP_ACTION),
             "unreachable" to LoadingOverlay.State.Unreachable("homeassistant.local", now + 15_000L),
-            "denied" to LoadingOverlay.State.Offline(auth.deniedTitle(), auth.deniedMessage("User is not active"), auth.deniedRetry(), auth.deniedSwitchAccount()),
+            "denied" to LoadingOverlay.State.Offline(auth.deniedTitle(), auth.deniedMessage("Login is not active"), auth.deniedRetry(), auth.deniedSwitchAccount()),
         )
         try {
             for (fs in listOf(1f, 1.3f)) {
@@ -730,7 +730,7 @@ class LoadingOverlayTest {
             "connecting" to loading,
             "offline" to LoadingOverlay.State.Offline(OfflineText.NO_NETWORK_TITLE, OfflineText.SETUP_HINT, OfflineText.SETUP_ACTION),
             "unreachable" to LoadingOverlay.State.Unreachable("homeassistant.local", now + 15_000L),
-            "denied" to LoadingOverlay.State.Offline(auth.deniedTitle(), auth.deniedMessage("User is not active"), auth.deniedRetry(), auth.deniedSwitchAccount()),
+            "denied" to LoadingOverlay.State.Offline(auth.deniedTitle(), auth.deniedMessage("Login is not active"), auth.deniedRetry(), auth.deniedSwitchAccount()),
         )
         try {
             for (fs in listOf(1f, 1.3f)) {

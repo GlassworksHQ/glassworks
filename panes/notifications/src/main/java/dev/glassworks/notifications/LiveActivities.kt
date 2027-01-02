@@ -328,7 +328,6 @@ internal class LiveActivities(private val o: NotificationOverlay) : FrameLayout(
         val l = e.notification.live!!
         val title = e.notification.title.ifEmpty { e.notification.message }
         val value = valueText(e)
-        orientation = LinearLayout.HORIZONTAL
         gravity = Gravity.CENTER
         onPill(l.progress)
         addView(if (value == null) g.text(TITLE_ALONE_SP, weight = Inter.MEDIUM).apply { text = title; maxWidth = px(TITLE_ALONE_MAX_DP); oneLine() }
@@ -397,7 +396,7 @@ internal class LiveActivities(private val o: NotificationOverlay) : FrameLayout(
         dismissAction(close)
         addView(LinearLayout(context).apply {
             gravity = Gravity.CENTER_VERTICAL
-            addView(House(context, o.look.glassMu), LinearLayout.LayoutParams(px(16f), px(16f)).apply { marginEnd = px(7f) })
+            addView(House(context, o.look.glassMu), before(px(16f), px(16f), 0f, px(7f)))
             val label = notificationText("notifications.live") + " · " + NotificationsDefinition.ago(o.now() - e.postedAt)
             addView(g.text(14f, o.look.glassMu, Inter.MEDIUM).apply { text = label }, LinearLayout.LayoutParams(0, -2, 1f))
             addView(o.closeButton(notificationText("notifications.collapse"), close))
@@ -405,15 +404,15 @@ internal class LiveActivities(private val o: NotificationOverlay) : FrameLayout(
         val body = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
         if (n.title.isNotEmpty()) body.addView(g.text(18f, weight = 600).apply { text = n.title }, LinearLayout.LayoutParams(-1, -2))
         if (n.message.isNotEmpty()) body.addView(g.text(14f, o.look.glassMu).apply { text = n.message; setLineSpacing(0f, 1.2f) },
-            LinearLayout.LayoutParams(-1, -2).apply { topMargin = px(5f) })
+            below(-1, -2, 0f, px(5f)))
         valueText(e)?.let { v ->
             val tv = valueView(v, 30f)
             if (l.clock != null) clocks += this to { step(tv, valueText(e)) }
-            body.addView(tv, LinearLayout.LayoutParams(-2, -2).apply { topMargin = px(14f) })
+            body.addView(tv, below(-2, -2, 0f, px(14f)))
         }
-        l.progress?.let { p -> body.addView(Bar(context, o.look, p), LinearLayout.LayoutParams(-1, px(6f)).apply { topMargin = px(12f) }) }
+        l.progress?.let { p -> body.addView(Bar(context, o.look, p), below(-1, px(6f), 0f, px(12f))) }
         // Last, so the value and the bar are in view above it on a 480 dp tall screen.
-        if (n.image != null) body.addView(o.picture(e), LinearLayout.LayoutParams(-1, px(190f)).apply { topMargin = px(14f) })
+        if (n.image != null) body.addView(o.picture(e), below(-1, px(190f), 0f, px(14f)))
         body.setOnClickListener { tapCard(e) }
         addView(ScrollView(context).apply {
             isVerticalScrollBarEnabled = false // it would draw over the text; the fading edge says there is more
@@ -425,7 +424,7 @@ internal class LiveActivities(private val o: NotificationOverlay) : FrameLayout(
         if (n.actions.isNotEmpty()) {
             addView(o.actions {
                 n.actions.forEach { a -> addView(o.smallPill(a.title).apply { setOnClickListener { tapAction(e, a.id) } }) }
-            }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = px(14f) })
+            }, below(-1, -2, 0f, px(14f)))
         }
         setOnClickListener { tapCard(e) }
     }

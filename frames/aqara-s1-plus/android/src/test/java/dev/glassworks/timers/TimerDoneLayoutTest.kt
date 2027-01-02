@@ -137,6 +137,54 @@ class TimerDoneLayoutTest {
         assertEquals(wrong.joinToString("\n"), 0, wrong.size)
     }
 
+    /** Stop is whole and on the screen whatever else there is to say: small and short screens, large text, every language. */
+    @Test @Config(sdk = [34], qualifiers = "w480dp-h480dp-mdpi") @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun stopIsAlwaysWhole() {
+        val wrong = ArrayList<String>()
+        for (scale in listOf(1f, 1.3f, 1.5f)) {
+            RuntimeEnvironment.setFontScale(scale)
+            for (language in listOf("en", "de", "es", "fr", "it", "nl", "pl", "pt-BR", "sv")) {
+                Language.setProfile(language)
+                for ((w, h) in listOf(640 to 320, 780 to 360, 360 to 640, 360 to 780, 480 to 480)) for (touch in listOf(true, false)) {
+                    TimerBoard.reset()
+                    val v = done(w, h, touch = touch, finishedName = "Kartoffelgratin mit Bergkäse · Küche")
+                    val last = field(v, if (touch) "stopButton" else "selfHint") as TextView
+                    val what = "$language at ${w}x$h, text $scale, ${if (touch) "Stop" else "hint"}"
+                    val line = last.layout
+                    val room = last.height - last.paddingTop - last.paddingBottom
+                    if (room < line.height) wrong += "$what: ${line.height} px of text in $room"
+                    if (touch && last.height < 48) wrong += "$what: only ${last.height} px high"
+                    if (touch && line.getEllipsisCount(0) > 0) wrong += "$what: “${last.text}” is cut"
+                    var above = 0
+                    for (row in listOf("label", "main", "sub", "restPill").map { field(v, it) } + last) {
+                        if (row.visibility != View.VISIBLE) continue
+                        if (row.top < above) wrong += "$what: a row at ${row.top} starts above $above"
+                        above = row.bottom
+                    }
+                    if (above > h) wrong += "$what: ends at $above"
+                    if (field(v, "main").visibility != View.VISIBLE) wrong += "$what: no name"
+                }
+            }
+        }
+        RuntimeEnvironment.setFontScale(1f)
+        assertEquals(wrong.joinToString("\n"), 0, wrong.size)
+    }
+
+    /** Taken out of its window while it fades, it's gone: nothing would ever end the fade, and it would keep every touch and Back. */
+    @Test @Config(sdk = [34])
+    fun aFadeCutOffByItsWindowGoingIsOver() {
+        val v = done(1440, 720)
+        val root = v.parent as FrameLayout
+        TimerBoard.dismissFinished()
+        v.refresh()
+        idle(60)
+        assertEquals("still fading", View.VISIBLE, v.visibility)
+        root.removeView(v)
+        root.addView(v)
+        assertEquals(View.GONE, v.visibility)
+        assertFalse(v.back())
+    }
+
     @Test fun onlyVisibleQuietTimersCountAsShown() {
         val shown = mutableSetOf<String>()
         TimerBoard.onShown = { shown.addAll(it) }

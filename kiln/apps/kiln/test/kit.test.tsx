@@ -42,9 +42,9 @@ describe('Progress', () => {
     expect(row('Restart it').textContent).toContain('Now');
     // a step still to come says how long it usually takes
     expect(row('Install it').textContent).toBe('3Install it');
-    expect(screen.getByText('Step 2 of 3')).toBeTruthy();
-    expect(screen.getByRole('progressbar').getAttribute('aria-valuetext')).toBe('Step 2 of 3: Restart it');
-    expect(screen.getByRole('status').textContent).toBe('Step 2 of 3: Restart it. Now.');
+    expect(screen.getByText('2 of 3')).toBeTruthy();
+    expect(screen.getByRole('progressbar').getAttribute('aria-valuetext')).toBe('2 of 3: Restart it');
+    expect(screen.getByRole('status').textContent).toBe('2 of 3: Restart it. Now.');
   });
 
   it('the running step shows its own percent and its note; one waiting on the person says Your turn', () => {

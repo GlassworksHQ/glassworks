@@ -32,6 +32,9 @@ internal interface SetupScene {
     /** Buttons that are only their words: the first, and one more after it. */
     fun quiet(text: String, tap: () -> Unit)
     fun quieter(text: String, tap: () -> Unit)
+
+    /** What to do about what the [line] says: right under it, where there's a keyboard to cover the buttons. */
+    fun remedy(text: String, tap: () -> Unit) = quiet(text, tap)
     fun more(title: String, items: List<SetupMore.Item>)
 
     /** Draws the step again: something changed here, and nothing new came from outside. */
