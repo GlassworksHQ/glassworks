@@ -20,6 +20,10 @@ val bluetoothProxyPermissions: Set<String> get() = Compat.runtimePermissions
 
 /** The capabilities for one API [level]; [Compat] is the running device's. Tests pass a level. */
 internal class CompatApi(private val level: Int) {
+    /** Android 6 has no 30-minute scan timeout and can leave a late registration scanning after a retry. */
+    val scanLimits: ScanSchedule.Limits
+        get() = if (level == 23) ScanSchedule.Limits(restartAfterMs = null) else ScanSchedule.Limits()
+
     /** `LocationManager.isLocationEnabled` exists (Android 9). Below it, the location mode setting says. */
     @get:ChecksSdkIntAtLeast(api = 28)
     val hasIsLocationEnabled: Boolean get() = level >= 28

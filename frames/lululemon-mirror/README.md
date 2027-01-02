@@ -215,6 +215,7 @@ Deep engineering notes from bringing up the Mirror (see [all research notes](../
 - [display-sleep-lines.md](research/display-sleep-lines.md) — Why Android's screen off leaves lines across the display, and the backlight-only sleep that avoids it
 - [improv-ble-disconnect.md](research/improv-ble-disconnect.md) — Why Wi-Fi setup over Bluetooth never finished in Home Assistant, and the advertising fix
 - [gatt-handles-android6.md](research/gatt-handles-android6.md) — Why Home Assistant saw one service with one characteristic through *Listen and connect*: Android 6's instance ids aren't handles
+- [ble-scan-restarts.md](research/ble-scan-restarts.md) — Late Bluetooth scan registrations on Android 6
 - [stock-firmware-probe.md](research/stock-firmware-probe.md) — Live probe of untouched stock 1.24.0 firmware via userdata-only HTTP app, `FS_IOC_FIEMAP`, and reversible surgical USB ADB
 - [stock-softap.md](research/stock-softap.md) — Why stock software keeps opening its `mirror-<serial>` hotspot, and the `services.jar` edit that turns it off
 - [second-install-undo.md](research/second-install-undo.md) — After installing in place twice, which restore point holds lululemon's own system, and the steps to test going back

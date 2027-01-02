@@ -51,7 +51,7 @@ class BluetoothProxyEngine internal constructor(
         server: ApiServer,
         scanner: BleScanner,
         power: ScanPower = ScanPower.LOW_LATENCY,
-    ) : this(scanner, server::sendBluetoothAdvertisements, power, ExecutorLoop(), ScanSchedule.Limits(), { server.removeBluetooth(it) })
+    ) : this(scanner, server::sendBluetoothAdvertisements, power, ExecutorLoop(), Compat.scanLimits, { server.removeBluetooth(it) })
 
     companion object {
         /** A partial batch waits this long: ESPHome flushes every other 100 ms tick on Wi-Fi. */
