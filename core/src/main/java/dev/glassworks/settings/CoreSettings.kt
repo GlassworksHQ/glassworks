@@ -116,6 +116,12 @@ class CoreSettings(
         val theme: () -> Unit = {},
         /** A factory reset ([FactoryReset.run]); null leaves the row out. */
         val factoryReset: ((done: (String?) -> Unit) -> Unit)? = null,
+        /** Signs the panel out of its Home Assistant; null leaves only who it is. */
+        val signOut: ((done: (String?) -> Unit) -> Unit)? = null,
+        /** While that's under way: what the row says in place of who it is. */
+        val signingOut: () -> String? = { null },
+        /** After that: what Home Assistant didn't confirm, and somebody has to do there. Null for nothing, and once somebody signs in again. */
+        val signInLeft: () -> String? = { null },
         /** The app becomes Glassworks Pocket; null leaves the row out. */
         val pocket: dev.glassworks.pocket.PocketMode.Offer? = null,
     )
@@ -140,7 +146,7 @@ class CoreSettings(
             leftHome(),
             sameHome(),
             dashboard(),
-            account()?.let { SettingsItem.Info(title = { ACCOUNT_TITLE }, detail = { account().orEmpty() }) },
+            (live.signingOut() ?: account())?.let { signedIn() } ?: live.signInLeft()?.let { left -> SettingsItem.Info(title = { ACCOUNT_TITLE }, detail = { left }).keyed(ACCOUNT) },
             vitroTurnedOff(),
             vitro(),
             SettingsItem.Link(VITRO_DETAILS_TITLE, "", section = VITRO_DETAILS),
@@ -596,6 +602,18 @@ class CoreSettings(
         }, "gw-pin-home").start()
     }
 
+    /** Who the dashboard is signed in as, and the way out. The menu is behind the settings PIN, if there is one, so this is too. */
+    private fun signedIn(): SettingsItem {
+        val out = live.signOut ?: return SettingsItem.Info(title = { ACCOUNT_TITLE }, detail = { account().orEmpty() })
+        return SettingsItem.Action(
+            title = ACCOUNT_TITLE,
+            detail = { (live.signingOut() ?: account()).orEmpty() },
+            label = settingsText("settings.dashboard.signOut"),
+            confirm = SettingsItem.Confirm(settingsText("settings.dashboard.signOutAsk"), settingsText("settings.dashboard.signOutDetail"), settingsText("settings.dashboard.signOut")),
+            run = out,
+        ).keyed(ACCOUNT)
+    }
+
     /** What's typed for Home Assistant's address as the setting for it, or null when it isn't one. */
     private fun addressSetting(raw: String): String? =
         raw.trim().let { if (it.isEmpty() || it.equals(KioskPrefs.AUTO, ignoreCase = true)) KioskPrefs.AUTO else HaUrls.normalizeDashboardUrl(it) }
@@ -865,9 +883,11 @@ class CoreSettings(
         /** The key of the row for another Home Assistant ([otherHome]). */
         const val OTHER_HOME = "other_home"
         const val LEFT_HOME = "left_home"
+        /** Who the panel is signed in as. */
+        const val ACCOUNT = "account"
         const val SAME_HOME = "same_home"
-        /** The rows that name a home or where it is: the diagnostics leave that out. */
-        val HOMES = setOf(OTHER_HOME, LEFT_HOME, SAME_HOME)
+        /** The rows that name a home, where it is, or who is signed in: the diagnostics leave that out. */
+        val HOMES = setOf(ACCOUNT, OTHER_HOME, LEFT_HOME, SAME_HOME)
         val HA_ADDRESS_HINT: String get() = settingsText("settings.dashboard.addressHint")
         val HA_ADDRESS_ERROR: String get() = settingsText("settings.dashboard.invalid")
         /** The Screen page's id, and its blueprints' `pane` in the app's blueprint list (core/src/main/java/dev/glassworks/screen/page.json). */

@@ -144,7 +144,7 @@ class PrefsPinTest {
         kiosk.heardNameInHome("Pin panel", "http://192.0.2.10:8123") // what Home Assistant calls the panel (#5463)
         kiosk.nameInHome
         kiosk.carryOverRefreshToken("pin-token") // a switch's hand-over (#584): the same file and keys as the sign-in
-        kiosk.auth = null
+        kiosk.storeAuth(null, retire = false, ending = kiosk.auth) // signed out, and Home Assistant hasn't heard of it
         exerciseSignOut(ctx)
         kiosk.noiseKeyStore.save(ByteArray(32))
         kiosk.noiseKeyStore.save(null)

@@ -4,9 +4,12 @@
 
 package dev.glassworks.pocket
 
+import android.content.SharedPreferences
 import dev.glassworks.KioskPrefs
+import dev.glassworks.auth.FrontendUrls
 import dev.glassworks.auth.OAuth
 import dev.glassworks.auth.StoredAuth
+import dev.glassworks.discovery.HomeMoves
 import dev.glassworks.secrets.SecretPrefs
 import java.util.UUID
 
@@ -38,13 +41,14 @@ internal object HomesMove {
                 // Cut off before, the home has it. Anything else is a sign-in nobody knows here: a home of its own.
                 if (auth != null && homes.withSignIn(auth.refreshToken) == null && homes.add(auth.haBase, "", signIn = auth) == null) return@synchronized homes
             }
-            if (token is SecretPrefs.Secret.Value) forgetSignIn(prefs)
+            if (token is SecretPrefs.Secret.Value || prefs.signInEnded) forgetSignIn(prefs)
             homes
         }
     }
 
     /** The app becomes Pocket: the panel's Home Assistant is the home that opens. False when it couldn't be saved. */
     fun toPocket(prefs: KioskPrefs): Boolean = synchronized(Homes.lock) {
+        if (prefs.lentEnded && !endLent(prefs)) return false
         val token = prefs.refreshTokenSecret()
         val homes = prefs.homesFile
         if (token == SecretPrefs.Secret.Unavailable) {
@@ -53,6 +57,7 @@ internal object HomesMove {
             if (homes.started) return false
         } else {
             val (home, auth) = panels(prefs)
+            prefs.settingsFile.edit().putString(PANELS_SIGN_IN, auth?.let { KioskPrefs.markOf(it.refreshToken) }.orEmpty()).commit()
             if (!(if (homes.started) takeBack(homes, home, auth) else homes.start(home, auth))) return false
         }
         prefs.pocket = true
@@ -68,8 +73,9 @@ internal object HomesMove {
             if (!homes.signInsReadable) return false
             val home = homes.current
             val auth = home?.let { homes.signInAt(it, homes.reach(it)) } // a panel has the one address
-            if (!homes.lend(home?.id)) return false
+            val before = homes.lent
             val e = prefs.settingsFile.edit()
+            whose(prefs, before, home, auth, e)
             fun put(key: String, value: String?) { if (value.isNullOrEmpty()) e.remove(key) else e.putString(key, value) }
             put(KioskPrefs.KEY_URL, home?.dashboard)
             put(HA_URL, home?.address?.url)
@@ -83,12 +89,33 @@ internal object HomesMove {
             put(KioskPrefs.KEY_HA_ACCENT_CHOSEN, home?.accentChosen?.let(KioskPrefs::flagText))
             put(KioskPrefs.KEY_HA_DARK, home?.dark?.let(KioskPrefs::darkText))
             if (!e.commit()) return false
+            if (!homes.lend(home?.id)) return false // after whose it is: cut off in between, the next try still knows the home before
             val saved = if (auth == null) forgetSignIn(prefs)
                 else prefs.signInFile.edit().putString(REFRESH_TOKEN, auth.refreshToken).putString(HA_BASE, auth.haBase).putString(CLIENT_ID, auth.clientId).commit()
             if (!saved) return false
         }
         prefs.pocket = false
         !prefs.pocket
+    }
+
+    /**
+     * What it means for the panel's place that it comes back with [home], and not with what it was set to, which the settings
+     * still have: the same as any other change of its address ([HomeMoves]), saved in [e] with that. [before] is the home it
+     * became Pocket with. Its own sign-in goes along only with the same Home Assistant: then it has only moved.
+     */
+    private fun whose(prefs: KioskPrefs, before: Home?, home: Home?, auth: StoredAuth?, e: SharedPreferences.Editor) {
+        val panel = prefs.asPanel()
+        val mark = prefs.settingsFile.getString(PANELS_SIGN_IN, null)
+        val own = if (mark == null) home?.id == before?.id else auth != null && mark == KioskPrefs.markOf(auth.refreshToken)
+        val moves = HomeMoves(panel)
+        val to = home?.let { panel.baseOf(it.dashboard, it.address?.url.orEmpty()) }
+        val id = home?.address?.id ?: home?.haId
+        when {
+            to != null && FrontendUrls.sameOrigin(panel.haBase, to) -> moves.sameAddress(id, others = before != null && before.id != home.id)(e)
+            own && mark != null -> Unit
+            else -> moves.changed(to, id)(e)
+        }
+        if (auth != null && !own) panel.otherSignIn(e)
     }
 
     /** The panel's Home Assistant, [now] with [auth], back among [homes]: usually the one the panel was given ([toPanel]). */
@@ -122,6 +149,26 @@ internal object HomesMove {
         val lent = homes.takeIf { it.started }?.lent ?: return true
         if (homes.signInsReadable && homes.signIn(lent.id)?.let { it.refreshToken == auth.refreshToken || it.isFor(auth.haBase) } != true) return true
         runCatching { homes.keepSignIn(lent.id, null) }.isSuccess
+    }
+
+    /**
+     * Another Home Assistant has the place of the one the panel was with, at the same address ([KioskPrefs.lentEnded]): the home the
+     * panel was given ([toPanel]) is signed out. Not where the panel has that very sign-in and keeps it, as then it's the next
+     * one's. False when that can't be said or saved now.
+     */
+    fun endLent(prefs: KioskPrefs): Boolean = synchronized(Homes.lock) {
+        val homes = prefs.homesFile
+        val lent = homes.takeIf { it.started }?.lent
+        if (lent != null) {
+            if (!homes.signInsReadable) return false
+            val had = homes.signIn(lent.id)
+            val panels = prefs.refreshTokenSecret()
+            if (panels == SecretPrefs.Secret.Unavailable) return false
+            if (had != null && (panels as? SecretPrefs.Secret.Value)?.text != had.refreshToken &&
+                runCatching { homes.keepSignIn(lent.id, null) }.isFailure) return false
+        }
+        prefs.lentEnded = false
+        true
     }
 
     /** The panel's settings as a home, or null while it's set to none. */
@@ -160,4 +207,7 @@ internal object HomesMove {
     private const val REFRESH_TOKEN = "refresh_token"
     private const val HA_BASE = "ha_base"
     private const val CLIENT_ID = "client_id"
+
+    /** Which sign-in the panel had as it became Pocket ([KioskPrefs.markOf]), "" for none. */
+    private const val PANELS_SIGN_IN = "pocket_panels_sign_in"
 }

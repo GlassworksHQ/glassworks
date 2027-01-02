@@ -27,6 +27,7 @@ import dev.glassworks.web.LocalName
 import dev.glassworks.web.LocalRoute
 import dev.glassworks.web.WebContexts
 import dev.glassworks.auth.OAuth
+import dev.glassworks.auth.EndingSignIn
 import dev.glassworks.auth.StoredAuth
 import dev.glassworks.manage.shownName
 
@@ -42,6 +43,8 @@ class KioskPrefs(
     context: Context,
     private val secrets: SecretStore = SecretStore.keystore(),
     private val platform: PlatformApi = Platform,
+    /** Reads the wall panel's own settings in Pocket too ([asPanel]). */
+    private val panelOnly: Boolean = false,
 ) : ScreenSettings {
     private val appContext = context.applicationContext ?: context
     private val sp = SecretFiles.open(context, "kiosk", secrets)
@@ -64,7 +67,10 @@ class KioskPrefs(
      * address, dashboard, sign-in, renderer and colors) is the open home's ([Homes.current]), and no other setting is.
      * Also null in Pocket while the key store is out and the homes were never made: these settings still have it all then.
      */
-    val homes: Homes? get() = if (pocket) HomesMove.ready(this) else null
+    val homes: Homes? get() = if (pocket && !panelOnly) HomesMove.ready(this) else null
+
+    /** What the app is set to as a wall panel, also while it's Pocket: whoever has the panel, has it all that time. */
+    @JvmSynthetic internal fun asPanel() = KioskPrefs(appContext, secrets, platform, panelOnly = true)
 
     /** The open home's id: what a page, a token and an answer belong to in Pocket. Null on a wall panel, and with no home. */
     val homeId: String? get() = homes?.current?.id
@@ -162,13 +168,35 @@ class KioskPrefs(
      * The panel's ESPHome key, that it has been added, and what hangs on those, as before the first Home Assistant: the panel
      * starts afresh for another one. Only with a person's choice of that ([dev.glassworks.discovery.HomeMoves]): an update, a
      * start or an address that discovery follows never changes who has the panel. [sameAddress]: the next one is at the very
-     * address it had.
+     * address it had. The panel's sign-in ends with the place ([signInEnded]); with [keepsNewer], one somebody made
+     * since then, at the address the panel has now, stays: that's the next one's.
      */
-    fun endPlace(e: SharedPreferences.Editor, sameAddress: Boolean = leftHome?.here == true) {
+    fun endPlace(e: SharedPreferences.Editor, sameAddress: Boolean = leftHome?.here == true, keepsNewer: Boolean = false) {
+        val newer = keepsNewer && leftHome != null && sp.getBoolean(NEW_SIGN_IN, false) &&
+            haBase.let { it != null && dev.glassworks.auth.FrontendUrls.sameOrigin(it, authSp.getString("ha_base", null)) }
+        if (!newer) signInMark().let { if (it.isNotEmpty()) e.putString(KEY_SIGN_IN_ENDED, it) }
+        if (sameAddress) e.putBoolean(KEY_LENT_ENDED, true)
         e.remove("api_key").putBoolean("api_encryption", false).putBoolean(KEY_PLACE_ENDED, true).putBoolean("place_ended_here", sameAddress).remove("place_followed")
         if (leftHome == null) movedAt = SystemClock.elapsedRealtime()
         for (k in listOf("dashboards", KEY_HA_SEEN, KEY_HA_REMOVED, KEY_HA_SKIPPED, KEY_NAME_IN_HOME, KEY_NAME_HOME, "lan_setup_until", "lan_setup_settings_until") + LEFT_HOME) e.remove(k)
     }
+
+    /** Which sign-in is stored, "" for none: another one each time one is stored, and it says nothing about it. Without the key store. */
+    private fun signInMark(): String = (authSp.raw.all["refresh_token"] as? String)?.let(::markOf).orEmpty()
+
+    /**
+     * The stored sign-in ended with the place of its Home Assistant ([endPlace]), in the very step that ended it: from there on
+     * it reads as none, until [dev.glassworks.auth.HaAuth.endWithPlace] has removed it.
+     */
+    val signInEnded: Boolean get() = sp.getString(KEY_SIGN_IN_ENDED, null)?.let { it == signInMark() } == true
+
+    /**
+     * The home in Pocket that the panel was given ends with the place too, whether or not the panel still has its sign-in
+     * ([dev.glassworks.pocket.HomesMove.endLent]). Until that's saved.
+     */
+    var lentEnded: Boolean
+        get() = sp.getBoolean(KEY_LENT_ENDED, false)
+        internal set(v) { sp.edit().run { if (v) putBoolean(KEY_LENT_ENDED, true) else remove(KEY_LENT_ENDED) }.commit() }
 
     /** What runs still has to let go of the Home Assistant whose place ended ([dev.glassworks.device.PanelDevice]). */
     var placeEnded: Boolean
@@ -186,7 +214,7 @@ class KioskPrefs(
     /** The panel goes to another address, and nobody has said whether that's another Home Assistant than [left]: [leftHome] asks. */
     fun leave(left: LeftHome, e: SharedPreferences.Editor, waits: Boolean = false) {
         if (waits) leftSince = SystemClock.elapsedRealtime()
-        if (leftHome == null) movedAt = SystemClock.elapsedRealtime()
+        if (leftHome == null) { movedAt = SystemClock.elapsedRealtime(); e.remove(NEW_SIGN_IN) }
         e.putString(KEY_LEFT_HOME, left.url).putString("left_home_name", left.name).putString("left_home_id", left.id).putBoolean("left_home_waits", waits).putBoolean("left_home_here", left.here)
     }
 
@@ -204,7 +232,7 @@ class KioskPrefs(
     /** The one whose place is in question, or null. Gone by itself once the panel is back at its address. */
     val leftHome: LeftHome?
         get() {
-            val url = sp.getString(KEY_LEFT_HOME, null) ?: return null
+            val url = sp.getString(KEY_LEFT_HOME, null)?.takeIf { !pocket || panelOnly } ?: return null // Pocket goes to homes, and leaves none
             val here = sp.getBoolean("left_home_here", false)
             val id = sp.getString("left_home_id", null)
             val same = haBase?.let { dev.glassworks.auth.FrontendUrls.sameOrigin(it, url) } == true
@@ -221,8 +249,20 @@ class KioskPrefs(
         get() = sp.getString("signed_in_person", null)
         set(v) = sp.edit().putString("signed_in_person", v).apply()
 
+    /** With a new sign-in, until it's known whose it is: who had the panel before it, as [signedInPerson] had them. Null once that's settled. */
+    var personBefore: String?
+        get() = sp.getString("person_before", null)
+        set(v) = sp.edit().run { if (v == null) remove("person_before") else putString("person_before", v) }.apply()
+
+    /** For a save that gives the panel a sign-in from elsewhere: it's the next one's ([endPlace]), and perhaps another person's. */
+    @JvmSynthetic internal fun otherSignIn(e: SharedPreferences.Editor) {
+        e.putBoolean(NEW_SIGN_IN, true)
+        val had = signedInPerson.takeIf { personBefore == null } ?: return
+        e.putString("person_before", had).putString("signed_in_person", "")
+    }
+
     /** Somebody said what [leftHome] is: [another] Home Assistant, or the same one. False when it couldn't be saved. */
-    fun answerLeftHome(another: Boolean): Boolean = sp.edit().also { if (another) endPlace(it) else settle(it) }.commit()
+    fun answerLeftHome(another: Boolean): Boolean = sp.edit().also { if (another) endPlace(it, keepsNewer = true) else settle(it) }.commit().also { if (it && another) dev.glassworks.auth.HaAuth.endWithPlace() }
 
     /**
      * The Home Assistant the panel talks to (sign-in, relative media URLs): the origin of the
@@ -241,7 +281,7 @@ class KioskPrefs(
     /** What [haBase] would be with [setting] as the address, as things are now. */
     fun baseOf(setting: String): String? = baseOf(setting, haUrl)
 
-    private fun baseOf(setting: String, found: String): String? =
+    @JvmSynthetic internal fun baseOf(setting: String, found: String): String? =
         (if (setting.equals(AUTO, ignoreCase = true)) null else OAuth.origin(LocalName.route(setting, found, platform.resolvesLocalNames).url)) ?: found.takeIf { it.isNotEmpty() }
 
     /**
@@ -296,7 +336,7 @@ class KioskPrefs(
      */
     fun heardNameInHome(name: String?, home: String) {
         val from = OAuth.origin(home)
-        if (from == null || from != haBase?.let(OAuth::origin) || !authSp.raw.contains("refresh_token")) return
+        if (from == null || from != haBase?.let(OAuth::origin) || !authSp.raw.contains("refresh_token") || signInEnded) return
         val shown = name?.let(::shownName).orEmpty()
         if (shown.isEmpty()) return forgetNameInHome()
         if (shown != nameInHome) sp.edit().putString(KEY_NAME_IN_HOME, shown).putString(KEY_NAME_HOME, from).apply()
@@ -662,7 +702,7 @@ class KioskPrefs(
     /** One atomic read of the stored sign-in: never splits decryption across two Keystore lookups. */
     fun authState(): dev.glassworks.auth.AuthRead {
         homes?.let { h -> return h.current?.let(h::signInState) ?: dev.glassworks.auth.AuthRead.Absent }
-        return when (val s = authSp.secret("refresh_token")) {
+        return when (val s = refreshTokenSecret()) {
             SecretPrefs.Secret.Unavailable -> dev.glassworks.auth.AuthRead.Unavailable
             SecretPrefs.Secret.Absent -> dev.glassworks.auth.AuthRead.Absent
             is SecretPrefs.Secret.Value -> {
@@ -682,8 +722,11 @@ class KioskPrefs(
          */
         set(v) = storeAuth(v, retire = false)
 
-    /** [auth], and with [retire] the home's web pages start over with nothing saved, in the same edit ([WebContexts]). */
-    fun storeAuth(v: StoredAuth?, retire: Boolean) {
+    /**
+     * [auth], and with [retire] the home's web pages start over with nothing saved, in the same edit ([WebContexts]). [ending] is
+     * the sign-in somebody signs out of, which Home Assistant still has to hear of: kept in that edit too ([endingSignIns]).
+     */
+    fun storeAuth(v: StoredAuth?, retire: Boolean, ending: StoredAuth? = null) {
         homes?.let { h ->
             // Signed in with no home there: its Home Assistant is the first one.
             if (v != null && h.current == null && h.add(v.haBase, "") == null) throw SignInNotStored(T("auth.store.cant_store"))
@@ -692,7 +735,8 @@ class KioskPrefs(
         }
         // Even a failed commit publishes the edit in memory. Preserve the sealed bytes as stored.
         val before = authSp.raw.all
-        val e = authSp.edit()
+        // One that ended goes for good, also while the key store can't open it.
+        val e = if (v == null && ending == null && signInEnded) authSp.raw.edit() else authSp.edit()
         val reset = if (retire) {
             // A panel can borrow any Pocket home's space, including one at another home's host.
             val lent = homesFile.lent
@@ -702,15 +746,38 @@ class KioskPrefs(
         reset?.save(e)
         if (v == null) e.remove("refresh_token").remove("ha_base").remove("client_id")
         else e.putString("refresh_token", v.refreshToken).putString("ha_base", v.haBase).putString("client_id", v.clientId)
+        if (ending != null) e.putString(KEY_ENDING, EndingSignIn.write(endingSignIns().orEmpty() + EndingSignIn(ending, signInsHome())))
         if (!e.commit()) {
             val back = authSp.raw.edit()
-            for (key in listOf("refresh_token", "ha_base", "client_id")) back.putString(key, before[key] as String?)
+            for (key in listOf("refresh_token", "ha_base", "client_id", KEY_ENDING)) back.putString(key, before[key] as String?)
             reset?.rollback(back)
             back.commit()
             throw SignInNotStored(if (v == null) T("auth.store.cant_remove") else T("auth.store.cant_store"))
         }
         reset?.saved()
+        if (sp.contains(KEY_SIGN_IN_ENDED)) sp.edit().remove(KEY_SIGN_IN_ENDED).commit()
+        if (v != null && leftHome != null) sp.edit().putBoolean(NEW_SIGN_IN, true).commit()
         forgetNameInHome()
+    }
+
+    /** Whose the stored sign-in is, by the id its Home Assistant announces: the earlier one's while another is at the same address, unless it was made since. */
+    private fun signInsHome(): String? = leftHome?.takeIf { it.here && !sp.getBoolean(NEW_SIGN_IN, false) }?.let { it.id ?: EndingSignIn.NOBODY_KNOWN } ?: haUrlId
+
+    /**
+     * The sign-ins somebody signed out of on this wall panel that aren't ended in Home Assistant yet, sealed. Nobody is signed in
+     * with them. Null while the key store can't open them.
+     */
+    internal fun endingSignIns(): List<EndingSignIn>? = when (val s = authSp.secret(KEY_ENDING)) {
+        SecretPrefs.Secret.Unavailable -> null
+        SecretPrefs.Secret.Absent -> emptyList()
+        is SecretPrefs.Secret.Value -> EndingSignIn.read(s.text)
+    }
+
+    /** Nothing is left to do about those of [endingSignIns] that [which] names. */
+    @JvmSynthetic internal fun forgetEnding(which: (StoredAuth) -> Boolean) {
+        val now = endingSignIns() ?: return
+        val left = now.filterNot { which(it.auth) }
+        if (left.size < now.size) authSp.edit().run { if (left.isEmpty()) remove(KEY_ENDING) else putString(KEY_ENDING, EndingSignIn.write(left)) }.commit()
     }
 
     /** True when a sign-in is stored, readable or temporarily locked behind Keystore ([FirstRun]). */
@@ -742,8 +809,8 @@ class KioskPrefs(
             if (!e.commit()) throw SignInNotStored(T("auth.store.cant_store_pending"))
         }
 
-    /** The refresh token as it reads now, for the installer's hand-over ([dev.glassworks.device.SecretHandover], #584). */
-    fun refreshTokenSecret(): SecretPrefs.Secret = authSp.secret("refresh_token")
+    /** The refresh token as it reads now, also for the installer's hand-over ([dev.glassworks.device.SecretHandover], #584). */
+    fun refreshTokenSecret(): SecretPrefs.Secret = if (signInEnded) SecretPrefs.Secret.Absent else authSp.secret("refresh_token")
 
     /**
      * The refresh token an installer carried across a reinstall (#584), into the sign-in its data copy holds: the
@@ -1158,7 +1225,7 @@ class KioskPrefs(
      * and the panes', except what [keptByReset] keeps. A secret that can't be opened now goes too. False when the file
      * couldn't be written, and then nothing changed. The homes Pocket knew go first, when there are any.
      */
-    fun resetSettings(): Boolean = resetSettings(leftHome ?: haBase?.let { LeftHome(it, dev.glassworks.discovery.HomeHost.of(it), haUrlId.takeIf { _ -> dev.glassworks.auth.FrontendUrls.sameOrigin(haUrl, it) }) })
+    fun resetSettings(): Boolean = resetSettings(asPanel().run { leftHome ?: haBase?.let { LeftHome(it, dev.glassworks.discovery.HomeHost.of(it), haUrlId.takeIf { _ -> dev.glassworks.auth.FrontendUrls.sameOrigin(haUrl, it) }) } })
 
     /** As above, with who has the panel as discovery knows it ([dev.glassworks.discovery.HomeMoves.holder]). */
     fun resetSettings(holder: LeftHome?): Boolean {
@@ -1216,7 +1283,7 @@ class KioskPrefs(
         /** The settings the overlays' theme reads ([overlayPick]): a change to one of them, and they take the theme again. */
         val THEME_KEYS = setOf("overlay_theme", "overlay_custom", KEY_FOLLOW_HA_DARK, KEY_HA_DARK, KEY_HA_COLORS, KEY_HA_ACCENT_CHOSEN)
 
-        val RESET_KEEPS = setOf("api_key", "api_encryption", "device_mac", "place_ended", "place_ended_here", "place_followed", "setup_device_steps_migrated", MANUAL_BRIGHTNESS_MIGRATED)
+        val RESET_KEEPS = setOf("api_key", "api_encryption", "device_mac", "place_ended", "place_ended_here", "place_followed", "sign_in_ended", "setup_device_steps_migrated", MANUAL_BRIGHTNESS_MIGRATED)
         private val RESET_KEEPS_PREFIXES = listOf("radio_", "setup_radio_")
 
         /** Whether a factory reset keeps the `kiosk.xml` setting [key] ([RESET_KEEPS]). */
@@ -1253,18 +1320,27 @@ class KioskPrefs(
         private const val KEY_VITRO_STARTS = "vitro_starts"
         const val KEY_UPDATE_CHANNEL = "update_channel"
         const val KEY_SCREEN_ROTATION = "screen_rotation"
+        private const val KEY_ENDING = "ending_signins"
         const val KEY_HA_SEEN = "ha_seen"
         const val KEY_LEFT_HOME = "left_home"
         private const val KEY_PICKED = "dashboard_picked"
         const val KEY_PLACE_ENDED = "place_ended"
-        private val LEFT_HOME = listOf(KEY_LEFT_HOME, "left_home_name", "left_home_id", "left_home_waits", "left_home_here")
+        private const val KEY_SIGN_IN_ENDED = "sign_in_ended"
+        private const val KEY_LENT_ENDED = "lent_sign_in_ended"
+        private const val NEW_SIGN_IN = "left_home_new_sign_in"
+
+        /** Tells [text] from another, and nothing else about it. */
+        internal fun markOf(text: String): String =
+            java.security.MessageDigest.getInstance("SHA-256").digest(text.toByteArray()).take(8).joinToString("") { "%02x".format(it) }
+
+        private val LEFT_HOME = listOf(KEY_LEFT_HOME, "left_home_name", "left_home_id", "left_home_waits", "left_home_here", NEW_SIGN_IN)
         /** When an address was last followed without knowing whose it is, in this process. */
         @Volatile private var leftSince = 0L
         /** When the panel's address last left the Home Assistant that had it, in this process; 0 before. On the clock since the device started. */
         @Volatile var movedAt = 0L
             private set
         const val PROOF_MS = 10 * 60_000L
-        private const val KEY_HA_REMOVED = "ha_removed"
+        internal const val KEY_HA_REMOVED = "ha_removed"
         private const val KEY_HA_SKIPPED = "setup_ha_skipped"
         const val KEY_WIFI_SEEN = "wifi_seen"
         const val KEY_CLOCK_SEEN_AT = "clock_seen_at"

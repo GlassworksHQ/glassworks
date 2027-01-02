@@ -14,10 +14,17 @@ import dev.glassworks.engine.isTyped
  * A layer with the screen to itself ([CoversScreen.hidesBehind], a call, a shard's own screen) takes every touch until it's gone. So
  * nothing that lies lower in [root] can be read by a screen reader, have the focus or hear a key either: one height decides all three.
  */
-internal class TopLayer(private val root: FrameLayout, private val overlays: () -> List<PaneOverlay>, private val extensions: () -> PanelExtensions.Layer?) {
+internal class TopLayer(
+    private val root: FrameLayout,
+    private val overlays: () -> List<PaneOverlay>,
+    private val extensions: () -> PanelExtensions.Layer?,
+    /** The setup screen or a menu that's open over the panes' layers, the highest of them. */
+    private val menu: () -> View?,
+) {
+    /** A menu over such a layer covers it too. */
     private val floor: Float?
         get() = (overlays().mapNotNull { o -> o.view?.takeIf { (it as? CoversScreen)?.hidesBehind == true }?.z } +
-            listOfNotNull(extensions()?.hidesBelow)).maxOrNull()
+            listOfNotNull(extensions()?.hidesBelow)).maxOrNull()?.let { maxOf(it, menu()?.z ?: it) }
 
     private fun under(v: View, floor: Float): Boolean {
         var at = v
@@ -35,16 +42,16 @@ internal class TopLayer(private val root: FrameLayout, private val overlays: () 
     private val taken = HashSet<Pair<Int, Int>>()
 
     /**
-     * True for a key that isn't for what has the focus. The layer on top hears it first, unless a [menu] lies over the panes' layers. Like
+     * True for a key that isn't for what has the focus. The layer on top hears it first, unless a [menu] lies over them. Like
      * a finger that's down already, a key pressed before the layer came is let go where it was pressed.
      */
-    fun takesKey(event: KeyEvent, menu: Boolean): Boolean {
+    fun takesKey(event: KeyEvent): Boolean {
         val key = event.deviceId to event.keyCode
         val press = event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0
         if (press) taken -= key
         else if (key !in taken) return event.action == KeyEvent.ACTION_DOWN && floor?.let { f -> root.findFocus()?.let { under(it, f) } } == true
         if (event.action == KeyEvent.ACTION_UP) taken -= key
-        val top = if (menu) null else overlays().mapNotNull { it.view }
+        val top = if (menu() != null) null else overlays().mapNotNull { it.view }
             .filter { v -> (v as? CoversScreen)?.let { it.coversScreen || it.hidesBehind } == true }.maxByOrNull { it.z } as? CoversScreen
         val heard = top?.takesKey(event) == true
         if (!press) return true

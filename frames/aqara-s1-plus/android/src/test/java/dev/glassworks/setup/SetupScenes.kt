@@ -64,6 +64,7 @@ internal class SetupScenes(val w: Int, val h: Int, frame: (Context) -> Frame, pr
     private fun at(step: String, wifi: WifiSetupStatus.Snapshot = online, haUrl: String? = "http://homeassistant.local:8123") = SetupOverlay.Model(
         step = step, done = flow.takeWhile { it != step }.toSet(), wifi = wifi, haUrl = haUrl, haSource = "mdns",
         panelIp = "192.0.2.10", signedIn = flow.indexOf(step) > flow.indexOf(SetupFlow.SIGNIN), improv = bluetooth, hotspot = spot,
+        signinTip = true,
     )
 
     private fun save(name: String) {

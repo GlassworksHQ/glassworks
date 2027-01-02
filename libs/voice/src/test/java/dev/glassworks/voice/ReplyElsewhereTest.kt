@@ -91,6 +91,42 @@ class ReplyElsewhereTest {
         assertFalse("only once", controller.answerQuestion())
     }
 
+    private fun next(): String {
+        assertTrue(controller.onWakeWord("Hey Jarvis"))
+        return requests().last().string(2).also { controller.cancel(); controller.onEvent(VoiceEventType.RUN_END, emptyMap()) }
+    }
+
+    /** Somebody else has the device: what was said before isn't theirs, whatever the last run was doing just then. */
+    @Test fun aNewConversationKeepsNothingOfTheOneBefore() {
+        reply(question = false)
+        done!!(ReplyEnd.QUIET)
+        assertEquals("c1", next())
+        controller.newConversation()
+        assertEquals("", next())
+
+        reply()
+        done!!(ReplyEnd.UNSURE)
+        controller.newConversation()
+        assertEquals("the question goes", VoiceEvent.Idle, events.last())
+        assertFalse(controller.answerQuestion())
+        assertEquals("", next())
+
+        reply()
+        val before = requests().size
+        controller.newConversation()
+        assertEquals("the reply is said to its end", State.RESPONDING, controller.currentState)
+        done!!(ReplyEnd.QUIET)
+        assertEquals("and nobody listens after it", State.IDLE to before, controller.currentState to requests().size)
+        assertEquals("", next())
+
+        assertTrue(controller.onWakeWord("Hey Jarvis"))
+        controller.onStartResponse(0, false)
+        controller.newConversation()
+        controller.onEvent(VoiceEventType.INTENT_END, mapOf("conversation_id" to "c1", "continue_conversation" to "1"))
+        controller.onEvent(VoiceEventType.RUN_END, emptyMap())
+        assertEquals("an answer on its way", "", next())
+    }
+
     /** What a panel without touch asks for. */
     @Test fun theWakeWordAnswersAQuestionInTheSameConversation() {
         reply()

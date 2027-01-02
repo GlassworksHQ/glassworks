@@ -8,7 +8,7 @@ import assert from 'node:assert/strict';
 import { createHash, randomBytes } from 'node:crypto';
 import { test } from 'node:test';
 import { readFileSync } from 'node:fs';
-import { words, fill, answers, bringBack, panelKeep, ACCESS_MS, FORGET_MS, TOKEN_MS, MAX_WAIT_S, SETTINGS_MS, TRIES, WRITE_MS, accepts, backToTheme, copyOver, copyRows, authorizeUrl, hello, localHost, manageOrigin, panelAccess, panelHolds, panelForget, revokeAt, storedFor, tokenRequest, usable, writeSetting, outcome, pair, panelsFrom, picks, pkceChallenge, plan, reachability, readPanel, retrying, sha256, signedOutBy } from '../../main/assets/manage/panels-core.js';
+import { words, fill, answers, bringBack, chosenOf, isChosen, panelKeep, ACCESS_MS, FORGET_MS, TOKEN_MS, MAX_WAIT_S, SETTINGS_MS, TRIES, WRITE_MS, accepts, backToTheme, copyOver, copyRows, authorizeUrl, hello, localHost, manageOrigin, panelAccess, panelHolds, panelForget, revokeAt, storedFor, tokenRequest, usable, writeSetting, outcome, pair, panelsFrom, picks, pkceChallenge, plan, reachability, readPanel, retrying, sha256, signedOutBy } from '../../main/assets/manage/panels-core.js';
 
 const english = JSON.parse(readFileSync(new URL('../../main/resources/dev/glassworks/i18n/manage/en.json', import.meta.url)));
 for (const [k, v] of Object.entries(english)) if (k.startsWith('manage.panels.')) words[k.slice('manage.panels.'.length)] = v;
@@ -916,4 +916,35 @@ test('brightness set by hand comes along with Auto brightness going off', async 
 test("the theme comes last in its own section, where the list has it", () => {
   const at = (theme, accent, on) => panel('1.3', [...looks(1)(look(theme, accent, accent)).map((s) => ({ ...s, items: s.items.toReversed() })), sec('assist', 'Voice', [sw('on', on)])]);
   assert.deepEqual(plan(at('glassworks/dark', '#111111', 'on'), at('ha/auto', '#000001', 'off')).rows.map((r) => r.key), ['Custom theme, light/Accent', 'Custom theme, dark/Accent', 'Theme/Theme', 'on']);
+});
+
+test('a dependent setting that asks a question of its own is returned in the result for Confirm', async () => {
+  const list = (v) => [sec('radio', 'Radio', [sw('on', v.on), ...(v.on === 'on' ? [choice('Role', v.Role, ['zigbee_tcp', 'zigbee_router'])] : [])])];
+  const from = new Kept(list, { on: 'on', Role: 'zigbee_router' }).at().settings;
+  const to = new Kept(list, { on: 'off', Role: 'zigbee_tcp' });
+  const write = async (p, access, rows, answers) => new Map(rows.map((r) => {
+    const k = r.section + '\n' + r.key;
+    if (r.key === 'Role' && answers?.get(k) !== 'ask-role') return [k, { state: 'ask', ask: { id: 'ask-role', title: 'Change role?', detail: 'Restarts the radio.' } }];
+    to.values[r.key] = r.value;
+    return [k, { state: 'done' }];
+  }));
+  const { rows, kept } = plan(from, to.at().settings);
+  const over = await copyOver(from, to.at(), 'TOKEN', rows, { kept, read: to.read, write, pause: noPause });
+  assert.equal(over.result.get('radio\non')?.state, 'done');
+  assert.equal(over.result.get('radio\nRole')?.state, 'ask');
+  assert.equal(over.result.get('radio\nRole')?.ask.id, 'ask-role');
+  assert.equal(to.values.Role, 'zigbee_tcp');
+});
+
+test('a ticked setting keeps its tick when the other panel spells its key another way', () => {
+  const at = (on, ...sound) => panel('1.3', [sec('assist', 'Voice', [sw('on', on), ...sound])]);
+  const from = at('on', sw('sounds/wake-sound', 'on'));
+  const before = plan(from, at('off')).rows.filter((r) => r.key !== 'on');
+  assert.deepEqual(before.map((r) => [r.key, r.state]), [['sounds/wake-sound', 'with']]);
+  const chosen = chosenOf(before);
+  const after = (source) => plan(source, at('on', sw('On screen/Wake sound', 'off'))).rows.find((r) => r.key === 'On screen/Wake sound');
+  assert.equal(after(from).state, 'send');
+  assert.ok(isChosen(chosen, after(from)));
+  assert.ok(!isChosen(chosenOf([]), after(from)), 'one that was left unticked');
+  assert.ok(!isChosen(chosen, { ...after(from), value: 'off' }), 'another value than the one that was seen');
 });

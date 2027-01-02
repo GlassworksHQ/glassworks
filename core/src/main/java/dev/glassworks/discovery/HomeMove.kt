@@ -168,16 +168,21 @@ class HomeMoves(private val prefs: KioskPrefs) {
 
     /**
      * At the found address, if that's the one the panel uses, one with the id [id] announces itself now: another installation
-     * than the one it knows there, or the one before again. The settings have a way to say it; nobody is asked.
+     * than the one it knows there, or the one before again. The settings have a way to say it; nobody is asked. [others]: it's
+     * another of Pocket's homes that is there, whether or not anybody knows its id yet.
      */
-    fun sameAddress(id: String?): (SharedPreferences.Editor) -> Unit {
+    fun sameAddress(id: String?, others: Boolean = false): (SharedPreferences.Editor) -> Unit {
         val left = prefs.leftHome
         return when {
+            others && left == null && prefs.hasPlace && (id == null || id != prefs.haUrlId) -> here()
             id == null || prefs.haUrlId == null || id == prefs.haUrlId || !prefs.hasPlace || !prefs.wouldUse(prefs.haUrl) -> { _ -> }
             left != null -> if (left.id == id) prefs::settle else { _ -> }
-            else -> holder()?.copy(here = true)?.let { h -> { e: SharedPreferences.Editor -> prefs.leave(h, e) } } ?: { _ -> }
+            else -> here()
         }
     }
+
+    /** Another one is where the panel is, and who has it was there before. */
+    private fun here(): (SharedPreferences.Editor) -> Unit = holder()?.copy(here = true)?.let { h -> { e -> prefs.leave(h, e) } } ?: {}
 
     /** As [changed], for [url] as the address that was found or typed: with another one set, it changes nothing. */
     fun found(url: String): (SharedPreferences.Editor) -> Unit = if (prefs.wouldUse(url)) changed(url) else { _ -> }

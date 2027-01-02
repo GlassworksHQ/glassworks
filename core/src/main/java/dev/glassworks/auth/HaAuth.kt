@@ -134,6 +134,10 @@ object HaAuth {
     internal const val DASHBOARDS_RETRY_MS = 30_000L
     private const val PERSON_WAIT_MS = 30_000L
 
+    /** How long [finishSignOuts] waits before it asks again, and how often it does. */
+    private const val FINISH_AGAIN_MS = 30_000L
+    private const val FINISH_TRIES = 10
+
     private lateinit var prefs: KioskPrefs
     private val main = Handler(Looper.getMainLooper())
     private var exec = authThread() // replaced only by [homeChanged], under [homeLock]
@@ -245,7 +249,8 @@ object HaAuth {
         restored: Boolean = false,
         write: Boolean = true,
         target: KioskPrefs = prefs,
-        beforeRemove: ((StoredAuth) -> Boolean)? = null,
+        /** Home Assistant is to be told ([signOut]): what that takes is kept in the same save. */
+        ending: Boolean = false,
         deliberate: Boolean = false,
     ): AuthChange {
         val read = runCatching { target.authState() }.getOrElse { AuthRead.Unavailable }
@@ -280,7 +285,6 @@ object HaAuth {
             knownRefreshToken = next.refreshToken
             return AuthChange(prev, next, cache.generation(), beforeToken, true, wasRefused, wasDenied, changed = true, cleared = true)
         }
-        if (prev != null && beforeRemove != null && !beforeRemove(prev)) return unchanged()
         // First: screens read these without the lock, and must not find them beside a sign-in that's gone.
         val refusedBefore = refused
         val deniedBefore = accessDenied
@@ -288,7 +292,7 @@ object HaAuth {
         val wasDenied = clearDeniedLocked()
         try {
             // Deliberate sign-out clears the page even after expiry already removed the token.
-            if (write) target.storeAuth(null, retire = deliberate)
+            if (write) target.storeAuth(null, retire = deliberate, ending = prev.takeIf { ending })
         } catch (e: SignInNotStored) {
             // The panel may already have revoked the token. Refresh on demand, in the same sign-in.
             cache.drop()
@@ -314,7 +318,7 @@ object HaAuth {
     private fun afterAuthChange(c: AuthChange, notify: Boolean = true) {
         if (!c.changed) return
         DashboardCompatibility.clear()
-        if (c.deliberate && home() == null) { personCheck = null; prefs.signedInPerson = ""; personLeft() }
+        if (c.deliberate && home() == null) { endCheck(); prefs.signedInPerson = ""; personLeft() }
         if (c.forgetWarm) {
             app?.cacheDir?.let(HaPageData::forgetWarmStart)
         } else if (!(c.beforeToken == null && home() != null)) {
@@ -355,6 +359,13 @@ object HaAuth {
      */
     val movedAway: Boolean get() = (authState as? AuthRead.Present)?.auth?.isFor(prefs.haBase) == false
 
+    /**
+     * Nobody has signed in on this wall panel yet, since it was installed or reset: then the sign-in has a tip about a user of
+     * the panel's own. Not in Glassworks Pocket, which is somebody's own.
+     */
+    val firstSignIn: Boolean
+        get() = ::prefs.isInitialized && authState == AuthRead.Absent && prefs.signedInPerson == null && home() == null && !inPocket
+
     /** Listener gets the new signed-in state on the main thread. */
     fun addListener(l: (Boolean) -> Unit) { listeners += l }
     fun removeListener(l: (Boolean) -> Unit) { listeners -= l }
@@ -369,6 +380,10 @@ object HaAuth {
     fun removePersonListener(l: () -> Unit) { personListeners -= l }
     private fun personLeft() = personListeners.forEach { runCatching { it() } }
 
+    /** How often somebody has signed in on this wall panel since the app started: what was about the last sign-in is over then. */
+    @Volatile var signIns = 0
+        private set
+
     /** A new sign-in, [since] when, and who had the panel [before] it: whether somebody left isn't known yet. */
     private class PersonCheck(val before: String?, val since: Long) {
         /** Home Assistant turned the token away: asking again changes nothing, and each try counts toward its IP ban (#4789). */
@@ -376,12 +391,22 @@ object HaAuth {
     }
     @Volatile private var personCheck: PersonCheck? = null
 
+    /** [personCheck], also one from before the app restarted ([KioskPrefs.personBefore]): its time counts from here. */
+    private fun check(): PersonCheck? = personCheck ?: if (prefs.personBefore == null) null else synchronized(homeLock) {
+        personCheck ?: prefs.personBefore?.let { PersonCheck(it, clock()) }?.also { personCheck = it } // settled meanwhile, perhaps
+    }
+
+    private fun endCheck() { personCheck = null; prefs.personBefore = null }
+
     /** Somebody signed in; in the same step as the sign-in is stored, so no token comes in between. Who, Home Assistant says with the first token the page gets ([askPerson]): this asks for none of its own. */
     private fun signedInAnew() {
         if (home() != null) return
+        signIns++
         synchronized(homeLock) {
             if (stored == null) return
-            personCheck = PersonCheck(personCheck.let { if (it != null) it.before else prefs.signedInPerson }, clock())
+            val before = check().let { if (it != null) it.before else prefs.signedInPerson }
+            personCheck = PersonCheck(before, clock())
+            prefs.personBefore = before
             prefs.signedInPerson = ""
         }
     }
@@ -391,7 +416,7 @@ object HaAuth {
         if (!prefs.signedInPerson.isNullOrEmpty()) return
         Thread({
             val who = if (stillFor(ok, from.haBase, null)) runCatching { (personClient ?: gateway(ok)::whoIs)(from.haBase, ok.accessToken) }.getOrNull() else null
-            if (who == dev.glassworks.manage.WhoIs.Refused) synchronized(homeLock) { if (stored == from) personCheck?.refused = true }
+            if (who == dev.glassworks.manage.WhoIs.Refused) synchronized(homeLock) { if (stored == from) check()?.refused = true }
             personIs(from, (who as? dev.glassworks.manage.WhoIs.Known)?.user?.id)
         }, "ha-person").apply { isDaemon = true }.start()
     }
@@ -403,10 +428,10 @@ object HaAuth {
     private fun personIs(from: StoredAuth?, person: String?) {
         val another = synchronized(homeLock) {
             if (from == null || stored != from) return // the sign-in that came in between is asked about itself
-            val check = personCheck
+            val check = check()
             // No answer isn't an answer: asked again until the time is up ([personTick]).
             if (person == null && check != null && !overdue(check)) return
-            personCheck = null
+            endCheck()
             if (person != null || check != null) prefs.signedInPerson = person.orEmpty()
             check?.before != null && (person == null || person != check.before)
         }
@@ -420,7 +445,8 @@ object HaAuth {
      * After [PERSON_WAIT_MS] it counts as another person.
      */
     fun personTick() {
-        val check = personCheck ?: return
+        if (!::prefs.isInitialized || home() != null) return
+        val check = check() ?: return
         if (overdue(check)) return personIs(stored, null)
         if (check.refused) return
         val (from, token) = synchronized(homeLock) { stored to cache.get()?.let { Access.Ok(it, cache.secondsLeft(), cache.generation(), stored?.haBase.orEmpty()) } }
@@ -515,7 +541,7 @@ object HaAuth {
         // Once signed in, only a Manage session may replace the sign-in (signedIn).
         val signIn = SignInServer(OAuth.SIGNIN_PORT, { prefs.haBase }, tokens, ::onSignedIn, states, thread = threadJoin,
             reach = prefs::route, signedIn = { signedIn }, onPhone = dev.glassworks.setup.SetupSignals::onPhone,
-            onScreen = { dev.glassworks.setup.SetupSignals.code },
+            onScreen = { dev.glassworks.setup.SetupSignals.code }, firstSignIn = { firstSignIn },
             icons = { name -> runCatching { context.assets.open("manage/$name").use { it.readBytes() } }.getOrNull() })
         signIn.approval = approval ?: panelApproval(context.applicationContext, panel).also { approval = it }
         // A Manage page that can't load (a class Android 6 refuses, #435) leaves the QR pages up, and the app with them.
@@ -723,6 +749,19 @@ object HaAuth {
     }
 
     /**
+     * The sign-in of the Home Assistant whose place on the panel ended goes with it ([KioskPrefs.signInEnded]): its tokens, and
+     * the page that has one. The home in Pocket it came from goes first. Only here: no address hears of it.
+     */
+    fun endWithPlace() {
+        if (!::prefs.isInitialized) return
+        if (prefs.lentEnded) HomesMove.endLent(prefs)
+        if (!prefs.signInEnded) return
+        val change = synchronized(homeLock) { if (prefs.homes == null && prefs.signInEnded) changeAuthLocked(next = null, deliberate = true) else return }
+        afterAuthChange(change)
+        if (change.changed) AuthLog.i("The sign-in ended with the place of its Home Assistant")
+    }
+
+    /**
      * A sign-in went into the stored settings by another way than the QR code's: an installer carried it over a
      * reinstall (SecretHandover, #584). Forgets any cached token and tells the screens. [how] starts the log line.
      */
@@ -740,6 +779,9 @@ object HaAuth {
         ensureDashboards()
         ensureHomeName()
     }
+
+    /** The list was cleared and the sign-in stays: asks for it again. */
+    fun dashboardsAgain() { dashboardsFetchedFor.set(null); ensureDashboards() }
 
     /**
      * Best-effort background fetch of Lovelace dashboards when the panel is signed in and no list has been
@@ -1385,10 +1427,10 @@ object HaAuth {
 
     /**
      * Check the destination just before sending. Even a panel can change addresses while a request waits.
-     * In Pocket the network must still allow that address too.
+     * In Pocket the network must still allow that address too. On a panel the sign-in must still be the one it's for.
      */
     internal fun stillFor(a: Access.Ok, base: String?, home: String? = home()): Boolean =
-        FrontendUrls.sameOrigin(a.base, base) && (home == null || prefs.homes?.get(home)?.let { mayCarry(it, a.base) } == true)
+        FrontendUrls.sameOrigin(a.base, base) && (if (home == null) a.signIn == cache.generation() && !prefs.signInEnded else prefs.homes?.get(home)?.let { mayCarry(it, a.base) } == true)
 
     private fun mayCarry(home: Home, url: String) = prefs.homes?.let { homes ->
         app?.let { HomeReach.allowed(it, homes, home, url) }
@@ -1418,8 +1460,8 @@ object HaAuth {
     /** Off the auth thread, where a request to a home that's out of reach may hold everything up: someone tapped, and waits. */
     private fun apart(block: () -> Unit) = Thread(block, "ha-home").apply { isDaemon = true }.start()
 
-    private fun revoke(auth: StoredAuth, reason: String) =
-        AuthLog.i("Signed out ($reason); revoke ${if (tokens.revoke(auth)) "confirmed" else "not confirmed"}")
+    private fun revoke(auth: StoredAuth, reason: String): Boolean =
+        tokens.revoke(auth).also { AuthLog.i("Signed out ($reason); revoke ${if (it) "confirmed" else "not confirmed"}") }
 
     private fun notRevoked(reason: String) = AuthLog.i("Signed out ($reason); Home Assistant moved, so no revoke sent")
 
@@ -1679,7 +1721,7 @@ object HaAuth {
                     var wasDenied = false
                     val kept = synchronized(homeLock) {
                         here = stillHome(home)
-                        val ok = here && cache.putIf(epoch, r.accessToken, r.expiresIn)
+                        val ok = here && (home != null || !prefs.signInEnded) && cache.putIf(epoch, r.accessToken, r.expiresIn)
                         if (ok) {
                             clearBackoffLocked()
                             wasDenied = clearDeniedLocked()
@@ -1881,53 +1923,93 @@ object HaAuth {
     fun vpnLeadsHome(): Boolean = home()?.let { prefs.homes?.change(it) { h -> h.copy(vpnHome = true) } } == true
 
     /**
-     * Revokes the refresh token at HA (best effort) and deletes it. [done] on the auth thread, with false
-     * when the token couldn't be deleted (the key store is down: it stays, and signs in again once it's back).
+     * Signs out. On a wall panel the sign-in is gone as this returns, for good, whatever ends the app then, and the page with it.
+     * Home Assistant is asked to end it after that, which can take a while: what's still to do there is kept meanwhile
+     * ([KioskPrefs.endingSignIns]), and the next start goes on with it ([finishSignOuts]).
+     *
+     * [done] on the auth thread, with false when the sign-in couldn't be deleted (the key store is down: it stays), or somebody has
+     * signed in since. Before it [leftThere], on a panel, when Home Assistant didn't confirm: out of reach, or moved.
      */
-    fun signOut(reason: String, done: (signedOut: Boolean) -> Unit = {}) {
+    fun signOut(reason: String, leftThere: () -> Unit = {}, done: (signedOut: Boolean) -> Unit = {}) {
         val home = home()
         if (home != null) return signOutOf(home, reason, done)
-        val (requestedEpoch, requestedContext) = synchronized(homeLock) { cache.generation() to webContext(prefs.homeSpace) }
-        onAuthThread {
-            var stale = false
-            var gone = false
-            var late: AuthChange? = null
-            val auth = synchronized(homeLock) {
-                val panel = home() == null
-                val read = runCatching { prefs.authState() }.getOrElse { AuthRead.Unavailable }
-                stale = cache.generation() != requestedEpoch
-                gone = panel && read is AuthRead.Absent
-                // The sign-in ran out while this waited: whoever signed out still wants the page's settings gone.
-                if (stale && gone && webContext(prefs.homeSpace) == requestedContext) late = changeAuthLocked(next = null, deliberate = true)
-                (read as? AuthRead.Present)?.auth
+        val change = synchronized(homeLock) {
+            changeAuthLocked(next = null, deliberate = true, ending = true).also { c ->
+                val auth = c.old?.takeIf { c.cleared }
+                if (auth != null) { inHand += auth.refreshToken; endLentLocked(auth) }
+                // In the same step, so that one tapped after this one is answered after it.
+                onAuthThread {
+                    if (auth != null && !end(auth, reason)) leftThere()
+                    if (auth != null) synchronized(homeLock) { settleLocked(auth) }
+                    val noAuthLeft = runCatching { prefs.authState() }.getOrElse { AuthRead.Unavailable } is AuthRead.Absent
+                    done(!c.notSaved && noAuthLeft)
+                }
             }
-            if (stale) {
-                late?.let { afterAuthChange(it) }
-                done(late?.cleared ?: gone)
-                return@onAuthThread
+        }
+        afterAuthChange(change)
+    }
+
+    /** The sign-ins [signOut] is at work on, or [finishSignOuts]: nobody else takes them up. Under [homeLock]. */
+    private val inHand = HashSet<String>()
+
+    /** Those whose home in Pocket still has the sign-in, which couldn't be saved. Under [homeLock]. */
+    private val lentLeft = HashSet<String>()
+
+    /** Pocket gave the panel [auth]: someone who signs out here is signed out there too. */
+    private fun endLentLocked(auth: StoredAuth) {
+        if (HomesMove.signedOutAsPanel(prefs, auth)) lentLeft -= auth.refreshToken else lentLeft += auth.refreshToken
+    }
+
+    /** Asks Home Assistant to end [auth]; false when it didn't confirm. Its token goes to no address but its own, and to no other Home Assistant there. */
+    private fun end(auth: StoredAuth, reason: String): Boolean {
+        val kept = prefs.endingSignIns()?.firstOrNull { it.auth == auth }
+        if (!auth.isFor(prefs.haBase) || prefs.placeEnded || kept?.haId.let { it != null && it != prefs.haUrlId }) { notRevoked(reason); return false }
+        return revoke(auth, reason)
+    }
+
+    /** Nothing more is tried for [auth], unless its home in Pocket has to let go of it yet. */
+    private fun settleLocked(auth: StoredAuth) {
+        inHand -= auth.refreshToken
+        if (auth.refreshToken in lentLeft) finishAt = clock() + FINISH_AGAIN_MS else prefs.forgetEnding { it == auth }
+    }
+
+    /** When [finishSignOuts] looks next, and how often it has tried. */
+    @Volatile private var finishAt = 0L
+    private var finishTries = 0
+    @Volatile private var unfinished = false
+
+    /** The app ended while somebody signed out, and Home Assistant hasn't confirmed it since. Until somebody signs in. */
+    val signOutUnfinished: Boolean get() = unfinished && signIns == 0
+
+    /**
+     * Every few seconds on a wall panel: goes on with the sign-outs the app ended in the middle of. Nobody is signed in with them any
+     * more. Home Assistant may come up after the panel, as after a power cut: it's asked again for some minutes.
+     */
+    fun finishSignOuts() {
+        if (!::prefs.isInitialized || clock() < finishAt || home() != null) return
+        val left = synchronized(homeLock) {
+            val all = prefs.endingSignIns() ?: return // the key store is out
+            if (all.isEmpty()) { finishAt = Long.MAX_VALUE; return }
+            all.map { it.auth }.filter { it.refreshToken !in inHand }.onEach { inHand += it.refreshToken }
+        }
+        if (left.isEmpty()) return // all of them are still being asked about, and that can fail
+        finishAt = clock() + FINISH_AGAIN_MS
+        unfinished = true
+        val last = ++finishTries >= FINISH_TRIES
+        apart {
+            synchronized(homeLock) { left.forEach(::endLentLocked) } // first: that one waits for nobody
+            val confirmed = left.filter { runCatching { end(it, "app-restarted") }.getOrDefault(false) }
+            synchronized(homeLock) {
+                for (auth in left) {
+                    if (auth in confirmed || last) settleLocked(auth) else inHand -= auth.refreshToken
+                }
+                if (confirmed.size == left.size) unfinished = false
             }
-            when {
-                auth == null -> Unit
-                // Revoking sends the token: never to an address that isn't the sign-in's own.
-                !auth.isFor(prefs.haBase) -> notRevoked(reason)
-                else -> revoke(auth, reason)
-            }
-            // Pocket gave the panel this sign-in: someone who signs out here is signed out there too. That one goes first:
-            // if the app ends in between, or it can't be deleted, the panel's is still there to sign out of again.
-            // Checked against [requestedEpoch] under [homeLock] so a queued or late sign-out never deletes a replacement (#4789).
-            val (change, noAuthLeft) = synchronized(homeLock) {
-                val c = changeAuthLocked(
-                    next = null,
-                    expectedEpoch = requestedEpoch,
-                    beforeRemove = { old -> HomesMove.signedOutAsPanel(prefs, old) },
-                    deliberate = true,
-                )
-                c to (runCatching { prefs.authState() }.getOrElse { AuthRead.Unavailable } is AuthRead.Absent)
-            }
-            afterAuthChange(change)
-            done(change.cleared || (!change.changed && !change.notSaved && noAuthLeft))
         }
     }
+
+    /** The panel has another Home Assistant, or starts over: what the one before was to be told stays untold. */
+    fun forgetSignOuts() { if (::prefs.isInitialized) synchronized(homeLock) { prefs.forgetEnding { true }; unfinished = false } }
 
     /** What was there when someone signed out of a home. Another thread may change any of it before their sign-out gets its turn. */
     private class SignOutAsk(val epoch: Long, val token: String?, val context: String?)

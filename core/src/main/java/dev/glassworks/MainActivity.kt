@@ -1422,6 +1422,7 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
             signinChecking = d.signinChecking,
             phone = if (preview) null else SetupSignals.phone,
             signinCode = if (preview) "" else SetupSignals.code,
+            signinTip = !preview && HaAuth.firstSignIn,
             adding = !preview && SetupSignals.invitation?.notice is dev.glassworks.auth.PanelApproval.Notice.Working,
             differentEntry = if (preview) null else SetupSignals.differentEntry(setupWindow),
             leftHome = if (!preview && asksAboutLeftHome()) prefs.leftHome else null,
@@ -2369,7 +2370,7 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
         if (handedOver) return super.dispatchKeyEvent(event)
         if (wifiSetupUnlocked) wifiSetupTouchedAt = SystemClock.elapsedRealtime()
         if (wakesByKey(event)) return true
-        if (topLayer.takesKey(event, menu = setupShowing || settingsShowing || threadJoinOverlay.isShowing)) return true
+        if (topLayer.takesKey(event)) return true
         return super.dispatchKeyEvent(event)
     }
 
@@ -2388,7 +2389,11 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
     private fun urgentShowing() = extensionLayer?.urgentShowing == true || overlays.any { (it.view as? IdleInterruption)?.interruptsIdle == true }
 
     /** What can be read, have the focus and hear a key while a layer has the screen to itself. */
-    private val topLayer by lazy { TopLayer(root, { overlays }, { extensionLayer }) }
+    private val topLayer by lazy { TopLayer(root, { overlays }, { extensionLayer }, ::openMenu) }
+
+    private fun openMenu(): View? = listOfNotNull(
+        setupOverlay?.takeIf { it.isShowing }, settingsOverlay?.takeIf { it.isShowing }, threadJoinOverlay.takeIf { it.isShowing },
+    ).maxByOrNull { it.z }
 
     private val secondTap by lazy { SecondTap(this, ::screenTaken) }
 
@@ -2643,7 +2648,7 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
     /** The menu's sections as they are now, the Manage page's too (#242): each pane's page reads its running pane (#212). */
     private fun settingsModel(): KioskSettingsOverlay.Model =
         S1Settings.model(glassworks, prefs, panes, deviceSettings, fullScreen = ::pushConfig, blueprints = { id -> blueprints.item(id, ::openBlueprintLink) },
-            openWifiSetup = ::openWifiSetup, toPocket = toPocket, context = this, commit = settingsCommit)
+            openWifiSetup = ::openWifiSetup, toPocket = toPocket, signedOut = ::hideSettings, context = this, commit = settingsCommit)
 
     /** The panes' Blueprints cards: the list, and what the panel's sign-in may do with them (checked off the main thread). */
     private val blueprints by lazy { PanelBlueprints.forPanel(this, glassworks, prefs) }

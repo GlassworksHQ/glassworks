@@ -674,6 +674,22 @@ class AssistPaneTest {
         assertEquals(listOf("", ""), created!!.second)
     }
 
+    /** After a sign-out, for another person and with another Home Assistant. */
+    @Test
+    fun whoeverComesNextStartsAConversationOfTheirOwn() {
+        val p = started()
+        val c = input.controller!!
+        val id = VoiceAssistantController::class.java.getDeclaredField("conversationId").apply { isAccessible = true }
+        for (event in listOf(PanelEvent.PersonLeft, PanelEvent.HomeLeft)) {
+            c.onSubscribe(true)
+            id.set(c, "c1")
+            p.onEvent(PanelEvent.CallShowing(false))
+            assertEquals("c1", id.get(c))
+            p.onEvent(event)
+            assertEquals("$event", "", id.get(c))
+        }
+    }
+
     @Test
     fun stopStopsTheEngine() {
         started().stop()

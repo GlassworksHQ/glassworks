@@ -8,7 +8,7 @@
 // signed in, and copies settings from one panel to another. No panel sees another's requests. The token goes
 // only to a device Home Assistant lists as a Glassworks panel that answers as one first (readPanel).
 
-import { words, fill, answers, bringBack, panelKeep, authorizeUrl, base64url, copyOver, current, panelAccess, panelForget, panelHolds, panelsFrom, pair, picks, pkceChallenge, plan, readPanel, revokeAt, signedOutBy, storedFor, tokenRequest, usable } from './panels-core.js';
+import { words, fill, answers, bringBack, chosenOf, panelKeep, authorizeUrl, base64url, copyOver, current, idOf, isChosen, panelAccess, panelForget, panelHolds, panelsFrom, pair, picks, pkceChallenge, plan, readPanel, revokeAt, signedOutBy, storedFor, tokenRequest, usable } from './panels-core.js';
 import { readHealth } from './panels-fleet.js';
 import { countText, h, head, pressing, redraw } from './panels-bits.js';
 import { cards } from './panels-cards.js';
@@ -626,7 +626,7 @@ const picked = new Map();
 /** The pairs someone has seen in it: until then there's nothing to remember, and every difference is checked when it opens. */
 const looked = new Set();
 
-function drawCopy(fromP, toP, result) {
+function drawCopy(fromP, toP, result, carry) {
   // A panel that isn't usable now (a picker tampered with, or one that stopped answering as a panel): say why, send nothing.
   const bad = [fromP, toP].map((p) => current(panels, p)).find((p) => p && !usable(p));
   if (bad) {
@@ -648,21 +648,23 @@ function drawCopy(fromP, toP, result) {
     drawCopy(name === 'from' ? p : fromP, name === 'to' ? p : toP);
   } }, options(now, skip));
   const { rows, same, kept } = plan(fromP.settings, toP.settings);
-  // A copy's result only lists what was there to send: what didn't come up after all is said as it is.
-  const send = rows.filter((r) => r.state === 'send' || r.state === 'with' && !result);
+  const rowKey = (r) => r.section + '\n' + r.key;
+  const samePick = (r) => !!carry && isChosen(carry.chosen, r);
+  const asked = result ? rows.filter((r) => r.state === 'send' && result.get(rowKey(r))?.state === 'ask' && (!carry || samePick(r))) : [];
+  // A copy's result only lists what was there to send: what didn't come up after all is said as it is, once no question is open.
+  const send = rows.filter((r) => r.state === 'send' || r.state === 'with' && (!result || asked.length));
   if (copyOpen) looked.add(both);
   const checks = result ? null : picks(looked.has(both) ? picked.get(both) : undefined, send);
   if (checks) picked.set(both, checks);
   const grey = { missing: fill(words.unsupported, { name: toP.name }), with: fill(words.unsupported, { name: toP.name }), cant: fill(words.cant, { name: toP.name }), cantDim: fill(words.cantDim, { name: toP.name }), skip: words.skip };
   const lines = rows.map((r) => {
-    const done = result && result.get(r.section + '\n' + r.key);
+    const done = result && result.get(rowKey(r));
     if (!send.includes(r)) return h('div', { class: 'row static quiet cp' }, h('div', {}, h('b', {}, r.label), h('span', {}, r.why ?? grey[r.state])));
     const now = done ? (done.state === 'done' ? words.copied : done.state === 'pending' ? words.pending : done.state === 'ask' ? words.asks : done.why) : r.state === 'with' ? fill(words.withOthers, { then: r.from }) : r.to + ' → ' + r.from;
     return h('label', { class: 'row cp' + (done && done.state === 'failed' ? ' bad' : '') },
-      h('input', { type: 'checkbox', name: 'c', value: r.section + '\n' + r.key, checked: !!checks?.get(r.section + '\n' + r.key).on, disabled: !!result, onchange: (e) => { checks.get(e.target.value).on = e.target.checked; ready(); } }),
+      h('input', { type: 'checkbox', name: 'c', value: rowKey(r), checked: result ? samePick(r) : !!checks.get(rowKey(r)).on, disabled: !!result, onchange: (e) => { checks.get(e.target.value).on = e.target.checked; ready(); } }),
       h('div', {}, h('b', {}, r.label), h('span', {}, now)));
   });
-  const asked = result ? send.filter((r) => (result.get(r.section + '\n' + r.key) || {}).state === 'ask') : [];
   const restart = result && [...result.values()].some((o) => o.restart);
   const go = result ? h('button', { class: 'pill', type: 'button', 'data-f': 'copy-again', onclick: () => drawCopy(fromP, toP) }, words.startOver)
     : h('button', { class: 'pill primary', type: 'submit' }, send.length ? fill(words.copyTo, { name: toP.name }) : words.nothing);
@@ -672,9 +674,14 @@ function drawCopy(fromP, toP, result) {
   const foot = h('div', { class: 'cpf' },
     h('span', {}, copied(result, toP) + countText(words.same, same) + (restart ? ' ' + fill(words.restart, { name: toP.name }) : '')),
     go);
+  const follow = send.filter((r) => r.state === 'with' && samePick(r));
+  // Carry forward what matched before plus what the person ticked (at the value they saw), not unticked rows that matched later.
+  const fromVal = new Map(fromP.settings.sections.flatMap((s) => s.items.map((i) => [idOf({ section: s.id, key: i.key }), i.value])));
+  const chosenKept = carry ? [...carry.chosen].filter(([id, v]) => fromVal.get(id) === v).map(([id]) => id) : [];
+  const keep = carry ? new Set([...carry.kept, ...chosenKept]) : kept;
   const asks = asked.length ? h('div', { class: 'cpa' }, h('b', {}, fill(words.questions, { name: toP.name })),
-    ...asked.map((r) => { const a = result.get(r.section + '\n' + r.key).ask; return h('p', {}, r.label + ': ' + a.title + ' ' + a.detail); }),
-    h('button', { class: 'pill danger', type: 'button', onclick: () => apply(fromP, toP, asked, result) }, words.confirm)) : null;
+    ...asked.map((r) => { const a = result.get(rowKey(r)).ask; return h('p', {}, r.label + ': ' + a.title + ' ' + a.detail); }),
+    h('button', { class: 'pill danger', type: 'button', onclick: () => apply(fromP, toP, [...asked, ...follow], result, keep, carry) }, words.confirm)) : null;
   const form = h('form', { onsubmit: (e) => {
     e.preventDefault();
     // Only ever to the panel the card names: another one in the pickers (a browser that put its own choice back) is drawn first.
@@ -706,7 +713,7 @@ function copied(result, toP) {
  * Sends [rows] to [toP], one at a time, and what they bring up ([copyOver]; [kept]: what matched). [asked]: the last run's answers, when the
  * person agreed to its questions: each row goes again with its question's one-shot id.
  */
-async function apply(fromP, toP, rows, asked, kept) {
+async function apply(fromP, toP, rows, asked, kept, prior) {
   if (applying) return;
   // Signed out (or started again) during the copy: stop sending, and draw nothing from it (CodeRabbit on #488).
   const mine = generation;
@@ -729,7 +736,21 @@ async function apply(fromP, toP, rows, asked, kept) {
     // Signed out meanwhile: what the sign-out drew stays.
     if (stale()) return;
     if (!access) return problem && (problem.panel || problem.transient) ? panelProblem(problem) : start();
-    const answers = asked ? new Map(rows.map((r) => [r.section + '\n' + r.key, asked.get(r.section + '\n' + r.key).ask.id])) : null;
+    const chosen = prior?.chosen ?? chosenOf(rows);
+    if (asked) {
+      // Re-read the target before confirming so settings changed while the question was open are never put back.
+      toP = await readAll(toP, access, stale);
+      if (stale()) return;
+      if (!usable(toP)) {
+        panels = panels.map((p) => (p.origin === toP.origin ? toP : p));
+        drawList(stored()?.user || '');
+        many.draw();
+        return drawCopy(fromP, toP, asked, { chosen, kept });
+      }
+      const still = plan(fromP.settings, toP.settings).kept;
+      kept = new Set([...kept].filter((id) => still.has(id)));
+    }
+    const answers = asked ? new Map(rows.filter((r) => asked.get(r.section + '\n' + r.key)?.ask).map((r) => [r.section + '\n' + r.key, asked.get(r.section + '\n' + r.key).ask.id])) : null;
     const over = await copyOver(fromP.settings, toP, access, rows, { kept, answers, read: (p) => readAll(p, access, stale), stop: stale });
     const fresh = over.result;
     // Change them too: the first run's other rows (a restart it asked for, what it copied) stay in the result (CodeRabbit on #488).
@@ -742,7 +763,7 @@ async function apply(fromP, toP, rows, asked, kept) {
     many.draw();
     const to = panels.find((p) => p.origin === toP.origin);
     // Usable or not, the card says what happened; one that stopped answering as a panel says why.
-    drawCopy(fromP, to, result);
+    drawCopy(fromP, to, result, { chosen, kept });
   } finally {
     applying = false;
   }

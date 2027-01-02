@@ -5,9 +5,11 @@
 package dev.glassworks.auth
 
 import android.app.Application
+import dev.glassworks.testing.AuthThread
 import dev.glassworks.web.HaPageData
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -24,6 +26,8 @@ import java.util.concurrent.TimeUnit
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = Application::class)
 class SignOutWarmStartTest {
+    @Before fun setUp() = AuthThread.renew()
+
     @Test
     fun signingOutRemovesTheWarmStart() {
         val app = RuntimeEnvironment.getApplication()

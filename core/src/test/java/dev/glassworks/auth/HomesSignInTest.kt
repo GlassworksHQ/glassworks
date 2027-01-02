@@ -26,6 +26,7 @@ import dev.glassworks.pocket.HomeNetwork
 import dev.glassworks.pocket.HomeReach
 import dev.glassworks.pocket.HomesMove
 import dev.glassworks.pocket.Where
+import dev.glassworks.testing.AuthThread
 import dev.glassworks.testing.LoopbackNetwork
 import dev.glassworks.web.WebContexts
 import dev.glassworks.web.HaPageData
@@ -141,6 +142,7 @@ class HomesSignInTest {
     }
 
     @Before fun setUp() {
+        AuthThread.renew()
         dev.glassworks.testing.FakeAndroidKeyStore.install()
         x = Ha("x"); y = Ha("y")
         app.getSharedPreferences("kiosk", 0).edit().putBoolean("pocket", true).commit()
@@ -958,14 +960,14 @@ class HomesSignInTest {
         dev.glassworks.testing.FakeAndroidKeyStore.down = false
         assertEquals("still there, to sign out of again", x.signIn("one"), prefs.auth)
 
-        // The app may end between the two: what's left then has to be the panel's, which someone can sign out of again.
+        // The app may end between the two: the panel's goes first, and the next start goes on with the other (SignOutAcrossARestartTest).
         val gone = CopyOnWriteArrayList<String>()
         val listeners = listOf("auth", "homes").map { file ->
             android.content.SharedPreferences.OnSharedPreferenceChangeListener { _, _ -> gone += file }.also { app.getSharedPreferences(file, 0).registerOnSharedPreferenceChangeListener(it) }
         }
         assertTrue(signOut())
         shadowOf(Looper.getMainLooper()).idle()
-        assertEquals("the home's goes first", listOf("homes", "auth"), gone.distinct())
+        assertEquals("the panel's goes first", listOf("auth", "homes"), gone.distinct())
         assertEquals(2, listeners.size)
         assertNull(prefs.auth)
         assertTrue(HomesMove.toPocket(prefs))
@@ -1451,7 +1453,7 @@ class HomesSignInTest {
         denied(null)
     }
 
-    /** A refusal that's on its way when someone signs out ends the sign-in first. [then] runs before the sign-out gets its turn. */
+    /** A refusal that's on its way when someone signs out comes too late to say anything. [then] runs as it's told. */
     private fun panelSignOutBehindAnExpiry(then: () -> Unit) {
         x.slow = "x-one"
         x.ended += "x-one"
@@ -1461,7 +1463,7 @@ class HomesSignInTest {
         val done = LinkedBlockingQueue<Boolean>()
         HaAuth.signOut("queued") { done += it }
         x.go.countDown()
-        assertTrue((refused.poll(10, TimeUnit.SECONDS) as HaAuth.Access.Failed).signedOut)
+        assertTrue(refused.poll(10, TimeUnit.SECONDS) is HaAuth.Access.Failed)
         assertEquals(prefs.auth == null, done.poll(10, TimeUnit.SECONDS))
     }
 
@@ -1474,18 +1476,16 @@ class HomesSignInTest {
                 HaAuth.storeSignIn(x.signIn("one"), "test", notify = false)
                 val before = WebContexts.current(app, "")
                 HaPageStorage.of(app).put(x.base, """{"tab":"mine"}""")
-                panelSignOutBehindAnExpiry { if (again) HaAuth.storeSignIn(x.signIn("two"), "again", notify = false) }
+                var next = ""
+                panelSignOutBehindAnExpiry { if (again) { next = WebContexts.current(app, ""); HaAuth.storeSignIn(x.signIn("two"), "again", notify = false) } }
                 finishPageWrites()
+                assertNotEquals("the page went with the tap", before, WebContexts.current(app, ""))
+                assertNull(HaPageStorage.of(app).items(x.base))
                 if (again) {
                     assertEquals(x.signIn("two"), prefs.auth)
-                    assertEquals("the newer sign-in's page", before, WebContexts.current(app, ""))
-                    assertEquals("mine", HaPageStorage.of(app).items(x.base)?.optString("tab"))
+                    assertEquals("the newer sign-in's page", next, WebContexts.current(app, ""))
                     prefs.auth = null
-                } else {
-                    assertNull(prefs.auth)
-                    assertNotEquals(before, WebContexts.current(app, ""))
-                    assertNull(HaPageStorage.of(app).items(x.base))
-                }
+                } else assertNull(prefs.auth)
             }
         } finally {
             app.getSharedPreferences("kiosk", 0).edit().putBoolean("pocket", true).commit()
@@ -1547,7 +1547,7 @@ class HomesSignInTest {
     /** The open home's sign-in, or the panel's, runs out: Home Assistant refused it. */
     private fun runOut(home: String? = null) = synchronized(homeLock) {
         fun of(name: String) = HaAuth::class.java.declaredMethods.single { it.name == name }.apply { isAccessible = true }
-        if (home == null) of("changeAuthLocked").invoke(HaAuth, null, null, null, false, true, prefs, null, false)
+        if (home == null) of("changeAuthLocked").invoke(HaAuth, null, null, null, false, true, prefs, false, false)
         else of("clearHomeRefused").invoke(HaAuth, home, homes.signIn(home), HaAuth.signInGeneration, "invalid_grant", false)
     }
 
@@ -1563,7 +1563,7 @@ class HomesSignInTest {
     }
 
     /** [behind] happens while the auth thread is busy, after someone signed out of the panel. */
-    private fun queuedPanelSignOut(tap: ((Boolean) -> Unit) -> Unit = { HaAuth.signOut("queued", it) }, behind: () -> Unit): Boolean? {
+    private fun queuedPanelSignOut(tap: ((Boolean) -> Unit) -> Unit = { HaAuth.signOut("queued", done = it) }, behind: () -> Unit): Boolean? {
         x.slow = "x-one"
         val busy = ask(force = true)
         assertTrue(x.waiting.await(10, TimeUnit.SECONDS))
@@ -1573,15 +1573,18 @@ class HomesSignInTest {
         return done.poll(10, TimeUnit.SECONDS)
     }
 
-    /** What a sign-out finds and what it does about it are one step: a sign-in in between would be reported as signed out. */
-    @Test fun aSignInJustBeforeAQueuedPanelSignOutClearsIsLeftAlone() = signedInPanel {
+    /** The tap ends the sign-in that is there then. One that comes before Home Assistant was told of it is left alone. */
+    @Test fun aSignInAfterThePanelSignOutIsLeftAlone() = signedInPanel {
         val before = WebContexts.current(app, "")
-        atALook({ look -> "home" in look && look.any { it.startsWith("signOut") } && Thread.holdsLock(homeLock) },
-            act = { HaAuth.storeSignIn(x.signIn("two"), "again", notify = false) }) {
-            assertEquals("someone is signed in", false, queuedPanelSignOut { runOut() })
-        }
+        var next = ""
+        assertEquals("someone is signed in", false, queuedPanelSignOut {
+            assertNull("gone with the tap", prefs.auth)
+            next = WebContexts.current(app, "")
+            HaAuth.storeSignIn(x.signIn("two"), "again", notify = false)
+        })
         assertEquals(x.signIn("two"), prefs.auth)
-        assertEquals(before, WebContexts.current(app, ""))
+        assertNotEquals(before, next)
+        assertEquals(next, WebContexts.current(app, ""))
     }
 
     /** Whoever signs in while someone taps Sign out has a page of their own, which that sign-out isn't about. */
@@ -1594,7 +1597,7 @@ class HomesSignInTest {
         // Between the sign-in's number and its page, when the lock is free there.
         val done = queuedPanelSignOut(tap = { answer ->
             val look = runCatching {
-                atALook({ "getHomeSpace" in it && !Thread.holdsLock(homeLock) }, ::replace) { HaAuth.signOut("queued", answer) }
+                atALook({ "getHomeSpace" in it && !Thread.holdsLock(homeLock) }, ::replace) { HaAuth.signOut("queued", done = answer) }
             }
             if (!replaced.get()) assertTrue(look.exceptionOrNull().toString(), look.exceptionOrNull() is AssertionError)
         }) {

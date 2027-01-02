@@ -36,6 +36,8 @@ publish the matching section below as the release notes.
   for an app that knows some other way that the speaker is quiet. Mute wins over it, and so does a wake word, also one that Home
   Assistant turns down. If the microphone hears the end of the reply itself after all, the app can say so and the question waits
   again. `listensByItself` tells such a run from one that a person began.
+- **An app can end the conversation.** `VoiceAssistantController.newConversation` is for when somebody else has the device: the
+  next run sends no conversation id, and a question that waits for its answer is over.
 
 ### Changed
 - **`VoiceEvent` has one more kind, `Question`.** A `when` over all of them needs a branch for it, also in an app that never gets

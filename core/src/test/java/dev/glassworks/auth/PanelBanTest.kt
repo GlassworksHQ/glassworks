@@ -16,6 +16,7 @@ import dev.glassworks.pocket.setup.SetupFlowApp
 import dev.glassworks.relays.HomeAssistantReach
 import dev.glassworks.relays.OfflineRelays
 import dev.glassworks.relays.OfflineStatus
+import dev.glassworks.testing.AuthThread
 import dev.glassworks.testing.FakeAndroidKeyStore
 import dev.glassworks.web.HttpResponse
 import dev.glassworks.web.HttpServer
@@ -66,6 +67,7 @@ class PanelBanTest {
     private lateinit var relays: OfflineRelays
 
     @Before fun setUp() {
+        AuthThread.renew()
         FakeAndroidKeyStore.install()
         server.start()
         prefs = KioskPrefs(app)

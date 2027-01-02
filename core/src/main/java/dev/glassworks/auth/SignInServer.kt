@@ -104,6 +104,8 @@ class SignInServer(
      * protection, and `/signin` without it signs in just the same.
      */
     private val onScreen: () -> String? = { null },
+    /** Nobody has signed in on this panel yet ([HaAuth.firstSignIn]): the page has the tip about a user of the panel's own. */
+    private val firstSignIn: () -> Boolean = { false },
     /** The pages' icons by file name ([PageIcon]), or null when this build has none. */
     private val icons: (String) -> ByteArray? = { null },
 ) {
@@ -228,6 +230,7 @@ class SignInServer(
             200, T("auth.page.landing.title"), T("auth.page.landing.body"), Look.START,
             tile = haTile(ha), button = button(T("auth.page.continue"), if (shown == null) CONTINUE else "$CONTINUE?$SHOWN=$shown"),
             foot = T("auth.page.landing.foot"),
+            footHtml = if (firstSignIn()) "${esc(T("auth.signin.tip"))}<br><br>${esc(T("auth.page.landing.foot"))}" else "",
         )
     }
 

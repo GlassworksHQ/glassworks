@@ -196,7 +196,12 @@ export function copyKey(section, key) {
 }
 
 /** A setting's place, the same whichever spelling of its key a panel has. */
-const idOf = (r) => r.section + '\n' + copyKey(r.section, r.key);
+export const idOf = (r) => r.section + '\n' + copyKey(r.section, r.key);
+
+/** What a person picked from [rows] and the values they saw, by [idOf]: a panel may spell a key another way once it comes up. */
+export const chosenOf = (rows) => new Map(rows.map((r) => [idOf(r), r.value]));
+/** [row] is one of [chosen] ([chosenOf]), at the value the person saw. */
+export const isChosen = (chosen, row) => chosen.has(idOf(row)) && chosen.get(idOf(row)) === row.value;
 
 /** The theme: saving one of the custom colors picks the Custom one, so what sets both sets it last (ManageApi.setLast). */
 export const THEME = { section: 'appearance', key: 'Theme/Theme' };
@@ -452,8 +457,8 @@ const WAIT_MS = 400;
 /**
  * [rows], the ones a person picked from [plan], from [from]'s settings to [p]: sent, and [p] read again ([read]), since a
  * change can bring up others that were picked along (`with`), or set one that matched ([kept]) to something else. Nothing
- * else is sent. It ends: a setting is sent once, and one [p] refused once more, after another went through. One that was
- * listed without its question isn't asked about here: it shows with its question next time. As a restore (ManageBackup.kt).
+ * else is sent. It ends: a setting is sent once, and one [p] refused once more, after another went through. One that comes
+ * up and asks a question of its own is returned in the result so the page can ask about it. As a restore (ManageBackup.kt).
  * Gives [copyRows]' result for the picked ones, and [p] as it was last read.
  */
 export async function copyOver(from, p, access, rows, { kept = new Set(), answers = null, read, stop = () => false, write = copyRows, pause = (ms) => new Promise((ok) => setTimeout(ok, ms)) }) {
@@ -487,7 +492,7 @@ export async function copyOver(from, p, access, rows, { kept = new Set(), answer
           refused.delete(id);
           colors ||= r.section === THEME.section && r.kind === 'text';
         } else refused.set(id, refused.has(id) || o.state === 'ask' ? -1 : sent.size);
-        if (picked.has(id) && !(o.state === 'ask' && picked.get(id) === 'with')) result.set(r.section + '\n' + r.key, o);
+        if (picked.has(id)) result.set(r.section + '\n' + r.key, o);
       }
     }
     if (gone || stop()) return { result, p };

@@ -1,5 +1,6 @@
 # file|key|type|default (see PrefsPinTest)
 auth|client_id|String|null
+auth|ending_signins|String|-
 auth|ha_base|String|null
 auth|pending_signins|String|null
 auth|refresh_token|String|-
@@ -57,7 +58,9 @@ kiosk|left_home|String|null
 kiosk|left_home_here|Boolean|false
 kiosk|left_home_id|String|null
 kiosk|left_home_name|String|null
+kiosk|left_home_new_sign_in|Boolean|false
 kiosk|left_home_waits|Boolean|false
+kiosk|lent_sign_in_ended|Boolean|false
 kiosk|manage_pin|-|-
 kiosk|manual_brightness|Float|-1.0
 kiosk|manual_brightness_migrated|Boolean|false
@@ -81,6 +84,7 @@ kiosk|overlay_ha_accent_chosen|String|null
 kiosk|overlay_ha_colors|String|null
 kiosk|overlay_ha_dark|String|null
 kiosk|overlay_theme|String|null
+kiosk|person_before|String|null
 kiosk|place_ended|Boolean|false
 kiosk|place_ended_here|Boolean|false
 kiosk|place_followed|Boolean|false
@@ -122,6 +126,7 @@ kiosk|setup_radio_done|Boolean|false
 kiosk|setup_radio_migrated|Boolean|false
 kiosk|setup_silent_updates_answered|Boolean|false
 kiosk|setup_up_at_restart|Boolean|false
+kiosk|sign_in_ended|String|null
 kiosk|signed_in_person|String|null
 kiosk|speaker_muted|Boolean|false
 kiosk|speaker_volume|-|-

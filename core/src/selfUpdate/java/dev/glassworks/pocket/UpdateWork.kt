@@ -72,7 +72,7 @@ internal class AndroidUpdateWork(private val app: Context, private val http: Upd
         val installer = app.packageManager.packageInstaller
         // One that was still being written as the app ended counts as active for good.
         for (s in installer.mySessions) if (s.sessionId != committed || !busy(s)) runCatching { installer.abandonSession(s.sessionId) }
-        if (!keep) downloads.cleanup()
+        if (keep) downloads.discardPart() else downloads.cleanup()
     }
 
     override fun fits(apk: File) = downloads.fits(apk)

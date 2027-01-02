@@ -361,6 +361,7 @@ class KioskSettingsOverlay(context: Context) : FrameLayout(context) {
         val opens = !isShowing
         unlocks = null
         if (opens) {
+            running.clear()
             locked = lock?.isSet == true
             touchedAt = SystemClock.elapsedRealtime()
             lights.open = true
@@ -1079,7 +1080,7 @@ class KioskSettingsOverlay(context: Context) : FrameLayout(context) {
             items.urgent?.let { addBlock(between(it)) }
             addBlock(g.text(15f, MU).apply { text = items.intro.text() })
             addBlock(shardGrid(g, items.cards, live) { action, prefix ->
-                actionButton(action) { now(prefix + action.title) as? SettingsItem.Action ?: action }
+                actionButton(action, prefix + action.title) { now(prefix + action.title) as? SettingsItem.Action ?: action }
             })
             layOut(items.remaining)
             return
@@ -1512,14 +1513,21 @@ class KioskSettingsOverlay(context: Context) : FrameLayout(context) {
      * run (Home Assistant's zone changed; CodeRabbit on #331). Done, the page is drawn again from the model:
      * what the action changed shows at once.
      */
-    private fun actionButton(i: SettingsItem.Action, current: () -> SettingsItem.Action): TextView {
+    private fun actionButton(i: SettingsItem.Action, key: String, current: () -> SettingsItem.Action): TextView {
         val button = g.ghost(i.label).apply { setPadding(px(18f), px(8f), px(18f), px(8f)) }
+        val at = "${this.current}:$key"
+        fun bind() { button.isEnabled = at !in running }
+        bind()
+        live += ::bind
         fun run(a: SettingsItem.Action) {
-            button.isEnabled = false
+            val mine = Any()
+            running[at] = mine
+            bind()
             save({ done -> a.run(done) }) { why ->
-                button.isEnabled = true
+                if (running[at] === mine) running -= at
+                bind()
                 if (!isShowing || locked) return@save
-                if (why != null) showProblem(why)
+                if (why != null) { showProblem(why); refresh() }
                 else {
                     problem.visibility = View.GONE
                     reload?.invoke()?.let { model = it }
@@ -1531,9 +1539,15 @@ class KioskSettingsOverlay(context: Context) : FrameLayout(context) {
         return button
     }
 
+    /**
+     * The actions whose answer is still to come, by page and row: their buttons are off, also on a page that's drawn again
+     * meanwhile. Until the menu opens anew, as an answer can get lost: the radio's, or one whose worker has stopped.
+     */
+    private val running = HashMap<String, Any>()
+
     private fun actionRow(i: SettingsItem.Action, prefix: String): View {
         fun current() = now(prefix + i.title) as? SettingsItem.Action ?: i
-        val button = actionButton(i, ::current)
+        val button = actionButton(i, prefix + i.title, ::current)
         return follow(LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL

@@ -146,6 +146,8 @@ class SetupOverlay(
         val phone: SetupSignals.PhoneSignIn? = null,
         /** What the sign-in code has at its end ([SetupSignals.code]). */
         val signinCode: String = "",
+        /** The panel's first sign-in ([dev.glassworks.auth.HaAuth.firstSignIn]): Sign in has the tip about a user of its own. */
+        val signinTip: Boolean = false,
         val adding: Boolean = false,
         val differentEntry: String? = null,
         /** Who added the panel at an address it had before: Add it asks whether the one now is another ([dev.glassworks.KioskPrefs.leftHome]). */
@@ -524,7 +526,8 @@ class SetupOverlay(
         setMeasuredDimension(w, h)
     }
 
-    private fun gap(v: View, dp: Float) = (v.layoutParams as LinearLayout.LayoutParams).let { if (it.topMargin != px(dp)) { it.topMargin = px(dp); v.layoutParams = it } }
+    /** Not of one that's gone for want of room ([SetupColumn.spare]): that one has none. */
+    private fun gap(v: View, dp: Float) = (v.layoutParams as LinearLayout.LayoutParams).let { if (it.height != 0 && it.topMargin != px(dp)) { it.topMargin = px(dp); v.layoutParams = it } }
 
     /** The words' place, in dp, on a screen that is [h] high just now. */
     private fun wordsAt(h: Float, ends: Boolean): StageShape.Box = when {
@@ -1957,7 +1960,10 @@ class SetupOverlay(
         cardBody.put(body)
         // The phone gets nowhere either then. It may only be starting again, so the code stays.
         if (page() == PageState.STUCK && m.wifi.online && !m.preview) showStatus(if (homeBack) T("onboarding.signin.no_answer.arrow") else T("onboarding.signin.no_answer"), MU)
-        else status.visibility = View.GONE
+        else if (m.signinTip && phone == null && !m.signinMoved) {
+            showStatus(addText("auth.signin.tip"), MU, aloud = false)
+            spare = status // the phone's page has it too: before anything scrolls, or the code gets smaller, it goes
+        } else status.visibility = View.GONE
         plainLeft.shows(T("onboarding.signin.on_panel")) { onUsePanel?.invoke() }
     }
 
@@ -2006,7 +2012,9 @@ class SetupOverlay(
 
     private fun panelIp(m: Model) = m.panelIp ?: T("onboarding.ha.no_ip")
 
-    private fun showStatus(text: String, color: Int) {
+    /** Not [aloud]: a screen reader comes to it after the explanation, as to any other line. Else it's read out as it comes. */
+    private fun showStatus(text: String, color: Int, aloud: Boolean = true) {
+        status.accessibilityLiveRegion = if (aloud) ACCESSIBILITY_LIVE_REGION_POLITE else ACCESSIBILITY_LIVE_REGION_NONE
         // What went wrong has a rose dot before it, and the same quiet letters as the rest.
         val dot = color == ROSE
         if (dot && (status.visibility != View.VISIBLE || status.text.toString() != text)) column.reveal(status)

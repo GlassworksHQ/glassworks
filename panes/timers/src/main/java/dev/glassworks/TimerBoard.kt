@@ -56,7 +56,12 @@ object TimerBoard {
         val id: String = "",
         val silenced: Boolean = false,
         val missedByMs: Long? = null,
-    )
+        /** When it finished. [at] moves as it comes back from behind something, and this stays. */
+        val since: Long = at,
+    ) {
+        /** One with the same id can finish again later: that's another. */
+        fun isSame(other: Done) = id == other.id && name == other.name && since == other.since
+    }
 
     /** The done screen ended with [timers] on it. [byPerson]: a tap or the wake word, not its time running out. */
     data class Dismissed(val timers: List<Done>, val byPerson: Boolean)

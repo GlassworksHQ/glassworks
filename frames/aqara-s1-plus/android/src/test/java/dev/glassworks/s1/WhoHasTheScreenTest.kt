@@ -674,6 +674,27 @@ class WhoHasTheScreenTest {
         }
     }
 
+    /** The settings opened over that list have the keys, and the list under them doesn't. */
+    @Test fun aMenuOverTheListOfNotificationsHasTheKeys() = run { h, _ ->
+        h.notifications { center ->
+            val notes = h.layer<NotificationOverlay>()
+            center.handle("The laundry is done", "Washer", "{}")
+            h.pass(300)
+            notes.openList()
+            h.pass(500)
+            MainActivity::class.java.getDeclaredMethod("showSettings").apply { isAccessible = true }.invoke(h.activity)
+            h.pass(500)
+            h.layout()
+            assertTrue("the list is still there", notes.listOpen && notes.hidesBehind)
+            h.activity.currentFocus?.clearFocus()
+            notes.requestFocus()
+            SystemClock.uptimeMillis().let { at -> for (a in listOf(KeyEvent.ACTION_DOWN, KeyEvent.ACTION_UP)) h.activity.dispatchKeyEvent(KeyEvent(at, at, a, KeyEvent.KEYCODE_DPAD_DOWN, 0)) }
+            val menu = h.rootChildren().filterIsInstance<dev.glassworks.settings.KioskSettingsOverlay>().single()
+            assertTrue("the focus is on ${h.activity.currentFocus}", menu.hasFocus())
+            assertTrue("the list isn't read under it", notes !in h.read() && menu in h.read())
+        }
+    }
+
     /** Everything at once: a video, a timer over it, the doorbell's view over that, and a call. Each comes back in its turn. */
     @Test fun aCallOverAViewOverATimerOverAVideo() = run { h, dashboard ->
         h.notifications { center ->

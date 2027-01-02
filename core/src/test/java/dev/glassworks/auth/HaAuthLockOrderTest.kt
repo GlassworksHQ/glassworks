@@ -12,6 +12,7 @@ import dev.glassworks.dashboard.DashboardPlanner
 import dev.glassworks.dashboard.Dashboards
 import dev.glassworks.pocket.HomeNetwork
 import dev.glassworks.pocket.HomesMove
+import dev.glassworks.testing.AuthThread
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -50,6 +51,7 @@ class HaAuthLockOrderTest {
     private fun checksMonitor(): Any = checksField.get(DashboardCompatibility)!!
 
     @Before fun setUp() {
+        AuthThread.renew()
         context = RuntimeEnvironment.getApplication()
         realHttp = httpField.get(HaAuth) as HttpPoster
         realDashboards = HaAuth.dashboardClient

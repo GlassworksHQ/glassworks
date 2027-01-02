@@ -32,8 +32,11 @@ import dev.glassworks.Licences
 import dev.glassworks.auth.HaAuth
 import dev.glassworks.dashboard.DashboardOptions
 import dev.glassworks.dashboard.Dashboards
+import dev.glassworks.i18n.Catalog
 import dev.glassworks.manage.AppManage
 import dev.glassworks.setup.SetupPrefs
+
+private val authText = Catalog("auth")
 
 /**
  * The panel's settings: the one model the menu ([KioskSettingsOverlay]) and the Manage page both draw
@@ -58,6 +61,8 @@ object S1Settings {
         openWifiSetup: (() -> Unit)? = null,
         /** Makes the app Glassworks Pocket, where it may be; null on the Manage page: Pocket is for whoever holds the device. */
         toPocket: dev.glassworks.pocket.PocketMode.Offer? = null,
+        /** The panel was signed out here, and nothing is left to say: the menu goes, and its sign-in is what shows. Main thread; null on the Manage page. */
+        signedOut: (() -> Unit)? = null,
         /** The device: the frame's Device page and the Screen page's hardware ([ScreenHardware.of]) read it. */
         context: Context,
         /** Manage shows the commit in a separate row. */
@@ -109,6 +114,10 @@ object S1Settings {
                     if (Looper.myLooper() == Looper.getMainLooper()) wake() else Handler(Looper.getMainLooper()).post(wake)
                 },
                 closeSetup = { runtime.lanSetup?.close() },
+                // Pocket has its own, for each of its homes.
+                signOut = if (prefs.homes != null) null else { done -> signOut(signedOut, done) },
+                signingOut = { if (signingOut > 0) dev.glassworks.manage.manageText("manage.panels.signingOut") else null },
+                signInLeft = { if (signInLeftAt == HaAuth.signIns || HaAuth.signOutUnfinished) authText("auth.sign_out.left") else null },
                 factoryReset = { done -> factoryReset(runtime, prefs, context).run(done) },
                 pocket = toPocket,
             ),
@@ -154,12 +163,37 @@ object S1Settings {
         return KioskSettingsOverlay.Model(ha, version, sections.map { it.id }.toSet(), frameName(runtime), mapOf(CoreSettings.SCREEN to core.apiRows()))
     }
 
+    /** A sign-out from a settings page that Home Assistant didn't confirm, by [HaAuth.signIns]: until somebody signs in or the app restarts. */
+    @Volatile private var signInLeftAt = -1
+
+    /** How many of them Home Assistant hasn't answered yet. */
+    private val signingOut get() = signingOuts.get()
+    private val signingOuts = java.util.concurrent.atomic.AtomicInteger()
+
+    /**
+     * As Home Assistant's *Sign out* button on the panel's device. What's left to do in Home Assistant stays on the page, in this row's
+     * place; on the panel it's said at once as well, for a screen reader, and the menu stays open for it.
+     */
+    private fun signOut(signedOut: (() -> Unit)?, done: (String?) -> Unit) {
+        var left = false
+        if (HaAuth.signedInBase != null) signInLeftAt = -1 // somebody is signed in, by whatever way: what was left was the last one's
+        signingOuts.incrementAndGet()
+        val before = HaAuth.signIns
+        HaAuth.signOut("panel-settings", leftThere = { left = true }) { ok ->
+            if (ok && left) signInLeftAt = HaAuth.signIns
+            signingOuts.decrementAndGet() // after that: the row has one or the other to say
+            val toDo = ok && (signInLeftAt == HaAuth.signIns || HaAuth.signOutUnfinished) // also from the press before this one
+            done(if (!ok) authText("auth.store.cant_remove").takeIf { HaAuth.signIns == before } /* else somebody has signed in since */ else if (toDo && signedOut != null) authText("auth.sign_out.left") else null)
+            if (ok && !toDo && signedOut != null) Handler(Looper.getMainLooper()).post(signedOut)
+        }
+    }
+
     /** The factory reset's steps on this app: HaAuth's sign-out, the core's settings files, the Manage page's browsers. */
     private fun factoryReset(runtime: Glassworks, prefs: KioskPrefs, context: Context): FactoryReset {
         val app = context.applicationContext
         val main = Handler(Looper.getMainLooper())
         return FactoryReset(
-            signOut = { done -> HaAuth.init(app); HaAuth.signOut("factory reset", done) },
+            signOut = { done -> HaAuth.init(app); HaAuth.signOut("factory reset", done = done) },
             // A sign-in started before the reset doesn't finish after it, nor after the restart (they are saved, StateStore).
             // Shards too, with their files and settings (#940): a reset panel runs only what it shipped with.
             clearSettings = { clearSettings(prefs, app, runtime.discovery?.moves?.holder()) && runtime.extensions?.clear(app) != false },
@@ -185,6 +219,7 @@ object S1Settings {
      */
     fun clearSettings(prefs: KioskPrefs, context: Context, holder: dev.glassworks.discovery.LeftHome? = null): Boolean {
         val app = context.applicationContext
+        HaAuth.forgetSignOuts()
         return (if (holder != null) prefs.resetSettings(holder) else prefs.resetSettings()) && SetupPrefs(app).reset() && HaAuth.forgetPendingSignIns(app) &&
             dev.glassworks.web.HaPageData.forget(app) && ResetFiles.clear(app)
     }

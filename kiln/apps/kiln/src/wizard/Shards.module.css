@@ -6,8 +6,8 @@
 .catalog button:hover { background: var(--track); }
 .catalog button[aria-pressed=true] { background: color-mix(in srgb, var(--sky) 7%, transparent); border-color: color-mix(in srgb, var(--sky) 64%, var(--violet)); }
 .catalog img { width: 100%; aspect-ratio: 480/204; object-fit: cover; border-radius: 12px; background: var(--night); }
-.shardName { display: flex; align-items: center; justify-content: space-between; gap: 8px; overflow-wrap: anywhere; width: 100%; padding: 16px 8px 6px; font-size: 21px; font-weight: 500; }
-.shardName span { font-size: 14px; padding: 5px 12px; background: var(--glass); border: 1px solid var(--edge); border-radius: 30px; }
+.shardName { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 8px; overflow-wrap: break-word; width: 100%; padding: 16px 8px 6px; font-size: 21px; font-weight: 500; }
+.shardName span { font-size: 14px; padding: 5px 12px; background: var(--glass); border: 1px solid var(--edge); border-radius: 30px; white-space: nowrap; flex: none; }
 [aria-pressed=true] .shardName span { color: var(--ink-sky); border-color: transparent; background: color-mix(in srgb, var(--sky) 12%, transparent); }
 .about, .uses, .note { color: var(--muted); overflow-wrap: anywhere; }
 .about { flex: 1; padding: 4px 8px 18px; }

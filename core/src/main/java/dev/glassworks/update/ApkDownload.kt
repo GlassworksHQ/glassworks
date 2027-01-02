@@ -51,7 +51,7 @@ internal class ApkDownload(private val context: Context, private val http: Updat
         // A Google Play build's offer has no APK (#1499); it never gets here, as Install opens Play instead.
         val apk = offer.apk ?: return refused("the release has no APK for this app")
         val sha = offer.sha256 ?: return refused("the release has no .sha256 for this app")
-        if (!reuse) cleanup() else File(dir, PART).delete()
+        if (!reuse) cleanup() else discardPart()
         if (!dir.isDirectory && !dir.mkdirs()) return Result.Refused(Why.STORAGE, "cannot create ${dir.path}")
 
         // One of another size is an older release's.
@@ -68,15 +68,21 @@ internal class ApkDownload(private val context: Context, private val http: Updat
         }
         if (progress.over()) return Result.Stopped
         val part = File(dir, PART)
-        val digest = when (val got = download(apk, part, progress)) {
-            is Got.Bytes -> got.digest
-            is Got.Not -> return got.why
+        var renamed = false
+        try {
+            val digest = when (val got = download(apk, part, progress)) {
+                is Got.Bytes -> got.digest
+                is Got.Not -> return got.why
+            }
+            if (!digest.contentEquals(expected)) return refused(mismatch(digest, expected))
+            progress.verifying()
+            refusal(part, offer.version)?.let { return it }
+            if (!part.renameTo(pending)) return Result.Refused(Why.STORAGE, "cannot move the APK into place")
+            renamed = true
+            return Result.Ready(pending, expected)
+        } finally {
+            if (!renamed) part.delete()
         }
-        if (!digest.contentEquals(expected)) return refused(mismatch(digest, expected))
-        progress.verifying()
-        refusal(part, offer.version)?.let { return it }
-        if (!part.renameTo(pending)) return Result.Refused(Why.STORAGE, "cannot move the APK into place")
-        return Result.Ready(pending, expected)
     }
 
     /** Why [apk], downloaded before, mustn't be installed as [version]; null when it still may. */
@@ -99,6 +105,11 @@ internal class ApkDownload(private val context: Context, private val http: Updat
 
     fun cleanup() {
         dir.listFiles()?.forEach { it.delete() }
+    }
+
+    /** Removes a half-written download, leaving any finished `pending.apk` in place. */
+    fun discardPart() {
+        File(dir, PART).delete()
     }
 
     private fun full(apk: ReleaseAsset): Result? = dir.usableSpace.takeIf { it < room(apk) }

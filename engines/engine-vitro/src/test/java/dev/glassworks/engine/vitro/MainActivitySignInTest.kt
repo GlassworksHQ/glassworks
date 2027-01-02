@@ -286,6 +286,36 @@ class MainActivitySignInTest {
         assertFalse("panel is signed out", HaAuth.signedIn)
     }
 
+    /** The sign-in ends with the place: from that moment Vitro has no token for the address, and its page is gone. */
+    @Test fun whenThePlaceEndsVitroHasNoTokenLeft() {
+        val asked = java.util.concurrent.CopyOnWriteArrayList<String>()
+        setHaHttp(object : HttpPoster {
+            override fun postForm(url: String, body: String) = (200 to """{"access_token":"tok-A","expires_in":1800}""").also { asked += url }
+            override fun get(url: String, maxBytes: Int) = -1 to ""
+        })
+        server.acceptedTokens = setOf("tok-A")
+        prefs.setHaUrl(base, "mdns", "id-home")
+        prefs.urlSetting = KioskPrefs.AUTO
+        prefs.apiEncryption = true
+        prefs.auth = StoredAuth(base, "http://192.0.2.20:8099/", "rt-A")
+        HaAuth.signInStored("initial")
+        val activity = Robolectric.buildActivity(MainActivity::class.java).setup().also { controller = it }.get()
+        val vv = vitroViewOf(pageOf(activity))
+        awaitMain("the dashboard") { vv.session?.accessToken?.invoke() == "tok-A" && server.commands("auth").isNotEmpty() }
+        val session = vv.session!!
+        val moves = dev.glassworks.discovery.HomeMoves(prefs)
+        assertTrue(prefs.setHaUrl(base, "mdns", "id-other", also = moves.sameAddress("id-other")))
+        asked.clear()
+        val auths = server.commands("auth").size
+        assertTrue(prefs.answerLeftHome(another = true))
+        assertNull("for a picture, a stream or a card's page", session.accessToken())
+        awaitMain("its page is gone") { vv.session !== session }
+        session.http.let { h -> h.javaClass.declaredMethods.single { it.name.startsWith("token") }.apply { isAccessible = true }.invoke(h, "$base/api/image/1") }.let { assertNull(it) }
+        idleFor(5_000)
+        assertEquals("none went out", auths, server.commands("auth").size)
+        assertEquals(emptyList<String>(), asked.toList())
+    }
+
     /** The test's own Home Assistant gets no token of the panel's, so the engine doesn't see the sign-in change by itself (#5393). */
     @Test fun aSignOutUnderATestsDashboardOpensItsWebCardAgainInTheNewContext() {
         class Opened(val page: Page, val background: Int, val context: String)
