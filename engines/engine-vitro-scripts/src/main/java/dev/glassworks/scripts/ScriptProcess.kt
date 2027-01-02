@@ -41,8 +41,11 @@ class ScriptLimits(
     val runMs: Int = 50,
     /** Most the engine holds. */
     val memory: Long = 16L shl 20,
-    /** A call that takes longer by the clock hangs, and the process is ended. Far more than a run may take: the panel may be busy. */
-    val hangMs: Long = 4_000,
+    /**
+     * A call that takes longer by the clock hangs, and the process is ended. Far more than it may take: a loop is found by [stuckMs], and the
+     * first runs of a new process take seconds on a slow panel that's busy with its page.
+     */
+    val hangMs: Long = 15_000,
     /** A run that has had this much processor time beyond its own is in a loop inside the engine, where nothing can end it but the process. */
     val stuckMs: Int = 500,
     /** How long the process stays with nothing left to run. */
@@ -59,6 +62,7 @@ class ScriptUnit internal constructor(
     internal val args: () -> ByteArray,
     internal val answered: (Answer) -> Unit,
 ) {
+    /** How often the process ended while it ran alone, since it last ran well. */
     internal var crashes = 0
 
     /** It ran out of memory, maybe on what others left: once more, in an engine nobody has used. */
@@ -68,8 +72,8 @@ class ScriptUnit internal constructor(
     internal var fulls = 0
     internal var fullAt = 0L
 
-    /** When it was first there for a bad end: one of [ScriptProcess]'s losses until it turns out to be this unit's. */
-    internal var lossAt = 0L
+    /** When it was there for a bad end since it last ran well: [ScriptProcess]'s losses until they turn out to be this unit's. */
+    internal val lossesAt = ArrayList<Long>()
     internal val reads = HashSet<String>()
     @Volatile internal var over = false
     @Volatile internal var paused = false
@@ -271,6 +275,7 @@ class ScriptProcess(private val link: ScriptLink, private val home: ScriptHome, 
                 continue
             }
             unit.crashes = 0
+            unit.lossesAt.clear()
             unit.full = false
             for (id in answer.reads) if (unit.reads.add(id)) { watched += id; readers.getOrPut(id) { LinkedHashSet() } += unit }
             answered(unit, if (none.isEmpty()) answer else Answer(answer.ending, answer.text, answer.reads, unit.reads.filterTo(HashSet()) { it in none }))
@@ -300,20 +305,19 @@ class ScriptProcess(private val link: ScriptLink, private val home: ScriptHome, 
     private fun end(unit: ScriptUnit) { unit.over = true; drop(unit) }
 
     /**
-     * The process stopped or hung while [batch] ran. The one it hung with is over. A stop may be the system's doing once; twice, the
-     * second time alone, is the script's.
+     * The process stopped or hung while [batch] ran. The one it hung with is over. A stop may be the system's doing, which ends it for its
+     * memory and has nothing to do with who runs. So each that was there runs by itself next, and one it then stops with twice is over.
      */
     private fun lost(batch: List<ScriptUnit>) {
-        val bad = batch.getOrNull(hung) ?: batch.singleOrNull()?.takeIf { ++it.crashes >= 2 || late }
+        val bad = batch.getOrNull(hung) ?: batch.singleOrNull()?.takeIf { ++it.crashes >= ALONE || late }
         hung = -1
         letGo(kill = true)
         waiting += batch
         if (bad != null) {
-            losses -= bad.lossAt
+            losses -= bad.lossesAt.toSet()
             waiting -= bad
             return answered(bad, Answer(Ending.CRASHED, null))
         }
-        if (batch.size > 1) batch.forEach { it.crashes++ }
         suspects += batch
         loss(batch)
     }
@@ -321,7 +325,7 @@ class ScriptProcess(private val link: ScriptLink, private val home: ScriptHome, 
     private fun loss(units: List<ScriptUnit>) {
         val now = System.nanoTime() / 1_000
         losses += now
-        units.forEach { it.lossAt = now }
+        units.forEach { it.lossesAt += now }
     }
 
     /** The process doesn't come, or keeps stopping: nothing runs scripts here any more. */
@@ -472,6 +476,9 @@ class ScriptProcess(private val link: ScriptLink, private val home: ScriptHome, 
 
         /** Units in one call: one trip costs about as much as running a card's scripts. */
         private const val TOGETHER = 16
+
+        /** The process stops with a unit alone so often, one time after the other, and it's the unit's doing. */
+        private const val ALONE = 2
 
         /** The time a unit needs an engine of its own for its memory that it's over. */
         private const val MOST_FULL = 3

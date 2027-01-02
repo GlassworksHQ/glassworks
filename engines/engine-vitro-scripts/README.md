@@ -40,7 +40,7 @@ and returns an object whose methods run other people's scripts. Each card is a *
 | `LEFT` | It asked for the page, `Intl`, a withheld attribute, or anything else a browser has and this hasn't | The unit is over: show the card in a browser |
 | `TIME` | Over 50 ms of processor time | Over |
 | `MEMORY` | The engine reached 16 MB with it, and again alone in a new process, or for the third time in 10 minutes | Over. The others run in a new process |
-| `CRASHED` | It hung: 0.5 s of processor time past its own, or 4 s by the clock alone. Or the process stopped with it twice, the second time alone, or doesn't start | Over |
+| `CRASHED` | It hung: 0.5 s of processor time past its own, or 15 s by the clock alone. Or the process stopped twice in a row while it ran alone, or doesn't start | Over |
 
 **One script can't get at another.** All of them run in one context, where everything they share is frozen: the built-in objects, the states,
 what the space hands them. One that tries to change any of it leaves (`host.shared`), so nothing of a script stays after its run. What `eval`

@@ -38,13 +38,17 @@ class ScriptProcessTest {
         val opened = AtomicInteger()
         val closed = AtomicInteger()
         @Volatile var comes = true
+
+        /** How long the process takes to start, as on a panel that has to unpack the whole app for it. */
+        @Volatile var startMs = 0L
         @Volatile private var gone = CountDownLatch(1)
 
         override fun open(): IBinder? {
             opened.incrementAndGet()
-            if (!comes) return null
             val mine = CountDownLatch(1)
             gone = mine
+            Thread.sleep(startMs)
+            if (!comes) return null
             return object : ScriptBinder() {
                 override fun onTransact(code: Int, data: Parcel, reply: Parcel?, flags: Int): Boolean {
                     if (mine.count == 0L) throw DeadObjectException()
@@ -224,6 +228,46 @@ class ScriptProcessTest {
         change("light.b", "2")
         assertEquals(mapOf("b" to "2"), next())
         assertEquals(2, link.opened.get())
+    }
+
+    /** Android may end it for its memory, and a process that takes seconds to start is ended in the middle of its first runs again. */
+    @Test fun `a process that's ended from outside again and again is no script's fault, and each gets its answer`() {
+        lateinit var link: Link
+        val ends = AtomicInteger()
+        link = Link { if (ends.get() > 0) { ends.decrementAndGet(); link.stop(); throw DeadObjectException() } }
+        link.startMs = 150
+        start(link)
+        val units = listOf("a", "b", "c")
+        units.forEach { add(it, "return states['light.$it'].state") }
+        next(3)
+        // While all three run together, and then while the first of them runs alone.
+        ends.set(2)
+        units.forEach { home.states["light.$it"] = "1" }
+        scripts.changed(units.map { "light.$it" })
+        assertEquals(units.associateWith { "1" }, next(3))
+        units.forEach { home.states["light.$it"] = "2" }
+        scripts.changed(units.map { "light.$it" })
+        assertEquals("they all go on", units.associateWith { "2" }, next(3))
+    }
+
+    /** No other change has to come for it: the one that found the process gone waits for the next, however long that takes. */
+    @Test fun `a slow start keeps nobody from the newest words`() {
+        val link = Link()
+        start(link)
+        val units = (1..20).map { "u$it" }
+        units.forEach { add(it, "return states['light.a'].state") }
+        next(20)
+        link.stop()
+        link.startMs = 1_500
+        change("light.a", "1")
+        Thread.sleep(200)
+        link.stop() // in the middle of its start
+        change("light.a", "2")
+        val got = HashMap<String, String>()
+        while (got.values.count { it == "2" } < 20) got += next()
+        assertEquals(units.associateWith { "2" }, got)
+        // Who ran with the newest state before its change was told runs once more, and says the same.
+        while (true) assertEquals("2", (answers.poll(250, TimeUnit.MILLISECONDS) ?: break).second.text)
     }
 
     @Test fun `a script that stops the process twice is over, and the others go on`() {
