@@ -113,7 +113,11 @@ class NotificationsPaneTest {
         val card = hub.state.cards.single()
         assertEquals("Doorbell", card.notification.title)
         assertEquals(listOf(Sound.CHIME), played)
-        assertEquals("music goes quiet, then comes back", listOf(PanelEvent.SpeakerClaimed(true), PanelEvent.SpeakerClaimed(false)), events)
+        assertEquals(
+            "music goes quiet, then comes back",
+            listOf(PanelEvent.SpeakerClaimed(true, NotificationsPane.OWNER), PanelEvent.SpeakerClaimed(false, NotificationsPane.OWNER)),
+            events,
+        )
         hub.tapAction(card.id, "open_gate")
         assertEquals("esphome.notification_action", fired.single().event)
         assertEquals(mapOf("action" to "open_gate", "tag" to "doorbell"), fired.single().data)
@@ -511,7 +515,7 @@ class NotificationsPaneTest {
         val release = NotificationsPane::class.java.getDeclaredMethod("releaseSpeaker", Integer::class.java).apply { isAccessible = true }
         var other: Thread? = null
         onEmit = { e ->
-            if (e == PanelEvent.SpeakerClaimed(true) && other == null) {
+            if (e == PanelEvent.SpeakerClaimed(true, NotificationsPane.OWNER) && other == null) {
                 other = Thread { release.invoke(pane, null) }.apply { start(); join(300) }
             }
         }

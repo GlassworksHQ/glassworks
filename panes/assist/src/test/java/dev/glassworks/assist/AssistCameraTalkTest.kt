@@ -103,7 +103,7 @@ class AssistCameraTalkTest {
             val answers = mutableListOf<Boolean>()
             val release = pane.acquireCameraMicrophone { answers += it }
             wake.get(5, TimeUnit.SECONDS)
-            assertEquals(listOf(PanelEvent.SpeakerClaimed(true)), claims)
+            assertEquals(listOf(PanelEvent.SpeakerClaimed(true, AssistPane.OWNER)), claims)
             assertEquals(listOf(true), changes)
             org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
             assertEquals(listOf(true), answers)

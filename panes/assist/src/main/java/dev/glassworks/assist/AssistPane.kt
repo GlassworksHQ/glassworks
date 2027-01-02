@@ -589,6 +589,11 @@ class AssistPane(
 
     /** Public for tests. */
     fun dispatch(e: VoiceEvent) {
+        // Local engine failures (e.g. a background wake-word load) don't end an active run or release the speaker.
+        if (e is VoiceEvent.Error && e.local) {
+            try { onVoiceEvent(e) } catch (t: Throwable) { EspHomeLog.w("voice listener failed", t) }
+            return
+        }
         if (e is VoiceEvent.WakeDetected && prefs.wakeSound) wakeChime(wakeSound.sound)
         if (e !is VoiceEvent.Heard && e !is VoiceEvent.Reply) asking = e is VoiceEvent.Question
         replies.event(e)
@@ -605,7 +610,7 @@ class AssistPane(
         when (e) {
             is VoiceEvent.WakeDetected, is VoiceEvent.Listening, is VoiceEvent.Speaking -> {
                 if (speaker.playing && !speaker.announcing) { mediaPausedForVoice = true; speaker.pause() }
-                ctx.emit(PanelEvent.SpeakerClaimed(true))
+                ctx.emit(PanelEvent.SpeakerClaimed(true, OWNER))
             }
             is VoiceEvent.Idle, is VoiceEvent.Question, is VoiceEvent.Error -> if (!soon) release()
             else -> Unit
@@ -616,11 +621,13 @@ class AssistPane(
     /** Nothing of the assistant's sounds here now: the music goes on. */
     private fun release() {
         if (mediaPausedForVoice) { mediaPausedForVoice = false; speaker.resume() }
-        if (!speaker.announcing) ctx.emit(PanelEvent.SpeakerClaimed(false))
+        ctx.emit(PanelEvent.SpeakerClaimed(false, OWNER))
     }
 
     companion object {
         const val IDLE = "Idle"
+        /** Owner name on [PanelEvent.SpeakerClaimed] while Assist listens or speaks. */
+        const val OWNER = "assist"
 
         /** The app's own window is in front. Its service alone, with another app or Android's home screen there, doesn't count. */
         private fun appInFront(): Boolean {

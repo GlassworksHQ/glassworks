@@ -83,6 +83,55 @@ class ExoAudioPlayerTest {
         assertEquals(false, played)
     }
 
+    @Test fun pauseAndStopWorkWhileStreamIsConnecting() {
+        player.warmUp()
+        val handler = ReflectionHelpers.getField<Handler>(player, "handler")
+        val exoOnce = ReflectionHelpers.getField<Lazy<androidx.media3.exoplayer.ExoPlayer>>(player, "playerOnce")
+        try {
+            // Queue play + pause on the player thread so pause lands while ExoPlayer is STATE_BUFFERING.
+            val pausedChecked = CountDownLatch(1)
+            var playWhenReadyAfterPause = true
+            var stateAfterPause = -1
+            player.play(listOf("http://192.0.2.1:1/stream.mp3")) { }
+            assertTrue("active immediately while connecting", player.isActive)
+            player.pause()
+            handler.post {
+                val exo = exoOnce.value
+                playWhenReadyAfterPause = exo.playWhenReady
+                stateAfterPause = exo.playbackState
+                pausedChecked.countDown()
+            }
+            assertTrue(pausedChecked.await(10, TimeUnit.SECONDS))
+            assertFalse("pause cleared playWhenReady while buffering (state=$stateAfterPause)", playWhenReadyAfterPause)
+            assertTrue("player reports paused", player.isPaused)
+            assertFalse("no longer active while paused", player.isActive)
+
+            // Now start another connecting stream and stop it before playback starts.
+            val stoppedChecked = CountDownLatch(1)
+            var playWhenReadyAfterStop = true
+            var itemsAfterStop = -1
+            var doneResult: Boolean? = null
+            player.play(listOf("http://192.0.2.1:1/stream2.mp3")) { doneResult = it }
+            assertTrue(player.isActive)
+            player.stop()
+            handler.post {
+                val exo = exoOnce.value
+                playWhenReadyAfterStop = exo.playWhenReady
+                itemsAfterStop = exo.mediaItemCount
+                stoppedChecked.countDown()
+            }
+            assertTrue(stoppedChecked.await(10, TimeUnit.SECONDS))
+            assertFalse(playWhenReadyAfterStop)
+            assertEquals(0, itemsAfterStop)
+            assertEquals(false, doneResult)
+            assertFalse(player.isActive)
+            assertFalse(player.isPlaying)
+            assertFalse(player.isPaused)
+        } finally {
+            player.releaseAndWait()
+        }
+    }
+
     @After fun forget() = OpenDecoders.forgetForTests()
 
     /** Before the app ends itself ([OpenDecoders]): on the list only while something is loaded, and it answers. */

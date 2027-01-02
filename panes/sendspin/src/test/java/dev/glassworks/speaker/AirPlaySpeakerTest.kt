@@ -138,8 +138,13 @@ class AirPlaySpeakerTest {
             pane.setAirplay(true)
             waitFor { pane.airplay.started }
             assertTrue(pane.view.airplayOn)
-            pane.onEvent(PanelEvent.SpeakerClaimed(true)) // reaches AirPlay without a sender playing
-            pane.onEvent(PanelEvent.SpeakerClaimed(false))
+            pane.onEvent(PanelEvent.SpeakerClaimed(true, "assist"))
+            pane.onEvent(PanelEvent.SpeakerClaimed(true, "notifications"))
+            pane.onEvent(PanelEvent.SpeakerClaimed(false, "notifications"))
+            val claimed = SendspinPane::class.java.getDeclaredField("claimed").apply { isAccessible = true }
+            assertTrue("releasing notifications leaves assist's claim intact", claimed.getBoolean(pane))
+            pane.onEvent(PanelEvent.SpeakerClaimed(false, "assist"))
+            assertFalse("releasing the last claimant unducks", claimed.getBoolean(pane))
             pane.setAirplay(false)
             waitFor { !pane.airplay.started }
             pane.setAirplay(true)

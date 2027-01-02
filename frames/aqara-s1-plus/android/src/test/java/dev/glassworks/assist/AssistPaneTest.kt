@@ -264,7 +264,7 @@ class AssistPaneTest {
         speaker.playing = true
         pane().dispatch(VoiceEvent.Listening)
         assertEquals(1, speaker.pauses)
-        assertEquals(listOf<PanelEvent>(PanelEvent.SpeakerClaimed(true)), events)
+        assertEquals(listOf<PanelEvent>(PanelEvent.SpeakerClaimed(true, AssistPane.OWNER)), events)
     }
 
     @Test
@@ -276,7 +276,7 @@ class AssistPaneTest {
         p.dispatch(VoiceEvent.Idle)
         assertEquals(1, speaker.pauses)
         assertEquals(1, speaker.resumes)
-        assertEquals(PanelEvent.SpeakerClaimed(false), events.last())
+        assertEquals(PanelEvent.SpeakerClaimed(false, AssistPane.OWNER), events.last())
     }
 
     /** #5423: nothing runs while a question waits for a tap, so the music goes on meanwhile. */
@@ -288,7 +288,7 @@ class AssistPaneTest {
         p.dispatch(VoiceEvent.Speaking)
         p.dispatch(VoiceEvent.Question)
         assertEquals(1, speaker.resumes)
-        assertEquals(PanelEvent.SpeakerClaimed(false), events.last())
+        assertEquals(PanelEvent.SpeakerClaimed(false, AssistPane.OWNER), events.last())
         assertEquals("Idle", p.satellite)
         assertEquals(VoiceEvent.Question, heard.last())
     }
@@ -401,7 +401,7 @@ class AssistPaneTest {
         p.dispatch(VoiceEvent.Listening)
         p.dispatch(VoiceEvent.Error("boom"))
         assertEquals(1, speaker.resumes)
-        assertEquals(PanelEvent.SpeakerClaimed(false), events.last())
+        assertEquals(PanelEvent.SpeakerClaimed(false, AssistPane.OWNER), events.last())
     }
 
     @Test
@@ -421,7 +421,13 @@ class AssistPaneTest {
         p.dispatch(VoiceEvent.Listening)
         p.dispatch(VoiceEvent.Idle)
         assertEquals(0, speaker.pauses)
-        assertEquals(listOf<PanelEvent>(PanelEvent.SpeakerClaimed(true)), events)
+        assertEquals(
+            listOf<PanelEvent>(
+                PanelEvent.SpeakerClaimed(true, AssistPane.OWNER),
+                PanelEvent.SpeakerClaimed(false, AssistPane.OWNER),
+            ),
+            events,
+        )
     }
 
     @Test
@@ -439,7 +445,7 @@ class AssistPaneTest {
         val p = pane { throw IllegalStateException("overlay") }
         p.dispatch(VoiceEvent.Thinking)
         p.dispatch(VoiceEvent.Idle)
-        assertEquals(listOf<PanelEvent>(PanelEvent.SpeakerClaimed(false)), events)
+        assertEquals(listOf<PanelEvent>(PanelEvent.SpeakerClaimed(false, AssistPane.OWNER)), events)
     }
 
     @Test
@@ -714,11 +720,17 @@ class AssistPaneTest {
     }
 
     @Test
-    fun localEngineErrorsShowAsLocalVoiceErrors() {
-        started()
+    fun localEngineErrorsShowAsLocalVoiceErrorsWithoutReleasingActiveRun() {
+        val p = started()
+        speaker.playing = true
+        p.dispatch(VoiceEvent.Listening)
+        events.clear()
+        heard.clear()
         input.onError!!("no microphone")
         assertEquals(VoiceEvent.Error("no microphone", local = true), heard.single())
-        assertEquals(PanelEvent.SpeakerClaimed(false), events.single())
+        assertTrue("local error does not release speaker", events.isEmpty())
+        assertEquals("music stays paused", 0, speaker.resumes)
+        assertEquals("satellite stays listening", "Listening", p.satellite)
     }
 
     /**
@@ -745,12 +757,12 @@ class AssistPaneTest {
                 speaker.playing = true
                 assertTrue("a run started", c.onWakeWord("hey jarvis"))
                 assertEquals(1, speaker.pauses)
-                assertEquals(PanelEvent.SpeakerClaimed(true), events.last { it is PanelEvent.SpeakerClaimed })
+                assertEquals(PanelEvent.SpeakerClaimed(true, AssistPane.OWNER), events.last { it is PanelEvent.SpeakerClaimed })
 
                 p.stop() // voice turned off while it listens
 
                 assertEquals("the music plays again", 1, speaker.resumes)
-                assertEquals(PanelEvent.SpeakerClaimed(false), events.last { it is PanelEvent.SpeakerClaimed })
+                assertEquals(PanelEvent.SpeakerClaimed(false, AssistPane.OWNER), events.last { it is PanelEvent.SpeakerClaimed })
             }
         } finally {
             server.stop()

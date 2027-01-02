@@ -267,7 +267,7 @@ open class PanelParts(private val manage: AppManage.Own = AppManage.Own()) : App
             paneContext,
             player = host.voicePlayer,
             speaker = object : SpeakerMedia {
-                override val playing get() = host.mediaPlayer.isPlaying
+                override val playing get() = host.mediaPlayer.isActive
                 override val announcing get() = host.announcing
                 override fun pause() = host.mediaPlayer.pause()
                 override fun resume() = host.mediaPlayer.resume()

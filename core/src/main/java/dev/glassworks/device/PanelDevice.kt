@@ -107,6 +107,8 @@ class PanelDevice(
     companion object {
         /** Home Assistant's media player on the panel, by name among the panel's players ([PanelSignals]). */
         const val SPEAKER_PLAYER = "speaker"
+        /** Owner name on [PanelEvent.SpeakerClaimed] while a `media_player` announcement plays. */
+        const val ANNOUNCE_OWNER = "announce"
 
         /**
          * The MAC for a chip [serial]. The salt is the device's identity, not branding: a new one gives every panel a new
@@ -262,6 +264,9 @@ class PanelDevice(
      * the update thread may still report while [stop] has already shut [exec] down.
      */
     private val updates = UpdateManager(ctx, runtime, channel = { prefs.updateChannel }, onListed = { shardUpdates?.listed(it) }, onChange = { runCatching { exec.execute { server?.publishStates() } } })
+    private val announceLock = Any()
+    private var announceGen = 0
+    private var resumeAfterAnnounce = false
     @Volatile private var announcing = false
     private var wakeLock: PowerManager.WakeLock? = null
     private var wifiLock: WifiManager.WifiLock? = null
@@ -878,7 +883,7 @@ class PanelDevice(
             get = {
                 MediaPlayerStateData(
                     state = when {
-                        mediaPlayer.isPlaying || (announcing && voicePlayer.isPlaying) -> MediaState.PLAYING
+                        mediaPlayer.isPlaying || (announcing && voicePlayer.isActive) -> MediaState.PLAYING
                         mediaPlayer.isPaused -> MediaState.PAUSED
                         else -> MediaState.IDLE
                     },
@@ -964,17 +969,39 @@ class PanelDevice(
             when {
                 c.announcement -> announce(url)
                 c.command == MediaCommand.ENQUEUE -> mediaPlayer.enqueue(url)
-                else -> mediaPlayer.play(listOf(url)) { exec.execute { server?.publishStates() } }
+                else -> {
+                    synchronized(announceLock) { resumeAfterAnnounce = false }
+                    mediaPlayer.play(listOf(url)) { exec.execute { server?.publishStates() } }
+                }
             }
             return
         }
         when (c.command) {
-            MediaCommand.PLAY -> mediaPlayer.resume()
-            MediaCommand.PAUSE -> mediaPlayer.pause()
+            MediaCommand.PLAY -> {
+                synchronized(announceLock) { resumeAfterAnnounce = false }
+                mediaPlayer.resume()
+            }
+            MediaCommand.PAUSE -> {
+                synchronized(announceLock) { resumeAfterAnnounce = false }
+                mediaPlayer.pause()
+            }
             // The music first: an announcement that ends would go on with it.
-            MediaCommand.STOP -> { mediaPlayer.stop(); if (announcing) voicePlayer.stop() }
-            MediaCommand.CLEAR_PLAYLIST -> mediaPlayer.stop()
-            MediaCommand.TOGGLE -> if (mediaPlayer.isPlaying) mediaPlayer.pause() else mediaPlayer.resume()
+            MediaCommand.STOP -> {
+                synchronized(announceLock) { resumeAfterAnnounce = false }
+                mediaPlayer.stop()
+                if (announcing) voicePlayer.stop()
+            }
+            MediaCommand.CLEAR_PLAYLIST -> {
+                synchronized(announceLock) { resumeAfterAnnounce = false }
+                mediaPlayer.stop()
+            }
+            MediaCommand.TOGGLE -> if (mediaPlayer.isActive) {
+                synchronized(announceLock) { resumeAfterAnnounce = false }
+                mediaPlayer.pause()
+            } else {
+                synchronized(announceLock) { resumeAfterAnnounce = false }
+                mediaPlayer.resume()
+            }
             MediaCommand.MUTE -> volume.mute(true)
             MediaCommand.UNMUTE -> volume.mute(false)
             MediaCommand.VOLUME_UP -> volume.step(up = true)
@@ -984,13 +1011,28 @@ class PanelDevice(
 
     /** media_player announce: pause music, play on the voice channel, resume. */
     private fun announce(url: String) {
-        val resume = mediaPlayer.isPlaying
-        if (resume) mediaPlayer.pause()
-        announcing = true
-        emit(PanelEvent.SpeakerClaimed(true))
+        val gen: Int
+        val shouldClaim: Boolean
+        val shouldPause: Boolean
+        synchronized(announceLock) {
+            gen = ++announceGen
+            val active = mediaPlayer.isActive
+            shouldPause = active
+            if (active) resumeAfterAnnounce = true
+            shouldClaim = !announcing
+            announcing = true
+        }
+        if (shouldPause) mediaPlayer.pause()
+        if (shouldClaim) emit(PanelEvent.SpeakerClaimed(true, ANNOUNCE_OWNER))
         voicePlayer.play(listOf(url)) {
-            announcing = false
-            emit(PanelEvent.SpeakerClaimed(false))
+            val resume: Boolean
+            synchronized(announceLock) {
+                if (gen != announceGen) return@play
+                announcing = false
+                resume = resumeAfterAnnounce
+                resumeAfterAnnounce = false
+            }
+            emit(PanelEvent.SpeakerClaimed(false, ANNOUNCE_OWNER))
             if (resume) mediaPlayer.resume()
             exec.execute { server?.publishStates() }
         }
