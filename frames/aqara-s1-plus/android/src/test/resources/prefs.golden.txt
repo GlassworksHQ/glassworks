@@ -1,5 +1,6 @@
 # file|key|type|default (see PrefsPinTest)
 auth|client_id|String|null
+auth|ending_signins|String|-
 auth|ha_base|String|null
 auth|pending_signins|String|null
 auth|refresh_token|String|-
