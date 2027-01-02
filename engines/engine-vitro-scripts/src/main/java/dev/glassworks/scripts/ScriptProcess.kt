@@ -148,6 +148,9 @@ class ScriptProcess(private val link: ScriptLink, private val home: ScriptHome, 
     /** The place in the call under way of the unit that hangs, or -1. */
     @Volatile private var hung = -1
 
+    /** In the call under way, the process has asked for every state and doesn't have them all yet. */
+    @Volatile private var handing = false
+
     /** The call under way took longer than any may. */
     @Volatile private var late = false
     @Volatile private var closed = false
@@ -234,8 +237,10 @@ class ScriptProcess(private val link: ScriptLink, private val home: ScriptHome, 
             changed.clear()
         }
         while (true) {
-            val due = waiting.filterNot { it.paused }
+            var due = waiting.filterNot { it.paused }
             if (due.isEmpty()) return
+            // Every state goes over for those that go through them all, which takes a while: nobody else waits for that.
+            if (!allGiven) due = due.filterNot { EVERY in it.reads }.ifEmpty { due }
             val alone = due.firstOrNull { it in suspects }
             if (alone?.full == true && used) letGo()
             if (!up()) return giveUp()
@@ -354,9 +359,13 @@ class ScriptProcess(private val link: ScriptLink, private val home: ScriptHome, 
     /**
      * The process stopped or hung while [batch] ran. The one it hung with is over. A stop may be the system's doing, which ends it for its
      * memory and has nothing to do with who runs. So each that was there runs by itself next, and one it then stops with twice is over.
+     * While every state goes over, which is the longest a process is ever busy, that takes more: but it's over before everybody is.
      */
     private fun lost(batch: List<ScriptUnit>) {
-        val bad = batch.getOrNull(hung) ?: batch.singleOrNull()?.takeIf { ++it.crashes >= ALONE || late }
+        val bad = batch.getOrNull(hung) ?: batch.singleOrNull()?.takeIf {
+            if (!handing) it.crashes++
+            late || it.crashes >= ALONE || it.lossesAt.size + 1 >= maxOf(ALONE, limits.losses - 1)
+        }
         hung = -1
         letGo(kill = true)
         waiting += batch
@@ -440,6 +449,7 @@ class ScriptProcess(private val link: ScriptLink, private val home: ScriptHome, 
         val reply = Parcel.obtain()
         hung = -1
         late = false
+        handing = false
         val hang = watch.schedule({ late = true; link.kill() }, limits.hangMs, TimeUnit.MILLISECONDS)
         val look = if (code == Wire.RUN) watch.scheduleWithFixedDelay({ look(at) }, limits.stuckMs.toLong(), LOOK_MS, TimeUnit.MILLISECONDS) else null
         calling = true
@@ -502,7 +512,7 @@ class ScriptProcess(private val link: ScriptLink, private val home: ScriptHome, 
         private var ids: List<String> = emptyList()
 
         private fun part(from: Int, reply: Parcel) {
-            if (from == 0) { allGiven = true; ids = home.ids() }
+            if (from == 0) { allGiven = true; handing = true; ids = home.ids() }
             if (from !in 0..ids.size) { reply.writeInt(ScriptBinder.CANNOT); return reply.writeInt(0) }
             val part = ArrayList<Pair<ByteArray, ByteArray>>()
             var size = 0
@@ -511,7 +521,9 @@ class ScriptProcess(private val link: ScriptLink, private val home: ScriptHome, 
                 stateOf(ids[i])?.let { part += ids[i].toByteArray() to it; size += it.size + ids[i].length }
                 i++
             }
-            reply.writeInt(if (i < ids.size) i else ScriptBinder.ALL_GIVEN)
+            // It has taken in what it was given once it asks for more: so it also asks after the last part.
+            if (from == ids.size) handing = false
+            reply.writeInt(if (from < ids.size) i else ScriptBinder.ALL_GIVEN)
             reply.writeInt(part.size)
             for ((id, json) in part) { reply.writeByteArray(id); reply.writeByteArray(json) }
         }

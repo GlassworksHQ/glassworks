@@ -73,7 +73,9 @@ class ScriptProcessTest {
                         if (data.readInt() > 0) puts.incrementAndGet()
                         data.setDataPosition(at)
                     }
-                    return super.onTransact(code, data, reply, flags)
+                    val known = super.onTransact(code, data, reply, flags)
+                    if (mine.count == 0L && code != Wire.NOW) throw DeadObjectException() // it ended in the middle of this
+                    return known
                 }
             }
         }
@@ -254,6 +256,52 @@ class ScriptProcessTest {
         units.forEach { home.states["light.$it"] = "2" }
         scripts.changed(units.map { "light.$it" })
         assertEquals("they all go on", units.associateWith { "2" }, next(3))
+    }
+
+    /** [link]'s process, where a card that goes through every state is there beside two that don't, and the next [ends] are ended as it's given them. */
+    private fun withHandover(link: Link, ends: AtomicInteger) {
+        val all = object : ScriptHome by home {
+            override fun ids(): List<String> {
+                if (ends.get() == 0) return home.ids()
+                ends.decrementAndGet()
+                link.stop()
+                error("the process that asked is gone")
+            }
+        }
+        scripts = ScriptProcess(link, all, ScriptLimits(hangMs = 2_000, idleMs = 100)).apply { space("test", TEST_SPACE) }
+        add("count", "return Object.keys(states).length + states['light.a'].state")
+        listOf("b", "c").forEach { add(it, "return states['light.a'].state + states['light.$it'].state") }
+        assertEquals(mapOf("count" to "3on", "b" to "onoff", "c" to "onon"), next(3))
+    }
+
+    /**
+     * As on a Shelly XL: a new process is given every state there is for the one card that goes through them, which takes longer than
+     * everything else. Ended in the middle of that, it's no fault of the card's. And nobody waits for it but the card.
+     */
+    @Test fun `a process that's ended as it's given every state shuts nobody out`() {
+        val link = Link()
+        val ends = AtomicInteger()
+        withHandover(link, ends)
+        link.stop()
+        ends.set(3) // with the one before, four in a row
+        change("light.a", "1")
+        val order = List(3) { answers.poll(10, TimeUnit.SECONDS) ?: throw AssertionError("no answer") }
+        assertEquals(mapOf("count" to "31", "b" to "1off", "c" to "1on"), order.associate { it.first to (it.second.text ?: it.second.ending.name) })
+        assertEquals("the others don't wait for it", "count", order.last().first)
+        change("light.a", "2")
+        assertEquals(mapOf("count" to "32", "b" to "2off", "c" to "2on"), next(3))
+    }
+
+    @Test fun `a card whose process ends every time it's given the states is over, and the others go on`() {
+        val link = Link()
+        val ends = AtomicInteger()
+        withHandover(link, ends)
+        link.stop()
+        ends.set(Int.MAX_VALUE)
+        change("light.a", "1")
+        assertEquals(mapOf("count" to "CRASHED", "b" to "1off", "c" to "1on"), next(3))
+        change("light.a", "2")
+        assertEquals(mapOf("b" to "2off", "c" to "2on"), next(2))
     }
 
     /** No other change has to come for it: the one that found the process gone waits for the next, however long that takes. */
