@@ -9,7 +9,7 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { BUILT_KEYS } from '../lib/localekeys.mjs';
 import { FRAGMENTS, TEST_LANGUAGES, testStrings, usedKeys, within } from '../lib/localestrings.mjs';
-import { newerKeys, otherWords } from '../lib/newerkeys.mjs';
+import { missingKeys, newerKeys, otherWords } from '../lib/newerkeys.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
 const JAVA = join(ROOT, 'engines/engine-vitro/src/main/java');
@@ -61,6 +61,22 @@ test('an older word is exactly what its own release says', () => {
     wrong: ['2026.11 ui.a.area: "Add Area", and the release says "Add area"', '2026.11 ui.a.none: "None", and the release says nothing'],
     unread: ['2026.10'],
   });
+});
+
+test('missingKeys lists exactly what a cached release lacks and catches stale entries when uncached', () => {
+  const keys = ['ui.a.kept', 'ui.a.new', 'ui.a.only_old'];
+  const says = { '2026.11': { 'ui.a.kept': 'Kept', 'ui.a.only_old': 'Old' } };
+  assert.deepEqual(missingKeys({ '2026.11': ['ui.a.new'] }, keys, (r) => says[r] ?? null), {
+    expected: { '2026.11': ['ui.a.new'] },
+    problems: [],
+    unread: [],
+  });
+  const diff = missingKeys({ '2026.11': ['ui.a.kept'], '2026.10': ['ui.a.gone'] }, keys, (r) => says[r] ?? null);
+  assert.deepEqual(diff.expected, { '2026.10': ['ui.a.gone'], '2026.11': ['ui.a.new'] });
+  assert.deepEqual(diff.unread, ['2026.10']);
+  assert.equal(diff.problems.length, 2);
+  assert.ok(diff.problems[0].includes('ui.a.gone'), diff.problems[0]);
+  assert.ok(diff.problems[1].includes('+ ui.a.new') && diff.problems[1].includes('- ui.a.kept'), diff.problems[1]);
 });
 
 test('the keys are sorted and each once', () => {
