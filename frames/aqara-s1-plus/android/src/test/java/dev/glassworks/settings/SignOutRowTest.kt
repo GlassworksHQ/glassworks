@@ -245,6 +245,29 @@ class SignOutRowTest {
         assertTrue(button(o, "Sign out").single().isEnabled)
     }
 
+    /** Some answers get lost. The button is only off while the menu stays open, and only on its own page. */
+    @Test fun anActionThatNeverAnswersCanBeRunAgainOnceTheMenuOpensAnew() {
+        val runs = ArrayList<(String?) -> Unit>()
+        fun page(id: String) = dev.glassworks.pane.SettingsSection(id, id, listOf(SettingsItem.Action("Try it", { "" }, "Go") { done -> runs += done }))
+        val m = KioskSettingsOverlay.Model(listOf(page("one"), page("two")), "1.0.0")
+        val o = Mockup.show(KioskSettingsOverlay(Mockup.activity()))
+        fun open(id: String): TextView {
+            o.show(m); o.previewSection(id); Mockup.idle(); Mockup.layout(o)
+            return button(o, "Go").single()
+        }
+        open("one").performClick()
+        assertFalse(open("one").isEnabled)
+        assertTrue("the other page has its own", open("two").isEnabled)
+        o.hide(); Mockup.idle()
+        open("one").run { assertTrue(isEnabled); performClick() }
+        runs[0](null) // the first answer after all
+        Mockup.idle()
+        assertFalse("the second run is still out", open("one").isEnabled)
+        runs[1](null)
+        Mockup.idle()
+        assertTrue(open("one").isEnabled)
+    }
+
     /** Manage's own page says it in the row: for the browser the sign-out worked. */
     @Test fun onManageASignOutThatHomeAssistantDidntConfirmIsStillDone() {
         signIn()
