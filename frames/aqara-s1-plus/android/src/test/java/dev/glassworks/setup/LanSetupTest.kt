@@ -232,6 +232,23 @@ class LanSetupTest {
         assertEquals(listOf("arm"), changes)
     }
 
+    /** The panel went to another Home Assistant five minutes ago: the phone that set that goes on, and one left open since before doesn't. */
+    @Test fun aNewHomeEndsOnlyTheBrowsersNobodyUsedSince() {
+        val before = pair()
+        wall += 31_000
+        val phone = pair()
+        mono += 20 * 60_000L
+        ws(phone).use { c ->
+            assertTrue(c.ask("""{"id":1,"op":"pairing.arm"}""").getBoolean("ok"))
+            mono += 5 * 60_000L
+            lan.closeUnused(5 * 60_000L)
+            assertTrue("its channel too", c.ask("""{"id":2,"op":"pairing.arm"}""").getBoolean("ok"))
+        }
+        assertTrue(JSONObject(get(LanSetup.PAIR, phone).text()).getBoolean("paired"))
+        assertFalse(JSONObject(get(LanSetup.PAIR, before).text()).getBoolean("paired"))
+        assertEquals("setup goes on", 0, dones)
+    }
+
     /** A pairing already past its checks when setup closes gets no session (CodeRabbit on #682). */
     @Test fun aPairingUnderWayWhenSetupClosesGetsNoSession() {
         val id = cookie(post(LanSetup.PAIR))!!

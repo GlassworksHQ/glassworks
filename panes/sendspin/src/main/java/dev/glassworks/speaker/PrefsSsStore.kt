@@ -46,6 +46,12 @@ class PrefsSsStore(context: Context, secrets: SecretStore = SecretStore.keystore
 
     @Synchronized override fun records() = SsStore.decodeRecords(sp.getString("records", null))
 
+    /** Every pairing goes, and the key new ones are made with. The panel stays the same player. */
+    @Synchronized fun forget() {
+        standInPsk = null
+        sp.edit().remove("records").remove("pairing_psk").remove("last_playback_server").commit()
+    }
+
     /**
      * Rewrites the pairings from [records], unless the stored ones can't be read now. Then [records] is
      * empty, and if the key store came back between that read and the write, the empty list would replace

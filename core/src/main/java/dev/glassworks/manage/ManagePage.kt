@@ -38,6 +38,13 @@ interface ManagePage {
     /** What only the page can do, for the panel's menu to say so ([onlyOnManage]). */
     fun onlyHere(): List<OnlyOnManage>
 
+    /**
+     * The panel has another Home Assistant: the browsers and apps let in for the one before go now, not when they next ask.
+     * [endAt]: the address where that one still is, to end its sign-ins there; null when nobody knows what answers there now.
+     * [sameAddress]: the next one is at the same address, so everything there is goes.
+     */
+    fun homeChanged(endAt: String?, sameAddress: Boolean)
+
     /** Signs every browser out of the page (a factory reset, #33); false when that couldn't be saved. */
     fun signOutAll(): Boolean
 }

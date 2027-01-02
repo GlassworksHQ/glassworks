@@ -43,7 +43,7 @@ class HomeAssistantMediaTest {
         assertEquals(file, ids[photos.first().id])
         assertTrue(photos.all { it.id.matches(Regex("[0-9-]+")) })
         assertNull(HaPhotos.handles(folder, items, 2).second[photos.first().id])
-        for (bad in listOf("../other", "foo//bar", "/other", "%2e%2e", "https://example.invalid")) {
+        for (bad in listOf("../other", "foo//bar", "/../other", "%2e%2e", "https://example.invalid")) {
             assertNull(HaPhotos.folderId(bad))
         }
         val base = "http://homeassistant.local:8123"

@@ -143,8 +143,12 @@ data class SetupInputs(
     val apiKeySet: Boolean,
     /** Persisted: the user chose "Skip" on the Add-to-HA step. */
     val haSkipped: Boolean,
+    /** The panel came from another address, and whether that is another Home Assistant is to be answered ([dev.glassworks.KioskPrefs.leftHome]). */
+    val leftHome: Boolean = false,
     /** A client identifying as Home Assistant said Hello in this process (also HA's discovery probe). */
     val haHelloThisProcess: Boolean,
+    /** Persisted: Add it was up before the app restarted ([SetupPrefs.addingBegan]), so no Home Assistant knows the panel already. */
+    val addingBegan: Boolean = false,
     /** Time since the app process started, or since the dashboard moved to another address. */
     val uptimeMs: Long,
     /** A refresh token is stored (the QR code's sign-in or the panel's own), for the dashboard's Home Assistant. */
@@ -264,7 +268,7 @@ object SetupState {
         val wantsSignin = !i.signedIn && !i.usePanelLogin && (i.onAuthPage || i.signedOut || i.signinMoved || authUnavailableStuck)
         val haEverRecorded = !i.addRequested && (i.haSeen || i.apiKeySet || i.haSkipped)
 
-        val haDone = i.haKnown && haEverRecorded
+        val haDone = i.haKnown && haEverRecorded && !i.leftHome
         val pending = i.paneSteps.firstOrNull { !it.done }
         val panesDone = i.panesChosen || i.paneSteps.none { !it.done && !it.reopened }
         val pendingWanted = i.paneSteps.firstOrNull { (it.wanted || it.reopened) && !it.done }
@@ -295,7 +299,7 @@ object SetupState {
         val panelLoginOpen = i.usePanelLogin && !i.dashboardLoaded
         val haGrace = online && i.haKnown && !haEverRecorded && !i.haHelloThisProcess && !i.addRequested
         val askedHow = online && i.haKnown && i.addRequested
-        if ((askedHow || haGrace && i.uptimeMs >= rules.haGraceMs) && !panelLoginOpen) reasons += "not added to home assistant"
+        if ((askedHow || haGrace && (i.uptimeMs >= rules.haGraceMs || i.addingBegan)) && !panelLoginOpen) reasons += "not added to home assistant"
         if (online && i.haKnown && wantsSignin) reasons += "sign-in needed"
         // Before Continue on Panes every pending step asks; after it, only those of panes that are on.
         val asking = if (i.panesChosen) pendingWanted else pending
@@ -335,7 +339,7 @@ object SetupState {
         val show = reasons.isNotEmpty() || (up && step != SetupFlow.DONE && !(locked && step == SetupFlow.WIFI))
         val paneDone = (i.paneSteps + i.ownSteps).filter { it.done }.map { it.id }.toSet()
         return SetupDecision(show, step, wifiDone, haDone, signinDone, reasons, WifiStep.improv(i.improv, i.input), panesDone, paneDone,
-            haChecking = haGrace && i.uptimeMs < rules.haGraceMs,
+            haChecking = haGrace && i.uptimeMs < rules.haGraceMs && !i.addingBegan,
             signinChecking = show && step == SetupFlow.SIGNIN && signinUnknown, homeAnswers = homeAnswers)
     }
 

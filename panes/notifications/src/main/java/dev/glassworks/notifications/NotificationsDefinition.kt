@@ -61,7 +61,7 @@ class NotificationsDefinition(
     private fun offItems(): List<SettingsItem> = listOf(SettingsItem.Note { OFF_NOTE }, inHomeAssistant())
 
     private fun inHomeAssistant() = SettingsItem.Group(notificationText("notifications.ha"), listOf(
-        SettingsItem.Info({ notificationText("notifications.action") }, { nodeName()?.let(::action) ?: "esphome.<this panel>_notify" }),
+        SettingsItem.Info({ notificationText("notifications.action") }, { nodeName()?.let(::action) ?: "esphome.<${notificationText("notifications.thisPanel")}>_notify" }),
         SettingsItem.Info({ notificationText("notifications.buttons") }, { notificationText("notifications.event", "event" to ActionReport.EVENT) }),
         SettingsItem.Note {
             notificationText("notifications.tip")

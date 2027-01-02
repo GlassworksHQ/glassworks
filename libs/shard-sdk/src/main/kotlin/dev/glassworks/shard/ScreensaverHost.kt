@@ -40,7 +40,7 @@ public fun interface Screensaver {
  * An image from [HomeAssistantMedia.list].
  *
  * @property id Opaque handle valid only for the current listing.
- * @property title Display name supplied by Home Assistant or the image file name.
+ * @property title Display name supplied by Home Assistant or the image file name. Empty when neither is a plain name.
  */
 public class HomeAssistantImage(public val id: String, public val title: String)
 

@@ -150,6 +150,7 @@ open class PanelParts(private val manage: AppManage.Own = AppManage.Own()) : App
         timers.onDockBounds = { bounds -> notes.keepClear = bounds }
         notes.onHalf = timers::beside
         timers.onDoneNeeds = { room -> notes.timerNeeds = room }
+        runtime.extensions?.onRoom(notes::room)
         val listener: (NotificationsHub.State) -> Unit = { s -> host.post { notes.update(s) } }
         notifications.addListener(listener)
         notifications.onOpenList = { host.post { host.hideMenu(); notes.openList() } }
@@ -187,6 +188,7 @@ open class PanelParts(private val manage: AppManage.Own = AppManage.Own()) : App
                     notifications.removeListener(listener)
                     notifications.onOpenList = null
                     notifications.onReveal = null
+                    runtime.extensions?.onRoom(null)
                 }
             },
             object : PaneOverlay {
