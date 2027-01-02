@@ -156,8 +156,10 @@ let bedroomAtItUntil = 0;
 /** While set, every panel refuses the page's token: 'gone', Home Assistant turned it away, or 'unsure', it didn't answer. */
 let tokenDead = '';
 const deadAsked = [];
-/** What the page let go of as it went (`away`). */
+/** What the page let go of as it went (`away`), what it said it's open with (`here`), and who asked for a token, by page. */
 const lefts = [];
+const heres = [];
+const askedBy = [];
 /** What the page had the fake Home Assistant end over its websocket, and with which token. */
 const endedAtHa = [];
 /** While set, Porch holds its settings answers ({ waiting }) until the test answers them. */
@@ -221,6 +223,7 @@ async function handle(req, res) {
     const f = await form(req);
     if (staleCsrf || f.get('csrf') !== csrfOnPage) return send(res, 403, { problem: 'This form has expired.' });
     accessAsked++;
+    askedBy.push(f.get('page'));
     // The answer is settled when the panel takes the request (HA renewed it then); holding it is the network being slow.
     const keeps = panelKeeps;
     if (accessHeld) await accessHeld.promise;
@@ -231,7 +234,8 @@ async function handle(req, res) {
   }
   if (u.host === 'kitchen-panel.local:8099' && u.pathname === '/manage/ha/keep' && req.method === 'POST') {
     const f = await form(req);
-    if (f.get('away')) { lefts.push([f.get('away'), f.get('csrf') === csrfOnPage]); return send(res, 200, { ok: true }); }
+    if (f.get('away')) { lefts.push([f.get('away'), f.get('csrf') === csrfOnPage, f.get('page')]); return send(res, 200, { ok: true }); }
+    if (f.get('here')) { heres.push([f.get('here'), f.get('csrf') === csrfOnPage, f.get('page')]); return send(res, 200, { ok: true }); }
     if (f.get('holds') || f.get('access')) {
       if (accessStatus === 401) return send(res, 401, { problem: 'Your sign-in to this Manage page has ended. Sign in again.', run: panelRun });
       if (f.get('csrf') !== csrfOnPage) return send(res, 403, { problem: 'This form has expired.' });
@@ -1333,12 +1337,32 @@ async function endedInTheBackground() {
   assert.deepEqual([endedAtHa.length - before, panelKeeps], [2, false], "the panel's, and the tab's own from before");
 
   // The page goes: the panel needn't keep the sign-in over a restart for it.
-  [panelKeeps, lefts.length] = [true, 0];
+  [panelKeeps, lefts.length, heres.length] = [true, 0, 0];
+  const said = async (list, n, what) => { for (let i = 0; i < 50 && list.length < n; i++) await sleep(100); assert.equal(list.length, n, what); };
   await call('Page.navigate', { url: PAGE });
   await until(listed, 'the panels');
+  const opened = askedBy.at(-1);
+  assert.match(opened, /^[\w-]{16}$/, 'it has a name of its own');
+  // Loaded again: the old page goes, the new one is here, each by its own name.
+  await call('Page.navigate', { url: PAGE });
+  await until(listed, 'the panels again');
+  await said(lefts, 1, 'says so as it goes');
+  // The first may have said so as well, with the token it had just got.
+  for (let i = 0; i < 50 && !heres.some((x) => x[2] !== opened); i++) await sleep(100);
+  heres.splice(0, heres.length, ...heres.filter((x) => x[2] !== opened));
+  assert.equal(heres.length, 1, 'says it is here, with the token the tab has');
+  assert.deepEqual(lefts[0], ['fake-access-from-panel', true, opened], 'with its form token, for the page that asked for the token');
+  assert.deepEqual(heres[0].slice(0, 2), ['fake-access-from-panel', true]);
+  assert.notEqual(heres[0][2], opened, 'another page');
+  // Kept in the browser's history and back: here again, as a page that hasn't said it goes.
+  await js("dispatchEvent(new PageTransitionEvent('pagehide', { persisted: true })); dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true }))");
+  await said(heres, 2, 'here again');
+  await said(lefts, 2, 'it had gone');
+  assert.equal(lefts[1][2], heres[0][2]);
+  assert.equal(new Set([opened, heres[0][2], heres[1][2]]).size, 3, 'a late word about going is never about the page that is back');
   await call('Page.navigate', { url: 'about:blank' });
-  for (let i = 0; i < 50 && !lefts.length; i++) await sleep(100);
-  assert.deepEqual(lefts, [['fake-access-from-panel', true]], 'says so as it goes, with its form token');
+  await said(lefts, 3, 'gone for good');
+  assert.equal(lefts[2][2], heres[1][2]);
   assert.deepEqual(refused, [], 'the CSP blocked nothing the page did');
   console.log('ok: background');
 }

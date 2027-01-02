@@ -55,6 +55,8 @@ function top(title = words.title, ...line) {
   if (say.textContent !== kids.map((x) => x.textContent ?? x).join('')) redraw(say, ...kids);
 }
 const clientId = location.origin + '/';
+/** What this page goes by at the panel, which counts the pages that have a token. A new one each time it goes, as it may come back. */
+let page = random(12);
 const KEY = 'gw-ha';
 const STATE = 'gw-ha-state';
 const VERIFIER = 'gw-ha-verifier';
@@ -178,7 +180,7 @@ async function signIn() {
 async function fromPanel() {
   const mine = generation;
   const was = stored();
-  const a = haSignIn ? await panelAccess(csrf) : null;
+  const a = haSignIn ? await panelAccess(csrf, undefined, undefined, page) : null;
   if (mine !== generation) return null;
   // An outage keeps the sign-in where it is: the page says so and tries again, rather than asking for a new one.
   if (a && a.outage) throw Object.assign(new Error(a.problem), { panel: true });
@@ -270,11 +272,20 @@ async function endAtPanel(t) {
   return r.ended ? 'ended' : ended;
 }
 
-// The page goes: the panel needn't keep the sign-in over a restart for it. Loaded again or back, it uses it again at once.
+// The page shows, loaded or back from the browser's history, with a token it has already: the panel counts it in.
+addEventListener('pageshow', () => tellPanel('here'));
+
+// The page goes: once the last one with that token has, the panel needn't keep the sign-in over a restart. This may get there
+// after the first word of the page that takes its place, so it's only about this one, by its name.
 addEventListener('pagehide', () => {
-  const t = stored();
-  if (t?.viaPanel) navigator.sendBeacon('/manage/ha/keep', new URLSearchParams({ csrf, away: t.access }));
+  tellPanel('away');
+  page = random(12);
 });
+
+function tellPanel(what) {
+  const t = stored();
+  if (t?.viaPanel) navigator.sendBeacon('/manage/ha/keep', new URLSearchParams({ csrf, page, [what]: t.access }));
+}
 
 async function signOut() {
   const t = stored();

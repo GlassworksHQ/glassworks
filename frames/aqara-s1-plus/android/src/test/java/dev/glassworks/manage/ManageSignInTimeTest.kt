@@ -34,7 +34,7 @@ class ManageSignInTimeTest {
     private fun signedIn(remember: Boolean = true) = f.Browser().also { it.signInWithHa(remember) }
     private fun ManageFixture.sessionId() = sessions.list(haBase).first().id
     private fun ManageFixture.Browser.reboots() = post(reboot, mapOf("csrf" to csrf()))
-    private fun ManageFixture.Browser.access() = post(ManageServer.HA_ACCESS, mapOf("csrf" to csrf()))
+    private fun ManageFixture.Browser.access(page: String = "") = post(ManageServer.HA_ACCESS, mapOf("csrf" to csrf(), "page" to page))
     private fun ManageFixture.Browser.keep(vararg form: Pair<String, String>) = post(ManageServer.HA_KEEP, mapOf("csrf" to csrf(), *form))
     private fun dev.glassworks.web.HttpResponse.json() = JSONObject(text())
     private fun dev.glassworks.web.HttpResponse.asksToContinue() = status == 403 && text().contains("needs to confirm it's you")
@@ -490,6 +490,105 @@ class ManageSignInTimeTest {
         b.get(ManageFleet.HEALTH, bearer)
         f.server.stopNow()
         assertTrue(f.revoked.isEmpty())
+    }
+
+    /** A token brought back, or a handoff's, is the same in every tab: one tab going says nothing of the other. */
+    @Test fun oneTabGoingDoesntLetGoOfATokenAnotherTabIsUsing() {
+        val b = signedIn()
+        b.post(ManageServer.HA_FORGET, mapOf("csrf" to b.csrf()))
+        b.keep("access" to "SHARED", "left" to "1500")
+        b.access()
+        b.get(ManageFleet.HEALTH, mapOf("authorization" to "Bearer SHARED", "origin" to "http://192.0.2.40:8099"))
+        f.monoMs += 5_000
+        b.keep("away" to "SHARED")
+        f.server.stopNow()
+        assertTrue("the first tab is halfway through an install with it", f.endedLongLived.isEmpty())
+    }
+
+    /** A copy of a tab starts with its token. */
+    @Test fun theLastOfTwoPagesWithATokenLetsGoOfIt() {
+        val b = signedIn()
+        b.access("first")
+        b.keep("here" to "ACCESS-RENEWED", "page" to "copy")
+        b.keep("away" to "ACCESS-RENEWED", "page" to "copy")
+        b.keep("away" to "ACCESS-RENEWED", "page" to "copy")
+        f.server.stopNow()
+        assertTrue("the first is still open", f.revoked.isEmpty())
+        b.keep("away" to "ACCESS-RENEWED", "page" to "first")
+        f.server.stopNow()
+        assertEquals(listOf("REFRESH"), f.revoked)
+    }
+
+    @Test fun twoPagesGivenTheSameTokenBothCount() {
+        val b = signedIn()
+        b.access("first")
+        b.access("second")
+        b.keep("away" to "ACCESS-RENEWED", "page" to "second")
+        f.server.stopNow()
+        assertTrue(f.revoked.isEmpty())
+    }
+
+    @Test fun withTooManyPagesNoneOfThemLetsGo() {
+        val b = signedIn()
+        val csrf = b.csrf()
+        fun say(what: String, n: Int) = b.post(ManageServer.HA_KEEP, mapOf("csrf" to csrf, what to "ACCESS-RENEWED", "page" to "p$n"))
+        b.access("p0")
+        for (n in 1..99) say("here", n)
+        for (n in 0..98) say("away", n)
+        f.server.stopNow()
+        assertTrue("the last one is still open", f.revoked.isEmpty())
+    }
+
+    /** What the old page says as it goes arrives after the reloaded page's first request. */
+    @Test fun aLateWordFromBeforeAReloadDoesntLetGo() {
+        val b = signedIn()
+        b.access("before")
+        b.keep("here" to "ACCESS-RENEWED", "page" to "after")
+        b.get(ManageFleet.HEALTH, bearer)
+        b.keep("away" to "ACCESS-RENEWED", "page" to "before")
+        f.server.stopNow()
+        assertTrue(f.revoked.isEmpty())
+    }
+
+    @Test fun aPageBackFromTheBrowsersHistoryIsCountedAgain() {
+        val b = signedIn()
+        b.access("page")
+        b.keep("away" to "ACCESS-RENEWED", "page" to "page")
+        val other = f.Browser(remote = "192.0.2.79").also { it.signInWithHa(true) }
+        other.keep("here" to "ACCESS-RENEWED", "page" to "theirs")
+        assertEquals("without the form token it's no word of ours", 403, b.post(ManageServer.HA_KEEP, mapOf("here" to "ACCESS-RENEWED", "page" to "back")).status)
+        b.keep("here" to "ACCESS-RENEWED", "page" to "back")
+        f.server.stopNow()
+        assertEquals("only the other session's, which no page uses", 1, f.revoked.size)
+        b.keep("away" to "ACCESS-RENEWED", "page" to "back")
+        f.server.stopNow()
+        assertEquals(2, f.revoked.size)
+    }
+
+    /** The old sign-in whose place was taken, still in use by a tab, as the app restarts. */
+    @Test fun aReplacedSignInStillInUseSurvivesTheRestartLikeAnyOther() {
+        val b = signedIn()
+        f.monoMs += ManageServer.KEEP_MS - 11 * 60_000
+        assertEquals(200, b.access().status)
+        f.monoMs += 2 * 60_000
+        b.keep("refresh" to "TAB-REFRESH")
+        b.get(ManageFleet.HEALTH, bearer)
+        f.server.stopNow()
+        assertFalse("its token was good for nine more minutes", "REFRESH" in f.revoked)
+        // The restart didn't come: it still ends at its time.
+        f.monoMs += 9 * 60_000
+        f.server.sweep()
+        assertEquals(listOf("REFRESH"), f.revoked)
+    }
+
+    @Test fun aReplacedSignInNoPageUsesIsEndedBeforeTheRestart() {
+        val b = signedIn()
+        f.monoMs += ManageServer.KEEP_MS - 9 * 60_000
+        b.keep("refresh" to "TAB-REFRESH")
+        f.refreshAnswer = HaGateway.Tokens.Ok("ACCESS-NEW", null, 1800)
+        b.access()
+        f.server.stopNow()
+        assertEquals("the newer one is in use, not this one", listOf("REFRESH"), f.revoked)
     }
 
     @Test fun aSignOutRightAfterTheRestartDoesntClaimToHaveEndedIt() {

@@ -594,6 +594,8 @@ test("All panels takes its token from the panel's kept sign-in, same origin, wit
     { status, headers: { get: () => null }, json: async () => body });
   assert.deepEqual(await panelAccess('CSRF', answer(200, { access_token: 'A', expires_in: 1800 }), 1_000), { access_token: 'A', expires_in: 1800 });
   assert.deepEqual(seen[0], ['/manage/ha/access', 'POST', 'csrf=CSRF', 'error'], 'a relative URL: this panel only');
+  await panelAccess('CSRF', answer(503, null), 1_000, 'PAGE');
+  assert.equal(seen.at(-1)[2], 'csrf=CSRF&page=PAGE', 'which page asks');
   assert.equal(await panelAccess('CSRF', answer(404, { problem: 'none kept' }), 1_000), null, 'a code sign-in: Continue instead');
   assert.equal(await panelAccess('CSRF', answer(200, { nope: 1 }), 1_000), null);
   // An outage isn't a missing sign-in: the page says so and tries again, it doesn't ask for Continue.

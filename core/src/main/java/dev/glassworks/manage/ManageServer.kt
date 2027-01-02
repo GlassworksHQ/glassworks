@@ -246,26 +246,62 @@ class ManageServer(
         background { logEnded(k, endKept(s.id), "from 1.3.0-beta.2") }
     }
 
-    /** An access token handed to All panels: for which session, and when a page last used it here. */
-    private class Lent(val session: String, @Volatile var atMs: Long)
+    /**
+     * An access token handed to All panels: for which session, out of which sign-in ([of], a hash), and when a page last used it
+     * here. [asIs]: it's the sign-in's own token, the same in every tab. [pages]: the open pages that have it, as they said.
+     */
+    private class Lent(val session: String, val of: String, val asIs: Boolean, @Volatile var atMs: Long) {
+        val pages = HashSet<String>()
+    }
 
     /** Those tokens, by their hash, for as long as Home Assistant takes one. */
     private val lent = java.util.concurrent.ConcurrentHashMap<String, Lent>()
 
-    private fun lend(token: String, session: String): String {
+    /** Hands out [token], from the sign-in whose own token is [of], to [page]. */
+    private fun lend(token: String, session: String, of: String, page: String): String {
         val now = monoMs()
         lent.values.removeAll { now - it.atMs > ACCESS_MS }
-        lent[SessionStore.hash(token)] = Lent(session, now)
+        // Home Assistant gives the same token twice within one second: then both pages have it.
+        val from = SessionStore.hash(of)
+        lent.compute(SessionStore.hash(token)) { _, was ->
+            was?.takeIf { it.session == session && it.of == from } ?: Lent(session, from, asIs = token == of, now)
+        }?.let { count(it, page) }
         return token
     }
 
-    /** All panels is open with the sign-in kept for [session], perhaps in the middle of something: it asks the panels every minute. */
-    private fun inUse(session: String): Boolean = lent.values.any { it.session == session && monoMs() - it.atMs < IN_USE_MS }
-
-    /** The page that used [token] is gone: it holds its sign-in no longer. One that's only loading again uses it at once. */
-    private fun letGo(token: String, session: String) {
-        lent[SessionStore.hash(token)]?.takeIf { it.session == session }?.let { it.atMs = monoMs() - IN_USE_MS }
+    /**
+     * All panels is open with a sign-in of [session], or with [k] itself, perhaps in the middle of something: it asks the
+     * panels every minute.
+     */
+    private fun inUse(session: String, k: HaSignIn.Kept? = null): Boolean {
+        val of = k?.let { SessionStore.hash(it.refreshToken) }
+        return lent.values.any { it.session == session && (of == null || it.of == of) && monoMs() - it.atMs < IN_USE_MS }
     }
+
+    /** [page] is open with [token]: loaded with it, also in a copy of a tab, or back from the browser's history. */
+    private fun holds(token: String, session: String, page: String) {
+        lent[SessionStore.hash(token)]?.takeIf { it.session == session }?.let { count(it, page) }
+    }
+
+    private fun count(l: Lent, page: String) = synchronized(l) {
+        if (l.pages.size < MAX_PAGES) l.pages += page
+        l.atMs = monoMs()
+    }
+
+    /**
+     * [page] is gone: once no page is left with [token], a restart needn't keep its sign-in. Each page speaks for itself only,
+     * so this may come later than the first word of the page that takes its place. A token that's the same in every tab isn't
+     * let go of: a tab may have it without having said so. It counts as in use for [IN_USE_MS] after its last use.
+     */
+    private fun letGo(token: String, session: String, page: String) {
+        val l = lent[SessionStore.hash(token)]?.takeIf { it.session == session && !it.asIs } ?: return
+        synchronized(l) {
+            if (l.pages.size < MAX_PAGES && l.pages.remove(page) && l.pages.isEmpty()) l.atMs = monoMs() - IN_USE_MS
+        }
+    }
+
+    /** The page that asks, by the name it made up for itself; one that says none counts as one. */
+    private fun pageOf(req: HttpRequest) = req.form["page"].orEmpty().take(32)
 
     /** What was typed in a form that waits for its browser to sign in again, by the session it has until then. */
     private val drafts = java.util.concurrent.ConcurrentHashMap<String, Draft>()
@@ -398,17 +434,24 @@ class ManageServer(
             for (id in kept.keys.toCollection(ArrayList())) {
                 // Its access token goes with it, and All panels may be halfway through an install on several panels with that
                 // one. It stays in [kept], for a sign-out that's still being answered to end.
-                if (inUse(id)) logEvent("All panels is using a browser's Home Assistant sign-in, so it isn't ended as the page stops; All panels brings it back")
+                if (inUse(id)) logInUse()
                 else kept.remove(id)?.let { take(id, it) }
             }
-            for (id in unrevoked.keys.toCollection(ArrayList())) unrevoked.remove(id)?.let { take(id, it) }
-            retryOrder.clear()
+            for (id in unrevoked.keys.toCollection(ArrayList())) {
+                // The same for one whose place was taken, if it's that one All panels is using.
+                if (stillServes(id) && inUse(id.substringBefore('~'), unrevoked[id])) { logInUse(); continue }
+                outgoing.remove(id)
+                retryOrder.remove(id)
+                unrevoked.remove(id)?.let { take(id, it) }
+            }
         }
         if (left.isEmpty()) return
         run {
             for (l in left) try { endLast(l.id, l.k) } finally { if (l.marked) ending.remove(l.id) }
         }
     }
+
+    private fun logInUse() = logEvent("All panels is using a browser's Home Assistant sign-in, so it isn't ended as the page stops; All panels brings it back")
 
     /** The last try: one HA doesn't take stays in HA, and the Log says where to remove it (CodeRabbit on #534). */
     private fun endLast(id: String, k: HaSignIn.Kept) {
@@ -817,12 +860,13 @@ class ManageServer(
      * After an app restart the panel has forgotten the sign-in All panels was using, and that page may still hold an
      * `access` token from it, for `left` more seconds. It asks with `holds` whether the panel keeps one and which [run] this
      * is, and brings the token back after a new one. HA must name this person, still an administrator. The panel can't renew
-     * it: it serves for what's left, and ends that sign-in in HA while HA still takes the token. Going away (`away`, its
-     * token), the page says it's done with the sign-in, so a restart right after ends it ([inUse]).
+     * it: it serves for what's left, and ends that sign-in in HA while HA still takes the token. The page says with which token it's
+     * open (`here`) and, going away, that it's done with it (`away`), so a restart right after ends the sign-in ([letGo]).
      */
     private fun haKeep(req: HttpRequest, s: Session): HttpResponse {
         if (req.form["holds"] == "1") return json(200, JSONObject().put("kept", kept.containsKey(s.id)).put("run", run))
-        req.form["away"]?.let { letGo(it, s.id); return json(200, JSONObject().put("ok", true)) }
+        req.form["here"]?.let { holds(it, s.id, pageOf(req)); return json(200, JSONObject().put("ok", true)) }
+        req.form["away"]?.let { letGo(it, s.id, pageOf(req)); return json(200, JSONObject().put("ok", true)) }
         val access = req.form["access"].orEmpty()
         val refresh = req.form["refresh"].orEmpty().ifEmpty { access }
         if (refresh.isEmpty() || refresh.length > 4096) return json(400, JSONObject().put("problem", manageText("manage.auth.noLogin")))
@@ -861,7 +905,7 @@ class ManageServer(
                 val k = if (access.isEmpty()) timed(HaSignIn.Kept(ha, clientId, refresh))
                     else {
                         val left = (req.form["left"]?.toLongOrNull() ?: 0).coerceIn(0, ACCESS_MS / 1000) * 1000
-                        timed(HaSignIn.Kept(ha, clientId, lend(access, s.id), longLived = true), left - END_BEFORE_MS)
+                        timed(HaSignIn.Kept(ha, clientId, lend(access, s.id, of = access, pageOf(req)), longLived = true), left - END_BEFORE_MS)
                     }
                 // Another tab of this session kept its own first: this one isn't kept, so that tab revokes it (CodeRabbit on #534).
                 kept[s.id]?.let { other ->
@@ -1064,7 +1108,7 @@ class ManageServer(
      * sign-in kept with this session, so All panels needs no second sign-in (#466 panel run). A session signed in with
      * the panel's code has none: All panels asks for Continue with Home Assistant then. Never logged.
      */
-    private fun haAccess(s: Session): HttpResponse {
+    private fun haAccess(s: Session, page: String): HttpResponse {
         val k = kept[s.id] ?: return json(404, JSONObject().put("problem", manageText("manage.auth.notKept")).put("run", run))
         val movedNow = { moved(k) }
         // The page has the old address: it reloads to get the new one, rather than signing in at the old (CodeRabbit on #534).
@@ -1082,7 +1126,7 @@ class ManageServer(
             return json(404, JSONObject().put("problem", manageText("manage.auth.rejected")))
         }
         // One that's used as it is: a handoff's, or the access token All panels brought back.
-        if (k.longLived) return json(200, JSONObject().put("access_token", lend(k.refreshToken, s.id)).put("expires_in", minOf(leftMs, ACCESS_MS) / 1000).put("run", run))
+        if (k.longLived) return json(200, JSONObject().put("access_token", lend(k.refreshToken, s.id, of = k.refreshToken, page)).put("expires_in", minOf(leftMs, ACCESS_MS) / 1000).put("run", run))
         // Home Assistant slow to answer mustn't take every worker: the Manage page's other requests still get one.
         if (!haCalls.tryAcquire()) return json(503, JSONObject().put("problem", BUSY))
         val t = try { signIn.gateway.refresh(k.haBase, k.clientId, k.refreshToken) } finally { haCalls.release() }
@@ -1097,7 +1141,7 @@ class ManageServer(
             is HaGateway.Tokens.Ok -> if (kept[s.id] !== k) {
                 // All panels' Sign out, or HA's refusal, came meanwhile: no token for a sign-in that's over.
                 json(404, JSONObject().put("problem", manageText("manage.auth.ended")))
-            } else json(200, JSONObject().put("access_token", lend(t.accessToken, s.id)).put("expires_in", minOf(t.expiresIn, leftMs / 1000)).put("run", run))
+            } else json(200, JSONObject().put("access_token", lend(t.accessToken, s.id, of = k.refreshToken, page)).put("expires_in", minOf(t.expiresIn, leftMs / 1000)).put("run", run))
             // HA refused it (revoked there, or run out): drop it, and All panels asks for a sign-in. Anything else (no
             // answer, a 5xx from HA or a proxy) is an outage: keep it, and All panels says so (CodeRabbit on #534).
             is HaGateway.Tokens.Failed -> if (t.refused) {
@@ -1708,7 +1752,7 @@ class ManageServer(
             in ManageRemote.ACTIONS -> remoteAction(req, s)
             ManageBackup.RESTORE -> backup.restore(req, s.id, who(s))
             ManageBackup.CANCEL -> backup.cancel(req, s.id)
-            HA_ACCESS -> haAccess(s)
+            HA_ACCESS -> haAccess(s, pageOf(req))
             HA_KEEP -> haKeep(req, s)
             HA_FORGET -> haForget(s)
             in shards?.actions.orEmpty() -> shardsPost(req, s, viewer)
@@ -1988,6 +2032,9 @@ class ManageServer(
 
         /** All panels asked this panel for something this recently: it's open, and may be in the middle of it. */
         const val IN_USE_MS = 2 * 60_000L
+
+        /** As many pages as are told apart for one token; with more, none of them lets go of it. */
+        private const val MAX_PAGES = 64
 
         /** A token All panels brought back ends its sign-in this long before it runs out: two sweeps. */
         private const val END_BEFORE_MS = 2 * 60_000L

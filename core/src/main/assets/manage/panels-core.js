@@ -592,12 +592,13 @@ export function storedFor(raw, ha, session) {
  * (`POST /manage/ha/access`, same origin, with the session's [csrf]): one sign-in for the page and All panels (#466
  * panel run). `{ access_token, expires_in, run }`, [run] naming the panel's start it's from; null when the panel keeps none
  * (a code sign-in) or HA refused it, or `{ none, run }` from a panel that says which start it's in; or
- * `{ outage, problem }` when Home Assistant (or this panel) didn't answer: the sign-in is still there, try again.
+ * `{ outage, problem }` when Home Assistant (or this panel) didn't answer: the sign-in is still there, try again. [page]: the
+ * name this open page goes by there, so that only its own going away counts for it.
  */
-export async function panelAccess(csrf, fetchFn = fetch, ms = ACCESS_MS) {
+export async function panelAccess(csrf, fetchFn = fetch, ms = ACCESS_MS, page = '') {
   let r;
   try {
-    r = await timed(fetchFn, '/manage/ha/access', { method: 'POST', body: new URLSearchParams({ csrf }) }, ms);
+    r = await timed(fetchFn, '/manage/ha/access', { method: 'POST', body: new URLSearchParams(page ? { csrf, page } : { csrf }) }, ms);
   } catch {
     return { outage: true, problem: words.panelUnavailable };
   }
