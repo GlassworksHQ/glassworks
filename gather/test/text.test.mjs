@@ -226,19 +226,28 @@ test('a hostile link stays text or shows its real host', () => {
 
 test('a hostile message costs no more than a long one', () => {
   const full = (s) => s.repeat(Math.ceil(4000 / s.length)).slice(0, 4000);
-  const plain = full('word ');
-  const time = (text) => {
-    let best = Infinity;
-    for (let i = 0; i < 5; i++) {
-      const from = performance.now();
-      formatted(text);
-      best = Math.min(best, performance.now() - from);
-    }
-    return best;
+  // An ordinary message with as many parts to draw.
+  const plain = full('a `b` *c*\n\n');
+  const once = (text) => {
+    const from = performance.now();
+    formatted(text);
+    return performance.now() - from;
   };
-  time(plain);
-  for (const s of ['*', '**', '* ', '*a', '*a ', ' *a**b', '_', '_a ', '~~', '~~a ', '[', '[a](', '[a](https://', '![', '](', '`', '` ', '``` ', '```\n', 'a```sh\n', 'a````sh\n', '````\n', '````a\n', '````x\ny```\n', '```x\ny```\n', 'a`````\n', '> ```\n', '`a', '#', '# ', '> ', '>\n', '- ', '- a\n', '  - a\n', '1. a\n', '|', '|-', 'a|b\n-|-\n', '\\', '\n', ' ', 'https://', 'https://)', 'https://a(', ')', '.', '; ', '--- '])
-    assert.ok(time(full(s)) < 40, `${JSON.stringify(s)} took ${time(full(s)).toFixed(1)} ms`);
+  // Side by side, the best of each, so a slow or busy computer changes nothing. What is slow itself stays so in every round.
+  const times = (text) => {
+    let long = Infinity,
+      took = Infinity;
+    for (let i = 0; i < 25 && (i < 3 || took >= long * 3); i++) {
+      long = Math.min(long, once(plain));
+      took = Math.min(took, once(text));
+    }
+    return took / long;
+  };
+  times(plain);
+  for (const s of ['*', '**', '* ', '*a', '*a ', ' *a**b', '_', '_a ', '~~', '~~a ', '[', '[a](', '[a](https://', '![', '](', '`', '` ', '``` ', '```\n', 'a```sh\n', 'a````sh\n', '````\n', '````a\n', '````x\ny```\n', '```x\ny```\n', 'a`````\n', '> ```\n', '`a', '#', '# ', '> ', '>\n', '- ', '- a\n', '  - a\n', '1. a\n', '|', '|-', 'a|b\n-|-\n', '\\', '\n', ' ', 'https://', 'https://)', 'https://a(', ')', '.', '; ', '--- ']) {
+    const many = times(full(s));
+    assert.ok(many < 3, `${JSON.stringify(s)} took ${many.toFixed(1)} times as long`);
+  }
 });
 
 test('blocks that nothing closes are looked for once, whatever their length', () => {
