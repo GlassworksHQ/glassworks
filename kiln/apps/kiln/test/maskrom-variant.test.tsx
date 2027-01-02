@@ -5,7 +5,7 @@
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { LayoutMismatch, LoaderStopped, webRockUsbMaskrom } from '@glassworks/kiln-core';
+import { InstallFlow, LayoutMismatch, LoaderStopped, webRockUsbMaskrom, type RockUsbMaskromLoader } from '@glassworks/kiln-core';
 import { FakeRockUsbDevice, buildGpt, type GptSpec } from '@glassworks/rockusb/fakes';
 import { VTH_LAYOUT, vthRecipe } from '@glassworks/dahua-vth5341g-installer';
 import { chipInfo } from '@glassworks/dahua-vth5341g-installer/fakes';
@@ -149,8 +149,72 @@ describe('another panel is never taken for it', () => {
     expect(b.session.store.state.ask?.kind).toBe('fastboot');
     expect(open).not.toHaveBeenCalled();
     expect(other.seen).toEqual([]);
+    b.port.replug();
     expect((await b.goOn()).end).toBe('installing'); // the person's pick
     expect(other.seen).toEqual([]);
+  });
+
+  it('one that waits beside a panel in its Loader isn\'t taken when that one is unplugged', async () => {
+    const b = bench(KNOWN, 'loader', { remembers: true });
+    const other = plugged(KNOWN, 'loader');
+    b.port.others = [other.device];
+    b.port.device.close = async () => { b.port.unplug(); }; // right after its table was read and found to be right
+    expect((await b.connect('fastboot')).end).toBe('asking');
+    expect(b.port.seen).toContain('loader ReadLba');
+    for (let i = 0; i < 50; i++) await turn();
+    expect(other.seen).toEqual([]);
+  });
+
+  it('a pick whose connection opens too late for one try isn\'t taken by the next', async () => {
+    const b = bench(KNOWN);
+    const late = plugged(KNOWN, 'loader'), next = plugged(KNOWN, 'loader', { remembers: true });
+    let picking: Promise<unknown> | undefined;
+    let leave: (e: Error) => void = () => {};
+    const first = await b.usb.requestLoader() as unknown as RockUsbMaskromLoader;
+    const over = first.handoff(new Uint8Array(5000), new Uint8Array(5000), () => {}, (_kind, pick) => {
+      picking = pick();
+      return new Promise((_, reject) => { leave = reject; });
+    }).catch((e: unknown) => e);
+    let opens: () => void = () => {};
+    const open = late.device.open.bind(late.device);
+    late.device.open = async () => { await new Promise<void>((done) => { opens = done; }); late.device.open = open; return open(); };
+    const close = vi.spyOn(late.device, 'close');
+    b.browser(() => ({ ...b.port.usb, requestDevice: async () => late.device }));
+    for (let i = 0; i < 30 && !picking; i++) await turn();
+    await turn();
+    leave(new Error('left'));
+    expect(await over).toEqual(new Error('left'));
+    b.browser(() => ({ ...next.usb, getDevices: async () => [late.device, next.device] }));
+    await b.usb.requestLoader();
+    opens();
+    await picking?.catch(() => {});
+    expect(close).toHaveBeenCalled();
+    expect(await b.usb.knownInstaller()).toBeTruthy();
+    expect(late.seen).toEqual([]);
+    expect(next.seen).toContain('loader ReadLba');
+  });
+
+  it('once a picked panel was refused for its table, a look that was still going on lets its panel go', async () => {
+    const b = bench(KNOWN, 'loader', { remembers: true });
+    const wrong = plugged(larger, 'loader');
+    let found: () => void = () => {};
+    let looks = 0;
+    await b.usb.requestLoader();
+    const before = b.port.seen.length;
+    b.browser(() => ({
+      ...b.port.usb, requestDevice: async () => wrong.device,
+      getDevices: async () => { looks++; await new Promise<void>((done) => { found = done; }); return [b.port.device]; },
+    }));
+    const flow = new InstallFlow({ ...vthRecipe(), fel: { ...vthRecipe().fel, reconnectAskAfterMs: 10 } } as never, {
+      devices: { knownFastboot: b.usb.knownInstaller, requestFastboot: b.usb.requestInstaller },
+    } as never, { log: () => {}, progress: () => {}, partition: () => {}, ask: (_kind: unknown, pick: () => unknown) => pick() } as never);
+    const end = flow.connectFastboot().then(() => undefined, (e: unknown) => e);
+    for (let i = 0; i < 20; i++) await turn(5);
+    expect(await end).toBeInstanceOf(LayoutMismatch);
+    expect(looks).toBe(1);
+    found();
+    for (let i = 0; i < 20; i++) await turn();
+    expect(b.port.seen.slice(before)).toEqual([]);
   });
 
   it('with two in their Loader from the start, Kiln stays with the picked one', async () => {
@@ -175,6 +239,7 @@ describe('another panel is never taken for it', () => {
 
   it('Kiln\'s own look and the person\'s pick never hold the panel both', async () => {
     const { port, usb } = bench(KNOWN, 'loader', { remembers: true });
+    await usb.requestLoader();
     const close = vi.spyOn(port.device, 'close');
     const [known, picked] = await Promise.allSettled([usb.knownInstaller(), usb.requestInstaller()]);
     expect([known.status, picked.status]).toEqual(['fulfilled', 'rejected']);
@@ -207,20 +272,20 @@ describe('the question can be left', () => {
 
   it.each<[string, (b: ReturnType<typeof bench>) => void]>([
     ['it was left', (b) => { b.session.asks.decline(); }], ['the page closed', (b) => { b.session.close(); }],
-  ])('a panel picked after %s is let go of, and gets no command', async (_when, end) => {
+  ])('a panel picked after %s isn\'t opened, and gets no command', async (_when, end) => {
     const b = bench(KNOWN);
     await b.connect('reconnect');
     let pick: (d: USBDevice) => void = () => {};
     b.browser(() => ({ ...b.port.usb, requestDevice: () => new Promise<USBDevice>((done) => { pick = done; }) }));
     void b.session.asks.click();
     await turn();
-    const close = vi.spyOn(b.port.device, 'close');
+    const open = vi.spyOn(b.port.device, 'open');
     const before = b.port.seen.length;
     end(b);
     await turn();
     pick(b.port.device);
     for (let i = 0; i < 50; i++) await turn();
-    expect(close).toHaveBeenCalled();
+    expect(open).not.toHaveBeenCalled();
     expect(b.port.seen.slice(before)).toEqual([]);
   });
 

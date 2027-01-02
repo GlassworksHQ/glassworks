@@ -469,8 +469,8 @@ export const USBPLUG_RESET_TO_LOADER = 6;
 
 /** What the connect step needs of the browser once usbplug runs in the panel's RAM, which brings up USB of its own. */
 export interface MaskromReturn {
-  /** The browser's list, in the person's click: the panel, picked again after it reconnected. */
-  request(): Promise<RockUsbTransport>;
+  /** The browser's list, in the person's click: the panel, picked again after it reconnected. Once `wanted` says no, a late one is closed and forgotten. */
+  request(wanted: () => boolean): Promise<RockUsbTransport>;
   /** Right before the restart into the stock Loader: notes which other devices are there, so none of them is taken for it. */
   restarting(): Promise<void>;
 }
@@ -573,12 +573,7 @@ export class RockUsbMaskromLoader implements LoaderDevice {
     await this.dev.close().catch(() => {});
     this.log('the panel reconnected over USB; waiting for it to be picked again');
     let waiting = true;
-    const pick = async () => {
-      const link = await browser.request();
-      if (waiting && !signal.aborted) return link;
-      await link.close().catch(() => {});
-      throw new LoaderStopped('notPicked', 'the panel was picked after this try had ended');
-    };
+    const pick = () => browser.request(() => waiting && !signal.aborted);
     const stopped = new Promise<never>((_, reject) => { signal.addEventListener('abort', () => { reject(signal.reason as Error); }, { once: true }); });
     try {
       signal.throwIfAborted();
@@ -676,52 +671,71 @@ export class RockUsbDirectInstaller implements InstallerLink {
   }
 }
 
-export function webRockUsbMaskrom(l: RockUsbDirectLayout): FrameUsb {
-  const open = (d: USBDevice) => openingUsb(d, () => openWebUsbRockUsb(d));
+/** One Connect and what follows it, until the next. Nothing of an earlier one can reach it: each has its own. */
+interface Attempt {
   /** The panel the person picked, as it is on USB now. Gone once it restarts. */
-  let picked: USBDevice | undefined;
-  /** What else this browser saw right before that restart. `unknown`: it couldn't say, so the person picks. */
-  let beside: readonly USBDevice[] | 'unknown' = [];
-  // Kiln's own look and the person's pick take turns, and the first link is the only one: closing a second would end both
-  let turn: Promise<unknown> = Promise.resolve();
-  let linked = false;
-  const installer = (d: USBDevice) => {
-    const run = turn.then(() => openingUsb(d, async () => {
-      if (linked) throw new Error('the panel is connected already');
+  picked?: USBDevice;
+  /** What else this browser saw right before that restart. `unknown`: there was none, or the browser couldn't say, so the person picks. */
+  beside: readonly USBDevice[] | 'unknown';
+  /** Kiln's own look and the person's pick take turns, and the first link is the only one: closing a second would end both. */
+  turn: Promise<unknown>;
+  /** It has its link, or it ended: whatever still comes is closed. */
+  over: boolean;
+}
+
+export function webRockUsbMaskrom(l: RockUsbDirectLayout): FrameUsb {
+  const begin = (picked?: USBDevice): Attempt => ({ picked, beside: 'unknown', turn: Promise.resolve(), over: false });
+  let now = begin();
+  const installer = (mine: Attempt, d: USBDevice) => {
+    const wanted = () => { if (mine.over) throw new LoaderStopped('notPicked', 'this try had ended already'); };
+    const run = mine.turn.then(() => openingUsb(d, async () => {
+      wanted();
       const t = await openWebUsbRockUsb(d);
       try {
         const link = await RockUsbDirectInstaller.open(t, l);
-        linked = true;
+        wanted();
+        mine.over = true;
         return link;
       } catch (e) { await t.close().catch(() => {}); throw e; }
     }));
-    turn = run.catch(() => {});
+    mine.turn = run.catch(() => {});
     return run;
   };
   return {
     async requestLoader(beforeOpen?: () => Promise<void>) {
+      now.over = true;
       const d = await pickLoader();
       await beforeOpen?.();
-      [picked, beside, linked] = [d, [], false];
+      const mine = now = begin(d);
       return openingUsb(d, async () => new RockUsbMaskromLoader(await openWebUsbRockUsb(d), undefined, {
-        request: async () => {
+        request: async (wanted) => {
+          const late = () => new LoaderStopped('notPicked', 'the panel was picked after this try had ended');
           const again = inLoader(await navigator.usb.requestDevice({ filters: [{ vendorId: d.vendorId, productId: d.productId }] }));
-          const link = await open(again);
-          picked = again;
+          if (!wanted()) throw late();
+          const link = await openingUsb(again, () => openWebUsbRockUsb(again));
+          if (!wanted()) { await link.close().catch(() => {}); throw late(); }
+          mine.picked = again;
           return link;
         },
         restarting: async () => {
-          try { beside = (await navigator.usb.getDevices()).filter((x) => x !== picked); } catch { beside = 'unknown'; }
+          try { mine.beside = (await navigator.usb.getDevices()).filter((x) => x !== mine.picked); } catch { mine.beside = 'unknown'; }
         },
       }));
     },
     async knownInstaller() {
+      const mine = now;
       const here = (await navigator.usb.getDevices()).filter((d) => isRockchip(d) && !runsAndroid(d));
-      if (picked && here.includes(picked)) return installer(picked); // it was in its Loader already
+      if (mine.picked && here.includes(mine.picked)) return installer(mine, mine.picked); // it was in its Loader already
       // after the restart it is a new device: the only one there, and none that waited beside it
       const [d, ...more] = here;
-      return d && !more.length && beside !== 'unknown' && !beside.includes(d) ? installer(d) : undefined;
+      return d && !more.length && mine.beside !== 'unknown' && !mine.beside.includes(d) ? installer(mine, d) : undefined;
     },
-    requestInstaller: async () => installer(await pickLoader()),
+    async requestInstaller() {
+      const mine = now;
+      try { return await installer(mine, await pickLoader()); } catch (e) {
+        if (e instanceof LayoutMismatch) mine.over = true; // the flow ends there (InstallFlow): what is still looking opens nothing
+        throw e;
+      }
+    },
   };
 }

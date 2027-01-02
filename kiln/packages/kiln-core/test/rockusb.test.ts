@@ -301,7 +301,14 @@ describe('the browser\'s list', () => {
     }
   });
 
-  it.each(Object.entries(links))('%s: after the restart, another panel in Android doesn\'t hide the Loader', async (_name, link) => {
+  it('webRockUsbMaskrom: a Loader that nobody picked, without a restart before it, is left to the person', async () => {
+    const loader = usbDevice(0x330d);
+    plugged(undefined, [loader]);
+    expect(await links.webRockUsbMaskrom().knownInstaller()).toBeUndefined();
+    expect(loader.open).not.toHaveBeenCalled();
+  });
+
+  it.each([['webRockUsb', links.webRockUsb]] as const)('%s: after the restart, another panel in Android doesn\'t hide the Loader', async (_name, link) => {
     const android = usbDevice(0x0006), loader = usbDevice(0x350a);
     plugged(undefined, [android]);
     expect(await link().knownInstaller()).toBeUndefined();
