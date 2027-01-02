@@ -66,7 +66,7 @@ class GeckoPinHarness(
 
     init {
         var isolated = false
-        try {
+        controller = runCatching {
             Uplight.bakeOn = { it.run() }
             GeckoShadows.reset()
             shadows()
@@ -78,19 +78,13 @@ class GeckoPinHarness(
             restart.setLong(ImprovController, Long.MAX_VALUE)
             prefs(KioskPrefs(app))
             ShadowLog.clear()
-            controller = (if (startIntent == null) Robolectric.buildActivity(main)
-                else Robolectric.buildActivity(main, startIntent)).setup()
-            idle()
-        } catch (failure: Throwable) {
-            try {
-                if (isolated) finishAuthWork()
-            } catch (cleanup: Throwable) {
-                failure.addSuppressed(cleanup)
-            } finally {
-                restore()
-            }
-            throw failure
-        }
+            (if (startIntent == null) Robolectric.buildActivity(main)
+                else Robolectric.buildActivity(main, startIntent)).setup().also { idle() }
+        }.onFailure { failure ->
+            // What went wrong first is what the test says.
+            runCatching { if (isolated) finishAuthWork() }.onFailure(failure::addSuppressed)
+            restore()
+        }.getOrThrow()
     }
 
     val activity: MainActivity get() = controller.get()

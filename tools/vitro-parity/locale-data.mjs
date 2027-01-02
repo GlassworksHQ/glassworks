@@ -105,9 +105,10 @@ function englishOf(release, keys) {
   return dir ? JSON.parse(testStrings(dir, keys).files['strings-en.json']) : null;
 }
 
-/** `missing-en.json`: per supported older release, every Vitro key partitioned into `missing` vs `present`. */
+/** Per supported older release, every Vitro key partitioned into `missing` vs `present`. */
+const MISSING = join(TEST_OUT, 'missing-en.json');
 function readMissing() {
-  try { return JSON.parse(readFileSync(within(TEST_OUT, 'missing-en.json'), 'utf8')); }
+  try { return JSON.parse(readFileSync(MISSING, 'utf8')); }
   catch { return { '2026.11': { missing: [], present: [] } }; }
 }
 
@@ -126,7 +127,7 @@ if (CHECK || STRINGS_ONLY) {
   if (stale.length) problems.push(`built keys whose source no longer builds them (BUILT_KEYS in tools/vitro-parity/lib/localekeys.mjs):\n  ${stale.join('\n  ')}`);
   if (STRINGS_ONLY) {
     for (const [name, text] of Object.entries(files)) writeFileSync(within(TEST_OUT, name), text);
-    writeFileSync(within(TEST_OUT, 'missing-en.json'), JSON.stringify(lacking.expected, null, 1) + '\n');
+    writeFileSync(MISSING, JSON.stringify(lacking.expected, null, 1) + '\n');
     console.log(`${keys.length} strings, from frontend ${FRONTEND_VERSION}: ${TEST_OUT}`);
   } else {
     if (lacking.problems.length) problems.push(`missing-en.json isn't what the generator makes:\n  ${lacking.problems.join('\n  ')}`);
@@ -175,7 +176,7 @@ const { keys, files: stringFiles, missing, stale } = strings();
 const lacking = missingKeys(readMissing(), keys, englishOf);
 mkdirSync(TEST_OUT, { recursive: true });
 for (const [name, text] of Object.entries(stringFiles)) writeFileSync(within(TEST_OUT, name), text);
-writeFileSync(within(TEST_OUT, 'missing-en.json'), JSON.stringify(lacking.expected, null, 1) + '\n');
+writeFileSync(MISSING, JSON.stringify(lacking.expected, null, 1) + '\n');
 if (stale.length) {
   console.error(`built keys whose source no longer builds them (BUILT_KEYS in tools/vitro-parity/lib/localekeys.mjs):\n  ${stale.join('\n  ')}`);
   process.exitCode = 1;
