@@ -390,7 +390,8 @@ and stay.
 - The same Home Assistant (the same `uuid`) at a new address keeps everything, and so does every update and restart.
 - Where the panel doesn't know whether it's another one (a typed address, one it hasn't heard on the network) or nobody
   was asked (setup, Kiln, the `Dashboard URL` entity), nothing ends by itself. Setup asks at Add it, where somebody can tap
-  an answer and there's no settings PIN. Otherwise **Settings → Home Assistant & dashboard** asks, on the panel and on
+  an answer and there's no settings PIN. An address that discovery followed by itself is asked about only after ten minutes:
+  the Home Assistant with the panel's key usually connects from there before that, and then it's the same one. Otherwise **Settings → Home Assistant & dashboard** asks, on the panel and on
   Manage: **Where this panel was added** ends it, and **It's the same Home Assistant** keeps it.
 
 A dashboard URL set by hand on a `.local` host (`http://homeassistant.local:8123/…`) loads through

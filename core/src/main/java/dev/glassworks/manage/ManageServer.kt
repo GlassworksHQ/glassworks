@@ -402,16 +402,37 @@ class ManageServer(
 
 
     /**
-     * A factory reset (#33): signs every browser out, the one that asked for it too, and ends in Home Assistant the
-     * sign-ins All panels kept for them. False when the sign-outs couldn't be saved: they hold until the app restarts.
+     * The panel has another Home Assistant, which somebody chose. What the one before let in goes at once: its browsers, with
+     * the sign-ins kept for them and its last yes about their people, and its apps. The sign-ins are ended at [endAt], where
+     * that very Home Assistant was heard; with null, or for one from elsewhere, the token goes nowhere, as in [moved].
      */
-    fun homeChanged() {
-        sessions.list(haBase())
+    fun homeChanged(endAt: String?) {
+        sessions.list(haBase()) // ends the others, on disk too, and their last yes with them
+        val live = sessions.liveIds()
+        val old = endAt?.trim()?.trimEnd('/')
+        val gone = ArrayList<Pair<String, HaSignIn.Kept>>()
+        synchronized(grants) {
+            for (from in listOf(kept, unrevoked)) for ((id, k) in from.entries.map { it.key to it.value }) if (moved(k) && from.remove(id, k)) {
+                retryOrder.remove(id)
+                ending.add(id) // a restart asked for meanwhile waits for them
+                gone += id to k
+            }
+        }
+        for (id in gone.map { it.first } + confirmed.keys.toCollection(ArrayList()) + asked.values.map { it.session } + leftFor) if (id !in live) endSession(id)
         clients.syncHaBase(haBase())
         pendingEnrollments.clear()
         oauth.clear()
+        if (gone.isNotEmpty()) background {
+            for ((id, k) in gone) try {
+                if (k.haBase == old && runCatching { signIn.end(k) }.getOrDefault(false)) event("The Home Assistant this panel had before ended a Manage sign-in") else leftAtOldAddress()
+            } finally { ending.remove(id) }
+        }
     }
 
+    /**
+     * A factory reset (#33): signs every browser out, the one that asked for it too, and ends in Home Assistant the
+     * sign-ins All panels kept for them. False when the sign-outs couldn't be saved: they hold until the app restarts.
+     */
     fun signOutAll(): Boolean {
         val (ids, saved) = sessions.revokeAll()
         ids.forEach { endSession(it) }

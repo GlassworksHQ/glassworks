@@ -267,7 +267,7 @@ open class AppManage(
         installs = shards?.actions?.isNotEmpty() == true, reboot = actions.canReboot,
     )
 
-    override fun homeChanged() = server.homeChanged()
+    override fun homeChanged(endAt: String?) = server.homeChanged(endAt)
 
     override fun signOutAll(): Boolean = server.signOutAll()
 

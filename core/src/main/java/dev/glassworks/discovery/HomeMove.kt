@@ -84,14 +84,25 @@ class HomeMoves(private val prefs: KioskPrefs) {
     /** Who can't use the panel any more once it goes to [to], for the question before that; null when nobody is known to. */
     fun asks(to: String?): LeftHome? = holder()?.takeIf { prefs.hasPlace && to(to) == HomeMove.ANOTHER }?.also { told += it.url to OAuth.origin(to.orEmpty()) }
 
+    /** Where the Home Assistant whose place ended still is, if the panel has heard that very one there since the app started. */
+    @Volatile private var endedAt: String? = null
+
+    /** [endedAt], once: what the panel has of it can be ended there ([dev.glassworks.manage.ManageServer.homeChanged]). */
+    fun takeEndedAt(): String? = endedAt.also { endedAt = null }
+
+    private fun ends(): (SharedPreferences.Editor) -> Unit {
+        val there = holder()?.takeIf { h -> h.id != null && heard[h.id]?.isAt(h.url) == true }?.url
+        return { e -> endedAt = there; prefs.endPlace(e) }
+    }
+
     /** A person chose [to], past the question that named who loses the panel ([asks]), if one does. */
     fun chosen(to: String?): (SharedPreferences.Editor) -> Unit =
-        if (to != null && prefs.hasPlace && to(to) == HomeMove.ANOTHER && holder()?.url to OAuth.origin(to) in told) prefs::endPlace else changed(to)
+        if (to != null && prefs.hasPlace && to(to) == HomeMove.ANOTHER && holder()?.url to OAuth.origin(to) in told) ends() else changed(to)
 
     /** The address becomes [to] with nobody told what that means: unless it's the same Home Assistant, [KioskPrefs.leftHome] asks. */
     fun changed(to: String?, waits: Boolean = false): (SharedPreferences.Editor) -> Unit {
         // Removed there already: nobody loses the panel, and another one can add it.
-        if (prefs.haRemoved && !prefs.hasPlace && to(to) == HomeMove.ANOTHER) return prefs::endPlace
+        if (prefs.haRemoved && !prefs.hasPlace && to(to) == HomeMove.ANOTHER) return ends()
         val left = holder()?.takeIf { prefs.hasPlace } ?: return {}
         return when (to(to)) {
             HomeMove.STAYS, HomeMove.SAME -> prefs::settle

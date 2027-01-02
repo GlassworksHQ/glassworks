@@ -158,6 +158,17 @@ class HomeMovesTest {
         assertNull(run(a))
         assertEquals(OTHER, prefs.haUrl)
         assertAfresh("chosen")
+        assertEquals("where its sign-ins can be ended", HOME, d.moves.takeEndedAt())
+        assertNull("once", d.moves.takeEndedAt())
+    }
+
+    /** Its id is remembered, and nobody has heard it since the start: the panel may be on another network, where that address is another device's. */
+    @Test fun whereTheOldOneWasNotHeardNothingIsSentThere() {
+        added()
+        d.onService(other)
+        assertNull(run(row(CoreSettings.OTHER_HOME)!!))
+        assertAfresh("chosen")
+        assertNull(d.moves.takeEndedAt())
     }
 
     @Test fun typingTheOtherOnesAddressSaysSoToo() {

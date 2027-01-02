@@ -642,7 +642,7 @@ class PanelDevice(
             emit(PanelEvent.PersonLeft)
         }
         val manage = HaAuth.manage ?: return
-        manage.homeChanged()
+        manage.homeChanged(runtime.discovery?.moves?.takeEndedAt())
         prefs.placeEnded = false
         EspHomeLog.i("Another Home Assistant was chosen: the panel can be added there")
     }
