@@ -177,10 +177,14 @@ class HomeMoves(private val prefs: KioskPrefs) {
      */
     fun followed(url: String, id: String? = null): (SharedPreferences.Editor) -> Unit = if (prefs.wouldUse(url)) changed(url, id, waits = true) else { _ -> }
 
-    /** A Home Assistant with the panel's key connected from [from]: if that's where the panel's address leads, it's the one that has it. Looks a name up: not on the main thread. */
+    /**
+     * A Home Assistant with the panel's key connected from [from]: if that's where the panel's address leads, it's the one that
+     * has it. Not where the earlier address leads there too: two can run on one machine. Looks names up: not on the main thread.
+     */
     fun heldBy(from: InetAddress?) {
-        if (from == null || prefs.leftHome == null) return
-        val host = prefs.haBase?.let { runCatching { URI(it).host }.getOrNull() }?.removeSurrounding("[", "]") ?: return
-        if (runCatching { InetAddress.getAllByName(host).any { it == from } }.getOrDefault(false)) prefs.answerLeftHome(another = false)
+        val left = prefs.leftHome
+        if (from == null || left == null) return
+        fun leads(url: String) = runCatching { InetAddress.getAllByName(URI(url).host.removeSurrounding("[", "]")).any { it == from } }.getOrDefault(false)
+        if (prefs.haBase?.let(::leads) == true && !leads(left.url)) prefs.answerLeftHome(another = false)
     }
 }

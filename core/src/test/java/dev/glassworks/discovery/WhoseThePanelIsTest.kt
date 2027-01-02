@@ -186,6 +186,19 @@ class WhoseThePanelIsTest {
         assertNull(prefs.leftHome)
     }
 
+    /** Two on one machine, each on a port of its own: where the one with the key connects from tells nothing. */
+    @Test fun twoOnOneMachineAreNotToldApartByWhereTheyConnectFrom() {
+        added(typed = true)
+        assertNull(save("http://192.0.2.10:8124"))
+        d.moves.heldBy(InetAddress.getByName("192.0.2.10"))
+        assertNotNull(prefs.leftHome)
+        assertNull(save("$OTHER/wall/0"))
+        d.moves.heldBy(InetAddress.getByName("192.0.2.10"))
+        assertNotNull("from the earlier one's", prefs.leftHome)
+        d.moves.heldBy(InetAddress.getByName("192.0.2.66"))
+        assertNull("from the panel's own, and only from there", prefs.leftHome)
+    }
+
     @Test fun afterAResetTheSameOneIsNotAskedAbout() {
         for (at in listOf(HOME, OTHER)) {
             tearDown(); setUp()

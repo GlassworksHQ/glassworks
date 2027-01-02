@@ -213,8 +213,8 @@ class HaDiscovery(
     private fun store(url: String, source: String, id: String? = null, chosen: Boolean = false, also: (SharedPreferences.Editor) -> Unit = moves.followed(url, id)): Boolean = synchronized(storing) {
         if (storesNothing) return false
         val changed = prefs.haUrl != url || prefs.haUrlSource != source
-        // Two that give this address: whoever spoke last isn't known to be the one that's there.
-        val who = if (prefs.haUrl == url && moves.contested(url)) prefs.leftHome?.takeIf { it.here }?.id ?: prefs.haUrlId else id
+        // Two that give this address: on a panel one of them has, whoever spoke last isn't taken for that one.
+        val who = if (prefs.haUrl == url && prefs.hasPlace && moves.contested(url)) prefs.leftHome?.takeIf { it.here }?.id ?: prefs.haUrlId else id
         if (changed || prefs.haUrlId != who) saved = prefs.setHaUrl(url, source, who, chosen || url == prefs.haUrl && prefs.haUrlChosen, if (prefs.haUrl == url) moves.sameAddress(who) else also)
         if (other?.service?.id == id || other?.url == url) other = null
         if (changed) Log.i(TAG, "Home Assistant found via $source")
