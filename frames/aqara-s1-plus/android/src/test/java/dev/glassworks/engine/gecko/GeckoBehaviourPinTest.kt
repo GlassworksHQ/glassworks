@@ -935,6 +935,16 @@ class GeckoBehaviourPinTest {
         assertTrue(HaAuth.dashboardClient === original)
     }
 
+    @Test fun authWorkFinishesBeforeTheClientsAreRestored() {
+        val h = harness()
+        val worker = HaAuth::class.java.getDeclaredField("exec").apply { isAccessible = true }.get(null) as java.util.concurrent.ExecutorService
+        val client = HaAuth.dashboardClient
+        val observed = worker.submit<Boolean> { HaAuth.dashboardClient === client }
+        h.close()
+        assertTrue(worker.isTerminated)
+        assertTrue(observed.get())
+    }
+
     @Test fun failedStartupRestoresTheAuthClients() {
         val original = HaAuth.dashboardClient
         val failure = IllegalStateException("before activity startup")

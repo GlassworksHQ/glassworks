@@ -109,6 +109,7 @@ class PocketModeTest {
         ShadowChoreographer.setPaused(true)
         ShadowChoreographer.setFrameDelay(Duration.ofMillis(16))
         GeckoShadows.reset()
+        GeckoPinHarness.finishAuthWork()
         HaAuth.init(app)
         // HaAuth keeps the first test's prefs for the process.
         HaAuth::class.java.getDeclaredField("prefs").apply { isAccessible = true }.set(HaAuth, KioskPrefs(app))
@@ -132,8 +133,6 @@ class PocketModeTest {
             override fun get(url: String, maxBytes: Int) = if (here(url)) real.get(url, maxBytes) else -1 to ""
         })
         for (ask in asks) haAuth(ask).set(null, { _: String, _: String -> null })
-        // Another class's request may still be waiting on the thread that tokens come from.
-        haAuth("exec").set(HaAuth, HaAuth::class.java.getDeclaredMethod("authThread").apply { isAccessible = true }.invoke(HaAuth))
     }
     private fun haAuth(name: String) = HaAuth::class.java.getDeclaredField(name).apply { isAccessible = true }
     private val asks = listOf("dashboardClient", "homeFactsClient", "homeProofClient")
@@ -170,8 +169,12 @@ class PocketModeTest {
         Thread.setDefaultUncaughtExceptionHandler(handler)
         CameraStreamFactories.unregister(CameraStreamKind.WEB_RTC)
         dev.glassworks.testing.FakeAndroidKeyStore.uninstall() // only one test has it, and signs in with it
-        for ((name, real) in realHaAuth) haAuth(name).set(null, real)
-        Uplight.bakeOn = bakeOn
+        try {
+            GeckoPinHarness.finishAuthWork()
+        } finally {
+            for ((name, real) in realHaAuth) haAuth(name).set(null, real)
+            Uplight.bakeOn = bakeOn
+        }
     }
 
     /** Frame by frame: the loading screen draws for as long as a page takes, which Robolectric's own clock would never get past. */

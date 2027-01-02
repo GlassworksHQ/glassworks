@@ -29,6 +29,8 @@ import dev.glassworks.ui.Uplight
 import dev.glassworks.web.HaPageData
 import java.net.URI
 import java.time.Duration
+import java.util.concurrent.ExecutorService
+import java.util.concurrent.TimeUnit
 
 /**
  * Runs the real MainActivity on GeckoShadows. Tests see only what the app asks of GeckoView (the
@@ -68,6 +70,7 @@ class GeckoPinHarness(
             GeckoShadows.reset()
             shadows()
             Dashboards::class.java.getDeclaredField("latest").apply { isAccessible = true }.set(null, null)
+            finishAuthWork()
             isolateHaAuth(app)
             // Defer a restart instead of letting it exit the test JVM.
             restart.setLong(ImprovController, Long.MAX_VALUE)
@@ -214,6 +217,7 @@ class GeckoPinHarness(
             if (!activity.isDestroyed) controller.pause().stop().destroy()
         } finally {
             try {
+                finishAuthWork()
                 haAuthPrefs()?.let {
                     it.auth = null
                     HaAuth.signInStored("test over")
@@ -238,6 +242,19 @@ class GeckoPinHarness(
         /** HaAuth's own prefs (process-wide, bound to the first context that initialised it). */
         fun haAuthPrefs(): KioskPrefs? = haAuthField("prefs").get(HaAuth) as KioskPrefs?
 
+        /** Let queued callbacks finish with their own settings and clients. They also take homeLock. */
+        internal fun finishAuthWork() {
+            val field = haAuthField("exec")
+            val previous = synchronized(haAuthField("homeLock").get(HaAuth)!!) {
+                val worker = field.get(HaAuth) as ExecutorService
+                val fresh = HaAuth::class.java.getDeclaredMethod("authThread").apply { isAccessible = true }
+                field.set(HaAuth, fresh.invoke(HaAuth))
+                worker.shutdown()
+                worker
+            }
+            check(previous.awaitTermination(15, TimeUnit.SECONDS)) { "HaAuth worker still busy after 15 seconds" }
+        }
+
         private fun isolateHaAuth(app: Application) {
             val real = UrlConnectionPoster()
             fun loopback(url: String) = runCatching { URI(url).host }.getOrNull().let { it == "127.0.0.1" || it == "localhost" }
@@ -249,10 +266,6 @@ class GeckoPinHarness(
                 haAuthField(name).set(HaAuth, { _: String, _: String -> null })
             }
             haAuthField("personClient").set(HaAuth, { _: String, _: String -> WhoIs.NoAnswer })
-            val lock = haAuthField("homeLock").get(HaAuth)!!
-            synchronized(lock) {
-                haAuthField("exec").set(HaAuth, HaAuth::class.java.getDeclaredMethod("authThread").apply { isAccessible = true }.invoke(HaAuth))
-            }
             haAuthField("prefs").set(HaAuth, KioskPrefs(app))
             HaAuth.init(app)
             HaAuth.signInStored("test start")
