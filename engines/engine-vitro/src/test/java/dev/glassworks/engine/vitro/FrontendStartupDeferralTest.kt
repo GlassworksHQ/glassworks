@@ -190,8 +190,12 @@ class FrontendStartupDeferralTest {
         // Loaded before the first paint: read as soon as the page is there, not a minute later.
         asked.clear()
         val starting = client()
+        val before = server.sockets.size
         starting.start("wall-test")
-        awaitCondition("third client connected") { server.commands("lovelace/config").size >= 3 }
+        // On its own connection: the client before it can have asked for the dashboard more than once.
+        awaitCondition("third client connected") {
+            server.sockets.size > before && server.eventSubscriptionId("component_loaded") != null && server.lastId("lovelace/config") != null
+        }
         loads("acme_starting")
         assertEquals("nothing before the first paint", 0, startPageReads())
         starting.onFirstPaint()
