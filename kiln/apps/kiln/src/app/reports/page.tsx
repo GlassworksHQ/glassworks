@@ -2,7 +2,7 @@
 import { useEffect, useState } from 'react';
 import { Mark } from '../../components/Mark';
 import { useKilnT } from '../../i18n/kiln';
-import { drop, frameName, takeLink, tickets, tidy, type MailLink, type Ticket } from '../../report/handoff';
+import { drop, dropTabKey, forgetShared, frameName, takeLink, tickets, tidy, type MailLink, type Ticket } from '../../report/handoff';
 import { ReceiptPanel } from '../../report/Receipt';
 import { SharedReply } from '../../report/SharedReply';
 import x from '../../report/handoff.module.css';
@@ -50,13 +50,30 @@ export default function Reports() {
           <p>{t('handoff.audience')}</p>
         </>
       )}
-      {link && <SharedReply key={link.token} link={link} />}
+      {link && (
+        <>
+          <SharedReply key={link.token ?? link.id} link={link} />
+          {!!history?.length && (
+            <a
+              className="link"
+              href="#"
+              onClick={(e) => {
+                e.preventDefault();
+                dropTabKey();
+                setLink(undefined);
+              }}
+            >
+              {t('handoff.all')}
+            </a>
+          )}
+        </>
+      )}
       {history &&
         !link &&
         (ticket ? (
           <>
             <ReceiptPanel key={ticket.id} ticket={ticket} />
-            <a className="link" href="#">
+            <a className="link" href="#" onClick={() => dropTabKey()}>
               {t('handoff.all')}
             </a>
           </>
@@ -75,7 +92,7 @@ export default function Reports() {
               <div className={x.request}>
                 <p>{t('handoff.forget.ask')}</p>
                 <div className={x.actions}>
-                  <button type="button" className="btn strong" onClick={() => { for (const item of history) drop(item.id); setHistory([]); setAsks(false); }}>{t('handoff.forget.all')}</button>
+                  <button type="button" className="btn strong" onClick={() => { for (const item of history) drop(item.id); forgetShared(); setHistory([]); setAsks(false); }}>{t('handoff.forget.all')}</button>
                   <button type="button" className="link" onClick={() => { setAsks(false); }}>{t('handoff.keep')}</button>
                 </div>
               </div>

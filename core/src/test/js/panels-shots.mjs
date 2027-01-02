@@ -148,6 +148,10 @@ let endPending = false;
 /** Names the start this panel's app is in, and the tokens the page brought back after another one. */
 let panelRun = 'run-1';
 const brought = [];
+/** Called after a setting saves on a fake panel, to reveal dependent settings or disturb a matching one. */
+let onSave = null;
+/** Optional extra confirmation question for a setting write: `(host, section, key, answer) => ask | null`. */
+let askFor = null;
 /** An install on this panel restarts its app: it's away for this long, and forgets the sign-in it kept. */
 let restartsFor = 0;
 let awayUntil = 0;
@@ -308,8 +312,12 @@ async function handle(req, res) {
     if (f.get('key') === 'Home Assistant') haAddressSent = true;
     const item = p.sections.find((s) => s.id === f.get('section'))?.items.find((i) => i.key === f.get('key'));
     if (!item) return send(res, 404, { problem: "This panel doesn't have that setting.", missing: true });
-    if (f.get('section') === 'radio' && f.get('answer') !== 'ask-1') return send(res, 409, { ask: { title: 'Turn the radio on?', detail: 'Zigbee devices on this panel join again.', action: 'Turn on', id: 'ask-1' } });
-    Object.assign(item, { value: f.get('value') }, item.kind === 'switch' ? { shown: f.get('value') === 'on' ? 'On' : 'Off' } : {});
+    if (f.get('section') === 'radio' && f.get('key') === 'on' && f.get('answer') !== 'ask-1') return send(res, 409, { ask: { title: 'Turn the radio on?', detail: 'Zigbee devices on this panel join again.', action: 'Turn on', id: 'ask-1' } });
+    const extraAsk = askFor?.(u.host, f.get('section'), f.get('key'), f.get('answer'));
+    if (extraAsk) return send(res, 409, { ask: extraAsk });
+    Object.assign(item, { value: f.get('value') }, item.kind === 'switch' ? { shown: f.get('value') === 'on' ? 'On' : 'Off' }
+      : item.kind === 'choice' ? { shown: item.options?.find(([v]) => v === f.get('value'))?.[1] ?? f.get('value') } : {});
+    onSave?.(u.host, f.get('section'), f.get('key'), f.get('value'));
     if (saveHeld[u.host]) await saveHeld[u.host].promise;
     return send(res, 200, { ok: true, restart: needsRestart.has(f.get('key')) });
   }
@@ -1004,6 +1012,122 @@ async function exact(part) {
     await js(fold + '.click()');
     assert.equal(await js(copyBox('Full screen') + '.checked'), false, 'folded and back: still left out');
     assert.equal(await js(copyBox('Presence range') + '.checked'), false, 'changed since');
+  });
+
+  // Confirming a prompted setting keeps every row's explanation while the question is open, copies the ticked
+  // dependent settings that appear (and restores disturbed matching ones), leaves unticked ones alone, and marks
+  // only what the panel genuinely lacks as unsupported afterward.
+  await check('exact', 'confirm copies ticked dependent settings and keeps explanations while open', async () => {
+    await fresh('settings');
+    const role = (v) => ({ key: 'Role', title: 'Role', kind: 'choice', value: v, shown: { zigbee_router: 'Zigbee router', zigbee_tcp: 'Zigbee coordinator' }[v], options: [['zigbee_router', 'Zigbee router'], ['zigbee_tcp', 'Zigbee coordinator']] });
+    const channel = (v) => ({ key: 'Channel', title: 'Channel', kind: 'choice', value: v, shown: v, options: [['15', '15'], ['11', '11']] });
+    panels[K].sections.find((s) => s.id === 'radio').items.push(role('zigbee_router'), sw('Led', true), sw('Power', true), channel('15'));
+    panels[B].sections.find((s) => s.id === 'radio').items.push(channel('15'));
+    onSave = (host, section, key, value) => {
+      if (host !== B || section !== 'radio' || key !== 'on' || value !== 'on') return;
+      const items = panels[B].sections.find((s) => s.id === 'radio').items;
+      if (!items.some((i) => i.key === 'Role')) items.push(role('zigbee_tcp'), sw('Led', false));
+      Object.assign(items.find((i) => i.key === 'Channel'), { value: '11', shown: '11' });
+    };
+    const rowText = (name) => `[...document.querySelectorAll('#gw-copy .cp')].find((r) => r.querySelector('b')?.textContent === '${name}')?.textContent ?? ''`;
+    try {
+      await js('window.gwMinute()');
+      await js("document.querySelector('[data-f=copy]').click()");
+      for (const name of ['Radio › Role', 'Radio › Led', 'Radio › Power'])
+        assert.ok((await js(rowText(name))).includes('if the changes above bring it up'), 'before copy: ' + name);
+      await js(copyBox('Radio › Led') + '.click()');
+      await js("document.querySelector('#gw-copy button[type=submit]').click()");
+      await until("document.querySelector('#gw-copy .cpa')", 'the confirmation prompt');
+      await shot('35-copy-confirm-open');
+      const openTexts = Object.fromEntries(await Promise.all(['Radio › Role', 'Radio › Led', 'Radio › Power'].map(async (n) => [n, await js(rowText(n))])));
+      const openChecked = await js("Object.fromEntries([...document.querySelectorAll('#gw-copy label.cp')].map((r) => [r.querySelector('b').textContent, r.querySelector('input').checked]))");
+      await js("document.querySelector('#gw-copy .cpa button').click()");
+      await until("!document.querySelector('#gw-copy .cpa') && document.querySelector('#gw-copy [data-f=copy-again]') && !document.querySelector('#gw-copy [data-f=copy-again]').disabled", 'confirmed copy finished');
+      await shot('36-copy-confirmed');
+      // While the question is open, no dependent row changes its explanation to unsupported.
+      for (const name of ['Radio › Role', 'Radio › Led', 'Radio › Power']) {
+        assert.ok(openTexts[name].includes('if the changes above bring it up'), 'while question is open: ' + name + ' -> ' + openTexts[name]);
+        assert.ok(!openTexts[name].includes("doesn't have this"), 'must not say unsupported while question is open: ' + name);
+      }
+      assert.equal(openChecked['Radio › Role'], true, 'ticked dependent row stays checked');
+      assert.equal(openChecked['Radio › Power'], true, 'ticked lacking row stays checked');
+      assert.equal(openChecked['Radio › Led'], false, 'unticked dependent row stays unchecked');
+      assert.equal(item(B, 'radio', 'on').value, 'on', 'confirmed switch copied');
+      assert.equal(item(B, 'radio', 'Role').value, 'zigbee_router', 'ticked dependent setting copied after Confirm');
+      assert.equal(item(B, 'radio', 'Channel').value, '15', 'disturbed matching setting restored after Confirm');
+      assert.equal(item(B, 'radio', 'Led').value, 'off', 'unticked dependent setting left alone');
+      assert.equal(item(B, 'radio', 'Power'), undefined, 'panel still lacks Power for real');
+      assert.ok((await js(rowText('Radio › Power'))).includes("Bedroom panel's version or hardware doesn't have this. It isn't sent."), 'lacking setting says unsupported after Confirm');
+      assert.ok((await js(rowText('Radio › Led'))).includes('Off → On'), 'unticked setting remains uncopied');
+    } finally {
+      onSave = null;
+    }
+  });
+
+  // Confirm re-reads the target first so settings changed on the target while the question was open are never put back,
+  // unticked settings that started matching during the first pass aren't kept, a second question on a dependent setting
+  // comes up with its own Confirm, and a dependent setting whose source value changed unseen isn't sent on Confirm.
+  await check('exact', 'confirm respects target edits, shows a second question, and checks source values', async () => {
+    await fresh('settings');
+    const role = (v) => ({ key: 'Role', title: 'Role', kind: 'choice', value: v, shown: { zigbee_router: 'Zigbee router', zigbee_tcp: 'Zigbee coordinator', thread: 'Thread' }[v], options: [['zigbee_router', 'Zigbee router'], ['zigbee_tcp', 'Zigbee coordinator'], ['thread', 'Thread']] });
+    const power = (v) => ({ key: 'Power', title: 'Power', kind: 'choice', value: v, shown: { high: 'High', medium: 'Medium', low: 'Low' }[v], options: [['high', 'High'], ['medium', 'Medium'], ['low', 'Low']] });
+    const channel = (v) => ({ key: 'Channel', title: 'Channel', kind: 'choice', value: v, shown: v, options: [['15', '15'], ['11', '11']] });
+    panels[K].sections.find((s) => s.id === 'radio').items.push(role('zigbee_router'), power('high'), channel('15'));
+    panels[B].sections.find((s) => s.id === 'radio').items.push(channel('15'));
+    askFor = (host, section, key, answer) => host === B && section === 'radio' && key === 'Role' && answer !== 'ask-2'
+      ? { title: 'Change the radio role?', detail: 'The radio restarts as a Zigbee router.', action: 'Change role', id: 'ask-2' } : null;
+    onSave = (host, section, key, value) => {
+      if (host !== B) return;
+      // During pass 1, the unticked Wake word starts matching on the target, to prove unticked rows don't enter keep.
+      if (section === 'dashboard' && key === 'Full screen') {
+        Object.assign(item(B, 'assist', 'Wake word'), { value: 'hey_jarvis', shown: 'Hey Jarvis' });
+        return;
+      }
+      const items = panels[B].sections.find((s) => s.id === 'radio').items;
+      if (section === 'radio' && key === 'on' && value === 'on') {
+        if (!items.some((i) => i.key === 'Role')) items.push(role('zigbee_tcp'));
+        // Turning on the radio disturbs Channel (still matching) and Wake word (which was left unticked).
+        Object.assign(items.find((i) => i.key === 'Channel'), { value: '11', shown: '11' });
+        Object.assign(item(B, 'assist', 'Wake word'), { value: 'okay_nabu', shown: 'Okay Nabu' });
+      }
+      if (section === 'radio' && key === 'Role' && value === 'zigbee_router') {
+        if (!items.some((i) => i.key === 'Power')) items.push(power('low'));
+      }
+    };
+    try {
+      await js('window.gwMinute()');
+      await js("document.querySelector('[data-f=copy]').click()");
+      // Leave Wake word unticked.
+      await js(copyBox('Wake word') + '.click()');
+      await js("document.querySelector('#gw-copy button[type=submit]').click()");
+      await until("document.querySelector('#gw-copy .cpa')", 'first confirmation prompt');
+      // While the question is open, somebody changes a previously matching setting on Bedroom (Wakes when someone comes close)
+      // and edits Kitchen's Power value before the next question draws.
+      Object.assign(item(B, 'screen', 'Wakes when someone comes close'), { value: 'off', shown: 'Off' });
+      Object.assign(item(K, 'radio', 'Power'), { value: 'medium', shown: 'Medium' });
+      await js('window.gwMinute()');
+      // Confirm #1: re-reads Bedroom so edited Wakes stays off, restores still-matching Channel, leaves unticked Wake word alone,
+      // and brings up Role's own second question (with Power unchecked because Kitchen's Power changed unseen).
+      await js("document.querySelector('#gw-copy .cpa button').click()");
+      await until("document.querySelector('#gw-copy .cpa')?.textContent.includes('Change the radio role?')", 'second confirmation prompt');
+      await shot('37-copy-second-confirm');
+      assert.equal(await js(copyBox('Radio › Power') + '.checked'), false, 'dependent row whose source value changed unseen is unchecked');
+      assert.equal(item(B, 'radio', 'on').value, 'on', 'first question confirmed');
+      assert.equal(item(B, 'radio', 'Role').value, 'zigbee_tcp', 'second question not applied before second Confirm');
+      assert.equal(item(B, 'radio', 'Channel').value, '15', 'still-matching Channel restored');
+      assert.equal(item(B, 'screen', 'Wakes when someone comes close').value, 'off', 'target setting changed while question was open is not put back');
+      assert.equal(item(B, 'assist', 'Wake word').value, 'okay_nabu', 'unticked setting that matched after pass 1 is not put back');
+      // Confirm #2: applies Role with its own answer id and leaves source-edited Power alone.
+      await js("document.querySelector('#gw-copy .cpa button').click()");
+      await until("!document.querySelector('#gw-copy .cpa') && document.querySelector('#gw-copy [data-f=copy-again]') && !document.querySelector('#gw-copy [data-f=copy-again]').disabled", 'second confirm finished');
+      await shot('38-copy-second-confirmed');
+      assert.equal(item(B, 'radio', 'Role').value, 'zigbee_router', 'second question applied on second Confirm');
+      assert.equal(item(B, 'radio', 'Power').value, 'low', 'dependent setting whose source value changed unseen is not sent');
+      assert.equal(item(B, 'screen', 'Wakes when someone comes close').value, 'off', 'target edit still preserved after second Confirm');
+    } finally {
+      askFor = null;
+      onSave = null;
+    }
   });
 
   // Two panels called the same: their addresses say which is which.
