@@ -124,6 +124,13 @@ internal fun CardStep.finishCard(): View {
     return work.root
 }
 
+/** An empty view in place of a card that's still to come: not there for a finger, the focus or a screen reader. */
+internal fun View.holdingAPlace(): View = apply {
+    isClickable = false
+    isFocusable = false
+    importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+}
+
 /** Resume a promoted card after attachment, when its timers can see the window. */
 internal fun CardStep.placeCard(view: View, hidden: Boolean) {
     place(view)

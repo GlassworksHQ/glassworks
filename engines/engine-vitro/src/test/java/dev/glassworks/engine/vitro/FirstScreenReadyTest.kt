@@ -13,9 +13,12 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.LinearLayout
 import dev.glassworks.engine.vitro.cards.HaMotion
+import dev.glassworks.engine.vitro.cards.TileCardView
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.data.HaDisplay
 import dev.glassworks.engine.vitro.model.LovelaceParser
+import dev.glassworks.engine.vitro.ui.IdleViewPreparer
+import dev.glassworks.engine.vitro.ui.LayerPool
 import dev.glassworks.engine.vitro.ui.VitroMetrics
 import dev.glassworks.engine.vitro.ui.VitroView
 import org.json.JSONArray
@@ -427,7 +430,7 @@ class FirstScreenReadyTest {
     }
 
     /** A page in front with its real frames, and a second page to prepare: its cover lifts as the engine lifts it. */
-    private inner class Shown(config: JSONObject, store: EntityStore) {
+    private inner class Shown(config: JSONObject, store: EntityStore, layers: LayerPool.CardLayers? = null, inOneGo: Boolean = false) {
         val ready = ArrayList<String>()
         var built = false
         val vv = VitroView(activity, store, Color.BLACK)
@@ -437,9 +440,14 @@ class FirstScreenReadyTest {
 
         init {
             frameByFrame()
+            layers?.let { vv.layerPool.cardLayers = it }
             var now = 0L
-            vv.scheduler.sliceClock = { now += 25L; now }
+            vv.scheduler.sliceClock = { if (!inOneGo) now += 25L; now }
             vv.useTestSession(accessToken = { FakeHaServer.TOKEN })
+            // What preparing the other page asks for.
+            vv.resourcesList = emptyList()
+            vv.idlePreparer.runWarmup = { it() }
+            vv.idlePreparer.memoryInfo = { IdleViewPreparer.MemorySnapshot(2_048L shl 20, 256L shl 20, 4_096L shl 20, false) }
             activity.setContentView(vv)
             idle()
             vv.onFirstScreenDrawn = { cover.onFirstScreenDrawn(it) }
@@ -476,10 +484,51 @@ class FirstScreenReadyTest {
             if (moves) {
                 assertTrue(HaMotion.movesOn(page.vv))
                 assertFalse("the other page waits", page.vv.idlePreparer.mayContinueOffscreen())
+                moving.last().cancel()
+                assertTrue("for that alone", page.vv.idlePreparer.mayContinueOffscreen())
             }
             return lifted to rest
         }
         assertEquals("as quick as on a page at rest", run(moves = false), run(moves = true))
+    }
+
+    /**
+     * On a panel with little memory small cards share what's left for layers, on the page that's shown. A page whose cover lifted
+     * early is that one for the cards still to come: in the end the same cards have a layer as on a page built in one go.
+     */
+    @Test
+    @Config(qualifiers = "w1280dp-h800dp-mdpi")
+    fun theCardsBelowGetTheirLayersOnceTheyreBuilt() {
+        val store = EntityStore()
+        settleEntities(store, 120)
+        fun tiles(v: View): List<View> = if (v is TileCardView) listOf(v) else (v as? ViewGroup)?.let { g -> (0 until g.childCount).flatMap { tiles(g.getChildAt(it)) } }.orEmpty()
+        fun Shown.withLayer() = tiles(vv.viewCache.getValue(0)).withIndex().filter { it.value.layerType == View.LAYER_TYPE_HARDWARE }.map { it.index }
+
+        val page = Shown(heavyTileDashboard(120), store, LayerPool.CardLayers.BIG)
+        page.frames(5_000) { page.ready.isNotEmpty() }
+        assertTrue("cards are still to come", page.vv.buildInProgress)
+        val tile = tiles(page.vv.viewCache.getValue(0)).first()
+        assertFalse("small ones: ${tile.width} x ${tile.height}", LayerPool.isBigCard(tile.width, tile.height, page.vv.width, page.vv.height))
+        val first = page.withLayer()
+        assertTrue("the first screen has its layers", first.isNotEmpty())
+        assertTrue("it's the page that's shown", page.vv.viewCache.layerBudgets.getValue(0).allowSmall)
+        page.frames(5_000) { page.built }
+        page.frames(100) { false }
+        val all = page.withLayer()
+        assertTrue("the first screen keeps them: $first, then $all", all.containsAll(first))
+        assertTrue("cards below have theirs: $all", all.size > first.size)
+
+        page.frames(30_000) { 1 in page.vv.viewCache.preparedViews && 1 !in page.vv.viewCache.unfinished }
+        assertTrue("the other page is prepared", 1 in page.vv.viewCache.preparedViews)
+        assertEquals("without a layer", 0L, page.vv.viewCache.layerBudgets.getValue(1).used)
+        assertEquals("the page in front keeps its own", all, page.withLayer())
+
+        val whole = Shown(heavyTileDashboard(120), store, LayerPool.CardLayers.BIG, inOneGo = true)
+        assertFalse("nothing is left to come", whole.vv.buildInProgress)
+        whole.frames(200) { false }
+        assertEquals("as on a page built in one go", whole.withLayer(), all)
+        val budget = page.vv.viewCache.layerBudgets.getValue(0)
+        if (all.size < 120) assertTrue("only for want of room", budget.used + LayerPool.layerBytes(tile.width, tile.height) > budget.limit)
     }
 
     /** More Info opened as soon as the page shows: the cards below go on coming, and the numbers that waited for it are there after. */
